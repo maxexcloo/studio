@@ -14,6 +14,7 @@
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
+    let delete: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.make() }
@@ -48,6 +49,11 @@
         view.register(Heading.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: Heading.id)
         view.setAccessibilityIdentifier("gallery")
         view.clicked = { [weak self] in self?.click($0, adding: $1) }
+        view.pressed = { [weak self] in self?.press($0) ?? false }
+        view.all = { [weak self] in
+          guard let self else { return }
+          grid.selection = Set(ids.joined())
+        }
         view.asked = { [weak self] path in
           guard let self, let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return nil }
           return MenuGroup.menu(grid.menu(item)) { [weak self] in self?.share($0, from: path) }
@@ -66,6 +72,7 @@
           heading?.title.stringValue = self?.headings[path.section]?.title ?? ""
           return heading
         }
+        scroll.contentView = UprightClip()
         scroll.documentView = view
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
@@ -96,7 +103,10 @@
         select()
         if grid.list.focus != focus {
           focus = grid.list.focus
-          if let path = focus.flatMap(source.indexPath) { view.scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge) }
+          if let path = focus.flatMap(source.indexPath) {
+            view.scrollToItems(at: [path], scrollPosition: .nearestVerticalEdge)
+            if grid.selection == nil { view.selectionIndexPaths = [path] }
+          }
         }
       }
 
@@ -142,13 +152,19 @@
       }
 
       private func select() {
-        let paths = Set((grid.selection ?? []).compactMap(source.indexPath))
+        // One item stays marked while nothing is being selected, as where the arrow keys are.
+        guard let selection = grid.selection else {
+          if view.selectionIndexPaths.count > 1 { view.deselectAll(nil) }
+          return
+        }
+        let paths = Set(selection.compactMap(source.indexPath))
         if view.selectionIndexPaths != paths { view.selectionIndexPaths = paths }
       }
 
       /// Selection as the grid holds it, after a click or a drag across tiles changed it.
       private func read() {
-        guard grid.selection != nil else { return }
+        // Several marked, by dragging or with Shift, begin a selection.
+        guard grid.selection != nil || view.selectionIndexPaths.count > 1 else { return }
         let now = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier))
         if grid.selection != now { grid.selection = now }
       }
@@ -162,9 +178,35 @@
         if adding {
           grid.selection = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier))
         } else {
-          view.deselectAll(nil)
           grid.open(item)
         }
+      }
+
+      /// Keys act on the marked item: open, rate or delete it. Escape ends a selection.
+      private func press(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+        if event.specialKey == nil, event.keyCode == 53 {
+          guard grid.selection != nil else { return false }
+          view.deselectAll(nil)
+          grid.selection = nil
+          return true
+        }
+        if view.selectionIndexPaths.isEmpty {
+          let arrows: [NSEvent.SpecialKey] = [.upArrow, .downArrow, .leftArrow, .rightArrow]
+          guard let key = event.specialKey, arrows.contains(key), let first = view.indexPathsForVisibleItems().min() else { return false }
+          view.selectionIndexPaths = [first]
+          return true
+        }
+        guard grid.selection == nil, let id = view.selectionIndexPaths.first.flatMap(source.itemIdentifier), let item = grid.list.item(id)
+        else { return false }
+        switch (event.specialKey, event.charactersIgnoringModifiers) {
+        case (.carriageReturn, _), (.enter, _), (_, " "): grid.open(item)
+        case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(id)
+        case (_, "f"): grid.session.rate(item, .star)
+        case (_, "x"): grid.session.rate(item, .hide)
+        default: return false
+        }
+        return true
       }
 
       private func share(_ file: MediaFile, from path: IndexPath) {
@@ -213,12 +255,35 @@
     }
   }
 
+  /// Keeps the grid beside the sidebar, where showing a tile the arrow keys reach would slide it under.
+  private final class UprightClip: NSClipView {
+    override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
+      var bounds = super.constrainBoundsRect(proposed)
+      bounds.origin.x = -contentInsets.left
+      return bounds
+    }
+  }
+
   final class GridView: NSCollectionView {
     var selecting = false
     var clicked: (IndexPath, _ adding: Bool) -> Void = { _, _ in }
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
     var pinched: (Int) -> Void = { _ in }
+    var pressed: (NSEvent) -> Bool = { _ in false }
+    var all: () -> Void = {}
     private var stretch = 0.0
+
+    override func selectAll(_ sender: Any?) { all() }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      // The keys work from the start, unless someone is typing.
+      DispatchQueue.main.async { [self] in if !(window?.firstResponder is NSText) { window?.makeFirstResponder(self) } }
+    }
+
+    override func keyDown(with event: NSEvent) {
+      if !pressed(event) { super.keyDown(with: event) }
+    }
 
     override func mouseDown(with event: NSEvent) {
       let path = indexPathForItem(at: convert(event.locationInWindow, from: nil))
@@ -331,7 +396,11 @@
       loader.clear()
     }
 
-    override var isSelected: Bool { didSet { if isSelected != oldValue { tile.select(tile.selecting ? isSelected : nil) } } }
+    override var isSelected: Bool { didSet {
+        guard isSelected != oldValue else { return }
+        tile.select(tile.selecting ? isSelected : nil)
+        tile.marked = isSelected
+      } }
 
     func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool) {
       tile.selecting = selecting
@@ -348,6 +417,7 @@
           item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil })
       }
       tile.select(selecting ? isSelected : nil)
+      tile.marked = isSelected
       tile.setAccessibilityLabel(item.label)
       tile.setAccessibilityValue(item.tileValue)
     }
@@ -356,6 +426,25 @@
   private final class TileView: NSView {
     let picture = CALayer()
     var selecting = false
+    /// Whether the arrow keys are on it.
+    var marked = false {
+      didSet {
+        let on = marked && !selecting
+        guard on != (ring != nil) else { return }
+        ring?.removeFromSuperlayer()
+        ring = nil
+        guard on else { return }
+        let layer = CALayer()
+        layer.borderWidth = 4
+        layer.borderColor = NSColor.controlAccentColor.cgColor
+        layer.actions = ["bounds": NSNull(), "position": NSNull()]
+        layer.frame = bounds
+        layer.zPosition = 1
+        self.layer?.addSublayer(layer)
+        ring = layer
+      }
+    }
+    private var ring: CALayer?
     var scale: Double { Double(window?.backingScaleFactor ?? 2) }
     private var hosted: NSHostingView<AnyView>?
     private var badges: [String: NSView] = [:]
@@ -462,6 +551,7 @@
       super.layout()
       picture.frame = bounds
       shade?.frame = bounds
+      ring?.frame = bounds
       hosted?.frame = bounds
       let edge = 6.0
       func size(_ name: String) -> CGSize { badges[name]?.frame.size ?? .zero }

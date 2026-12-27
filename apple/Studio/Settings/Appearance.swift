@@ -23,6 +23,11 @@ extension StoreAccent {
     default: Color("AccentColor")
     }
   }
+
+  /// The colour behind white text, which the accent itself is too bright for.
+  var fill: Color {
+    Self.offered.dropFirst().contains { $0.accent == self } ? color.mix(with: .black, by: 0.42) : Color("AccentFill")
+  }
 }
 
 extension Color {

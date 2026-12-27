@@ -20,21 +20,25 @@ struct ComposerView: View {
   var body: some View {
     @Bindable var composer = composer
     NavigationStack {
-      Form {
-        // What an edit or a video works from leads its prompt, so both show above the keyboard.
-        if leads { ReferenceSection(composer: composer, sheet: $sheet) }
-        PromptSection(composer: composer, sheet: $sheet, writing: $writing) { changing = true }
-        if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
-        if composer.kind == .audio { VoiceSection(composer: composer) }
-        ModelSection(composer: composer, sheet: $sheet)
-        if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
-        if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
+      ScrollViewReader { scroll in
+        Form {
+          // What an edit or a video works from leads its prompt, so both show above the keyboard.
+          if leads { ReferenceSection(composer: composer, sheet: $sheet) }
+          PromptSection(composer: composer, sheet: $sheet, writing: $writing) { changing = true }
+          if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
+          if composer.kind == .audio { VoiceSection(composer: composer) }
+          ModelSection(composer: composer, sheet: $sheet)
+          if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
+          if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
+        }
+        .formStyle(.grouped)
+        .dropDestination(for: Brought.self) { brought, _ in _ = composer.take(brought) }
+        .pasteDestination(for: Brought.self) { _ = composer.take($0) }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
+        // A prompt being rewritten comes back into view, so it can be read before it runs.
+        .onChange(of: composer.busy) { if composer.busy != nil { withAnimation { scroll.scrollTo("prompt", anchor: .center) } } }
       }
-      .formStyle(.grouped)
-      .dropDestination(for: Brought.self) { brought, _ in composer.take(brought) }
-      .pasteDestination(for: Brought.self) { _ = composer.take($0) }
-      .scrollDismissesKeyboard(.interactively)
-      .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -193,11 +197,12 @@ private struct PromptSection: View {
 
   var body: some View {
     Section {
-      TextField(title, text: $composer.draft.prompt, prompt: Text(hint), axis: .vertical)
+      PromptField(composer: composer, title: title, hint: hint)
         .labelsHidden()
         .lineLimit(4...14)
         .focused(writing)
         .accessibilityIdentifier("prompt")
+        .id("prompt")
       if let busy = composer.busy {
         HStack {
           ProgressView().controlSize(.small)
@@ -287,6 +292,21 @@ private struct PromptSection: View {
     case .video: "Describe a video…"
     case .audio: composer.caps?.audioKind == "music" ? "Write the words sung…" : "Write the words spoken…"
     }
+  }
+}
+
+/// Keeps its own words, so a letter typed redraws only the field.
+private struct PromptField: View {
+  let composer: Composer
+  let title: String
+  let hint: String
+  @State private var text = ""
+
+  var body: some View {
+    TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
+      .onChange(of: text) { composer.type(text) }
+      .onChange(of: composer.rewrites, initial: true) { text = composer.draft.prompt }
+      .onChange(of: composer.kind) { text = composer.draft.prompt }
   }
 }
 
@@ -469,6 +489,7 @@ private struct VoiceSection: View {
 // MARK: Model, size, count & length
 
 private struct ModelSection: View {
+  @Environment(Session.self) private var session
   @Bindable var composer: Composer
   @Binding var sheet: ComposerSheet?
 
@@ -487,6 +508,10 @@ private struct ModelSection: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("model")
+      if composer.kind == .image, session.has(plugin: "compare") {
+        Button("Compare…", systemImage: "rectangle.split.2x1") { session.router.sheet = .comparison(.draft(composer.draft)) }
+          .disabled(composer.draft.prompt.isEmpty)
+      }
       if composer.kind != .audio, let model = composer.model { SizePicker(composer: composer, model: model) }
       if composer.kind == .image {
         Stepper(value: Binding { composer.count } set: { composer.draft.count = $0 }, in: 1...composer.mostImages) {
@@ -642,7 +667,8 @@ private struct LoraRow: View {
       if lora.enabled, fits {
         HStack {
           if let words = info?.slider { Text(words.negative).font(.caption).foregroundStyle(.secondary) }
-          Slider(value: $lora.strength, in: range, step: 0.05) { Text("Strength") }
+          // Rounded here, as a step this fine draws a crowd of ticks.
+          Slider(value: Binding { lora.strength } set: { lora.strength = ($0 * 20).rounded() / 20 }, in: range) { Text("Strength") }
             .labelsHidden()
           if let words = info?.slider { Text(words.positive).font(.caption).foregroundStyle(.secondary) }
           Text(lora.strength, format: .number.precision(.fractionLength(2))).font(.callout).monospacedDigit()

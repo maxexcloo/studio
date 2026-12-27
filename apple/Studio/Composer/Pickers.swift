@@ -23,6 +23,8 @@ struct ModelPicker: View {
                 Text(recipe.name)
                 Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
               }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
             }
             .disabled(recipe.gone != nil && recipe.closest == nil)
             .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
@@ -199,7 +201,7 @@ struct RecentPrompts: View {
           }
         }
       }
-      Section(earlier.isEmpty ? "" : "Recent Prompts") {
+      Section(earlier.isEmpty || prompts?.isEmpty != false ? "" : "Recent Prompts") {
         ForEach(prompts ?? [], id: \.id) { record in
           Button { use(record) } label: {
             HStack(alignment: .firstTextBaseline) {

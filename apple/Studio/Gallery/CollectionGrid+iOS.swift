@@ -13,6 +13,7 @@
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
+    let delete: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UICollectionView { context.coordinator.make() }

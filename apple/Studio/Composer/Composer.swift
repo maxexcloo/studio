@@ -6,7 +6,10 @@ import StudioKit
 /// what turning one into a run needs.
 @Observable
 final class Composer {
-  var kind: GalleryQuery.Kind { didSet { if kind != oldValue { changed() } } }
+  var kind: GalleryQuery.Kind {
+    willSet { if newValue != kind { settleTyping() } }
+    didSet { if kind != oldValue { changed() } }
+  }
   private var drafts: [String: Draft]
   /// The last few drafts others took the place of, newest first, to swap back from Recent.
   private var shelf: [String: [Draft]]
@@ -52,12 +55,45 @@ final class Composer {
   }
 
   var draft: Draft {
-    get { drafts[kind.rawValue] ?? Draft() }
-    set {
-      guard newValue != draft else { return }
-      drafts[kind.rawValue] = newValue
-      changed()
+    get {
+      var draft = drafts[kind.rawValue] ?? Draft()
+      if let typed { draft.prompt = typed }
+      return draft
     }
+    set {
+      let same = newValue == draft
+      if newValue.prompt != draft.prompt { rewrites += 1 }
+      typed = nil
+      if drafts[kind.rawValue] ?? Draft() != newValue { drafts[kind.rawValue] = newValue }
+      if !same { changed() }
+    }
+  }
+
+  /// Counts prompts put in place other than by typing, which the field then shows.
+  private(set) var rewrites = 0
+  /// The prompt as typed. The draft holds it at once, but what is drawn from the draft waits for a pause,
+  /// as redrawing all of Create takes longer than a frame.
+  @ObservationIgnored private var typed: String?
+  @ObservationIgnored private var typing: Task<Void, Never>?
+
+  func type(_ prompt: String) {
+    guard prompt != draft.prompt else { return }
+    // Whether there are words at all decides what can be done, so that shows at once.
+    if prompt.isEmpty != draft.prompt.isEmpty { return draft.prompt = prompt }
+    typed = prompt
+    typing?.cancel()
+    typing = Task {
+      guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
+      settleTyping()
+    }
+  }
+
+  private func settleTyping() {
+    guard typed != nil else { return }
+    let whole = draft
+    typed = nil
+    drafts[kind.rawValue] = whole
+    changed()
   }
 
   private func changed() {
@@ -92,7 +128,10 @@ final class Composer {
     reviewed = nil
   }
 
-  func settle() { replaced = nil }
+  func settle() {
+    settleTyping()
+    replaced = nil
+  }
 
   /// Earlier drafts for this output.
   var earlier: [Draft] { shelf[kind.rawValue] ?? [] }

@@ -89,6 +89,9 @@ struct ItemMenuRows {
     if session.canUpscale(item) {
       making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
     }
+    if item.kind != "audio", session.offers(.chats) {
+      making.append(.button("Chat About This", "bubble.left") { router.open(.newChat(ChatStart(pictures: [item.id]))) })
+    }
     self.making = making
     rating = [
       .button(item.liked ? "Undo Like" : "Like", item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") { session.rate(item, .star) },
@@ -108,6 +111,7 @@ struct ItemMenuRows {
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
     ]
     if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
+    if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
     record = [
       .button("Report…", "flag") { router.sheet = .report(item.id) },

@@ -38,7 +38,13 @@ struct JobRow: View {
         Button("Move to Front", systemImage: "arrow.up.to.line") { toFront() }.tint(.accentColor)
       }
     }
-    .contextMenu { JobMenu(entry: entry) }
+    .contextMenu {
+      if entry.queued, section.runs.count > 1 || run != nil {
+        Button("Move to Front", systemImage: "arrow.up.to.line") { toFront() }
+        Button("Move to Back", systemImage: "arrow.down.to.line") { toBack() }
+      }
+      JobMenu(entry: entry)
+    }
     .accessibilityElement(children: .combine)
   }
 
@@ -54,6 +60,10 @@ struct JobRow: View {
 
   private func toFront() {
     if let first = section.runs.first?.jobs.first, first.id != entry.id { session.queue.move([entry.id], before: [first.id]) }
+  }
+
+  private func toBack() {
+    if let last = section.runs.last?.jobs.last, last.id != entry.id { session.queue.move([entry.id], after: [last.id]) }
   }
 
   private var detail: String {

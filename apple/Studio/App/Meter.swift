@@ -61,7 +61,7 @@ import SwiftUI
 
       static func start() {
         // The run loop tracks while a finger drags and while the scroll runs on after it.
-        let mode = CFRunLoopMode(UITrackingRunLoopMode.rawValue as CFString)
+        let mode = CFRunLoopMode(RunLoop.Mode.tracking.rawValue as CFString)
         scrolling = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity([.entry, .exit]).rawValue, true, 0) { _, activity in
           MainActor.assumeIsolated { if activity == .entry { if counter == nil { count("scroll") } } else { settle() } }
         }
