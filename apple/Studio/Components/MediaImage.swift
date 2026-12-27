@@ -23,7 +23,7 @@ struct MediaImage: View {
     // One already in memory shows at once, so going back never flashes.
     let image = loaded?.request == request ? loaded?.image : session.account.images.cached(request)
     ZStack {
-      if let image {
+      if let image = image ?? session.account.images.standIn(request) {
         Image(decorative: image, scale: scale)
           .resizable()
           .aspectRatio(contentMode: fill ? .fill : .fit)
