@@ -16,6 +16,20 @@ const strengthOf = (v: Variant, name: string) =>
 
 /** The axis the variants vary, with the values that set it up again. */
 function axisOf(variants: Variant[]): Compare {
+  const row = (v: Variant) => `${v.settings?.seed} ${v.settings?.prompt}`;
+  const shared = variants.some((v) =>
+    variants.some((other) => other.model !== v.model && row(other) === row(v)),
+  );
+  if (shared && varies(variants, row)) {
+    const prompts = distinct(variants.map(field("prompt")));
+    return {
+      axis: "matrix",
+      values: prompts,
+      models: distinct(variants.map((v) => v.model)),
+      count: Math.max(1, distinct(variants.map(field("seed"))).length),
+      scout: true,
+    };
+  }
   if (varies(variants, (v) => v.model))
     return { axis: "model", values: distinct(variants.map((v) => v.model)) };
   if (varies(variants, field("prompt")))
@@ -43,7 +57,11 @@ function axisOf(variants: Variant[]): Compare {
 
 /** Compare in Composer: the first variant's prompt, model and settings, comparing what the variants vary. A video comparison stages its first variant alone. */
 export function comparisonDraft(input: CompareRunInput) {
-  const variants = input.variants ?? [];
+  // A variant leaves out the prompt it shares with the comparison.
+  const variants = (input.variants ?? []).map((v) => ({
+    ...v,
+    settings: { ...v.settings, prompt: v.settings?.prompt ?? input.prompt },
+  }));
   const [first] = variants;
   const kind = first?.kind.endsWith("video") ? "video" : "image";
   const s: StoreJobInput = first?.settings ?? {};
@@ -54,7 +72,10 @@ export function comparisonDraft(input: CompareRunInput) {
     model: first?.model ?? "",
     negative: s.negative ?? "",
     size: s.size ?? "",
-    seed: s.seed !== undefined && axis?.axis !== "seed" ? String(s.seed) : "",
+    seed:
+      s.seed !== undefined && axis?.axis !== "seed" && axis?.axis !== "matrix"
+        ? String(s.seed)
+        : "",
     steps: s.steps,
     guidance: s.guidance,
     sampler: s.sampler,

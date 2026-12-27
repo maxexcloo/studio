@@ -10,7 +10,12 @@ import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
-import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
+import {
+  useComparison,
+  useContinueComparison,
+  usePickWinner,
+  useRetryVariant,
+} from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -29,6 +34,7 @@ import { contrast } from "../gallery/differences";
 import { newTrailPath } from "../iterate/shown";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
+import { matrixOf } from "./matrix";
 import { useComparisonMenu } from "./menu";
 import { firstResults, sidesOf } from "./sides";
 import { zoomFit, zoomIn, zoomOut } from "./split";
@@ -94,7 +100,10 @@ function Workspace(props: { id: number; back: () => void }) {
   const modelName = useModelName();
   const loraTitle = useLoraTitles();
   const sides = createMemo(() => sidesOf(c(), modelName, loraTitle));
+  const matrix = createMemo(() => matrixOf(c(), sides()));
+  const held = () => (c().variants ?? []).filter((v) => v.status === "held").length;
   const retry = useRetryVariant();
+  const resume = useContinueComparison();
   const pick = usePickWinner();
   const navigate = useNavigate();
   const openComposer = useOpenComposer();
@@ -111,6 +120,7 @@ function Workspace(props: { id: number; back: () => void }) {
     [
       differs().length ? `Differs in ${list(differs())}` : "",
       count(c().variants?.length ?? 0, "Variant"),
+      held() ? `${held()} Waiting for Your Pick` : "",
       c().winnerId ? "Winner Picked" : "",
       c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
       c().seed ? `Seed ${c().seed}` : "",
@@ -203,6 +213,15 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
+        matrix={matrix()}
+        onContinue={
+          c().archivedAt === undefined
+            ? (models) =>
+                resume.mutate({ id: props.id, models }).catch((e: Error) => {
+                  toast.error(e.message);
+                })
+            : undefined
+        }
         winnerId={c().winnerId}
         onPick={canPick() ? toggleWinner : undefined}
         onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}

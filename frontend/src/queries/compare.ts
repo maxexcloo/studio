@@ -25,6 +25,15 @@ export const useRetryVariant = () =>
         params: { id: String(id), position: String(position) },
       }),
   }));
+/** Makes the rest of the models chosen after a scout round, and drops what waits for the others. */
+export const useContinueComparison = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, models }: { id: number; models: string[] }) =>
+      api.request("POST /api/plugins/compare/comparisons/{id}/continue", {
+        params: param(id),
+        body: { models },
+      }),
+  }));
 export const useRenameComparison = () =>
   useMutation(() => ({
     mutationFn: ({ id, title }: { id: number; title: string }) =>
