@@ -121,6 +121,15 @@ nonisolated struct RedditChoices: Hashable, Codable {
     return query
   }
 
+  /// The listing a link to one of Reddit's places names.
+  func query(_ place: String, sort: RedditListing.Sort?, period: RedditListing.Period?, search: String) -> RedditQuery {
+    var query = query(place)
+    if let sort { query.listing.sort = sort }
+    if let period { query.listing.period = period }
+    query.listing.search = search
+    return query
+  }
+
   func hides(_ post: RedditPost) -> Bool {
     nsfw == .hide && post.nsfw == true || spoilers == .hide && post.spoiler == true
       || hidesImported && !post.media.isEmpty && post.media.allSatisfy { $0.mediaId != nil }

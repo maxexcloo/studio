@@ -28,7 +28,7 @@ extension Route {
     case "storyboard": self = second.flatMap(Int.init).map(Route.storyboard) ?? .storyboards
     case "characters": self = .characters
     case "library": self = .library
-    case "browse": self = .browse
+    case "browse": self = Route(browsing: parts.dropFirst(), query: query)
     case "civitai": self = .civitai
     case "settings": self = second == "notifications" ? .notifications : .settings
     case "administration": self = .web(second.flatMap { WebPage(rawValue: "/administration/\($0)") } ?? .administration)

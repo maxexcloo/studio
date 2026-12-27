@@ -153,6 +153,13 @@ struct LibraryListView: View {
       }
       .accessibilityValue(filter.chosen.isEmpty ? "" : "\(filter.chosen.count) on")
     }
+    if session.offers(.civitai) {
+      ToolbarItem {
+        NavigationLink(value: Route.find(.list(.civitai(CivitaiQuery(types: [group == .models ? "model" : "lora"]))))) {
+          Label("Browse Civitai", systemImage: "safari")
+        }
+      }
+    }
     if session.administrator {
       ToolbarItem {
         NavigationLink(value: Route.web(group == .models ? .models : .loras)) {

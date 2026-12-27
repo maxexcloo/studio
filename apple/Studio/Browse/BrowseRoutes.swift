@@ -2,6 +2,7 @@ import StudioKit
 import SwiftUI
 
 struct BrowseRoutes: View {
+  @Environment(Session.self) private var session
   let route: Route
 
   var body: some View {
@@ -11,7 +12,13 @@ struct BrowseRoutes: View {
   @ViewBuilder private var screen: some View {
     switch route {
     case .civitai: CivitaiScreen(root: false)
-    case .reddit(let path): RedditScreen(path: path)
+    case .reddit(let path):
+      switch RedditLink("https://www.reddit.com\(path)") {
+      case .post(let id, let subreddit): PostView(id: id, subreddit: subreddit)
+      case .place(let place, let sort, let period, let search):
+        RedditScreen(query: session.browse.reddit.choices.query(place, sort: sort, period: period, search: search))
+      default: RedditScreen(path: path)
+      }
     case .find(.list(.civitai(let query))): CivitaiScreen(query: query)
     case .find(.list(.reddit(let query))): RedditScreen(query: query)
     case .find(.viewer(let query, let id, let index)): FindViewer(query: query, id: id, index: index)

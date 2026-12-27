@@ -121,11 +121,8 @@ struct RedditScreen: View {
         }
       }
     case .place(let place, let sort, let period, let words):
-      var next = reddit.choices.query(place)
+      var next = reddit.choices.query(place, sort: sort, period: period, search: words)
       next.kind = query.kind
-      if let sort { next.listing.sort = sort }
-      if let period { next.listing.period = period }
-      next.listing.search = words
       search = words
       chosen = next
     case nil:
@@ -190,7 +187,7 @@ struct RedditScreen: View {
 
   private func header(_ list: FindList) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      if type.isAccessibilitySize { goPlaces.padding(.horizontal, 12) }
+      if placesAbove { goPlaces.padding(.horizontal, 12) }
       if case .post = query.source {} else {
         ListingHeader(root: root) {
           Picker("Kind", selection: Binding { query.kind } set: { kind in
@@ -286,7 +283,7 @@ struct RedditScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      if !type.isAccessibilitySize { ToolbarItem(placement: .principal) { goPlaces } }
+      if !placesAbove { ToolbarItem(placement: .principal) { goPlaces } }
       ToolbarItemGroup(placement: .primaryAction) {
         if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
@@ -299,16 +296,25 @@ struct RedditScreen: View {
     }
   }
 
+  /// Whether the places menu sits above the tiles: large type, or a back button on iPhone, leaves the toolbar no room for it.
+  private var placesAbove: Bool {
+    #if os(iOS)
+      type.isAccessibilitySize || !root && !toolsInHeader
+    #else
+      type.isAccessibilitySize
+    #endif
+  }
+
   /// Whether the places menu shows the title in full.
   private var namesItself: Bool {
     #if os(iOS)
-      type.isAccessibilitySize
+      placesAbove
     #else
       true
     #endif
   }
 
-  /// Goes elsewhere, from the title or, where large type leaves that no room, above the tiles.
+  /// Goes elsewhere, from the title or above the tiles.
   private var goPlaces: some View {
     Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
   }

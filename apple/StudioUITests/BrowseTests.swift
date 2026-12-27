@@ -273,7 +273,93 @@ final class BrowseTests: XCTestCase {
     keep("reddit-search")
   }
 
+  /// Studio's own addresses and Library open what they name here.
+  func testLinks() {
+    open("Civitai")
+    for (address, name) in [("civitai/models/101", "link-model"), ("reddit/r/pics/top?t=week", "link-place")] {
+      XCUIDevice.shared.system.open(URL(string: "studio://browse/\(address)")!)
+      pause(3)
+      keep(name)
+    }
+    XCUIDevice.shared.system.open(URL(string: "studio://library")!)
+    pause(2)
+    app.staticTexts["LoRAs"].firstMatch.tap()
+    pause(2)
+    keep("link-library")
+    app.buttons["Browse Civitai"].firstMatch.tap()
+    XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
+    pause()
+    keep("link-loras")
+  }
+
+  func testSavedSearch() {
+    open("Civitai")
+    let name = "Saved \(Int(Date.now.timeIntervalSince1970))"
+    place("Saved Searches", "Save Search…")
+    let field = app.alerts.textFields.firstMatch
+    field.tap()
+    if let old = field.value as? String { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+    field.typeText(name)
+    app.alerts.buttons["Save"].tap()
+    pause()
+    place("Saved Searches", name)
+    keep("search-saved")
+    app.buttons["Rename Search…"].firstMatch.tap()
+    pause()
+    field.typeText(" Again")
+    app.alerts.buttons["Rename"].tap()
+    pause()
+    place("Saved Searches")
+    keep("search-renamed")
+    XCTAssert(app.buttons["\(name) Again"].exists)
+    app.buttons["\(name) Again"].firstMatch.tap()
+    pause()
+    app.buttons["Delete Search…"].firstMatch.tap()
+    pause()
+    keep("search-deleting")
+    app.buttons["Delete"].firstMatch.tap()
+    pause()
+    place("Saved Searches")
+    XCTAssertFalse(app.buttons["\(name) Again"].exists)
+  }
+
+  func testFeedsAndComments() {
+    open("Reddit")
+    place("Import & Export…")
+    keep("feeds")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("u/alice\n")
+    pause(3)
+    place("Comments")
+    pause()
+    keep("user-comments")
+  }
+
+  /// The deck's end, where nothing read so far matches.
+  func testReviewEnd() {
+    open("Civitai")
+    app.segmentedControls.buttons["Images"].tap()
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("nothing like it\n")
+    pause(3)
+    keep("no-matches")
+    app.buttons["Review"].firstMatch.tap()
+    XCTAssert(app.staticTexts["All Caught Up"].waitForExistence(timeout: 20))
+    keep("review-end")
+  }
+
   // MARK: Helpers
+
+  /// Chooses something in the menu of places.
+  private func place(_ names: String...) {
+    for name in ["places"] + names {
+      app.buttons[name].firstMatch.tap()
+      pause()
+    }
+  }
+
 
   private func open(_ site: String) {
     app.launchArguments = ["-browse.site", site.lowercased()]

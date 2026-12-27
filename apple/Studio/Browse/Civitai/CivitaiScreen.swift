@@ -109,7 +109,7 @@ struct CivitaiScreen: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if type.isAccessibilitySize { goPlaces.padding(.horizontal, 12) }
+      if placesAbove { goPlaces.padding(.horizontal, 12) }
       if !isIDs {
         ListingHeader(root: root) {
           Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
@@ -215,7 +215,7 @@ struct CivitaiScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      if !type.isAccessibilitySize { ToolbarItem(placement: .principal) { goPlaces } }
+      if !placesAbove { ToolbarItem(placement: .principal) { goPlaces } }
       ToolbarItemGroup(placement: .primaryAction) {
         if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
@@ -226,16 +226,25 @@ struct CivitaiScreen: View {
     }
   }
 
+  /// Whether the places menu sits above the tiles: large type, or a back button on iPhone, leaves the toolbar no room for it.
+  private var placesAbove: Bool {
+    #if os(iOS)
+      type.isAccessibilitySize || !root && !toolsInHeader
+    #else
+      type.isAccessibilitySize
+    #endif
+  }
+
   /// Whether the places menu shows the title in full.
   private var namesItself: Bool {
     #if os(iOS)
-      type.isAccessibilitySize
+      placesAbove
     #else
       true
     #endif
   }
 
-  /// Goes elsewhere, from the title or, where large type leaves that no room, above the tiles.
+  /// Goes elsewhere, from the title or above the tiles.
   private var goPlaces: some View {
     Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
   }
@@ -331,7 +340,12 @@ struct CivitaiScreen: View {
   /// What the listing itself can have done: a creator's, a collection's or a saved search's.
   private var hasOwn: Bool {
     if case .liked(_?) = query.source { return true }
-    return !query.creator.isEmpty || query.listed && (query.filters > 0 || !query.search.isEmpty)
+    return !query.creator.isEmpty || saved != nil || query.listed && (query.filters > 0 || !query.search.isEmpty)
+  }
+
+  /// The saved search shown, if it is one.
+  private var saved: CivitaiSavedPage? {
+    query.path.flatMap { path in civitai.searches.first { CivitaiQuery(path: $0.path)?.path == path } }
   }
 
   private func saveSearch(_ path: String) {
@@ -362,7 +376,7 @@ struct CivitaiScreen: View {
         ) { if await civitai.delete(list) { go(CivitaiQuery().only(query.tab) { $0.source = .liked(collection: nil) }) } }
       }
     }
-    if let path = query.path, let search = civitai.searches.first(where: { CivitaiQuery(path: $0.path)?.path == path }) {
+    if let search = saved {
       Button("Rename Search…", systemImage: "pencil") {
         browse.naming = NameRequest(title: "Rename Search", action: "Rename", initial: search.name, taken: civitai.searches.map(\.name)) {
           await civitai.save(search: search.path, named: $0, id: search.id)

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Where Browse goes: a listing, or one thing found.
 enum FindRoute: Hashable {
   case list(FindQuery)
@@ -19,6 +21,24 @@ enum FindRoute: Hashable {
     switch self {
     case .viewer, .review: true
     default: false
+    }
+  }
+}
+
+extension Route {
+  /// Where one of Studio's addresses under `/browse` goes, such as `/browse/civitai/models/12`.
+  init(browsing parts: ArraySlice<String>, query: [URLQueryItem]) {
+    let place = parts.dropFirst()
+    switch parts.first {
+    case "civitai":
+      let id = place.first == "models" ? place.dropFirst().first.flatMap(Int.init) : nil
+      self = id.map { .find(.model($0, version: nil)) } ?? .civitai
+    case "reddit" where !place.isEmpty:
+      var address = URLComponents()
+      address.path = "/" + place.joined(separator: "/")
+      if !query.isEmpty { address.queryItems = query }
+      self = .reddit(path: address.string ?? address.path)
+    default: self = .browse
     }
   }
 }

@@ -240,7 +240,7 @@ nonisolated struct CivitaiQuery: Hashable, Codable {
     }
   }
 
-  init() {}
+  init(types: [String] = []) { self.types = types }
 
   /// What a saved search of it is called: whose or what it is, then what narrows it.
   var name: String {
