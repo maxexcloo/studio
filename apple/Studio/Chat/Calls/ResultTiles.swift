@@ -109,6 +109,7 @@ struct PictureRow: View {
 struct PendingTile: View {
   @Environment(ChatStore.self) private var store
   @Environment(Router.self) private var router
+  @Environment(Session.self) private var session
   @Environment(\.displayScale) private var scale
   let job: ChatJob
   let index: Int
@@ -117,6 +118,7 @@ struct PendingTile: View {
   var body: some View {
     if let value = job.job {
       let words = Self.status(value)
+      let line = value.status == "failed" ? value.reason : value.title
       ZStack {
         Rectangle().fill(.quaternary)
         if let preview = job.previews[index] {
@@ -141,7 +143,7 @@ struct PendingTile: View {
         }
       }
       .overlay(alignment: .bottomLeading) {
-        if let line = value.status == "failed" ? value.reason : value.title {
+        if let line {
           Text(line).font(.caption2).lineLimit(value.status == "failed" ? 3 : 1).padding(6)
             .foregroundStyle(value.status == "failed" ? .primary : .secondary)
         }
@@ -153,16 +155,25 @@ struct PendingTile: View {
       }
       .clipShape(.rect(cornerRadius: 8))
       .contentShape(.rect)
-      .onTapGesture { router.sheet = .activity }
+      .onTapGesture { show(value) }
       .contextMenu {
         if job.stoppable { Button("Stop", systemImage: "stop.fill", role: .destructive) { store.work.stop(job) } }
-        Button("Show in Activity", systemImage: "list.bullet.rectangle") { router.sheet = .activity }
+        Button("Show in Activity", systemImage: "list.bullet.rectangle") { show(value) }
       }
-      .accessibilityElement(children: .combine)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel([words, line ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
       .accessibilityAddTraits(.isButton)
+      .accessibilityAction { show(value) }
+      .accessibilityActions { if job.stoppable { Button("Stop") { store.work.stop(job) } } }
     } else if !job.gone {
       RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(width: size.width, height: size.height)
     }
+  }
+
+  /// Opens the job in Activity, or Activity alone once the job has left it.
+  private func show(_ job: StoreJob) {
+    session.queue.opening = session.queue[job.id]?.id
+    router.sheet = .activity
   }
 
   static func status(_ job: StoreJob) -> String {

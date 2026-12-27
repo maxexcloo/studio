@@ -102,7 +102,13 @@ struct ComparisonsView: View {
             ForEach(kept, id: \.id) { comparison in
               Button { router.open(.comparison(comparison.id)) } label: { cell(comparison) }.buttonStyle(.plain).hovers()
             }
-            if cursor != nil { ProgressView().task(id: cursor) { await readArchive(more: true) } }
+            if cursor != nil {
+              if problem != nil {
+                AsyncButton("Try Again") { await readArchive(more: true) }.buttonStyle(.bordered)
+              } else {
+                ProgressView().task(id: cursor) { await readArchive(more: true) }
+              }
+            }
           } else {
             ForEach(list.items) { item in
               Button { item.comparisonId.map { router.open(.comparison($0)) } } label: {

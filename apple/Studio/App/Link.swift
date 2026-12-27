@@ -58,7 +58,7 @@ extension Route {
     case "taste": self = .taste
     case "chat": self = second.map(Route.chat) ?? .chats
     case "compare": self = second.flatMap(Int.init).map(Route.comparison) ?? .comparisons
-    case "iterate": self = second.map { .trail("trail:\($0)") } ?? .iterate
+    case "iterate": self = second.map(Route.trail) ?? .iterate
     case "storyboard": self = second.flatMap(Int.init).map(Route.storyboard) ?? .storyboards
     case "characters": self = .characters
     case "browse": self = Route(browsing: parts.dropFirst(), query: query)
