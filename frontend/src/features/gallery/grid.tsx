@@ -95,6 +95,7 @@ type GridProps = {
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 export type GridApi = {
+  hasDay: (day: string) => boolean;
   scrollToDay: (day: string) => boolean;
   /** The day at a scroll offset and how far through it the view is. */
   place: (scrolled: number) => { day: string; f: number } | undefined;
@@ -327,6 +328,7 @@ export function Grid(props: GridProps) {
   });
   onSettled(() => {
     props.ref?.({
+      hasDay: (day) => built().days.has(day),
       // The day lands where the grid starts at the top, clear of the sticky toolbar.
       scrollToDay: (day) => {
         const top = built().days.get(day);

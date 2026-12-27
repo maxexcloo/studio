@@ -56,8 +56,12 @@ export function createHeldPlace(
       return;
     }
     if (day === undefined && landed !== undefined) {
+      // Newer items may have moved the view on since the jump ended; the list after it opens at its top.
       landed = undefined;
       anchor = undefined;
+      scroller().scrollTop = 0;
+      remember(0, next);
+      return;
     }
     const a = anchor;
     const y = a && next.tops.get(a.key);

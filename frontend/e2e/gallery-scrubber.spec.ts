@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, open, test } from "./fixtures";
 
@@ -57,6 +57,16 @@ async function serve(page: Page) {
   });
 }
 
+/** Waits for a day's heading to land at the top, clear of the toolbar. */
+async function landsAtTop(gallery: Locator, heading: Locator) {
+  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
+  await expect(async () => {
+    const y = (await heading.boundingBox({ timeout: 1000 }))!.y;
+    expect(y).toBeGreaterThan(top.y + top.height);
+    expect(y).toBeLessThan(top.y + 120);
+  }).toPass({ timeout: 5000 });
+}
+
 test("Dragging the date scrubber lands on the day under the thumb and scrolls on from there @shared", async ({
   page,
 }) => {
@@ -86,11 +96,7 @@ test("Dragging the date scrubber lands on the day under the thumb and scrolls on
   // stays by the pointer rather than going back to the top.
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
-  await expect
-    .poll(async () => (await heading.boundingBox())?.y ?? -1)
-    .toBeGreaterThan(top.y + top.height);
-  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+  await landsAtTop(gallery, heading);
   expect(Math.abs((await thumb.boundingBox())!.y - target)).toBeLessThan(80);
 
   // The wheel over the scrubber scrolls smoothly in both directions as newer days page in above.
@@ -125,13 +131,9 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
     }),
   );
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
-  await expect
-    .poll(async () => (await heading.boundingBox())?.y ?? -1)
-    .toBeGreaterThan(top.y + top.height);
-  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+  await landsAtTop(gallery, heading);
 
-  // Clicking the top of the track returns smoothly to the first day.
+  // Clicking the top of the track returns to the first day.
   await page.mouse.click(track.x + track.width / 2, track.y + 2);
   const firstDay = new Date(items[0]!.createdAt).toLocaleDateString("en-AU", {
     day: "numeric",
@@ -139,10 +141,38 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
     timeZone: "Australia/Sydney",
   });
   const firstHeading = gallery.getByRole("heading", { name: new RegExp(`\\b${firstDay}\\b`) });
-  await expect
-    .poll(async () => (await firstHeading.boundingBox())?.y ?? -1)
-    .toBeGreaterThan(top.y + top.height);
-  expect((await firstHeading.boundingBox())!.y).toBeLessThan(top.y + 120);
+  await landsAtTop(gallery, firstHeading);
+});
+
+test("Clicking the top of the date scrubber calls off a jump still loading @shared", async ({
+  page,
+}) => {
+  await serve(page);
+  // The items newer than the day jumped to arrive only once the jump is called off.
+  let arrive!: () => void, arrived!: () => void;
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  const done = new Promise<void>((resolve) => (arrived = resolve));
+  await page.route(/\/api\/media\?(.*&)?from=/, async (route) => {
+    await held;
+    await route.fulfill({ json: { items: items.slice(0, 45) } });
+    arrived();
+  });
+  await open(page, "/images");
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const track = (await scrubber.boundingBox())!;
+  const x = track.x + track.width / 2;
+  const waiting = page.waitForRequest(/\/api\/media\?(.*&)?from=/);
+  await page.mouse.click(x, track.y + track.height * 0.6125);
+  await waiting;
+  await page.mouse.click(x, track.y + 2);
+  arrive();
+  await done;
+  // A jump still on its way would land within the frames after its items arrive.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+  });
+  await landsAtTop(gallery, gallery.getByRole("heading", { name: /\b20 Feb\b/ }));
 });
 
 test("Clicking the date scrubber's track lands on the day there with the oldest first @shared", async ({
@@ -173,11 +203,7 @@ test("Clicking the date scrubber's track lands on the day there with the oldest 
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
   expect(day).toBe(sydney(items[24 * 15]!.createdAt));
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
-  await expect
-    .poll(async () => (await heading.boundingBox())?.y ?? -1)
-    .toBeGreaterThan(top.y + top.height);
-  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+  await landsAtTop(gallery, heading);
 });
 
 test("End scrolls the gallery before anything in it is clicked @shared", async ({ page }) => {
