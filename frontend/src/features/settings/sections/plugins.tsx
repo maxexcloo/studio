@@ -5,16 +5,12 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { PluginAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
-import { matches } from "../../../lib/search";
 import { collate } from "../../../lib/sort";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { EnvCallout, extractEnvVar } from "../../../ui/env-callout";
 import { Group } from "../../../ui/group";
-import { GroupedPicker } from "../../../ui/grouped-picker";
-import { familyOrder } from "../../../ui/menu-items";
-import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
 import { Locked, Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
@@ -24,13 +20,21 @@ import { keyTitle as title } from "../form";
 import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
+import { HoursSelect } from "./hours-select";
+import { ZoneSelect } from "./zone-select";
 
 /** Labels that say more than a setting's key. */
 const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
   "auth.password-sign-in": "Password Sign-In",
+  "background.captions-window": "Hours",
+  "background.dream-proposals": "Suggestions",
+  "background.dream-reviews": "Reviews",
+  "background.dream-reviews-window": "Hours",
+  "background.embeddings-window": "Hours",
   "background.timezone": "Time Zone",
+  "background.window": "Hours",
   "benchmarks.betterbench": "BetterBench",
   "benchmarks.microbenchmark": "microBenchmark",
   "benchmarks.qualitybench": "QualityBench",
@@ -43,6 +47,7 @@ const LABELS: Record<string, string> = {
   "plugins.cloud.grok-usage.management-key-env": "Grok Quota Key Variable",
   "plugins.cloud.grok-usage.url": "Grok Quota API URL",
   "plugins.cloud.url": "Media Gateway URL",
+  "plugins.dream.window": "Hours",
   "radiance.api-key-env": "API Key Variable",
   "radiance.text-api-key-env": "Text Server Key Variable",
   "radiance.text-url": "Text Server URL",
@@ -130,6 +135,8 @@ type Held = {
   set: (key: string, value: string | null) => void;
 };
 
+type Note = (key: string, value: PluginAppSetting["value"] | undefined) => JSX.Element;
+
 /** The settings that show in a section, under a heading for each block. */
 export function Placed(props: {
   held?: Held;
@@ -141,6 +148,8 @@ export function Placed(props: {
   lead?: Record<string, () => JSX.Element>;
   /** Rows after a group's settings by its title, which shows even without settings. */
   trail?: Record<string, () => JSX.Element>;
+  /** A line under a setting's hint, by its key and value, such as how its task stands. */
+  note?: Note;
 }) {
   const place = usePlace();
   return (
@@ -151,6 +160,7 @@ export function Placed(props: {
       lead={props.lead}
       trail={props.trail}
       held={props.held}
+      note={props.note}
       match={(s) => place(s) === props.section}
     />
   );
@@ -165,6 +175,7 @@ function Settings(props: {
   lead?: Record<string, () => JSX.Element>;
   trail?: Record<string, () => JSX.Element>;
   held?: Held;
+  note?: Note;
 }) {
   const settings = useAppSettings();
   const choices = useSettingChoices(() => settings.data ?? []);
@@ -243,6 +254,7 @@ function Settings(props: {
                     unavailable={choices().unavailable.has(s().key)}
                     agent={agent()}
                     waits={waits(s())}
+                    note={props.note}
                   />
                 )}
               </For>
@@ -267,6 +279,7 @@ function Setting(props: {
   agent?: boolean;
   /** What a plugin's switch waits for before it can change. */
   waits?: string;
+  note?: Note;
   /** Takes a change in place of saving it. */
   hold?: (value: PluginAppSetting["value"]) => void;
 }) {
@@ -340,6 +353,7 @@ function Setting(props: {
           ? ` ${s().waiting!.endsWith(".") ? s().waiting : `${s().waiting}.`}`
           : ""}
         {props.waits ? ` ${props.waits}` : ""}
+        <span class="block tabular-nums empty:hidden">{props.note?.(s().key, value())}</span>
         <Show when={page()}>
           {(href) => (
             <>
@@ -429,14 +443,27 @@ function Setting(props: {
                       <Show
                         when={s().options === "timezone"}
                         fallback={
-                          <Select
-                            hideLabel
-                            label={label()}
-                            disabled={locked()}
-                            value={typeof s().value === "string" ? (s().value as string) : NONE}
-                            options={[{ value: NONE, label: unset() }, ...props.choices!]}
-                            onChange={(v) => set(v === NONE ? null : v)}
-                          />
+                          <Show
+                            when={s().options === "hours"}
+                            fallback={
+                              <Select
+                                hideLabel
+                                label={label()}
+                                disabled={locked()}
+                                value={typeof s().value === "string" ? (s().value as string) : NONE}
+                                options={[{ value: NONE, label: unset() }, ...props.choices!]}
+                                onChange={(v) => set(v === NONE ? null : v)}
+                              />
+                            }
+                          >
+                            <HoursSelect
+                              label={label()}
+                              value={(value() ?? undefined) as string | undefined}
+                              inherited={s().default ? undefined : s().effective}
+                              disabled={locked()}
+                              onChange={set}
+                            />
+                          </Show>
                         }
                       >
                         <ZoneSelect
@@ -512,61 +539,6 @@ function Setting(props: {
         )}
       </Show>
     </Locked>
-  );
-}
-
-/** A time zone setting: a search over the zones under their regions; Use Default clears a chosen one. */
-function ZoneSelect(props: {
-  label: string;
-  zones: Choice[];
-  value?: string;
-  unset: string;
-  disabled?: boolean;
-  onChange: (zone: string | undefined) => void;
-}) {
-  const groups = (q: string) => {
-    const find = q.trim().toLowerCase();
-    const regions = new Map<string, Choice[]>();
-    for (const z of props.zones) {
-      if (!matches(z.label, find)) continue;
-      const region = z.value.includes("/") ? z.value.split("/")[0] : "Other";
-      regions.set(region, [...(regions.get(region) ?? []), z]);
-    }
-    return [...regions].sort(([a], [b]) => familyOrder(a, b));
-  };
-  return (
-    <div data-slot="select" class="flex min-w-0">
-      <PickerChip
-        label={props.label}
-        tall
-        select
-        size="md"
-        disabled={props.disabled}
-        useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
-        text={props.zones.find((z) => z.value === props.value)?.label ?? props.unset}
-      >
-        {(close) => (
-          <GroupedPicker
-            label="Search Time Zones"
-            groups={groups}
-            id={(z) => z.value}
-            empty="No Matches"
-          >
-            {(z) => (
-              <PickerChoice
-                on={props.value === z().value}
-                onClick={() => {
-                  props.onChange(z().value);
-                  close();
-                }}
-              >
-                {z().label}
-              </PickerChoice>
-            )}
-          </GroupedPicker>
-        )}
-      </PickerChip>
-    </div>
   );
 }
 

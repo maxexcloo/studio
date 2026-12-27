@@ -1233,6 +1233,14 @@ export interface StudioRoutes {
     response: DreamDeckCounts;
     transport: "json";
   };
+  "GET /api/plugins/dream/estimate": {
+    params: Record<string, never>;
+    query: { "window"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamEstimate;
+    transport: "json";
+  };
   "GET /api/plugins/dream/inbox": {
     params: Record<string, never>;
     query: { "status"?: string; };
@@ -3649,6 +3657,8 @@ export type DreamDeleted = { "deleted": number; };
 
 export type DreamDismissed = { "dismissed": number; };
 
+export type DreamEstimate = { "accounts": number; "images": number; "known": boolean; "upkeep": boolean; "videos": number; };
+
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
 export type DreamInboxReasonInput = { "reason"?: string; };
@@ -3745,7 +3755,9 @@ export type DreamVisited = { "since": number | null; };
 
 export type DreamWithdrawn = { "withdrawn": number; };
 
-export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "tasks": Array<GalleryTask> | null; "vectors": number; "vectorsOn": boolean; };
+
+export type GalleryTask = { "id": string; "lastRun"?: string; "nextRun"?: string; "state"?: string; "waiting": number; };
 
 export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 
