@@ -425,6 +425,7 @@ private struct VoiceSection: View {
 // MARK: Model, size, count & length
 
 private struct ModelSection: View {
+  @Environment(Session.self) private var session
   @Bindable var composer: Composer
   @Binding var sheet: ComposerSheet?
 
@@ -443,6 +444,10 @@ private struct ModelSection: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("model")
+      if composer.kind == .image, session.has(plugin: "compare") {
+        Button("Compare…", systemImage: "rectangle.split.2x1") { session.router.sheet = .comparison(.draft(composer.draft)) }
+          .disabled(composer.draft.prompt.isEmpty)
+      }
       if composer.kind != .audio, let model = composer.model { SizePicker(composer: composer, model: model) }
       if composer.kind == .image {
         Stepper(value: Binding { composer.count } set: { composer.draft.count = $0 }, in: 1...composer.mostImages) {

@@ -366,7 +366,8 @@ final class StudioTests: XCTestCase {
       XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
     }
     if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
-    app.collectionViews["gallery"].cells.element(boundBy: 4).tap()
+    // Its words must differ from the draft's for the draft to be kept.
+    app.collectionViews["gallery"].cells.matching(NSPredicate(format: "NOT label CONTAINS[c] 'deterministic'")).firstMatch.tap()
     app.buttons["Recreate"].firstMatch.tap()
     pause(2)
     app.buttons["Recent"].firstMatch.tap()
@@ -475,7 +476,7 @@ final class StudioTests: XCTestCase {
     gallery.cells.element(boundBy: 1).tap()
     pause(2)
     keep("panel-viewer")
-    app.navigationBars.buttons.firstMatch.tap()
+    app.buttons["BackButton"].firstMatch.tap()
     pause()
     app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'xmark'} OR identifier == 'xmark'")).firstMatch.tap()
     pause()
@@ -496,6 +497,20 @@ final class StudioTests: XCTestCase {
       if !app.descendants(matching: .any)["prompt"].firstMatch.waitForExistence(timeout: 4) { lost.append(round) }
     }
     XCTAssertEqual(lost, [])
+  }
+
+  /// Takes the draft to a comparison.
+  func testComparingFromCreate() {
+    open()
+    create("A tram crossing a bridge")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    reach("Compare…").tap()
+    pause(3)
+    keep("compare-from-create")
+    XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'tram' OR label CONTAINS 'tram'")).firstMatch.exists)
   }
 
   /// Opens Create afresh with a prompt.
