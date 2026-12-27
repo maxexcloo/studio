@@ -32,6 +32,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { type Stat, Stats } from "../../ui/stat-table";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
@@ -45,7 +46,7 @@ import { LoraBulk } from "./lora-bulk";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, loraLine, savedLine } from "./parts";
+import { dataOf, loraLine, savedFacts } from "./parts";
 import { reviewFacet, reviewMark, reviewMatches, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeOrder, typeTitle } from "./type-groups";
@@ -241,15 +242,16 @@ export function Loras() {
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
     return [
-      isAdmin(me) && reviewMark(l),
-      l.outdated && l.latest && `${l.latest.name} available`,
-      l.unloadable && "No model can load it",
-      savedLine(l),
+      l.unloadable && "No model can load it.",
       loraLine({ description: l.description, triggers: wordsOf(d) }),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(" ");
   };
+  const facts = (l: LibraryEntry): Stat[] => [
+    ...savedFacts(l),
+    ["Update Available", l.outdated ? l.latest?.name : undefined],
+  ];
   const facets = (): FilterFacet[] => {
     const all = loras.data ?? [];
     const contentOptions = [
@@ -460,9 +462,14 @@ export function Loras() {
           {(l) => (
             <RecordRow
               name={l().name}
-              flags={[l().installed === false && "Available", l().uncensored && "Uncensored"]}
+              flags={[
+                l().installed === false && "Available",
+                l().uncensored && "Uncensored",
+                isAdmin(me) && reviewMark(l()),
+              ]}
               cover={dataOf(l()).cover}
               meta={meta(l())}
+              facts={<Stats layout="row" stats={facts(l())} />}
               menu={() => menuFor(l())}
               {...selectable(selection, l().id, () => openEditor({ entry: l() }))}
             />

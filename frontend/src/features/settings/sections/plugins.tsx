@@ -17,6 +17,7 @@ import { familyOrder } from "../../../ui/menu-items";
 import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
 import { Locked, Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
+import { type Stat, Stats } from "../../../ui/stat-table";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextLink } from "../../../ui/text-link";
@@ -574,17 +575,20 @@ function ZoneSelect(props: {
 function AssistantNow() {
   const status = useQuery(() => ({ ...settingsQueries.assistant(), refetchInterval: 60_000 }));
   const modelName = useModelNameOrId();
-  const line = () => {
+  const facts = (): Stat[] => {
     const now = status.data;
-    if (!now?.model) return undefined;
-    const name = now.name || modelName(now.model);
-    return now.away
-      ? `Now: Away · ${name} · ${now.done} ${now.done === 1 ? "task" : "tasks"} done today`
-      : `Now: Here · ${name}`;
+    if (!now?.model) return [];
+    return [
+      ["Now", now.away ? "Away" : "Here"],
+      ["Model", now.name || modelName(now.model)],
+      ["Tasks Done Today", now.away ? String(now.done) : undefined],
+    ];
   };
   return (
-    <Show when={line()}>
-      <p class="px-4 py-2 text-xs text-muted">{line()}</p>
+    <Show when={facts().length}>
+      <div class="px-4 py-2">
+        <Stats stats={facts()} />
+      </div>
     </Show>
   );
 }

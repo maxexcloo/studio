@@ -22,6 +22,7 @@ import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
+import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { Toolbar } from "../../../ui/toolbar";
 import { KINDS, running, ServiceState } from "../../activity/health";
@@ -109,14 +110,20 @@ export default function Workers() {
             <>
               <Row
                 label={KINDS[s().id] ?? s().id}
-                hint={[
-                  s().running && `${s().running} running`,
-                  s().queued && `${s().queued} waiting`,
-                  s().failed && `${s().failed} failed`,
-                  s().models && `${s().resident} of ${count(s().models, "model")} loaded`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                hint={
+                  <Stats
+                    layout="inline"
+                    stats={[
+                      ["Running", s().running ? String(s().running) : undefined],
+                      ["Waiting", s().queued ? String(s().queued) : undefined],
+                      ["Failed", s().failed ? String(s().failed) : undefined],
+                      [
+                        "Models Loaded",
+                        s().models ? `${s().resident} of ${s().models}` : undefined,
+                      ],
+                    ]}
+                  />
+                }
               >
                 <span class="text-sm text-muted">
                   <ServiceState service={s()} />

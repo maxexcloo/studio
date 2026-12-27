@@ -16,6 +16,7 @@ import { Empty } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { Stats } from "../../ui/stat-table";
 
 /** A result's picture, or its kind's icon where it has none or it fails to load. */
 const Picture = (props: { src?: string; icon: IconNode }) => (
@@ -97,11 +98,16 @@ export function SourceSearch(props: {
                     />
                   }
                   flags={[m().modelVersions?.some((v) => v.imported) && "Installed"]}
-                  meta={line(
-                    version()?.baseModel,
-                    m().licence,
-                    m().stats && `${compact(m().stats!.downloadCount)} Downloads`,
-                  )}
+                  facts={
+                    <Stats
+                      layout="row"
+                      stats={[
+                        ["Base Model", version()?.baseModel],
+                        ["Licence", m().licence],
+                        ["Downloads", m().stats ? compact(m().stats!.downloadCount) : undefined],
+                      ]}
+                    />
+                  }
                   onOpen={() => props.onPick(`https://civitai.com/models/${m().id}`)}
                 />
               );
@@ -158,11 +164,16 @@ function HubRepo(props: {
         name={props.repo.repo}
         lead={<Picture icon={props.icon} src={props.repo.picture} />}
         flags={[props.repo.gated && "Gated"]}
-        meta={line(
-          props.repo.bases?.[0],
-          props.repo.licence,
-          `${compact(props.repo.downloads)} Downloads`,
-        )}
+        facts={
+          <Stats
+            layout="row"
+            stats={[
+              ["Base Model", props.repo.bases?.[0]],
+              ["Licence", props.repo.licence],
+              ["Downloads", compact(props.repo.downloads)],
+            ]}
+          />
+        }
         expanded={open()}
         onOpen={() => setOpen(!open())}
       />

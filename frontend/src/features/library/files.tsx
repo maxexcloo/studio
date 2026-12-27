@@ -33,6 +33,7 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { Meter } from "../../ui/progress";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { Stats } from "../../ui/stat-table";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
@@ -345,15 +346,18 @@ export function Files() {
                         f.orphaned && "Orphaned",
                         f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
                       ]}
-                      meta={[
-                        recordOf(f)?.name,
-                        bytes(f.size),
-                        spread() && f.modelDir,
-                        f.family && familyName(f.family),
-                        dayLabel(f.modified),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      meta={recordOf(f)?.name}
+                      facts={
+                        <Stats
+                          layout="row"
+                          stats={[
+                            ["Size", bytes(f.size)],
+                            ["Family", f.family ? familyName(f.family) : undefined],
+                            ["Folder", spread() ? f.modelDir : undefined],
+                            ["Updated", dayLabel(f.modified)],
+                          ]}
+                        />
+                      }
                       menu={menuOf(f)}
                       {...selectable(
                         selection,

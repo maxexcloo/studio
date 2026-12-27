@@ -26,17 +26,31 @@ export type StatRow = {
   trailing?: JSX.Element;
 };
 
-/** Labelled figures on a line that wraps, each label muted before its value. */
-export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
+const withUnit = (unit?: string) => (unit === "%" ? unit : unit ? ` ${unit}` : "");
+const LAYOUTS = {
+  card: { list: "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-2", fact: "" },
+  row: { list: "grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-3 gap-y-1.5", fact: "" },
+  inline: { list: "flex flex-wrap gap-x-4 gap-y-0.5", fact: "flex gap-1.5 whitespace-nowrap" },
+};
+
+/**
+ * Facts to find at a glance: each value under its muted label, in columns that line up and wrap
+ * whole. `row` fits a record's row, and `inline` sets them along a line of controls.
+ */
+export const Stats = (props: { stats: readonly Stat[]; layout?: keyof typeof LAYOUTS }) => {
+  const layout = () => LAYOUTS[props.layout ?? "card"];
   const valued = () => props.stats.filter(([, value]) => value);
   return (
     <Show when={valued().length}>
-      <dl class={["flex flex-wrap gap-x-4 gap-y-0.5 text-xs", props.class]}>
+      <dl class={["text-xs", layout().list]}>
         <For each={valued()} keyed={([label]) => label}>
           {(stat) => (
-            <div class="flex gap-1.5 whitespace-nowrap">
+            <div class={["min-w-0", layout().fact]}>
               <dt class="text-muted">{stat()[0]}</dt>
-              <dd class="tabular-nums">{stat()[1]}</dd>
+              <dd class="wrap-break-word text-foreground tabular-nums">
+                {stat()[1]}
+                {withUnit(stat()[3])}
+              </dd>
             </div>
           )}
         </For>
