@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { Layers, LayoutGrid, RefreshCw, SquareCheck } from "lucide";
-import { createEffect, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { Layers, LayoutGrid, SquareCheck } from "lucide";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { pinch } from "../../lib/pinch";
@@ -12,6 +12,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NAV_TAB, NavPill } from "../../ui/nav-pill";
+import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
@@ -51,7 +52,7 @@ export function Frame(props: {
   start?: JSX.Element;
   /** The search field, wide or opened over a phone's row; `onClear` empties it as Cancel leaves. */
   field?: (phone: boolean, done: () => void) => JSX.Element;
-  /** The active search query, so phones highlight Search while a query is applied. */
+  /** The active search query, so phones keep the search row open and highlight Search while a query is applied. */
   q?: string;
   onClear?: () => void;
   noun?: string;
@@ -79,12 +80,17 @@ export function Frame(props: {
   selection?: JSX.Element;
   children: JSX.Element;
 }) {
-  let pane: HTMLDivElement | undefined;
+  const [pane, setPane] = createSignal<HTMLDivElement>();
   let indicator: HTMLElement | undefined;
   let swipe: ReturnType<typeof browseSwipe> | undefined;
   let fingers = 0;
   let pinching = false;
-  const scroller = () => (desktop() ? pane : documentScroller());
+  const scroller = () => (desktop() ? pane() : documentScroller());
+  const pull = usePullToRefresh(
+    scroller,
+    () => props.onRefresh?.(),
+    () => !props.onRefresh || !!props.reviewing,
+  );
   onSettled(() => scrollsOnStatusTap(scroller));
   // A page or layer beneath may take the window as it loads, so Browse takes it back while it shows.
   const key = `browse:${untrack(browsing)}`;
@@ -206,15 +212,6 @@ export function Frame(props: {
                       </Button>
                     )}
                   </Show>
-                  {/* Refresh and Select always end the row. */}
-                  <Button
-                    variant="ghost"
-                    label="Refresh"
-                    pending={props.refreshing}
-                    onClick={() => props.onRefresh?.()}
-                  >
-                    <Icon of={RefreshCw} />
-                  </Button>
                 </>
               }
               select={
@@ -236,7 +233,7 @@ export function Frame(props: {
       <div class="flex min-h-0 flex-1 overflow-x-clip">
         <div
           ref={(el) => {
-            pane = el;
+            setPane(el);
             swipe = browseSwipe(el, () => props.pages, {
               indicator: () => indicator,
               disabled: () => pinching || !!props.reviewing,
@@ -267,6 +264,11 @@ export function Frame(props: {
                 ]
           }
         >
+          <PullIndicator
+            distance={pull.distance()}
+            ready={pull.ready()}
+            refreshing={pull.refreshing() || !!props.refreshing}
+          />
           {props.children}
         </div>
       </div>

@@ -5,6 +5,7 @@ import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/docume
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { usePageCounts, useTimeline } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DropHint } from "../../ui/drop-hint";
@@ -12,6 +13,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { awayNotice } from "../shell/away";
 import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
@@ -145,6 +147,16 @@ export function Gallery(props: { kind: Kind }) {
     () => atTop() && unseen() > 0,
     (seen) => void (seen && dismiss()),
   );
+  const pull = usePullToRefresh(
+    view,
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["gallery-timeline"] }),
+        queryClient.invalidateQueries({ queryKey: ["gallery-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["gallery-facets"] }),
+      ]),
+    () => c().view === "review",
+  );
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -187,6 +199,11 @@ export function Gallery(props: { kind: Kind }) {
               <FilterChips kind={props.kind} />
             </Show>
           </div>
+          <PullIndicator
+            distance={pull.distance()}
+            ready={pull.ready()}
+            refreshing={pull.refreshing()}
+          />
           <Guard what="the gallery">
             <Loading
               fallback={

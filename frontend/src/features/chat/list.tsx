@@ -6,6 +6,7 @@ import { useDismiss } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
 import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries/chat";
+import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
@@ -70,6 +71,7 @@ export function ChatList() {
   return (
     <SidebarList
       label="Chats"
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] })}
       search={
         <SearchField
           class="min-w-0 flex-1"

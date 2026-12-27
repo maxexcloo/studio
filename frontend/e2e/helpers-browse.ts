@@ -99,8 +99,9 @@ export async function civitaiPictures(page: Page) {
 
 /** Civitai's and Reddit's pages, in the top bar as Studio's, once the browser shows. */
 async function browsePages(page: Page) {
-  await browser(page).getByRole("button", { name: "Refresh", exact: true }).waitFor();
-  return browser(page).getByRole("navigation", { name: /^(Civitai|Reddit)$/ });
+  const nav = browser(page).getByRole("navigation", { name: /^(Civitai|Reddit)$/ });
+  await nav.waitFor();
+  return nav;
 }
 
 /** Shows one of the kinds of item a browser lists. */
@@ -121,15 +122,13 @@ export const sortButton = (page: Page) =>
     .getByRole("button", { name: /^Sort: / });
 
 /**
- * Picks a sort, with its time where it ranks one: a row of its own on desktop (`Top – This Week`); a
- * phone opens the sort's times from its row.
+ * Picks a sort, and optionally its time period, from the single-level Sort menu.
  */
 export async function pickSort(page: Page, sort: string, time?: string) {
   await sortButton(page).click();
-  if (!time) return page.getByRole("menuitemradio", { name: sort, exact: true }).click();
-  if (!isPhone(page))
-    return page.getByRole("menuitemradio", { name: `${sort} – ${time}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: sort, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: sort, exact: true }).click();
+  if (!time) return;
+  await sortButton(page).click();
   await page.getByRole("menuitemradio", { name: time, exact: true }).click();
 }
 

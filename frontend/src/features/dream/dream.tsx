@@ -1,10 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import { ArchiveRestore, Ellipsis, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
-import { createEffect, Loading, Show } from "solid-js";
+import { createEffect, createSignal, Loading, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { recordVisit } from "../../queries/dream";
 import { useSuggestionCount } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -14,6 +15,7 @@ import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
 import { page, scrollers } from "../shell/pages";
@@ -95,7 +97,11 @@ function DreamMenu() {
 
 /** Dream: the deck to judge (`/dream`, and any address under it). */
 export default function Dream() {
-  let scroller!: HTMLDivElement;
+  const [scroller, setScroller] = createSignal<HTMLDivElement>();
+  const pull = usePullToRefresh(
+    () => (desktop() ? scroller() : documentScroller()),
+    () => queryClient.invalidateQueries({ queryKey: ["plugin", "dream"] }),
+  );
   // Dream may mount ahead while hidden, so a visit is each time it shows.
   createEffect(
     () => page() === "dream",
@@ -105,7 +111,8 @@ export default function Dream() {
   createEffect(
     () => !desktop() && page() === "dream",
     (own) => {
-      scrollers.set("dream", own ? documentScroller() : scroller);
+      const el = own ? documentScroller() : scroller();
+      if (el) scrollers.set("dream", el);
       return own ? scrollWithWindow("page", "dream") : undefined;
     },
   );
@@ -131,10 +138,15 @@ export default function Dream() {
           }
         />
       </Page>
+      <PullIndicator
+        distance={pull.distance()}
+        ready={pull.ready()}
+        refreshing={pull.refreshing()}
+      />
       <Loading>
         <AvoidSuggestion />
       </Loading>
-      <div ref={scroller} class="flex min-h-0 flex-1 flex-col">
+      <div ref={setScroller} class="flex min-h-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Dream" />}>
           <DreamDeck />
         </Loading>

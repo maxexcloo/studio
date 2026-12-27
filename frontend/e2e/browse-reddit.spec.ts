@@ -269,12 +269,14 @@ test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Hot",
     "New",
-    ...times.map((t) => `Controversial – ${t}`),
+    "Controversial",
     "Rising",
-    ...times.map((t) => `Top – ${t}`),
+    "Top",
+    ...times,
   ]);
-  // One pick sets both.
-  await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
+  await sortButton(page).click();
+  await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
   await expect(sortButton(page)).toHaveText("Top – This Month");
 });
