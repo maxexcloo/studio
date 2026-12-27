@@ -203,34 +203,45 @@ struct GridOptions: View {
   @AppStorage("grid.feed") private var feed = false
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(Session.self) private var session
-  @Binding var query: GalleryQuery
+  /// The gallery's own list, whose days, runs and upscales have choices too.
+  var query: Binding<GalleryQuery>?
 
   var body: some View {
     let preferences = session.catalogue.preferences
-    Picker("Layout", selection: $feed) {
-      Label("Grid", systemImage: "square.grid.3x3").tag(false)
-      Label("Feed", systemImage: "rectangle.grid.1x2").tag(true)
+    if query != nil {
+      Picker("Layout", selection: $feed) {
+        Label("Grid", systemImage: "square.grid.3x3").tag(false)
+        Label("Feed", systemImage: "rectangle.grid.1x2").tag(true)
+      }
+      .pickerStyle(.inline)
     }
-    .pickerStyle(.inline)
-    if !feed {
+    if !feeds {
       ControlGroup {
         Button("Larger Tiles", systemImage: "plus.magnifyingglass") { step(-1) }
         Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { step(1) }
       }
     }
     Section {
-      if !feed { Toggle("Whole Pictures", isOn: $whole) }
-      Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
-      if shows { Toggle("Actions", isOn: Binding { preferences?.tileActions != .never } set: { save(StorePreferencesInput(tileActions: $0 ? .always : .never)) }) }
+      if !feeds { Toggle("Whole Pictures", isOn: $whole) }
+      if query != nil {
+        Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
+        if shows { Toggle("Actions", isOn: Binding { preferences?.tileActions != .never } set: { save(StorePreferencesInput(tileActions: $0 ? .always : .never)) }) }
+      }
       Toggle("Badges", isOn: Binding { preferences?.tileBadges != .never } set: { save(StorePreferencesInput(tileBadges: $0 ? .always : .never)) })
-      if query.kind != .audio {
+      if query?.wrappedValue.kind != .audio {
         Toggle("Captions", isOn: Binding { preferences?.tileCaptions != .never } set: { save(StorePreferencesInput(tileCaptions: $0 ? .always : .never)) })
       }
-      Toggle(
-        "Differences", isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
-      if query.kind == .image { Toggle("Upscales as Items", isOn: $query.upscales) }
+      if let query {
+        Toggle(
+          "Differences",
+          isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
+        if query.wrappedValue.kind == .image { Toggle("Upscales as Items", isOn: query.upscales) }
+      }
     }
   }
+
+  /// Only the gallery's own list has Feed.
+  private var feeds: Bool { feed && query != nil }
 
   /// Whether tiles have actions to show: in Feed, and under the pointer on the Mac.
   private var shows: Bool {

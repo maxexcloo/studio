@@ -226,6 +226,6 @@ struct StoryboardView: View {
     }
     let file = File(storyboard: storyboard.id, title: storyboard.title, brief: storyboard.brief, shots: storyboard.shots)
     guard let text = try? String(decoding: JSONEncoder().encode(file), as: UTF8.self) else { return }
-    router.open(.newChat(ChatStart(file: (storyboardName(storyboard.title, storyboard.brief), text))))
+    router.open(.newChat(ChatStart(hint: "What should change in this storyboard?", file: (storyboardName(storyboard.title, storyboard.brief), text))))
   }
 }

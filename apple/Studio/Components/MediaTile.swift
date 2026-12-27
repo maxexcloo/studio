@@ -9,9 +9,12 @@ struct MediaTile: View, Equatable {
   var note: TileNote?
   var badges = true
   var unviewed = false
+  /// Shows the picture whole rather than filling its tile.
+  var whole = false
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
-    a.size == b.size && a.selected == b.selected && a.note == b.note && a.badges == b.badges && a.unviewed == b.unviewed && a.item == b.item
+    a.size == b.size && a.selected == b.selected && a.note == b.note && a.badges == b.badges && a.unviewed == b.unviewed && a.whole == b.whole
+      && a.item == b.item
   }
 
   var body: some View {
@@ -49,7 +52,7 @@ struct MediaTile: View, Equatable {
           Text(item.label).font(.caption).lineLimit(2).padding(8)
         }
     } else {
-      MediaImage(id: item.shown.id, hash: item.thumbhash, size: size)
+      MediaImage(id: item.shown.id, hash: item.thumbhash, size: size, fill: !whole)
     }
   }
 
