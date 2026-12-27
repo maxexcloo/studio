@@ -28,7 +28,7 @@ final class Router {
   var full: Bool {
     if immersed { return true }
     return switch self[place].last {
-    case .item, .chat, .newChat: true
+    case .item, .chat, .newChat, .comparison, .trail: true
     default: false
     }
   }

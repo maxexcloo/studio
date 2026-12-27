@@ -11,6 +11,9 @@ final class Session {
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 
+  /// Iterate's sessions, and the steps being made in them.
+  @ObservationIgnored private(set) lazy var iterate = IterateStore(session: self)
+
   @ObservationIgnored private(set) lazy var library = Library(session: self)
   @ObservationIgnored private(set) lazy var maker = CharacterMaker(session: self)
   /// The chats, and what every chat draws on.
