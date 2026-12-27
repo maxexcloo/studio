@@ -35,7 +35,7 @@ import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
-import { castNames, limitBadges } from "./limits";
+import { castNames, limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
@@ -232,6 +232,11 @@ function Body(props: { project: DreamProject }) {
       <Show when={limits().length}>
         <Group title="Generation Limits">
           <div class="flex flex-wrap gap-1.5 py-3">
+            <Show when={p().noModel}>
+              <Chip size="sm" tone="warning">
+                {NO_MODEL}
+              </Chip>
+            </Show>
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
         </Group>

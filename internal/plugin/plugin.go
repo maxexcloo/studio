@@ -225,12 +225,14 @@ type Taste struct {
 	Unjudged func(ctx context.Context, tx *sql.Tx, account int64, source string) error
 	// Browsed are the latest outside items the account saved from sites that taught Taste, newest first, at most limit.
 	Browsed func(ctx context.Context, tx *sql.Tx, account int64, sites []string, limit int) ([]taste.Browsed, error)
-	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back.
+	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back, or only
+	// what they say of the media named.
 	Rate   func(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error)
-	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error
-	// Pass learns from the media a Dream card passed as not their taste; Unpass takes it back.
+	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error
+	// Pass learns from the media a Dream card passed as not their taste; Unpass takes it back,
+	// but for what the media in except show.
 	Pass   func(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error
-	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64) error
+	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64, except ...int64) error
 	// Cast is the account's cast of people for Dream's taste ideas; AddCast adds one Dream cast
 	// while it has fewer than taste.CastSize.
 	Cast    func(ctx context.Context, tx *sql.Tx, account int64) ([]string, error)

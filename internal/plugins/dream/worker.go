@@ -999,6 +999,11 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if !rested.IsZero() {
 			return "", "", nil, nil, s.wait(ctx, id, state.Version, rested, "Resting a Model That Kept Failing")
 		}
+		if limit == cloudLimit && cloudResets.IsZero() {
+			// The provider doesn't say when its quota resets, so nor does Dream.
+			s.schedule(id, resets)
+			return "", "", nil, nil, s.transition(ctx, id, state.Version, quotaReached, limit, time.Time{})
+		}
 		if !resets.IsZero() {
 			return "", "", nil, nil, s.limited(ctx, id, state.Version, resets, limit)
 		}

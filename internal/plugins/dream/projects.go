@@ -53,6 +53,11 @@ func (c constraints) allows(lora string) bool {
 	return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, lora))
 }
 
+// runsOn reports whether a project's cards may run on any of models.
+func (c constraints) runsOn(models []string) bool {
+	return len(c.Models) == 0 || slices.ContainsFunc(models, func(m string) bool { return slices.Contains(c.Models, m) })
+}
+
 // sizes are the sizes a project allows for each kind, as WIDTHxHEIGHT.
 type sizes struct {
 	Image []string `json:"image,omitempty"`
@@ -116,12 +121,14 @@ type project struct {
 	// tried by itself.
 	TryOff bool `json:"tryOff"`
 	// LocalTaste keeps the project's verdicts out of the account's taste.
-	LocalTaste bool  `json:"localTaste"`
-	Favoured   bool  `json:"favoured"`
-	Enabled    bool  `json:"enabled"`
-	Archived   bool  `json:"archived"`
-	Version    int64 `json:"version"`
-	Cards      int   `json:"cards"`
+	LocalTaste bool `json:"localTaste"`
+	Favoured   bool `json:"favoured"`
+	Enabled    bool `json:"enabled"`
+	Archived   bool `json:"archived"`
+	// NoModel says none of the models the project allows is left for Dream to use.
+	NoModel bool  `json:"noModel"`
+	Version int64 `json:"version"`
+	Cards   int   `json:"cards"`
 	// CoverIDs are the newest results to show on the project card, and Unseen how many ready cards
 	// arrived since the visit before this one.
 	CoverIDs []int64      `json:"coverIds"`
@@ -301,11 +308,16 @@ func withShares(ctx context.Context, tx *sql.Tx, account int64, list []project) 
 	return nil
 }
 
-// enabledProject picks the active project furthest below its share of the recent project cards.
-func enabledProject(ctx context.Context, tx *sql.Tx, account int64) (project, error) {
+// enabledProject picks the active project furthest below its share of the recent project cards,
+// among those one of models may work for.
+func enabledProject(ctx context.Context, tx *sql.Tx, account int64, models []string) (project, error) {
 	active, err := activeProjects(ctx, tx, account)
-	if err != nil || len(active) == 0 {
+	if err != nil {
 		return project{}, err
+	}
+	active = slices.DeleteFunc(active, func(p project) bool { return !p.Constraints.runsOn(models) })
+	if len(active) == 0 {
+		return project{}, nil
 	}
 	shares := turnShares(active)
 	recent := map[int64]float64{}
@@ -346,7 +358,36 @@ type projectList struct {
 
 func (s *service) projects(ctx context.Context, a store.Account, in projectsQuery) (projectList, error) {
 	list, err := s.listProjects(ctx, a.ID, in.Archived == "true")
+	s.markNoModel(ctx, a, list)
 	return projectList{list}, err
+}
+
+// markNoModel marks the projects limited to models Dream no longer has. While Radiance can't list
+// its models, nothing is known of them.
+func (s *service) markNoModel(ctx context.Context, a store.Account, list []project) {
+	if !slices.ContainsFunc(list, func(p project) bool { return len(p.Constraints.Models) > 0 }) {
+		return
+	}
+	// A Radiance slow to answer doesn't hold the projects up.
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	r := &radianceModels{account: a}
+	var models []string
+	for _, kind := range []string{"image", "video"} {
+		for _, provider := range []store.Provider{store.ProviderRadiance, store.ProviderCloud} {
+			if !s.runs(kind, provider) || provider == store.ProviderCloud && !s.cloudAllowed(a) {
+				continue
+			}
+			offered, err := r.selectable(ctx, s, kind, provider)
+			if err != nil {
+				return
+			}
+			models = append(models, offered...)
+		}
+	}
+	for i := range list {
+		list[i].NoModel = !list[i].Constraints.runsOn(models)
+	}
 }
 
 func (s *service) listProjects(ctx context.Context, account int64, archived bool) ([]project, error) {
@@ -378,7 +419,12 @@ func (s *service) project(ctx context.Context, a store.Account, in named) (proje
 		target = list[0]
 		return err
 	})
-	return target, err
+	if err != nil {
+		return target, err
+	}
+	list := []project{target}
+	s.markNoModel(ctx, a, list)
+	return list[0], nil
 }
 
 func (s *service) createProject(ctx context.Context, a store.Account, in projectInput) (project, error) {

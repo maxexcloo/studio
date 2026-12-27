@@ -28,7 +28,7 @@ import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { showResults } from "../gallery/show-results";
-import { limitBadges } from "./limits";
+import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet } from "./project-sheet";
@@ -175,6 +175,11 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           <div class="mt-1 flex flex-wrap gap-1.5">
             <Show when={!p().enabled}>
               <Chip size="sm">Disabled</Chip>
+            </Show>
+            <Show when={p().noModel}>
+              <Chip size="sm" tone="warning">
+                {NO_MODEL}
+              </Chip>
             </Show>
             <Show when={p().favoured}>
               <Chip size="sm">Higher Priority</Chip>

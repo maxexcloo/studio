@@ -226,10 +226,18 @@ func (s *Service) dream(account int64, value any) {
 	}
 	switch state.Status {
 	case "quota_reached":
-		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: "Dream reached today's limit. More tomorrow.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: limitReason(state), URL: "/dream"}})
 	case "paused":
 		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to review or resume it.", URL: "/dream"}})
 	}
+}
+
+// limitReason is why Dream waits and, where known, when it resumes, as its page says it.
+func limitReason(state plugin.DreamState) string {
+	if state.ResumesAt == 0 {
+		return state.Error
+	}
+	return state.Error + " · Resumes " + time.UnixMilli(state.ResumesAt).Format("Mon 2 Jan, 15:04")
 }
 
 // chat tells of a chat reply that finished; a stopped or failed one says nothing.

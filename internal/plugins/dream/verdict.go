@@ -691,14 +691,15 @@ func (s *service) variations(ctx context.Context, a store.Account, in variations
 	return job, nil
 }
 
-// acceptDiscard keeps a passed result after all, taking back any dislike its pass set.
+// acceptDiscard keeps a passed result after all, taking back any dislike its pass set and what that taught.
 func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	var card int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
-		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+		var rating *int64
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,c.rating_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, in.ID, a.ID).
-			Scan(&card, &previous)
+			Scan(&card, &previous, &rating)
 		if err != nil {
 			return err
 		}
@@ -714,8 +715,25 @@ func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) 
 		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", in.ID, a.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, in.ID)
-		return err
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, in.ID); err != nil {
+			return err
+		}
+		if rating != nil {
+			if err := s.Taste.Unrate(ctx, tx, a.ID, []int64{*rating}, in.ID); err != nil {
+				return err
+			}
+		}
+		// What the card's other disliked results show stays learnt.
+		rows, err := tx.QueryContext(ctx, `SELECT m.media_id FROM dream_members m JOIN media x ON x.id=m.media_id
+			WHERE m.card_id=? AND m.choice='pass' AND x.verdict='hide'`, card)
+		if err != nil {
+			return err
+		}
+		disliked, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		if err != nil {
+			return err
+		}
+		return s.Taste.Unpass(ctx, tx, a.ID, card, disliked...)
 	})
 	if err == nil {
 		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: card, Status: "decided", TasteChanged: true, GalleryAdded: &[]int64{in.ID}})

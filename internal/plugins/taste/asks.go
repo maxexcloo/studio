@@ -182,19 +182,28 @@ func Heard(ctx context.Context, db *store.Store, account int64, source, text str
 
 func passSource(card int64) string { return fmt.Sprintf("dream:%d", card) }
 
-// RecordPass learns from results a Dream card passed as not their taste: what their tags show.
-func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error {
+// shownTags are the tags of an account's media, in turn.
+func shownTags(ctx context.Context, tx *sql.Tx, account int64, media []int64) ([]string, error) {
 	var tags []string
 	for _, id := range media {
 		rows, err := tx.QueryContext(ctx, "SELECT tag FROM media_tags WHERE media_id=? AND account_id=?", id, account)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		list, err := store.Collect(rows, func(rows *sql.Rows) (tag string, err error) { return tag, rows.Scan(&tag) })
 		if err != nil {
-			return err
+			return nil, err
 		}
 		tags = append(tags, list...)
+	}
+	return tags, nil
+}
+
+// RecordPass learns from results a Dream card passed as not their taste: what their tags show.
+func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error {
+	tags, err := shownTags(ctx, tx, account, media)
+	if err != nil {
+		return err
 	}
 	return record(ctx, tx, account, passSource(card), time.Now().UnixMilli(), inferredWeight, avoid, tags)
 }
@@ -241,9 +250,22 @@ func Browsed(ctx context.Context, tx *sql.Tx, account int64, sites []string, lim
 	})
 }
 
-// ForgetPass takes back what a Dream card's pass taught, for Undo.
-func ForgetPass(ctx context.Context, tx *sql.Tx, account, card int64) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND source=?", account, passSource(card))
+// ForgetPass takes back what a Dream card's pass taught, but for what the media in except show.
+func ForgetPass(ctx context.Context, tx *sql.Tx, account, card int64, except ...int64) error {
+	tags, err := shownTags(ctx, tx, account, except)
+	if err != nil {
+		return err
+	}
+	keys := make([]string, len(tags))
+	for i, tag := range tags {
+		keys[i] = taste.Key(tag)
+	}
+	kept, err := json.Marshal(keys)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND source=? AND key NOT IN (SELECT value FROM json_each(?))",
+		account, passSource(card), string(kept))
 	return err
 }
 

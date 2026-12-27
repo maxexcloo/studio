@@ -78,8 +78,17 @@ func Applies(ctx context.Context, tx *sql.Tx, account int64, area string) (bool,
 }
 
 // unrate takes back an account's ratings.
-func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error {
+func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error {
 	for _, id := range ratings {
+		for _, item := range media {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM taste_choices WHERE media_id=? AND rating_id IN
+				(SELECT id FROM taste_ratings WHERE id=? AND account_id=?)`, item, id, account); err != nil {
+				return err
+			}
+		}
+		if len(media) > 0 {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE id=? AND account_id=?", id, account); err != nil {
 			return err
 		}
