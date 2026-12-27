@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -59,41 +60,12 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 				}
 			}))
 			defer gateway.Close()
-			client, err := remote.New(gateway.URL, "key", time.Minute)
+			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL)
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithCancel(t.Context())
-			dir := t.TempDir()
-			db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			hub := events.New()
-			files, err := media.New(filepath.Join(dir, "studio"), db, hub)
-			if err != nil {
-				t.Fatal(err)
-			}
-			q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"cloud.video": provider{&cloud{db: db, client: client}, "video"}})
-			q.AutoRetry(time.Millisecond, 1)
-			t.Cleanup(func() {
-				cancel()
-				q.Wait()
-				db.Close()
-			})
-			account, err := db.SignIn(ctx, "fixture", "Fixture", true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			job, err := q.Admit(ctx, account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for deadline := time.Now().Add(20 * time.Second); job.Status != "done" && job.Status != "failed"; time.Sleep(10 * time.Millisecond) {
-				if job, err = db.Job(ctx, account.ID, job.ID); err != nil || time.Now().After(deadline) {
-					t.Fatalf("the job never settled: %+v %v", job, err)
-				}
-			}
+			job = settle(t, db, job)
 			// A retry would start within a millisecond.
 			time.Sleep(200 * time.Millisecond)
 			if submits.Load() != 1 || downloads.Load() != test.downloads || job.Status != test.status {
@@ -104,5 +76,52 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 				t.Errorf("the failure says %q", job.Error)
 			}
 		})
+	}
+}
+
+// cloudVideos opens Studio's queue in dir with a gateway's cloud videos, retrying a failed job at
+// once, and returns what stops it as a restart does.
+func cloudVideos(t *testing.T, dir, gateway string) (*queue.Queue, *store.Store, store.Account, func()) {
+	t.Helper()
+	client, err := remote.New(gateway, "key", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"cloud.video": provider{&cloud{db: db, client: client}, "video"}})
+	q.AutoRetry(time.Millisecond, 1)
+	stop := sync.OnceFunc(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	t.Cleanup(stop)
+	account, err := db.SignIn(ctx, "fixture", "Fixture", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return q, db, account, stop
+}
+
+// settle waits for a job to finish or fail.
+func settle(t *testing.T, db *store.Store, job store.Job) store.Job {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		now, err := db.Job(t.Context(), job.AccountID, job.ID)
+		if err != nil || time.Now().After(deadline) {
+			t.Fatalf("the job never settled: %+v %v", now, err)
+		}
+		if now.Status == "done" || now.Status == "failed" {
+			return now
+		}
 	}
 }
