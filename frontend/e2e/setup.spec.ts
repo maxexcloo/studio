@@ -64,11 +64,8 @@ test("A new Studio's administrator is taken from an account to a first picture, 
 
   await step(page, "Your Account");
   await expect(page.getByText("ada", { exact: true })).toBeVisible();
-  // Display name is editable inline in the Account step.
-  await button(page, "Edit").first().click();
-  await page.getByLabel("Display Name", { exact: true }).fill("Ada Lovelace");
-  await button(page, "Save").click();
-  await expect(page.getByText("Ada Lovelace", { exact: true })).toBeVisible();
+  // The username is the name of someone who signs in with a password.
+  await expect(page.getByText("Display Name", { exact: true })).toBeHidden();
   await button(page, "Continue").click();
 
   // An address nothing answers at fails Test Connection and Connect; the right one answers with its model count.
@@ -104,7 +101,7 @@ test("A new Studio's administrator is taken from an account to a first picture, 
 
   await step(page, "Make a First Picture");
   const me = await page.request.get(`${origin}/api/me`).then((r) => r.json());
-  expect(me.name).toBe("Ada Lovelace");
+  expect(me.name).toBe("ada");
   expect(me.enabledPlugins).not.toContain("push");
   expect(me.enabledPlugins).not.toContain("civitai");
   if (isPhone(page)) {

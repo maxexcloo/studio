@@ -34,6 +34,7 @@ type videoFleet struct {
 	// download, when set, serves a finished video's nth download itself when it returns true.
 	download  func(w http.ResponseWriter, n int) bool
 	downloads int
+	deletes   int
 }
 
 func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +60,9 @@ func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, _ = fmt.Fprintf(w, `{"id":"video-%s","status":"queued"}`, text(request["model"]))
+	case r.Method == http.MethodDelete:
+		v.deletes++
+		_, _ = io.WriteString(w, `{}`)
 	case strings.HasSuffix(path, "/content"):
 		v.downloads++
 		if v.download != nil && v.download(w, v.downloads) {
@@ -187,9 +191,9 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 		results int
 	}{
 		"an invalid request stops": {&videoFleet{fail: only("", `{"code":"invalid_request","message":"the clip is too short"}`)},
-			[]string{"first"}, "the clip is too short", 0},
+			[]string{"first"}, refusedRun, 0},
 		"a refused request stops": {&videoFleet{refuse: refuses(400, `{"error":{"message":"size: not a size this model makes"}}`)},
-			[]string{"first"}, "size: not a size this model makes", 0},
+			[]string{"first"}, "This model doesn't make that size — try another size", 0},
 		"a failed run retries, then switches": {&videoFleet{fail: only("first", broke)},
 			[]string{"first", "first", "sibling"}, "", 1},
 		"every model failing ends": {&videoFleet{fail: only("", broke)},
@@ -231,7 +235,7 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 }
 
 // A finished video whose download drops is downloaded again, not made again; one Studio's own
-// storage can't keep fails and says so.
+// storage can't keep, though its folder works, is never made again and says so.
 func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -259,12 +263,20 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 				}
 				return false
 			}
-		}, 1, 0, "Studio could not access the media file"},
+		}, 3, 0, "Studio could not save the finished result"},
+		"a result that can't be saved": {func(*testing.T) func(http.ResponseWriter, int) bool {
+			return func(w http.ResponseWriter, _ int) bool {
+				_, _ = io.WriteString(w, "no thumbnail can be made of this")
+				return true
+			}
+		}, 1, 0, "Studio could not save the finished result"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fleet := &videoFleet{download: test.download(t)}
 			q, a := newVideoQueue(t, fleet)
+			q.AutoRetry(time.Millisecond, 1)
+			q.saveDelays = []time.Duration{time.Millisecond, time.Millisecond}
 			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -276,6 +288,11 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 			if renders := len(fleet.models()); renders != 1 || downloads != test.downloads || results != test.results || end.Error != test.error {
 				t.Fatalf("%d renders, %d downloads, %d results and error %q, want 1, %d, %d and %q",
 					renders, downloads, results, end.Error, test.downloads, test.results, test.error)
+			}
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			if q.streaks["first"] != 0 {
+				t.Errorf("the model counts %d failures, none its own", q.streaks["first"])
 			}
 		})
 	}

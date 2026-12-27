@@ -601,6 +601,14 @@ export interface StudioRoutes {
     response: void;
     transport: "redirect";
   };
+  "GET /api/auth/return": {
+    params: Record<string, never>;
+    query: { "to"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "redirect";
+  };
   "GET /api/characters": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3250,6 +3258,7 @@ export interface StudioEventMap {
   "chat.conversation.changed": ChatConversation;
   "chat.conversation.deleted": StoreRemoved;
   "chat.delta": ChatStreamedText;
+  "chat.draft.dropped": ChatDroppedDraft;
   "chat.message": ChatThreadMessage;
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
@@ -3340,6 +3349,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.conversation.changed",
   "chat.conversation.deleted",
   "chat.delta",
+  "chat.draft.dropped",
   "chat.message",
   "chat.messages.deleted",
   "chat.messages.removed",
@@ -3500,6 +3510,8 @@ export type ChatConversationPage = { "facets"?: ChatConversationFacets; "items":
 export type ChatDeletedMessages = { "conversationId": string; "ids": Array<number> | null; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
+
+export type ChatDroppedDraft = { "conversationId": string; };
 
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
@@ -4269,13 +4281,13 @@ export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "ro
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
-export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
+export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; "off"?: Array<string>; };
 
 export type StoreAccessChange = { "accountId": number; "groupId": string; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -4337,7 +4349,7 @@ export type StoreHeldModel = { "error": string; "group": number; "model": string
 
 export type StoreIDs = { "ids": Array<number> | null; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "strength"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 

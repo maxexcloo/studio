@@ -82,6 +82,8 @@ type Access struct {
 	AllModels bool            `json:"allModels"`
 	Models    []string        `json:"models"`
 	Features  map[string]bool `json:"features"`
+	// Off are the features the account's group allows that the person turned off for themselves.
+	Off []string `json:"off,omitempty"`
 }
 
 func (a Account) AllowsModel(model string) bool {
@@ -120,8 +122,13 @@ func scanAccount(row scanner) (Account, error) {
 	admin := a.Role == Administrator
 	a.Access.AllModels = admin || (all != nil && *all)
 	for key := range features {
-		a.Access.Features[key] = (admin || group[key]) && !narrowed[key]
+		allowed := admin || group[key]
+		a.Access.Features[key] = allowed && !narrowed[key]
+		if allowed && narrowed[key] {
+			a.Access.Off = append(a.Access.Off, key)
+		}
 	}
+	slices.Sort(a.Access.Off)
 	return a, nil
 }
 
@@ -143,7 +150,15 @@ func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool
 	var account Account
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
+		var deleted bool
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM deleted_accounts WHERE subject_hash=?)", TokenHash(subject)).Scan(&deleted)
+		if err != nil {
+			return err
+		}
+		if deleted {
+			return sql.ErrNoRows
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
 			VALUES (?,?,CASE WHEN ? THEN 'administrator' ELSE 'user' END,(SELECT group_id FROM account_defaults))
 			ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject WHERE accounts.deleted=0 AND accounts.disabled=0
 			RETURNING id`, subject, name, subject == "local").Scan(&id)

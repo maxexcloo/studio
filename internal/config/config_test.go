@@ -205,6 +205,11 @@ func TestResolveEditAllowsPartialAgentSetupWhileRejectingConflicts(t *testing.T)
 	if _, err := f.ResolveEdit(settings, half, "agent.model-dir"); err != nil {
 		t.Errorf("ResolveEdit rejected partial agent.model-dir: %v", err)
 	}
+	// Another setting saves meanwhile, as it does while single sign-on is half filled in.
+	half["auth.mode"] = json.RawMessage(`"oidc"`)
+	if _, err := f.ResolveEdit(settings, half, "models.vision"); err != nil {
+		t.Errorf("ResolveEdit rejected another setting: %v", err)
+	}
 	conflict := map[string]json.RawMessage{
 		"agent.url":       json.RawMessage(`"http://agent:8790"`),
 		"agent.model-dir": json.RawMessage(`"/models"`),

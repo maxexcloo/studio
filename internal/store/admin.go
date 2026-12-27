@@ -163,65 +163,62 @@ func (s *Store) EditAdminAccount(ctx context.Context, actor, id int64, p Account
 		if a.Name == "" || len(a.Name) > MaxAccountName || (a.Role != Administrator && a.Role != User) {
 			return ErrInvalidAccount
 		}
-		return saveAccount(ctx, tx, actor, &a, false)
+		return saveAccount(ctx, tx, actor, &a)
 	})
 	return a, err
 }
 
-func (s *Store) SaveAdminAccount(ctx context.Context, actor int64, a AdminAccount, remove bool) (AdminAccount, error) {
+func (s *Store) SaveAdminAccount(ctx context.Context, actor int64, a AdminAccount) (AdminAccount, error) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		return saveAccount(ctx, tx, actor, &a, remove)
+		return saveAccount(ctx, tx, actor, &a)
 	})
 	return a, err
 }
 
-func saveAccount(ctx context.Context, tx *sql.Tx, actor int64, a *AdminAccount, remove bool) error {
+func saveAccount(ctx context.Context, tx *sql.Tx, actor int64, a *AdminAccount) error {
 	if a.ID == actor {
 		return ErrAccountConflict
 	}
-	if remove {
-		if err := tx.QueryRowContext(ctx, `UPDATE accounts SET deleted=1, disabled=1,group_id=NULL
-			WHERE id=? AND deleted=0 RETURNING id`, a.ID).Scan(&a.ID); err != nil {
-			return err
-		}
+	if a.Role == Administrator {
+		a.GroupID = nil
 	} else {
-		if a.Role == Administrator {
-			a.GroupID = nil
-		} else {
-			group := ""
-			if a.GroupID != nil {
-				group = *a.GroupID
-			}
-			err := tx.QueryRowContext(ctx, `SELECT id FROM account_groups WHERE
-				id=coalesce(nullif(?,''),(SELECT group_id FROM account_defaults))`, group).Scan(&group)
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrAccountConflict
-			}
-			if err != nil {
-				return err
-			}
-			a.GroupID = &group
+		group := ""
+		if a.GroupID != nil {
+			group = *a.GroupID
 		}
-		if a.Subject != "" {
-			var exists bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE subject=? AND id<>?)`, a.Subject, a.ID).Scan(&exists); err != nil {
-				return err
-			}
-			if exists {
-				return ErrAccountConflict
-			}
+		err := tx.QueryRowContext(ctx, `SELECT id FROM account_groups WHERE
+			id=coalesce(nullif(?,''),(SELECT group_id FROM account_defaults))`, group).Scan(&group)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrAccountConflict
 		}
-		if a.ID == 0 {
-			return tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled) VALUES(?,?,?,?,?)
-				RETURNING id`, a.Subject, a.Name, a.Role, a.GroupID, a.Disabled).Scan(&a.ID)
-		}
-		if err := tx.QueryRowContext(ctx, `UPDATE accounts SET name=?,role=?,group_id=?,disabled=?,subject=coalesce(nullif(?,''),subject)
-				WHERE id=? AND deleted=0 RETURNING subject`, a.Name, a.Role, a.GroupID, a.Disabled, a.Subject, a.ID).Scan(&a.Subject); err != nil {
+		if err != nil {
 			return err
 		}
+		a.GroupID = &group
+	}
+	if a.Subject != "" {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE subject=? AND id<>?)`, a.Subject, a.ID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return ErrAccountConflict
+		}
+		// An administrator naming a deleted account's identity lets that person back in, afresh.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM deleted_accounts WHERE subject_hash=?", TokenHash(a.Subject)); err != nil {
+			return err
+		}
+	}
+	if a.ID == 0 {
+		return tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled) VALUES(?,?,?,?,?)
+			RETURNING id`, a.Subject, a.Name, a.Role, a.GroupID, a.Disabled).Scan(&a.ID)
+	}
+	if err := tx.QueryRowContext(ctx, `UPDATE accounts SET name=?,role=?,group_id=?,disabled=?,subject=coalesce(nullif(?,''),subject)
+			WHERE id=? AND deleted=0 RETURNING subject`, a.Name, a.Role, a.GroupID, a.Disabled, a.Subject, a.ID).Scan(&a.Subject); err != nil {
+		return err
 	}
 	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=?", a.ID)
 	return err

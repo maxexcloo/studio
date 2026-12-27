@@ -384,8 +384,12 @@ func retried(id int64, job store.Job, err error) RetryOutcome {
 	return outcome
 }
 
+// errStays is a held job no other model can make, which stays as it is.
+var errStays = fmt.Errorf("%w: no other model can make this", ErrJobState)
+
 // RetryHeld runs a run's held models again: their failed jobs and then those waiting, on the same
-// model, or all on the closest working one when switches is set.
+// model, or each on the closest working one when switches is set. A model stays held while jobs
+// only it can make wait for it.
 func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, switches bool) ([]RetryOutcome, error) {
 	state, err := q.db.QueueState(ctx, a.ID)
 	if err != nil {
@@ -407,8 +411,8 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 			return nil, err
 		}
 	}
-	checked := map[string]bool{}
 	outcomes := []RetryOutcome{}
+	kept, moved, stayed := map[string]bool{}, false, false
 	for _, job := range jobs {
 		if !switches {
 			if job.Status == "failed" {
@@ -417,18 +421,17 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 			}
 			continue
 		}
+		// One already at its provider runs on.
+		if job.Status == "queued" && q.Sent(job.ID) {
+			continue
+		}
 		// A waiting job is stopped to switch, so one no model can take keeps waiting instead.
-		if !checked[job.Model] {
-			if _, ok := q.Closest(ctx, a, again(job), nil); !ok {
-				return outcomes, fmt.Errorf("%w: no other model can make this", ErrJobState)
-			}
-			checked[job.Model] = true
+		if _, ok := q.Closest(ctx, a, again(job), nil); !ok {
+			outcomes, stayed = append(outcomes, retried(job.ID, job, errStays)), true
+			kept[job.Model] = kept[job.Model] || job.Status == "queued"
+			continue
 		}
 		if job.Status == "queued" {
-			// One already at its provider runs on.
-			if q.Sent(job.ID) {
-				continue
-			}
 			if _, err := q.cancel(ctx, a.ID, job.ID, true); err != nil {
 				outcomes = append(outcomes, retried(job.ID, job, err))
 				continue
@@ -436,10 +439,18 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 		}
 		fresh, err := q.retry(ctx, a, job.ID, 0, true)
 		outcomes = append(outcomes, retried(job.ID, fresh, err))
+		moved = moved || err == nil
 	}
 	if switches {
-		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {
-			return outcomes, err
+		if stayed && !moved {
+			return outcomes, errStays
+		}
+		for _, held := range state.HeldModels {
+			if held.Group == group && !kept[held.Model] {
+				if err := q.db.ReleaseGroupModels(ctx, a.ID, group, held.Model); err != nil {
+					return outcomes, err
+				}
+			}
 		}
 	}
 	_, err = q.release(ctx, a.ID)

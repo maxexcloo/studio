@@ -27,6 +27,7 @@ import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
+import { keptSeed } from "./recreate-menu";
 import { selectAll } from "./select-all";
 import {
   animateItems,
@@ -122,7 +123,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               {
                 ...createAction("recreate"),
                 split: true,
-                onSelect: each((m) => m.prompt && actions.again(m)),
+                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
                 items: recreateItems(sel(), each),
               },
             ]
@@ -153,7 +154,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ...createAction("recreate"),
               ...(picked().some((m) => m.prompt) && {
                 split: true,
-                onSelect: each((m) => m.prompt && actions.again(m)),
+                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
               }),
               items: recreateItems(sel(), each),
             },

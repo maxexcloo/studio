@@ -61,36 +61,39 @@ const linkedOver: string | undefined = history.state?.under;
 export function App(props: { children: JSX.Element }) {
   return (
     <Errored
-      fallback={(error, reset) =>
-        newBuild(error(), { class: "h-dvh justify-center" }) ?? (
-          <Empty
-            class="h-dvh justify-center"
-            action={
-              <div class="flex flex-wrap justify-center gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    refetchFailed();
-                    reset();
-                  }}
-                >
-                  Try Again
-                </Button>
-                <CopyButton
-                  label="Copy Details"
-                  variant="secondary"
-                  size="md"
-                  text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
-                >
-                  Copy Details
-                </CopyButton>
-              </div>
-            }
-          >
-            {(error() as Error | undefined)?.message || "Something went wrong."}
-          </Empty>
-        )
-      }
+      fallback={(error, reset) => {
+        const again = () => {
+          refetchFailed();
+          reset();
+        };
+        // Back online, it tries again by itself.
+        window.addEventListener("online", again, { once: true });
+        onCleanup(() => window.removeEventListener("online", again));
+        return (
+          newBuild(error(), { class: "h-dvh justify-center" }) ?? (
+            <Empty
+              class="h-dvh justify-center"
+              action={
+                <div class="flex flex-wrap justify-center gap-2">
+                  <Button variant="secondary" onClick={again}>
+                    Try Again
+                  </Button>
+                  <CopyButton
+                    label="Copy Details"
+                    variant="secondary"
+                    size="md"
+                    text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
+                  >
+                    Copy Details
+                  </CopyButton>
+                </div>
+              }
+            >
+              {(error() as Error | undefined)?.message || "Something went wrong."}
+            </Empty>
+          )
+        );
+      }}
     >
       <Content>{props.children}</Content>
     </Errored>

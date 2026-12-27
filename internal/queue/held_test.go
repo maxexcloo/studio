@@ -95,7 +95,7 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if held := state.HeldModels[0]; held.Group != group || held.Model != "picky" || held.Error != "num_inference_steps: must be 8 or less" {
+	if held := state.HeldModels[0]; held.Group != group || held.Model != "picky" || held.Error != "This model doesn't take that step count" {
 		t.Fatalf("held %+v", held)
 	}
 	q.Wait()

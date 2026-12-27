@@ -7,8 +7,8 @@ import { useRestart } from "../../queries/admin";
 import { noop } from "../../queries/client";
 import { useFleet, useReloadRadiance } from "../../queries/fleet";
 import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
 import { SNACKBAR } from "../../ui/notice-slot";
+import { confirmRestart } from "./restart";
 
 const [dismissedRestart, setDismissedRestart] = createSignal("");
 const [dismissedFleet, setDismissedFleet] = createSignal("");
@@ -27,7 +27,6 @@ export default function RestartBanner() {
   const restart = useRestart();
   const fleet = useFleet();
   const reloadRadiance = useReloadRadiance();
-  const [confirming, setConfirming] = createSignal(false);
 
   const pendingKey = () => {
     const keys = ((config.isSuccess && config.data) || [])
@@ -66,20 +65,15 @@ export default function RestartBanner() {
           <Button size="sm" variant="tertiary" onClick={() => setDismissedRestart(pendingKey())}>
             Later
           </Button>
-          <Button size="sm" pending={restart.isPending} onClick={() => setConfirming(true)}>
+          <Button
+            size="sm"
+            pending={restart.isPending}
+            onClick={() => confirmRestart(config.data, () => restart.mutate())}
+          >
             Restart
           </Button>
         </div>
       </Show>
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Restart Studio"
-        action="Restart"
-        onConfirm={() => void restart.mutate()}
-      >
-        Studio restarts to apply your changed settings. Unfinished work resumes once it is back.
-      </Confirm>
     </>
   );
 }

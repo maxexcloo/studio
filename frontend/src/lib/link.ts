@@ -16,3 +16,9 @@ export const ownControls = (el: HTMLElement) =>
     (e) => (e.target as Element).closest("a, button") !== el && e.preventDefault(),
     { capture: true },
   );
+
+/** An address within this app, read as the browser would follow it; nothing for any other. */
+export const appPath = (to: string | undefined, origin = location.origin) =>
+  to?.startsWith("/") && URL.canParse(to, origin) && new URL(to, origin).origin === origin
+    ? to
+    : undefined;

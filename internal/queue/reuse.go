@@ -37,9 +37,13 @@ type Reuse struct {
 // MaxReuse caps the items one reuse request names.
 const MaxReuse = 50
 
-// ReusedProvider is the provider that makes a kind of media with a model: the cloud for Grok models.
-func ReusedProvider(kind, model string) store.Provider {
-	if strings.HasPrefix(model, radiance.CloudFamily+"-"+kind) {
+// SetCloudKind sets what names the kind of media a cloud model makes, empty for any other model.
+func (q *Queue) SetCloudKind(kind func(model string) string) { q.cloudKind = kind }
+
+// ProviderOf is the provider that makes a kind of media with a model: the cloud for Grok models and
+// the others its gateway lists.
+func (q *Queue) ProviderOf(kind, model string) store.Provider {
+	if strings.HasPrefix(model, radiance.CloudFamily+"-"+kind) || q != nil && q.cloudKind != nil && q.cloudKind(model) == kind {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance
@@ -48,7 +52,7 @@ func ReusedProvider(kind, model string) store.Provider {
 // ReuseJob builds the request for one item. The item's settings carry over only to the same
 // model and kind; the seed carries over only for Same Seed. A count sets an image job's result
 // count; without one the item's count carries over.
-func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
+func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
 		kind = r.Kind
@@ -93,7 +97,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		in.References = []store.Reference{{ID: item.ID}}
 	}
 	// The cloud makes one result a job, so Recreate repeats its job instead.
-	provider := ReusedProvider(kind, model)
+	provider := q.ProviderOf(kind, model)
 	if r.Count > 0 {
 		count := int64(r.Count)
 		in.Count = &count
@@ -140,7 +144,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		}
 		before := len(jobs)
 		for _, run := range runs {
-			job, err := ReuseJob(item, run)
+			job, err := q.ReuseJob(item, run)
 			if errors.Is(err, ErrInvalidJob) {
 				continue
 			}

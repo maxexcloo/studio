@@ -355,6 +355,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
+	tasks.Go("erase deleted accounts", func() { api.EraseDeleted(ctx) })
 	if days := cfg.Gallery.ArchiveUnratedDays; days > 0 {
 		tasks.Go("archive unrated", func() { files.ArchiveUnrated(ctx, days) })
 	}

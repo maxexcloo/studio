@@ -130,7 +130,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": provider.URL}},
 		})
-	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
 	page := apitest.ReadJSON[apitest.Pages[struct {
 		ID         int

@@ -116,7 +116,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 "work":{"type":"object","description":"set_work: the account's overrides by preferences' names (`+workFields+`); an empty value takes Studio's."}`, ""),
 			Description: "Read users, groups, feature grants and the default group, or, only when asked, save a group, set the default group, move a user to a group or role, or disable a user. Never changes the caller's own account."}
 		out["delete_account"] = plugin.Tool{Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
-"account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Their gallery is kept."},
+"account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Everything of theirs is erased for good: gallery and files, prompts, chats, Taste, keys and settings."},
 "gallery":{"type":"boolean","description":"With account: delete every item in their gallery and its files instead, keeping the account."},
 "group_id":{"type":"string","description":"The group to remove. It must be empty and not the default."}`, ""),
 			Description: "Delete one user, one user's gallery or one group. Only when the user asks. Never deletes the caller's own account."}
@@ -206,7 +206,7 @@ func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Action == "delete_group" || args.Action == "delete_user" {
+	if args.Action == "delete_group" {
 		return nil, plugin.Choose(accountActions)
 	}
 	return s.changeAccounts(ctx, a, args)
@@ -234,7 +234,10 @@ func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.R
 	if args.GroupID != nil {
 		return s.changeAccounts(ctx, a, accountArgs{Action: "delete_group", GroupID: args.GroupID})
 	}
-	return s.changeAccounts(ctx, a, accountArgs{Action: "delete_user", Account: args.Account})
+	if _, err := s.admin().DeleteAccount(ctx, a, plugin.AccountID{ID: args.Account}); err != nil {
+		return nil, err
+	}
+	return s.Store.Admin(ctx, a.ID)
 }
 
 func (s services) changeAccounts(ctx context.Context, a store.Account, args accountArgs) (any, error) {
@@ -291,18 +294,11 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 			return nil, err
 		}
 		group, event = *args.GroupID, store.GroupChanged
-	case "set_user", "delete_user":
-		remove := args.Action == "delete_user"
-		if args.Account <= 0 || !remove && args.GroupID == nil && args.Role == nil && args.Disabled == nil {
+	case "set_user":
+		if args.Account <= 0 || args.GroupID == nil && args.Role == nil && args.Disabled == nil {
 			return nil, invalid("give set_user an account and a group_id, role or disabled")
 		}
-		var saved store.AdminAccount
-		var err error
-		if remove {
-			saved, err = s.Store.SaveAdminAccount(ctx, a.ID, store.AdminAccount{ID: args.Account}, true)
-		} else {
-			saved, err = s.Store.EditAdminAccount(ctx, a.ID, args.Account, store.AccountPatch{GroupID: args.GroupID, Role: args.Role, Disabled: args.Disabled})
-		}
+		saved, err := s.Store.EditAdminAccount(ctx, a.ID, args.Account, store.AccountPatch{GroupID: args.GroupID, Role: args.Role, Disabled: args.Disabled})
 		if errors.Is(err, store.ErrAccountConflict) || errors.Is(err, store.ErrInvalidAccount) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}
@@ -311,7 +307,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		}
 		account, event = saved.ID, store.AccountChanged
 		// The change ends the account's sessions, so its open pages go too, as from Settings.
-		defer s.Disconnect(saved.ID, remove)
+		defer s.Disconnect(saved.ID)
 	default:
 		return nil, plugin.Choose(accountActions)
 	}

@@ -44,8 +44,8 @@ type Services struct {
 	DataDir string
 	// Connected reports whether an account has an open event stream.
 	Connected func(account int64) bool
-	// Disconnect closes an account's open event streams, forgetting its events when it was removed.
-	Disconnect func(account int64, removed bool)
+	// Disconnect closes an account's open event streams.
+	Disconnect func(account int64)
 	// Version is the build's version, "dev" for a local build.
 	Version string
 	// SingleUser reports whether Studio runs for one person with no sign-in or accounts.
@@ -145,6 +145,9 @@ type Cloud struct {
 	Generation func(id string) (queue.Capabilities, bool)
 	// GenerationModels lists the gateway's image and video models; nil without the Cloud plugin.
 	GenerationModels func(ctx context.Context) ([]string, error)
+	// Kind is the kind of media a model the gateway lists makes, empty for any other. It answers from
+	// the list last read, never asking the gateway; nil without the Cloud plugin.
+	Kind func(id string) string
 	// Quota is the share of the provider's quota used, from 0 to 100, and when it resets; ok is false
 	// where the provider reports none. nil without the Cloud plugin.
 	Quota func(ctx context.Context) (used float64, resets time.Time, ok bool)
@@ -436,13 +439,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.Publish = hub.Publish
 	services.Connected = hub.HasConnections
-	services.Disconnect = func(account int64, removed bool) {
-		if removed {
-			hub.DeleteAccount(account)
-		} else {
-			hub.DisconnectAccount(account)
-		}
-	}
+	services.Disconnect = hub.DisconnectAccount
 	ids, err := order(registered, configs)
 	if err != nil {
 		return nil, err
@@ -467,6 +464,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
+			if services.Queue != nil {
+				services.Queue.SetCloudKind(part.Cloud.Kind)
+			}
 		}
 		if part.Posts != nil {
 			*services.Posts = *part.Posts

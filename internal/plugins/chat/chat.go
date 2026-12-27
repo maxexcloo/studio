@@ -101,6 +101,7 @@ func (s *service) draftOf(id string) *draft {
 
 var (
 	conversationChanged = events.Of[Conversation]("chat.conversation.changed")
+	draftDropped        = events.Of[droppedDraft]("chat.draft.dropped")
 	messageSaved        = events.Of[threadMessage]("chat.message")
 	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
 	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
@@ -125,6 +126,11 @@ type deletedMessages struct {
 // removedAfter says a thread drops every message after one, as another branch takes their place.
 type removedAfter struct {
 	After          int64  `json:"after"`
+	ConversationID string `json:"conversationId"`
+}
+
+// droppedDraft says a reply is being written again, so what it had streamed no longer counts.
+type droppedDraft struct {
 	ConversationID string `json:"conversationId"`
 }
 
@@ -609,7 +615,7 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		if picked.id == "" {
 			continue
 		}
-		if queue.ReusedProvider(picked.kind, picked.id) == store.ProviderCloud &&
+		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}

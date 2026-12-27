@@ -163,6 +163,7 @@ Studio does not terminate TLS itself. Whenever Studio is reached from another co
 
 - **Server-Sent Events (SSE):** Studio streams live generation progress, chat replies and UI updates over `GET /api/events` (with `X-Accel-Buffering: no` and `Cache-Control: no-store, no-transform`, sending heartbeats every 15 seconds). Ensure your proxy does not buffer SSE responses and does not drop long-lived streams on a short idle read timeout. WebSockets are not required.
 - **Upload Size Limits:** Studio accepts files up to 128 MiB each (up to 512 MiB for multi-file imports, and 32 MiB for generation requests). Raise your proxy's maximum request body size accordingly (for example, `client_max_body_size 512m;` in Nginx) so video and folder imports do not fail with HTTP 413.
+- **Sign-In Proxies:** a proxy that asks for its own sign-in (Cloudflare Access, oauth2-proxy) can sit in front of Studio. When its session ends, Studio takes the browser through `GET /api/auth/return`, which must reach the proxy's login like any other address, and back to the page it was on.
 - **Health Endpoints:** `GET /api/ping` returns HTTP 200 while the server is up; `GET /api/ready` returns HTTP 200 when Studio's data folder is writable (and HTTP 503 otherwise).
 
 ## studio-agent
