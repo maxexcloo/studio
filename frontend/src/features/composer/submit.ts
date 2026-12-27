@@ -30,7 +30,7 @@ import {
   type Draft,
 } from "./draft";
 import { GUIDES, OFF, useEnhance, useEnhanceReview } from "./enhance";
-import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
+import { clipReferences, clipSlots, lengths, sentPictures, slots, stateOf } from "./profile";
 import { busy, previewed, settleProposal } from "./proposal";
 import { request } from "./request";
 import { useUpscaleAfter } from "./upscale-after";
@@ -230,7 +230,12 @@ export function useGenerate() {
   const review = useReviewFirst(),
     enhance = useEnhance(),
     enhanceFirst = useEnhanceReview(
-      () => current() && { id: current()!.id, negative: !!current()!.caps.negative },
+      () =>
+        current() && {
+          id: current()!.id,
+          negative: !!current()!.caps.negative,
+          pictures: sentPictures(draft(), current()!.caps),
+        },
     );
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));

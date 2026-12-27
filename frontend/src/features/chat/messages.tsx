@@ -27,9 +27,9 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
+import { MOST_CHARACTERS } from "../characters/chip";
 import { useItemActions } from "../gallery/actions";
 import { Failed, Mine, Reply, Thinking } from "./bubbles";
-import { MOST_CHARACTERS } from "./characters-chip";
 import {
   deletingMessage,
   regeneratingMessage,

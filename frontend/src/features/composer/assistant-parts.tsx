@@ -1,7 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
+import type { JSONValue, LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { collate } from "../../lib/sort";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
@@ -12,7 +12,8 @@ import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { allows } from "../gallery/template-menu";
-import { draft, updateDraft, type Draft } from "./draft";
+import { composer, draft, updateDraft, type Draft } from "./draft";
+import { sentPictures } from "./profile";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
 
@@ -30,12 +31,12 @@ export function applyPatch(
     propose(patch.prompt, { enhanced: options?.enhanced, review: options?.review });
 }
 
-/** What else shapes the draft's generation, for a writer: its enabled LoRAs and its references. */
-export const draftContext = () => ({
+/** What else shapes the draft's generation, for a writer: its enabled LoRAs and the pictures its model takes. */
+export const draftContext = (caps: QueueCapabilities | undefined) => ({
   loras: draft()
     .loras.filter((l) => l.enabled)
     .map((l) => l.name),
-  referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
+  referenceIds: sentPictures(draft(), caps ?? { kind: composer.kind }),
 });
 
 /** The Library's change templates that apply to the draft: ungrouped ones, then each group, A–Z. */
@@ -98,7 +99,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
     },
   );
   const suggestions = useChoices(
-    () => ["suggest", current()?.id, prompt(), draftContext(), round()],
+    () => ["suggest", current()?.id, prompt(), draftContext(current()?.caps), round()],
     async () =>
       (
         (
@@ -107,7 +108,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             model: props.model,
             generationModel: current()?.id,
             prompt: prompt(),
-            ...draftContext(),
+            ...draftContext(current()?.caps),
             offered: offered(),
           })
         ).steps ?? []
@@ -159,14 +160,14 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
   const [offered, setOffered] = createSignal<string[]>([]);
   const on = () => hasPlugin(me, "taste") && !!props.model;
   const ideas = useChoices(
-    () => ["ideas", current()?.caps.kind, draftContext().referenceIds, round()],
+    () => ["ideas", current()?.caps.kind, draftContext(current()?.caps).referenceIds, round()],
     async () =>
       (
         (
           await askIdeas({
             model: props.model,
             generationModel: current()?.id,
-            referenceIds: draftContext().referenceIds,
+            referenceIds: draftContext(current()?.caps).referenceIds,
             offered: offered(),
           })
         ).ideas ?? []

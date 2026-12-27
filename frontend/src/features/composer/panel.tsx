@@ -19,6 +19,7 @@ import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
+import { DraftCharactersChip } from "./characters-chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
@@ -37,7 +38,7 @@ import { ClearUndoButton } from "./undo";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio
- * (the output switch on desktop, Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
+ * (the output switch on desktop, Model, mode inputs such as LoRAs, References, Characters, Mask, Size & Aspect or Voice, then Count or
  * Length, then AI Tools, Settings, Seed and Compare), with panel chips icon-only on desktop and
  * value chips always labelled.
  */
@@ -257,6 +258,7 @@ function Expanded(props: PanelProps) {
                 <LorasChip />
               </Show>
               <ReferencesChip />
+              <DraftCharactersChip />
               <MaskChip />
               <Show when={composer.kind !== "audio"}>
                 <SizeChip />

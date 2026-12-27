@@ -51,7 +51,7 @@ const [sorting, setSorting] = persisted("characters-sort", {
   descending: false,
 });
 
-/** The account's saved characters, which References adds with their appearance. */
+/** The account's saved characters, which the composer's Characters chip adds. */
 export function Characters() {
   const characters = useCharacters();
   // A character a chat saved opens here on them.

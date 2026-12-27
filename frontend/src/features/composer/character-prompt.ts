@@ -46,3 +46,60 @@ export function withoutCharacter(c: StoreCharacter, prompt: string) {
     ? prompt.replace(sentence(c), "")
     : prompt.trim().replace(block(c), "").replace(/^\n+/, "");
 }
+
+/** A character picked for a draft: the words and pictures it added, so taking it out leaves the rest. */
+export type DraftCharacter = { id: number; appearance: string; pictures: number[] };
+type Holder = { prompt: string; characters: DraftCharacter[]; pictures: number[] };
+
+/**
+ * The draft with the character's appearance and pictures, each character's best picture before any
+ * second one, so a model that takes few still sees everyone.
+ */
+export function joined(d: Holder, c: StoreCharacter): Holder {
+  const others = d.characters.filter((o) => o.id !== c.id),
+    was = d.characters.find((o) => o.id === c.id)?.pictures.filter((id) => d.pictures.includes(id));
+  const [best, ...rest] = referencesOf(c).filter((id) => !d.pictures.includes(id));
+  const second = new Set(others.flatMap((o) => o.pictures.slice(1)));
+  return {
+    prompt: withCharacter(c, d.prompt),
+    characters: [
+      ...others,
+      {
+        id: c.id,
+        appearance: c.appearance,
+        pictures: [...(was ?? []), ...present(best, ...rest)],
+      },
+    ],
+    pictures: [
+      ...d.pictures.filter((id) => !second.has(id)),
+      ...present(best),
+      ...d.pictures.filter((id) => second.has(id)),
+      ...rest,
+    ],
+  };
+}
+
+/** The draft without what the character added; one a recreated prompt brought takes its own pictures. */
+export function parted(d: Holder, c: StoreCharacter): Holder {
+  const was = d.characters.find((o) => o.id === c.id);
+  const own = was?.pictures ?? picturesOf(c);
+  return {
+    prompt: withoutCharacter({ ...c, appearance: was?.appearance ?? c.appearance }, d.prompt),
+    characters: d.characters.filter((o) => o.id !== c.id),
+    pictures: d.pictures.filter((id) => !own.includes(id)),
+  };
+}
+
+/**
+ * Whether the draft sends the character: its appearance, or, for one picked, a phrase of it left
+ * after an edit or a picture among those `sent`.
+ */
+export function holds(d: Holder, c: StoreCharacter, sent: number[]) {
+  if (hasAppearance(c, d.prompt)) return true;
+  const was = d.characters.find((o) => o.id === c.id);
+  return (
+    !!was &&
+    (was.pictures.some((id) => sent.includes(id)) ||
+      was.appearance.split(/[,.;\n]+/).some((p) => !!p.trim() && d.prompt.includes(p.trim())))
+  );
+}
