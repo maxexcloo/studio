@@ -4,12 +4,10 @@ import SwiftUI
 struct StudioApp: App {
   @State private var app = AppModel()
 
-  #if MEASURE
-    init() {
-      Meter.mark("app made")
-      Meter.watchFrames()
-    }
-  #endif
+  init() {
+    Meter.mark("app made")
+    Meter.start()
+  }
 
   var body: some Scene {
     WindowGroup {

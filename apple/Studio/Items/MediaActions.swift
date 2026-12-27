@@ -89,6 +89,7 @@ struct ItemMenu<Opening: View, Making: View>: View {
         Button("Edit…", systemImage: "paintbrush") { create(.edit(item.id)) }
       }
       Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
+      if session.canUpscale(item) { UpscaleMenu(item: item) }
       making
     }
     Section {
