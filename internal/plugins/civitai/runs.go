@@ -163,6 +163,17 @@ func (s *service) fetchLora(ctx context.Context, a store.Account, version int64)
 	if name := have[version]; name != "" && landed(listing, name) {
 		return name, nil
 	}
+	// One whose record is missing or not saved yet still says beside it which version it is.
+	for _, f := range listing.Files {
+		var landed struct {
+			Civitai struct {
+				ID int64 `json:"id"`
+			} `json:"civitai"`
+		}
+		if f.Directory == "loras" && json.Unmarshal(f.Metadata, &landed) == nil && landed.Civitai.ID == version {
+			return loraName(f.Name), nil
+		}
+	}
 	for _, d := range listing.Downloads {
 		if _, id, ok := strings.Cut(d.URL, "/api/download/models/"); ok && d.Active() {
 			if id, _, _ = strings.Cut(id, "?"); id == strconv.FormatInt(version, 10) {

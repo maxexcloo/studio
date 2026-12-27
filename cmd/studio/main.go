@@ -285,9 +285,11 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			ExecutablePath: exePath,
 			Version:        version,
 			Mode:           cfg.Updates.Mode,
-			IsIdle:         func() bool { return len(jobs.Running()) == 0 && background.IdleFor(idleFor) },
-			OnChange:       func(s updater.Status) { api.PublishUpdate(ctx, s) },
-			OnRestart:      onUpdateRestart,
+			IsIdle: func() bool {
+				return len(jobs.Running()) == 0 && background.IdleFor(idleFor) && !services.Agent.Stops(ctx)
+			},
+			OnChange:  func(s updater.Status) { api.PublishUpdate(ctx, s) },
+			OnRestart: onUpdateRestart,
 		})
 		api.Updater = upd
 	}
