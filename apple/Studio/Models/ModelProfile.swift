@@ -55,10 +55,24 @@ nonisolated enum ModelProfile {
     return fit.filter { $0.pixels < pixels * 0.95 } + [Tier(name: "\(min(own.w, own.h))p", pixels: pixels)]
   }
 
+  private static func multiple(_ caps: QueueCapabilities) -> Double { (caps.sizeMultiple ?? 0) > 1 ? Double(caps.sizeMultiple!) : 16 }
+
+  /// A size someone typed, each side on the model's multiple and within its maximum.
+  static func customSize(_ w: Int, _ h: Int, _ caps: QueueCapabilities) -> String {
+    let multiple = multiple(caps)
+    // Far past any model's own, so a mistyped side can't overflow.
+    var sides = [w, h].map { max(multiple, (Double(min($0, 100_000)) / multiple).rounded() * multiple) }
+    if let most = caps.maxPixels, most > 0, sides[0] * sides[1] > Double(most) {
+      let scale = (Double(most) / (sides[0] * sides[1])).squareRoot()
+      sides = sides.map { max(multiple, ($0 * scale / multiple).rounded(.down) * multiple) }
+    }
+    return "\(Int(sides[0]))x\(Int(sides[1]))"
+  }
+
   /// A size of a shape at about so many pixels, each side on the model's multiple and within its maximum.
   static func size(_ aspect: String, pixels: Double, _ caps: QueueCapabilities) -> String {
     let ratio = ratio(aspect)
-    let multiple = Double(max(caps.sizeMultiple ?? 0, 1) == 1 ? 16 : caps.sizeMultiple!)
+    let multiple = multiple(caps)
     let most = caps.maxPixels.flatMap { $0 > 0 ? Double($0) : nil } ?? .infinity
     let area = min(pixels, most)
     func at(_ rule: FloatingPointRoundingRule) -> (Double, Double) {
@@ -120,12 +134,21 @@ nonisolated enum ModelProfile {
 nonisolated enum ReferenceRole: String, Codable, Hashable {
   case start, end, reference, video, audio, song
 
-  /// The kind of item that fills it.
+  /// The kind of item that fills it. A sound is a video's soundtrack.
   var kind: String {
     switch self {
     case .start, .end, .reference: "image"
-    case .video: "video"
-    case .audio, .song: "audio"
+    case .video, .audio: "video"
+    case .song: "audio"
+    }
+  }
+
+  /// Every kind that can: a video gives a picture's place its last frame, and a song its soundtrack.
+  var takes: [String] {
+    switch self {
+    case .start, .end, .reference: ["image", "video"]
+    case .video, .audio: ["video"]
+    case .song: ["audio", "video"]
     }
   }
 }

@@ -82,6 +82,32 @@ nonisolated struct Draft: Codable, Hashable {
     references.removeAll { $0.role == slot.role && $0.index == slot.index }
   }
 
+  /// Exchanges what two places hold, either of which may be free.
+  mutating func swap(_ a: ReferenceSlot, _ b: ReferenceSlot) {
+    guard a.id != b.id else { return }
+    if [a, b].contains(where: { $0.role == .reference && $0.index == 0 }) { mask = nil }
+    for at in references.indices {
+      if references[at].role == a.role, references[at].index == a.index {
+        (references[at].role, references[at].index) = (b.role, b.index)
+      } else if references[at].role == b.role, references[at].index == b.index {
+        (references[at].role, references[at].index) = (a.role, a.index)
+      }
+    }
+  }
+
+  /// Whether any of a model's own settings has been changed.
+  func isTuned(on model: MediaModel) -> Bool {
+    steps != nil || guidance != nil || seed != nil || sampler != nil || rebalance != nil || strength != nil || feather != nil
+      || (quality ?? model.qualities.first) != model.qualities.first || speed != nil || !sound || transparent || upscale
+  }
+
+  /// Puts the model's own settings back, keeping the words, size, references and LoRAs.
+  mutating func untune(on model: MediaModel) {
+    (steps, guidance, seed, sampler, rebalance, strength, feather) = (nil, nil, nil, nil, nil, nil, nil)
+    (quality, speed, sound, transparent) = (model.qualities.first, nil, true, false)
+    (upscale, upscaleModel, upscaleSize) = (false, nil, nil)
+  }
+
   /// The references a model takes, in its order; the rest wait in the draft for one that does.
   func sent(to caps: QueueCapabilities) -> [Reference] { caps.slots(media: media).compactMap(reference) }
 

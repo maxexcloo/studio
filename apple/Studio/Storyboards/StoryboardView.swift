@@ -112,6 +112,8 @@ struct StoryboardView: View {
         }
       } header: {
         Text("Shots")
+      } footer: {
+        if session.catalogue.writes, storyboard.brief.isEmpty { Text("Add a brief, and Studio can write the shots from it.") }
       }
     }
     #if os(iOS)
@@ -152,8 +154,12 @@ struct StoryboardView: View {
   private func names(_ people: [StoryboardPerson]) -> String { people.map(\.name).joined(separator: ", ") }
 
   @ToolbarContentBuilder private func toolbar(_ storyboard: StoryboardStoryboard) -> some ToolbarContent {
-    if session.catalogue.writes, !storyboard.brief.isEmpty {
-      ToolbarItem(placement: .primaryAction) { Button("Write…", systemImage: "sparkles") { asking = true }.disabled(writing) }
+    if session.catalogue.writes {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Write…", systemImage: "sparkles") { asking = true }
+          .disabled(writing || storyboard.brief.isEmpty)
+          .help(storyboard.brief.isEmpty ? "Add a Brief to Write From" : "Write the Shots From the Brief")
+      }
     }
     ToolbarItemGroup(placement: .primaryAction) {
       if session.has(plugin: "chat") {
