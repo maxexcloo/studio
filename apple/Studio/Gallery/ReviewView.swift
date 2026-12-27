@@ -96,6 +96,8 @@ private struct ReviewScreen: View {
     } face: { item, isTop in
       ReviewFace(item: item, stage: stage, clip: clips[item.id], showing: isTop && showing)
     }
+    // With nothing left the stack has no size of its own to say so in.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onTapGesture { if let top { router.open(.item(ItemRoute(id: top.id))) } }
     .overlay { if top == nil { empty } }
     .overlay(alignment: .bottom) { if let clip = top.flatMap({ clips[$0.id] }) { ClipControls(clip: clip, motion: motion) } }
