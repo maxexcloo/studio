@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { Square } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
@@ -6,7 +7,7 @@ import { desktop } from "../../lib/viewport";
 import { usePreviews } from "../../queries/jobs";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
-import { PILL } from "../../ui/tile-corners";
+import { PILL, TileButton } from "../../ui/tile-corners";
 import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 
@@ -54,14 +55,15 @@ const statusLabel = (job: StoreJob) => {
   return line ? `${waiting || "Waiting"} · ${line} in Line` : waiting || "Waiting";
 };
 
-/** One result still to come: its partial preview, status and progress; it opens Activity, which holds Stop and Retry. */
-export function Pending(props: { job: StoreJob; index: number }) {
+/** One result still to come: its partial preview, status, top-right Stop control and progress; tapping it opens Activity. */
+export function Pending(props: { job: StoreJob; index: number; onStop?: () => void }) {
   const previews = usePreviews(
     () => props.job.id,
     () => props.job.status === "running",
   );
   const failed = () => props.job.status === "failed";
   const active = () => props.job.status !== "failed" && props.job.status !== "cancelled";
+  const stoppable = () => props.job.status === "queued" || props.job.status === "running";
   const preview = () => (props.job.status === "running" ? previews()[props.index] : undefined);
   return (
     <Slot ratio={ratio(props.job.requestSummary?.aspectRatio ?? "1:1")}>
@@ -79,13 +81,21 @@ export function Pending(props: { job: StoreJob; index: number }) {
           {/* The status holds the spinner. */}
           <GeneratingPreview src={preview()} progress={props.job.progress} showSpinner={false} />
         </Show>
-        <div class="absolute inset-x-(--tile-inset) top-(--tile-inset) flex">
+        <div class="absolute inset-x-(--tile-inset) top-(--tile-inset) flex items-center justify-between gap-1">
           <span class={`${PILL} min-w-0`}>
             <Show when={active()}>
               <Spinner />
             </Show>
             <span class={["truncate", { "text-danger": failed() }]}>{statusLabel(props.job)}</span>
           </span>
+          <Show when={props.onStop && stoppable()}>
+            <TileButton
+              label="Stop"
+              icon={Square}
+              on="text-on-media"
+              onClick={() => props.onStop?.()}
+            />
+          </Show>
         </div>
         <p
           class={[

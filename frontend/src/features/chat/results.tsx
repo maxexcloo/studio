@@ -354,7 +354,15 @@ export function Results(props: {
                   const slots = createMemo(() => pendingCount(x()));
                   const indices = createMemo(() => Array.from({ length: slots() }, (_, i) => i));
                   return (
-                    <For each={indices()}>{(index) => <Pending job={x()} index={index} />}</For>
+                    <For each={indices()}>
+                      {(index) => (
+                        <Pending
+                          job={x()}
+                          index={index}
+                          onStop={!props.small ? () => cancel.mutate(x().id) : undefined}
+                        />
+                      )}
+                    </For>
                   );
                 }}
               </Show>
@@ -362,10 +370,10 @@ export function Results(props: {
           </For>
         </div>
       </ContextMenu>
-      <Show when={!props.small && live().length}>
+      <Show when={!props.small && live().length > 1}>
         <div role="toolbar" aria-label="Run Actions" class="-ml-2 flex">
           <Act
-            label={live().length > 1 ? "Stop All" : "Stop"}
+            label="Stop All"
             icon={stop.icon}
             onClick={() => live().forEach((j) => cancel.mutate(j.id))}
           />
