@@ -164,6 +164,13 @@ extension Session {
     #if os(iOS)
       let board = UIPasteboard.general
       for provider in board.itemProviders {
+        // Asking the clipboard for a picture itself is what brings up Allow Paste.
+        if let type = provider.registeredContentTypes(conformingTo: .image).first(where: { $0.preferredFilenameExtension != nil }),
+          let data = board.data(forPasteboardType: type.identifier)
+        {
+          Task { await perform { await bring([try BroughtFile(data, name: "Pasted.\(type.preferredFilenameExtension ?? "png")").url]) } }
+          return
+        }
         for kind in [UTType.image, .movie] where !provider.registeredContentTypes(conformingTo: kind).isEmpty {
           Task { await perform { await bring([try await BroughtFile(from: provider, as: kind).url]) } }
           return

@@ -149,11 +149,11 @@ struct DetailsView<Leading: View>: View {
       from
       if let run = item.setId {
         LabeledContent("Run") {
-          Button("Run Title & Notes…", systemImage: "square.and.pencil") { router.sheet = .runNotes(item.id) }.labelStyle(.iconOnly)
           Button(item.origin == "chat" ? "Results From This Run" : "Show Run") { show(.run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")) }
         }
         if let title = item.setTitle, !title.isEmpty { Text(title).font(.footnote) }
         if let notes = item.setNotes, !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+        Button("Run Title & Notes…", systemImage: "square.and.pencil") { router.sheet = .runNotes(item.id) }
       }
       if session.has(plugin: "chat"), item.origin == "chat", let chat = item.originRef {
         LabeledContent("Chat") {

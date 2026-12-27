@@ -84,6 +84,7 @@ private struct PlayerControls: View {
         playing.toggle()
         playing ? player.play() : player.pause()
       }
+      .keyboardShortcut(.space, modifiers: [])
       .contentTransition(.symbolEffect(.replace))
       Slider(value: Binding { time } set: { seek(to: $0) }, in: 0...max(length, 0.1)) {
         Text("Position")
