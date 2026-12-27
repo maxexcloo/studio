@@ -27,7 +27,9 @@ struct StoryboardForm: View {
   }
 
   var body: some View {
-    FormSheet(title: editing == nil ? "New Storyboard" : "Edit Storyboard", action: editing == nil ? "Create" : "Save", ready: ready, delete: delete) {
+    FormSheet(title: editing == nil ? "New Storyboard" : "Edit Storyboard", action: editing == nil ? "Create" : "Save", ready: ready,
+      edited: title != (editing?.title ?? "") || brief != (editing?.brief ?? ""), delete: delete
+    ) {
       let cast = characters.sorted()
       let next =
         if let editing {
@@ -75,7 +77,9 @@ struct ShotForm: View {
   }
 
   var body: some View {
-    FormSheet(title: editing == nil ? "New Shot" : "Edit Shot", action: editing == nil ? "Add" : "Save", ready: !prompt.blank, delete: delete) {
+    FormSheet(title: editing == nil ? "New Shot" : "Edit Shot", action: editing == nil ? "Add" : "Save", ready: !prompt.blank,
+      edited: prompt != (editing?.prompt ?? "") || camera != (editing?.camera ?? ""), delete: delete
+    ) {
       let cast = characters.sorted()
       let next =
         if let editing {
@@ -154,6 +158,8 @@ private struct FormSheet<Fields: View>: View {
   let title: String
   let action: String
   let ready: Bool
+  /// Whether it holds words not yet saved, which a tap outside the form must not lose.
+  let edited: Bool
   let delete: (() -> Void)?
   let save: () async throws -> Void
   /// The form's fields, given the saved characters.
@@ -198,6 +204,7 @@ private struct FormSheet<Fields: View>: View {
         }
       }
     }
+    .interactiveDismissDisabled(edited)
     .task { characters = (try? await session.send(API.getCharacters())) ?? [] }
     #if os(macOS)
       .frame(width: 460, height: 480)

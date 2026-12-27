@@ -185,7 +185,8 @@ struct CompareView: View {
                 Image(systemName: winner ? "trophy.fill" : "trophy").font(.system(size: 19)).frame(height: 22)
                 Text(winner ? "Clear Winner" : "Pick Winner").font(.caption2).lineLimit(1)
               }
-              .frame(minWidth: 76, minHeight: 52)
+              .padding(.horizontal, 12)
+              .frame(minHeight: 52)
               .contentShape(.capsule)
               .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }

@@ -10,7 +10,7 @@ final class CompareTests: XCTestCase {
   override func tearDown() async throws { keep("last") }
 
   func testCompare() throws {
-    open("Comparisons")
+    open("Compare")
     let first = app.scrollViews["comparisons"].buttons.firstMatch
     XCTAssert(first.waitForExistence(timeout: 10))
     pause()
@@ -54,7 +54,7 @@ final class CompareTests: XCTestCase {
   }
 
   func testMatrixAndVideo() throws {
-    open("Comparisons")
+    open("Compare")
     app.buttons["New Comparison…"].firstMatch.tap()
     XCTAssert(app.buttons["vary"].firstMatch.waitForExistence(timeout: 5))
     app.buttons["vary"].firstMatch.tap()
@@ -147,7 +147,7 @@ final class CompareTests: XCTestCase {
     brief.tap()
     brief.typeText("A container port wakes up as the first ship comes in.")
     keep("storyboard-new")
-    app.buttons["Create"].firstMatch.tap()
+    app.navigationBars["New Storyboard"].buttons["Create"].tap()
     let add = app.buttons["New Shot"].firstMatch
     XCTAssert(add.waitForExistence(timeout: 10))
     for prompt in ["Cranes against a pink sky", "A tug crosses the harbour", "Containers swing ashore"] {
@@ -178,21 +178,19 @@ final class CompareTests: XCTestCase {
   // MARK: Helpers
 
   private func open(_ place: String) {
+    app.launchArguments = ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]
     app.launch()
-    let server = app.textFields["server"]
-    let gallery = app.scrollViews["gallery"]
-    let first = NSPredicate { _, _ in server.exists || gallery.exists }
-    wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
-    if server.exists {
-      server.tap()
-      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
-    }
-    XCTAssert(gallery.buttons.firstMatch.waitForExistence(timeout: 20))
+    XCTAssert(app.scrollViews["gallery"].buttons.firstMatch.waitForExistence(timeout: 40))
     pause()
-    app.buttons["gallery-places"].firstMatch.tap()
-    let row = app.buttons[place].firstMatch
-    XCTAssert(row.waitForExistence(timeout: 5))
-    row.tap()
+    let views = app.scrollViews["gallery-views"]
+    let button = views.buttons[place]
+    XCTAssert(button.waitForExistence(timeout: 5))
+    pause()
+    for _ in 0..<8 where button.frame.maxX > views.frame.maxX - 90 {
+      views.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        .press(forDuration: 0.05, thenDragTo: views.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+    button.tap()
   }
 
   private func pause() { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: 1) }

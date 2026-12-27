@@ -25,6 +25,8 @@ struct CompareSetup: View {
   @State private var ready = false
   @State private var failure: String?
   @State private var refused: String?
+  /// Whether words were typed, which a tap outside the sheet must not lose.
+  @State private var edited = false
 
   private var catalogue: Catalogue { session.catalogue }
   private var models: [MediaModel] { catalogue.offered(.image, keeping: draft.model) }
@@ -80,6 +82,7 @@ struct CompareSetup: View {
     }
     .presentationDetents([.large])
     .presentationSizing(.form)
+    .interactiveDismissDisabled(edited)
     #if os(macOS)
       .frame(width: 520, height: 600)
     #endif
@@ -119,6 +122,7 @@ struct CompareSetup: View {
     .formStyle(.grouped)
     .onChange(of: comparing) { remember(); refused = nil }
     .onChange(of: draft) { refused = nil }
+    .onChange(of: [draft.prompt, prompts]) { edited = true }
     .sensoryFeedback(.selection, trigger: comparing.runs)
   }
 
