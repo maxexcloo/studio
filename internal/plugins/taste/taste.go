@@ -73,7 +73,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
 	editAbout := "the areas taste applies in"
 	if dreamOn {
-		editAbout = "the areas taste applies in and Dream's cast"
+		editAbout = "the areas taste applies in and the saved characters Dream draws people from"
 	}
 	return plugin.Contribution{
 		Observe: observe,
@@ -101,7 +101,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Migrations: migrations,
 		Taste: &plugin.Taste{Broken: s.broken, Steering: s.steering, Applies: Applies, Notes: Notes, Rate: RecordDream, Unrate: unrate,
-			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Browsed: Browsed, Cast: readCast, AddCast: addCast,
+			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Browsed: Browsed, Characters: readCharacters, AddCharacter: addCharacter,
 			Facts: func(ctx context.Context) (taste.Facts, error) { return ReadFacts(ctx, s.Services) },
 			Inspiration: func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 				return Inspiration(ctx, s.Store, f, account, area)
@@ -195,13 +195,13 @@ func tasteEditSchema(chat, dream, cloud bool) string {
 	}
 	areas = append(areas, "suggestions", "writing")
 	areasJSON, _ := json.Marshal(areas)
-	cast := ""
+	characters := ""
 	if dream {
-		cast = `"cast":{"type":"array","maxItems":12,"items":{"type":"string","maxLength":200},"description":"Short sketches of the people Dream's taste ideas draw from (age, face, hair, build), so people vary inside what the user likes."},`
+		characters = `"characters":{"type":"array","maxItems":12,"items":{"type":"integer"},"description":"The saved characters Dream's taste ideas draw people from, by ID from characters; save someone new there first."},`
 	}
 	return `"likes":` + side + `,"dislikes":` + side + `,
 "areas":{"type":"array","items":{"type":"string","enum":` + string(areasJSON) + `},"description":"Where taste applies."},
-` + cast + noteSchema(dream)
+` + characters + noteSchema(dream)
 }
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -217,17 +217,17 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 		if edit.Note != nil {
 			fields := "likes, dislikes or areas"
 			if s.Enabled("dream") {
-				fields = "likes, dislikes, areas or cast"
+				fields = "likes, dislikes, areas or characters"
 			}
 			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's " + fields}
 		}
 		return s.editOwner(ctx, a, ownerEdit{ownerNamed{edit.Account}, edit.preferenceEdit})
 	}
 	if edit.Note != nil {
-		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil || edit.Cast != nil {
+		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil || edit.Characters != nil {
 			fields := "likes, dislikes or areas"
 			if s.Enabled("dream") {
-				fields = "likes, dislikes, areas or cast"
+				fields = "likes, dislikes, areas or characters"
 			}
 			return nil, plugin.ToolError{Message: "Edit notes separately from " + fields}
 		}

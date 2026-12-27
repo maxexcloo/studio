@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -88,7 +89,7 @@ type writing struct {
 	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
 	look     look
 	examples string
-	// casting is a taste idea casting someone new, unlike cast, while Taste's cast is short.
+	// casting is a taste idea casting someone new, unlike cast, while few are chosen in Taste.
 	casting bool
 	cast    []string
 	// characters are the saved characters a project's idea shows people from.
@@ -157,17 +158,15 @@ func (b builder) history(w *writing) error {
 			// Video models make moving footage, not static print/craft media.
 			w.look.Medium = ""
 		}
-		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
+		// A taste idea's person is drawn from Taste's characters once there are enough, and joins them until then.
 		if w.basis != "" && b.steering.On {
-			if w.cast, err = b.s.Taste.Cast(b.ctx, b.tx, b.account.ID); err != nil {
+			people, err := b.s.Taste.Characters(b.ctx, b.tx, b.account.ID)
+			if err != nil {
 				return err
 			}
+			w.cast = sketches(people)
 			if w.casting = len(w.cast) < taste.CastSize; !w.casting {
-				cast := make([]option[string], len(w.cast))
-				for i, sketch := range w.cast {
-					cast[i] = option[string]{sketch, 1}
-				}
-				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, b.rng); err != nil {
+				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", even(w.cast), b.rng); err != nil {
 					return err
 				}
 			}
@@ -193,11 +192,11 @@ func (b builder) history(w *writing) error {
 		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
 			return err
 		}
-		var sketches []string
-		if w.characters, sketches, err = b.s.people(b.ctx, b.tx, b.account.ID, w.project.Cast); err != nil {
+		var drawn []store.Character
+		if w.characters, drawn, err = b.s.people(b.ctx, b.tx, b.account.ID, w.project.Cast); err != nil {
 			return err
 		}
-		if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", even(sketches), b.rng); err != nil {
+		if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", even(sketches(drawn)), b.rng); err != nil {
 			return err
 		}
 	}
@@ -590,11 +589,19 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
-	// Someone newly cast joins Taste's cast, and the idea counts towards how they keep.
+	// Someone newly cast is saved as a character, and the idea counts towards how they keep.
 	if person := radiance.Line(written.Person, 200); w.casting && person != "" {
 		in.Person = person
-		if err := s.Store.Write(ctx, func(tx *sql.Tx) error { return s.Taste.AddCast(ctx, tx, a.ID, person) }); err != nil {
-			slog.Warn("Dream could not add a person to Taste's cast", "error", err)
+		var added store.Character
+		err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
+			added, err = s.Taste.AddCharacter(ctx, tx, a.ID, person)
+			return err
+		})
+		if err != nil {
+			slog.Warn("Dream could not save a person it cast", "error", err)
+		} else if added.ID != 0 {
+			store.CharacterSaved.Publish(s.Publish, a.ID, added)
+			plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "preferences"})
 		}
 	}
 	for _, x := range w.characters {

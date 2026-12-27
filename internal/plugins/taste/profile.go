@@ -20,17 +20,13 @@ type Preferences struct {
 	Likes    taste.Side `json:"likes"`
 	Dislikes taste.Side `json:"dislikes"`
 	Areas    []string   `json:"areas"`
-	// Cast are short sketches of the people Dream's taste ideas draw from, so face, hair and build
-	// vary inside what the person likes: Dream adds one each time it casts someone new while there
-	// are fewer than taste.CastSize, and the person edits them.
-	Cast []string `json:"cast,omitempty"`
+	// Characters are the saved characters, by ID, Dream's taste ideas draw people from, so face, hair
+	// and build vary inside what the person likes: Dream adds one each time it casts someone new while
+	// there are fewer than taste.CastSize. A deleted one's ID names no one.
+	Characters []int64 `json:"characters,omitempty"`
 }
 
-// maxCast caps a cast the person writes, and maxSketch each sketch.
-const (
-	maxCast   = 12
-	maxSketch = 200
-)
+const maxCharacters = 12
 
 const (
 	maxPhrase = 80
@@ -62,10 +58,10 @@ func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preference
 
 // preferenceEdit replaces only the fields it carries.
 type preferenceEdit struct {
-	Likes    *taste.Side `json:"likes,omitempty"`
-	Dislikes *taste.Side `json:"dislikes,omitempty"`
-	Areas    *[]string   `json:"areas,omitempty"`
-	Cast     *[]string   `json:"cast,omitempty"`
+	Likes      *taste.Side `json:"likes,omitempty"`
+	Dislikes   *taste.Side `json:"dislikes,omitempty"`
+	Areas      *[]string   `json:"areas,omitempty"`
+	Characters *[]int64    `json:"characters,omitempty"`
 }
 
 var refKinds = []string{"words", "models", "families", "loras", "roles", "shapes", "resolutions", "traits", "tags"}
@@ -140,22 +136,6 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 		}
 		p.Areas = slices.DeleteFunc(slices.Clone(areaNames), func(name string) bool { return !slices.Contains(*e.Areas, name) })
 	}
-	if e.Cast != nil {
-		var cast []string
-		for _, sketch := range *e.Cast {
-			sketch = strings.Join(strings.Fields(sketch), " ")
-			if len([]rune(sketch)) > maxSketch {
-				return false
-			}
-			if sketch != "" && !slices.ContainsFunc(cast, func(c string) bool { return strings.EqualFold(c, sketch) }) {
-				cast = append(cast, sketch)
-			}
-		}
-		if len(cast) > maxCast {
-			return false
-		}
-		p.Cast = cast
-	}
 	return true
 }
 
@@ -164,6 +144,28 @@ func editPreferences(ctx context.Context, tx *sql.Tx, account int64, edit prefer
 	p, err := readPreferences(ctx, tx, account)
 	if err != nil || !edit.apply(&p) {
 		return false, err
+	}
+	if edit.Characters != nil {
+		if len(*edit.Characters) > maxCharacters {
+			return false, nil
+		}
+		people, err := store.CharactersByID(ctx, tx, account, *edit.Characters)
+		if err != nil {
+			return false, err
+		}
+		// One deleted since it was chosen goes; one never chosen must be the account's.
+		before := p.Characters
+		p.Characters = nil
+		for _, id := range *edit.Characters {
+			switch {
+			case slices.ContainsFunc(people, func(c store.Character) bool { return c.ID == id }):
+				if !slices.Contains(p.Characters, id) {
+					p.Characters = append(p.Characters, id)
+				}
+			case !slices.Contains(before, id):
+				return false, nil
+			}
+		}
 	}
 	raw, err := json.Marshal(p)
 	if err != nil {
@@ -174,35 +176,34 @@ func editPreferences(ctx context.Context, tx *sql.Tx, account int64, edit prefer
 	return err == nil, err
 }
 
-// readCast is an account's cast for Dream's taste ideas.
-func readCast(ctx context.Context, tx *sql.Tx, account int64) ([]string, error) {
+// readCharacters are the saved characters Dream's taste ideas draw from, as they are now.
+func readCharacters(ctx context.Context, tx *sql.Tx, account int64) ([]store.Character, error) {
 	p, err := readPreferences(ctx, tx, account)
-	return p.Cast, err
+	if err != nil {
+		return nil, err
+	}
+	return store.CharactersByID(ctx, tx, account, p.Characters)
 }
 
-// addCast adds a person Dream cast to an account's cast while it has fewer than taste.CastSize.
-func addCast(ctx context.Context, tx *sql.Tx, account int64, sketch string) error {
-	cast, err := readCast(ctx, tx, account)
-	if err != nil || len(cast) >= taste.CastSize {
-		return err
+// addCharacter saves a person Dream cast as a character without pictures and draws from them too,
+// while it draws from fewer than taste.CastSize; the character is empty when it adds no one.
+func addCharacter(ctx context.Context, tx *sql.Tx, account int64, sketch string) (store.Character, error) {
+	people, err := readCharacters(ctx, tx, account)
+	sketch = store.Character{Appearance: sketch}.Sketch()
+	if err != nil || len(people) >= taste.CastSize ||
+		slices.ContainsFunc(people, func(c store.Character) bool { return strings.EqualFold(c.Sketch(), sketch) }) {
+		return store.Character{}, err
 	}
-	cast = append(slices.Clone(cast), shortened(sketch))
-	_, err = editPreferences(ctx, tx, account, preferenceEdit{Cast: &cast})
-	return err
-}
-
-// shortened is a sketch cut to maxSketch at the end of a word.
-func shortened(sketch string) string {
-	sketch = strings.Join(strings.Fields(sketch), " ")
-	runes := []rune(sketch)
-	if len(runes) <= maxSketch {
-		return sketch
+	added, err := store.SketchCharacter(ctx, tx, account, sketch)
+	if err != nil {
+		return store.Character{}, err
 	}
-	cut := string(runes[:maxSketch])
-	if i := strings.LastIndex(cut, " "); i > 0 && runes[maxSketch] != ' ' {
-		cut = cut[:i]
+	ids := []int64{added.ID}
+	for _, c := range people {
+		ids = append(ids, c.ID)
 	}
-	return strings.TrimRight(cut, " ,;:-")
+	_, err = editPreferences(ctx, tx, account, preferenceEdit{Characters: &ids})
+	return added, err
 }
 
 type profile struct {
@@ -258,7 +259,7 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 		allowed := s.enabledAreas()
 		out.Preferences.Areas = slices.DeleteFunc(slices.Clone(out.Preferences.Areas), func(a string) bool { return !slices.Contains(allowed, a) })
 		if !s.Enabled("dream") {
-			out.Preferences.Cast = nil
+			out.Preferences.Characters = nil
 		}
 	}
 	for _, band := range store.GallerySizes {
@@ -322,7 +323,7 @@ func (s *service) editProfileOf(ctx context.Context, account int64, edit prefere
 	if err == nil && !valid {
 		msg := "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known"
 		if dreamOn {
-			msg = "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, the cast to 12 people of 200 characters, and areas known"
+			msg = "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, up to 12 of the account's own characters, and areas known"
 		}
 		return profile{}, plugin.ToolError{Message: msg}
 	}

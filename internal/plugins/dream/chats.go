@@ -144,7 +144,7 @@ func (s *service) brief(ctx context.Context, account int64, chat string) (string
 			lines = append(lines, label+": "+value)
 		}
 	}
-	if len(p.Cast.Characters) > 0 {
+	if len(p.Brief.cast) > 0 {
 		lines = append(lines, "To show a named person, pass their name as the generation's character.")
 	}
 	add("Preferred LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))

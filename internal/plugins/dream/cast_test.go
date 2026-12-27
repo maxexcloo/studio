@@ -44,7 +44,7 @@ func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &service{Store: db, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
-	s.Taste.Cast = func(context.Context, *sql.Tx, int64) ([]string, error) { return nil, nil }
+	s.Taste.Characters = func(context.Context, *sql.Tx, int64) ([]store.Character, error) { return nil, nil }
 	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a tall sailor with a grey braid"})
 	theirs := castCharacter(t, db, other.ID, store.Character{Name: "Tom", Appearance: "a baker with round glasses"})
 	in := projectInput{Name: "Reef", Enabled: true, Brief: brief{Description: "a moonlit reef"}, Cast: cast{Characters: []int64{mara.ID}, Taste: true}}
@@ -134,18 +134,23 @@ func TestProjectIdeasShowItsCharacters(t *testing.T) {
 	}
 }
 
-func TestProjectWriterReadsTheTasteCast(t *testing.T) {
+func TestProjectWriterDrawsFromTastesCharacters(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	s := &service{Store: db, Taste: tasted(db, nil)}
-	s.Taste.Cast = func(context.Context, *sql.Tx, int64) ([]string, error) { return []string{"an old diver"}, nil }
+	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a sailor"})
+	diver := castCharacter(t, db, a.ID, store.Character{Name: "Tom", Appearance: "an old\ndiver"})
+	s.Taste.Characters = func(context.Context, *sql.Tx, int64) ([]store.Character, error) {
+		return []store.Character{mara, diver}, nil
+	}
 	for taste, want := range map[bool]string{true: "an old diver", false: ""} {
-		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Cast: cast{Taste: taste}}}
+		// The project's own character isn't drawn as someone beside them.
+		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Cast: cast{Characters: []int64{mara.ID}, Taste: taste}}}
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
 			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: rand.New(rand.NewPCG(1, 2))}.history(&w)
 		}); err != nil || w.look.Person != want {
-			t.Errorf("with the Taste cast %v the idea casts %q, want %q: %v", taste, w.look.Person, want, err)
+			t.Errorf("drawing from Taste %v the idea casts %q, want %q: %v", taste, w.look.Person, want, err)
 		}
 	}
 }

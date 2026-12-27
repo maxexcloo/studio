@@ -2,6 +2,7 @@ package taste
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -146,6 +148,88 @@ func TestResolutionTiersBecomeGalleryBands(t *testing.T) {
 	}
 	if side, ok := cleanSide(p.Likes); !ok || len(side.Refs) != 3 {
 		t.Fatalf("a converted side should still save: %+v %v", side, ok)
+	}
+}
+
+// Everyone in a cast becomes a saved character, once each and in order, joining one already saved.
+func TestCastBecomesSavedCharacters(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	sub, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, sub, "144")); err != nil {
+		t.Fatal(err)
+	}
+	var accounts []store.Account
+	for _, name := range []string{"person", "other", "none"} {
+		a, err := db.Account(ctx, name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		accounts = append(accounts, a)
+	}
+	a, other, none := accounts[0], accounts[1], accounts[2]
+	long := strings.TrimSpace(strings.Repeat("a calm potter with clay on both hands, ", 8))
+	saved := map[string]int64{}
+	for name, appearance := range map[string]string{"Mara": "A tall sailor\nwith  a grey braid", "Ines": long, "Old diver": "someone else", "Old diver 5": "someone else again"} {
+		c, err := db.SaveCharacter(ctx, a.ID, store.Character{Name: name, Appearance: appearance})
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved[name] = c.ID
+	}
+	cast, _ := json.Marshal([]string{"a woman in her forties with a grey bob and round glasses", "a tall sailor with a grey braid",
+		store.Character{Appearance: long}.Sketch(), "a woman in her forties with a grey bob, laughing", "an old diver"})
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for id, value := range map[int64]string{a.ID: `{"likes":{"text":"Calm","refs":[]},"dislikes":{"text":"","refs":[]},"areas":["dream"],"cast":` + string(cast) + `}`,
+			other.ID: `{"areas":["dream"],"cast":["an old diver"]}`, none.ID: `{"areas":["dream"]}`} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?, ?)`, id, value); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
+		t.Fatal(err)
+	}
+	read := func(account int64) (p Preferences, lines []string) {
+		t.Helper()
+		characters, err := db.Characters(ctx, account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { p, err = readPreferences(ctx, tx, account); return err }); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range p.Characters {
+			i := slices.IndexFunc(characters, func(c store.Character) bool { return c.ID == id })
+			lines = append(lines, characters[i].Name+": "+characters[i].Sketch())
+		}
+		return p, lines
+	}
+	p, lines := read(a.ID)
+	if want := []string{"Woman in her forties with a grey bob and: a woman in her forties with a grey bob and round glasses", "Mara: A tall sailor with a grey braid",
+		"Ines: " + store.Character{Appearance: long}.Sketch(), "Woman in her forties with a grey bob: a woman in her forties with a grey bob, laughing"}; len(lines) != 5 || !slices.Equal(lines[:4], want) {
+		t.Fatalf("the cast became %q, want %q", lines, want)
+	}
+	// Its name and its number are both taken, so it keeps one of its own.
+	if !strings.HasPrefix(lines[4], "Old diver ") || !strings.HasSuffix(lines[4], ": an old diver") {
+		t.Errorf("a taken name lost someone: %q", lines[4])
+	}
+	if p.Likes.Text != "Calm" || p.Characters[1] != saved["Mara"] || p.Characters[2] != saved["Ines"] {
+		t.Errorf("the profile or its saved characters changed: %+v", p)
+	}
+	if _, lines := read(other.ID); !slices.Equal(lines, []string{"Old diver: an old diver"}) {
+		t.Errorf("another account's cast became %q", lines)
+	}
+	if p, _ := read(none.ID); len(p.Characters) != 0 {
+		t.Errorf("a profile without a cast gained %v", p.Characters)
 	}
 }
 

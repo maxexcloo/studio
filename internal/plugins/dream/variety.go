@@ -87,7 +87,7 @@ type look struct {
 	Mood       string `json:"mood,omitempty"`
 	Subject    string `json:"subject,omitempty"`
 	Twist      string `json:"twist,omitempty"`
-	// Person is the member of Taste's cast an idea casts, drawn or newly cast.
+	// Person is the sketch of who an idea casts, drawn from Taste's characters or newly cast.
 	Person string `json:"person,omitempty"`
 }
 

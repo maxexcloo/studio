@@ -547,21 +547,56 @@ func TestNonTeachingVerdictExcludedFromSamplesAndJudged(t *testing.T) {
 	}
 }
 
-// Dream's cast grows only to taste.CastSize, without repeating anyone.
-func TestCastStopsGrowingOnceFull(t *testing.T) {
+// Dream saves the people it casts as characters, only to taste.CastSize and without repeating anyone.
+func TestDreamsCharactersStopGrowingOnceFull(t *testing.T) {
 	t.Parallel()
 	s, a := tasteStore(t)
-	var cast []string
-	err := s.Store.Write(t.Context(), func(tx *sql.Tx) (err error) {
+	ctx := t.Context()
+	if _, err := s.Store.SaveCharacter(ctx, a.ID, store.Character{Name: "tall man", Appearance: "someone else"}); err != nil {
+		t.Fatal(err)
+	}
+	var people []store.Character
+	read := func() {
+		t.Helper()
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) { people, err = readCharacters(ctx, tx, a.ID); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error {
 		for _, sketch := range []string{"a tall man", "A tall man", "a girl", "an old man", "a boy", "a woman", "a baker"} {
-			if err = addCast(t.Context(), tx, a.ID, sketch); err != nil {
+			if _, err := addCharacter(ctx, tx, a.ID, sketch); err != nil {
 				return err
 			}
 		}
-		cast, err = readCast(t.Context(), tx, a.ID)
-		return err
+		return nil
 	})
-	if want := []string{"a tall man", "a girl", "an old man", "a boy", "a woman"}; err != nil || !slices.Equal(cast, want) {
-		t.Fatalf("cast %q, want %q: %v", cast, want, err)
+	read()
+	var got []string
+	for _, c := range people {
+		got = append(got, c.Name+": "+c.Appearance)
+	}
+	if want := []string{"Boy: a boy", "Girl: a girl", "Old man: an old man", "Tall man 2: a tall man", "Woman: a woman"}; !slices.Equal(got, want) {
+		t.Fatalf("characters %q, want %q", got, want)
+	}
+
+	// Only the account's own are chosen, and one deleted since goes with the next save.
+	other, err := s.Store.Account(ctx, "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := s.Store.SaveCharacter(ctx, other.ID, store.Character{Name: "Tom", Appearance: "a baker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []int64{people[0].ID, theirs.ID}
+	if _, err := s.editProfileOf(ctx, a.ID, preferenceEdit{Characters: &ids}); err == nil {
+		t.Fatal("another account's character was chosen")
+	}
+	if err := s.Store.DeleteCharacter(ctx, a.ID, people[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	ids = []int64{people[0].ID, people[1].ID}
+	if p, err := s.editProfileOf(ctx, a.ID, preferenceEdit{Characters: &ids}); err != nil || !slices.Equal(p.Preferences.Characters, []int64{people[1].ID}) {
+		t.Fatalf("kept %v: %v", p.Preferences.Characters, err)
 	}
 }

@@ -162,7 +162,8 @@ func TestOnlyVisualAsksAreWritten(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("a tall sailor ", 14) + "irreverent"
-	if got := shortened(long); len([]rune(got)) > maxSketch || !strings.HasSuffix(got, "sailor") || shortened("short, sketch") != "short, sketch" {
+	sketch := func(appearance string) string { return store.Character{Appearance: appearance}.Sketch() }
+	if got := sketch(long); len([]rune(got)) > 200 || !strings.HasSuffix(got, "sailor") || sketch("short, sketch") != "short, sketch" {
 		t.Errorf("a long sketch should end at a word: %q", got)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// cast is who a project's people are: saved characters, by ID, and the account's Taste cast. A
+// cast is who a project's people are: saved characters, by ID, and those chosen in Taste. A
 // deleted character's ID stays, naming no one, so the project's history reads as it was.
 type cast struct {
 	Characters []int64 `json:"characters,omitempty"`
@@ -36,23 +36,31 @@ func (c cast) owned(ctx context.Context, tx *sql.Tx, account int64, before cast)
 	return nil
 }
 
-// people are a cast's characters and Taste's sketches as they stand now.
-func (s *service) people(ctx context.Context, tx *sql.Tx, account int64, c cast) ([]store.Character, []string, error) {
-	characters, err := store.CharactersByID(ctx, tx, account, c.Characters)
-	if err != nil || !c.Taste {
-		return characters, nil, err
+// people are a cast's own characters and the others it draws from Taste's, as they stand now.
+func (s *service) people(ctx context.Context, tx *sql.Tx, account int64, c cast) (own, drawn []store.Character, err error) {
+	if own, err = store.CharactersByID(ctx, tx, account, c.Characters); err != nil || !c.Taste {
+		return own, nil, err
 	}
-	sketches, err := s.Taste.Cast(ctx, tx, account)
-	return characters, sketches, err
+	drawn, err = s.Taste.Characters(ctx, tx, account)
+	return own, slices.DeleteFunc(drawn, func(x store.Character) bool { return slices.Contains(c.Characters, x.ID) }), err
+}
+
+// sketches are characters' appearances, each in one short line.
+func sketches(characters []store.Character) []string {
+	lines := make([]string, len(characters))
+	for i, c := range characters {
+		lines[i] = c.Sketch()
+	}
+	return lines
 }
 
 // castLines are a cast as a model reads it after the brief.
 func (s *service) castLines(ctx context.Context, tx *sql.Tx, account int64, c cast) ([]string, error) {
-	characters, sketches, err := s.people(ctx, tx, account, c)
-	if err != nil || len(characters)+len(sketches) == 0 {
+	own, drawn, err := s.people(ctx, tx, account, c)
+	if err != nil || len(own)+len(drawn) == 0 {
 		return nil, err
 	}
-	return append([]string{"Anyone shown is one of these people, though not all need appear:"}, append(describe(characters), sketches...)...), nil
+	return append([]string{"Anyone shown is one of these people, though not all need appear:"}, describe(append(own, drawn...))...), nil
 }
 
 // optionLines are castLines of a project's stored options.

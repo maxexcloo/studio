@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
 )
@@ -41,6 +43,28 @@ func present(ids ...int64) []int64 {
 func (c Character) References() []int64 {
 	ids := present(c.Face, c.Turnaround, c.Body, c.Angle)
 	return ids[:min(len(ids), 2)]
+}
+
+// maxSketch is how many characters a Sketch keeps.
+const maxSketch = 200
+
+// Sketch is the appearance in one short line, cut at the end of a word.
+func (c Character) Sketch() string {
+	return cutLine(c.Appearance, maxSketch)
+}
+
+// cutLine is text on one line, cut to at most length characters at the end of a word.
+func cutLine(text string, length int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	runes := []rune(text)
+	if len(runes) <= length {
+		return text
+	}
+	cut := string(runes[:length])
+	if i := strings.LastIndex(cut, " "); i > 0 && runes[length] != ' ' {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:-")
 }
 
 // CharacterReferences are the characters' References with each one's best picture first, so a model
@@ -111,15 +135,49 @@ func (s *Store) CharacterNamed(ctx context.Context, account int64, name string) 
 	return scanCharacter(s.read.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
 }
 
+func characterNameTaken(ctx context.Context, tx *sql.Tx, account int64, c Character) (taken bool, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM characters WHERE account_id=? AND name=? AND id<>?)", account, c.Name, c.ID).Scan(&taken)
+	return taken, err
+}
+
+// SketchCharacter saves someone known only by a few words, without pictures, under a name from the
+// words that no other character has.
+func SketchCharacter(ctx context.Context, tx *sql.Tx, account int64, sketch string) (Character, error) {
+	c := Character{Appearance: cutLine(sketch, maxSketch)}
+	words := c.Appearance
+	for _, article := range []string{"a ", "an "} {
+		if len(words) > len(article) && strings.EqualFold(words[:len(article)], article) {
+			words = words[len(article):]
+			break
+		}
+	}
+	base := []rune(cutLine(words, 40))
+	if len(base) == 0 {
+		return Character{}, errors.New("a character needs an appearance")
+	}
+	base[0] = unicode.ToUpper(base[0])
+	c.Name = string(base)
+	for n := 2; ; n++ {
+		taken, err := characterNameTaken(ctx, tx, account, c)
+		if err != nil {
+			return Character{}, err
+		}
+		if !taken {
+			break
+		}
+		c.Name = string(base) + " " + strconv.Itoa(n)
+	}
+	err := tx.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance) VALUES (?,?,?) RETURNING id", account, c.Name, c.Appearance).Scan(&c.ID)
+	return c, err
+}
+
 // SaveCharacter adds the character, or changes the account's one of its ID.
 func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (Character, error) {
 	var saved Character
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		var taken bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM characters WHERE account_id=? AND name=? AND id<>?)", account, c.Name, c.ID).Scan(&taken); err != nil {
+		if taken, err := characterNameTaken(ctx, tx, account, c); err != nil {
 			return err
-		}
-		if taken {
+		} else if taken {
 			return ErrCharacterName
 		}
 		pictures := present(c.Face, c.Body, c.Scene, c.Angle, c.Expressions, c.Turnaround)
