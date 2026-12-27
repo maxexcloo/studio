@@ -18,7 +18,7 @@ type PopupProps = {
   floating?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
-  actions?: JSX.Element;
+  actions?: JSX.Element | ((close: () => void) => JSX.Element);
   /** As a phone's sheet, full height from the start; as a popover as tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
   tall?: boolean;
   /**
@@ -42,6 +42,8 @@ export function Popup(props: PopupProps) {
   const reopen = untrack(() => props.reopens) ? () => setOpen(true) : undefined;
   useOverlay(() => open() && (desktop() || !!props.floating), close, { reopen });
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
+  const actions = () =>
+    typeof props.actions === "function" ? props.actions(close) : props.actions;
   // The tallest a tall popover has been since it opened, as `--held`.
   const hold = () =>
     attached((el: HTMLElement) => {
@@ -69,7 +71,7 @@ export function Popup(props: PopupProps) {
             onOpenChange={setOpen}
             title={props.title}
             footer={footer()}
-            actions={props.actions}
+            actions={actions()}
             tall={props.tall}
             reopens={props.reopens}
           >
@@ -126,7 +128,7 @@ export function Popup(props: PopupProps) {
                   <Popover.Title class="truncate text-lg font-semibold">
                     {props.title}
                   </Popover.Title>
-                  {props.actions}
+                  {actions()}
                 </div>
               </Show>
               <div
