@@ -3,6 +3,7 @@ package taste
 import (
 	"cmp"
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -100,14 +101,48 @@ type trait struct {
 	Score     float64 `json:"score"`
 }
 
+// Words and tags are learnt by lift: how much more they were liked than the account's results as a
+// whole, so what most prompts hold whatever the verdict teaches nothing.
+const (
+	// liftPrior is how many undecided results the account's own rate starts from.
+	liftPrior = 10
+	// A word or tag counts once a twentieth of the results hold it, or liftLeast of them.
+	liftLeast = 10
+	liftShare = 20
+)
+
+// lifted replaces each word's and tag's weight with its lift, leaving out those in too few results
+// and those whose verdicts and lift disagree. Size is each trait's weight without its sign, and
+// seen how many results had it.
+func lifted(weights, size map[[2]string]float64, seen map[[2]string]int, samples []sample) {
+	var net, total float64
+	for _, item := range samples {
+		net += item.weight
+		total += math.Abs(item.weight)
+	}
+	usual := net / (total + liftPrior)
+	least := min(liftLeast, 1+len(samples)/liftShare)
+	for name, w := range weights {
+		if name[1] != "words" && name[1] != "tags" {
+			continue
+		}
+		lift := w - usual*size[name]
+		if seen[name] < least || w*lift <= 0 {
+			delete(weights, name)
+			continue
+		}
+		weights[name] = lift
+	}
+}
+
 var ignoredWords = " about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would "
 
 // traits scores what the samples had, steered by the person's references: a liked model, LoRA,
 // shape or tag scores at least as well as the best of its kind plus that again, and a disliked one keeps a
 // quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
-// that most lean away.
+// that most lean away. Words and tags score their lift.
 func traits(samples []sample, p Preferences) (liked, disliked []trait) {
-	weights := map[[2]string]float64{}
+	weights, size, seen := map[[2]string]float64{}, map[[2]string]float64{}, map[[2]string]int{}
 	for _, item := range samples {
 		names := map[[2]string]bool{}
 		for kind, values := range item.values(taste.Facts{}) {
@@ -128,8 +163,11 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 		}
 		for name := range names {
 			weights[name] += item.weight
+			size[name] += math.Abs(item.weight)
+			seen[name]++
 		}
 	}
+	lifted(weights, size, seen, samples)
 	for _, kind := range []string{"loras", "models", "shapes", "tags"} {
 		top := 1.0
 		for name, w := range weights {
@@ -180,6 +218,10 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 // owned reports whether the person already likes, dislikes or never wants a learnt trait, which
 // then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
+	// Naming a shape they like answers which shapes they like.
+	if t.Kind == "shapes" && len(p.Likes.IDs("shapes")) > 0 {
+		return true
+	}
 	if t.Kind == "words" || t.Kind == "tags" {
 		key := taste.Key(t.Name)
 		if key != "" && slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r taste.Ref) bool {
