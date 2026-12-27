@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import type { StoreWorkDefaults } from "../../../api/types.gen";
+import type { StoreDraftMode, StoreWorkDefaults } from "../../../api/types.gen";
 import { useSaveWorkDefaults } from "../../../queries/admin";
 import {
   hasPlugin,
@@ -11,14 +11,31 @@ import {
   useStudioDefaults,
 } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
+import { Select } from "../../../ui/select";
 import { EveryonesPresets } from "./chat-presets";
 import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
+
+const DRAFT_MODES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
+  { value: "off", label: "Off", description: "Bulk runs use full size." },
+  {
+    value: "upscale",
+    label: "Upscale Liked",
+    description: "1K drafts, upscale when liked.",
+  },
+  {
+    value: "remake",
+    label: "Native Remake",
+    description: "1K drafts, remake at full size.",
+  },
+];
 
 /** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
 export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
+  const draftMode = (): StoreDraftMode => preferences.data?.draftBulkImages ?? "off";
   return (
     <Group>
       <DefaultRows
@@ -26,6 +43,24 @@ export default function Models() {
         value={preferences.data ?? {}}
         onChange={(patch) => savePreferences.mutate(patch)}
       />
+      <Row
+        label="Draft Bulk Images"
+        hint="Runs multi-image batches at ~1K and upgrades the ones you like."
+        stack
+        onDefault={
+          draftMode() !== "off"
+            ? () => savePreferences.mutate({ draftBulkImages: "off" })
+            : undefined
+        }
+      >
+        <Select
+          hideLabel
+          label="Draft Bulk Images"
+          value={draftMode()}
+          options={DRAFT_MODES}
+          onChange={(v) => savePreferences.mutate({ draftBulkImages: v as StoreDraftMode })}
+        />
+      </Row>
     </Group>
   );
 }

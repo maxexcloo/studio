@@ -85,8 +85,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
+	batchBulk := batchBulkImages(jobs)
 	for i, job := range jobs {
-		prepared, err := q.checked(ctx, a, job)
+		prepared, err := q.checked(ctx, a, job, batchBulk)
 		if err != nil {
 			return err
 		}
@@ -170,8 +171,8 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 }
 
 // checked prepares a job for a provider Studio has.
-func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
-	prepared, err := q.prepare(ctx, a, job)
+func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, batchBulk bool) (store.Job, error) {
+	prepared, err := q.prepare(ctx, a, job, batchBulk)
 	if err != nil {
 		return job, err
 	}
@@ -191,7 +192,7 @@ func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) 
 
 // Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
-	prepared, err := q.checked(ctx, a, job)
+	prepared, err := q.checked(ctx, a, job, false)
 	if err != nil {
 		return err
 	}
@@ -207,10 +208,10 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if q.providers[job.Route()] == nil {
 		return job, ErrUnknownKind
 	}
-	return q.prepare(ctx, a, job)
+	return q.prepare(ctx, a, job, false)
 }
 
-func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
+func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, batchBulk bool) (store.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, FieldError{"model", err}
@@ -285,6 +286,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
+		}
+		if err := q.applyDraftSize(ctx, a, job, params, batchBulk); err != nil {
+			return job, err
 		}
 		if err := q.fitSize(ctx, job, params); err != nil {
 			return job, FieldError{"request.size", err}
