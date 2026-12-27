@@ -54,19 +54,31 @@ const RUN_TIME_MIN_WIDTH = 180;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
 /**
- * A tile caption's second line: a sound's kind, blank until the models load so the line keeps its
- * place, else its model's name.
+ * What a tile's caption says under its title: a sound's kind, blank until the models load so the
+ * line keeps its place, else its model and LoRAs, which a tile too narrow for both on one line, as
+ * a phone's are, puts under the model on up to two of their own.
  */
-export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
+export function tileDetail(
+  m: StoreMedia,
+  models: ReadonlyMap<string, Model> | undefined,
+  width: number,
+): JSX.Element {
   const model = models?.get(m.model);
   if (m.kind !== "audio") {
     const loras = (m.settings?.loras ?? [])
       .map((l) => named(l.name, m.loraNames?.[l.name]))
       .filter((name): name is string => !!name);
-    return (
+    const name = <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
+    if (!loras.length) return name;
+    return width < DAY_MIN_WIDTH ? (
       <>
-        <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />
-        {loras.length ? ` · ${loras.join(" · ")}` : ""}
+        <span class="block truncate">{name}</span>
+        <span class="line-clamp-2 wrap-anywhere whitespace-normal">{loras.join(" · ")}</span>
+      </>
+    ) : (
+      <>
+        {name}
+        {` · ${loras.join(" · ")}`}
       </>
     );
   }

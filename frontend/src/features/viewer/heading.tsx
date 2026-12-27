@@ -26,6 +26,9 @@ function compactDay(t: number) {
   return day === "Today" || day === "Yesterday" ? day : day.replace(/^[A-Za-z]+,\s*/, "");
 }
 
+/** Text that moves to the next line whole. */
+const unbroken = (text: string) => text.replace(/\s/g, "\u00a0");
+
 // Audio's size is its picture's, which says nothing about it; default steps and sizes stay in Details.
 const meta = (m: StoreMedia, model: string, listed?: Model) => {
   const defaultSteps = listed?.capabilities.defaultSteps ?? listed?.capabilities.fixedSteps;
@@ -40,6 +43,7 @@ const meta = (m: StoreMedia, model: string, listed?: Model) => {
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)
+    .map(unbroken)
     .join(" · ");
 };
 
@@ -72,7 +76,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     [
       ...loras(),
       meta(it(), model().name ?? model().id, model().listed),
-      it().title || it().kind === "audio" ? time() : "",
+      it().title || it().kind === "audio" ? unbroken(time()) : "",
     ]
       .filter(Boolean)
       .join(" · ");

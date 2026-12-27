@@ -11,7 +11,8 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 /**
  * The date scrubber: a density track of results per day down the right edge. Dragging shows the
  * day and its count and jumps there, as a click does on desktop; arrows, Page keys, Home and End
- * step through days.
+ * step through days. On a phone only the thumb takes a finger, so the tiles under the rest of the
+ * track keep their taps, scrolls and swipes.
  */
 export function Scrubber(props: {
   days: Day[];
@@ -154,7 +155,7 @@ export function Scrubber(props: {
       }}
       onPointerCancel={release}
       onBlur={release}
-      class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none md:w-8"
+      class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none max-md:pointer-events-none md:w-8"
     >
       <Show when={desktop()}>
         <For each={props.days} keyed={(d) => d.period}>
@@ -169,7 +170,7 @@ export function Scrubber(props: {
       <div
         ref={thumb}
         class={[
-          "absolute top-0 right-1 h-10 w-1.5 rounded-full transition-colors md:right-0.5 md:w-1",
+          "absolute top-0 right-1 h-10 w-1.5 rounded-full transition-colors max-md:pointer-events-auto max-md:touch-none max-md:after:absolute max-md:after:-inset-y-0.5 max-md:after:-right-1 max-md:after:-left-3.5 md:right-0.5 md:w-1",
           active() !== undefined ? "bg-foreground" : "bg-foreground/45 group-hover:bg-foreground",
         ]}
       />

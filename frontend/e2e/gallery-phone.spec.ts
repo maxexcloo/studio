@@ -1,0 +1,53 @@
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { openResults, tile, touchDrag, viewerReady } from "./helpers";
+
+test.beforeEach(({ page }) => {
+  test.skip(!isPhone(page), "How a phone's gallery and viewer fit");
+});
+
+test("Pulling the gallery down reads its items again", async ({ page, request }) => {
+  const prompt = unique("A pulled net");
+  const { results } = await generate(request, { prompt });
+  await openResults(page, prompt);
+  await expect(tile(page, results[0]!)).toBeVisible();
+  const read = page.waitForRequest((r) => {
+    const { pathname, searchParams } = new URL(r.url());
+    return pathname === "/api/media" && searchParams.get("q") === prompt;
+  });
+  await touchDrag(page, [195, 250], [195, 550]);
+  await read;
+});
+
+test("A tile puts its LoRAs under its model, and the viewer's date stays on one line", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A tide chart");
+  const { results } = await generate(request, { prompt });
+  const id = results[0]!;
+  await page.route(/\/api\/events/, () => {});
+  await page.route(/\/api\/media[?/]/, async (route) => {
+    const response = await route.fetch();
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    const json = await response.json();
+    for (const m of json.items ?? [json]) {
+      if (m.id !== id) continue;
+      m.title = "Tide Chart";
+      m.settings = { ...m.settings, loras: [{ name: "ink", strength: 0.8 }] };
+      m.loraNames = { ink: "Harbour Ink" };
+    }
+    await route.fulfill({ response, json });
+  });
+  await openResults(page, prompt);
+  const model = tile(page, id).getByText("Fixture Image", { exact: true }).last();
+  const lora = tile(page, id).getByText("Harbour Ink", { exact: true });
+  await expect(lora).toBeVisible();
+  const above = (await model.boundingBox())!;
+  expect((await lora.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  // A line only breaks between words, so the time and its day are one.
+  const header = page.locator("[data-viewer] header[data-chrome]").first();
+  await expect(header).toContainText("Harbour Ink (0.8)");
+  expect(await header.textContent()).toMatch(/\d:\d\d\u00a0[ap]m,\u00a0Today/i);
+});
