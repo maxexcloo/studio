@@ -27,8 +27,10 @@ nonisolated struct ChatReply: Equatable, Sendable {
   let runs: [CallRun]
   /// The last message of its turn, once the turn is over: it holds the reply's actions.
   let ends: Bool
-  /// Of the newest turn, so its question still waits for an answer.
+  /// Of the newest turn.
   let last: Bool
+  /// A question in it still waits for its answer.
+  let answerable: Bool
   let versions: ChatVersions?
   let made: StoreGallerySet?
 
@@ -133,6 +135,7 @@ actor ThreadReader {
           ChatReply(
             message: message, blocks: blocks(of: message), thought: source.thoughts[message.id], runs: runs,
             ends: facts.ends[message.turn] == message.id && !waits, last: message.turn == lastTurn,
+            answerable: message.turn == lastTurn && !waits,
             versions: facts.versions[message.id], made: source.runs[message.turn]))
       default: continue
       }
@@ -185,7 +188,7 @@ actor ThreadReader {
           for call in message.toolCalls where call.function.name == "plan" { plans[message.turn] = "\(message.id):\(call.id)" }
         default: if let call = message.toolCallId { results["\(asker):\(call)"] = message.content ?? "" }
         }
-        ends[message.turn] = message.id
+        if message.role != "tool" { ends[message.turn] = message.id }
       }
     }
   }

@@ -229,7 +229,7 @@ private struct ReplyView: View {
             .textSelection(.enabled)
           #endif
       }
-      ForEach(reply.runs) { CallRunView(run: $0, answerable: reply.last && reply.ends) }
+      ForEach(reply.runs) { CallRunView(run: $0, answerable: reply.answerable) }
       if reply.message.stats?.stopped == true { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
       if reply.ends { ReplyFooter(reply: reply) }
     }
@@ -276,8 +276,6 @@ private struct ReplyFooter: View {
     FlowLayout(spacing: 0) {
       if let stats = reply.message.stats {
         Text(store.model(stats.model)?.name ?? stats.model).font(.caption).foregroundStyle(.secondary).padding(.trailing, 8).frame(minHeight: 36)
-        // How fast the model wrote is fleet detail, for administrators only.
-        if session.administrator { Text(stats.words).font(.caption).monospacedDigit().foregroundStyle(.tertiary).padding(.trailing, 8).frame(minHeight: 36) }
       }
       CopyButton { thread?.words(ofTurn: reply.message.turn) ?? "" }
       if let versions = reply.versions { VersionSteps(versions: versions) }
@@ -300,6 +298,8 @@ private struct ReplyFooter: View {
           }
         }
         Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = reply.message }.disabled(busy) }
+        // How fast the model wrote is fleet detail, for administrators only.
+        if session.administrator, let stats = reply.message.stats { Section(stats.words) {} }
       }
       .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
     }

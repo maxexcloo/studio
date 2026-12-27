@@ -144,7 +144,7 @@ struct PendingTile: View {
 struct ResultGrid: View {
   @Environment(ChatStore.self) private var store
   @Environment(\.chatThread) private var thread
-  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.messageWidth) private var messageWidth
   let items: [CallOutcome.Item]
   let jobs: [ChatJob]
   let aspect: String
@@ -152,18 +152,21 @@ struct ResultGrid: View {
   @State private var all = false
   private static let first = 24
 
-  private var height: Double { sizeClass == .compact ? 120 : 160 }
+  /// The room inside the card.
+  private var width: Double { messageWidth - 24 }
+  private var height: Double { messageWidth < 500 ? 120 : 160 }
 
   var body: some View {
     let tiles = tiles
     let shown = all ? tiles[...] : tiles.prefix(Self.first)
     VStack(alignment: .leading, spacing: 6) {
-      FlowLayout(spacing: 4) {
-        ForEach(shown) { tile in
+      let sizes = Self.sizes(shown.map(ratio), width: width, height: height)
+      FlowLayout(spacing: Self.gap) {
+        ForEach(Array(zip(shown, sizes)), id: \.0.id) { tile, size in
           switch tile.kind {
           case .made(let item):
-            ResultTile(item: store.work.item(item.id), kind: item.kind, size: size(item.ratio), among: { among(tiles) })
-          case .pending(let job, let index): PendingTile(job: job, index: index, size: size(ratio(job)))
+            ResultTile(item: store.work.item(item.id), kind: item.kind, size: size, among: { among(tiles) })
+          case .pending(let job, let index): PendingTile(job: job, index: index, size: size)
           }
         }
       }
@@ -216,8 +219,32 @@ struct ResultGrid: View {
     return Set((thread?.results ?? []) + own).sorted()
   }
 
-  private func size(_ ratio: Double) -> CGSize {
-    CGSize(width: (height * min(max(ratio, 0.4), 2.4)).rounded(), height: height)
+  private static let gap = 4.0
+
+  /// Tiles in rows about as high as asked, each full row shrunk a little to fill the width.
+  static func sizes(_ ratios: [Double], width: Double, height: Double) -> [CGSize] {
+    var sizes: [CGSize] = []
+    var row: [Double] = []
+    func close(_ height: Double) {
+      sizes += row.map { CGSize(width: ($0 * height).rounded(.down), height: height.rounded(.down)) }
+      row = []
+    }
+    for ratio in ratios.map({ min(max($0, 0.4), 2.4) }) {
+      let fits = (width - gap * Double(row.count)) / (row.reduce(0, +) + ratio)
+      if fits < height * 0.7, !row.isEmpty { close(height) }
+      row.append(ratio)
+      let full = (width - gap * Double(row.count - 1)) / row.reduce(0, +)
+      if full <= height { close(full) }
+    }
+    close(height)
+    return sizes
+  }
+
+  private func ratio(_ tile: Tile) -> Double {
+    switch tile.kind {
+    case .made(let item): item.ratio
+    case .pending(let job, _): ratio(job)
+    }
   }
 
   private func ratio(_ job: ChatJob) -> Double {

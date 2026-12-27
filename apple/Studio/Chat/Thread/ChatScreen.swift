@@ -4,6 +4,8 @@ import SwiftUI
 extension EnvironmentValues {
   /// Opens a chat: in place beside the list where there is room, else on top of it.
   @Entry var chatOpener: ChatOpener?
+  /// How wide messages are.
+  @Entry var messageWidth = 0.0
 }
 
 struct ChatOpener: Equatable {
@@ -56,11 +58,9 @@ private struct ThreadView: View {
     messages
       .overlay { placeholder }
       .safeAreaBar(edge: .bottom, spacing: 0) {
-        VStack(spacing: 8) {
-          pill
-          MessageBox(thread: thread, box: thread.box, sent: follow)
-        }
-        .frame(maxWidth: 760)
+        MessageBox(thread: thread, box: thread.box, sent: follow)
+          .overlay(alignment: .top) { pill.fixedSize().alignmentGuide(.top) { $0[.bottom] + 10 } }
+          .frame(maxWidth: 760)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
@@ -83,6 +83,13 @@ private struct ThreadView: View {
   }
 
   private var messages: some View {
+    GeometryReader { space in
+      let width = min(space.size.width - 32, 736)
+      if width > 0 { scroll(width: width).environment(\.messageWidth, width) }
+    }
+  }
+
+  private func scroll(width: Double) -> some View {
     ScrollView {
       LazyVStack(spacing: 20) {
         ForEach(thread.rows) { row in
@@ -92,8 +99,7 @@ private struct ThreadView: View {
         ThreadTail(thread: thread)
       }
       .scrollTargetLayout()
-      .frame(maxWidth: 736)
-      .padding(.horizontal, 16)
+      .frame(width: width)
       .padding(.vertical, 12)
       .frame(maxWidth: .infinity)
     }
@@ -105,7 +111,7 @@ private struct ThreadView: View {
     .defaultScrollAnchor(following ? .bottom : .top, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: Distance.self) { geometry in
-      let left = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.contentOffset.y - geometry.containerSize.height
+      let left = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY
       return Distance(end: left < 60, far: left > geometry.containerSize.height / 2)
     } action: { _, now in
       if now.end { following = true }
@@ -114,7 +120,7 @@ private struct ThreadView: View {
     .onScrollPhaseChange { _, phase, context in
       // Only a person's scroll leaves the end, as a reply growing beneath it also moves it.
       let geometry = context.geometry
-      let left = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.contentOffset.y - geometry.containerSize.height
+      let left = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY
       if phase == .interacting { following = false } else if phase == .idle { following = left < 60 }
     }
   }
