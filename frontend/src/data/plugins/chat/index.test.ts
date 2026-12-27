@@ -51,6 +51,21 @@ test("a reply streams into a draft that its saved message replaces once", () => 
   ]);
 });
 
+test("a reply written again leaves nothing of its last attempt", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  emit("chat.thinking", { conversationId: "c1", text: "First try.", turn: "t1" });
+  emit("chat.draft.dropped", { conversationId: "c1" });
+  emit("chat.thinking", { conversationId: "c1", text: "Second try.", turn: "t1" });
+  expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1).toEqual({
+    text: "",
+    thinking: "Second try.",
+    turn: "t1",
+  });
+});
+
 test("a finished turn settles its conversation in the list and the open thread", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);
