@@ -69,14 +69,17 @@ struct ChatListView: View {
     .contextMenu {
       if selection == nil {
         Button("Select", systemImage: "checkmark.circle") { selection = [chat.id] }
-        ChatMenu(chat: chat, pins: true)
+        ChatMenu(chat: chat)
       }
     }
     .swipeActions(edge: .leading) {
       PinButton(chat: chat).tint(.orange)
     }
     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-      if !running { Button("Delete", systemImage: "trash", role: .destructive) { deleting = [chat] } }
+      if !running {
+        Button("Delete", systemImage: "trash", role: .destructive) { deleting = [chat] }
+        Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.tint(.indigo)
+      }
     }
   }
 
@@ -121,12 +124,25 @@ struct ChatListView: View {
           .disabled(chosen.isEmpty || chosen.contains { $0.status == "running" })
       }
     } else {
+      ToolbarItemGroup(placement: extras) {
+        Button("Chat Settings", systemImage: "gear") { settings = true }
+        Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.chats.isEmpty)
+      }
       ToolbarItemGroup(placement: .primaryAction) {
         Menu("View", systemImage: "line.3.horizontal.decrease") { options(list) }.badge(list.query.filters)
         Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
           .keyboardShortcut("o", modifiers: [.command, .shift])
       }
     }
+  }
+
+  /// Under the chats where there is no tab bar, else across from New Chat.
+  private var extras: ToolbarItemPlacement {
+    #if os(iOS)
+      beside ? .bottomBar : .topBarLeading
+    #else
+      .secondaryAction
+    #endif
   }
 
   @ViewBuilder private func options(_ list: ChatList) -> some View {
@@ -146,10 +162,6 @@ struct ChatListView: View {
         }
         .pickerStyle(.menu)
       }
-    }
-    Section {
-      Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.chats.isEmpty)
-      Button("Chat Settings…", systemImage: "gear") { settings = true }
     }
   }
 }

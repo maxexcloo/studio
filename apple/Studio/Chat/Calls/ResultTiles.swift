@@ -16,6 +16,9 @@ struct ResultTile: View {
   let kind: String
   let size: CGSize
   let among: () -> [Int]
+  /// The one its card's actions are for, among several.
+  var chosen = false
+  var choose: () -> Void = {}
 
   var body: some View {
     if let media = item.media {
@@ -25,6 +28,8 @@ struct ResultTile: View {
         .opacity(item.gone ? 0.3 : media.disliked ? 0.5 : 1)
         .disabled(item.gone)
         .opensViewer(media.id, in: space)
+        .overlay { if chosen { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2) } }
+        .onHover { if $0 { choose() } }
         .contextMenu { ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) }
         .draggable(MediaFile(item: media, client: session.account.client))
     } else {
@@ -39,7 +44,10 @@ struct ResultTile: View {
     }
   }
 
-  private func open() { router.open(.item(ItemRoute(id: item.id, ids: Self.window(among(), around: item.id)))) }
+  private func open() {
+    choose()
+    router.open(.item(ItemRoute(id: item.id, ids: Self.window(among(), around: item.id))))
+  }
 
   /// As many neighbours as the viewer reads at once, with the item among them.
   static func window(_ ids: [Int], around id: Int) -> [Int] {
@@ -148,6 +156,8 @@ struct ResultGrid: View {
   let items: [CallOutcome.Item]
   let jobs: [ChatJob]
   let aspect: String
+  let chosen: Int?
+  let choose: (Int) -> Void
 
   @State private var all = false
   private static let first = 24
@@ -165,7 +175,7 @@ struct ResultGrid: View {
         ForEach(Array(zip(shown, sizes)), id: \.0.id) { tile, size in
           switch tile.kind {
           case .made(let item):
-            ResultTile(item: store.work.item(item.id), kind: item.kind, size: size, among: { among(tiles) })
+            ResultTile(item: store.work.item(item.id), kind: item.kind, size: size, among: { among(tiles) }, chosen: chosen == item.id, choose: { choose(item.id) })
           case .pending(let job, let index): PendingTile(job: job, index: index, size: size)
           }
         }

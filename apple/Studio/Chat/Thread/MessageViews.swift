@@ -53,11 +53,11 @@ private struct SaidView: View {
         SaidBubble(message: message).contextMenu { SaidMenu(message: message) }
         HStack(spacing: 0) {
           if let versions = message.versions { VersionSteps(versions: versions) }
-          #if os(macOS)
-            CopyButton { message.content ?? "" }
-            Menu("Message Menu", systemImage: "ellipsis") { SaidMenu(message: message) }
-              .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
-          #endif
+          if message.content?.isEmpty == false { CopyButton { message.content ?? "" } }
+          Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
+            .labelStyle(.iconOnly).buttonStyle(MessageButton()).disabled(thread?.running == true || thread?.kept == true)
+          Menu("Message Menu", systemImage: "ellipsis") { SaidMenu(message: message) }
+            .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
         }
         #if os(macOS)
           .opacity(over || (message.versions?.count ?? 0) > 1 ? 1 : 0)
@@ -275,7 +275,7 @@ private struct ReplyFooter: View {
     let busy = thread?.running == true || thread?.kept == true
     FlowLayout(spacing: 0) {
       if let stats = reply.message.stats {
-        Text(store.model(stats.model)?.name ?? stats.model).font(.caption).foregroundStyle(.secondary).padding(.trailing, 8).frame(minHeight: 36)
+        Text(store.model(stats.model)?.name ?? stats.model).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
       }
       CopyButton { thread?.words(ofTurn: reply.message.turn) ?? "" }
       if let versions = reply.versions { VersionSteps(versions: versions) }
@@ -283,20 +283,21 @@ private struct ReplyFooter: View {
         Button("Regenerate", systemImage: "arrow.clockwise") { Task { await thread?.regenerate() } }
           .labelStyle(.iconOnly).buttonStyle(MessageButton()).disabled(busy)
       }
+      Group {
+        ForkButton(message: reply.message.id)
+        Button("Make Images", systemImage: "photo.badge.plus") { makeImages() }.disabled(busy)
+        if let made = reply.made {
+          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
+            router.open(.gallery(GalleryQuery(kind: made.hasVideo ? .video : .image, view: .run(id: made.id, name: thread?.title ?? "Chat"))))
+          }
+        }
+      }
+      .labelStyle(.iconOnly).buttonStyle(MessageButton())
       Menu("Message Menu", systemImage: "ellipsis") {
         #if os(iOS)
           Button("Select Text…", systemImage: "text.cursor") { sheets.selecting = .init(text: thread?.words(ofTurn: reply.message.turn) ?? "") }
         #endif
-        ForkButton(message: reply.message.id)
-        Button("Make Images", systemImage: "photo.badge.plus") { makeImages() }.disabled(thread?.kept == true)
         Button("Regenerate With…", systemImage: "arrow.clockwise") { sheets.regenerating = reply.message }.disabled(busy)
-        if let made = reply.made {
-          Section {
-            Button("Show in Gallery (\(made.members))", systemImage: "photo.on.rectangle.angled") {
-              router.open(.gallery(GalleryQuery(kind: made.hasVideo ? .video : .image, view: .run(id: made.id, name: thread?.title ?? "Chat"))))
-            }
-          }
-        }
         Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = reply.message }.disabled(busy) }
         // How fast the model wrote is fleet detail, for administrators only.
         if session.administrator, let stats = reply.message.stats { Section(stats.words) {} }

@@ -3,7 +3,7 @@ import XCTest
 /// Uses Chat against a Studio on `SERVER` with the fake Radiance.
 @MainActor
 final class ChatTests: XCTestCase {
-  private let app = XCUIApplication()
+  let app = XCUIApplication()
 
   override func setUp() async throws { continueAfterFailure = false }
 
@@ -42,7 +42,7 @@ final class ChatTests: XCTestCase {
 
   // MARK: Steps
 
-  private func openChats() {
+  func openChats() {
     app.launch()
     let server = app.textFields["server"]
     let chat = app.buttons["Chat"].firstMatch
@@ -58,23 +58,23 @@ final class ChatTests: XCTestCase {
     pause()
   }
 
-  private func openChat(_ title: String) {
+  func openChat(_ title: String) {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.tap()
     XCTAssert(app.scrollViews["messages"].waitForExistence(timeout: 10))
     pause(2)
   }
 
-  private func send(_ text: String) {
+  func send(_ text: String) {
     let box = app.descendants(matching: .any)["message"].firstMatch
     box.tap()
     box.typeText(text)
     app.buttons["send"].tap()
   }
 
-  private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
+  func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   /// Keeps a screenshot in the results, and in the folder `SHOTS` names.
-  private func keep(_ name: String) {
+  func keep(_ name: String) {
     let shot = app.screenshot()
     let attachment = XCTAttachment(screenshot: shot)
     attachment.name = name

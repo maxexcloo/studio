@@ -6,13 +6,12 @@ import UniformTypeIdentifiers
 /// A chat's menu, the same on its row and over its messages: its project, organising, its links and
 /// export, what it made, then Delete.
 struct ChatMenu: View {
-  @Environment(Session.self) private var session
   @Environment(ChatStore.self) private var store
   @Environment(Router.self) private var router
   let chat: ChatConversation
-  /// A row pins its chat too.
-  var pins = false
-  var results = 0
+  /// Whether it holds what a wide toolbar already shows.
+  var pins = true
+  var shares = true
 
   var body: some View {
     let running = chat.status == "running"
@@ -31,21 +30,43 @@ struct ChatMenu: View {
       if pins { PinButton(chat: chat) }
       Button("Rename…", systemImage: "pencil") { store.asking = .rename(chat) }.disabled(running)
     }
-    Section {
-      Button("Copy Chat Link", systemImage: "link") {
-        Clipboard.copy(session.account.client.server.url.appending(path: "chat/\(chat.id)").absoluteString)
-      }
-      ShareLink(item: ChatExport(chat: chat, session: session, store: store), preview: SharePreview(chat.title)) {
-        Label("Export as Markdown", systemImage: "square.and.arrow.up")
-      }
-      if session.has(plugin: "shares"), let links = store.links { sharing(links[chat.id] != nil, unsaid: running && (chat.preview ?? "").isEmpty) }
-    }
-    Section {
-      Button(results > 0 ? "Show in Gallery (\(results))" : "Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-        router.open(.gallery(GalleryQuery(view: .source(origin: "chat", ref: chat.id, name: chat.title))))
-      }
-    }
+    if shares { Section { ChatSharing(chat: chat) } }
+    Section { ChatGalleryButton(chat: chat) }
     Section { Button("Delete", systemImage: "trash", role: .destructive) { store.asking = .delete(chat) }.disabled(running) }
+  }
+
+}
+
+/// Shows what a chat made.
+struct ChatGalleryButton: View {
+  @Environment(Router.self) private var router
+  let chat: ChatConversation
+  var results = 0
+
+  var body: some View {
+    Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
+      router.open(.gallery(GalleryQuery(view: .source(origin: "chat", ref: chat.id, name: chat.title))))
+    }
+    .accessibilityValue(results > 0 ? CallWords.count(results, "Result") : "")
+  }
+}
+
+/// A chat's links and its export.
+struct ChatSharing: View {
+  @Environment(Session.self) private var session
+  @Environment(ChatStore.self) private var store
+  let chat: ChatConversation
+
+  var body: some View {
+    Button("Copy Chat Link", systemImage: "link") {
+      Clipboard.copy(session.account.client.server.url.appending(path: "chat/\(chat.id)").absoluteString)
+    }
+    ShareLink(item: ChatExport(chat: chat, session: session, store: store), preview: SharePreview(chat.title)) {
+      Label("Export as Markdown", systemImage: "square.and.arrow.up")
+    }
+    if session.has(plugin: "shares"), let links = store.links {
+      sharing(links[chat.id] != nil, unsaid: chat.status == "running" && (chat.preview ?? "").isEmpty)
+    }
   }
 
   @ViewBuilder private func sharing(_ shared: Bool, unsaid: Bool) -> some View {

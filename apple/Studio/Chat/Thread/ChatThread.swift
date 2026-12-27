@@ -317,6 +317,7 @@ final class ChatThread {
 
   /// The newest message the person sent, for ↑ to edit.
   var lastSaid: ChatMessage? { messages.last { $0.role == "user" && ($0.queue ?? "").isEmpty } }
+  var last: Int? { messages.last?.id }
   var lastReply: String? { messages.last { $0.role == "assistant" && $0.content?.isEmpty == false }?.content }
 
   /// A whole reply's words, over every message of its turn.

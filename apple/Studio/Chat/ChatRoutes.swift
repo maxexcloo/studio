@@ -69,7 +69,12 @@ struct ChatPlace: View {
     .modifier(ChatQuestions(store: session.chat))
     .environment(session.chat)
     .onChange(of: session.chat.current?.id) { adopt() }
-    .onChange(of: wide) { adopt() }
+    .onChange(of: wide) {
+      adopt()
+      if !wide, router[.chat] == [blank] { router[.chat] = [] }
+    }
+    // Beside the list there is always a chat, at its own address so Create keeps clear of its box.
+    .onChange(of: wide && router[.chat].isEmpty, initial: true) { _, bare in if bare { router[.chat] = [blank] } }
   }
 
   /// The chat beside the list: the one opened, or a new one.
@@ -80,6 +85,8 @@ struct ChatPlace: View {
     default: .newChat(ChatStart())
     }
   }
+
+  private var blank: Route { .newChat(ChatStart()) }
 
   /// A new chat beside the list takes its own address once Studio has made it.
   private func adopt() {

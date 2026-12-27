@@ -70,6 +70,9 @@ private struct ThreadView: View {
       .environment(sheets)
       .environment(\.chatThread, thread)
       .background { NameReader(thread: thread) }
+      .background {
+        Button("Copy Last Reply") { thread.lastReply.map(Clipboard.copy) }.keyboardShortcut("c", modifiers: [.command, .shift]).hidden()
+      }
       .task {
         await thread.load()
         thread.box.sendIfAsked()
@@ -85,11 +88,11 @@ private struct ThreadView: View {
   private var messages: some View {
     GeometryReader { space in
       let width = min(space.size.width - 32, 736)
-      if width > 0 { scroll(width: width).environment(\.messageWidth, width) }
+      if width > 0 { scroll(width: width, room: space.size.width).environment(\.messageWidth, width) }
     }
   }
 
-  private func scroll(width: Double) -> some View {
+  private func scroll(width: Double, room: Double) -> some View {
     ScrollView {
       LazyVStack(spacing: 20) {
         ForEach(thread.rows) { row in
@@ -101,7 +104,8 @@ private struct ThreadView: View {
       .scrollTargetLayout()
       .frame(width: width)
       .padding(.vertical, 12)
-      .frame(maxWidth: .infinity)
+      // As wide as the screen from the start, so opening at the end doesn't move it sideways.
+      .frame(width: room)
     }
     .accessibilityIdentifier("messages")
     .scrollPosition($position)
@@ -242,7 +246,10 @@ private struct ThreadBar: ViewModifier {
         }
         ToolbarItemGroup(placement: .primaryAction) {
           if let chat = thread.conversation {
-            Menu("Chat Actions", systemImage: "ellipsis") { ChatMenu(chat: chat, results: thread.results.count) }
+            if beside { PinButton(chat: chat) }
+            if !thread.results.isEmpty { ChatGalleryButton(chat: chat, results: thread.results.count) }
+            if beside { Menu("Share", systemImage: "square.and.arrow.up") { ChatSharing(chat: chat) } }
+            Menu("Chat Actions", systemImage: "ellipsis") { ChatMenu(chat: chat, pins: !beside, shares: !beside) }
           }
           if !beside, !thread.isNew {
             Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }

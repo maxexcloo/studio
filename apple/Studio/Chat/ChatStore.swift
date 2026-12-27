@@ -322,6 +322,13 @@ final class ChatStore {
     if let current, threads[current.id] !== current { current.receive(event) }
     switch event {
     case .chatConversationDeleted(let removed): threads[removed.id] = nil
+    case .chatTurn(let turn) where turn.status != "running":
+      // A reply's end moves the chat's last change without saying so, which would leave it unread.
+      Task {
+        let last = threads[turn.conversationId]?.last ?? Int(Int32.max)
+        guard let page = try? await session.send(API.getChatConversations(id: turn.conversationId, after: String(last))) else { return }
+        session.tell(.chatConversationChanged(page.conversation))
+      }
     case .chatPresetsChanged: Task { await readPresets() }
     case .mcpServerChanged: Task { await readServers() }
     case .characterSaved(let character):

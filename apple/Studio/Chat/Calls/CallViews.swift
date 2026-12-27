@@ -270,12 +270,16 @@ private struct MadeCard: View {
   @State private var editing = false
   @State private var detailed = false
   @State private var running = false
+  /// The result the actions are for: the one last pointed at or opened, else the first.
+  @State private var pointed: Int?
 
   var body: some View {
     let jobs = call.outcome.jobs.map(store.work.job)
     let known = jobs.compactMap(\.job)
     let busy = !call.done || jobs.contains { $0.live }
     let made = jobs.flatMap(\.results)
+    let all = (call.outcome.items + made).map(\.id)
+    let target = pointed.flatMap { all.contains($0) ? $0 : nil } ?? all.first
     let failed = call.outcome.error != nil || (!busy && !known.isEmpty && known.allSatisfy { $0.status == "failed" })
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
@@ -287,7 +291,7 @@ private struct MadeCard: View {
           if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         Spacer(minLength: 0)
-        actions(made)
+        reruns
       }
       .frame(minHeight: 36)
       if let inputs = call.inputs { InputsView(inputs: inputs) }
@@ -299,12 +303,13 @@ private struct MadeCard: View {
           Text([own.first?.setTitle ?? "", Self.made(own)].filter { !$0.isEmpty }.joined(separator: " · "))
             .font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.top, 2)
         }
-        ResultGrid(items: at == 0 ? call.outcome.items : [], jobs: group, aspect: call.inputs?.aspect ?? "")
+        ResultGrid(items: at == 0 ? call.outcome.items : [], jobs: group, aspect: call.inputs?.aspect ?? "", chosen: all.count > 1 ? target : nil) { pointed = $0 }
       }
       let stoppable = jobs.filter(\.stoppable)
       if stoppable.count > 1 {
         Button("Stop All", systemImage: "stop.fill") { stoppable.forEach(store.work.stop) }.font(.footnote)
       }
+      ResultActions(id: target, all: all) { more(made) }
       if detailed {
         Text(call.arguments.pretty).font(.caption.monospaced()).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
@@ -318,29 +323,30 @@ private struct MadeCard: View {
     }
   }
 
-  @ViewBuilder private func actions(_ made: [CallOutcome.Item]) -> some View {
-    if made.isEmpty == false || (call.reruns && call.inputs != nil) || session.administrator {
-      Menu("More", systemImage: "ellipsis") {
-        if !made.isEmpty {
-          Button("Open", systemImage: "photo.on.rectangle.angled") {
-            var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: made[0].kind) ?? .image)
-            query.ids = Array(made.map(\.id).prefix(100))
-            router.open(.gallery(query))
-          }
-        }
-        if call.reruns, let inputs = call.inputs {
-          Section {
-            Button("Run Again", systemImage: "shuffle") { Task { await run() } }
-            Button("Edit & Run…", systemImage: "pencil") { editing = true }
-          }
-          .disabled(running || thread?.running == true || thread?.kept == true)
-          Button("Recreate in Composer", systemImage: "arrow.clockwise") { compose(inputs) }
-            .disabled(inputs.items.isEmpty && inputs.prompts.isEmpty)
-        }
-        if session.administrator { Toggle("Details", systemImage: "curlybraces", isOn: $detailed) }
+  @ViewBuilder private var reruns: some View {
+    if call.reruns, call.inputs != nil {
+      HStack(spacing: 0) {
+        Button("Run Again", systemImage: "shuffle") { Task { await run() } }
+        Button("Edit & Run", systemImage: "slider.horizontal.2.square") { editing = true }
       }
-      .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
+      .labelStyle(.iconOnly).buttonStyle(MessageButton())
+      .disabled(running || thread?.running == true || thread?.kept == true)
     }
+  }
+
+  /// The card's own rows, ahead of the item's.
+  @ViewBuilder private func more(_ made: [CallOutcome.Item]) -> some View {
+    if made.count > 1 {
+      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
+        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: made[0].kind) ?? .image)
+        query.ids = Array(made.map(\.id).prefix(100))
+        router.open(.gallery(query))
+      }
+    }
+    if call.reruns, let inputs = call.inputs, !inputs.items.isEmpty || !inputs.prompts.isEmpty {
+      Button("Recreate in Composer", systemImage: "arrow.clockwise") { compose(inputs) }
+    }
+    if session.administrator { Toggle("Details", systemImage: "curlybraces", isOn: $detailed) }
   }
 
   private func run() async {
