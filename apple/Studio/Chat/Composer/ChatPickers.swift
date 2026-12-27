@@ -25,7 +25,7 @@ struct ChatModelPicker: View {
         if let setup, let model = store.model(chosen), model.reasoning, words.isEmpty {
           Section("Thinking") {
             Picker("Thinking", selection: setup.thinking) {
-              ForEach(["off", "low", "medium", "high"], id: \.self) { Text($0.capitalized).tag($0) }
+              ForEach(["", "off", "low", "medium", "high"], id: \.self) { Text($0.isEmpty ? "Default" : $0.capitalized).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
           }
