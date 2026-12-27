@@ -125,18 +125,37 @@ func (f ModelFamilies) Label(family string) string {
 	return radiance.ModelName(family)
 }
 
-// Resolve returns the known model IDs and cloud family prefixes matching any of families.
+// Distinct keeps one key of each label from families: one of chosen where it holds one, else the first.
+func (f ModelFamilies) Distinct(families, chosen []string) []string {
+	at := map[string]int{}
+	var out []string
+	for _, fam := range families {
+		label := f.Label(fam)
+		i, held := at[label]
+		if !held {
+			at[label] = len(out)
+			out = append(out, fam)
+		} else if slices.Contains(chosen, fam) && !slices.Contains(chosen, out[i]) {
+			out[i] = fam
+		}
+	}
+	return out
+}
+
+// Resolve returns the known model IDs and cloud family prefixes matching any of families, or any
+// family that reads the same as one.
 func (f ModelFamilies) Resolve(families []string) (models, prefixes []string) {
 	want := map[string]bool{}
 	for _, fam := range families {
-		want[fam] = true
-		if fam == radiance.CloudFamily && !slices.Contains(prefixes, radiance.CloudFamily) {
+		label := f.Label(fam)
+		want[label] = true
+		if label == f.Label(radiance.CloudFamily) && !slices.Contains(prefixes, radiance.CloudFamily) {
 			prefixes = append(prefixes, radiance.CloudFamily)
 		}
 	}
 	seen := map[string]bool{}
 	for model, fam := range f.byModel {
-		if want[fam] && !seen[model] {
+		if want[f.Label(fam)] && !seen[model] {
 			seen[model] = true
 			models = append(models, model)
 		}

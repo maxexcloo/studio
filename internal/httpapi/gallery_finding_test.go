@@ -922,3 +922,35 @@ func TestGalleryFiltersByModelFamily(t *testing.T) {
 		t.Fatalf("saved view count by family: %+v %+v", view, views)
 	}
 }
+
+// Families that read the same are one choice, which keeps every one's items whichever key is chosen.
+func TestGalleryJoinsFamiliesThatReadTheSame(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"object":"list","data":[
+			{"id":"h3-a","state":"cold","metadata":{"brand":"MiniMax H3","family_name":"h3"},"capabilities":{"video_generation":true}},
+			{"id":"h3-b","state":"cold","metadata":{"brand":"MiniMax H3","family_name":"minimax-h3"},"capabilities":{"video_generation":true}}
+		]}`)
+	}))
+	t.Cleanup(upstream.Close)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "video", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: 1000},
+		{Kind: "video", Prompt: "Creek", Params: "{}", Width: 64, Height: 64, Created: 2000},
+	})
+	apitest.Exec(t, f, "UPDATE media SET model = 'h3-a' WHERE id = ?", items[0])
+	apitest.Exec(t, f, "UPDATE media SET model = 'h3-b' WHERE id = ?", items[1])
+	for query, value := range map[string]string{"": "h3", "?family=h3": "h3", "?family=minimax-h3": "minimax-h3"} {
+		facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters"+query, "", nil, 200))
+		if want := []store.FacetValue{{Value: value, Count: 2, Label: "MiniMax H3"}}; !slices.Equal(facets.Families, want) {
+			t.Errorf("families for %q: got %+v, want %+v", query, facets.Families, want)
+		}
+		if got := apitest.IDs(t, f, "/api/media"+query); len(got) != 2 {
+			t.Errorf("items for %q: %v", query, got)
+		}
+	}
+}
