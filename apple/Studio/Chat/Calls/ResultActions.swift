@@ -12,15 +12,14 @@ struct ResultActions<Rows: View>: View {
 
   var body: some View {
     let item = id.map(store.work.item)
-    FlowLayout(spacing: messageWidth < 500 ? 4 : 0) {
+    Group {
       if let item, let media = item.media, !item.gone {
         ItemActions(item: media, all: all, rows: rows)
       } else {
-        Menu("More", systemImage: "ellipsis") { rows }.labelStyle(.iconOnly)
+        Menu("More", systemImage: "ellipsis") { rows }.labelStyle(.iconOnly).padding(.leading, -8)
       }
     }
     .buttonStyle(MessageButton()).menuStyle(.button).menuIndicator(.hidden)
-    .padding(.horizontal, -8)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Result Actions")
   }
@@ -37,18 +36,48 @@ private struct ItemActions<Rows: View>: View {
   let rows: Rows
 
   var body: some View {
-    let named = messageWidth >= 600
-    ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }.labelStyle(.iconOnly)
-    Group {
-      if item.kind != "audio" { animate }
-      ForEach([ItemAction.edit, .recreate, .upscale, .share].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
+    if messageWidth >= 600 {
+      FlowLayout(spacing: 0) {
+        ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }.labelStyle(.iconOnly)
+        making.labelStyle(BesideLabel())
+        more
+      }
+      .padding(.horizontal, -8)
+    } else {
+      // More stays put while the rest scroll beneath the card's edge.
+      HStack(spacing: 0) {
+        ScrollView(.horizontal) {
+          HStack(spacing: 0) {
+            ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
+            making
+          }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .contentMargins(.leading, 4, for: .scrollContent)
+        .padding(.leading, -12)
+        more
+      }
+      .labelStyle(BarLabelStyle())
+      .buttonStyle(BarButtonStyle())
+      .padding(.trailing, -8)
     }
-    .labelStyle(ActionLabel(named: named))
+  }
+
+  @ViewBuilder private var making: some View {
+    if item.kind != "audio" {
+      ItemActionButton(action: .edit, item: item)
+      animate
+    }
+    ForEach([ItemAction.recreate, .upscale, .share].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
+  }
+
+  private var more: some View {
     Menu("More", systemImage: "ellipsis") {
-      Section { rows }
-      ItemMenu(item: item, delete: { sheets.deletingItem = item.id })
+      ItemMenu(item: item, delete: { sheets.deletingItem = item.id }) { rows } making: { NewCharacterButton(item: item) }
     }
     .labelStyle(.iconOnly)
+    .buttonStyle(MessageButton())
   }
 
   /// Animates one in the composer, or several at once with the motion Studio writes for each.
@@ -88,19 +117,13 @@ private struct ItemActions<Rows: View>: View {
 
 }
 
-/// An action's symbol, with its name where there is room.
-private struct ActionLabel: LabelStyle {
-  let named: Bool
-
+/// An action's symbol beside its name.
+private struct BesideLabel: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
-    if named {
-      HStack(spacing: 4) {
-        configuration.icon
-        configuration.title
-      }
-      .padding(.horizontal, 6)
-    } else {
-      Label(configuration).labelStyle(.iconOnly)
+    HStack(spacing: 4) {
+      configuration.icon
+      configuration.title
     }
+    .padding(.horizontal, 6)
   }
 }

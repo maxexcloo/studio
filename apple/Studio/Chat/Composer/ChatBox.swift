@@ -169,6 +169,16 @@ final class ChatBox {
     }
   }
 
+  func attach(_ dropped: [ChatDrop]) {
+    for one in dropped {
+      switch one {
+      case .file(let file): attach(files: [file])
+      case .item(let id):
+        Task { await session.perform { attach(try await session.send(API.getMedia(id: id))) } }
+      }
+    }
+  }
+
   /// Attaches files; one picked from outside the app is read under its own permission.
   func attach(files: [URL]) {
     for file in files { Task { await attach(file) } }
@@ -278,7 +288,7 @@ final class ChatBox {
   var setup: ChatSetup {
     get {
       let model = thread?.model?.id ?? ""
-      if let chat = thread?.conversation {
+      if let chat = thread?.about {
         return ChatSetup(
           model: model, thinking: chat.thinking ?? "", instructions: chat.instructions ?? "", variety: chat.variety ?? "", servers: chat.servers)
       }
@@ -308,7 +318,7 @@ final class ChatBox {
 
   /// The characters the chat keeps in everything it makes.
   var kept: [Int] {
-    get { thread?.conversation?.characters ?? characters }
+    get { thread?.about?.characters ?? characters }
     set {
       guard let chat = thread?.conversation else { return characters = newValue }
       store.change(chat, ChatConversationEditInput(characters: newValue)) { $0.characters = newValue }
@@ -321,12 +331,20 @@ private nonisolated struct PickedFile: Transferable {
   let url: URL
 
   static var transferRepresentation: some TransferRepresentation {
-    FileRepresentation(importedContentType: .image) { received in
-      let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      let file = folder.appending(path: received.file.lastPathComponent)
-      try FileManager.default.copyItem(at: received.file, to: file)
-      return Self(url: file)
+    FileRepresentation(importedContentType: .image) { Self(url: try BroughtFile(copying: $0.file).url) }
+  }
+}
+
+/// What can be dropped on a chat: one of Studio's own items, or any file.
+nonisolated enum ChatDrop: Transferable {
+  case item(Int)
+  case file(URL)
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(importedContentType: .studioItem) { data in
+      guard let id = Int(String(decoding: data, as: UTF8.self)) else { throw CocoaError(.coderInvalidValue) }
+      return .item(id)
     }
+    FileRepresentation(importedContentType: .item) { .file(try BroughtFile(copying: $0.file).url) }
   }
 }

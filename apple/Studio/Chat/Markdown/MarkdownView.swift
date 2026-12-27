@@ -24,8 +24,8 @@ private struct BlockView: View, Equatable {
       Text(text).font(large ? .title3.bold() : .headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
     case .code(let code, let language): CodeView(code: code, language: language)
     case .maths(let maths):
-      ScrollView(.horizontal) { Text(maths).font(.callout.monospaced()).padding(.vertical, 4) }
-        .accessibilityLabel("Maths: \(maths)")
+      ScrollView(.horizontal) { Text(Maths.plain(maths)).font(.title3).fontDesign(.serif).fixedSize().padding(.vertical, 4) }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     case .quote(let blocks):
       MarkdownView(blocks: blocks)
         .foregroundStyle(.secondary)
@@ -52,45 +52,61 @@ private struct CodeView: View {
   let language: String?
 
   var body: some View {
+    CodeCard(language: language, code: { String(code.characters) }) { Text(code).font(.callout.monospaced()).fixedSize() }
+  }
+}
+
+/// Code with its language and Copy, scrolling sideways.
+struct CodeCard<Code: View>: View {
+  let language: String?
+  let code: () -> String
+  @ViewBuilder let text: Code
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Text(language ?? "").font(.caption).foregroundStyle(.secondary)
         Spacer()
-        CopyButton(text: { String(code.characters) })
+        CopyButton(text: code)
       }
       .padding(.leading, 12)
-      ScrollView(.horizontal) {
-        Text(code).font(.callout.monospaced()).fixedSize().padding([.horizontal, .bottom], 12)
-      }
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      ScrollView(.horizontal) { text.padding([.horizontal, .bottom], 12) }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
     .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
   }
 }
 
+/// A table whose columns were measured as it was read, so a row that comes lays out no other.
 private struct TableView: View {
   let table: MarkdownBlock.Table
 
   var body: some View {
     ScrollView(.horizontal) {
-      Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-        row(table.header).bold()
-        ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
-          Divider().gridCellUnsizedAxes(.horizontal)
-          row(cells)
+      VStack(alignment: .leading, spacing: 8) {
+        TableRow(cells: table.header, widths: table.widths, trailing: table.trailing).equatable().bold()
+        ForEach(table.rows.indices, id: \.self) { at in
+          Divider()
+          TableRow(cells: table.rows[at], widths: table.widths, trailing: table.trailing).equatable()
         }
       }
+      .fixedSize()
       .font(.callout)
       .padding(.vertical, 4)
     }
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
   }
+}
 
-  private func row(_ cells: [AttributedString]) -> some View {
-    GridRow {
-      ForEach(Array(cells.enumerated()), id: \.offset) { at, cell in
-        Text(cell).frame(maxWidth: 280, alignment: .leading)
-          .gridColumnAlignment(table.trailing.contains(at) ? .trailing : .leading)
+private struct TableRow: View, Equatable {
+  let cells: [AttributedString]
+  let widths: [Double]
+  let trailing: Set<Int>
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 16) {
+      ForEach(cells.indices, id: \.self) { at in
+        Text(cells[at]).fixedSize(horizontal: false, vertical: true).frame(width: widths[at], alignment: trailing.contains(at) ? .trailing : .leading)
       }
     }
   }
