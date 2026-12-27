@@ -40,10 +40,10 @@ function Values(props: {
         {(v) => (
           <ToggleChip
             pressed={props.selected.includes(v().value)}
+            count={v().count}
             onChange={() => toggle(v().value)}
           >
-            <span class="min-w-0 truncate">{props.name(v().value)}</span>
-            <span class="text-xs text-muted tabular-nums">{v().count}</span>
+            {props.name(v().value)}
           </ToggleChip>
         )}
       </For>
