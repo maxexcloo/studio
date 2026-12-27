@@ -120,7 +120,7 @@ test("Stacks saves the LoRAs that are on, and puts a saved or often liked stack 
   // On a phone a stack applied shows in place of the choices, which hold the menu.
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
   const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
-  // Naming a stack may close the picker, which can still be sliding away.
+  // Naming a stack closes the picker, which can still be sliding away.
   const openStacks = () =>
     expect(async () => {
       if (!(await picker.isVisible())) await chip(page, "LoRAs").click({ timeout: 1000 });

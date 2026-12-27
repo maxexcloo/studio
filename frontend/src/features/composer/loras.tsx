@@ -90,15 +90,22 @@ export function LorasChip() {
         />
       }
     >
-      {() => {
+      {(close) => {
         setAdding(untrack(() => !shown().length));
-        return <Picker warning={trimmed()} adding={adding()} onAdding={setAdding} />;
+        return (
+          <Picker warning={trimmed()} adding={adding()} onAdding={setAdding} onClose={close} />
+        );
       }}
     </PickerChip>
   );
 }
 
-function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: boolean) => void }) {
+function Picker(props: {
+  warning?: string;
+  adding: boolean;
+  onAdding: (adding: boolean) => void;
+  onClose: () => void;
+}) {
   const { current } = useCurrent();
   const all = useLoras(),
     fits = useLoras(() => current()?.id);
@@ -182,6 +189,7 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
                 usable={usable}
                 titleOf={titleOf}
                 onApplied={() => props.onAdding(false)}
+                onNaming={props.onClose}
               />
               <Show
                 when={

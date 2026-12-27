@@ -28,6 +28,8 @@ export function LoraStacks(props: {
   titleOf: (name: string) => string;
   /** Runs once a stack is in the draft. */
   onApplied: () => void;
+  /** Closes the picker, which would sit over the name's dialog. */
+  onNaming: () => void;
 }) {
   const prefs = usePreferences(),
     save = useSavePreferences(),
@@ -62,20 +64,23 @@ export function LoraStacks(props: {
         description: "Keeps the LoRAs that are on.",
         icon: <Icon of={BookmarkPlus} />,
         disabled: !on().length,
-        onSelect: () =>
+        onSelect: () => {
+          const loras = on();
+          props.onNaming();
           askText({
             title: "Save Stack",
             label: "Name",
             action: "Save",
             maxLength: 60,
-            initial: on()
+            initial: loras
               .map((l) => props.titleOf(l.name))
               .join(" + ")
               .slice(0, 60)
               .trim(),
             refuse: taken(saved()),
-            run: (name) => store([...saved(), { name, loras: on() }]),
-          }),
+            run: (name) => store([...saved(), { name, loras }]),
+          });
+        },
       },
       ...sortedBy(saved(), (s) => s.name).map((s, i): MenuItem => {
         const loras = s.loras ?? [];
