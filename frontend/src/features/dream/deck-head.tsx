@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import type { DreamCard } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import {
   isDecided,
@@ -22,9 +23,12 @@ import { LENGTHS } from "../gallery/filters";
 import {
   activeFilters,
   bringBack,
+  clearMembers,
+  dropJudged,
   isOff,
   lastJudged,
   letGo,
+  NO_FILTERS,
   popJudged,
   prefs,
   pushJudged,
@@ -246,22 +250,7 @@ export function DeckFilters() {
   const active = () => activeFilters(prefs);
   return (
     <Show when={facetList().length}>
-      <FilterPopup
-        active={active()}
-        onReset={() =>
-          savePrefs({
-            status: "",
-            aspect: "",
-            family: "",
-            format: "",
-            length: "",
-            lora: "",
-            source: "",
-            model: "",
-            project: "",
-          })
-        }
-      >
+      <FilterPopup active={active()} onReset={() => savePrefs(NO_FILTERS)}>
         <FilterFacets facets={facetList()} />
       </FilterPopup>
     </Show>
@@ -286,12 +275,31 @@ export const DeckSort = () => (
   />
 );
 
+/** Takes a judged card off the deck while its verdict goes to Studio; it comes back if Studio refuses. */
+export const takeCard = (card: DreamCard, sending: Promise<unknown>) => {
+  takeOff(card.id, true);
+  letGo(card.id);
+  return sending.then(
+    () => true,
+    (error: unknown) => {
+      // Decided elsewhere already, it stays off with nothing to undo.
+      if (!isDecided(error)) {
+        bringBack(card);
+        takeOff(card.id, false);
+        reportError(error);
+      }
+      dropJudged(card);
+      clearMembers(card.id);
+      return false;
+    },
+  );
+};
+
 /**
  * Takes the last judged card, or result of a card with several, back onto the top of the deck at
  * once, so each Undo steps back one more verdict; the card leaves again if Studio refuses.
  */
-export function undoLast() {
-  const j = lastJudged();
+export function undoLast(j = lastJudged()) {
   if (!j) return;
   popJudged(j);
   reviveLater(j);

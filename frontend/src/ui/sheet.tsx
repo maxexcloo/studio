@@ -30,7 +30,7 @@ type SheetProps = {
   routed?: boolean;
   /** Opens again when history returns to the page a link inside it left. */
   reopens?: boolean;
-  /** As wide as the composer on desktop. */
+  /** As wide as the composer on desktop, or a wider modal on the right. */
   wide?: boolean;
 };
 
@@ -45,7 +45,7 @@ export function Sheet(props: SheetProps) {
         open={props.open}
         onOpenChange={props.onOpenChange}
         title={props.title}
-        size="xl"
+        size={props.wide ? "2xl" : "xl"}
         actions={props.actions}
         footer={props.footer}
         routed={props.routed}

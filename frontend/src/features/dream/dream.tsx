@@ -1,12 +1,20 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, Ellipsis, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
+import {
+  ArchiveRestore,
+  Ellipsis,
+  FolderKanban,
+  Lightbulb,
+  Settings,
+  Sparkles,
+  Sunrise,
+} from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { queryClient } from "../../queries/client";
-import { recordVisit } from "../../queries/dream";
+import { queryClient, ready } from "../../queries/client";
+import { recordVisit, useMorning } from "../../queries/dream";
 import { useSuggestionCount } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -23,13 +31,15 @@ import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
-import { activeFilters, lastJudged, prefs, randomSeed, savePrefs } from "./state";
+import { morningCards, MorningPicks, openMorning } from "./morning-picks";
+import { activeFilters, lastJudged, NO_FILTERS, prefs, randomSeed, savePrefs } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
   const status = useStatusActions();
   const suggestions = useSuggestionCount();
+  const morning = useMorning();
   return (
     <>
       <Menu
@@ -57,6 +67,16 @@ function DreamMenu() {
               divider: actions.length > 0,
               onSelect: () => navigate("/dream-settings/discards"),
             },
+            ...(morningCards(ready(morning)).length
+              ? [
+                  {
+                    label: "Morning Picks",
+                    description: "The best new results.",
+                    icon: <Icon of={Sunrise} />,
+                    onSelect: openMorning,
+                  },
+                ]
+              : []),
             {
               label: "Projects",
               description: "What Dream works towards.",
@@ -110,15 +130,7 @@ export default function Dream() {
   resets.set("dream", () => {
     if (!activeFilters(prefs) && prefs.sort === "mixed") return false;
     savePrefs({
-      status: "",
-      aspect: "",
-      family: "",
-      format: "",
-      length: "",
-      lora: "",
-      source: "",
-      model: "",
-      project: "",
+      ...NO_FILTERS,
       sort: "mixed",
       seed: randomSeed(),
     });
@@ -162,7 +174,7 @@ export default function Dream() {
         refreshing={pull.refreshing()}
       />
       <Loading>
-        <AvoidSuggestion />
+        <MorningPicks fallback={<AvoidSuggestion />} />
       </Loading>
       <div ref={setScroller} class="flex min-h-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Dream" />}>

@@ -3,15 +3,7 @@ import { createEffect, createMemo, Show } from "solid-js";
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { cardGone } from "../../data/plugins/dream/queries";
-import { reportError } from "../../queries/client";
-import {
-  isDecided,
-  mediaOf,
-  prefetchCards,
-  sendVerdict,
-  useCards,
-  useDreamCount,
-} from "../../queries/dream";
+import { mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useLoraTitles } from "../../queries/library";
@@ -27,19 +19,15 @@ import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
-import { undoLast } from "./deck-head";
+import { takeCard, undoLast } from "./deck-head";
 import { Details, ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 import {
-  bringBack,
-  clearMembers,
   frontOf,
   deckId,
-  dropJudged,
   fits,
   isOff,
   lastJudged,
-  letGo,
   memberReasonsOf,
   membersOf,
   prefs,
@@ -48,7 +36,6 @@ import {
   revivedShown,
   setFront,
   setMember,
-  takeOff,
 } from "./state";
 import { feedback, member } from "./verdict";
 
@@ -184,21 +171,9 @@ export function DreamDeck() {
   );
 
   const send = (dream: DreamCard, verdict: DreamFeedbackInput) => {
-    takeOff(dream.id, true);
-    letGo(dream.id);
-    sendVerdict(dream, verdict).then(
+    void takeCard(dream, sendVerdict(dream, verdict)).then(
       // Studio sends the newest 20 ready cards, so a deck running low asks for the next ones.
-      () => shown().length < LOW && void cards.refetch(),
-      (error: unknown) => {
-        // Decided elsewhere already, it stays off with nothing to undo.
-        if (!isDecided(error)) {
-          bringBack(dream);
-          takeOff(dream.id, false);
-          reportError(error);
-        }
-        dropJudged(dream);
-        clearMembers(dream.id);
-      },
+      (sent) => sent && shown().length < LOW && void cards.refetch(),
     );
   };
   // Gated on a flag rather than on the cards, so a refetch never remounts the deck under the finger.
@@ -220,7 +195,7 @@ export function DreamDeck() {
       }}
       active={page() === "dream"}
       canUndo={!!lastJudged()}
-      onUndo={undoLast}
+      onUndo={() => undoLast()}
       revive={revive}
       onJudge={(card, action, { liked, reason }) => {
         const e = entryOf(card);

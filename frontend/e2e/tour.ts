@@ -12,6 +12,8 @@ export interface TourSeed {
   /** The picture Dream's card shows. */
   card: number;
   chat: string;
+  /** The pictures Morning Picks shows. */
+  morning: number[];
   comparison: number;
   /** The picture the viewer opens on. */
   image: number;

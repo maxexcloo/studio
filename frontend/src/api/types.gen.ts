@@ -1233,6 +1233,14 @@ export interface StudioRoutes {
     response: DreamLikeRates;
     transport: "json";
   };
+  "GET /api/plugins/dream/morning": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamMorning;
+    transport: "json";
+  };
   "GET /api/plugins/dream/past": {
     params: Record<string, never>;
     query: { "choice"?: string; "cursor"?: string; "kind"?: string; };
@@ -3623,6 +3631,8 @@ export type DreamKindCount = { "comparisons": number; "error"?: string; "failed"
 
 export type DreamKindFormInput = { "kind": string; };
 
+export type DreamLesson = { "decided": number; "kind": string; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
+
 export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
 
 export type DreamLikeRates = { "alike": DreamSameness; "learnt": Record<string, number> | null; "loras": Array<DreamLikeRate> | null; "profiles": Array<DreamLikeRate> | null; "tags": Array<DreamLikeRate> | null; };
@@ -3634,6 +3644,8 @@ export type DreamMemberFormInput = { "mediaId"?: number; };
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
 export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "faults": Array<string> | null; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "placement": number; "sharpness": number; };
+
+export type DreamMorning = { "builtAt": number; "cards": Array<DreamCard> | null; "learnt": Array<DreamLesson> | null; "unliked": Array<DreamUnlikedModel> | null; };
 
 export type DreamNoteFormInput = { "text": string; };
 
@@ -3698,6 +3710,8 @@ export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 export type DreamSplit = { "comparison": number; "existing": number; "new": number; };
 
 export type DreamStateView = { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": DreamLimits; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+
+export type DreamUnlikedModel = { "model": string; "modelName"?: string; "results": number; "tookMs": number; };
 
 export type DreamVariationsFormInput = { "count": number; "mediaId"?: number; };
 

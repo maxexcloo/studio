@@ -152,7 +152,7 @@ func (s *service) likeRates(ctx context.Context, a store.Account, _ plugin.None)
 	out := likeRates{Profiles: []likeRate{}, LoRAs: []likeRate{}, Tags: []likeRate{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if out.Learnt, err = axisScores(ctx, tx, a.ID, s.picks); err != nil {
+		if out.Learnt, err = axisScores(ctx, tx, a.ID, s.picks, 0); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (

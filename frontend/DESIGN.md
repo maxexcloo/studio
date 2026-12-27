@@ -143,7 +143,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - The gallery shows finished work only, newest first unless sorted otherwise, and folding runs or chats never reorders it.
 - The viewer's Full Screen and hiding its bars are one mode, its thumbnail strip starts hidden, and its items never wrap from last to first.
 - Dream's video cards show their length, as the gallery's tiles do.
-- Dream's page has no title, status line or notice over the deck, but for the one-line bar asking whether to avoid something often disliked; status, limits and `Resume` live in its `⋯`, though an empty deck says when a reached limit resets.
+- Dream's page has no title, status line or notice over the deck, but for one line at a time: Morning Picks until it is dismissed or judged, else whether to avoid something often disliked; status, limits and `Resume` live in its `⋯`, though an empty deck says when a reached limit resets.
 - Motion is quick and subtle: whatever opens also closes with motion, never slowly.
 - Opening and closing feel native, not jumpy: a menu, select or popup grows out of its trigger's side as it fades in, a dialog scales up a little, a phone's sheet slides up on a spring, and each goes back the way it came, a little faster. They take about 150–250 ms, move only by `transform` and `opacity`, and nothing changes size or place as it opens.
 - A box whose content changes grows or shrinks to fit rather than jumping: the composer, popups, sheets, dialogs and cards. Motion is one family, from the theme's durations and easings, and never slows a gesture, scrolling or typing.
