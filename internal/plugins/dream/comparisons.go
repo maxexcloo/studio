@@ -90,6 +90,8 @@ type base struct {
 	references []int64
 	// roles are the references' roles, in order.
 	roles []string
+	// muted are the references sent without their sound.
+	muted []int64
 	// dreamLiked is true when it was liked in Dream, rather than only in the gallery.
 	dreamLiked bool
 	// created, unopened and vector are when it was made, whether it was never opened and what it
@@ -137,6 +139,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
 		m.created_at,m.viewed_at IS NULL,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1)
 		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
@@ -152,13 +155,14 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 	out, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
 		var settings []byte
-		var refs, roles, vector []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamLiked, &b.created, &b.unopened, &vector); err != nil {
+		var refs, roles, muted, vector []byte
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked, &b.created, &b.unopened, &vector); err != nil {
 			return b, err
 		}
 		b.vector = store.DecodeVector(vector)
 		_ = json.Unmarshal(refs, &b.references)
 		_ = json.Unmarshal(roles, &b.roles)
+		_ = json.Unmarshal(muted, &b.muted)
 		b.params = requestOf(settings, kind)
 		return b, nil
 	})
@@ -179,16 +183,18 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 // references it was made from that are still there. Empty when the item is gone.
 func baseOf(ctx context.Context, tx *sql.Tx, account, id int64, kind string) (base, error) {
 	b := base{id: id}
-	var settings, refs, roles []byte
+	var settings, refs, roles, muted []byte
 	err := tx.QueryRowContext(ctx, `SELECT m.prompt,m.model,m.settings,
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
-		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
-		FROM media m WHERE m.id=? AND m.account_id=? AND m.kind=?`, id, account, kind).Scan(&b.prompt, &b.model, &settings, &refs, &roles)
+		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL)
+		FROM media m WHERE m.id=? AND m.account_id=? AND m.kind=?`, id, account, kind).Scan(&b.prompt, &b.model, &settings, &refs, &roles, &muted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return base{}, nil
 	}
 	_ = json.Unmarshal(refs, &b.references)
 	_ = json.Unmarshal(roles, &b.roles)
+	_ = json.Unmarshal(muted, &b.muted)
 	b.params = requestOf(settings, kind)
 	return b, err
 }

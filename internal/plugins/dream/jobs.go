@@ -185,7 +185,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
 			Action: cmp.Or(in.Mode, cardActions[c.Source]), ResultTitle: title}
 		for i, id := range in.References {
-			ref := store.Reference{ID: id}
+			ref := store.Reference{ID: id, Muted: slices.Contains(in.Muted, id)}
 			if i < len(in.Roles) {
 				ref.Role = in.Roles[i]
 			}

@@ -62,6 +62,7 @@ type generateArgs struct {
 	References     []int64        `json:"references,omitempty"`
 	Character      string         `json:"character,omitempty"`
 	Roles          []string       `json:"roles,omitempty"`
+	Muted          []int64        `json:"muted,omitempty"`
 	Mask           string         `json:"mask,omitempty"`
 	Song           int64          `json:"song,omitempty"`
 	LoRAs          []loraArgument `json:"loras,omitempty"`
@@ -103,6 +104,7 @@ const generateSchema = `"prompt":{"type":"string","description":"A finished prom
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
 "character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its pictures join the references, so leave its looks out of the prompts."},
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
+"muted":{"type":"array","items":{"type":"integer"},"description":"References in the video role to send without their sound."},
 "mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
 "speed":{"enum":["automatic","full-speed","side-by-side"],"description":"full-speed when the user wants it fast: it runs first and alone; side-by-side when they want it in the background: slower, beside local text. Omit to let Studio choose."},
@@ -985,7 +987,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		return settings, nil, invalid("give roles one role for each reference")
 	}
 	for i, id := range args.References {
-		ref := store.Reference{ID: id}
+		ref := store.Reference{ID: id, Muted: slices.Contains(args.Muted, id)}
 		if i < len(args.Roles) {
 			ref.Role = args.Roles[i]
 		}

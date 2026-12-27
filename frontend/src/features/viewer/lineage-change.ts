@@ -54,7 +54,7 @@ function loraChanges(m: StoreMedia, parent: StoreMedia) {
 const references = (m: StoreMedia, parent: StoreMedia) =>
   (m.settings.references ?? [])
     .filter((r) => r.id !== parent.id)
-    .map((r) => `${r.id}:${r.role}`)
+    .map((r) => `${r.id}:${r.role}:${r.muted ?? false}`)
     .sort()
     .join();
 

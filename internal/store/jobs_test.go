@@ -131,7 +131,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 			VALUES (?,'image','a.png',1,1,0,'image/png','','m',0) RETURNING id`, a.ID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		refs = append(refs, Reference{id, "reference"})
+		refs = append(refs, Reference{ID: id, Role: "reference"})
 	}
 	asked := Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
 		Request: []byte(`{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"num_inference_steps":8,"seed":42,"seconds":5}`)}

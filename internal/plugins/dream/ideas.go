@@ -54,6 +54,8 @@ type inputs struct {
 	Mode   string `json:"mode,omitempty"`
 	// Roles are the references' roles, in order; without one a reference takes its kind's default.
 	Roles []string `json:"referenceRoles,omitempty"`
+	// Muted are the reference clips sent without their sound.
+	Muted []int64 `json:"mutedReferences,omitempty"`
 	// look is a new image idea's drawn look, which later ideas balance against.
 	look
 	// Motion is a clip's plan, which later clips balance against.
@@ -953,7 +955,7 @@ func (b builder) comparison() (card, error) {
 		in := inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}
 		if clips {
 			// Every side starts from the clip's own pictures and runs as long.
-			in.References, in.Roles, in.Params = source.references, source.roles, map[string]any{}
+			in.References, in.Roles, in.Muted, in.Params = source.references, source.roles, source.muted, map[string]any{}
 			if seconds, ok := source.params["seconds"]; ok {
 				in.Params["seconds"] = seconds
 			}
@@ -1242,6 +1244,7 @@ func (b builder) remaster() (card, error) {
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
@@ -1260,14 +1263,16 @@ func (b builder) remaster() (card, error) {
 		width, height int
 		refs          []int64
 		roles         []string
+		muted         []int64
 		projectID     *int64
 	}
 	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
-		var refs, roles []byte
-		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &c.projectID)
+		var refs, roles, muted []byte
+		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID)
 		_ = json.Unmarshal(refs, &c.refs)
 		_ = json.Unmarshal(roles, &c.roles)
+		_ = json.Unmarshal(muted, &c.muted)
 		return c, err
 	})
 	if err != nil {
@@ -1304,7 +1309,7 @@ func (b builder) remaster() (card, error) {
 			c.ProjectID = &p.ID
 		}
 		*b.draft = writing{source: clip.model, excluded: b.steering.Phrases()}
-		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles, Muted: clip.muted}), nil
 	}
 	return card{}, nil
 }

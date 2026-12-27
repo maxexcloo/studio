@@ -111,6 +111,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
 		t.Fatalf("a video's last frame: %+v %v", job.References, err)
 	}
+	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+		Width: 32, Height: 18, Duration: 1}, Body: io.NopCloser(strings.NewReader("clip"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d],"roles":["video"],"muted":[%[2]d]}`, radiancefake.FramesVideoModel, clip.ID), &framed)
+	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 1 || !job.References[0].Muted {
+		t.Fatalf("a muted clip: %+v %v", job.References, err)
+	}
 	var upscaled struct{ Jobs []struct{ ID int64 } }
 	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
 	if len(upscaled.Jobs) != 1 || string(apitest.RequestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {

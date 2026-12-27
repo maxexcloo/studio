@@ -1,4 +1,4 @@
-import { Ellipsis, Eye, RefreshCw, Trash2, X } from "lucide";
+import { Ellipsis, Eye, RefreshCw, Trash2, Volume2, VolumeX, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -78,6 +78,11 @@ export function Slots(props: {
   };
   const replacing = () => props.replacing;
   const remove = (i: number) => set(withoutAt(refs(), props.roles, i));
+  const muted = (id: number) => draft().muted.includes(id);
+  const mute = (id: number) =>
+    updateDraft({
+      muted: muted(id) ? draft().muted.filter((m) => m !== id) : [...draft().muted, id],
+    });
   return (
     <ol data-reorder class="grid grid-cols-4 gap-2 max-[359px]:grid-cols-3 md:grid-cols-3">
       <For each={props.roles}>
@@ -151,6 +156,22 @@ export function Slots(props: {
                   >
                     <Icon of={X} />
                   </button>
+                  {/* On touch it only marks a muted clip; the menu mutes. */}
+                  <Show when={props.field === "clips"}>
+                    <button
+                      type="button"
+                      aria-label={`${muted(id()) ? "Unmute" : "Mute"} ${role}`}
+                      title={`${muted(id()) ? "Unmute" : "Mute"} ${role}`}
+                      onClick={() => mute(id())}
+                      class={[
+                        ROUND,
+                        "absolute bottom-1 left-1 pointer-coarse:pointer-events-none",
+                        { "pointer-coarse:hidden": !muted(id()) },
+                      ]}
+                    >
+                      <Icon of={muted(id()) ? VolumeX : Volume2} />
+                    </button>
+                  </Show>
                   <Menu
                     label={`${role} Actions`}
                     placement="bottom-start"
@@ -168,6 +189,15 @@ export function Slots(props: {
                       </button>
                     )}
                     items={[
+                      ...(props.field === "clips"
+                        ? [
+                            {
+                              label: muted(id()) ? "Unmute" : "Mute",
+                              icon: <Icon of={muted(id()) ? Volume2 : VolumeX} />,
+                              onSelect: () => mute(id()),
+                            },
+                          ]
+                        : []),
                       {
                         label: "Preview",
                         icon: <Icon of={Eye} />,

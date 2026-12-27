@@ -58,9 +58,9 @@ import { useCurrent, useTakesReferences } from "./submit";
 
 /** Empties every slot and returns what puts them back. */
 function clearReferences() {
-  const { references, pictures, clips, sounds, song, mask } = draft();
+  const { references, pictures, clips, muted, sounds, song, mask } = draft();
   updateDraft({ references: [], pictures: [], clips: [], sounds: [], song: [] });
-  return () => updateDraft({ references, pictures, clips, sounds, song, mask });
+  return () => updateDraft({ references, pictures, clips, muted, sounds, song, mask });
 }
 
 type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: string[] };
@@ -151,7 +151,7 @@ export function ReferencesChip() {
 export const FIELDS = {
   references: { label: "Pictures", want: "image", note: "" },
   pictures: { label: "References", want: "image", note: "" },
-  clips: { label: "Clips", want: "video", note: "A clip sends its sound too, when it has any." },
+  clips: { label: "Clips", want: "video", note: "A clip sends its sound too, unless muted." },
   sounds: { label: "Sounds", want: "video", note: "A sound is a video's soundtrack." },
   song: {
     label: "Songs",

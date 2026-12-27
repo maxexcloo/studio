@@ -4107,9 +4107,9 @@ export type StoreQueueState = { "done": Record<string, number> | null; "failed":
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 
-export type StoreReference = { "id": number; "role": string; };
+export type StoreReference = { "id": number; "muted"?: boolean; "role": string; };
 
-export type StoreReferenceInput = { "id": number; "role": string; };
+export type StoreReferenceInput = { "id": number; "muted"?: boolean; "role": string; };
 
 export type StoreRemoved = { "id": string; };
 

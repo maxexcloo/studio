@@ -23,7 +23,7 @@ func TestJobInputMapsToRadianceFields(t *testing.T) {
 	want := map[string]any{"prompt": "a gum tree", "negative_prompt": "blur", "num_inference_steps": 8.0, "guidance_scale": 3.5, "seed": 7.0,
 		"size": "1024x768", "n": 2.0, "sampler": "euler", "rebalance": "detail", "mask": "data:image/png;base64,AA==", "loras": []any{"ink:0.8", "glow:1"}}
 	if !reflect.DeepEqual(request, want) || job.Provider != ProviderRadiance || !reflect.DeepEqual(job.UpscaleAfter, &UpscaleAfter{"fixture-upscale", "2048"}) || job.Enhance != "off" ||
-		!reflect.DeepEqual(job.LoRATriggers, map[string][]string{"ink": {"ohwx"}}) || !reflect.DeepEqual(job.References, []Reference{{3, "reference"}}) {
+		!reflect.DeepEqual(job.LoRATriggers, map[string][]string{"ink": {"ohwx"}}) || !reflect.DeepEqual(job.References, []Reference{{ID: 3, Role: "reference"}}) {
 		t.Fatalf("image job: %s %+v", job.Request, job)
 	}
 	if got := SettingsOf(job.Request, nil, nil).Rebalance; got != "detail" {

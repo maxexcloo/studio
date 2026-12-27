@@ -936,7 +936,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	}); err != nil {
 		return err
 	}
-	in.References, in.Roles = liked.references, liked.roles
+	in.References, in.Roles, in.Muted = liked.references, liked.roles, liked.muted
 	if slices.Contains(selected, liked.model) {
 		in.Model, in.Params = liked.model, carried(liked.params)
 	}

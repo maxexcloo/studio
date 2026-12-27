@@ -66,6 +66,8 @@ export type Draft = {
   pictures: number[];
   /** Gallery videos a video draft takes as reference clips and as sounds, and audio as its song. */
   clips: number[];
+  /** The clips sent without their sound. */
+  muted: number[];
   sounds: number[];
   song: number[];
   /** The video's frame its song starts at; unset is its first. */
@@ -101,6 +103,7 @@ const fresh = (kind: Kind): Draft => ({
   references: [],
   pictures: [],
   clips: [],
+  muted: [],
   sounds: [],
   song: [],
   mask: "",
@@ -148,7 +151,9 @@ export const updateDraft = (patch: Partial<Draft>) => {
   setComposer((c) => {
     // A mask is painted over the first reference, so it goes when that picture does.
     const moved = patch.references && patch.references[0] !== c[c.kind].references[0];
-    Object.assign(c[c.kind], moved ? { mask: "", ...patch } : patch);
+    // A clip taken out is no longer muted.
+    const muted = patch.clips && c[c.kind].muted.filter((id) => patch.clips!.includes(id));
+    Object.assign(c[c.kind], moved && { mask: "" }, muted && { muted }, patch);
   });
   touch();
 };
@@ -352,7 +357,7 @@ export const REFERENCE_FIELDS = ["references", "pictures", "clips", "sounds", "s
 export type ReferenceField = (typeof REFERENCE_FIELDS)[number];
 
 /** A request's references as the draft holds them: frames, reference pictures, clips, sounds and song. */
-function byRole(kind: Kind, refs: { id: number; role?: string }[]) {
+function byRole(kind: Kind, refs: { id: number; role?: string; muted?: boolean }[]) {
   const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
   if (kind !== "video")
     return {
@@ -361,6 +366,7 @@ function byRole(kind: Kind, refs: { id: number; role?: string }[]) {
         .map((r) => r.id),
       pictures: [],
       clips: [],
+      muted: [],
       sounds: [],
       song: [],
       videoMode: "frames" as VideoMode,
@@ -375,6 +381,7 @@ function byRole(kind: Kind, refs: { id: number; role?: string }[]) {
     references: frames,
     pictures,
     clips,
+    muted: refs.filter((r) => r.muted).map((r) => r.id),
     sounds,
     song: of("song"),
     videoMode: (!frames.length && (pictures.length || clips.length || sounds.length)
