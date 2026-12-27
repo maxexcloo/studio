@@ -674,8 +674,10 @@ func (s *service) instruction() string {
 		targets = append(targets, "project")
 	}
 	confirmList := strings.Join(targets[:len(targets)-1], ", ") + " or " + targets[len(targets)-1]
+	tasteFirst := ""
 	tasteNote := "Anything they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
 	if s.Enabled("taste") {
+		tasteFirst = "When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. "
 		tasteNote = "Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
 	}
 	browseNote := ""
@@ -689,7 +691,7 @@ func (s *service) instruction() string {
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
 		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
-		"When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. " +
+		tasteFirst +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given) without repeating earlier prompts unless asked for the same prompt word for word. " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
 		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
@@ -750,7 +752,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
 		keeps = keptHolds
 	}
-	varied, subjects, err := s.varied(ctx, account, c)
+	varied, choices, err := s.varied(ctx, account, c)
 	if err != nil {
 		return nil, err
 	}
@@ -769,7 +771,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
-	live := subjects + work
+	live := choices + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content, live = own+noTools+steering, ""

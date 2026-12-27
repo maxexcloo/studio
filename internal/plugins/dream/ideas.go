@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -352,7 +353,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return err
 				}
 				if c.Prompt != "" && c.Members <= available {
-					if c.Source == "change" || c.Source == "series" || c.Axis == "wording" {
+					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
 						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
 							return err
@@ -1127,7 +1128,8 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked image on its model with its LoRAs and size, changes one for
+// existing revisits a liked image on its model with its LoRAs and size, its prompt rewritten as a
+// fresh scene, changes one for
 // changeShare of image turns, or animates one; continueShareFor of clips extends a liked clip
 // instead.
 func (b builder) existing() (card, error) {
@@ -1157,11 +1159,16 @@ func (b builder) existing() (card, error) {
 		return card{}, err
 	}
 	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
+	change := "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the setting, action, light and framing with these, choosing another as specific where one clashes with the subject. " +
+		strings.TrimPrefix(prompts.Cues(b.rng, 1, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
 	if p != nil {
 		c.ProjectID = &p.ID
+		change += " Stay within its project's brief: " + radiance.Line(strings.Join(p.Brief.lines(), " "), 1000)
 	}
-	return withInputs(c, inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
-		Params: carried(source.params), References: source.references}), nil
+	in := inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt}, Params: carried(source.params), References: source.references}
+	*b.draft = writing{kind: b.kind, model: source.model, change: change, source: source.prompt, mode: "revisit",
+		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
+	return withInputs(c, in), nil
 }
 
 // changeShare is the share of Existing Work image turns that change a liked image.

@@ -49,4 +49,13 @@ func TestChatTurnsShareTheirPrefix(t *testing.T) {
 	if last := second[3].Content; !strings.HasPrefix(last, "And now?"+liveNote) || !strings.Contains(last, "Lighthouses; Gum Trees") {
 		t.Fatalf("the latest message lacks what changed: %q", last)
 	}
+	// Each reply draws choices of its own, beside the latest message alone.
+	const drawn = "Choices drawn for this reply"
+	_, one, _ := strings.Cut(first[1].Content, drawn)
+	_, two, _ := strings.Cut(second[3].Content, drawn)
+	one, _, _ = strings.Cut(one, "\nSubjects")
+	two, _, _ = strings.Cut(two, "\nSubjects")
+	if one == "" || two == "" || one == two || strings.Contains(second[0].Content, drawn) {
+		t.Fatalf("the replies should each draw their own choices: %q then %q", one, two)
+	}
 }

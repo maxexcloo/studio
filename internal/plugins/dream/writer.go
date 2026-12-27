@@ -98,8 +98,8 @@ type writing struct {
 	subjects, disliked, motifs, captions []string
 	projectIdeas                         []string
 	sources                              []string
-	// change is a change card's template instruction, applied to its source prompt; mode is remake, edit or
-	// recreate.
+	// change is a change card's template instruction or a revisit's new scene, applied to its source
+	// prompt; mode is remake, edit, recreate or revisit.
 	change, source, mode string
 	// shots are a series' changes, one for each shot, each applied to its source prompt.
 	shots []string
@@ -181,7 +181,7 @@ func (b builder) history(w *writing) error {
 			return err
 		}
 	}
-	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project')
+	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, recentIdeas); err != nil {
 		return err
 	}
@@ -647,6 +647,8 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	case "remake":
 		opening = "You fix the prompt of an image the " + w.kind + " model " + w.model + " drew badly, so it draws it well this time. "
 		carried = "The model makes the image again from your prompt."
+	case "revisit":
+		carried = "The model makes a new image from your prompt, so nothing of the old scene need stay."
 	}
 	shape := `{"prompt": "<the prompt>"}`
 	if len(w.offered) > 0 {

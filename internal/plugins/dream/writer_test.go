@@ -253,8 +253,13 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 			if title == "Twin" {
 				decided = time.Now().UnixMilli()
 			}
+			// A More Like This idea is as recent as any other.
+			source := "explore"
+			if title == "Pier" {
+				source = "steer"
+			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source,pass_reason)
-				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore',?) RETURNING id`, a.ID, "idea "+title, decided, reason).Scan(&card); err != nil {
+				VALUES (?,'single','image','decided',?,'fixture',0,?,?,?) RETURNING id`, a.ID, "idea "+title, decided, source, reason).Scan(&card); err != nil {
 				return err
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)

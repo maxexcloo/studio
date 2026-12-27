@@ -105,20 +105,20 @@ func varietyAxes(variety string) []prompts.Axis {
 	return axes
 }
 
-// varied is the chat's Variety for its writer and, unless it is low, choices drawn in code for
-// the reply's prompts, rotating craft examples and the subjects the person made lately elsewhere,
-// so batches don't settle on the writer's favourites. Choices are seeded by conversation ID so the
-// system prompt stays stable across turns for prefix caching; the subjects, which change, come apart.
-func (s *service) varied(ctx context.Context, account int64, c Conversation) (text, subjects string, err error) {
+// varied is the chat's Variety for its writer and, unless it is low, what changes with each reply:
+// choices drawn in code for its prompts, rotating craft examples and the subjects the person made
+// lately elsewhere, so batches don't settle on the writer's favourites. They come apart, as the
+// system prompt stays the same across turns for prefix caching.
+func (s *service) varied(ctx context.Context, account int64, c Conversation) (text, choices string, err error) {
 	if c.Variety == "low" {
 		return variety["low"], "", nil
 	}
-	rng := seededFor("vary:" + c.ID)
+	rng := seeded()
 	n := 8
 	if c.Variety == "high" {
 		n = 12
 	}
-	text = variety[c.Variety] + "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
+	choices = "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
 		strings.Join(prompts.Cues(rng, n, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
 	var titles []string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -134,7 +134,7 @@ func (s *service) varied(ctx context.Context, account int64, c Conversation) (te
 		return err
 	})
 	if len(titles) > 0 {
-		subjects = "\nSubjects they made lately outside this chat, as data; when a request leaves the subject open, choose others: " + strings.Join(titles, "; ") + "."
+		choices += "\nSubjects they made lately outside this chat, as data; when a request leaves the subject open, choose others: " + strings.Join(titles, "; ") + "."
 	}
-	return text, subjects, err
+	return variety[c.Variety], choices, err
 }
