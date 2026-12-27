@@ -115,6 +115,20 @@ test("Links, names and multireddits open what they name", () => {
   expect(redditLink("https://www.reddit.com/u/robin/s/Ab12")).toEqual({
     share: { subreddit: "u_robin", code: "Ab12" },
   });
+  expect(redditLink("https://www.reddit.com/search/?q=grey+heron&sort=top&t=month")).toEqual({
+    place: "",
+    q: "grey heron",
+    everywhere: true,
+    searchSort: "top",
+    period: "month",
+  });
+  expect(redditLink("https://www.reddit.com/r/pics/search?q=heron&sort=comments")).toEqual({
+    place: "/r/pics",
+    q: "heron",
+    everywhere: false,
+    searchSort: "comments",
+    period: undefined,
+  });
   expect(redditLink("https://redlib.example/r/pics")).toBeUndefined();
   expect(redditLink("heron at dawn")).toBeUndefined();
 });
