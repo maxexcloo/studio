@@ -200,6 +200,11 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (ite
 
 // finish sizes a staged item that arrived without its size and makes its thumbnail.
 func (f *Files) finish(ctx context.Context, item *staged) error {
+	if item.record.MIME == "image/jpeg" {
+		if width, height, err := jpegSize(item.file); err == nil {
+			item.record.Width, item.record.Height = width, height
+		}
+	}
 	// Uploads, imports and cloud results arrive without a size, and videos and audio without a length, which Animate's extend and the viewer need.
 	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind != "image" && item.record.Duration <= 0 {
 		if probed, err := probeMedia(ctx, item.file); err == nil {
