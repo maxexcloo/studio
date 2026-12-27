@@ -11,15 +11,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
 import { leaving, page, scrollers } from "../shell/pages";
-import {
-  current,
-  deleting,
-  setChatAtList,
-  setCurrent,
-  setDeleting,
-  setShown,
-  shown,
-} from "./current";
+import { current, deleting, setChatAtList, setCurrent, setDeleting, setShown } from "./current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
