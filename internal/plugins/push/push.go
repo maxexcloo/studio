@@ -79,6 +79,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		return plugin.Contribution{}, errors.New("Push has no plugin settings")
 	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
+	s.singleUser = services.SingleUser
 	chatOn, dreamOn := services.Enabled("chat"), services.Enabled("dream")
 	props := []string{`"jobDone":{"type":"boolean"}`, `"jobFailed":{"type":"boolean"}`}
 	about := []string{"a job done or failed"}
@@ -123,6 +124,7 @@ type Service struct {
 	records records
 	// connected reports whether an account has an open event stream.
 	connected  func(account int64) bool
+	singleUser bool
 	send       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
