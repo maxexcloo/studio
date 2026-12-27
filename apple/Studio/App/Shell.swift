@@ -29,8 +29,8 @@ struct Shell: View {
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
         // `-meter-library loras` or `-meter-library characters`.
         switch defaults.string(forKey: "meter-library") {
-        case "loras": router.follow(.libraryList(.loras))
-        case "characters": router.follow(.characters)
+        case "loras": router.open(.libraryList(.loras))
+        case "characters": router.open(.characters)
         default: break
         }
       }
