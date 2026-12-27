@@ -152,8 +152,13 @@ struct StoryboardView: View {
   private func names(_ people: [StoryboardPerson]) -> String { people.map(\.name).joined(separator: ", ") }
 
   @ToolbarContentBuilder private func toolbar(_ storyboard: StoryboardStoryboard) -> some ToolbarContent {
-    if session.catalogue.writes, !storyboard.brief.isEmpty {
-      ToolbarItem(placement: .primaryAction) { Button("Write…", systemImage: "sparkles") { asking = true }.disabled(writing) }
+    if session.catalogue.writes {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Write…", systemImage: "sparkles") { asking = true }
+          .disabled(writing || storyboard.brief.isEmpty)
+          .help(storyboard.brief.isEmpty ? "Give it a brief first, with Edit." : "Write Shots")
+          .accessibilityHint(storyboard.brief.isEmpty ? "Give it a brief first, with Edit." : "")
+      }
     }
     ToolbarItemGroup(placement: .primaryAction) {
       if session.has(plugin: "chat") {
@@ -220,6 +225,6 @@ struct StoryboardView: View {
     }
     let file = File(storyboard: storyboard.id, title: storyboard.title, brief: storyboard.brief, shots: storyboard.shots)
     guard let text = try? String(decoding: JSONEncoder().encode(file), as: UTF8.self) else { return }
-    router.open(.newChat(ChatStart(file: (storyboardName(storyboard.title, storyboard.brief), text))))
+    router.open(.newChat(ChatStart(hint: "What should change in this storyboard?", file: (storyboardName(storyboard.title, storyboard.brief), text))))
   }
 }

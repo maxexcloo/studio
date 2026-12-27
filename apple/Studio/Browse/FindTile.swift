@@ -8,11 +8,16 @@ nonisolated struct FindMarks: Equatable {
   var liked = false
   var imported = false
   var busy = false
+  /// What its file says of how it was made: Has Prompt, or Comfy where its settings are ComfyUI's.
+  var made: String?
   /// Why its picture is blurred, if it is.
   var veil: String?
-  /// What this Studio has of a model or makes of it: Installed, Works Here.
+  /// What this Studio has of a model or makes of it: Installed, Works Here, Won't Run Here.
   var status: String?
   var good = false
+
+  static let prompted = "Has Prompt"
+  static let comfy = "Comfy"
 
   /// What a tile says after its name to VoiceOver.
   func value(of find: Find) -> String {
@@ -22,6 +27,7 @@ nonisolated struct FindMarks: Equatable {
     if pictures.count > 1 { parts.append("\(pictures.count) items") }
     if liked { parts.append("Liked") }
     if imported { parts.append("Imported") }
+    if let made { parts.append(made == Self.comfy ? "Has ComfyUI Metadata" : made) }
     if let status { parts.append(status) }
     if let veil { parts.append(veil) }
     return parts.joined(separator: ", ")
@@ -193,6 +199,7 @@ final class FindTileView: NativeView {
     let badges = look.badges && look.selected == nil
     var marked: [TileText.Piece] = []
     if marks.busy { marked.append(.symbol("arrow.down.circle.dotted")) }
+    if let made = marks.made { marked.append(made == FindMarks.comfy ? .words(made) : .symbol("sparkles")) }
     if marks.liked { marked.append(.symbol("hand.thumbsup.fill")) }
     if marks.imported { marked.append(.symbol("checkmark.circle.fill")) }
     set(.marks, badges && !marked.isEmpty ? TileText.text(marked, .caption2) : nil)

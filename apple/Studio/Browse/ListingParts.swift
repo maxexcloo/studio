@@ -10,10 +10,13 @@ extension BrowseStore {
       if civitai.has(model.id) {
         (marks.status, marks.good) = ("Installed", true)
       } else if let works = civitai.works(model.type, model.modelVersions.map(\.baseModel)) {
-        (marks.status, marks.good) = works ? ("Works Here", true) : (nil, false)
+        (marks.status, marks.good) = works ? ("Works Here", true) : ("Won't Run Here", false)
       }
-    case .media: break
-    case .post(let post): marks.veil = reddit.choices.veil(post)
+      if model.modelVersions.first?.images.first?.hasPositivePrompt == true { marks.made = FindMarks.prompted }
+    case .media: if find.prompt != nil { marks.made = FindMarks.prompted }
+    case .post(let post):
+      marks.veil = reddit.choices.veil(post)
+      if let tool = post.metadata?.tool, !tool.isEmpty { marks.made = tool == "ComfyUI" ? FindMarks.comfy : FindMarks.prompted }
     }
     return marks
   }
