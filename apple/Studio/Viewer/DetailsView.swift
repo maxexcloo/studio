@@ -9,10 +9,14 @@ struct DetailsView<Leading: View>: View {
   /// Sections of the screen's own, above the item's.
   @ViewBuilder var leading: Leading
 
-  @State private var made = Made()
+  @State private var found = Made()
+
+  /// What was found of the item in view, never the last one's while its own is on the way.
+  private var made: Made { found.id == item.id ? found : Made() }
 
   var body: some View {
-    let known = ItemFacts(item: item)
+    // A list's copy of an item lacks its file size and timing.
+    let known = ItemFacts(item: made.whole ?? item)
     List {
       leading
       about
@@ -29,7 +33,13 @@ struct DetailsView<Leading: View>: View {
       if !item.model.isEmpty {
         Section("Generation") {
           LabeledContent("Model") {
-            if let name = item.plainModel { Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery") } else { Text(item.model) }
+            if let name = item.plainModel { Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery") } else { missing(item.model, "Removed Model") }
+          }
+          if session.administrator {
+            if let served = item.settings.served, !served.isEmpty, served != item.model {
+              LabeledContent("Ran On", value: session.catalogue.model(served)?.name ?? served)
+            }
+            if let fallback = item.fallback, !fallback.isEmpty { LabeledContent("Fallback", value: fallback) }
           }
           facts(known.settings)
         }
@@ -43,7 +53,7 @@ struct DetailsView<Leading: View>: View {
               if let name = item.loraNames[lora.name] {
                 Button(name) { gallery { $0.loras = [lora.name] } }.help("Show in Gallery")
               } else {
-                Text(lora.name)
+                missing(lora.name, "Removed LoRA")
               }
             }
           }
@@ -58,9 +68,14 @@ struct DetailsView<Leading: View>: View {
     .task(id: item.id) {
       // Turning through items asks only about the one stopped at.
       guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
-      let found = await Made(item, session)
-      if !Task.isCancelled { made = found }
+      let made = await Made(item, session)
+      if !Task.isCancelled { found = made }
     }
+  }
+
+  /// What an item used that nothing names any more: its ID is for administrators alone.
+  private func missing(_ id: String, _ words: String) -> some View {
+    Text(session.administrator ? id : words).foregroundStyle(.secondary)
   }
 
   // MARK: Words
@@ -238,6 +253,8 @@ private struct Embedded: View {
 
 /// Everything related to an item: its family, what it took and what took it.
 private struct Made {
+  var id: Int?
+  var whole: StoreMedia?
   var versions: [(item: StoreMedia, note: String)] = []
   var sources: [(item: StoreMedia, role: String)] = []
   var uses: [StoreMedia] = []
@@ -245,11 +262,14 @@ private struct Made {
   init() {}
 
   init(_ item: StoreMedia, _ session: Session) async {
+    id = item.id
     let references = item.settings.references
+    async let whole = session.send(API.getMedia(id: item.id))
     async let family = session.send(API.getMediaVersions(id: item.id))
     async let uses = session.send(API.getMediaDerived(id: item.id))
     versions = StoreMedia.tree((try? await family) ?? [])
     self.uses = (try? await uses) ?? []
+    self.whole = try? await whole
     guard !references.isEmpty else { return }
     // A deleted reference drops out rather than showing a broken picture.
     let found = (try? await session.send(API.getMedia(id: references.map { String($0.id) }, limit: String(references.count))))?.items ?? []
