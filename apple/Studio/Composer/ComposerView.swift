@@ -153,6 +153,7 @@ struct StepSettings: View {
           Section("Negative Prompt") {
             TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
               .labelsHidden()
+              .accessibilityLabel("Negative Prompt")
               .lineLimit(1...5)
           }
         }
@@ -236,6 +237,7 @@ private struct PromptSection: View {
         HStack(alignment: .firstTextBaseline) {
           TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
             .labelsHidden()
+            .accessibilityLabel("Negative Prompt")
             .lineLimit(1...5)
           Button("Recent Negative Prompts", systemImage: "clock") { sheet = .recent(negative: true) }
             .labelStyle(.iconOnly)
@@ -479,6 +481,7 @@ private struct VoiceSection: View {
           TextField(music ? "Style" : "Instructions", text: $composer.draft.instructions,
             prompt: Text(music ? "Genre, mood, instruments…" : "How it's spoken…"), axis: .vertical)
             .labelsHidden()
+            .accessibilityLabel(music ? "Style" : "Instructions")
             .lineLimit(2...6)
         }
         if takesVoice {
@@ -648,7 +651,9 @@ private struct SizePicker: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(ratio == nil ? "Automatic" : title.replacing(":", with: " by "))
+    // Named as it is drawn, with the spoken forms for Voice Control.
+    .accessibilityLabel(title)
+    .accessibilityInputLabels([title, ratio == nil ? "Automatic" : title.replacing(":", with: " by ")])
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
@@ -790,6 +795,7 @@ private struct SettingsSection: View {
         "Seed", text: Binding { composer.draft.seed.map { String($0) } ?? "" } set: { composer.draft.seed = UInt64($0.filter(\.isNumber)) },
         prompt: Text("Random"))
         .labelsHidden()
+        .accessibilityLabel("Seed")
         .multilineTextAlignment(.trailing)
         #if os(iOS)
           .keyboardType(.numberPad)
@@ -854,7 +860,7 @@ private struct Setting: View {
       HStack {
         Text(title)
         Spacer()
-        if value != nil { Button("Default") { value = nil }.buttonStyle(.borderless).font(.subheadline) }
+        if value != nil { Button("Default") { value = nil }.buttonStyle(.borderless).font(.subheadline).accessibilityLabel("Default \(title)") }
         Text(value ?? own, format: .number.precision(.fractionLength(digits))).monospacedDigit().foregroundStyle(.secondary)
       }
       // Drawn without the step, as SwiftUI marks each one, and rounded to it instead.
