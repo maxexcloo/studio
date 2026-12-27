@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -131,6 +132,20 @@ func (f *Files) Writable() error {
 		return err
 	}
 	return errors.Join(file.Close(), os.Remove(file.Name()))
+}
+
+// minRoom is the free space Studio keeps clear, enough for its largest result and what is made from it.
+const minRoom = 512 << 20
+
+// Room reports whether Studio can keep new results: its storage is writable and has minRoom free.
+func (f *Files) Room() error {
+	if err := f.Writable(); err != nil {
+		return err
+	}
+	if left, ok := free(f.root); ok && left < minRoom {
+		return fmt.Errorf("only %d MiB is free", left>>20)
+	}
+	return nil
 }
 
 // Scratch makes a folder in Studio's storage for files on their way in; the caller removes it.

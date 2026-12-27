@@ -44,11 +44,14 @@ func (q *Queue) givesWay(job store.Job, others company) *hold {
 	return nil
 }
 
-// waitsFor is why a waiting job can't be sent now, nil when it can: its model's pause; then, for
-// a cloud, upscale or audio job, its route's limit; for an image or video, its rewrite, the jobs
+// waitsFor is why a waiting job can't be sent now, nil when it can: Studio's storage; its
+// model's pause; then, for a cloud, upscale or audio job, its route's limit; for an image or video, its rewrite, the jobs
 // ahead of it, its model's run, the work it gives way to, another model's turn and last its own
 // model's load. q.mu is held.
 func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
+	if q.storage != nil {
+		return &hold{why: WaitingForStorage}
+	}
 	if _, paused := q.paused[job.Model]; paused {
 		return &hold{why: PausedAfterFailures}
 	}
