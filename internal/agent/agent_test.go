@@ -39,7 +39,7 @@ func newFixture(t *testing.T, maxBytes int64, hf, civitai http.HandlerFunc) fixt
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	server, err := New(ctx, Config{Key: "fixture-key", Directories: map[string]string{"loras": f.loras, "models": f.models},
+	server, err := New(ctx, Config{Key: "fixture-key", Directories: map[string][]string{"loras": {f.loras}, "models": {f.models}},
 		Fleet: filepath.Join(f.models, "radiance.yaml"), MaxBytes: maxBytes, Sources: []Source{
 			{Origin: f.civitai.URL, Token: "civitai-token"},
 			{Origin: f.hf.URL, Token: "hf-token", HuggingFace: true},
@@ -213,10 +213,10 @@ func TestRefusedPaths(t *testing.T) {
 		t.Fatal("a file escaped the directory")
 	}
 	var refusal *Error
-	if err := f.client.Remove(t.Context(), "loras", "link.safetensors"); !errors.As(err, &refusal) || refusal.Status != 400 {
+	if err := f.client.Remove(t.Context(), "loras", "", "link.safetensors"); !errors.As(err, &refusal) || refusal.Status != 400 {
 		t.Fatalf("removed a symlink: %v", err)
 	}
-	if err := f.client.Remove(t.Context(), "loras", "escape/secret.safetensors"); err == nil {
+	if err := f.client.Remove(t.Context(), "loras", "", "escape/secret.safetensors"); err == nil {
 		t.Fatal("removed a file through a symlinked folder")
 	}
 	listing, err := f.client.List(t.Context())
@@ -244,17 +244,17 @@ func TestDotDirectory(t *testing.T) {
 	}
 	var refusal *Error
 	for _, name := range []string{".v2/.flux.gguf" + tempSuffix, ".v2/deep/x.gguf", ".hidden.gguf"} {
-		if err := f.client.Remove(t.Context(), "models", name); !errors.As(err, &refusal) || refusal.Status != 400 {
+		if err := f.client.Remove(t.Context(), "models", "", name); !errors.As(err, &refusal) || refusal.Status != 400 {
 			t.Errorf("%s: expected a refusal, got %v", name, err)
 		}
 	}
-	if _, err := f.client.Rename(t.Context(), "models", ".v2/flux.gguf", ".v2/moved.gguf"); !errors.As(err, &refusal) {
+	if _, err := f.client.Rename(t.Context(), "models", "", ".v2/flux.gguf", ".v2/moved.gguf"); !errors.As(err, &refusal) {
 		t.Errorf("a rename into a dot directory: expected a refusal, got %v", err)
 	}
-	if moved, err := f.client.Rename(t.Context(), "models", ".v2/flux.gguf", "flux.gguf"); err != nil || moved.Name != "flux.gguf" {
+	if moved, err := f.client.Rename(t.Context(), "models", "", ".v2/flux.gguf", "flux.gguf"); err != nil || moved.Name != "flux.gguf" {
 		t.Fatalf("moving out of a dot directory: %+v %v", moved, err)
 	}
-	if err := f.client.Remove(t.Context(), "models", "flux.gguf"); err != nil {
+	if err := f.client.Remove(t.Context(), "models", "", "flux.gguf"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -306,11 +306,11 @@ func TestProgressListRemoveAndCancel(t *testing.T) {
 	if _, err := f.client.Cancel(t.Context(), d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.client.Remove(t.Context(), "loras", "slow.safetensors"); err != nil {
+	if err := f.client.Remove(t.Context(), "loras", "", "slow.safetensors"); err != nil {
 		t.Fatal(err)
 	}
 	var refusal *Error
-	if err := f.client.Remove(t.Context(), "loras", "slow.safetensors"); !errors.As(err, &refusal) || refusal.Status != 404 {
+	if err := f.client.Remove(t.Context(), "loras", "", "slow.safetensors"); !errors.As(err, &refusal) || refusal.Status != 404 {
 		t.Fatalf("expected a missing file, got %v", err)
 	}
 	if listing, err := f.client.List(t.Context()); err != nil || len(listing.Files) != 0 || len(listing.Downloads) != 0 {
@@ -329,7 +329,7 @@ func TestProgressListRemoveAndCancel(t *testing.T) {
 			done()
 		}
 	})
-	if err := f.client.Remove(t.Context(), "loras", "stopped.safetensors"); !errors.As(err, &refusal) || refusal.Status != 409 {
+	if err := f.client.Remove(t.Context(), "loras", "", "stopped.safetensors"); !errors.As(err, &refusal) || refusal.Status != 409 {
 		t.Fatalf("removed a file while it downloads: %v", err)
 	}
 	stopped, err := f.client.Cancel(t.Context(), d.ID)

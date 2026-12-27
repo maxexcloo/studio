@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
-import { downloadsQuery } from "../../data/cache/library-keys";
+import { downloadsQuery, transferring } from "../../data/cache/library-keys";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { gated } from "../../queries/gate";
@@ -46,7 +46,7 @@ function Glyph() {
     uploads().filter((u) => u.error).length;
   const active = () =>
     list().filter((j) => j.status !== "failed").length +
-    downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
+    downloads().filter(transferring).length +
     uploads().filter((u) => !u.error).length;
   // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
   const running = () => list().find((j) => j.status === "running");
@@ -63,7 +63,12 @@ function Glyph() {
         total += d.total;
       }
     return total
-      ? { value: Math.round((received / total) * 100), label: "Downloading" }
+      ? {
+          value: Math.round((received / total) * 100),
+          label: downloads().some((d) => d.state === "downloading" && !d.from)
+            ? "Downloading"
+            : "Moving",
+        }
       : undefined;
   };
   const [broken, setBroken] = createSignal("");

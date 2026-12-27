@@ -40,14 +40,14 @@ func TestRenameChecksumAndMetadata(t *testing.T) {
 	if err != nil || merged["model_name"] != "Ink" || merged["studio"].(map[string]any)["family"] != nil || merged["civitai"] == nil {
 		t.Fatalf("merge kept other keys and removed nulls: %v %v", merged, err)
 	}
-	moved, err := f.client.Rename(t.Context(), "loras", "style.safetensors", "flux/ink.safetensors")
+	moved, err := f.client.Rename(t.Context(), "loras", "", "style.safetensors", "flux/ink.safetensors")
 	if err != nil || moved.Name != "flux/ink.safetensors" || !strings.Contains(string(moved.Metadata), "ink") {
 		t.Fatalf("rename: %+v %v", moved, err)
 	}
 	if _, err := os.Stat(filepath.Join(f.loras, "style.metadata.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the metadata stayed behind")
 	}
-	sum, err := f.client.Checksum(t.Context(), "loras", "flux/ink.safetensors")
+	sum, err := f.client.Checksum(t.Context(), "loras", "", "flux/ink.safetensors")
 	if err != nil || sum != checksum(content) {
 		t.Fatalf("checksum %q %v", sum, err)
 	}
@@ -55,7 +55,7 @@ func TestRenameChecksumAndMetadata(t *testing.T) {
 	if err != nil || len(listing.Files) != 1 || len(listing.Disks) != 1 || len(listing.Disks[0].Directories) != 2 || listing.Disks[0].Total == 0 {
 		t.Fatalf("listing: %+v %v", listing, err)
 	}
-	if err := f.client.Remove(t.Context(), "loras", "flux/ink.safetensors"); err != nil {
+	if err := f.client.Remove(t.Context(), "loras", "", "flux/ink.safetensors"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(f.loras, "flux", "ink.metadata.json")); !errors.Is(err, os.ErrNotExist) {
@@ -65,7 +65,7 @@ func TestRenameChecksumAndMetadata(t *testing.T) {
 
 func TestUpload(t *testing.T) {
 	f := newFixture(t, 64, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
-	file, err := f.client.Upload(t.Context(), "loras", "flux/ink.safetensors", strings.NewReader(content))
+	file, err := f.client.Upload(t.Context(), "loras", "", "flux/ink.safetensors", strings.NewReader(content))
 	if err != nil || file.Size != int64(len(content)) {
 		t.Fatalf("upload: %+v %v", file, err)
 	}
@@ -84,7 +84,7 @@ func TestUpload(t *testing.T) {
 		"stated":   {"models", "large.rad", strings.NewReader(large), 413},
 		"streamed": {"models", "large.rad", io.MultiReader(strings.NewReader(large)), 413},
 	} {
-		if _, err := f.client.Upload(t.Context(), c.directory, c.name, c.body); !errors.As(err, &refusal) || refusal.Status != c.status {
+		if _, err := f.client.Upload(t.Context(), c.directory, "", c.name, c.body); !errors.As(err, &refusal) || refusal.Status != c.status {
 			t.Errorf("%s: want HTTP %d, got %v", name, c.status, err)
 		}
 	}
@@ -177,7 +177,7 @@ func TestRenameRepointsFleet(t *testing.T) {
 		t.Fatal(err)
 	}
 	for from, to := range map[string]string{"image.rad": "image-v2.rad", "new.rad": "renamed.rad"} {
-		if _, err := f.client.Rename(t.Context(), "models", from, to); err != nil {
+		if _, err := f.client.Rename(t.Context(), "models", "", from, to); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -249,7 +249,7 @@ func TestFleetConfig(t *testing.T) {
 }
 
 func TestStartInProcess(t *testing.T) {
-	client, err := Start(t.Context(), Config{Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, MaxBytes: MaxBytes})
+	client, err := Start(t.Context(), Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {t.TempDir()}}, MaxBytes: MaxBytes})
 	if err != nil {
 		t.Fatal(err)
 	}

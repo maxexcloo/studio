@@ -187,7 +187,7 @@ func (s *service) matchFiles(ctx context.Context) error {
 		}
 		hash := known.SHA256
 		if !sha256Hex.MatchString(hash) {
-			if hash, err = s.Agent.Checksum(ctx, "loras", file.Name); err != nil {
+			if hash, err = s.Agent.Checksum(ctx, "loras", "", file.Name); err != nil {
 				slog.Warn("Studio could not read a LoRA's checksum", "file", file.Name, "error", err)
 				continue
 			}

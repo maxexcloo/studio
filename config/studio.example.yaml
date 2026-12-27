@@ -78,6 +78,8 @@
 #   api-key-env: STUDIO_AGENT_API_KEY
 #   # Radiance models folder for the built-in Studio Agent. (app)
 #   model-dir: /models
+#   # More Radiance models folders for the built-in Studio Agent, on other disks. (app)
+#   extra-model-dirs: [/models-fast]
 #   # Radiance LoRAs folder for the built-in Studio Agent. (app)
 #   lora-dir: /models/loras
 #   # Radiance fleet file for the built-in Studio Agent. (app)

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
 import { api } from "../api/client";
-import type { LibraryEntry } from "../api/types.gen";
+import type { AgentMoveInput, LibraryDownloadFormInput, LibraryEntry } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
@@ -248,14 +248,14 @@ export const useDeleteItem = () =>
 /** Starts a download, or retries or resumes one with the same name. */
 export const useDownload = () =>
   useMutation(() => ({
-    mutationFn: (body: { url: string; directory: string; name?: string; sha256?: string }) =>
+    mutationFn: (body: LibraryDownloadFormInput) =>
       api.request("POST /api/library/files", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 /** Installs a model or LoRA from its link, a Civitai one with its details; Activity follows it. */
 export const useInstall = () =>
   useMutation(() => ({
-    mutationFn: (body: { link: string; kind: "lora" | "model" }) =>
+    mutationFn: (body: { link: string; kind: "lora" | "model"; modelDir?: string }) =>
       api.request("POST /api/library/install", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
@@ -264,10 +264,13 @@ const uploadRoute = "PUT /api/library/files/{directory}/{name...}";
 export const useUploadFile = () =>
   useMutation(() => ({
     meta: { inlineError: true },
-    mutationFn: (u: { directory: string; name: string; file: File }) =>
+    mutationFn: (u: { directory: string; modelDir?: string; name: string; file: File }) =>
       sendUpload(
         uploadRoute,
-        api.url(uploadRoute, { params: { directory: u.directory, name: u.name } }),
+        api.url(uploadRoute, {
+          params: { directory: u.directory, name: u.name },
+          query: { modelDir: u.modelDir },
+        }),
         u.file,
         u.name,
       ),
@@ -282,8 +285,17 @@ export const useStopDownload = () =>
   }));
 export const useDeleteFile = () =>
   useMutation(() => ({
-    mutationFn: (f: { directory: string; name: string }) =>
-      api.request("DELETE /api/library/files/{directory}/{name...}", { params: f }),
+    mutationFn: (f: { directory: string; modelDir?: string; name: string }) =>
+      api.request("DELETE /api/library/files/{directory}/{name...}", {
+        params: { directory: f.directory, name: f.name },
+        query: { modelDir: f.modelDir },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
+  }));
+/** Moves a model file to another disk, its fleet entry with it; Activity follows it. */
+export const useMoveFile = () =>
+  useMutation(() => ({
+    mutationFn: (body: AgentMoveInput) => api.request("POST /api/library/moves", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 export const useRadianceAction = () =>

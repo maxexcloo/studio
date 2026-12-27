@@ -17,6 +17,8 @@ type installForm struct {
 	Link string `json:"link"`
 	// Kind is "lora" or "model", for a link that isn't Civitai's.
 	Kind string `json:"kind,omitempty"`
+	// ModelDir is the models folder a model goes into, the first when empty.
+	ModelDir string `json:"modelDir,omitempty"`
 }
 
 // install is Library's one way in for a model or LoRA, for the Library's screens, Chat, MCP and
@@ -50,6 +52,6 @@ func (l library) install(ctx context.Context, a store.Account, in installForm) (
 	if path.Ext(link.Path) != "" {
 		name = path.Base(link.Path)
 	}
-	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: directory, Name: name})
+	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: directory, ModelDir: in.ModelDir, Name: name})
 	return d, plugin.DownloadError(err)
 }

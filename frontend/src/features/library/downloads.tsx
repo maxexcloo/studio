@@ -7,7 +7,7 @@ import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
 import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
-import { useDownload, useInstall, useUploadFile } from "../../queries/library";
+import { useDownload, useFiles, useInstall, useUploadFile } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -21,7 +21,7 @@ import { fileTitle, FOLDERS } from "../activity/transfers";
 import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
-import { SourceSearch } from "./source-search";
+import { diskOf, SourceSearch } from "./source-search";
 
 const KINDS = { loras: "lora", models: "model" } as const;
 
@@ -44,6 +44,11 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
   // A LoRA no model here runs turns the dialog to finding that model first.
   const [as, setAs] = createSignal(untrack(() => props.kind));
   const folder = () => (as() ? `${as()}s` : picked());
+  // A model goes to the first disk unless another is picked, asked only where there are several.
+  const files = useFiles();
+  const disks = () => (folder() === "models" ? (ready(files)?.modelDirs ?? []) : []);
+  const [disk, setDisk] = createSignal("");
+  const modelDir = () => (disks().length > 1 ? disk() || disks()[0] : undefined);
   const [name, setName] = createSignal("");
   const form = createUniqueId();
   const kind = () => (name() ? undefined : KINDS[folder() as keyof typeof KINDS]);
@@ -106,7 +111,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     if (chosen) {
       const named = name() || chosen.name;
       // Activity shows its progress; a notice tells when it lands, wherever the person is.
-      upload.mutate({ directory: folder(), name: named, file: chosen }).then(
+      upload.mutate({ directory: folder(), modelDir: modelDir(), name: named, file: chosen }).then(
         () => toast.success(`${fileTitle(named)} is ready`),
         () => {},
       );
@@ -118,11 +123,17 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
               ? `https://civitai.com/models/${modelId()}?modelVersionId=${v.id}`
               : url(),
           kind: to,
+          modelDir: modelDir(),
         })
         .catch(() => {});
     else
       download
-        .mutate({ url: url(), directory: folder(), name: name() || undefined })
+        .mutate({
+          url: url(),
+          directory: folder(),
+          modelDir: modelDir(),
+          name: name() || undefined,
+        })
         .catch(() => {});
     props.onClose();
   };
@@ -167,7 +178,9 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
                 onChange={setUrl}
               />
               <Show when={searched()}>
-                {(words) => <SourceSearch q={words()} kind={kind()} onPick={setUrl} />}
+                {(words) => (
+                  <SourceSearch q={words()} kind={kind()} modelDir={modelDir()} onPick={setUrl} />
+                )}
               </Show>
               <Show when={preview()}>
                 {(p) => (
@@ -230,6 +243,21 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
             options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
             onChange={setFolder}
           />
+        </Show>
+        <Show when={modelDir()}>
+          {(value) => (
+            <Select
+              label="Disk"
+              value={value()}
+              options={disks().map((dir) => {
+                const d = diskOf(ready(files), "models", dir);
+                return { value: dir, label: dir, description: d && `${bytes(d.free)} Free` };
+              })}
+              onChange={setDisk}
+            />
+          )}
+        </Show>
+        <Show when={!as()}>
           <TextField
             label="Name"
             placeholder={file() ? "From the file" : "From the link"}

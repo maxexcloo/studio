@@ -175,7 +175,16 @@ Studio does not terminate TLS itself. Whenever Studio is reached from another co
   studio-agent --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_API_KEY
   ```
 
-  Optional flags: `--hf-token-env`, `--civitai-token-env` and `--max-bytes` (default 256 GiB). Standalone `studio-agent` binaries also support `studio-agent update` (`--check`, `--force`) and `studio-agent version`. Point Studio at it with `agent.url` and the same `STUDIO_AGENT_API_KEY`. Run `studio-agent` on a private network reachable only by Studio, with file ownership matching Radiance's models volume.
+  Repeat `--model-dir` for models on more than one disk (`--model-dir /models --model-dir /models-fast`); see [Models on Several Disks](#models-on-several-disks). Other optional flags: `--hf-token-env`, `--civitai-token-env` and `--max-bytes` (default 256 GiB). Standalone `studio-agent` binaries also support `studio-agent update` (`--check`, `--force`) and `studio-agent version`. Point Studio at it with `agent.url` and the same `STUDIO_AGENT_API_KEY`. Run `studio-agent` on a private network reachable only by Studio, with file ownership matching Radiance's models volume.
+
+### Models on Several Disks
+
+Radiance loads a model from any path in `radiance.yaml`, so models can be spread over several disks: the folder in `agent.model-dir` (or the first `--model-dir`) takes downloads by default, and `agent.extra-model-dirs` (or each further `--model-dir`) adds the others.
+
+- Mount every folder at the same path in Radiance and `studio-agent`, as `radiance.yaml` names models by full path. Radiance doesn't open model files when it reloads, so a folder only `studio-agent` can see shows up as a model that fails to load.
+- **Administration › Files** shows each disk's free space and which one a model is on. New models offer a choice of disk.
+- A model's **Move to …** copies it, reads the copy back, points its `radiance.yaml` entries at it and has Radiance reload, then removes the old file. If anything fails, the old file and its entries stay. A loaded model is unloaded by the reload and loads from the new disk when next used.
+- Moving needs `radiance-config`, and a model file name is used once across all the folders.
 
 ## Use From Other Apps
 

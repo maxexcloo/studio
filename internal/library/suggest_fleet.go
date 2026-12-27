@@ -232,7 +232,7 @@ func (l library) suggestFleet(ctx context.Context, a store.Account, in filePath)
 		live = radiance.Fleet{}
 	}
 	var info *agent.ModelSizing
-	if sizing, err := l.Agent.Sizing(ctx, modelKind, listing.Files[i].Name); err == nil && sizing.WeightBytes > 0 {
+	if sizing, err := l.Agent.Sizing(ctx, modelKind, listing.Files[i].ModelDir, listing.Files[i].Name); err == nil && sizing.WeightBytes > 0 {
 		info = &sizing
 	}
 	return suggestFleetEntry(listing.Files[i], info, entries, live), nil

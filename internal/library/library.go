@@ -112,6 +112,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.removeFile)},
 			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.renameFile)},
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: plugin.Raw[fileUpload, agent.File]("json", l.uploadFile)},
+			{Method: "POST", Path: "/moves", Handler: plugin.HandleStatus(http.StatusAccepted, l.moveFile)},
 			{Method: "POST", Path: "/checksums", Handler: plugin.Handle(l.checksum)},
 			{Method: "POST", Path: "/fill/loras/{id...}", Handler: plugin.Handle(l.fill)},
 			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: plugin.Handle(l.markReviewed)},

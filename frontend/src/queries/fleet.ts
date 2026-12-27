@@ -1,7 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { LibraryFleetChangeInput, LibraryFleetConfigChangeInput } from "../api/types.gen";
+import type {
+  LibraryFleetChangeInput,
+  LibraryFleetConfigChangeInput,
+  LibraryFolderFileInput,
+} from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { queryClient, ready } from "./client";
 import { gated } from "./gate";
@@ -72,15 +76,16 @@ export const useReloadRadiance = () =>
 /** Renames a file or moves a LoRA into a folder, keeping its metadata with it. */
 export const useRenameFile = () =>
   useMutation(() => ({
-    mutationFn: (p: { directory: string; name: string; to: string }) =>
+    mutationFn: (p: { directory: string; modelDir?: string; name: string; to: string }) =>
       api.request("PATCH /api/library/files/{directory}/{name...}", {
         params: { directory: p.directory, name: p.name },
+        query: { modelDir: p.modelDir },
         body: { name: p.to },
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 export const useVerifyFile = () =>
   useMutation(() => ({
-    mutationFn: (f: { directory: string; name: string }) =>
+    mutationFn: (f: LibraryFolderFileInput) =>
       api.request("POST /api/library/checksums", { body: f }),
   }));

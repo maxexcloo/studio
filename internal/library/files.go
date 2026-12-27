@@ -31,6 +31,7 @@ type fileListing struct {
 	Files     []listedFile     `json:"files"`
 	Downloads []agent.Download `json:"downloads"`
 	Disks     []agent.Disk     `json:"disks"`
+	ModelDirs []string         `json:"modelDirs"`
 }
 
 type downloadListing struct {
@@ -160,14 +161,21 @@ func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fil
 	if err != nil {
 		return fileListing{}, err
 	}
-	out := fileListing{Files: make([]listedFile, len(listing.Files)), Downloads: listing.Downloads, Disks: listing.Disks}
+	out := fileListing{Files: make([]listedFile, len(listing.Files)), Downloads: listing.Downloads, Disks: listing.Disks, ModelDirs: listing.ModelDirs}
+	// Of copies of a file in several models folders, only the one the fleet file names is loaded.
+	exact := map[string]bool{}
+	for _, file := range listing.Files {
+		if loaded[file.Path] != "" {
+			exact[file.Name] = true
+		}
+	}
 	for n, file := range listing.Files {
 		out.Files[n].File = file
 		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
 		if file.Directory == modelKind {
 			// Radiance names a model's file by base name, so it can match only a top-level file exactly.
 			id = cmp.Or(byFile[file.Name], loaded[file.Path], byFile[path.Base(file.Name)], id)
-			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && loaded[file.Path] == ""
+			out.Files[n].Orphaned = loaded != nil && loaded[file.Path] == "" && (byFile[file.Name] == "" || exact[file.Name])
 		}
 		r, recorded := records[file.Directory+"/"+id]
 		if recorded || file.Directory == modelKind && (known[id] != nil || families[id] != "") {
@@ -194,8 +202,10 @@ func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fil
 type downloadForm struct {
 	URL       string `json:"url"`
 	Directory string `json:"directory"`
-	Name      string `json:"name,omitempty"`
-	SHA256    string `json:"sha256,omitempty"`
+	// ModelDir is the models folder it goes into, the first when empty.
+	ModelDir string `json:"modelDir,omitempty"`
+	Name     string `json:"name,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
 }
 
 // addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
@@ -216,7 +226,7 @@ func (l library) addFile(ctx context.Context, a store.Account, in downloadForm) 
 	if in.Name == "" && path.Ext(link.Path) != "" {
 		in.Name = path.Base(link.Path)
 	}
-	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: in.Directory, Name: in.Name, SHA256: in.SHA256})
+	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: in.Directory, ModelDir: in.ModelDir, Name: in.Name, SHA256: in.SHA256})
 	return d, plugin.DownloadError(err)
 }
 
@@ -232,7 +242,7 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
-	file, err := l.Agent.Upload(r.Context(), r.PathValue("directory"), r.PathValue("name"), r.Body)
+	file, err := l.Agent.Upload(r.Context(), r.PathValue("directory"), r.URL.Query().Get("modelDir"), r.PathValue("name"), r.Body)
 	if !plugin.Respond(w, plugin.DownloadError(err), "") {
 		return
 	}
@@ -249,11 +259,14 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 type namedFile struct {
 	Directory string `json:"-" path:"directory"`
 	File      string `json:"-" path:"name"`
+	// ModelDir is the models folder, needed only for a name in several.
+	ModelDir string `json:"-" query:"modelDir"`
 }
 
 // folderFile is a file by its folder and name.
 type folderFile struct {
 	Directory string `json:"directory"`
+	ModelDir  string `json:"modelDir,omitempty"`
 	Name      string `json:"name"`
 }
 
@@ -261,21 +274,22 @@ func (l library) removeFile(ctx context.Context, a store.Account, in namedFile) 
 	if err := l.MayManageFiles(a); err != nil {
 		return folderFile{}, err
 	}
-	return folderFile{in.Directory, in.File}, plugin.DownloadError(l.dropFile(ctx, in.Directory, in.File))
+	file := folderFile{in.Directory, in.ModelDir, in.File}
+	return file, plugin.DownloadError(l.dropFile(ctx, file))
 }
 
 // dropFile removes a file beside Radiance and tells every administrator it went.
-func (l library) dropFile(ctx context.Context, directory, name string) error {
-	if err := l.Agent.Remove(ctx, directory, name); err != nil {
+func (l library) dropFile(ctx context.Context, file folderFile) error {
+	if err := l.Agent.Remove(ctx, file.Directory, file.ModelDir, file.Name); err != nil {
 		return err
 	}
-	l.fileRemoved(ctx, directory, name)
+	l.fileRemoved(ctx, file)
 	return nil
 }
 
-func (l library) fileRemoved(ctx context.Context, directory, name string) {
+func (l library) fileRemoved(ctx context.Context, file folderFile) {
 	for _, id := range l.administrators(ctx) {
-		fileGone.Publish(l.Publish, id, folderFile{directory, name})
+		fileGone.Publish(l.Publish, id, file)
 	}
 }
 
@@ -319,7 +333,10 @@ func (l library) follow(id string) {
 			}
 			l.recordNewLora(l.Context, d.Name)
 		}
-		if d.State == agent.Done && d.Directory == modelKind {
+		if d.State == agent.Copied {
+			l.settleMove(d)
+		}
+		if d.State == agent.Done && d.Directory == modelKind && d.From == "" {
 			l.joinRadiance(l.Context, d.Name, d.Path)
 		}
 		l.announce(l.Context, d)
@@ -369,7 +386,7 @@ func (l library) renameFile(ctx context.Context, a store.Account, in renameForm)
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.File{}, err
 	}
-	file, err := l.Agent.Rename(ctx, in.Directory, in.File, in.Name)
+	file, err := l.Agent.Rename(ctx, in.Directory, in.ModelDir, in.File, in.Name)
 	if err != nil {
 		return agent.File{}, plugin.DownloadError(err)
 	}
@@ -378,7 +395,7 @@ func (l library) renameFile(ctx context.Context, a store.Account, in renameForm)
 			slog.Error("move a renamed LoRA's record", "error", err)
 		}
 	}
-	l.fileRemoved(ctx, in.Directory, in.File)
+	l.fileRemoved(ctx, folderFile{in.Directory, in.ModelDir, in.File})
 	// The agent repointed the model's fleet entries, which Radiance reads again.
 	if in.Directory == "models" {
 		if err := l.Radiance.Reload(context.WithoutCancel(ctx)); err != nil {
@@ -398,6 +415,6 @@ func (l library) checksum(ctx context.Context, a store.Account, in folderFile) (
 	if err := l.MayManageFiles(a); err != nil {
 		return checksum{}, err
 	}
-	sum, err := l.Agent.Checksum(ctx, in.Directory, in.Name)
+	sum, err := l.Agent.Checksum(ctx, in.Directory, in.ModelDir, in.Name)
 	return checksum{sum}, plugin.DownloadError(err)
 }

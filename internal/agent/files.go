@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,7 +19,7 @@ import (
 	"time"
 )
 
-// rename moves a file to another name in its directory, creating a LoRA's folder as needed; a
+// rename moves a file to another name in its folder, creating a LoRA's folder as needed; a
 // model's fleet entries follow it.
 func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
@@ -38,15 +39,16 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.busy(directory, name) || s.busy(directory, req.Name) {
+	if s.busy(directory, name) {
 		problem(w, http.StatusConflict, "The file is still downloading")
 		return
 	}
-	root := s.roots[directory]
-	if !regular(w, root, name) {
+	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
+	if !ok {
 		return
 	}
-	if _, err := root.Lstat(req.Name); err == nil {
+	root := f.root
+	if s.taken(directory, req.Name) {
 		problem(w, http.StatusConflict, "A file with that name already exists")
 		return
 	}
@@ -70,14 +72,14 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if directory == "models" && s.fleet != nil {
-		if err := s.fleet.repoint(name, req.Name); err != nil {
+		if err := s.fleet.rename(f.path, name, req.Name); err != nil {
 			slog.Error("studio-agent could not repoint the fleet file", "name", name, "to", req.Name, "error", err)
 			problem(w, http.StatusInternalServerError, "Moved the file, but could not repoint the fleet file")
 			return
 		}
 	}
 	info, _ := root.Lstat(req.Name)
-	file := File{Directory: directory, Name: req.Name, Path: s.path(directory, req.Name)}
+	file := File{Directory: directory, ModelDir: f.modelDir(directory), Name: req.Name, Path: f.file(req.Name)}
 	if info != nil {
 		file.Size, file.Modified = info.Size(), info.ModTime().UnixMilli()
 	}
@@ -100,14 +102,13 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusRequestEntityTooLarge, tooLarge)
 		return
 	}
-	root := s.roots[directory]
-	// taken is called with s.mu held.
-	taken := func() bool {
-		_, err := root.Lstat(name)
-		return err == nil || s.busy(directory, name)
+	f, ok := s.target(w, directory, r.URL.Query().Get("modelDir"))
+	if !ok {
+		return
 	}
+	root := f.root
 	s.mu.Lock()
-	refused := taken()
+	refused := s.taken(directory, name)
 	s.mu.Unlock()
 	if refused {
 		problem(w, http.StatusConflict, "The file already exists or is downloading")
@@ -144,7 +145,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if taken() {
+	if s.taken(directory, name) {
 		problem(w, http.StatusConflict, "A file with this name appeared while uploading")
 		return
 	}
@@ -153,13 +154,14 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusInternalServerError, "Could not move the file into place")
 		return
 	}
-	reply(w, http.StatusCreated, File{Directory: directory, Name: name, Path: s.path(directory, name), Size: n, Modified: time.Now().UnixMilli()})
+	reply(w, http.StatusCreated, File{Directory: directory, ModelDir: f.modelDir(directory), Name: name, Path: f.file(name), Size: n, Modified: time.Now().UnixMilli()})
 }
 
 // checksum reads a file through and answers its SHA-256.
 func (s *Server) checksum(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Directory string `json:"directory"`
+		ModelDir  string `json:"modelDir"`
 		Name      string `json:"name"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
@@ -175,36 +177,36 @@ func (s *Server) checksum(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	busy := s.busy(req.Directory, req.Name)
 	s.mu.Unlock()
-	root := s.roots[req.Directory]
 	if busy {
 		problem(w, http.StatusConflict, "The file is still downloading")
 		return
 	}
-	if !regular(w, root, req.Name) {
+	f, ok := s.locate(w, req.Directory, req.ModelDir, req.Name)
+	if !ok {
 		return
 	}
-	file, err := root.Open(req.Name)
+	file, err := f.root.Open(req.Name)
 	if err != nil {
 		problem(w, http.StatusInternalServerError, "Could not read the file")
 		return
 	}
 	defer file.Close()
 	hash := sha256.New()
-	if _, err := io.Copy(hash, readerContext{r, file}); err != nil {
+	if _, err := io.Copy(hash, contextReader{r.Context(), file}); err != nil {
 		problem(w, http.StatusInternalServerError, "Could not read the file")
 		return
 	}
 	reply(w, http.StatusOK, map[string]string{"sha256": hex.EncodeToString(hash.Sum(nil))})
 }
 
-// readerContext stops reading once the request ends.
-type readerContext struct {
-	r *http.Request
+// contextReader stops reading once its context ends.
+type contextReader struct {
+	ctx context.Context
 	io.Reader
 }
 
-func (c readerContext) Read(b []byte) (int, error) {
-	if err := c.r.Context().Err(); err != nil {
+func (c contextReader) Read(b []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
 		return 0, err
 	}
 	return c.Reader.Read(b)
@@ -313,7 +315,7 @@ func (s *Server) patchMetadata(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Give the change as a JSON object")
 		return
 	}
-	root := s.roots["loras"]
+	root := s.folders["loras"][0].root
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !regular(w, root, name) {

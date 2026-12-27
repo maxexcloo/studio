@@ -7,8 +7,10 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,8 +33,9 @@ type Source struct {
 
 type Config struct {
 	Key string
-	// Directories maps "loras" and "models" to the folders they write into.
-	Directories map[string]string
+	// Directories maps "loras" and "models" to the folders they write into. Models may have several,
+	// on different disks; the first takes a file whose request names none.
+	Directories map[string][]string
 	// Fleet is Radiance's fleet file, which the agent edits; empty leaves it alone.
 	Fleet    string
 	MaxBytes int64
@@ -86,9 +89,15 @@ const (
 	stale = 7 * 24 * time.Hour
 )
 
+// folder is one folder a directory writes into, opened so no name reaches outside it.
+type folder struct {
+	path string
+	root *os.Root
+}
+
 type Server struct {
 	cfg      Config
-	roots    map[string]*os.Root
+	folders  map[string][]folder
 	fleet    *fleet
 	ctx      context.Context
 	slots    chan struct{}
@@ -104,10 +113,14 @@ type Server struct {
 
 type download struct {
 	Download
+	// folder is where the file lands.
+	folder folder
 	source Source
 	// metadata is written beside a LoRA once it lands.
 	metadata json.RawMessage
 	cancel   context.CancelFunc
+	// settled takes Studio's word on a move whose copy is in place: nil to finish it, else why not.
+	settled chan error
 	// changed is closed and replaced whenever the download changes, waking its watchers.
 	changed chan struct{}
 }
@@ -118,42 +131,68 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.MaxBytes <= 0 {
 		cfg.MaxBytes = MaxBytes
 	}
-	s := &Server{cfg: cfg, roots: map[string]*os.Root{}, ctx: ctx, slots: make(chan struct{}, running),
+	s := &Server{cfg: cfg, folders: map[string][]folder{}, ctx: ctx, slots: make(chan struct{}, running),
 		interval: time.Second, stall: 2 * time.Minute,
 		retries: []time.Duration{2 * time.Second, 5 * time.Second, 12 * time.Second}, downloads: map[string]*download{}}
 	for name := range directories {
-		dir := cfg.Directories[name]
-		root, err := os.OpenRoot(dir)
+		folders, err := openFolders(cfg.Directories[name])
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		s.roots[name] = root
-		err = fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
-			if err != nil || !entry.Type().IsRegular() {
-				return err
-			}
-			remove := strings.HasSuffix(p, uploadSuffix)
-			if strings.HasSuffix(p, tempSuffix) {
-				info, err := entry.Info()
-				remove = err != nil || time.Since(info.ModTime()) > stale
-			}
-			if remove {
-				return root.Remove(p)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
+		s.folders[name] = folders
 	}
 	if cfg.Fleet != "" {
-		f, err := openFleet(cfg.Fleet, cfg.Directories["models"])
+		f, err := openFleet(cfg.Fleet, s.folders["models"])
 		if err != nil {
 			return nil, err
 		}
 		s.fleet = f
 	}
 	return s, nil
+}
+
+// openFolders opens each folder and clears the temp files a previous run left there.
+func openFolders(paths []string) ([]folder, error) {
+	if len(paths) == 0 {
+		return nil, errors.New("no folder is set")
+	}
+	var folders []folder
+	var opened []fs.FileInfo
+	for _, dir := range paths {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		info, err := root.Stat(".")
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(opened, func(other fs.FileInfo) bool { return os.SameFile(info, other) }) {
+			return nil, fmt.Errorf("%s is set twice", dir)
+		}
+		if err := clearTemps(root); err != nil {
+			return nil, err
+		}
+		folders, opened = append(folders, folder{filepath.Clean(dir), root}), append(opened, info)
+	}
+	return folders, nil
+}
+
+func clearTemps(root *os.Root) error {
+	return fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		remove := strings.HasSuffix(p, uploadSuffix)
+		if strings.HasSuffix(p, tempSuffix) {
+			info, err := entry.Info()
+			remove = err != nil || time.Since(info.ModTime()) > stale
+		}
+		if remove {
+			return root.Remove(p)
+		}
+		return nil
+	})
 }
 
 // Wait returns once every download has stopped.
@@ -163,7 +202,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /v1/files", s.list)
-	mux.HandleFunc("GET /v1/folders", s.folders)
+	mux.HandleFunc("GET /v1/folders", s.listFolders)
 	mux.HandleFunc("DELETE /v1/files/{directory}/{name...}", s.remove)
 	mux.HandleFunc("PATCH /v1/files/{directory}/{name...}", s.rename)
 	mux.HandleFunc("PUT /v1/files/{directory}/{name...}", s.upload)
@@ -178,6 +217,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/fleet/models/{name}", s.deleteFleetModel)
 	mux.HandleFunc("POST /v1/fleet/restore", s.restoreFleet)
 	mux.HandleFunc("POST /v1/downloads", s.start)
+	mux.HandleFunc("POST /v1/moves", s.startMove)
+	mux.HandleFunc("PUT /v1/moves/{id}/fleet", s.repointMove)
+	mux.HandleFunc("POST /v1/moves/{id}/finish", s.finishMove)
 	mux.HandleFunc("GET /v1/downloads/{id}", s.get)
 	mux.HandleFunc("GET /v1/downloads/{id}/events", s.events)
 	mux.HandleFunc("DELETE /v1/downloads/{id}", s.cancel)
@@ -238,69 +280,104 @@ func checkListed(directory, name string) error {
 	return checkName(directory, base)
 }
 
-func (s *Server) path(directory, name string) string {
-	return filepath.Join(s.cfg.Directories[directory], filepath.FromSlash(name))
+func (f folder) file(name string) string { return filepath.Join(f.path, filepath.FromSlash(name)) }
+
+// modelDir is the folder's path as a model's modelDir field gives it; LoRAs have one folder, so none.
+func (f folder) modelDir(directory string) string {
+	if directory != "models" {
+		return ""
+	}
+	return f.path
 }
 
-// folders answers where the agent keeps Radiance's files, by the name of Studio's setting for each.
-func (s *Server) folders(w http.ResponseWriter, _ *http.Request) {
-	reply(w, http.StatusOK, map[string]string{"lora-dir": s.cfg.Directories["loras"],
-		"model-dir": s.cfg.Directories["models"], "radiance-config": s.cfg.Fleet})
+// target finds the folder a new file goes into: the one at dir, or the first when dir is empty.
+func (s *Server) target(w http.ResponseWriter, directory, dir string) (folder, bool) {
+	folders := s.folders[directory]
+	if dir == "" {
+		return folders[0], true
+	}
+	i := slices.IndexFunc(folders, func(f folder) bool { return f.path == dir })
+	if i < 0 {
+		problem(w, http.StatusBadRequest, "Choose one of the "+directory+" folders")
+		return folder{}, false
+	}
+	return folders[i], true
+}
+
+// locate finds the folder holding a regular file: the one at dir, or whichever has it when dir is
+// empty. A name in several folders must say which, so nothing changes the wrong copy.
+func (s *Server) locate(w http.ResponseWriter, directory, dir, name string) (folder, bool) {
+	var found []folder
+	for _, f := range s.folders[directory] {
+		if dir != "" && f.path != dir {
+			continue
+		}
+		if _, err := f.root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+			found = append(found, f)
+		}
+	}
+	switch len(found) {
+	case 0:
+		problem(w, http.StatusNotFound, "File not found")
+		return folder{}, false
+	case 1:
+		return found[0], regular(w, found[0].root, name)
+	}
+	problem(w, http.StatusConflict, "The file is in more than one folder; say which")
+	return folder{}, false
+}
+
+// taken reports whether any of a directory's folders has the name or a download is writing it, as
+// Radiance's model names come from file names. Callers hold s.mu.
+func (s *Server) taken(directory, name string) bool {
+	return s.busy(directory, name) || slices.ContainsFunc(s.folders[directory], func(f folder) bool {
+		_, err := f.root.Lstat(name)
+		return err == nil
+	})
+}
+
+// listFolders answers where the agent keeps Radiance's files, by the name of Studio's setting for each.
+func (s *Server) listFolders(w http.ResponseWriter, _ *http.Request) {
+	models := s.modelDirs()
+	reply(w, http.StatusOK, map[string]string{"lora-dir": s.folders["loras"][0].path, "model-dir": models[0],
+		"extra-model-dirs": strings.Join(models[1:], ", "), "radiance-config": s.cfg.Fleet})
+}
+
+func (s *Server) modelDirs() []string {
+	var dirs []string
+	for _, f := range s.folders["models"] {
+		dirs = append(dirs, f.path)
+	}
+	return dirs
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
-	listing := Listing{Files: []File{}, Downloads: []Download{}, Disks: []Disk{}}
+	listing := Listing{Files: []File{}, Downloads: []Download{}, Disks: []Disk{}, ModelDirs: s.modelDirs()}
 	// Directories on one disk report it once, naming each of them.
 	disks := map[uint64]int{}
-	for _, directory := range slices.Sorted(func(yield func(string) bool) {
-		for name := range directories {
-			if !yield(name) {
+	for _, directory := range slices.Sorted(maps.Keys(directories)) {
+		for _, f := range s.folders[directory] {
+			if free, total, disk, ok := usage(f.path); ok {
+				i, seen := disks[disk]
+				if !seen {
+					i = len(listing.Disks)
+					disks[disk] = i
+					listing.Disks = append(listing.Disks, Disk{Free: free, Total: total})
+				}
+				d := &listing.Disks[i]
+				if !slices.Contains(d.Directories, directory) {
+					d.Directories = append(d.Directories, directory)
+				}
+				if directory == "models" {
+					d.ModelDirs = append(d.ModelDirs, f.path)
+				}
+			}
+			files, err := f.list(directory)
+			if err != nil {
+				problem(w, http.StatusInternalServerError, "Could not list "+f.path)
 				return
 			}
-		}
-	}) {
-		root := s.roots[directory]
-		if free, total, disk, ok := usage(s.cfg.Directories[directory]); ok {
-			if i, seen := disks[disk]; seen {
-				listing.Disks[i].Directories = append(listing.Disks[i].Directories, directory)
-			} else {
-				disks[disk] = len(listing.Disks)
-				listing.Disks = append(listing.Disks, Disk{Directories: []string{directory}, Free: free, Total: total})
-			}
-		}
-		err := fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				return err
-			case p == ".":
-				return nil
-			case strings.HasPrefix(entry.Name(), "."):
-				if entry.IsDir() && strings.Contains(p, "/") {
-					return fs.SkipDir
-				}
-				return nil
-			case entry.IsDir():
-				if !directories[directory].nested || strings.Contains(p, "/") {
-					return fs.SkipDir
-				}
-				return nil
-			case !entry.Type().IsRegular() || checkListed(directory, p) != nil:
-				return nil
-			}
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			file := File{Directory: directory, Name: p, Path: s.path(directory, p), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
-			if directory == "loras" {
-				file.Metadata = readMetadata(root, p)
-			}
-			listing.Files = append(listing.Files, file)
-			return nil
-		})
-		if err != nil {
-			problem(w, http.StatusInternalServerError, "Could not list "+directory)
-			return
+			listing.Files = append(listing.Files, files...)
 		}
 	}
 	s.mu.Lock()
@@ -310,6 +387,42 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	slices.SortFunc(listing.Downloads, func(a, b Download) int { return cmp.Compare(a.Started, b.Started) })
 	reply(w, http.StatusOK, listing)
+}
+
+// list reads the files of one of a directory's folders.
+func (f folder) list(directory string) ([]File, error) {
+	var files []File
+	err := fs.WalkDir(f.root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case p == ".":
+			return nil
+		case strings.HasPrefix(entry.Name(), "."):
+			if entry.IsDir() && strings.Contains(p, "/") {
+				return fs.SkipDir
+			}
+			return nil
+		case entry.IsDir():
+			if !directories[directory].nested || strings.Contains(p, "/") {
+				return fs.SkipDir
+			}
+			return nil
+		case !entry.Type().IsRegular() || checkListed(directory, p) != nil:
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		file := File{Directory: directory, ModelDir: f.modelDir(directory), Name: p, Path: f.file(p), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
+		if directory == "loras" {
+			file.Metadata = readMetadata(f.root, p)
+		}
+		files = append(files, file)
+		return nil
+	})
+	return files, err
 }
 
 // busy reports whether a download in flight writes the file.
@@ -334,17 +447,17 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusConflict, "The file is still downloading")
 		return
 	}
-	root := s.roots[directory]
-	if !regular(w, root, name) {
+	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
+	if !ok {
 		return
 	}
-	if err := root.Remove(name); err != nil {
+	if err := f.root.Remove(name); err != nil {
 		slog.Error("studio-agent could not remove a file", "directory", directory, "name", name, "error", err)
 		problem(w, http.StatusInternalServerError, "Could not remove the file")
 		return
 	}
 	if directory == "loras" {
-		_ = writeMetadata(root, name, nil)
+		_ = writeMetadata(f.root, name, nil)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -394,20 +507,29 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Give the checksum as 64 hexadecimal digits")
 		return
 	}
+	f, ok := s.target(w, req.Directory, req.ModelDir)
+	if !ok {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.roots[req.Directory].Lstat(req.Name); err == nil || s.busy(req.Directory, req.Name) {
+	if s.taken(req.Directory, req.Name) {
 		problem(w, http.StatusConflict, "The file already exists or is downloading")
 		return
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	d := &download{source: source, cancel: cancel, changed: make(chan struct{}),
-		ID: rand.Text(), URL: req.URL, Directory: req.Directory, Name: req.Name, Path: s.path(req.Directory, req.Name),
+	d := &download{source: source, folder: f, cancel: cancel, changed: make(chan struct{}),
+		ID: rand.Text(), URL: req.URL, Directory: req.Directory, ModelDir: f.modelDir(req.Directory), Name: req.Name, Path: f.file(req.Name),
 		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli(), metadata: req.Metadata}
+	s.begin(w, d, func() { s.run(ctx, d) })
+}
+
+// begin lists a download or move, answers it as it starts and works on it. Callers hold s.mu.
+func (s *Server) begin(w http.ResponseWriter, d *download, work func()) {
 	s.downloads[d.ID] = d
 	s.prune()
-	s.workers.Go(func() { s.run(ctx, d) })
 	reply(w, http.StatusAccepted, d.Download)
+	s.workers.Go(work)
 }
 
 // prune forgets the oldest finished downloads beyond the kept number. Callers hold s.mu.
@@ -495,9 +617,9 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 	current := d.Download
 	if !current.Active() {
 		delete(s.downloads, d.ID)
-		// Forgetting an unfinished download discards what it kept to resume from.
-		if current.State != Done && !s.busy(current.Directory, current.Name) {
-			_ = s.roots[current.Directory].Remove(tempName(current.Name))
+		// Forgetting an unfinished download discards what it kept to resume from; a move keeps nothing.
+		if current.State != Done && current.From == "" && !s.busy(current.Directory, current.Name) {
+			_ = d.folder.root.Remove(tempName(current.Name))
 		}
 	}
 	s.mu.Unlock()

@@ -178,7 +178,7 @@ func (l library) deleteItem(ctx context.Context, a store.Account, in deletion) (
 	}
 	// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
 	if kind == "loras" && owner == 0 && l.Agent != nil {
-		err = l.dropFile(ctx, "loras", id+".safetensors")
+		err = l.dropFile(ctx, folderFile{Directory: "loras", Name: id + ".safetensors"})
 		if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
 			err = nil
 		}

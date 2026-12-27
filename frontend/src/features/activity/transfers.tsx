@@ -3,8 +3,9 @@ import { ExternalLink, Play, RotateCw, Square, Trash2, X } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import type { LibraryTitledDownload } from "../../api/types.gen";
+import { transferring } from "../../data/cache/library-keys";
 import { about, bytes } from "../../lib/format";
-import { useDownload, useDownloads, useStopDownload } from "../../queries/library";
+import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
@@ -56,21 +57,39 @@ function TransferRow(props: {
 }
 
 const STATE: Record<string, string> = {
+  checking: "Checking",
+  copied: "Finishing",
   cancelled: "Stopped",
   done: "Done",
   failed: "Failed",
   queued: "Waiting",
 };
 
+/** Starts a download or a move again; a checksum lets studio-agent pick a stopped download up where it left off. */
+function useAgain() {
+  const download = useDownload();
+  const move = useMoveFile();
+  return (d: LibraryTitledDownload) =>
+    void (
+      d.from
+        ? move.mutate({ name: d.name, from: d.from, to: d.modelDir! })
+        : download.mutate({
+            url: d.url,
+            directory: d.directory,
+            modelDir: d.modelDir,
+            name: d.name,
+            sha256: d.sha256,
+          })
+    ).catch(() => {});
+}
+
 function DownloadRow(props: { download: LibraryTitledDownload }) {
   const stop = useStopDownload();
-  const retry = useDownload();
+  const again = useAgain();
   const d = () => props.download;
   const pct = () => Math.round((d().received / (d().total || 1)) * 100);
-  const active = () => d().state === "downloading" || d().state === "queued";
-  // The checksum lets studio-agent pick a stopped download up where it left off.
-  const again = () =>
-    retry.mutate({ url: d().url, directory: d().directory, name: d().name, sha256: d().sha256 });
+  // Only a stopped download keeps what it had; a stopped move starts over.
+  const resumes = () => d().state === "cancelled" && !d().from;
   return (
     <TransferRow
       name={titleOf(d())}
@@ -89,7 +108,9 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
             : undefined
       }
       progress={
-        d().state === "done" ? undefined : { value: pct(), label: `Downloading ${titleOf(d())}` }
+        d().state === "done"
+          ? undefined
+          : { value: pct(), label: `${d().from ? "Moving" : "Downloading"} ${titleOf(d())}` }
       }
       detail={
         d().error ??
@@ -101,12 +122,12 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
                 ...(d().total ? [`${about((d().total! - d().received) / d().rate!)} Left`] : []),
               ]
             : []),
-          FOLDERS[d().directory] ?? d().directory,
+          d().from ? `To ${d().modelDir}` : (FOLDERS[d().directory] ?? d().directory),
         ].join(" · ")
       }
     >
       <Show
-        when={active()}
+        when={transferring(d())}
         fallback={
           <Show
             when={d().state === "done"}
@@ -128,18 +149,18 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
                 <Button
                   size="sm"
                   variant="ghost"
-                  label={d().state === "failed" ? "Retry" : "Resume"}
-                  onClick={again}
+                  label={resumes() ? "Resume" : "Retry"}
+                  onClick={() => again(d())}
                 >
-                  <Icon of={d().state === "failed" ? RotateCw : Play} />
+                  <Icon of={resumes() ? Play : RotateCw} />
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  label={d().state === "failed" ? "Clear" : "Discard"}
+                  label={resumes() ? "Discard" : "Clear"}
                   onClick={() => stop.mutate(d().id)}
                 >
-                  <Icon of={d().state === "failed" ? X : Trash2} />
+                  <Icon of={resumes() ? Trash2 : X} />
                 </Button>
               </>
             }
@@ -186,29 +207,21 @@ function UploadRow(props: { upload: Upload }) {
   );
 }
 
-/** Tells of a download seen running that finishes or fails, wherever the person is. It renders nothing. */
+/** Tells of a download or move seen running that finishes or fails, wherever the person is. It renders nothing. */
 export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
-  const retry = useDownload();
+  const again = useAgain();
   const running = new Set<string>();
   createEffect(
     () => props.downloads,
     (list) => {
       for (const d of list) {
-        if (d.state === "downloading") running.add(d.id);
+        if (transferring(d)) running.add(d.id);
         else if (running.delete(d.id)) {
-          if (d.state === "done") toast.success(`${titleOf(d)} is ready`);
+          if (d.state === "done")
+            toast.success(d.from ? `${titleOf(d)} moved` : `${titleOf(d)} is ready`);
           if (d.state === "failed")
-            toast.error(`${titleOf(d)} didn't download`, {
-              action: {
-                label: "Retry",
-                onClick: () =>
-                  retry.mutate({
-                    url: d.url,
-                    directory: d.directory,
-                    name: d.name,
-                    sha256: d.sha256,
-                  }),
-              },
+            toast.error(`${titleOf(d)} didn't ${d.from ? "move" : "download"}`, {
+              action: { label: "Retry", onClick: () => again(d) },
             });
         }
       }
@@ -217,14 +230,23 @@ export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
   return null;
 }
 
-/** Downloads onto Radiance's disks (administrators) and this browser's uploads, each a group while it has any. */
+/** Downloads onto Radiance's disks and moves between them (administrators) and this browser's uploads, each a group while it has any. */
 export function Transfers() {
   const downloads = useDownloads();
+  const listed = (moves: boolean) =>
+    (downloads.data?.downloads ?? []).filter((d) => !!d.from === moves);
   return (
     <>
-      <Show when={downloads.data?.downloads?.length}>
+      <Show when={listed(false).length}>
         <Group title="Downloads">
-          <For each={downloads.data?.downloads} keyed={(d) => d.id}>
+          <For each={listed(false)} keyed={(d) => d.id}>
+            {(d) => <DownloadRow download={d()} />}
+          </For>
+        </Group>
+      </Show>
+      <Show when={listed(true).length}>
+        <Group title="Moves">
+          <For each={listed(true)} keyed={(d) => d.id}>
             {(d) => <DownloadRow download={d()} />}
           </For>
         </Group>

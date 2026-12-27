@@ -27,7 +27,7 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 	t.Cleanup(source.Close)
 	ctx, cancel := context.WithCancel(t.Context())
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, Sources: []agent.Source{{Origin: source.URL}}})
+		Directories: map[string][]string{"loras": {t.TempDir()}, "models": {t.TempDir()}}, Sources: []agent.Source{{Origin: source.URL}}})
 	if err != nil {
 		t.Fatal(err)
 	}

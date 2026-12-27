@@ -107,7 +107,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/library/files/{directory}/{name...}": {
     params: { "directory": string; "name": string; };
-    query: Record<string, never>;
+    query: { "modelDir"?: string; };
     headers: Record<string, never>;
     request: void;
     response: LibraryFolderFile;
@@ -1667,7 +1667,7 @@ export interface StudioRoutes {
   };
   "PATCH /api/library/files/{directory}/{name...}": {
     params: { "directory": string; "name": string; };
-    query: Record<string, never>;
+    query: { "modelDir"?: string; };
     headers: Record<string, never>;
     request: LibraryRenameFormInput;
     response: AgentFile;
@@ -1999,6 +1999,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: LibraryMergeFormInput;
     response: LibraryEntry;
+    transport: "json";
+  };
+  "POST /api/library/moves": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AgentMoveInput;
+    response: AgentDownload;
     transport: "json";
   };
   "POST /api/library/normalise": {
@@ -2731,7 +2739,7 @@ export interface StudioRoutes {
   };
   "PUT /api/library/files/{directory}/{name...}": {
     params: { "directory": string; "name": string; };
-    query: Record<string, never>;
+    query: { "modelDir"?: string; };
     headers: Record<string, never>;
     request: Blob;
     response: AgentFile;
@@ -3239,15 +3247,17 @@ export const MAX_SERVER_NAME = 30;
 
 export const MAX_TOKEN_NAME = 100;
 
-export type AgentDisk = { "directories": Array<string> | null; "free": number; "total": number; };
+export type AgentDisk = { "directories": Array<string> | null; "free": number; "modelDirs"?: Array<string>; "total": number; };
 
-export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
+export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "from"?: string; "id": string; "modelDir"?: string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
 
-export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
+export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modelDir"?: string; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
 export type AgentFleetConfig = { "text": string; "version": string; };
 
 export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
+
+export type AgentMoveInput = { "from"?: string; "name": string; "to": string; };
 
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
@@ -3733,7 +3743,7 @@ export type LibraryAdapterFormInput = { "id": string; };
 
 export type LibraryChecksum = { "sha256": string; };
 
-export type LibraryDownloadFormInput = { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+export type LibraryDownloadFormInput = { "directory": string; "modelDir"?: string; "name"?: string; "sha256"?: string; "url": string; };
 
 export type LibraryDownloadListing = { "downloads": Array<LibraryTitledDownload> | null; };
 
@@ -3743,7 +3753,7 @@ export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "
 
 export type LibraryExported = { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
 
-export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; };
+export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; "modelDirs": Array<string> | null; };
 
 export type LibraryFilled = { "entry": LibraryEntry; "found": Array<string> | null; "suggested": Array<string> | null; };
 
@@ -3755,9 +3765,9 @@ export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "ver
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
-export type LibraryFolderFile = { "directory": string; "name": string; };
+export type LibraryFolderFile = { "directory": string; "modelDir"?: string; "name": string; };
 
-export type LibraryFolderFileInput = { "directory": string; "name": string; };
+export type LibraryFolderFileInput = { "directory": string; "modelDir"?: string; "name": string; };
 
 export type LibraryHistory = { "before": number; "versions": Array<LibraryEntryVersion> | null; };
 
@@ -3769,7 +3779,7 @@ export type LibraryHubRepo = { "bases"?: Array<string>; "downloads": number; "ga
 
 export type LibraryHubSearch = { "repos": Array<LibraryHubRepo> | null; };
 
-export type LibraryInstallFormInput = { "kind"?: string; "link": string; };
+export type LibraryInstallFormInput = { "kind"?: string; "link": string; "modelDir"?: string; };
 
 export type LibraryItemChange = { "id": string; "kind": string; "version": number; };
 
@@ -3777,7 +3787,7 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
-export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
+export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modelDir"?: string; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
 export type LibraryLoraCards = { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
 
@@ -3823,7 +3833,7 @@ export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" |
 
 export type LibraryTemplateList = { "items": Array<LibraryTemplate> | null; };
 
-export type LibraryTitledDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "title"?: string; "total"?: number; "url": string; "verified": boolean; };
+export type LibraryTitledDownload = { "directory": string; "error"?: string; "finished"?: number; "from"?: string; "id": string; "modelDir"?: string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "title"?: string; "total"?: number; "url": string; "verified": boolean; };
 
 export type McpChanged = { "id": string; };
 

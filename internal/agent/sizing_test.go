@@ -77,7 +77,7 @@ func TestSizingReadsGGUFAndSafetensorsHeaders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.models, "qwen3.gguf"), gguf, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.client.Sizing(t.Context(), "models", "qwen3.gguf")
+	got, err := f.client.Sizing(t.Context(), "models", "", "qwen3.gguf")
 	if err != nil || got.Format != "gguf" || got.Architecture != "qwen3" || got.WeightBytes != 4096 ||
 		got.Layers != 32 || got.ContextLength != 32768 || got.KVBytesPerToken != 131072 {
 		t.Fatalf("gguf sizing: %+v %v", got, err)
@@ -98,7 +98,7 @@ func TestSizingReadsGGUFAndSafetensorsHeaders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.models, "hybrid.gguf"), hybrid, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if h, err := f.client.Sizing(t.Context(), "models", "hybrid.gguf"); err != nil ||
+	if h, err := f.client.Sizing(t.Context(), "models", "", "hybrid.gguf"); err != nil ||
 		h.KVBytesPerToken != 8*256*2 || h.WeightBytes != 2048 {
 		t.Fatalf("hybrid gguf sizing: %+v %v", h, err)
 	}
@@ -110,7 +110,7 @@ func TestSizingReadsGGUFAndSafetensorsHeaders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.models, "flux.safetensors"), st, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := f.client.Sizing(t.Context(), "models", "flux.safetensors"); err != nil ||
+	if s, err := f.client.Sizing(t.Context(), "models", "", "flux.safetensors"); err != nil ||
 		s.Format != "safetensors" || s.Architecture != "flux-dev" || s.WeightBytes != 1024 {
 		t.Fatalf("safetensors sizing: %+v %v", s, err)
 	}
@@ -119,7 +119,7 @@ func TestSizingReadsGGUFAndSafetensorsHeaders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.models, "wan.rad"), []byte("radiance"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := f.client.Sizing(t.Context(), "models", "wan.rad"); err != nil || r.Format != "" || r.WeightBytes != 0 {
+	if r, err := f.client.Sizing(t.Context(), "models", "", "wan.rad"); err != nil || r.Format != "" || r.WeightBytes != 0 {
 		t.Fatalf("rad sizing: %+v %v", r, err)
 	}
 
