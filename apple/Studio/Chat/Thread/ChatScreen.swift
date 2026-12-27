@@ -308,7 +308,7 @@ private struct ThreadDialogs: ViewModifier {
         Text("This can't be undone.")
       }
       .sheet(item: $sheets.regenerating) { message in
-        ModelPicker(title: "Regenerate With", chosen: message.stats?.model ?? "") { model in
+        ChatModelPicker(title: "Regenerate With", chosen: message.stats?.model ?? "") { model in
           Task { await thread.regenerate(message: message.id, on: model) }
         }
       }

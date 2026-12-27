@@ -14,6 +14,8 @@ final class Session {
   /// The chats, and what every chat draws on.
   @ObservationIgnored private(set) lazy var chat = ChatStore(session: self)
 
+  @ObservationIgnored private(set) lazy var composer = Composer(session: self)
+
   private(set) var me: HttpapiMe?
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.

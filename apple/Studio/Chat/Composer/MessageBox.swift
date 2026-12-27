@@ -177,7 +177,7 @@ struct MessageBox: View {
   @ViewBuilder private func sheetView(_ sheet: Sheet) -> some View {
     switch sheet {
     case .models:
-      ModelPicker(title: "Model", chosen: thread.model?.id ?? "", setup: $box.setup) { box.setup.model = $0 }
+      ChatModelPicker(title: "Model", chosen: thread.model?.id ?? "", setup: $box.setup) { box.setup.model = $0 }
     case .gallery: GalleryAttachments(box: box)
     case .characters: CharacterPicker(kept: $box.kept)
     case .instructions:

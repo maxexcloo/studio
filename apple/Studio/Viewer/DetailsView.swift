@@ -112,15 +112,6 @@ struct DetailsView<Leading: View>: View {
   private func known(_ facts: [(String, String?)]) -> [Fact] {
     facts.compactMap { name, value in value.flatMap { $0.isEmpty ? nil : (name, $0) } }
   }
-
-  private func copy(_ text: String) {
-    #if os(iOS)
-      UIPasteboard.general.string = text
-    #else
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
-    #endif
-  }
 }
 
 extension DetailsView where Leading == EmptyView {
