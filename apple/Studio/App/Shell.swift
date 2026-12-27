@@ -54,6 +54,7 @@ struct RouteView: View {
     switch route {
     case .gallery, .item: GalleryRoutes(route: route)
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
+    case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)
     case .browse, .civitai, .reddit: BrowseRoutes(route: route)
     case .library, .libraryItem: LibraryRoutes(route: route)

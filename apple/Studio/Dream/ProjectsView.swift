@@ -1,0 +1,548 @@
+import StudioKit
+import SwiftUI
+
+/// What Dream works towards: its projects, how each is going and its share of turns.
+struct ProjectsView: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  private enum Sort: String { case name, newest, oldest }
+
+  @AppStorage("dream.projects.sort") private var sort = Sort.name
+  @State private var search = ""
+  @State private var enabled: Bool?
+  @State private var editing: ProjectForm.Start?
+  @State private var deleting: DreamProject?
+
+  private var dream: Dream { session.dream }
+
+  var body: some View {
+    RemoteView(remote: dream.projects) { all in
+      let shown = arranged(all)
+      ScrollView {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 560), spacing: 16, alignment: .top)], spacing: 16) {
+          ForEach(shown, id: \.id) { project in
+            ProjectCard(project: project) { editing = .project(project) } delete: { deleting = project }
+          }
+        }
+        .padding()
+      }
+      .overlay {
+        if shown.isEmpty {
+          if all.isEmpty {
+            ContentUnavailableView {
+              Label("No Projects", systemImage: "folder")
+            } actions: {
+              Button("New Project") { editing = .new }.buttonStyle(.bordered)
+            }
+          } else {
+            ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+          }
+        }
+      }
+      .refreshable { await dream.projects.reload() }
+    }
+    .navigationTitle("Projects")
+    .searchable(text: $search, prompt: "Search Projects")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+      .searchToolbarBehavior(.minimize)
+    #endif
+    .toolbar { toolbar }
+    .follows(dream.inbox)
+    .follows(dream.characters)
+    .sheet(item: $editing) { ProjectForm(start: $0, dream: dream).environment(session).environment(router) }
+    .deletes($deleting, dream)
+    .notices(dream)
+  }
+
+  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    ToolbarItemGroup(placement: .primaryAction) {
+      Menu("View", systemImage: "line.3.horizontal.decrease") {
+        Picker("Sort", selection: $sort) {
+          Text("Name").tag(Sort.name)
+          Text("Newest First").tag(Sort.newest)
+          Text("Oldest First").tag(Sort.oldest)
+        }
+        Picker("Status", selection: $enabled) {
+          Text("Any Status").tag(Bool?.none)
+          Text("Disabled").tag(Optional(false))
+          Text("Enabled").tag(Optional(true))
+        }
+      }
+      .badge(enabled == nil ? 0 : 1)
+      if let waiting = dream.inbox.value?.count, waiting > 0 {
+        Button("Suggestions", systemImage: "lightbulb") { router.open(.dreamSuggestions(project: nil)) }.badge(waiting)
+      }
+      Button("New Project", systemImage: "plus") { editing = .new }
+    }
+  }
+
+  private func arranged(_ all: [DreamProject]) -> [DreamProject] {
+    let find = search.trimmingCharacters(in: .whitespaces)
+    return all.filter { project in
+      (find.isEmpty || "\(project.name) \(project.brief.description)".localizedStandardContains(find))
+        && (enabled == nil || project.enabled == enabled)
+    }
+    .sorted { a, b in
+      switch sort {
+      case .name: a.name.localizedStandardCompare(b.name) == .orderedAscending
+      case .newest: a.id > b.id
+      case .oldest: a.id < b.id
+      }
+    }
+  }
+}
+
+extension View {
+  fileprivate func deletes(_ project: Binding<DreamProject?>, _ dream: Dream, done: @escaping () -> Void = {}) -> some View {
+    confirmationDialog(
+      "Delete \(project.wrappedValue?.name ?? "")", isPresented: project.presence(), titleVisibility: .visible,
+      presenting: project.wrappedValue
+    ) { chosen in
+      Button("Delete", role: .destructive) {
+        dream.delete(chosen)
+        done()
+      }
+    } message: { _ in
+      Text("Dream stops making cards for it. Existing ones stay in your gallery.")
+    }
+  }
+}
+
+/// A project's own actions, the same on its card and its page.
+private struct ProjectMenu: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let project: DreamProject
+  var open: (() -> Void)?
+  let edit: () -> Void
+  let delete: () -> Void
+
+  var body: some View {
+    Toggle(isOn: Binding { project.favoured } set: { on in session.dream.save(project) { $0.favoured = on } }) {
+      Label("Higher Priority", systemImage: "arrow.up.circle")
+      Text("Doubles its share of Dream.")
+    }
+    Section {
+      Button("Edit", systemImage: "pencil", action: edit)
+      if let open { Button("Open", systemImage: "arrow.up.right", action: open) }
+      if project.unseen > 0 {
+        Button("Show in Dream", systemImage: "moon.stars") {
+          var view = session.dream.deck.view
+          view.clear()
+          view.kind = ""
+          view.project = String(project.id)
+          session.dream.deck.view = view
+          router.place = .dream
+          router[.dream] = []
+        }
+      }
+      Button("Show in Gallery", systemImage: "photo.on.rectangle") {
+        router.open(.gallery(.dreamProject(project)))
+      }
+    }
+    Section { Button("Delete", systemImage: "trash", role: .destructive, action: delete) }
+  }
+}
+
+extension GalleryQuery {
+  /// What Dream made for a project.
+  fileprivate static func dreamProject(_ project: DreamProject) -> Self {
+    GalleryQuery(view: .source(origin: "dream", ref: String(project.id), name: project.name))
+  }
+}
+
+extension DreamProject {
+  /// How it is going; a share says nothing of a project that takes every turn or none.
+  func stats(discarded: Bool = false) -> [(name: String, value: String)] {
+    func some(_ count: Int) -> String { count > 0 ? count.formatted() : "–" }
+    return [("Kept", some(stats.kept)), ("Liked", some(stats.liked))] + (discarded ? [("Discarded", some(stats.discarded))] : []) + [
+      ("Missed Brief", some(stats.missed)),
+      ("Brief Score", stats.review.map { "\($0.formatted(.number.precision(.fractionLength(1))))/10" } ?? "–"),
+      ("Turns", enabled && stats.share < 1 ? stats.share.formatted(.percent.precision(.fractionLength(0))) : "–"),
+    ]
+  }
+}
+
+private struct ProjectStats: View {
+  let stats: [(name: String, value: String)]
+
+  var body: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
+      ForEach(stats, id: \.name) { stat in
+        VStack(alignment: .leading, spacing: 1) {
+          Text(stat.value).font(.headline).monospacedDigit()
+          Text(stat.name).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+}
+
+private struct ProjectCard: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let project: DreamProject
+  let edit: () -> Void
+  let delete: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline) {
+        Button(action: open) { Text(project.name).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+          .buttonStyle(.plain)
+        Menu("\(project.name) Actions", systemImage: "ellipsis") { menu }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.circle)
+          .menuStyle(.button)
+      }
+      let badges = badges
+      if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { Tag(text: $0.text, prominent: $0.prominent) } } }
+      if !project.brief.description.isEmpty {
+        Text(project.brief.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+      }
+      if !project.coverIds.isEmpty { ThumbStrip(ids: project.coverIds, side: 72) }
+      ProjectStats(stats: project.stats())
+      Toggle("Enabled", isOn: Binding { project.enabled } set: { on in session.dream.save(project) { $0.enabled = on } })
+        .font(.subheadline)
+    }
+    .padding(16)
+    .background(.background.secondary, in: .rect(cornerRadius: 20))
+    .contextMenu { menu }
+  }
+
+  private var menu: some View { ProjectMenu(project: project, open: open, edit: edit, delete: delete) }
+
+  private func open() { router.open(.dreamProject(project.id)) }
+
+  private var badges: [(text: String, prominent: Bool)] {
+    var out: [(String, Bool)] = []
+    if !project.enabled { out.append(("Disabled", false)) }
+    if project.favoured { out.append(("Higher Priority", false)) }
+    if project.unseen > 0 { out.append(("\(project.unseen) New", true)) }
+    return out + session.dream.limits(project.constraints).map { ($0, false) }
+  }
+}
+
+/// One project: its switches, brief, limits, sources, changes and results.
+struct ProjectView: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  @Environment(\.dismiss) private var dismiss
+  let id: Int
+
+  @State private var chats: [DreamAttachedChat] = []
+  @State private var sources: [DreamSource] = []
+  @State private var changes: [DreamProjectChange] = []
+  @State private var results = Pages<DreamCard>()
+  @State private var editing: ProjectForm.Start?
+  @State private var deleting: DreamProject?
+
+  private var dream: Dream { session.dream }
+
+  var body: some View {
+    RemoteView(remote: dream.projects) { all in
+      if let project = all.first(where: { $0.id == id }) {
+        page(project)
+      } else {
+        ContentUnavailableView("Project Not Found", systemImage: "folder")
+      }
+    }
+    .navigationTitle(dream.project(id)?.name ?? "Project")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .toolbar {
+      if let project = dream.project(id) {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button("Edit") { editing = .project(project) }
+          Menu("More", systemImage: "ellipsis") {
+            ProjectMenu(project: project) { editing = .project(project) } delete: { deleting = project }
+          }
+        }
+      }
+    }
+    .follows(dream.inbox)
+    .follows(dream.characters)
+    .task(id: dream.projectChanges) { await load() }
+    .sheet(item: $editing) { ProjectForm(start: $0, dream: dream).environment(session).environment(router) }
+    .deletes($deleting, dream) { dismiss() }
+    .notices(dream)
+  }
+
+  private func page(_ project: DreamProject) -> some View {
+    List {
+      Section { ProjectStats(stats: project.stats(discarded: true)) }
+      Section("Settings") {
+        toggle(project, "Enabled", nil, \.enabled)
+        toggle(project, "Add & Try by Itself", "Installs what's added and tries it first.", \.tries)
+        if dream.tastes { toggle(project, "Contribute to Taste", "Future ratings shape your account's Taste too.", \.teaches) }
+        toggle(project, "Higher Priority", "Doubles its share of project turns.", \.favoured)
+      }
+      let waiting = (dream.inbox.value ?? []).count { $0.projectId == id }
+      if waiting > 0 {
+        Section {
+          NavigationLink(value: Route.dreamSuggestions(project: id)) {
+            Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
+          }
+        }
+      }
+      if !chats.isEmpty {
+        Section("Chats") {
+          Preview(items: chats, id: \.chatId) { chat in
+            HStack {
+              Button(chat.title) { router.open(.chat(chat.chatId)) }.lineLimit(1)
+              Spacer()
+              Button("Remove") { remove(chat) }.buttonStyle(.bordered).controlSize(.small)
+            }
+            .buttonStyle(.borderless)
+          }
+        }
+      }
+      brief(project)
+      tags("Cast", dream.cast(project.cast))
+      tags("Generation Limits", dream.limits(project.constraints))
+      if !sources.isEmpty {
+        Section("Sources") { Preview(items: sources, id: \.id) { SourceRow(source: $0, remove: remove) } }
+      }
+      if !changes.isEmpty {
+        Section("Changes") {
+          let steps = Array(changes.enumerated())
+          Preview(items: steps, id: \.element.version) { index, change in
+            // What a change left is what the next one began from.
+            ChangeRow(change: change, after: index == 0 ? project.brief : changes[index - 1].before.brief) { await undo() }
+          }
+        }
+      }
+      Section {
+        ProjectResults(results: results)
+      } header: {
+        HStack {
+          Text("Results")
+          Spacer()
+          if !results.items.isEmpty { Button("Show in Gallery") { router.open(.gallery(.dreamProject(project))) }.font(.subheadline) }
+        }
+      }
+      .listRowInsets(EdgeInsets())
+      .listRowBackground(Color.clear)
+    }
+    .refreshable {
+      await dream.projects.reload()
+      await load()
+    }
+  }
+
+  private func toggle(_ project: DreamProject, _ title: String, _ hint: String?, _ path: WritableKeyPath<DreamProject, Bool>) -> some View {
+    Toggle(isOn: Binding { project[keyPath: path] } set: { on in dream.save(project) { $0[keyPath: path] = on } }) {
+      Text(title)
+      if let hint { Text(hint) }
+    }
+  }
+
+  @ViewBuilder private func brief(_ project: DreamProject) -> some View {
+    let parts = [
+      ("Description", project.brief.description), ("Styles", project.brief.styles ?? ""), ("Avoid", project.brief.avoid ?? ""),
+      ("Preferred LoRAs", project.brief.loras.map { dream.lora($0) }.joined(separator: ", ")),
+      ("Animate Template", project.animationTheme.map(dream.templateName) ?? ""),
+    ].filter { !$0.1.isEmpty }
+    Section("Creative Brief") {
+      if parts.isEmpty { Text("No Brief").foregroundStyle(.secondary) }
+      ForEach(parts, id: \.0) { name, text in
+        VStack(alignment: .leading, spacing: 3) {
+          Text(name).font(.caption).foregroundStyle(.secondary)
+          Text(text).textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+
+  @ViewBuilder private func tags(_ title: String, _ words: [String]) -> some View {
+    if !words.isEmpty { Section(title) { Flow { ForEach(words, id: \.self) { Tag(text: $0) } } } }
+  }
+
+  private func load() async {
+    async let sources = session.send(API.getDreamProjectsSources(id: id))
+    async let changes = session.send(API.getDreamProjectsChanges(id: id))
+    if session.has(plugin: "chat"), let all = try? await session.send(API.getDreamChats()) {
+      chats = all.chats.filter { $0.projectId == id }
+    }
+    if let sources = try? await sources { self.sources = sources.sources }
+    if let changes = try? await changes { self.changes = changes.changes }
+    let (id, session) = (id, session)
+    await results.load { cursor in
+      let page = try await session.send(API.getDreamProjectsResults(id: id, cursor: cursor))
+      return (page.cards, page.nextCursor)
+    }
+  }
+
+  private func remove(_ chat: DreamAttachedChat) {
+    withAnimation { chats.removeAll { $0.chatId == chat.chatId } }
+    Task {
+      if await !session.perform({ _ = try await session.send(API.deleteDreamChats(chat: chat.chatId)) }) { chats.append(chat) }
+    }
+  }
+
+  private func remove(_ source: DreamSource) {
+    withAnimation { sources.removeAll { $0.id == source.id } }
+    Task {
+      if await !session.perform({ _ = try await session.send(API.deleteDreamProjectsSources(id: id, source: source.id)) }) { await load() }
+    }
+  }
+
+  private func undo() async {
+    await session.perform { _ = try await session.send(API.postDreamProjectsUndo(id: id)) }
+    dream.projects.changed()
+    await load()
+  }
+}
+
+extension DreamProject {
+  fileprivate var tries: Bool {
+    get { !tryOff }
+    set { tryOff = !newValue }
+  }
+  fileprivate var teaches: Bool {
+    get { !localTaste }
+    set { localTaste = !newValue }
+  }
+}
+
+private struct SourceRow: View {
+  @Environment(Router.self) private var router
+  @Environment(\.openURL) private var openURL
+  let source: DreamSource
+  let remove: (DreamSource) -> Void
+
+  private static let sites = ["civitai": "Civitai", "gallery": "Gallery", "reddit": "Reddit"]
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Button(action: open) {
+        HStack(spacing: 12) {
+          cover.frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(source.title.isEmpty ? site : source.title).lineLimit(1)
+            Text([site, source.note].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+          }
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      Spacer(minLength: 0)
+      Button("Remove") { remove(source) }.buttonStyle(.bordered).controlSize(.small)
+        .accessibilityHint("Imported items stay")
+    }
+  }
+
+  private var site: String { Self.sites[source.site] ?? source.site }
+
+  @ViewBuilder private var cover: some View {
+    if let id = source.media.first {
+      MediaImage(id: id, size: CGSize(width: 48, height: 48))
+    } else if let url = source.picture.flatMap(URL.init(string:)) {
+      AsyncImage(url: url) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Rectangle().fill(.quaternary) }
+    } else {
+      Rectangle().fill(.quaternary).overlay { Image(systemName: "link").foregroundStyle(.secondary) }
+    }
+  }
+
+  private func open() {
+    if let id = source.media.first {
+      router.open(.item(ItemRoute(id: id, ids: source.media)))
+    } else if let url = source.link.flatMap(URL.init(string:)) {
+      openURL(url)
+    }
+  }
+}
+
+/// A change to a project, with its brief's words as it changed them.
+private struct ChangeRow: View {
+  let change: DreamProjectChange
+  let after: DreamBrief
+  let undo: () async -> Void
+
+  private static let by = ["chat": "Chat", "dream": "Dream", "you": "You"]
+  private static let fields = [
+    "animationTheme": "Animate Template", "archived": "Deleted", "brief": "Creative Brief", "cast": "Cast",
+    "constraints": "Generation Limits", "enabled": "Status", "favoured": "Higher Priority", "localTaste": "Contribute to Taste",
+    "name": "Name", "tryOff": "Add & Try by Itself",
+  ]
+
+  var body: some View {
+    HStack(alignment: .top) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(what).font(.subheadline.weight(.medium))
+        Text(who).font(.caption).foregroundStyle(.secondary)
+        if let why = change.why, !why.isEmpty { Text(why).font(.subheadline).foregroundStyle(.secondary) }
+        ForEach(texts) { text in
+          VStack(alignment: .leading, spacing: 1) {
+            Text(text.label).font(.caption).foregroundStyle(.secondary)
+            Text(text.marked).font(.subheadline)
+          }
+          .padding(.top, 2)
+        }
+      }
+      Spacer(minLength: 8)
+      if change.undoable { AsyncButton("Undo", action: undo).buttonStyle(.bordered).controlSize(.small) }
+    }
+  }
+
+  private var what: String {
+    if change.created == true { return "Created" }
+    let names = change.fields.map { Self.fields[$0] ?? $0 }.joined(separator: ", ")
+    return names.isEmpty ? "Changed" : names
+  }
+
+  private var who: String {
+    [change.undone == true ? "Undone" : "", Self.by[change.by] ?? change.by, Date(milliseconds: change.at).ago]
+      .filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  private var texts: [TextChange] {
+    guard change.created != true, change.undone != true else { return [] }
+    let before = change.before.brief
+    return [
+      TextChange("Brief", before.description, after.description), TextChange("Styles", before.styles, after.styles),
+      TextChange("Avoid", before.avoid, after.avoid),
+    ].filter { $0.before != $0.after }
+  }
+}
+
+/// What Dream made for a project, with its own score of each.
+private struct ProjectResults: View {
+  @Environment(Router.self) private var router
+  let results: Pages<DreamCard>
+
+  var body: some View {
+    let items = results.items.flatMap(\.media)
+    let scores = Dictionary(results.items.flatMap(\.choices).compactMap { choice in choice.aiScore.map { (choice.mediaId, $0) } }) { $1 }
+    if items.isEmpty {
+      if results.loading { ProgressView().frame(maxWidth: .infinity).padding() } else {
+        ContentUnavailableView(results.failure ?? "No Results", systemImage: "photo")
+      }
+    } else {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 2)], spacing: 2) {
+        ForEach(items) { item in
+          Button { router.open(.item(ItemRoute(id: item.id, ids: Array(items.map(\.id).prefix(100))))) } label: {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+              .overlay { GeometryReader { MediaTile(item: item, size: $0.size).equatable() } }
+              .overlay(alignment: .topLeading) {
+                if let score = scores[item.id] {
+                  Text("\(score)/10").font(.caption2.bold()).foregroundStyle(.white).shadow(radius: 2).padding(6)
+                    .accessibilityLabel("Dream scored it \(score) of 10")
+                }
+              }
+          }
+          .buttonStyle(.plain)
+        }
+        if results.more {
+          ProgressView().frame(maxWidth: .infinity).task(id: results.items.count) { await results.next() }
+        }
+      }
+    }
+  }
+}

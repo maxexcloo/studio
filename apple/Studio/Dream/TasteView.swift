@@ -1,0 +1,304 @@
+import StudioKit
+import SwiftUI
+
+/// Taste: what a person likes and avoids in their words, where Studio uses it, and what it learnt
+/// from what they ask for, make and rate.
+struct TasteView: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  @State private var ask: TextAsk?
+  @State private var adding: TasteList?
+  @State private var clearing = false
+  @State private var resetting = false
+
+  private static let areas = [
+    ("chats", "Chats", "chat"), ("dream", "Dream", "dream"), ("writing", "Prompt Writing", "chat"), ("suggestions", "Suggestions", "chat"),
+  ]
+
+  private var dream: Dream { session.dream }
+  private var dreams: Bool { session.has(plugin: "dream") }
+
+  var body: some View {
+    RemoteView(remote: dream.taste) { taste in
+      List {
+        if !taste.suggestions.isEmpty {
+          Section {
+            NavigationLink(value: Route.dreamSuggestions(project: nil)) {
+              LabeledContent {
+                EmptyView()
+              } label: {
+                Text("Suggestions")
+                Text("\(counted(taste.suggestions.count, "change")) to your lists to review.")
+              }
+            }
+          }
+        }
+        areas(taste.preferences)
+        TasteSideSection(list: .likes, side: taste.preferences.likes, dream: dream) { adding = .likes }
+        TasteSideSection(list: .dislikes, side: taste.preferences.dislikes, dream: dream) { adding = .dislikes }
+        Section {
+          NavigationLink(value: Route.promptRules) {
+            LabeledContent {
+              EmptyView()
+            } label: {
+              Text("Prompt Rules")
+              Text("What everything Studio writes always includes and never uses.")
+            }
+          }
+        }
+        if dreams { cast(taste.preferences.cast) }
+        if dreams, let rates = dream.rates.value {
+          rated("Dream LoRAs", "loras", rates.loras)
+          rated("Dream Models", "models", rates.profiles)
+          rated("Dream Tags", "tags", rates.tags)
+        }
+        learnt("Leans Away From", taste.learnt.disliked)
+        asked("Learnt Avoidances", taste.asks.filter { $0.kind == "avoid" && $0.suggested != true })
+        learnt("Learnt From \(sources(taste.learnt))", taste.learnt.liked, refreshes: true)
+        notes(taste.notes)
+        asked("Often Asked For", taste.asks.filter { $0.kind == "want" })
+        if dreams, let alike = dream.rates.value?.alike, !alike.likes.isEmpty || !alike.results.isEmpty {
+          Section("Variety") {
+            strip("Recent Likes Look Alike", alike.likes)
+            strip("Recent Results Look Alike", alike.results)
+          }
+        }
+        danger
+      }
+      .refreshable { await dream.taste.reload() }
+    }
+    .navigationTitle("Taste")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+      .scrollDismissesKeyboard(.interactively)
+    #endif
+    .task { if dreams { await dream.rates.follow() } }
+    .follows(dream.familyNames)
+    .sheet(item: $adding) { ReferencePicker(list: $0, dream: dream).environment(session) }
+    .asks($ask)
+  }
+
+  private func areas(_ preferences: TastePreferences) -> some View {
+    let offered = Self.areas.filter { session.has(plugin: $0.2) }
+    return Group {
+      if !offered.isEmpty {
+        Section("Use Taste In") {
+          ForEach(offered, id: \.0) { id, title, _ in
+            Toggle(title, isOn: Binding { preferences.areas.contains(id) } set: { on in
+              dream.save { $0.areas = Self.areas.map(\.0).filter { $0 == id ? on : preferences.areas.contains($0) } }
+            })
+          }
+        }
+      }
+    }
+  }
+
+  // MARK: Cast
+
+  private func cast(_ people: [String]) -> some View {
+    Section {
+      if people.isEmpty { Text("No People").foregroundStyle(.secondary) }
+      ForEach(people, id: \.self) { person in
+        Text(person)
+          .rowMenu(person) {
+            Button("Edit", systemImage: "pencil") { write(person, in: people) }
+            Section {
+              Button("Remove", systemImage: "trash", role: .destructive) { dream.save { $0.cast.removeAll { $0 == person } } }
+            }
+          }
+      }
+    } header: {
+      heading("Cast") { Button("Add Person") { write(nil, in: people) } }
+    }
+  }
+
+  private func write(_ person: String?, in people: [String]) {
+    ask = TextAsk(title: person == nil ? "Add Person" : "Edit Person", label: "Person", action: person == nil ? "Add" : "Save", text: person ?? "", long: true) { text in
+      guard !people.contains(text) else { return }
+      dream.save { preferences in
+        if let person, let index = preferences.cast.firstIndex(of: person) { preferences.cast[index] = text } else { preferences.cast.append(text) }
+      }
+    }
+  }
+
+  // MARK: Learnt
+
+  private func sources(_ learnt: TasteLearnt) -> String {
+    let parts = [learnt.samples > 0 ? counted(learnt.samples, "Rating") : "", learnt.creations > 0 ? counted(learnt.creations, "Creation") : ""]
+    let text = parts.filter { !$0.isEmpty }.joined(separator: " & ")
+    return text.isEmpty ? "Your Ratings & Creations" : text
+  }
+
+  private func learnt(_ title: String, _ traits: [TasteTrait], refreshes: Bool = false) -> some View {
+    Section {
+      if traits.isEmpty { Text("Nothing Yet").foregroundStyle(.secondary) }
+      Preview(items: traits, id: \.key) { trait in
+        let name = trait.modelName ?? dream.name(trait.kind, trait.name)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(name)
+          Text(TasteWords.kinds[trait.kind] ?? "").font(.caption).foregroundStyle(.secondary)
+        }
+        .rowMenu(name) {
+          let ref = TasteRef(kind: trait.kind, id: trait.name)
+          let words = ["words", "tags"].contains(trait.kind)
+          Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
+          Button("Add to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
+          Section {
+            if words { Button("Add to Always", systemImage: "checkmark") { dream.add(ref, to: .always) } }
+            Button("Add to Never", systemImage: "nosign") { dream.add(ref, to: .never) }
+          }
+        }
+      }
+    } header: {
+      heading(title) {
+        if refreshes {
+          AsyncButton("Refresh") {
+            await session.perform { _ = try await session.send(API.postTasteRefresh()) }
+            dream.taste.changed()
+          }
+          .accessibilityHint("Learns again from everything you've made and rated")
+        }
+      }
+    }
+  }
+
+  private func asked(_ title: String, _ asks: [TasteAsk]) -> some View {
+    Section(title) {
+      if asks.isEmpty { Text("Nothing Yet").foregroundStyle(.secondary) }
+      Preview(items: asks, id: \.id) { ask in
+        HStack {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(ask.phrase)
+            Text("Learnt from \(counted(ask.count, "request"))").font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer()
+          Button("Remove") { withAnimation { dream.dismiss(ask) } }.buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func rated(_ title: String, _ kind: String, _ rates: [DreamLikeRate]) -> some View {
+    if !rates.isEmpty {
+      let named = rates.map { (name: $0.modelName ?? dream.name(kind, $0.name), rate: $0) }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      Section(title) {
+        Preview(items: named, id: \.rate.name) { name, rate in LabeledContent(name, value: rate.summary).monospacedDigit() }
+      }
+    }
+  }
+
+  @ViewBuilder private func strip(_ title: String, _ ids: [Int]) -> some View {
+    if !ids.isEmpty {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(title)
+        ThumbStrip(ids: ids)
+      }
+    }
+  }
+
+  // MARK: Notes
+
+  private func notes(_ notes: [TasteNote]) -> some View {
+    Section {
+      if notes.isEmpty { Text("No Notes").foregroundStyle(.secondary) }
+      Preview(items: notes, id: \.id) { note in
+        VStack(alignment: .leading, spacing: 1) {
+          Text(note.text)
+          Text(Date(milliseconds: note.createdAt), format: .dateTime.weekday().day().month()).font(.caption).foregroundStyle(.secondary)
+        }
+        .rowMenu(note.text) {
+          Button("Edit", systemImage: "pencil") { write(note) }
+          Section { Button("Remove", systemImage: "trash", role: .destructive) { remove(note) } }
+        }
+      }
+    } header: {
+      heading("Notes") { Button("New Note") { write(nil) } }
+    }
+  }
+
+  private func write(_ note: TasteNote?) {
+    let (session, dream) = (session, dream)
+    ask = TextAsk(title: note == nil ? "New Note" : "Edit Note", label: "Note", action: note == nil ? "Add" : "Save", text: note?.text ?? "", long: true) { text in
+      Task {
+        await session.perform {
+          if let note {
+            _ = try await session.send(API.patchTasteNotes(id: note.id, body: TasteNoteEditInput(text: text)))
+          } else {
+            _ = try await session.send(API.postTasteNotes(body: TasteNoteFormInput(text: text)))
+          }
+        }
+        dream.taste.changed()
+      }
+    }
+  }
+
+  private func remove(_ note: TasteNote) {
+    withAnimation {
+      dream.change(dream.taste) { $0.notes.removeAll { $0.id == note.id } } sending: { _ = try await $0.send(API.deleteTasteNotes(id: note.id)) }
+    }
+  }
+
+  // MARK: Clearing
+
+  private var danger: some View {
+    Section("Danger Zone") {
+      Button(role: .destructive) { clearing = true } label: {
+        Text("Clear Taste Profile…")
+        Text("Clears likes, dislikes, notes and all learnt.")
+      }
+      .confirmationDialog("Clear Taste Profile", isPresented: $clearing, titleVisibility: .visible) {
+        Button("Clear", role: .destructive) { forget { _ = try await $0.send(API.deleteTasteProfile()) } }
+      } message: {
+        Text("Clears your likes, dislikes, notes and everything learnt. Your ratings stay.")
+      }
+      Button(role: .destructive) { resetting = true } label: {
+        Text("Reset Learnt Taste…")
+        Text("Forgets what Studio learnt and starts fresh.")
+      }
+      .confirmationDialog("Reset Learnt Taste", isPresented: $resetting, titleVisibility: .visible) {
+        Button("Reset", role: .destructive) { forget { _ = try await $0.send(API.postTasteReset()) } }
+      } message: {
+        Text("Studio forgets what it learnt and starts fresh from your next ratings, results and requests.")
+      }
+    }
+  }
+
+  private func forget(_ request: @escaping (Session) async throws -> Void) {
+    Task {
+      await session.perform { try await request(session) }
+      await dream.taste.reload()
+    }
+  }
+
+  private func heading<Action: View>(_ title: String, @ViewBuilder action: () -> Action) -> some View {
+    HStack {
+      Text(title)
+      Spacer()
+      action().buttonStyle(.borderless).font(.subheadline)
+    }
+  }
+}
+
+extension TasteTrait { fileprivate var key: String { "\(kind) \(name)" } }
+
+extension DreamLikeRate {
+  /// Its rate once enough verdicts back it.
+  fileprivate var summary: String {
+    let rate = decided >= 10 ? "\((Double(liked) / Double(decided)).formatted(.percent.precision(.fractionLength(0)))) of \(decided)" : "Too few verdicts"
+    return [strength.flatMap { $0 == 0 ? nil : "Best at \($0.formatted())" }, rate].compactMap(\.self).joined(separator: " · ")
+  }
+}
+
+extension View {
+  /// A row's actions behind a button at its end, and on a long press.
+  fileprivate func rowMenu<Items: View>(_ name: String, @ViewBuilder items: () -> Items) -> some View {
+    let items = items()
+    return HStack {
+      frame(maxWidth: .infinity, alignment: .leading)
+      Menu("\(name) Actions", systemImage: "ellipsis") { items }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless)
+    }
+    .contextMenu { items }
+  }
+}

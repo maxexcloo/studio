@@ -53,6 +53,7 @@ enum Route: Hashable {
   case gallery(GalleryQuery)
   case item(ItemRoute)
   case dream, dreamProject(Int), taste
+  case dreamDiscards, dreamProjects, dreamSuggestions(project: Int?), dreamSettings, promptRules
   case chats, chat(String), newChat(ChatStart)
   case browse, civitai, reddit(path: String)
   case library, libraryItem(kind: String, id: String)
@@ -67,13 +68,16 @@ enum Route: Hashable {
   var plugin: String? {
     switch self {
     case .dream, .dreamProject: "dream"
-    case .taste: "taste"
+    case .dreamDiscards, .dreamProjects, .dreamSettings: "dream"
+    case .taste, .promptRules: "taste"
     case .chats, .chat, .newChat: "chat"
     case .civitai: "civitai"
     case .reddit: "reddit"
     case .comparisons, .comparison: "compare"
     case .storyboards, .storyboard: "storyboard"
     case .gallery, .item, .browse, .library, .libraryItem, .iterate, .trail, .characters, .settings, .web: nil
+    // Taste's tidy-ups show there too, with or without Dream.
+    case .dreamSuggestions: nil
     }
   }
 
@@ -81,6 +85,7 @@ enum Route: Hashable {
   var place: Place {
     switch self {
     case .dream, .dreamProject, .taste: .dream
+    case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: .dream
     case .chats, .chat, .newChat: .chat
     case .browse, .civitai, .reddit: .browse
     case .library, .libraryItem: .library
