@@ -701,9 +701,16 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 }
 
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
-// Dream's counting only for Dream's video and none its account placed after it. Callers must not hold q.mu. When the queue can't be
-// read, the video waits for a later release.
+// Dream's counting only for Dream's video and none its account placed after it. None does for a
+// video that is overdue or whose model holds its turn, as the images wait for that model. Callers
+// must not hold q.mu. When the queue can't be read, the video waits for a later release.
 func (q *Queue) imagesWaitDB(video store.Job) bool {
+	q.mu.Lock()
+	first := q.overdue(video.ID) || q.hasTurn(video.Model)
+	q.mu.Unlock()
+	if first {
+		return false
+	}
 	waits, err := q.db.ImagesWait(q.ctx, video, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting images; the video waits", "error", err)
