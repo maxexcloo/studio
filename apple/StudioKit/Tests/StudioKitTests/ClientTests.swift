@@ -50,6 +50,27 @@ struct ClientTests {
     #expect(StudioServer(typed) == nil)
   }
 
+  @Test(arguments: [
+    ("https://studio.example/files", true), ("https://STUDIO.example:443/", true), ("https://studio.example:8443/", false),
+    ("http://studio.example/", false), ("https://studio.example.net/", false), ("https://studio.example@other.example/", false),
+    ("blob:https://studio.example/1", false),
+  ]) func knowsItsOwnPages(address: String, own: Bool) {
+    #expect(StudioServer("studio.example")!.owns(URL(string: address)!) == own)
+  }
+
+  @Test func keepsTheSessionToItself() async throws {
+    let cookie = try #require(StudioClient(server: StudioServer("https://studio.example")!, token: "secret").cookie)
+    #expect(cookie.isHTTPOnly && cookie.isSecure && cookie.domain == "studio.example" && cookie.value == "secret")
+
+    let stub = Stub { _, _ in .data(Data("file".utf8)) }
+    let page = stub.server.url.appending(path: "file")
+    #expect(try await String(contentsOf: stub.client.download(from: page).file, encoding: .utf8) == "file")
+    var elsewhere = URLComponents(url: page, resolvingAgainstBaseURL: false)!
+    elsewhere.port = 8443
+    await #expect(throws: StudioError.self) { try await stub.client.download(from: elsewhere.url!) }
+    #expect(stub.count == 1)
+  }
+
   @Test func readsHowSingleSignOnEnded() throws {
     #expect(try SingleSignOn.code(from: URL(string: "com.excloo.studio://sign-in?code=abc")!) == "abc")
     #expect(throws: StudioError.refused(status: 401, message: "Account disabled or deleted. Ask an administrator.")) {

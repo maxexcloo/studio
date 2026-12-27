@@ -76,10 +76,11 @@ public final class StudioClient: Sendable {
 
   /// The session as the cookie Studio's own pages and AVFoundation sign in with.
   public var cookie: HTTPCookie? {
-    guard let token, let host = server.url.host() else { return nil }
-    var properties: [HTTPCookiePropertyKey: Any] = [.name: "studio_session", .value: token, .domain: host, .path: "/"]
-    if server.url.scheme == "https" { properties[.secure] = "TRUE" }
-    return HTTPCookie(properties: properties)
+    guard let token else { return nil }
+    // Read as Studio sends it, since a cookie made from properties can't be kept from a page's scripts.
+    let secure = server.url.scheme == "https" ? "; Secure" : ""
+    let header = "studio_session=\(token); Path=/; HttpOnly; SameSite=Lax\(secure)"
+    return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: server.url).first
   }
 
   public func urlRequest<Response>(_ request: StudioRequest<Response>) -> URLRequest {
@@ -128,10 +129,21 @@ public final class StudioClient: Sendable {
 
   /// Saves a file too large to hold in memory, such as a video, to a temporary file that is the caller's to move.
   @concurrent public func download(_ request: StudioRequest<Data>) async throws -> URL {
-    let prepared = urlRequest(request)
-    return try await answered(prepared) { [session] in
+    try await saved(urlRequest(request)).file
+  }
+
+  /// Saves what one of Studio's own pages links to, with the name Studio gives it.
+  @concurrent public func download(from page: URL) async throws -> (file: URL, name: String?) {
+    guard server.owns(page) else { throw StudioError.unreachable }
+    var request = URLRequest(url: page)
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    return try await saved(request)
+  }
+
+  private func saved(_ prepared: URLRequest) async throws -> (file: URL, name: String?) {
+    try await answered(prepared) { [session] in
       let (file, response) = try await session.download(for: prepared, delegate: Transfer())
-      if (response as? HTTPURLResponse)?.statusCode == 200 { return (file, response) }
+      if (response as? HTTPURLResponse)?.statusCode == 200 { return ((file, response.suggestedFilename), response) }
       defer { try? FileManager.default.removeItem(at: file) }
       throw try Refusal(data: Data(contentsOf: file), response: response)
     }
