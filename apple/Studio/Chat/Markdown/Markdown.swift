@@ -61,10 +61,10 @@ nonisolated enum Markdown {
   private static func inlineMaths(_ text: String) -> String {
     guard text.contains("$") || text.contains("\\(") else { return text }
     var fence = false
-    return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+    return text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
       if line.drop(while: { $0 == " " }).hasPrefix("```") { fence.toggle() }
       guard !fence, !line.contains("`") else { return String(line) }
-      return line
+      return String(line)
         .replacing(/\\\((.+?)\\\)/) { "`\($0.output.1.trimmingCharacters(in: .whitespaces))`" }
         .replacing(/\$(?![\s$])((?:\\.|[^\\$])+?)\$(?!\d)/) { match in
           match.output.1.last == " " ? String(match.output.0) : "`\(match.output.1)`"

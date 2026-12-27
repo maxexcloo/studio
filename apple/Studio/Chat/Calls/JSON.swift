@@ -18,25 +18,21 @@ nonisolated extension JSONValue {
     }
   }
 
-  subscript(key: String) -> JSONValue { if case .object(let fields) = self { fields[key] ?? .null } else { .null } }
+  subscript(key: String) -> JSONValue { fields[key] ?? .null }
 
   /// Its text without space around it; empty for anything else.
   var string: String {
     if case .string(let value) = self { value.trimmingCharacters(in: .whitespacesAndNewlines) } else { "" }
   }
 
-  var number: Double? { if case .number(let value) = self { value } else { nil } }
   var int: Int? { number.flatMap { Int(exactly: $0) } }
   var bool: Bool? { if case .bool(let value) = self { value } else { nil } }
-  var list: [JSONValue] { if case .array(let value) = self { value } else { [] } }
   var isList: Bool { if case .array = self { true } else { false } }
   var isRecord: Bool { if case .object = self { true } else { false } }
   var records: [JSONValue] { list.filter(\.isRecord) }
   var strings: [String] { list.map(\.string).filter { !$0.isEmpty } }
   /// A record's fields A–Z, as JSON objects have no order of their own here.
-  var fields: [(key: String, value: JSONValue)] {
-    if case .object(let fields) = self { fields.sorted { $0.key < $1.key } } else { [] }
-  }
+  var entries: [(key: String, value: JSONValue)] { fields.sorted { $0.key < $1.key }.map { ($0.key, $0.value) } }
 
   /// Laid out for reading.
   var pretty: String {

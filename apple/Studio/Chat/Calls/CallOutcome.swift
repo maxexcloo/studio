@@ -48,7 +48,7 @@ nonisolated struct CallOutcome: Equatable, Sendable {
           items.append(Item(id: id, kind: media["kind"].string, width: media["width"].int ?? 1, height: media["height"].int ?? 1))
         }
       } else {
-        node.fields.forEach { if $0.key != "jobs" { collect($0.value, &seen) } }
+        node.entries.forEach { if $0.key != "jobs" { collect($0.value, &seen) } }
       }
     default: break
     }

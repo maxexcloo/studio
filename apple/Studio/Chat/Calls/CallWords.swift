@@ -43,7 +43,7 @@ nonisolated enum CallWords {
       default: nil
       }
     }
-    return arguments.fields.compactMap { key, value in
+    return arguments.entries.compactMap { key, value in
       switch value {
       case .bool(true): title(key)
       case .array(let values): values.compactMap(word).joined(separator: ", ")
