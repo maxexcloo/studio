@@ -1,11 +1,13 @@
 import { SlidersHorizontal } from "lucide";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
 import { askText } from "../../ui/dialogs";
 import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
+import { PresetForm } from "./preset-form";
+import type { Preset, Setup } from "./presets";
 
 /** How far the pictures in one request differ from one another. */
 const VARIETY = [
@@ -24,95 +26,109 @@ export function ChatSettingsChip(props: {
   onInstructions: (v: string) => void;
   variety: string;
   onVariety: (v: string) => void;
-  presets: StoreChatPreset[];
-  preset?: StoreChatPreset;
-  onPreset: (p: StoreChatPreset) => void;
-  onSavePreset: (name: string) => void;
+  presets: Preset[];
+  preset?: Preset;
+  onPreset: (p: Preset) => void;
+  /** What Save as Preset saves. */
+  setup: Setup;
+  onSavePreset: (preset: StoreChatPreset, everyone: boolean) => Promise<unknown>;
 }) {
+  // Each opening of Save as Preset starts afresh; it stays mounted while closing.
+  const [saves, setSaves] = createSignal(0);
+  const [saving, setSaving] = createSignal(false);
   return (
-    <PickerChip
-      label="Chat Settings"
-      icon={<Icon of={SlidersHorizontal} />}
-      size="md"
-      panel
-      narrow
-      active={!!props.instructions || !!props.variety}
-    >
-      {(close) => (
-        <div class={CHOICES}>
-          <Show when={props.presets.length}>
-            <div role="group" aria-label="Presets" class="mb-1 border-b border-separator pb-1">
-              <PickerHeading>Presets</PickerHeading>
-              <For each={props.presets} keyed={(p) => p.name}>
-                {(p) => (
+    <>
+      <PickerChip
+        label="Chat Settings"
+        icon={<Icon of={SlidersHorizontal} />}
+        size="md"
+        panel
+        narrow
+        active={!!props.instructions || !!props.variety}
+      >
+        {(close) => (
+          <div class={CHOICES}>
+            <Show when={props.presets.length}>
+              <div role="group" aria-label="Presets" class="mb-1 border-b border-separator pb-1">
+                <PickerHeading>Presets</PickerHeading>
+                <For each={props.presets} keyed={(p) => p.name}>
+                  {(p) => (
+                    <Choice
+                      on={props.preset?.name === p().name}
+                      hint={p().everyone && "Everyone"}
+                      onClick={() => {
+                        props.onPreset(p());
+                        close();
+                      }}
+                    >
+                      {p().name}
+                    </Choice>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <Choice
+              description={props.instructions.split("\n").join(" · ") || "None"}
+              onClick={() => {
+                close();
+                askText({
+                  title: "Standing Instructions",
+                  label: "Instructions",
+                  action: "Save",
+                  initial: props.instructions,
+                  long: true,
+                  optional: true,
+                  hint: "Every reply in this chat follows them.",
+                  run: props.onInstructions,
+                });
+              }}
+            >
+              Standing Instructions…
+            </Choice>
+            <div role="group" aria-label="Variety" class="mt-1 border-t border-separator pt-1">
+              <PickerHeading>Variety</PickerHeading>
+              <For each={VARIETY}>
+                {(v) => (
                   <Choice
-                    on={props.preset?.name === p().name}
+                    on={props.variety === v.value}
+                    description={v.description}
                     onClick={() => {
-                      props.onPreset(p());
+                      props.onVariety(v.value);
                       close();
                     }}
                   >
-                    {p().name}
+                    {v.label}
                   </Choice>
                 )}
               </For>
             </div>
-          </Show>
-          <Choice
-            description={props.instructions.split("\n").join(" · ") || "None"}
-            onClick={() => {
-              close();
-              askText({
-                title: "Standing Instructions",
-                label: "Instructions",
-                action: "Save",
-                initial: props.instructions,
-                long: true,
-                optional: true,
-                hint: "Every reply in this chat follows them.",
-                run: props.onInstructions,
-              });
-            }}
-          >
-            Standing Instructions…
-          </Choice>
-          <div role="group" aria-label="Variety" class="mt-1 border-t border-separator pt-1">
-            <PickerHeading>Variety</PickerHeading>
-            <For each={VARIETY}>
-              {(v) => (
-                <Choice
-                  on={props.variety === v.value}
-                  description={v.description}
-                  onClick={() => {
-                    props.onVariety(v.value);
-                    close();
-                  }}
-                >
-                  {v.label}
-                </Choice>
-              )}
-            </For>
+            <div class="mt-1 border-t border-separator pt-1">
+              <Choice
+                onClick={() => {
+                  close();
+                  setSaves((n) => n + 1);
+                  setSaving(true);
+                }}
+              >
+                Save as Preset…
+              </Choice>
+            </div>
           </div>
-          <div class="mt-1 border-t border-separator pt-1">
-            <Choice
-              onClick={() => {
-                close();
-                askText({
-                  title: "Save as Preset",
-                  label: "Name",
-                  action: "Save",
-                  placeholder: "Storyboard Helper",
-                  maxLength: 60,
-                  hint: "Adds this chat's model and settings to the model picker; a preset with the same name is replaced.",
-                  run: (name) => props.onSavePreset(name.trim()),
-                });
-              }}
-            >
-              Save as Preset…
-            </Choice>
-          </div>
-        </div>
-      )}
-    </PickerChip>
+        )}
+      </PickerChip>
+      <Show when={saves()} keyed>
+        {(_run) => (
+          <PresetForm
+            title="Save as Preset"
+            hint="Adds this chat's model and settings to the model picker; a preset with the same name is replaced."
+            preset={{ name: "", ...props.setup }}
+            offers
+            open={saving()}
+            onDone={() => setSaving(false)}
+            onSave={(preset, everyone) => props.onSavePreset(preset, everyone)}
+          />
+        )}
+      </Show>
+    </>
   );
 }

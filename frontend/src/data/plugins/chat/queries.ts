@@ -39,6 +39,7 @@ export const chatKeys = {
   models: ["plugin", "chat", "models"],
   nextSteps: (id: number, mode: string, context = "") =>
     ["plugin", "chat", "next-steps", id, mode, context] as const,
+  presets: ["plugin", "chat", "presets"],
   recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
   /** Conversations a search, sort or filter lists; every such list without one. */
   search: (view?: ChatView) =>
@@ -122,6 +123,12 @@ export const chatQueries = {
       queryKey: key,
     });
   },
+  /** The presets administrators offer to everyone. */
+  presets: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/chat/presets"),
+      queryKey: chatKeys.presets,
+    }),
   /** A prompt recreating an item on a model. Its event can fill it before the answer that it is being written. */
   recreation: (id: number, model: string) =>
     queryOptions({

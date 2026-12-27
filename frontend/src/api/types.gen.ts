@@ -169,6 +169,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/chat/presets": {
+    params: Record<string, never>;
+    query: { "name"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreChatPreset> | null;
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/follows/{username}": {
     params: { "username": string; };
     query: Record<string, never>;
@@ -983,6 +991,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: ChatAssistantDraft | { status: string };
+    transport: "json";
+  };
+  "GET /api/plugins/chat/presets": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreChatPreset> | null;
     transport: "json";
   };
   "GET /api/plugins/chat/recreate/{id}": {
@@ -2833,6 +2849,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "PUT /api/plugins/chat/presets": {
+    params: Record<string, never>;
+    query: { "name"?: string; };
+    headers: Record<string, never>;
+    request: ChatPresetFormInput;
+    response: Array<StoreChatPreset> | null;
+    transport: "json";
+  };
   "PUT /api/plugins/civitai/follows/{username}": {
     params: { "username": string; };
     query: Record<string, never>;
@@ -3054,6 +3078,7 @@ export interface StudioEventMap {
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
   "chat.next-steps": ChatNextStepsWritten;
+  "chat.presets.changed": Record<string, never>;
   "chat.recreation": ChatRecreation;
   "chat.thinking": ChatStreamedText;
   "chat.trail-step": ChatTrailStepWritten;
@@ -3139,6 +3164,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.messages.deleted",
   "chat.messages.removed",
   "chat.next-steps",
+  "chat.presets.changed",
   "chat.recreation",
   "chat.thinking",
   "chat.trail-step",
@@ -3322,6 +3348,8 @@ export type ChatNewMessageInput = { "content": string; "files"?: Array<number> |
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 
 export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "retry"?: boolean; "steps"?: Array<ChatNextStep>; };
+
+export type ChatPresetFormInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
 
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; };
 
@@ -4041,9 +4069,9 @@ export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "dec
 
 export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
-export type StoreChatPreset = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "thinking"?: string; "variety"?: string; };
+export type StoreChatPreset = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
 
-export type StoreChatPresetInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "variety"?: string; };
+export type StoreChatPresetInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 

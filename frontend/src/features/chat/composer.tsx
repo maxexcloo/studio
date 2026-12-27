@@ -23,9 +23,12 @@ import {
   sendMessage,
   titleFrom,
   updateChat,
+  useSaveSharedPreset,
+  useSharedPresets,
   useStop,
   useUpdateChat,
 } from "../../queries/chat";
+import { ready } from "../../queries/client";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { fluid } from "../../theme/motion";
@@ -39,7 +42,15 @@ import { askEdit, chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
-import { activePreset, offeredPresets, type Setup, setupOf } from "./presets";
+import {
+  activePreset,
+  mergePresets,
+  offeredPresets,
+  type Preset,
+  type Setup,
+  setupOf,
+  withPreset,
+} from "./presets";
 import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
 
@@ -158,8 +169,11 @@ export function Composer(props: {
       return props.conversation ? (props.conversation.servers ?? []) : freshServers();
     },
   };
-  const preset = () => activePreset(prefs.data?.chatPresets, setup);
-  const applyPreset = (p: StoreChatPreset) => {
+  const sharedPresets = useSharedPresets();
+  const saveShared = useSaveSharedPreset();
+  const presets = () => mergePresets(prefs.data?.chatPresets, ready(sharedPresets));
+  const preset = () => activePreset(presets(), setup);
+  const applyPreset = (p: Preset) => {
     const own = setupOf(p);
     rememberModel(own.model);
     if (props.conversation) return change(own);
@@ -168,12 +182,10 @@ export function Composer(props: {
     setFreshVariety(own.variety);
     setFreshServers(own.servers);
   };
-  const savePreset = (name: string) => {
-    const others = (prefs.data?.chatPresets ?? []).filter(
-      (p) => p.name.toLowerCase() !== name.toLowerCase(),
-    );
-    savePrefs.mutate({ chatPresets: [...others, { name, ...setup }] });
-  };
+  const savePreset = (preset: StoreChatPreset, everyone: boolean) =>
+    everyone
+      ? saveShared.mutate({ preset })
+      : savePrefs.mutate({ chatPresets: withPreset(prefs.data?.chatPresets, preset) });
 
   const send = async (steer = false) => {
     const content = text().trim(),
@@ -372,7 +384,7 @@ export function Composer(props: {
                     props.conversation ? change({ thinking }) : setFreshThinking(thinking)
                   }
                   presets={{
-                    presets: prefs.data?.chatPresets ?? [],
+                    presets: presets(),
                     preset: preset(),
                     onPreset: applyPreset,
                   }}
@@ -402,12 +414,12 @@ export function Composer(props: {
                 onVariety={(variety) =>
                   props.conversation ? change({ variety }) : setFreshVariety(variety)
                 }
-                presets={offeredPresets(
-                  prefs.data?.chatPresets,
-                  offered(models.data ?? [], model()),
-                ).map((p) => p.preset)}
+                presets={offeredPresets(presets(), offered(models.data ?? [], model())).map(
+                  (p) => p.preset,
+                )}
                 preset={preset()}
                 onPreset={applyPreset}
+                setup={setup}
                 onSavePreset={savePreset}
               />
               <Show when={replying()}>

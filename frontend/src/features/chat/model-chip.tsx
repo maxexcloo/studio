@@ -1,6 +1,5 @@
 import { createSignal, untrack } from "solid-js";
 
-import type { StoreChatPreset } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
 import { offered } from "../../queries/models";
@@ -9,15 +8,15 @@ import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
-import { offeredPresets } from "./presets";
+import { offeredPresets, type Preset } from "./presets";
 
 /** A chat's saved presets, the one it matches and what picking one does. */
 type Presets = {
-  presets: StoreChatPreset[];
-  preset?: StoreChatPreset;
-  onPreset: (p: StoreChatPreset) => void;
+  presets: Preset[];
+  preset?: Preset;
+  onPreset: (p: Preset) => void;
 };
-type Row = { model: ChatModel; preset?: StoreChatPreset };
+type Row = { model: ChatModel; preset?: Preset };
 
 /** Chat models to pick from: a search, a chat's presets, the current and recent models, then
  * families A–Z, Other and Cloud, each by name alone. */
@@ -71,6 +70,7 @@ export function ChatModelList(props: {
               : props.model === row().model.id
           }
           description={row().preset && row().model.name}
+          hint={row().preset?.everyone && "Everyone"}
           onClick={() => {
             const { model, preset } = row();
             if (preset) props.presets?.onPreset(preset);

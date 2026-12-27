@@ -16,17 +16,34 @@ const presets = [
   { name: "Gone Helper", model: "gone-chat", instructions: "Answer politely." },
 ];
 
+const everyones = [
+  { name: "brief helper", model: "fixture-chat", instructions: "Answer at length." },
+  { name: "Shared Helper", model: "second-chat", instructions: "Answer kindly.", variety: "high" },
+];
+
 /**
  * Gives a page presets of its own, so the account's stay as they are for the other specs, and two
  * more chat models, one unreviewed. Held back, the event stream can't bring what other specs save.
  */
-async function ownPresets(page: Page) {
+async function ownPresets(page: Page, shared: Record<string, unknown>[] = []) {
   let saved: Record<string, unknown> = { chatModel: "fixture-chat", chatPresets: presets };
   await page.route(/\/api\/events/, () => {});
   await page.route("**/api/preferences", (route) => {
     if (route.request().method() === "PATCH")
       saved = { ...saved, ...route.request().postDataJSON() };
     return route.fulfill({ json: saved });
+  });
+  await page.route(/\/api\/plugins\/chat\/presets/, (route) => {
+    const request = route.request();
+    const name = new URL(request.url()).searchParams.get("name");
+    if (request.method() !== "GET") shared = shared.filter((p) => p.name !== name);
+    if (request.method() === "PUT") shared = [...shared, request.postDataJSON()];
+    return route.fulfill({ json: shared });
+  });
+  // Offering to everyone is for several people, which single-user mode hides.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
   await page.route("**/api/plugins/chat/models", async (route) => {
     const models = await (await route.fetch()).json();
@@ -126,4 +143,102 @@ test("Settings lists every preset with its model's name @shared", async ({ page 
     await expect(settings.getByText(preset.name, { exact: true })).toBeVisible();
   await expect(settings.getByText("Second Chat", { exact: true })).toBeVisible();
   await expect(settings.getByText("gone-chat")).toHaveCount(0);
+});
+
+test("A preset offered to everyone sets up a chat, and one's own keeps its name @shared", async ({
+  page,
+  request,
+}) => {
+  await ownPresets(page, everyones);
+  const chat = await createChat(request, "Preset");
+  await openChat(page, chat);
+  await chip(page, "Fixture Chat").click();
+  await expect(group(page, "Presets").locator("button[data-option]")).toHaveText([
+    /^Brief Helper\s*Second Chat$/,
+    /^Shared Helper\s*Second Chat\s*Everyone$/,
+  ]);
+  const put = putTo(page, chat.id);
+  await picker(page)
+    .getByRole("button", { name: /^Shared Helper/ })
+    .click();
+  expect((await put).postDataJSON()).toEqual({
+    model: "second-chat",
+    thinking: "",
+    instructions: "Answer kindly.",
+    variety: "high",
+    servers: [],
+  });
+  await expect(chip(page, "Shared Helper")).toBeVisible();
+});
+
+test("A chat saves as a preset for everyone, marked uncensored only with access @shared", async ({
+  page,
+  request,
+}) => {
+  await ownPresets(page);
+  let uncensoredModels = true;
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    me.access.features.uncensoredModels = uncensoredModels;
+    await route.fulfill({ response, json: me });
+  });
+  const chat = await createChat(request, "Preset");
+  const dialog = page.getByRole("dialog", { name: "Save as Preset", exact: true });
+  const start = async () => {
+    await openChat(page, chat);
+    await chip(page, "Chat Settings").click();
+    await page.getByRole("button", { name: "Save as Preset…", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Open Helper");
+  };
+  await start();
+  await dialog.getByText("Offer to Everyone", { exact: true }).click();
+  await dialog.getByText("Uncensored", { exact: true }).click();
+  const put = page.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().endsWith("/api/plugins/chat/presets"),
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await put).postDataJSON()).toMatchObject({
+    name: "Open Helper",
+    model: "fixture-chat",
+    uncensored: true,
+  });
+  await expect(dialog).toBeHidden();
+
+  uncensoredModels = false;
+  await start();
+  await expect(dialog.getByRole("switch", { name: "Offer to Everyone" })).toBeVisible();
+  await expect(dialog.getByRole("switch", { name: "Uncensored" })).toHaveCount(0);
+});
+
+test("Everyone's presets are changed in Administration and only listed in Settings @shared", async ({
+  page,
+}) => {
+  await ownPresets(page, [everyones[1]!]);
+  await open(page, "/settings/chat");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("button", { name: /^Show More/ }).click();
+  await expect(settings.getByText("Shared Helper", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Everyone", { exact: true })).toHaveCount(1);
+  const more = (name: string) =>
+    page.getByRole("button", { name: `More for ${name}`, exact: true });
+  await expect(more("Brief Helper")).toBeVisible();
+  await expect(more("Shared Helper")).toHaveCount(0);
+
+  await open(page, "/administration/assistant");
+  await more("Shared Helper").click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit Preset", exact: true });
+  await expect(edit.getByRole("textbox", { name: "Instructions" })).toHaveValue("Answer kindly.");
+  await edit.getByRole("textbox", { name: "Name", exact: true }).fill("Kind Helper");
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(more("Shared Helper")).toHaveCount(0);
+  await more("Kind Helper").click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Preset", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(more("Kind Helper")).toHaveCount(0);
 });

@@ -21,7 +21,7 @@ func (a API) preferences(ctx context.Context, account store.Account, _ plugin.No
 
 func (a API) editPreferences(ctx context.Context, account store.Account, in store.Preferences) (store.Preferences, error) {
 	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in)
-	if errors.Is(err, store.ErrPreferences) {
+	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
 		return store.Preferences{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {

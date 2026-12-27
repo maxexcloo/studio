@@ -223,7 +223,13 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "account.changed":
     case "group.changed":
     case "group.default":
-      for (const queryKey of [keys.me, keys.models, keys.admin, settingsKeys.owners])
+      for (const queryKey of [
+        keys.me,
+        keys.models,
+        keys.preferences,
+        keys.admin,
+        settingsKeys.owners,
+      ])
         invalidate(client, { queryKey });
       break;
     case "descriptions.progress":

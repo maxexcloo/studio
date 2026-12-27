@@ -2,8 +2,31 @@ import type { StoreChatPreset } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import type { ChatModel } from "../../queries/chat";
 
+/** A preset as lists show it: the account's own, or one offered to everyone. */
+export type Preset = StoreChatPreset & { everyone?: boolean };
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The account's presets with everyone's, whose place one of its own takes by having the same name. */
+export const mergePresets = (
+  own: StoreChatPreset[] | null | undefined,
+  everyones: StoreChatPreset[] | null | undefined,
+): Preset[] => [
+  ...(own ?? []),
+  ...(everyones ?? []).flatMap((p) =>
+    own?.some((o) => same(o.name, p.name)) ? [] : [{ ...p, everyone: true }],
+  ),
+];
+
+/** The account's presets with one saved in place of the one named `saved`. */
+export const withPreset = (
+  own: StoreChatPreset[] | null | undefined,
+  preset: StoreChatPreset,
+  saved = preset.name,
+) => [...(own ?? []).filter((p) => !same(p.name, saved)), preset];
+
 /** What a preset saves of a chat, and what picking one sets. */
-export type Setup = Required<Omit<StoreChatPreset, "name">>;
+export type Setup = Required<Omit<StoreChatPreset, "name" | "uncensored">>;
 
 /** A preset's setup, with what it leaves out at a chat's defaults. */
 export const setupOf = (p: StoreChatPreset): Setup => ({
@@ -15,10 +38,7 @@ export const setupOf = (p: StoreChatPreset): Setup => ({
 });
 
 /** The presets whose model is among those the picker offers, A–Z, each with that model. */
-export function offeredPresets(
-  presets: StoreChatPreset[] | null | undefined,
-  offered: ChatModel[],
-) {
+export function offeredPresets(presets: Preset[] | null | undefined, offered: ChatModel[]) {
   const byId = new Map(offered.filter((m) => !m.member).map((m) => [m.id, m]));
   return sortedBy(presets, (p) => p.name).flatMap((preset) => {
     const model = byId.get(preset.model);

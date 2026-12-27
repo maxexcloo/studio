@@ -79,6 +79,8 @@ type ChatPreset struct {
 	Instructions string   `json:"instructions,omitempty"`
 	Variety      string   `json:"variety,omitempty"`
 	Servers      []string `json:"servers,omitempty"`
+	// Uncensored presets are listed only to accounts with Uncensored Models access.
+	Uncensored bool `json:"uncensored,omitempty"`
 }
 
 // TileShow is when a part of a tile shows: always, while the tile is hovered, or never.
@@ -238,7 +240,7 @@ const (
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
 	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
-		(p.ChatPresets == nil || presetsValid(*p.ChatPresets)) &&
+		(p.ChatPresets == nil || PresetsValid(*p.ChatPresets)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
 		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
@@ -271,8 +273,18 @@ func (p Preferences) AddOns(level string) []string {
 	return append([]string{}, *p.EnhanceAddOns...)
 }
 
-// presetsValid reports whether chat presets are few, named once each and within a chat's limits.
-func presetsValid(presets []ChatPreset) bool {
+// ErrPresetHidden refuses a preset named as one the account can't see.
+var ErrPresetHidden = errors.New("An uncensored preset your account can't use has this name")
+
+// Shown are the presets the account may see and use.
+func (a Account) Shown(presets []ChatPreset) []ChatPreset {
+	return slices.DeleteFunc(slices.Clone(presets), func(p ChatPreset) bool {
+		return p.Uncensored && !a.Access.Features["uncensoredModels"]
+	})
+}
+
+// PresetsValid reports whether chat presets are few, named once each and within a chat's limits.
+func PresetsValid(presets []ChatPreset) bool {
 	names := map[string]bool{}
 	for _, p := range presets {
 		name := strings.ToLower(p.Name)
@@ -310,7 +322,61 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &out)
 	}
-	return out, err
+	if err != nil || out.ChatPresets == nil || !slices.ContainsFunc(*out.ChatPresets, uncensored) {
+		return out, err
+	}
+	a, err := s.EnabledAccount(ctx, account)
+	// An account turned off keeps its settings but has no access.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	out.ChatPresets = new(a.Shown(*out.ChatPresets))
+	return out, nil
+}
+
+func uncensored(p ChatPreset) bool { return p.Uncensored }
+
+// keepHidden is an account's new list of presets with those it can't see kept, as it was never
+// shown them to send back.
+func keepHidden(ctx context.Context, tx *sql.Tx, account int64, presets []ChatPreset) ([]ChatPreset, error) {
+	a, err := fetchAccount(ctx, tx, account)
+	if err != nil || a.Access.Features["uncensoredModels"] {
+		return presets, err
+	}
+	if slices.ContainsFunc(presets, uncensored) {
+		return nil, FeatureError("uncensoredModels")
+	}
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return presets, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var saved Preferences
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil || saved.ChatPresets == nil {
+		return presets, err
+	}
+	kept := slices.Clone(presets)
+	for _, p := range *saved.ChatPresets {
+		if !p.Uncensored {
+			continue
+		}
+		if slices.ContainsFunc(presets, p.Named) {
+			return nil, ErrPresetHidden
+		}
+		kept = append(kept, p)
+	}
+	if !PresetsValid(kept) {
+		return nil, ErrPreferences
+	}
+	return kept, nil
+}
+
+// Named reports whether another preset has this one's name, in any case.
+func (p ChatPreset) Named(other ChatPreset) bool {
+	return strings.EqualFold(p.Name, other.Name)
 }
 
 // AccountWork reads another account's Settings › Models overrides for an administrator.
@@ -348,18 +414,26 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 	if patch.Appearance != nil && *patch.Appearance == (Appearance{}) {
 		patch.Appearance = nil
 	}
-	raw, err := json.Marshal(patch)
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if patch.ChatPresets != nil {
+			kept, err := keepHidden(ctx, tx, account, *patch.ChatPresets)
+			if err != nil {
+				return err
+			}
+			patch.ChatPresets = &kept
+		}
+		raw, err := json.Marshal(patch)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO account_preferences VALUES (?1,json_patch('{}',?2))
+			ON CONFLICT(account_id) DO UPDATE SET value=json_patch(value,?2)`, account, string(raw))
+		return err
+	})
 	if err != nil {
 		return Preferences{}, err
 	}
-	var merged string
-	err = s.write.QueryRowContext(ctx, `INSERT INTO account_preferences VALUES (?1,json_patch('{}',?2))
-		ON CONFLICT(account_id) DO UPDATE SET value=json_patch(value,?2) RETURNING value`, account, string(raw)).Scan(&merged)
-	var out Preferences
-	if err == nil {
-		err = json.Unmarshal([]byte(merged), &out)
-	}
-	return out, err
+	return s.Preferences(ctx, account)
 }
 
 // ResetPreferences puts the account's settings back to their defaults. What isn't a setting stays:

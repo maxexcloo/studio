@@ -3,6 +3,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import type { ChatTrailStepWritten } from "../../../api/types.gen.ts";
+import { invalidate } from "../../cache/lists.ts";
 import type { StudioPlugin } from "../define.ts";
 import {
   chatKeys,
@@ -89,8 +90,17 @@ function stream(
   setDraft(client, id, { ...draft, [part]: draft[part] + text });
 }
 
+/** Reads again what depends on whether the account may use uncensored models. */
+function accessChanged(client: QueryClient) {
+  invalidate(client, { queryKey: chatKeys.models });
+  invalidate(client, { queryKey: chatKeys.presets });
+}
+
 export default {
   events: {
+    "account.changed": (_, client) => accessChanged(client),
+    "group.changed": (_, client) => accessChanged(client),
+    "group.default": (_, client) => accessChanged(client),
     "chat.conversation.changed": (conversation, client) => {
       // The list leaves out chats with nothing said yet.
       const listed = conversation.preview || conversation.cover;
@@ -138,6 +148,7 @@ export default {
         chatKeys.nextSteps(written.mediaId, written.mode, written.context ?? ""),
         written,
       ),
+    "chat.presets.changed": (_, client) => invalidate(client, { queryKey: chatKeys.presets }),
     // A prompt written in the background to recreate an item, or why it couldn't be.
     "chat.recreation": (written, client) =>
       client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
