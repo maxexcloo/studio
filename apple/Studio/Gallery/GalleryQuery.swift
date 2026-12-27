@@ -97,7 +97,14 @@ struct GalleryQuery: Hashable {
     return query
   }
 
-  func page(after cursor: String?, limit: Int) -> StudioRequest<HttpapiMediaPage> {
+  enum Asking {
+    /// The IDs of everything it matches, for Select All.
+    case ids
+    /// What the search describes rather than names.
+    case meaning
+  }
+
+  func page(after cursor: String?, limit: Int, _ asking: Asking? = nil) -> StudioRequest<HttpapiMediaPage> {
     if !ids.isEmpty {
       return API.getMedia(id: ids.map(String.init), limit: String(max(limit, ids.count)))
     }
@@ -110,12 +117,13 @@ struct GalleryQuery: Hashable {
     return API.getMedia(
       aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
       comparisons: view == .comparisons ? "1" : nil, cursor: cursor, family: families,
-      folded: view == .runs ? "1" : nil, from: from, imported: view == .imported ? "1" : nil, kind: kind.rawValue,
-      limit: String(limit), lora: loras, model: models, origin: view.origin.map { [$0] } ?? origins,
+      folded: view == .runs ? "1" : nil, from: from, ids: asking == .ids ? "true" : nil,
+      imported: view == .imported ? "1" : nil, kind: kind.rawValue, limit: String(limit), lora: loras,
+      meaning: asking == .meaning ? "true" : nil, model: models, origin: view.origin.map { [$0] } ?? origins,
       originRef: view.ref, originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
       review: view == .archived ? "archived" : nil,
-      seed: sort == .shuffle || sort == .best ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
-      sort: sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil,
+      seed: asking != .meaning && (sort == .shuffle || sort == .best) ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
+      sort: asking == .meaning ? nil : sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil,
       verdict: view.rating?.rawValue ?? rating?.rawValue, viewed: viewed.map { $0 ? "true" : "false" })
   }
 
