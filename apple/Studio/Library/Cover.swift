@@ -109,6 +109,7 @@ private struct Calming: ViewModifier {
 }
 
 private struct UndoShowing: ViewModifier {
+  @Environment(\.accessibilityVoiceOverEnabled) private var spoken
   @Binding var notice: UndoNotice?
 
   func body(content: Content) -> some View {
@@ -129,7 +130,9 @@ private struct UndoShowing: ViewModifier {
           .padding()
           .transition(.move(edge: .bottom).combined(with: .opacity))
           .task(id: shown.id) {
-            try? await Task.sleep(for: .seconds(6))
+            // Said, and left up long enough to be reached.
+            AccessibilityNotification.Announcement("\(shown.text). Undo is at the bottom of the screen.").post()
+            try? await Task.sleep(for: .seconds(spoken ? 30 : 6))
             if !Task.isCancelled { notice = nil }
           }
         }

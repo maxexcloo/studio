@@ -267,7 +267,7 @@ struct CharactersView: View {
           .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
         Text(character.name)
           .font(.headline)
-          .lineLimit(1)
+          .lineLimit(2)
         Text(character.appearance)
           .font(.caption)
           .foregroundStyle(.secondary)

@@ -119,7 +119,7 @@ struct LibraryView: View {
             description: Text("Add items to one from their menu, here or in the gallery."))
         }
       }
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 240 : 150, maximum: type.isAccessibilitySize ? 400 : 240), spacing: 16, alignment: .top)], spacing: 20) {
         ForEach(library.collections, id: \.id) { collection in
           VStack(spacing: 6) {
             Button {
@@ -189,7 +189,7 @@ private struct CollectionCard: View {
     VStack(alignment: .leading, spacing: 4) {
       Cover(id: cover?.kind == "audio" ? nil : cover?.shown.id, hash: cover?.thumbhash, symbol: cover == nil ? "folder" : "waveform")
         .clipShape(.rect(cornerRadius: 16))
-      Text(collection.name).font(.headline).lineLimit(1)
+      Text(collection.name).font(.headline).lineLimit(2)
       Text("^[\(collection.count) item](inflect: true)").font(.caption).foregroundStyle(.secondary)
     }
     .contentShape(.rect)
