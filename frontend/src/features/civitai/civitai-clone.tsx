@@ -47,7 +47,7 @@ export function Clone(props: CloneProps) {
   );
 }
 
-/** An item's run that waits for its LoRAs, or why it can't be queued. */
+/** An item's run that waits for its LoRAs, or why it can't start. */
 function Waiting(props: { id: number }) {
   const installs = useInstalls();
   const runs = useCivitaiRuns(installs);
@@ -60,8 +60,8 @@ function Waiting(props: { id: number }) {
           <span class={run().error ? "text-danger" : "text-muted"}>
             {run().error ||
               ((run().loras?.length ?? 0) > 1
-                ? "Queues once its LoRAs install"
-                : "Queues once its LoRA installs")}
+                ? "Starts once its LoRAs install"
+                : "Starts once its LoRA installs")}
           </span>
           <Button
             size="sm"
@@ -143,12 +143,12 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
         });
         toast.success(
           missing().length === 1
-            ? "Queues once its LoRA installs"
-            : `Queues once its ${missing().length} LoRAs install`,
+            ? "Starts once its LoRA installs"
+            : `Starts once its ${missing().length} LoRAs install`,
         );
       } else {
         await submit.mutate({ kind: kind(), model: m.id, provider: "radiance", request });
-        toast.success("Added to Queue");
+        toast.success("Added to Activity");
       }
       // Kept beside what it inspired, as Recreate in Composer keeps it.
       if (!props.item.mediaId) void importCivitaiMedia(props.item.id).catch(() => {});
@@ -174,7 +174,7 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
             pending={submit.isPending || whenReady.isPending}
             onClick={() => void run()}
           >
-            {missing().length ? "Queue When Ready" : "Generate"}
+            {missing().length ? "Generate When Ready" : "Generate"}
           </Button>
         </DialogFooter>
       }

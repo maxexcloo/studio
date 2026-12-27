@@ -13,9 +13,12 @@ test("Civitai images added to a project import and show in its Sources, and Remo
   await civitaiPictures(page);
   const id = await upload(request, "civitai-source.png", [40, 120, 90]);
   const imported = await (await request.get(`/api/media/${id}`)).json();
-  await page.route("**/api/plugins/civitai/media/*/import", (route) =>
-    route.fulfill({ json: imported }),
-  );
+  let arrive = () => {};
+  const arrived = new Promise<void>((done) => (arrive = done));
+  await page.route("**/api/plugins/civitai/media/*/import", async (route) => {
+    await arrived;
+    await route.fulfill({ json: imported });
+  });
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
@@ -29,6 +32,8 @@ test("Civitai images added to a project import and show in its Sources, and Remo
     .click();
   await page.getByRole("menuitem", { name: "Add to Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
+  await expect(page.getByText("Adding…", { exact: true })).toBeVisible();
+  arrive();
   await expect(page.getByText(`Added to ${name}`)).toBeVisible();
 
   await open(page, `/dream-settings/projects?project=${project.id}`);

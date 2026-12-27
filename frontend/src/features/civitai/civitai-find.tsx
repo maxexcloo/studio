@@ -1,8 +1,11 @@
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { useCivitaiFollows } from "../../queries/civitai";
+import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { Pending } from "../browse/pending";
 import { isMedia, SCREENFUL, view } from "./civitai-options";
 
 /** Whether an image or video's prompt, creator, base model or tags hold every word of a search. */
@@ -96,32 +99,40 @@ export const found = (found: number, read: number) =>
 /** How far a search has read, beside Search More. */
 export const searchedSoFar = (read: number) => `Searched ${count(read)}`;
 
-/** Empty listing state while scanning pages or once nothing matches. */
-export const NoMatches = (props: {
-  more: Pages;
-  paused: boolean;
-  read: number;
-  media: boolean;
-}) => (
-  <Show
-    when={!props.more.hasNextPage || props.paused}
-    fallback={!props.more.isFetchNextPageError && <LoadingState label="Searching" />}
-  >
-    <Empty
-      action={
-        props.more.hasNextPage && (
-          <Button variant="secondary" onClick={() => void props.more.fetchNextPage()}>
-            Search More
-          </Button>
-        )
+/** Empty listing state while scanning pages, once nothing matches, or with nobody followed. */
+export function NoMatches(props: { more: Pages; paused: boolean; read: number; media: boolean }) {
+  const follows = useCivitaiFollows();
+  const nobody = () => view.following && !ready(follows)?.length;
+  return (
+    <Show
+      when={!nobody()}
+      fallback={
+        <Show when={ready(follows)} fallback={<Pending what="Following" query={follows} />}>
+          <Empty>Nobody Followed</Empty>
+        </Show>
       }
     >
-      <span class="block text-foreground">No Matches</span>
-      <Show when={props.media && props.read}>
-        <span role="status" class="block tabular-nums">
-          {found(0, props.read)}
-        </span>
+      <Show
+        when={!props.more.hasNextPage || props.paused}
+        fallback={!props.more.isFetchNextPageError && <LoadingState label="Searching" />}
+      >
+        <Empty
+          action={
+            props.more.hasNextPage && (
+              <Button variant="secondary" onClick={() => void props.more.fetchNextPage()}>
+                Search More
+              </Button>
+            )
+          }
+        >
+          <span class="block text-foreground">No Matches</span>
+          <Show when={props.media && props.read}>
+            <span role="status" class="block tabular-nums">
+              {found(0, props.read)}
+            </span>
+          </Show>
+        </Empty>
       </Show>
-    </Empty>
-  </Show>
-);
+    </Show>
+  );
+}

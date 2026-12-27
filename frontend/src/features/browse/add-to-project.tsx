@@ -40,6 +40,7 @@ export const galleryToAdd = (items: StoreMedia[]): ToAdd => ({
 export function useAddSources() {
   const navigate = useNavigate();
   return async (project: { id: number; name: string; tryOff?: boolean }, what: ToAdd) => {
+    const id = toast.loading("Adding…");
     try {
       for (const body of await what.sources(project))
         await api.request("POST /api/plugins/dream/projects/{id}/sources", {
@@ -47,13 +48,14 @@ export function useAddSources() {
           body,
         });
       toast.success(`Added to ${project.name}`, {
+        id,
         action: {
           label: "Open",
           onClick: () => navigate(`/dream-settings/projects?project=${project.id}`),
         },
       });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't add to the project");
+      toast.error(e instanceof Error ? e.message : "Couldn't add to the project", { id });
     }
   };
 }
