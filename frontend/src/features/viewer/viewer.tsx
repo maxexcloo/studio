@@ -123,9 +123,10 @@ export default function Viewer() {
   const accept = (m: StoreMedia) => {
     const held = acceptable();
     if (!held?.ids.includes(m.id)) return;
-    held.accept(m.id);
+    const done = held.accept(m.id);
     setAcceptable({ ...held, ids: held.ids.filter((id) => id !== m.id) });
     pswp?.next();
+    return done;
   };
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
@@ -135,6 +136,11 @@ export default function Viewer() {
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
     if (actions.held(m)) return;
+    if (acceptable()?.ids.includes(m.id)) {
+      burst(x, y, true);
+      void Promise.resolve(accept(m)).then(() => actions.star(m));
+      return;
+    }
     actions.star(m);
     burst(x, y, m.verdict !== "star");
   };

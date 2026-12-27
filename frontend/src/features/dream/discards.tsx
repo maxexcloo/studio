@@ -90,7 +90,7 @@ export function Discards() {
     setSelecting("discards", false);
   };
   return (
-    <div ref={root} class="flex w-full flex-1 flex-col space-y-3 pb-8">
+    <div ref={root} class="flex w-full flex-1 flex-col space-y-2 pb-8">
       <Toolbar
         noun="Discards"
         start={
