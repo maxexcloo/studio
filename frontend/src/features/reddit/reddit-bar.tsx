@@ -2,13 +2,14 @@ import {
   Copy,
   ExternalLink,
   House,
+  Info,
   ListPlus,
+  MessageSquare,
   Pencil,
   SlidersHorizontal,
   Trash2,
   UserCheck,
   UserPlus,
-  MessageSquare,
 } from "lucide";
 import { Show } from "solid-js";
 
@@ -16,10 +17,12 @@ import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/reddit";
+import { Button } from "../../ui/button";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
+import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { BrowseSort } from "../browse/sort";
 import { setAsking, type Reddit } from "./reddit-actions";
@@ -318,6 +321,25 @@ export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; coun
           count={props.count}
           actions={actions}
         />
+      </Show>
+      <Show when={spot().place !== SAVED && !spot().q && props.about?.description}>
+        {(description) => (
+          <Popup
+            title={placeLabel(spot().place, props.reddit.places())}
+            placement="bottom-start"
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="sm" label="About" class="shrink-0">
+                <Icon of={Info} />
+              </Button>
+            )}
+          >
+            {() => (
+              <p class="break-words whitespace-pre-wrap text-sm leading-relaxed text-muted select-text">
+                {description()}
+              </p>
+            )}
+          </Popup>
+        )}
       </Show>
       <Show when={searchingInPlace()}>
         <Segmented

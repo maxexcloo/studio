@@ -91,9 +91,10 @@ export function Posts(props: {
   }));
   const feedList = createMemo(() => {
     const posts = props.posts;
+    const margin = box().top;
     return feedRows.items().flatMap((r) => {
       const post = posts[r.index];
-      return post ? [{ post, start: r.start }] : [];
+      return post ? [{ post, start: r.start - margin }] : [];
     });
   });
 

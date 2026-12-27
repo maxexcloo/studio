@@ -8,6 +8,7 @@ import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
+import { queryClient } from "../../queries/client";
 import { useModelNameOrId, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
@@ -247,6 +248,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   return (
     <SidebarList
       label="Iterate"
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ["sets"] })}
       search={
         <SearchField
           class="min-w-0 flex-1"

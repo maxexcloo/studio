@@ -139,10 +139,10 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
 	}
-	if !strings.Contains(r.system, "After writing or queueing prompts, briefly review them") ||
-		!strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "1 to 3 concrete, optional next tweaks") {
-		t.Fatalf("the assistant was not told to review prompts and suggest LoRAs or tweaks: %q", r.system)
+	if !strings.Contains(r.system, "loras or suggest_loras") ||
+		!strings.Contains(r.system, "split them into sequential generate calls") ||
+		!strings.Contains(r.system, "call taste first") {
+		t.Fatalf("the assistant was not told to batch generate calls, read taste first, and call LoRA tools only before generate: %q", r.system)
 	}
 }
 

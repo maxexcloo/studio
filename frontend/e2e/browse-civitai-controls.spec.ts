@@ -24,12 +24,12 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   if (!isPhone(page)) {
-    // Each ranked sort once for each time, as Reddit's, then Newest and Oldest.
+    // Sorts and time periods sit in one flat menu without submenus.
     await sortButton(page).click();
     const rows = page.getByRole("menuitemradio");
-    await expect(rows).toHaveCount(17);
-    await expect(rows.first()).toHaveText("Most Reactions – Today");
-    await expect(rows.last()).toHaveText("Oldest");
+    await expect(rows).toHaveCount(10);
+    await expect(rows.first()).toHaveText("Most Reactions");
+    await expect(rows.last()).toHaveText("All Time");
     await page.keyboard.press("Escape");
   }
   const asked = page.waitForRequest(
@@ -46,7 +46,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
 });
 
-test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, View, Refresh and Select", async ({
+test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, View and Select", async ({
   page,
 }) => {
   test.skip(!isPhone(page), "Desktop's toolbar has the room for its gap");
@@ -64,7 +64,6 @@ test("A phone's toolbar is the gallery's: the place, search and Filters, then So
     await x("Filters"),
     await x(/^Sort: /),
     await x("View"),
-    await x("Refresh"),
     await x("Select"),
   ];
   expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -180,14 +179,7 @@ test("More Videos lists a model's videos, the model a row of the places", async 
   await browser(page)
     .getByRole("button", { name: /^Sort: Most Reactions/ })
     .click();
-  if (isPhone(page))
-    await menu.getByRole("menuitem", { name: "Most Reactions", exact: true }).click();
-  await page
-    .getByRole("menuitemradio", {
-      name: isPhone(page) ? "This Week" : "Most Reactions – This Week",
-      exact: true,
-    })
-    .click();
+  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
   await expect(page).toHaveURL(/period=Week/);
   await places(page).click();
   await menu.getByRole("menuitemradio", { name: "All", exact: true }).click();
@@ -241,7 +233,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   ).toEqual(["Add to Project", "Use Prompt", "More from painter", "Open on Civitai"]);
 });
 
-test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's tiles carry captions", async ({
+test("Zoom leads the controls, then Sort, View and Select, and a grid's tiles carry captions", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Desktop's toolbar");
@@ -258,7 +250,6 @@ test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's
     await x("slider", "Zoom"),
     await x("button", /^Sort: /),
     await x("button", "View"),
-    await x("button", "Refresh"),
     await x("button", "Select"),
   ];
   expect(order).toEqual([...order].sort((a, b) => a - b));

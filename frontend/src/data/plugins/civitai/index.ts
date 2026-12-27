@@ -19,6 +19,7 @@ export default {
     "civitai.follows.changed": refresh(["plugin", "civitai", "follows"]),
     "civitai.hides.changed": refresh(["plugin", "civitai", "hides"]),
     "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
+    "civitai.runs.changed": refresh(["plugin", "civitai", "runs"]),
     "civitai.sync.changed": refresh(["plugin", "civitai", "sync"]),
     // A finished update check marks outdated LoRAs in Library.
     "library.adapter.changed": installed,

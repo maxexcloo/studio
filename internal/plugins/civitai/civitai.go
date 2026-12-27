@@ -39,6 +39,8 @@ type service struct {
 	key      string
 	cache    *answers
 	checking atomic.Bool
+	// runAdded wakes the task that queues waiting runs.
+	runAdded chan struct{}
 	// syncing holds the accounts whose lists are syncing with Civitai now.
 	syncing sync.Map
 	// mediaBases is the base models the media listing takes, once it has refused one.
@@ -190,8 +192,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
-	s := &service{Services: deps, client: client, key: key, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
-	tasks := []func(context.Context){s.syncHourly, s.shutdown}
+	s := &service{Services: deps, client: client, key: key, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient(), runAdded: make(chan struct{}, 1)}
+	tasks := []func(context.Context){s.syncHourly, s.queueRuns, s.shutdown}
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}
@@ -216,6 +218,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/resources", Handler: plugin.Handle(s.resources)},
 			{Method: "GET", Path: "/comments", Handler: plugin.Handle(s.comments)},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: plugin.HandleStatus(202, s.install)},
+			{Method: "GET", Path: "/runs", Handler: plugin.Handle(s.runs)},
+			{Method: "POST", Path: "/runs", Handler: plugin.HandleStatus(202, s.runWhenReady)},
+			{Method: "DELETE", Path: "/runs/{id}", Handler: plugin.Handle(s.cancelRun)},
 			{Method: "POST", Path: "/updates/check", Handler: plugin.HandleStatus(202, s.checkNow)},
 			{Method: "GET", Path: "/bookmarks", Handler: plugin.Handle(s.bookmarks)},
 			{Method: "POST", Path: "/bookmarks", Handler: plugin.Handle(s.changeBookmarks)},

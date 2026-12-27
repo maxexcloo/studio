@@ -15,7 +15,6 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
 import { queryClient } from "../../queries/client";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/reddit";
-import { ClampedText } from "../../ui/clamped-text";
 import { Empty } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
@@ -286,6 +285,7 @@ export default function Reddit() {
         />
       }
       noun="Reddit"
+      q={spot().q}
       field={(phone, done) => (
         <SearchField reddit={reddit} autofocus={phone} onDone={done} onOpen={onText} />
       )}
@@ -357,14 +357,6 @@ export default function Reddit() {
             />
           }
         >
-          <Show when={!onSaved() && !spot().q && pages()[0]?.about?.description}>
-            {(text) => (
-              <ClampedText
-                text={text()}
-                class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
-              />
-            )}
-          </Show>
           <Show when={!onSaved() && pages()[0]?.searched}>
             <p
               class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}

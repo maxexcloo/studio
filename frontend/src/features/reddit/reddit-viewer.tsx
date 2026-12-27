@@ -79,6 +79,7 @@ export function PostsViewer(props: {
     <ExternalViewer
       items={items()}
       start={first()}
+      strip
       onClose={props.onClose}
       onChange={(i) => {
         setAt(i);
