@@ -3729,7 +3729,7 @@ export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Ar
 
 export type DreamDeleted = { "deleted": number; };
 
-export type DreamDismissed = { "dismissed": number; };
+export type DreamDismissed = { "dismissed": number; "ids": Array<number> | null; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
@@ -3783,7 +3783,7 @@ export type DreamProjectList = { "projects": Array<DreamProject> | null; };
 
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 
-export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
+export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "goesAt"?: number; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamProposalChange = { "cleared"?: number; "id"?: number; "status"?: string; };
 

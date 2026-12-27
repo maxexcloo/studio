@@ -74,8 +74,10 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
         <p class="text-xs text-muted">Taste · {ago(props.suggestion.createdAt)}</p>
       </div>
       <p class="text-sm text-muted">
-        {props.suggestion.why} Would have changed {props.suggestion.preview} of your last 100
-        results.
+        {props.suggestion.why}{" "}
+        {props.suggestion.preview
+          ? `Would have changed ${props.suggestion.preview} of your last 100 results.`
+          : "Only tidies the list."}
       </p>
       <div class="space-y-2 rounded-md bg-default p-3 text-sm leading-relaxed">
         <For each={lines()} keyed={(l) => l.label}>
