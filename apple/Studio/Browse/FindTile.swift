@@ -170,7 +170,7 @@ final class FindTileView: NativeView {
 
   private func fail() {
     showing = nil
-    if marks.veil == nil { set(.veil, Self.text([.symbol("photo.badge.exclamationmark")], .title3)) }
+    if marks.veil == nil { set(.veil, TileText.text([.symbol("photo.badge.exclamationmark")], .title3)) }
     turn()
   }
 
@@ -187,16 +187,16 @@ final class FindTileView: NativeView {
   private func write(_ find: Find) {
     let pictures = find.pictures
     let badges = look.badges && look.selected == nil
-    var marked: [Piece] = []
+    var marked: [TileText.Piece] = []
     if marks.busy { marked.append(.symbol("arrow.down.circle.dotted")) }
     if marks.liked { marked.append(.symbol("hand.thumbsup.fill")) }
     if marks.imported { marked.append(.symbol("checkmark.circle.fill")) }
-    set(.marks, badges && !marked.isEmpty ? Self.text(marked, .caption2) : nil)
-    set(.status, badges ? marks.status.map { Self.text([.words($0)], .caption2) } : nil)
+    set(.marks, badges && !marked.isEmpty ? TileText.text(marked, .caption2) : nil)
+    set(.status, badges ? marks.status.map { TileText.text([.words($0)], .caption2) } : nil)
     pill.isHidden = !badges || marks.status == nil
     pill.backgroundColor = marks.good ? NativeColor.systemGreen.withAlphaComponent(0.85).cgColor : CGColor(gray: 0, alpha: 0.5)
 
-    var counts: [Piece] = []
+    var counts: [TileText.Piece] = []
     if pictures.count > 1 { counts += [.symbol("square.on.square"), .words("\(pictures.count)")] }
     if let first = pictures.first, first.video {
       if let seconds = first.seconds, seconds > 0 {
@@ -205,21 +205,21 @@ final class FindTileView: NativeView {
         counts.append(.symbol("play.fill"))
       }
     }
-    set(.count, badges && !counts.isEmpty ? Self.text(counts, .caption2) : nil)
+    set(.count, badges && !counts.isEmpty ? TileText.text(counts, .caption2) : nil)
 
     cap.isHidden = (!badges || marked.isEmpty && counts.isEmpty) && look.selected == nil && marks.veil == nil
 
     let captioned = look.captions && !pictures.isEmpty
     let media = if case .media = find { true } else { false }
-    set(.title, captioned && !media ? Self.text([.words(find.title)], .caption1) : nil)
-    set(.byline, captioned ? Self.text([.words(find.byline)], .caption1, heavy: false) : nil)
+    set(.title, captioned && !media ? TileText.text([.words(find.title)], .caption1) : nil)
+    set(.byline, captioned ? TileText.text([.words(find.byline)], .caption1, heavy: false) : nil)
     let likes = find.likes ?? 0
     set(.likes, captioned && likes > 0
-      ? Self.text([.symbol(find.site == .reddit ? "arrow.up" : "hand.thumbsup"), .words(Self.short(likes))], .caption1, heavy: false) : nil)
+      ? TileText.text([.symbol(find.site == .reddit ? "arrow.up" : "hand.thumbsup"), .words(TileText.short(likes))], .caption1, heavy: false) : nil)
     shade.isHidden = !captioned
 
-    set(.veil, marks.veil.map { Self.text([.symbol("eye.slash"), .words($0)], .caption1) })
-    set(.tick, look.selected.map { Self.text([.symbol($0 ? "checkmark.circle.fill" : "circle")], .title3) })
+    set(.veil, marks.veil.map { TileText.text([.symbol("eye.slash"), .words($0)], .caption1) })
+    set(.tick, look.selected.map { TileText.text([.symbol($0 ? "checkmark.circle.fill" : "circle")], .title3) })
     dim.isHidden = look.selected != true
     turn()
   }
@@ -232,89 +232,20 @@ final class FindTileView: NativeView {
     #endif
   }
 
-  /// 1234 as 1.2K, without the formatter's cost on every tile.
-  private static func short(_ count: Int) -> String {
-    switch count {
-    case ..<1000: "\(count)"
-    case ..<10_000: String(format: "%.1fK", Double(count / 100) / 10).replacing(".0K", with: "K")
-    case ..<1_000_000: "\(count / 1000)K"
-    default: String(format: "%.1fM", Double(count / 100_000) / 10).replacing(".0M", with: "M")
-    }
-  }
-
   private func set(_ part: Part, _ text: NSAttributedString?) {
     texts[part] = text
     guard text != nil || labels[part] != nil else { return }
     let label = labels[part] ?? make(part)
     label.isHidden = text == nil
     guard let text else { return }
-    #if os(iOS)
-      label.attributedText = text
-    #else
-      label.attributedStringValue = text
-    #endif
+    label.write(text)
   }
 
   private func make(_ part: Part) -> TileLabel {
-    #if os(iOS)
-      let label = UILabel()
-      label.numberOfLines = part == .title ? 2 : 1
-      label.isAccessibilityElement = false
-    #else
-      let label = part == .title ? NSTextField(wrappingLabelWithString: "") : NSTextField(labelWithString: "")
-      label.maximumNumberOfLines = part == .title ? 2 : 1
-      label.cell?.truncatesLastVisibleLine = true
-      if part != .title { label.lineBreakMode = .byTruncatingTail }
-      label.isSelectable = false
-      label.setAccessibilityElement(false)
-    #endif
+    let label = TileText.label(lines: part == .title ? 2 : 1)
     labels[part] = label
     addSubview(label)
     return label
-  }
-
-  private enum Piece {
-    case symbol(String), words(String)
-  }
-
-  private static var symbols: [String: NSTextAttachment] = [:]
-
-  private static func text(_ pieces: [Piece], _ style: NativeFont.TextStyle, heavy: Bool = true) -> NSAttributedString {
-    let font = font(style, heavy)
-    let whole = NSMutableAttributedString()
-    for (index, piece) in pieces.enumerated() {
-      if index > 0 { whole.append(NSAttributedString(string: " ")) }
-      switch piece {
-      case .symbol(let name): whole.append(NSAttributedString(attachment: symbol(name, font)))
-      case .words(let words): whole.append(NSAttributedString(string: words))
-      }
-    }
-    whole.addAttributes([.font: font, .foregroundColor: NativeColor.white], range: NSRange(location: 0, length: whole.length))
-    return whole
-  }
-
-  private static func font(_ style: NativeFont.TextStyle, _ heavy: Bool) -> NativeFont {
-    #if os(iOS)
-      let size: Double = style == .title3 ? 20 : style == .caption2 ? 11 : 12
-      return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: heavy ? .semibold : .regular), maximumPointSize: size * 1.5)
-    #else
-      .systemFont(ofSize: style == .title3 ? 17 : style == .caption2 ? 11 : 12, weight: heavy ? .semibold : .regular)
-    #endif
-  }
-
-  private static func symbol(_ name: String, _ font: NativeFont) -> NSTextAttachment {
-    let key = "\(name) \(font.pointSize)"
-    if let made = symbols[key] { return made }
-    let attachment = NSTextAttachment()
-    #if os(iOS)
-      attachment.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?
-        .withTintColor(.white, renderingMode: .alwaysOriginal)
-    #else
-      attachment.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: font.pointSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [.white])))
-    #endif
-    symbols[key] = attachment
-    return attachment
   }
 
   // MARK: Placing
@@ -362,36 +293,110 @@ final class FindTileView: NativeView {
 
   private func size(_ part: Part, _ width: Double) -> CGSize? {
     guard texts[part] != nil, let label = labels[part] else { return nil }
-    let fit = label.sizeThatFits(CGSize(width: width, height: 200))
+    return TileText.fit(label, width)
+  }
+}
+
+/// Words and symbols for the labels of tiles and cards.
+enum TileText {
+  enum Piece {
+    case symbol(String), words(String)
+  }
+
+  private static var symbols: [String: NSTextAttachment] = [:]
+
+  static func text(_ pieces: [Piece], _ style: NativeFont.TextStyle, heavy: Bool = true, color: NativeColor = .white) -> NSAttributedString {
+    let font = font(style, heavy)
+    let whole = NSMutableAttributedString()
+    for (index, piece) in pieces.enumerated() {
+      if index > 0 { whole.append(NSAttributedString(string: " ")) }
+      switch piece {
+      case .symbol(let name): whole.append(NSAttributedString(attachment: symbol(name, font, color)))
+      case .words(let words): whole.append(NSAttributedString(string: words))
+      }
+    }
+    whole.addAttributes([.font: font, .foregroundColor: color], range: NSRange(location: 0, length: whole.length))
+    return whole
+  }
+
+  static func font(_ style: NativeFont.TextStyle, _ heavy: Bool) -> NativeFont {
+    let weight = heavy ? NativeFont.Weight.semibold : .regular
+    #if os(iOS)
+      let size: Double =
+        switch style {
+        case .title3: 20
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption2: 11
+        default: 12
+        }
+      return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: size * 1.5)
+    #else
+      let size: Double =
+        switch style {
+        case .title3: 17
+        case .subheadline: 13
+        case .caption2: 11
+        default: 12
+        }
+      return .systemFont(ofSize: size, weight: weight)
+    #endif
+  }
+
+  private static func symbol(_ name: String, _ font: NativeFont, _ color: NativeColor) -> NSTextAttachment {
+    let key = "\(name) \(font.pointSize) \(color.hash)"
+    if let made = symbols[key] { return made }
+    let attachment = NSTextAttachment()
+    #if os(iOS)
+      attachment.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?
+        .withTintColor(color, renderingMode: .alwaysOriginal)
+    #else
+      attachment.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: font.pointSize, weight: .semibold, scale: .small).applying(.init(paletteColors: [color])))
+    #endif
+    symbols[key] = attachment
+    return attachment
+  }
+
+  /// 1234 as 1.2K, without the formatter's cost on every tile.
+  static func short(_ count: Int) -> String {
+    switch count {
+    case ..<1000: "\(count)"
+    case ..<10_000: String(format: "%.1fK", Double(count / 100) / 10).replacing(".0K", with: "K")
+    case ..<1_000_000: "\(count / 1000)K"
+    default: String(format: "%.1fM", Double(count / 100_000) / 10).replacing(".0M", with: "M")
+    }
+  }
+
+  /// A label of so many lines, or as many as fit for none.
+  static func label(lines: Int) -> TileLabel {
+    #if os(iOS)
+      let label = UILabel()
+      label.numberOfLines = lines
+      label.isAccessibilityElement = false
+    #else
+      let label = lines == 1 ? NSTextField(labelWithString: "") : NSTextField(wrappingLabelWithString: "")
+      label.maximumNumberOfLines = lines
+      label.cell?.truncatesLastVisibleLine = true
+      if lines == 1 { label.lineBreakMode = .byTruncatingTail }
+      label.isSelectable = false
+      label.setAccessibilityElement(false)
+    #endif
+    return label
+  }
+
+  static func fit(_ label: TileLabel, _ width: Double) -> CGSize {
+    let fit = label.sizeThatFits(CGSize(width: width, height: 1000))
     return CGSize(width: min(fit.width.rounded(.up), width), height: fit.height.rounded(.up))
   }
 }
 
-/// The same tile within a SwiftUI card.
-struct FindTile {
-  @Environment(Session.self) private var session
-  let find: Find
-  let size: CGSize
-  let marks: FindMarks
-  let playing: Bool
-  var look = FindTileView.Look()
-
-  private func fill(_ view: FindTileView) {
-    view.show(find, marks: marks, look: look, size: size, session: session)
-    view.play(playing, session)
+extension TileLabel {
+  func write(_ text: NSAttributedString) {
+    #if os(iOS)
+      attributedText = text
+    #else
+      attributedStringValue = text
+    #endif
   }
 }
-
-#if os(iOS)
-  extension FindTile: UIViewRepresentable {
-    func makeUIView(context: Context) -> FindTileView { FindTileView(frame: CGRect(origin: .zero, size: size)) }
-    func updateUIView(_ view: FindTileView, context: Context) { fill(view) }
-    static func dismantleUIView(_ view: FindTileView, coordinator: ()) { view.clear() }
-  }
-#else
-  extension FindTile: NSViewRepresentable {
-    func makeNSView(context: Context) -> FindTileView { FindTileView(frame: CGRect(origin: .zero, size: size)) }
-    func updateNSView(_ view: FindTileView, context: Context) { fill(view) }
-    static func dismantleNSView(_ view: FindTileView, coordinator: ()) { view.clear() }
-  }
-#endif

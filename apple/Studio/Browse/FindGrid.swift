@@ -196,6 +196,7 @@ struct FindCollection {
           #else
             let made = NSHostingView(rootView: content)
             made.sizingOptions = []
+      made.safeAreaRegions = []
             made.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
             view.addSubview(made)
           #endif
@@ -311,23 +312,12 @@ struct FindCollection {
       let find = items[index]
       let size = layout.frames.frames[index].size
       let selected = grid.selection.map { $0.contains(find.id) }
-      if carded(find) {
-        cell.host(
-          AnyView(
-            FindCell(
-              find: find, size: size, footer: shape.arrangement == .feed ? shape.footer : 0, playing: playing.contains(find.id),
-              badges: grid.look.badges, query: list!.query, selection: grid.$selection
-            )
-            .environment(grid.session).environment(grid.session.router)))
-        return
-      }
       var look = grid.look
       look.selected = selected
-      cell.host(nil)
       mark(cell, find, look, size)
     }
 
-    /// Shows a find on a tile, and again whenever what it says of it changes.
+    /// Shows a find on a tile or card, and again whenever what it says of it changes.
     private func mark(_ cell: FindGridCell, _ find: Find, _ look: FindTileView.Look, _ size: CGSize) {
       cell.turn += 1
       let turn = cell.turn
@@ -336,12 +326,28 @@ struct FindCollection {
       } onChange: { [weak self, weak cell] in
         Task { @MainActor in if let cell, cell.turn == turn { self?.mark(cell, find, look, size) } }
       }
-      cell.tile.show(find, marks: marks, look: look, size: size, session: grid.session)
-      cell.tile.play(playing.contains(find.id), grid.session)
-      cell.say(find.label, marks.value(of: find), selected: look.selected == true)
+      let session = grid.session
+      if carded(find) {
+        let words = if case .post(let post) = find { browse.excerpt(post) } else { String?.none }
+        cell.card.act = { [weak self] in self?.act($0, on: find) }
+        cell.card.choices = { [weak self] in self?.menu(find) ?? [] }
+        cell.card.show(find, marks: marks, look: look, size: size, footer: shape.arrangement == .feed ? shape.footer : 0, words: words, session: session)
+        cell.card.tile.play(playing.contains(find.id), session)
+      } else {
+        cell.tile.show(find, marks: marks, look: look, size: size, session: session)
+        cell.tile.play(playing.contains(find.id), session)
+        cell.say(find.label, marks.value(of: find), selected: look.selected == true)
+      }
     }
 
-    /// Whether SwiftUI draws it: a feed's cards, and a find without a picture.
+    private func act(_ action: FindCardView.Action, on find: Find) {
+      switch action {
+      case .like: browse.toggleLike([find])
+      case .dislike: browse.toggleHidden([find])
+      }
+    }
+
+    /// Whether it shows as a card: all of a feed, and a find without a picture.
     private func carded(_ find: Find) -> Bool { shape.arrangement == .feed || find.pictures.isEmpty }
 
     // MARK: Place
@@ -430,7 +436,7 @@ struct FindCollection {
       playing = next
       for path in view.shownPaths where path.item < items.count && changed.contains(items[path.item].id) {
         guard let cell = view.tile(at: path) else { continue }
-        if carded(items[path.item]) { fill(cell, path.item) } else { cell.tile.play(next.contains(items[path.item].id), grid.session) }
+        (carded(items[path.item]) ? cell.card.tile : cell.tile).play(next.contains(items[path.item].id), grid.session)
       }
     }
 
@@ -469,9 +475,8 @@ struct FindCollection {
       if grid.selection?.remove(id) == nil { grid.selection?.insert(id) }
     }
 
-    private func menu(_ index: Int) -> [MenuGroup] {
-      let find = items[index]
-      return FindRows(session: grid.session, finds: [find]).whole { [weak self] in
+    private func menu(_ find: Find) -> [MenuGroup] {
+      FindRows(session: grid.session, finds: [find]).whole { [weak self] in
         self?.grid.selection = (self?.grid.selection ?? []).union([find.id])
       }
     }
@@ -588,7 +593,7 @@ struct FindCollection {
       _ view: UICollectionView, contextMenuConfigurationForItemsAt paths: [IndexPath], point: CGPoint
     ) -> UIContextMenuConfiguration? {
       guard let index = paths.first?.item, items.indices.contains(index) else { return nil }
-      return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self.map { MenuGroup.menu($0.menu(index)) { _ in } } })
+      return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self.map { MenuGroup.menu($0.menu($0.items[index])) { _ in } } })
     }
 
     func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
@@ -620,34 +625,24 @@ struct FindCollection {
     fileprivate func layoutNow() { layoutIfNeeded() }
   }
 
-  /// A native tile, or a card SwiftUI draws.
+  /// A tile or a card, whichever its kind of cell holds.
   private final class FindGridCell: UICollectionViewCell {
-    lazy var tile = {
-      let tile = FindTileView(frame: contentView.bounds)
-      tile.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-      contentView.addSubview(tile)
-      return tile
-    }()
+    lazy var tile = fill(FindTileView(frame: contentView.bounds))
+    lazy var card = fill(FindCardView(frame: contentView.bounds))
+    private weak var shown: (any FindShowing)?
+
+    private func fill<View: UIView & FindShowing>(_ made: View) -> View {
+      made.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      contentView.addSubview(made)
+      shown = made
+      return made
+    }
     var turn = 0
-    private var hosted: UIHostingController<AnyView>?
 
     override func prepareForReuse() {
       super.prepareForReuse()
       turn += 1
-      if hosted == nil { tile.clear() }
-    }
-
-    func host(_ card: AnyView?) {
-      guard let card else { return }
-      if let hosted { return hosted.rootView = card }
-      let made = UIHostingController(rootView: card)
-      // A card passing under the tabs stays where it is.
-      made.safeAreaRegions = []
-      made.view.backgroundColor = .clear
-      made.view.frame = contentView.bounds
-      made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-      contentView.addSubview(made.view)
-      hosted = made
+      shown?.clear()
     }
 
     func say(_ label: String, _ value: String, selected: Bool) {
@@ -684,7 +679,7 @@ struct FindCollection {
           tap(path.item)
         }
       }
-      view.asked = { [weak self] path in self.map { MenuGroup.menu($0.menu(path.item)) { _ in } } }
+      view.asked = { [weak self] path in self.map { MenuGroup.menu($0.menu($0.items[path.item])) { _ in } } }
       view.pinched = { [weak self] by in
         guard let self, shape.arrangement != .feed else { return }
         grid.resize(FindArrangementMenu.clamp(shape.columns - by))
@@ -774,16 +769,19 @@ struct FindCollection {
     fileprivate func layoutNow() { layoutSubtreeIfNeeded() }
   }
 
-  /// A native tile, or a card SwiftUI draws.
+  /// A tile or a card, whichever its kind of cell holds.
   private final class FindGridCell: NSCollectionViewItem {
-    lazy var tile = {
-      let tile = FindTileView(frame: view.bounds)
-      tile.autoresizingMask = [.width, .height]
-      view.addSubview(tile)
-      return tile
-    }()
+    lazy var tile = fill(FindTileView(frame: view.bounds))
+    lazy var card = fill(FindCardView(frame: view.bounds))
+    private weak var shown: (any FindShowing)?
+
+    private func fill<View: NSView & FindShowing>(_ made: View) -> View {
+      made.autoresizingMask = [.width, .height]
+      view.addSubview(made)
+      shown = made
+      return made
+    }
     var turn = 0
-    private var hosted: NSHostingView<AnyView>?
 
     override func loadView() {
       view = NSView()
@@ -793,18 +791,7 @@ struct FindCollection {
     override func prepareForReuse() {
       super.prepareForReuse()
       turn += 1
-      if hosted == nil { tile.clear() }
-    }
-
-    func host(_ card: AnyView?) {
-      guard let card else { return }
-      if let hosted { return hosted.rootView = card }
-      let made = NSHostingView(rootView: card)
-      made.sizingOptions = []
-      made.frame = view.bounds
-      made.autoresizingMask = [.width, .height]
-      view.addSubview(made)
-      hosted = made
+      shown?.clear()
     }
 
     func say(_ label: String, _ value: String, selected: Bool) {
