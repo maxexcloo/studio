@@ -59,7 +59,9 @@ final class ChatTests: XCTestCase {
   }
 
   func openChat(_ title: String) {
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.tap()
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    for _ in 0..<5 where !row.isHittable { app.descendants(matching: .any)["chats"].firstMatch.swipeUp(velocity: 500) }
+    row.tap()
     XCTAssert(app.scrollViews["messages"].waitForExistence(timeout: 10))
     pause(2)
   }

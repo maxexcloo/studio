@@ -118,7 +118,12 @@ private struct ThreadView: View {
       let left = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY
       return Distance(end: left < 60, far: left > geometry.containerSize.height / 2)
     } action: { _, now in
-      if now.end { following = true }
+      if now.end {
+        following = true
+      } else if following {
+        // A chat that only now outgrows the screen has no end to have held on to.
+        position.scrollTo(edge: .bottom)
+      }
       away = now.far
     }
     .onScrollPhaseChange { _, phase, context in
@@ -241,9 +246,6 @@ private struct ThreadBar: ViewModifier {
         .toolbarVisibility(beside ? .automatic : .hidden, for: .tabBar)
       #endif
       .toolbar {
-        if thread.kept {
-          ToolbarItem(placement: .status) { Label("Offline Copy", systemImage: "icloud.slash").font(.caption).foregroundStyle(.secondary) }
-        }
         ToolbarItemGroup(placement: .primaryAction) {
           if let chat = thread.conversation {
             if beside { PinButton(chat: chat) }

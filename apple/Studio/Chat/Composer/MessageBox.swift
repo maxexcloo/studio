@@ -41,7 +41,7 @@ struct MessageBox: View {
         controls
       }
       .padding(10)
-      .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+      .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
     .disabled(thread.kept)
     .dropDestination(for: URL.self) { urls, _ in
@@ -99,6 +99,7 @@ struct MessageBox: View {
       .controlIcon()
       Menu("Chat Settings", systemImage: "slider.horizontal.3") { settings }
         .controlIcon(on: !box.setup.instructions.isEmpty || !box.setup.variety.isEmpty)
+        .accessibilityIdentifier("setup")
       let kept = box.kept.compactMap { id in store.characters.first { $0.id == id } }
       if !store.characters.isEmpty {
         Button { sheet = .characters } label: {
@@ -149,8 +150,9 @@ struct MessageBox: View {
       }
     }
     Button { sheet = .instructions } label: {
-      Label("Standing Instructions…", systemImage: "text.quote")
+      Text("Instructions…")
       Text(box.setup.instructions.isEmpty ? "None" : CallWords.clip(box.setup.instructions.replacing("\n", with: " · "), 60))
+      Image(systemName: "text.quote")
     }
     Picker("Variety", systemImage: "dice", selection: $box.setup.variety) {
       ForEach(ChatVariety.allCases) { variety in

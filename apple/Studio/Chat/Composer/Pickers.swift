@@ -216,6 +216,7 @@ struct TextSheet: View {
   let hint: String
   let save: (String) -> Void
   @State private var text: String
+  @FocusState private var focused: Bool
 
   init(title: String, hint: String, text: String, save: @escaping (String) -> Void) {
     (self.title, self.hint, self.save) = (title, hint, save)
@@ -226,12 +227,13 @@ struct TextSheet: View {
     NavigationStack {
       Form {
         Section {
-          TextField(title, text: $text, axis: .vertical).labelsHidden().lineLimit(8...20)
+          TextField(title, text: $text, axis: .vertical).labelsHidden().lineLimit(8...20).focused($focused)
         } footer: {
           Text(text.utf8.count > Limits.maxChatInstructions ? "This is too long to save." : hint)
         }
       }
       .formStyle(.grouped)
+      .onAppear { focused = true }
       .navigationTitle(title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

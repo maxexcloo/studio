@@ -183,7 +183,7 @@ struct PresetForm: View {
     NavigationStack {
       Form {
         Section {
-          TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper"))
+          TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper")).accessibilityLabel("Name")
         } footer: {
           if taken { Text("A preset already has this name.").foregroundStyle(.red) } else if !hint.isEmpty { Text(hint) }
         }

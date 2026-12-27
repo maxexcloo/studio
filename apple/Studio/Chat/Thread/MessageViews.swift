@@ -80,7 +80,9 @@ struct SaidBubble: View {
         #endif
         .padding(.horizontal, 14).padding(.vertical, 9)
         .background(.quaternary, in: .rect(cornerRadius: 20))
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        #if os(iOS)
+          .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        #endif
         .padding(.leading, 48)
         .accessibilityLabel("You: \(text)")
     }
@@ -274,8 +276,8 @@ private struct ReplyFooter: View {
   var body: some View {
     let busy = thread?.running == true || thread?.kept == true
     FlowLayout(spacing: 0) {
-      if let stats = reply.message.stats {
-        Text(store.model(stats.model)?.name ?? stats.model).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
+      if let name = reply.message.stats.flatMap({ store.model($0.model)?.name }) {
+        Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
       }
       CopyButton { thread?.words(ofTurn: reply.message.turn) ?? "" }
       if let versions = reply.versions { VersionSteps(versions: versions) }

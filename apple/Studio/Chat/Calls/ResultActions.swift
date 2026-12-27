@@ -16,10 +16,10 @@ struct ResultActions<Rows: View>: View {
       if let item, let media = item.media, !item.gone {
         ItemActions(item: media, all: all, rows: rows)
       } else {
-        Menu("More", systemImage: "ellipsis") { rows }.labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize()
+        Menu("More", systemImage: "ellipsis") { rows }.labelStyle(.iconOnly)
       }
     }
-    .buttonStyle(MessageButton())
+    .buttonStyle(MessageButton()).menuStyle(.button).menuIndicator(.hidden)
     .padding(.horizontal, -8)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Result Actions")
@@ -37,31 +37,18 @@ private struct ItemActions<Rows: View>: View {
   let rows: Rows
 
   var body: some View {
-    let named = messageWidth >= 500
+    let named = messageWidth >= 600
+    ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }.labelStyle(.iconOnly)
     Group {
-      Button("Like", systemImage: item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") { session.rate(item, .star) }
-        .accessibilityAddTraits(item.liked ? .isSelected : [])
-      Button("Dislike", systemImage: item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") { session.rate(item, .hide) }
-        .accessibilityAddTraits(item.disliked ? .isSelected : [])
-    }
-    .labelStyle(.iconOnly)
-    .sensoryFeedback(.selection, trigger: item.verdict)
-    Group {
-      if item.kind != "audio" {
-        animate
-        Button("Edit", systemImage: "paintbrush") { create(.edit(item.id)) }
-      }
-      Button("Recreate", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
-      ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label)) {
-        Label("Share", systemImage: "square.and.arrow.up")
-      }
+      if item.kind != "audio" { animate }
+      ForEach([ItemAction.edit, .recreate, .upscale, .share].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
     }
     .labelStyle(ActionLabel(named: named))
     Menu("More", systemImage: "ellipsis") {
       Section { rows }
       ItemMenu(item: item, delete: { sheets.deletingItem = item.id })
     }
-    .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize()
+    .labelStyle(.iconOnly)
   }
 
   /// Animates one in the composer, or several at once with the motion Studio writes for each.
@@ -77,9 +64,9 @@ private struct ItemActions<Rows: View>: View {
           Button("Animate Liked (\(liked.count))", systemImage: "hand.thumbsup") { animate(liked, on: model) }.disabled(liked.isEmpty)
         }
       }
-      .menuIndicator(.hidden).fixedSize()
+      .help(title)
     } else {
-      Button(title, systemImage: "film") { create(.animate(item.id)) }
+      ItemActionButton(action: .animate, item: item)
     }
   }
 

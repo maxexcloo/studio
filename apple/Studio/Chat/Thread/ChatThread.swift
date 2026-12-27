@@ -353,6 +353,8 @@ final class ChatThread {
     var made: String?
     await session.perform {
       made = try await session.send(API.postChatConversationsFork(id: id, body: ChatForkRequestInput(messageId: message))).id
+      // Studio doesn't announce a fork, so the chats beside it ask.
+      Task { await store.list.reload() }
     }
     return made
   }
