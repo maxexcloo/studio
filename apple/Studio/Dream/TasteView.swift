@@ -6,6 +6,7 @@ import SwiftUI
 struct TasteView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.dynamicTypeSize) private var type
 
   @State private var ask: TextAsk?
   @State private var adding: TasteList?
@@ -148,20 +149,24 @@ struct TasteView: View {
         let name = trait.modelName ?? dream.name(trait.kind, trait.name)
         let ref = TasteRef(kind: trait.kind, id: trait.name)
         let words = ["words", "tags"].contains(trait.kind)
-        HStack(spacing: 16) {
+        // Four icons beside large words would leave them no width, so they go beneath, named.
+        let large = type.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
+        row {
           VStack(alignment: .leading, spacing: 1) {
             Text(name)
             Text(TasteWords.kinds[trait.kind] ?? "").font(.caption).foregroundStyle(.secondary)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
-          Group {
-            Button("Add \(name) to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
-            Button("Add \(name) to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
-            if words { Button("Add \(name) to Always", systemImage: "checkmark") { dream.add(ref, to: .always) } }
-            Button("Add \(name) to Never", systemImage: "nosign") { dream.add(ref, to: .never) }
+          let lists: [(TasteList, String)] =
+            [(.likes, "hand.thumbsup"), (.dislikes, "hand.thumbsdown")] + (words ? [(.always, "checkmark")] : []) + [(.never, "nosign")]
+          let buttons = ForEach(lists, id: \.0) { list, symbol in
+            Button { dream.add(ref, to: list) } label: {
+              if large { Label(list.title, systemImage: symbol) } else { Image(systemName: symbol) }
+            }
+            .accessibilityLabel("Add \(name) to \(list.title)")
           }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
+          if large { Flow(spacing: 8) { buttons }.buttonStyle(.bordered) } else { buttons.buttonStyle(.borderless) }
         }
         .contextMenu {
           Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }

@@ -144,7 +144,8 @@ struct GridOptions: View {
   @AppStorage("grid.whole") private var whole = false
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(Session.self) private var session
-  @Binding var query: GalleryQuery
+  /// The gallery's own list, whose days, runs and upscales have choices too.
+  var query: Binding<GalleryQuery>?
 
   var body: some View {
     let preferences = session.catalogue.preferences
@@ -154,11 +155,16 @@ struct GridOptions: View {
     }
     Section {
       Toggle("Whole Pictures", isOn: $whole)
-      Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
+      if query != nil {
+        Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
+      }
       Toggle("Badges", isOn: Binding { preferences?.tileBadges != .never } set: { save(StorePreferencesInput(tileBadges: $0 ? .always : .never)) })
-      Toggle(
-        "Differences", isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
-      if query.kind == .image { Toggle("Upscales as Items", isOn: $query.upscales) }
+      if let query {
+        Toggle(
+          "Differences",
+          isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
+        if query.wrappedValue.kind == .image { Toggle("Upscales as Items", isOn: query.upscales) }
+      }
     }
   }
 
