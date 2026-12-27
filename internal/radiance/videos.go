@@ -33,6 +33,19 @@ type Video struct {
 	Phase string `json:"phase"`
 }
 
+// Failure is why a failed video failed, with the HTTP status Radiance gives the like refusal: an
+// invalid request is a 400, a model stopping under it a 503 and any other a 500.
+func (v Video) Failure() error {
+	status := http.StatusInternalServerError
+	switch {
+	case v.Error.Code == "invalid_request":
+		status = http.StatusBadRequest
+	case v.Error.Code == "cancelled" && strings.Contains(v.Error.Message, "stopping"):
+		status = http.StatusServiceUnavailable
+	}
+	return &HTTPError{Status: status, Message: v.Error.Message, Code: v.Error.Code}
+}
+
 // StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so
 // a request carrying them (FilePart, as data URLs) goes as a multipart form and any other as JSON.
 // Radiance answers once the model has loaded, which can wait behind other work on its GPUs, so

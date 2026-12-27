@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -88,6 +89,10 @@ func userError(err error) error {
 func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err error) error {
 	reason := refusal(err)
 	if reason == "" {
+		// The sanitised error loses the status that says the request would be refused again.
+		if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == http.StatusBadRequest || upstream.Status == http.StatusUnprocessableEntity) {
+			return queue.Permanent{Err: userError(err)}
+		}
 		return userError(err)
 	}
 	return p.rerunReason(ctx, j, r, reason, err)

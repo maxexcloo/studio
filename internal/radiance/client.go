@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -257,6 +259,11 @@ func Refused(err error) bool {
 // rests the model sooner, apart from its other failures.
 func Crowded() []string {
 	return []string{LoadRefusal, loadFailures["insufficient_memory"], loadFailures["load_timeout"]}
+}
+
+// LoadFailed reports whether a failed job's reason is its model not loading, whatever the cause.
+func LoadFailed(reason string) bool {
+	return reason == LoadRefusal || slices.Contains(slices.Collect(maps.Values(loadFailures)), reason)
 }
 
 // FixedSteps reports Radiance refusing a step count on a video model that runs only the schedule it
