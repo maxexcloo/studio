@@ -1,10 +1,9 @@
-import { Download, Gauge, Info, X } from "lucide";
+import { Download, Info, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { BenchmarkEntry, StoreBenchmark, StoreSuite } from "../../../api/types.gen";
 import { dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
 import {
   useBenchmarkDetails,
   useBenchmarks,
@@ -303,16 +302,8 @@ export function RunBenchmark() {
     });
   return (
     <Show when={installed().length}>
-      {/* A phone's toolbar has room for its icon alone. */}
-      <Button
-        variant={desktop() ? "secondary" : "ghost"}
-        label={desktop() ? undefined : "Run Benchmark"}
-        aria-label="Run Benchmark"
-        onClick={() => setOpen(true)}
-      >
-        <Show when={desktop()} fallback={<Icon of={Gauge} />}>
-          Benchmark
-        </Show>
+      <Button variant="secondary" aria-label="Run Benchmark" onClick={() => setOpen(true)}>
+        Benchmark
       </Button>
       <Modal
         open={open()}

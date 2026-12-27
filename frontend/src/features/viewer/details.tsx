@@ -25,7 +25,14 @@ import {
   showFacet,
   type Kind,
 } from "../gallery/state";
-import { FactSection, PromptSection, TitleSection, type Fact, type FactLink } from "./detail-parts";
+import {
+  FactSection,
+  FileSection,
+  PromptSection,
+  TitleSection,
+  type Fact,
+  type FactLink,
+} from "./detail-parts";
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
@@ -152,12 +159,6 @@ function Body(props: { item: StoreMedia }) {
     const sent = p().sent?.trim();
     return Boolean((sent && sent !== props.item.prompt.trim()) || p().sentNegative);
   };
-  const fileSummary = () => {
-    const map = new Map(output().filter(([, v]) => v));
-    return [map.get("Dimensions"), map.get("File Size"), map.get("Type")]
-      .filter(Boolean)
-      .join(" · ");
-  };
   const timing = () => timingRows(full());
   const timingSummary = () => timing().find(([label]) => label === "Total")?.[1];
   return (
@@ -217,11 +218,10 @@ function Body(props: { item: StoreMedia }) {
       </TitleSection>
       {/* A sound's words are on its stage. */}
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
-        <PromptSection card prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
+        <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
       <Show when={sentDiffers()}>
         <Section
-          card
           collapsible
           defaultOpen={false}
           title="Sent Prompt"
@@ -237,14 +237,13 @@ function Body(props: { item: StoreMedia }) {
         </Section>
       </Show>
       <Show when={props.item.model}>
-        <FactSection card title="Generation" rows={generation()} />
+        <FactSection title="Generation" rows={generation()} />
       </Show>
-      <LoraSection card items={loras()} />
+      <LoraSection items={loras()} />
       <Show when={admin() ? embedded() : undefined}>
         {(e) => (
           <>
             <FactSection
-              card
               collapsible
               defaultOpen={false}
               summary={[e().tool, e().model].filter(Boolean).join(" · ") || undefined}
@@ -260,7 +259,6 @@ function Body(props: { item: StoreMedia }) {
               ]}
             />
             <LoraSection
-              card
               title="Made With"
               items={(e().resources ?? [])
                 .filter((r) => r.name)
@@ -275,17 +273,9 @@ function Body(props: { item: StoreMedia }) {
         )}
       </Show>
       <Lineage item={props.item} />
-      <FactSection
-        card
-        collapsible
-        defaultOpen
-        summary={fileSummary() || undefined}
-        title="File"
-        rows={output()}
-      />
+      <FileSection rows={output()} />
       <Show when={admin()}>
         <FactSection
-          card
           collapsible
           defaultOpen={false}
           summary={timingSummary()}

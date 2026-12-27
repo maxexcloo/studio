@@ -45,7 +45,7 @@ export function TypeGroups<T extends { id: string }>(props: {
       : typeTitle(f.type);
   const revealed = useRevealed(families, (f) => f.rows, 12);
   return (
-    <div class="space-y-5">
+    <div class="space-y-5 pt-5">
       <For each={revealed.groups()} keyed={(f) => f.id}>
         {(f) => (
           <Group collapsible title={heading(f())} note={f().rows.length}>

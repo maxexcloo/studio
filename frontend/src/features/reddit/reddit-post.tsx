@@ -17,7 +17,13 @@ import { TextLink } from "../../ui/text-link";
 import { lengthOf } from "../browse/clip-length";
 import { SheetBar } from "../browse/offer-bar";
 import { Posted } from "../browse/posted";
-import { FactSection, PromptSection, TitleSection, type FactLink } from "../viewer/detail-parts";
+import {
+  FactSection,
+  FileSection,
+  PromptSection,
+  TitleSection,
+  type FactLink,
+} from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts } from "../viewer/lora-section";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
@@ -138,10 +144,8 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
         <Show when={props.comment.op}>
           <Chip size="sm">OP</Chip>
         </Show>
-        <span class="shrink-0">
-          {" · "}
-          <Posted created={props.comment.created} />
-        </span>
+        <span>·</span>
+        <Posted created={props.comment.created} />
         <Show when={props.comment.score !== undefined}>
           <span class="flex shrink-0 items-center" title="Score">
             <Icon of={ArrowBigUp} class="size-3.5" />
@@ -227,7 +231,7 @@ export function PostDetails(props: {
   });
   const length = () => (props.clip ? lengthOf(props.clip) : undefined);
   return (
-    <div class="divide-y divide-separator">
+    <div class="space-y-3">
       <TitleSection title={props.post.title}>
         <div class="mt-2 empty:hidden">
           <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
@@ -307,9 +311,7 @@ export function PostDetails(props: {
           ],
         ]}
       />
-      <FactSection
-        title="File"
-        keep
+      <FileSection
         rows={[
           [
             "Dimensions",

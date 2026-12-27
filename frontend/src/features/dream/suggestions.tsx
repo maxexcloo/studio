@@ -9,7 +9,6 @@ import { ago } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
-import { desktop } from "../../lib/viewport";
 import {
   useClearInbox,
   useDecide,
@@ -121,14 +120,9 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
           </FilterPopup>
         }
         primary={
-          <Button
-            variant="secondary"
-            label={desktop() ? undefined : "Suggest Now"}
-            disabled={suggest.isPending}
-            onClick={() => suggest.mutate()}
-          >
+          <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
             <Icon of={Sparkles} />
-            <Show when={desktop()}>Suggest Now</Show>
+            Suggest Now
           </Button>
         }
         tools={
@@ -137,7 +131,6 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
             <Button
               variant="secondary"
               size="sm"
-              label={desktop() ? undefined : "Clear Suggestions"}
               onClick={() =>
                 askText({
                   title: "Clear Suggestions",
@@ -149,9 +142,7 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
                 })
               }
             >
-              <Show when={desktop()} fallback={<Icon of={X} />}>
-                Clear Suggestions
-              </Show>
+              Clear Suggestions
             </Button>
           </Show>
         }

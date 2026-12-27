@@ -74,7 +74,7 @@ export function FilterBody(props: { kind: Kind }) {
       ...(comparisonOptions.length > 1 || c().comparison
         ? [
             {
-              title: "Comparisons",
+              title: "Comparison",
               value: c().comparison,
               options: comparisonOptions,
               onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),

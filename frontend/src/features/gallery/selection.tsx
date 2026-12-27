@@ -214,13 +214,21 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
   // As the viewer's bar: the create actions by name, a hairline, the likes, then everything else in
-  // one ⋯, Delete last. A phone's create actions are in it too.
-  const overflow = (): MenuItem[] =>
-    sections(desktop() ? ["record", "share", "delete"] : ["create", "record", "share", "delete"]);
+  // one ⋯, Delete last. Select All leads it on a phone, whose bar has no room for All beside them.
+  const selectEvery = (): MenuItem => ({
+    label: "Select All",
+    icon: icon(SquareCheckBig),
+    onSelect: () => void selectAll(props.kind),
+  });
+  const tight = () => !desktop() && selection(props.kind).size > 0;
+  const overflow = (): MenuItem[] => [
+    ...(tight() ? [selectEvery()] : []),
+    ...sections(["record", "share", "delete"]),
+  ];
   // Right-click while selecting offers everything the bar does.
   const menu = () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
-    { label: "Select All", icon: icon(SquareCheckBig), onSelect: () => void selectAll(props.kind) },
+    selectEvery(),
     ...sections(["create", "rate", "record", "share", "delete"]),
   ];
   setSelectionMenu(() => menu);
@@ -232,14 +240,24 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       busy={busy()}
       onExit={() => setSelecting(props.kind, false)}
       onAll={() => void selectAll(props.kind)}
+      tight={tight()}
     >
       {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
       <span class="ml-auto h-12 @max-xs:h-11" />
       <Show when={selection(props.kind).size}>
-        <Show when={desktop() && groups().create.length}>
-          <For each={groups().create} keyed={(i) => i.label}>
-            {(i) => <CreateAction item={i()} />}
-          </For>
+        <Show when={groups().create.length}>
+          {/* On a phone these narrow first, as Dream's, so the rest keep their 44 px. */}
+          <div
+            class={
+              desktop()
+                ? "contents"
+                : "flex min-w-0 flex-1 justify-end [&_button]:w-auto! [&_button]:max-w-12 [&_button]:min-w-0! [&_button]:flex-1"
+            }
+          >
+            <For each={groups().create} keyed={(i) => i.label}>
+              {(i) => <CreateAction item={i()} />}
+            </For>
+          </div>
           <BarDivider />
         </Show>
         <ActionButton label={like()} on={all("star")} mark onClick={rate("star")}>

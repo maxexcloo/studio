@@ -12,7 +12,13 @@ import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
-import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
+import {
+  FactSection,
+  FileSection,
+  PromptSection,
+  TitleSection,
+  type Fact,
+} from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Clone } from "./civitai-clone";
@@ -87,7 +93,7 @@ function Made(props: RecipeProps) {
       : undefined;
   const likes = () => reactions(props.item.stats);
   return (
-    <div class="divide-y divide-separator">
+    <div class="space-y-3">
       <TitleSection title={mediaName(props.item)}>
         <Show when={props.item.tags?.length}>
           <div class="mt-2">
@@ -140,9 +146,7 @@ function Made(props: RecipeProps) {
           <ListPicker item={ref()} />
         </DetailSection>
       </Show>
-      <FactSection
-        title="File"
-        keep
+      <FileSection
         rows={[
           [
             "Dimensions",
@@ -258,7 +262,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       </Show>
       <FactSection title="Generation" rows={rows()} />
       <LoraSection title="Models & LoRAs" items={items()} />
-      <div class="space-y-2 pb-3">
+      <div class="space-y-2 empty:hidden">
         <InstallMissing versions={[...new Set(missing())]} />
         <Show when={made()?.prompt}>
           <Button

@@ -181,6 +181,7 @@ function Body(props: { project: DreamProject }) {
         </Show>
         <SwitchRow
           label="Higher Priority"
+          hint="Doubles its share of project turns."
           checked={p().favoured}
           onChange={(favoured) => set({ favoured })}
         />

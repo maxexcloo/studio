@@ -104,7 +104,6 @@ function Tools() {
       <PickerChip
         label="AI Tools"
         panel
-        tall
         text="AI Tools"
         icon={
           <Show when={busy()} fallback={<Icon of={WandSparkles} />}>
@@ -118,7 +117,7 @@ function Tools() {
               Review Prompt First
             </Choice>
             <hr class="my-1 border-separator" />
-            <PickerHeading>Enhance</PickerHeading>
+            <PickerHeading>Enhance Prompts</PickerHeading>
             <For each={enhance.levels()} keyed={(l) => l.id}>
               {(l) => (
                 <>

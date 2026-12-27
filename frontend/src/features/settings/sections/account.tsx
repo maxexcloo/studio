@@ -70,6 +70,7 @@ export default function Account() {
           </Row>
           <Row
             label="Enhance Add-Ons"
+            hint="Extras applied on top of Enhance Prompts."
             stack
             onDefault={
               enhance.addOnsFallback().join() !== enhance.addOnsStandard().join()

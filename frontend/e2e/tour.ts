@@ -36,6 +36,11 @@ export async function isolateTourScreen(page: Page, name: string, lastMedia: num
       });
     });
   }
+  // The fake's fleet reports free memory alone, as its budget tests need; Radiance adds the total.
+  if (name === "administration-workers")
+    await page.route("**/api/admin/cards", (route) =>
+      route.fulfill({ json: [{ card: 0, freeBytes: 10 * 2 ** 30, totalBytes: 24 * 2 ** 30 }] }),
+    );
   if (name === "iterate" || name === "character-pictures") return;
   await page.route(/\/api\/media(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.continue();

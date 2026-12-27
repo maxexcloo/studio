@@ -312,7 +312,7 @@ function ModelDetails(props: { page: Page }) {
   const m = () => props.page.m()!;
   const creator = () => m().creator?.username;
   return (
-    <div class="divide-y divide-separator">
+    <div class="space-y-3">
       <TitleSection title={m().name}>
         <Show when={creator()}>
           <p>
@@ -401,6 +401,8 @@ function ModelDetails(props: { page: Page }) {
         </DetailSection>
       </Show>
       <FactSection
+        collapsible
+        summary={p().current()?.name}
         title="Version"
         rows={[
           ["Base Model", p().current()?.baseModel],

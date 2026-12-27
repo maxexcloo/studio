@@ -338,8 +338,9 @@ export async function pluginsOff(page: Page, off: Record<string, Record<string, 
       response,
       json: list.map((s) => {
         const [block, id, ...rest] = s.key.split(".");
+        const field = rest.join(".");
         return block === "plugins" && id in off
-          ? { ...s, source: "", value: off[id]![rest.join(".")] ?? null }
+          ? { ...s, source: "", value: off[id]![field] ?? (field === "enabled" ? false : null) }
           : s;
       }),
     });

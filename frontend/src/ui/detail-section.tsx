@@ -7,7 +7,7 @@ import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 import { Reveal } from "./reveal";
 
-/** A titled part of an item's details, with Copy for its text, or its own action, at the right of its heading. */
+/** A titled card of an item's details, with Copy for its text, or its own action, at the right of its heading. */
 export function DetailSection(props: {
   title?: string;
   /** Short muted summary shown beside the heading when folded. */
@@ -15,8 +15,6 @@ export function DetailSection(props: {
   /** What Copy puts on the clipboard, and its accessible name. */
   copy?: { text: string; label: string };
   action?: JSX.Element;
-  /** Gives the section its own subtle card surface for clearer visual grouping. */
-  card?: boolean;
   /** Lets the heading fold and unfold the section's body. */
   collapsible?: boolean;
   /** Initial state when `collapsible` (defaults to open). */
@@ -26,13 +24,7 @@ export function DetailSection(props: {
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
   const folds = () => !!props.collapsible && !!props.title;
   return (
-    <section
-      ref={fluid()}
-      class={[
-        "group/section",
-        props.card ? "rounded-lg bg-(--card-surface) px-3.5 py-2.5" : "py-2",
-      ]}
-    >
+    <section ref={fluid()} class="group/section rounded-lg bg-(--card-surface) px-3.5 py-2.5">
       <Show when={props.title || props.copy || props.action}>
         <div
           class={[
@@ -67,7 +59,8 @@ export function DetailSection(props: {
               </button>
             </h3>
           </Show>
-          {props.action}
+          {/* Its icon ends on the line Copy's does. */}
+          <div class="-mr-2 empty:hidden">{props.action}</div>
           <Show when={props.copy}>
             {(c) => (
               <CopyButton

@@ -133,7 +133,7 @@ A few items always live outside the app because they hold secrets or external se
 
 ## Separate Text & Media Servers
 
-If you run text/embedding models on a separate GPU or host from your image and video models (such as a second Radiance instance, llama.cpp or vLLM), set `radiance.text-url` in `studio.yaml` (or **Administration › Connections › Text Server Address**) — and `STUDIO_RADIANCE_TEXT_API_KEY` if that server requires a key:
+If you run text/embedding models on a separate GPU or host from your image and video models (such as a second Radiance instance, llama.cpp or vLLM), set `radiance.text-url` in `studio.yaml` (or **Administration › Connections › Text Server URL**) — and `STUDIO_RADIANCE_TEXT_API_KEY` if that server requires a key:
 
 ```yaml
 radiance:

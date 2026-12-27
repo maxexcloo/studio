@@ -49,7 +49,7 @@
 
 # # The Radiance server that runs local models.
 # radiance:
-#   # Radiance's address. (app)
+#   # Where Studio reaches Radiance. (app)
 #   url: http://localhost:8000
 #   # Environment variable holding Radiance's API key.
 #   api-key-env: STUDIO_RADIANCE_API_KEY
@@ -72,7 +72,7 @@
 # # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
 # # this.
 # agent:
-#   # Address of Studio Agent running beside Radiance. (app)
+#   # Where Studio reaches Studio Agent, running beside Radiance. (app)
 #   url: http://localhost:8790
 #   # Environment variable holding the shared Studio Agent key.
 #   api-key-env: STUDIO_AGENT_API_KEY

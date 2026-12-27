@@ -60,7 +60,7 @@ type Auth struct {
 }
 
 type Radiance struct {
-	URL           string `yaml:"url" hint:"-" doc:"Radiance's address." default:"http://localhost:8000" app:"true"`
+	URL           string `yaml:"url" doc:"Where Studio reaches Radiance." default:"http://localhost:8000" app:"true"`
 	APIKeyEnv     string `yaml:"api-key-env" doc:"Environment variable holding Radiance's API key." example:"STUDIO_RADIANCE_API_KEY"`
 	APIKey        string `yaml:"-"`
 	TextURL       string `yaml:"text-url" doc:"Optional separate OpenAI-compatible server for local text and embeddings." example:"http://localhost:8001" app:"true"`
@@ -83,7 +83,7 @@ type Assistant struct {
 }
 
 type Agent struct {
-	URL                           string   `yaml:"url" hint:"-" doc:"Address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
+	URL                           string   `yaml:"url" doc:"Where Studio reaches Studio Agent, running beside Radiance." example:"http://localhost:8790" app:"true"`
 	APIKeyEnv                     string   `yaml:"api-key-env" doc:"Environment variable holding the shared Studio Agent key." example:"STUDIO_AGENT_API_KEY"`
 	ModelDir                      string   `yaml:"model-dir" doc:"Radiance models folder for the built-in Studio Agent." example:"/models" app:"true"`
 	ExtraModelDirs                []string `yaml:"extra-model-dirs" doc:"More Radiance models folders for the built-in Studio Agent, on other disks." example:"[/models-fast]" app:"true"`

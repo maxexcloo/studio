@@ -54,6 +54,10 @@ func (a API) servicesStatus(ctx context.Context, account store.Account, _ plugin
 	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	rows := []serviceDiagnostic{{ID: "images"}, {ID: "videos"}, {ID: "text"}, {ID: "cloud", State: "disabled"}}
 	for _, model := range models {
+		// A pool counts once, as lists offer it.
+		if model.Member {
+			continue
+		}
 		for i, serves := range []bool{model.Capabilities.Image, model.Capabilities.Video, model.Capabilities.Chat} {
 			if !serves {
 				continue

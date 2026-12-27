@@ -9,7 +9,6 @@ import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
 import { optimistic } from "../../queries/client";
 import {
   useDeleteItem,
@@ -125,22 +124,14 @@ export function Templates() {
     const used = MENUS.filter((m) => usedIn(e).includes(m.value))
       .map((m) => m.label)
       .join(" & ");
-    const lead = [
+    return [
       isAdmin(me) && reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
+      savedLine(e),
     ]
       .filter(Boolean)
       .join(" · ");
-    const saved = savedLine(e);
-    if (!lead) return saved;
-    if (!saved) return lead;
-    return (
-      <>
-        <span class="block">{lead}</span>
-        <span class="block">{saved}</span>
-      </>
-    );
   };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {
@@ -241,7 +232,6 @@ export function Templates() {
           <Show when={isAdmin(me)}>
             <Button
               variant="secondary"
-              label={desktop() ? undefined : "New Template"}
               onClick={() =>
                 openEditor({
                   entry: {
@@ -253,8 +243,7 @@ export function Templates() {
               }
             >
               <Icon of={Plus} />
-              {/* A phone's row, the only one with an import too, has no room for words. */}
-              <Show when={desktop()}>New Template</Show>
+              New Template
             </Button>
           </Show>
         }
@@ -294,8 +283,8 @@ export function Templates() {
           </Empty>
         }
       >
-        {(g, i) => (
-          <div class={i() ? "pt-5" : undefined}>
+        {(g) => (
+          <div class="pt-5">
             <Group collapsible title={g().title} note={g().rows.length}>
               <For each={revealed.rows(g())} keyed={(e) => e.id}>
                 {(e) => (
@@ -310,7 +299,6 @@ export function Templates() {
                         "Uncensored",
                     ]}
                     meta={meta(e(), g().title)}
-                    wrapMeta
                     trailing={
                       <Show when={isAdmin(me)}>
                         <Switch
