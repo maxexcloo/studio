@@ -4,7 +4,7 @@ import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
-import { fluid, reducedMotion } from "../theme/motion";
+import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
@@ -113,9 +113,8 @@ export function Modal(props: {
               data-exiting={exiting() ? "true" : undefined}
             >
               <Dialog.Content
-                ref={fluid()}
                 class={[
-                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
+                  "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none max-md:my-0 md:my-auto",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}
