@@ -130,5 +130,8 @@ enum ComposerStart: Hashable {
 /// One of Studio's own web pages, shown inside the app.
 enum WebPage: String, Hashable {
   case administration = "/administration"
+  case loras = "/administration/loras"
+  case models = "/administration/models"
   case setup = "/setup"
+  case workers = "/administration/workers"
 }
