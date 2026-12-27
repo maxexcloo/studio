@@ -88,7 +88,7 @@ export function Stage(props: {
           ref={box}
           class={[
             "size-full overflow-y-auto",
-            { "@container-size overflow-x-auto": !!props.matrix },
+            { "overflow-x-auto [container-type:size]": !!props.matrix },
           ]}
         >
           <Show
