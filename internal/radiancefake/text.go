@@ -159,6 +159,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	last := input.Messages[len(input.Messages)-1]
 	var content string
 	isText := json.Unmarshal(last.Content, &content) == nil
+	// What Chat adds after the person's words isn't part of a fixture command.
+	const added = "\n\nFrom Studio, not the person:"
+	content, _, _ = strings.Cut(content, added)
 	parts := []string{"A deterministic ", "Studio fixture reply."}
 	var system string
 	_ = json.Unmarshal(input.Messages[0].Content, &system)
@@ -256,6 +259,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 				textPart = part.Text
 			}
 		}
+		textPart, _, _ = strings.Cut(textPart, added)
 		if reply, ok := strings.CutPrefix(textPart, "fixture:reply "); ok {
 			parts = []string{reply}
 		} else {
