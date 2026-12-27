@@ -34,9 +34,6 @@ struct PictureTile: View {
       .accessibilityLabel(title)
       .accessibilityValue(state)
       .accessibilityHint(picture == nil ? "Chooses a picture." : "Opens the picture.")
-      HStack(spacing: 0) { buttons.frame(maxWidth: .infinity, minHeight: 36) }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
       if role != nil {
         Text(state.isEmpty ? title : "\(title) · \(state)")
           .font(.caption)
@@ -44,6 +41,9 @@ struct PictureTile: View {
           .multilineTextAlignment(.center)
           .accessibilityHidden(true)
       }
+      HStack(spacing: 0) { buttons.frame(maxWidth: .infinity, minHeight: 36) }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
     }
     .dropDestination(for: PickedPicture.self) { files, _ in
       guard let file = files.first else { return false }
@@ -92,8 +92,8 @@ struct PictureTile: View {
         }
       }
       Button("Choose \(title)", systemImage: "photo.on.rectangle") { choosing = true }
-      Menu("Upload \(title)", systemImage: "square.and.arrow.up") {
-        Button("From Photos…", systemImage: "photo.badge.plus") { picking = true }
+      Menu("Upload \(title)", systemImage: "photo.badge.plus") {
+        Button("From Photos…", systemImage: "photo.on.rectangle.angled") { picking = true }
         Button("From Files…", systemImage: "folder") { importing = true }
       }
       .menuIndicator(.hidden)

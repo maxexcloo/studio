@@ -85,6 +85,67 @@ final class LibraryTests: XCTestCase {
     keep("settings-account")
   }
 
+  /// Against a Studio with passwords, MCP and Civitai on, whose stand-in accepts any key.
+  func testAccount() throws {
+    let given = ProcessInfo.processInfo.environment
+    guard let password = given["PASSWORD"], let username = given["USERNAME"] else { throw XCTSkip("No account given") }
+    app.launch()
+    let server = app.textFields["server"]
+    let gallery = app.scrollViews["gallery"]
+    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
+    if gallery.exists {
+      tap("Account")
+      app.buttons["Settings"].firstMatch.tap()
+      pause()
+      app.swipeUp()
+      let out = app.buttons.matching(NSPredicate(format: "label IN {'Sign Out', 'Disconnect'}")).firstMatch
+      XCTAssert(out.waitForExistence(timeout: 5))
+      out.tap()
+      XCTAssert(server.waitForExistence(timeout: 10))
+    }
+    server.tap()
+    server.typeText(given["SERVER"]! + "\n")
+    let name = app.textFields["Username"].firstMatch
+    XCTAssert(name.waitForExistence(timeout: 10))
+    name.tap()
+    name.typeText(username)
+    let secret = app.secureTextFields["Password"].firstMatch
+    secret.tap()
+    secret.typeText(password + "\n")
+    XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 20))
+    pause()
+    tap("Account")
+    app.buttons["Settings"].firstMatch.tap()
+    pause()
+    keep("account-\(username)-settings")
+    tap("MCP")
+    tap("New Token…")
+    let label = app.alerts.textFields.firstMatch
+    XCTAssert(label.waitForExistence(timeout: 5))
+    label.typeText("Walk")
+    app.alerts.buttons["Create Token"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
+    keep("account-\(username)-token")
+    tap("Done")
+    pause()
+    keep("account-\(username)-mcp")
+    back()
+    tap("Connections")
+    tap("Connect…")
+    let key = app.alerts.secureTextFields.firstMatch
+    XCTAssert(key.waitForExistence(timeout: 5))
+    key.typeText("fixture")
+    app.alerts.buttons["Connect"].firstMatch.tap()
+    XCTAssert(app.staticTexts["fixture-person"].firstMatch.waitForExistence(timeout: 10))
+    keep("account-\(username)-connections")
+    back()
+    app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.tap()
+    pause()
+    keep("account-\(username)-account")
+    app.swipeUp()
+    keep("account-\(username)-sessions")
+  }
+
   func testAdministration() {
     open("Settings")
     app.swipeUp()

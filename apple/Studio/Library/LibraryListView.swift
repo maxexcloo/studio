@@ -74,10 +74,11 @@ struct LibraryListView: View {
 
   /// The types to switch between, then what else narrows the list, each taken off with a tap.
   @ViewBuilder private var showing: some View {
-    if list.types.count > 1 || !filter.chosen.isEmpty {
+    // There from the start, so nothing moves down once the types are known.
+    if !arranged || list.types.count > 1 || !filter.chosen.isEmpty {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
-          if list.types.count > 1 {
+          if !arranged || list.types.count > 1 {
             choice("All", "")
             ForEach(list.types, id: \.self) { choice(LibraryGroup.title($0), $0) }
           }
