@@ -17,6 +17,13 @@ test("Clone installs the LoRA an image needs and queues it once that lands @shar
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
+  // No fixture model takes the image's base.
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const m of body.data) if (m.id === "fixture-cold") m.loraBases = ["Flux.1 D"];
+    await route.fulfill({ response, json: body });
+  });
   await page.route("**/api/plugins/civitai/media/*/import", (route) => route.abort());
   const run = { id: 1, media: 9, kind: "image", model: "fixture-cold", loras: ["ink-wash"] };
   let items: object[] = [];
