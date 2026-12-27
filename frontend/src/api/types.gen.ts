@@ -137,6 +137,14 @@ export interface StudioRoutes {
     response: RadianceAdapterAction;
     transport: "json";
   };
+  "DELETE /api/library/recipes": {
+    params: Record<string, never>;
+    query: { "name"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -831,6 +839,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: LibraryNormalisation;
+    transport: "json";
+  };
+  "GET /api/library/recipes": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryRecipeList;
     transport: "json";
   };
   "GET /api/library/templates/{kind}": {
@@ -2849,6 +2865,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "PUT /api/library/recipes": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoreRecipeInput;
+    response: StoreRecipe;
+    transport: "json";
+  };
   "PUT /api/me/features": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3202,6 +3226,7 @@ export interface StudioEventMap {
   "queue.cleared": StoreCleared;
   "queue.moved": Array<StoreJob> | null;
   "queue.state": StoreQueueState;
+  "recipes.changed": Record<string, never>;
   "reddit.bookmark.changed": RedditBookmarkChange;
   "reddit.feeds.changed": RedditFeedsChange;
   "reddit.hides.changed": PluginHideChange;
@@ -3290,6 +3315,7 @@ export const STUDIO_EVENT_NAMES = [
   "queue.cleared",
   "queue.moved",
   "queue.state",
+  "recipes.changed",
   "reddit.bookmark.changed",
   "reddit.feeds.changed",
   "reddit.hides.changed",
@@ -3611,9 +3637,9 @@ export type DreamCloseProject = { "archived": boolean; "id": number; "name": str
 
 export type DreamCloudStatus = { "held": boolean; "resetsAt"?: string; "today": number; };
 
-export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
+export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "recipes"?: Array<string>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
 
-export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "resolutions"?: DreamSizesInput; "transparent"?: boolean | null; };
+export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "recipes"?: Array<string> | null; "resolutions"?: DreamSizesInput; "transparent"?: boolean | null; };
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
@@ -3915,6 +3941,8 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
+export type LibraryLikedRecipe = { "kind": string; "liked": number; "model": string; "rated": number; "settings": StoreSettings; };
+
 export type LibraryLikedStack = { "liked": number; "loras": Array<StoreLoRA> | null; };
 
 export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modelDir"?: string; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
@@ -3936,6 +3964,10 @@ export type LibraryModelList = { "data": Array<LibraryModelSummary> | null; };
 export type LibraryModelSummary = { "model": JSONValue; "name": string; "uncensored"?: boolean; };
 
 export type LibraryNormalisation = { "applied": boolean; "mapped": Array<LibraryRemap> | null; "orphaned": Array<LibraryRemap> | null; };
+
+export type LibraryRecipe = { "closest"?: StoreRecipe; "gone"?: string; "kind": string; "model": string; "name": string; "settings": StoreSettings; };
+
+export type LibraryRecipeList = { "items": Array<LibraryRecipe> | null; "suggestions": Array<LibraryLikedRecipe> | null; };
 
 export type LibraryRecordFormInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
@@ -4255,6 +4287,10 @@ export type StoreQueueState = { "done": Record<string, number> | null; "failed":
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 
+export type StoreRecipe = { "kind": string; "model": string; "name": string; "settings": StoreSettings; };
+
+export type StoreRecipeInput = { "kind": string; "model": string; "name": string; "settings": StoreSettingsInput; };
+
 export type StoreReference = { "id": number; "muted"?: boolean; "role": string; };
 
 export type StoreReferenceInput = { "id": number; "muted"?: boolean; "role": string; };
@@ -4268,6 +4304,8 @@ export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "id": string; "usedAt": number; "userAgent": string; };
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "strength"?: number; "voice"?: string; };
+
+export type StoreSettingsInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "feather"?: number | null; "guidance"?: number | null; "guideFrame"?: number | null; "instructions"?: string; "loras"?: Array<StoreLoRAInput> | null; "negative"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; "strength"?: number | null; "voice"?: string; };
 
 export type StoreSize = "large" | "small" | "standard";
 

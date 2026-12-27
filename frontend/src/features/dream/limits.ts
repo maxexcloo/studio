@@ -26,7 +26,7 @@ export const castNames = (cast: DreamCast | undefined, names: LimitNames) => [
   ...(cast?.taste ? ["Taste Cast"] : []),
 ];
 
-/** The limits a project sets, as short badges: models, LoRAs, aspects, sizes, transparency, ranges. */
+/** The limits a project sets, as short badges: recipes, models, LoRAs, aspects, sizes, transparency, ranges. */
 export function limitBadges(c: DreamConstraints, names: LimitNames) {
   const range = ([key, label]: (typeof RANGES)[number]) => {
     const { min, max } = c.ranges?.[key] ?? {};
@@ -36,6 +36,7 @@ export function limitBadges(c: DreamConstraints, names: LimitNames) {
     ];
   };
   return [
+    ...(c.recipes ?? []).map((name) => `Recipe ${name}`),
     ...(c.models ?? []).map(names.model),
     ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((id) => `LoRA ${names.lora(id)}`)),
     ...(c.aspects ?? []).map((a) => ASPECTS[a] ?? a),

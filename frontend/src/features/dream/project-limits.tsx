@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useCharacters } from "../../queries/characters";
-import { useLibraryItems } from "../../queries/library";
+import { useLibraryItems, useRecipes } from "../../queries/library";
 import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -102,6 +102,7 @@ export function ProjectLimits(props: {
 }) {
   const me = useMe();
   const models = useModels();
+  const recipes = useRecipes();
   const loras = useLibraryItems(() => "loras");
   const allowLoras = () => me.data?.access.features?.loras !== false;
   const limitNames = useLimitNames();
@@ -141,6 +142,18 @@ export function ProjectLimits(props: {
         }),
       q,
     );
+  /** Recipes A–Z by what they make, one that has lost its model or a LoRA saying it is unavailable. */
+  const recipeGroups = (q: string) =>
+    familyGroups(
+      (recipes.data?.items ?? [])
+        .filter((r) => r.kind !== "audio")
+        .map((r) => ({
+          id: r.name,
+          name: r.gone ? `${r.name} (Unavailable)` : r.name,
+          family: r.kind === "video" ? "Video" : "Image",
+        })),
+      q,
+    );
   const range = (key: string, bound: keyof DreamSpan, text: string) => {
     const next: DreamSpan = { ...c().ranges?.[key] };
     if (text.trim() === "" || Number.isNaN(Number(text))) delete next[bound];
@@ -161,6 +174,15 @@ export function ProjectLimits(props: {
           onChange={(labels) => set({ aspects: pick(ASPECTS, labels) })}
         />
       </Labelled>
+      <Show when={recipes.data?.items?.length || c().recipes?.length}>
+        <NamePicker
+          label="Recipes"
+          value={c().recipes ?? []}
+          name={(name) => name}
+          groups={recipeGroups}
+          onChange={(recipes) => set({ recipes })}
+        />
+      </Show>
       <Show when={offered().length}>
         <NamePicker
           label="Models"

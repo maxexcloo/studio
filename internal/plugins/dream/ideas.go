@@ -249,7 +249,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return errConflict
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-				models: models, cloud: cloud, cards: cards, names: names, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
+				models: models, cloud: cloud, cards: cards, names: names, available: available, prompts: prompts, modifiers: modifiers, listed: catalogue, shapes: shapes, steering: lean.steering,
 				learnt: learnt{families: families, fits: fits, distilled: distilled, guidance: guidance, reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
@@ -457,6 +457,8 @@ type builder struct {
 	// modifiers are the instructions of the Animate modifiers the account ticked.
 	modifiers []string
 	catalogue map[string][]string
+	// listed is the catalogue with the LoRAs only a recipe may bring, such as speed ones.
+	listed    map[string][]string
 	shapes    map[string]shape
 	learnt    learnt
 	steering  taste.Steering
@@ -888,7 +890,14 @@ func (b builder) projectIdea(p project) (card, error) {
 		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
 	}
 	in := inputs{Project: p.Name, Styles: p.Brief.Styles}
-	if len(models) > 0 {
+	recipes, err := b.recipes(p, models)
+	if err != nil {
+		return card{}, err
+	}
+	if len(recipes) > 0 {
+		r := recipes[b.rng.IntN(len(recipes))]
+		in.Model, in.Params = r.Model, recipeParams(r, b.provider)
+	} else if len(models) > 0 {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
 	// What they liked in the project's chats leads the liked prompts its writer sees.
@@ -897,11 +906,40 @@ func (b builder) projectIdea(p project) (card, error) {
 		return card{}, err
 	}
 	draft := writing{kind: b.kind, model: in.Model, liked: append(liked, b.liked(false, "")...), project: &p,
-		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering}
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, sized: in.Params["size"] != nil}
 	c := card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: trimPrompt(prompt)}
 	draft.template = c.Prompt
 	*b.draft = draft
 	return withInputs(c, in), nil
+}
+
+// recipes are the project's recipes that make this kind now: on one of its models, with every LoRA
+// there to load. Without one the project's ideas run as they would without recipes.
+func (b builder) recipes(p project, models []string) ([]store.Recipe, error) {
+	if len(p.Constraints.Recipes) == 0 {
+		return nil, nil
+	}
+	saved, err := store.ReadRecipes(b.ctx, b.tx, b.account.ID)
+	return slices.DeleteFunc(saved, func(r store.Recipe) bool {
+		return r.Kind != b.kind || !slices.Contains(models, r.Model) ||
+			!slices.ContainsFunc(p.Constraints.Recipes, func(name string) bool { return strings.EqualFold(name, r.Name) }) ||
+			slices.ContainsFunc(r.Settings.LoRAs, func(l store.LoRA) bool { return !slices.Contains(b.listed[r.Model], l.Name) })
+	}), err
+}
+
+// recipeParams are a recipe's settings as a card's request fields.
+func recipeParams(r store.Recipe, provider store.Provider) map[string]any {
+	params := map[string]any{}
+	raw, _ := json.Marshal(r.Settings.Fields(r.Kind, provider))
+	_ = json.Unmarshal(raw, &params)
+	if len(r.Settings.LoRAs) > 0 {
+		loras := make([]lora, len(r.Settings.LoRAs))
+		for i, l := range r.Settings.LoRAs {
+			loras[i] = lora{l.Name, l.Strength}
+		}
+		params["loras"] = loras
+	}
+	return params
 }
 
 // liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn

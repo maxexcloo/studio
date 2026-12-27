@@ -32,6 +32,7 @@ export const libraryKeys = {
   loraUsage: ["plugin", "library", "lora-usage"],
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
+  recipes: ["plugin", "library", "recipes"],
   templates: (kind: string) => ["plugin", "library", "templates", kind],
   versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;

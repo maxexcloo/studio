@@ -92,6 +92,12 @@ export const libraryQueries = {
       queryFn: () => api.request("GET /api/library/loras/usage"),
       queryKey: libraryKeys.loraUsage,
     }),
+  /** The account's recipes as they run now, and the combinations it may like to save. */
+  recipes: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/library/recipes"),
+      queryKey: libraryKeys.recipes,
+    }),
   /** The LoRAs Radiance offers for a model. */
   loras: (model: string) =>
     queryOptions({

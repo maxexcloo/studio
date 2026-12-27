@@ -7,6 +7,7 @@ import type {
   JSONValue,
   LibraryDownloadFormInput,
   LibraryEntry,
+  StoreRecipeInput,
 } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
@@ -111,6 +112,17 @@ export const useLoraStrength = shared(() => {
 /** The combinations of LoRAs the account likes most, best first. */
 export const useLikedStacks = () =>
   useQuery(() => ({ ...libraryQueries.loraUsage(), select: (r) => r.stacks ?? [] }));
+/** The account's saved recipes by name, and the combinations it often likes. */
+export const useRecipes = () => useQuery(() => libraryQueries.recipes());
+/** Saves a recipe, over the one of its name; the change reaches every list as an event. */
+export const useSaveRecipe = () =>
+  useMutation(() => ({
+    mutationFn: (body: StoreRecipeInput) => api.request("PUT /api/library/recipes", { body }),
+  }));
+export const useDeleteRecipe = () =>
+  useMutation(() => ({
+    mutationFn: (name: string) => api.request("DELETE /api/library/recipes", { query: { name } }),
+  }));
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (
   model: () => string | undefined = () => undefined,

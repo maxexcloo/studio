@@ -800,3 +800,40 @@ func TestLikedBasesExcludeAnimatedAndPreferFreshContext(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A project's idea runs on its recipe, LoRAs and all, or as usual where a LoRA the recipe needs
+// isn't there to load.
+func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	steps := int64(8)
+	if _, err := db.SaveRecipe(ctx, a.ID, store.Recipe{Name: "Ink", Kind: "image", Model: "theirs",
+		Settings: store.Settings{Size: "832x1248", Steps: &steps, LoRAs: []store.LoRA{{Name: "grain", Strength: 0.6}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, listed := range [][]string{{"grain"}, nil} {
+		var c card
+		var draft writing
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+				models: []string{"theirs"}, draft: &draft, rng: seeded(), listed: map[string][]string{"theirs": listed}}
+			c, err = b.projectIdea(project{Name: "Reef", Brief: brief{Description: "a reef"}, Constraints: constraints{Recipes: []string{"ink"}}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		if listed == nil {
+			if in.Params != nil || draft.sized {
+				t.Fatalf("a recipe without its LoRA should be left alone: %+v", in)
+			}
+			continue
+		}
+		if stack := stackOf(in.Params["loras"]); in.Model != "theirs" || in.Params["size"] != "832x1248" || in.Params["num_inference_steps"] != 8.0 ||
+			!slices.Equal(stack, []lora{{"grain", 0.6}}) || !draft.sized {
+			t.Fatalf("the idea should run on the recipe: %+v", in)
+		}
+	}
+}

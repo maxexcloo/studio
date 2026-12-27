@@ -322,6 +322,8 @@ var references = []reference{
 	{kind: "model", table: "account_preferences", column: "value", key: "$.chatModel"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.upscaleEngine"},
 	{kind: "template", table: "account_preferences", column: "value", key: "$.enhance"},
+	{kind: "model", table: "recipes", column: "model"},
+	{kind: "lora", table: "recipes", column: "settings", array: "$.loras", field: "name"},
 	{kind: "guide", table: "library_items", column: "id", where: "owner_id=0 AND kind='guides'"},
 	{kind: "guide", table: "library_item_versions", column: "id", where: "owner_id=0 AND kind='guides'"},
 	{kind: "model", table: "chat_conversations", column: "model"},

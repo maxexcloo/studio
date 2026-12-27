@@ -24,7 +24,7 @@ export function Inputs(props: { inputs: CallInputs }) {
       <Show when={more() > 0}>
         <ShowMore expanded={all()} onToggle={() => setAll(!all())} count={more()} />
       </Show>
-      <Show when={props.inputs.loras.length || props.inputs.items.length}>
+      <Show when={props.inputs.recipe || props.inputs.loras.length || props.inputs.items.length}>
         <div class="flex flex-wrap items-center gap-1.5">
           <For each={props.inputs.items}>
             {(id) => (
@@ -38,6 +38,7 @@ export function Inputs(props: { inputs: CallInputs }) {
               />
             )}
           </For>
+          <Show when={props.inputs.recipe}>{(recipe) => <Chip size="sm">{recipe()}</Chip>}</Show>
           <For each={props.inputs.loras}>
             {(l) => (
               <Chip size="sm">

@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
 import { elapsed } from "../../lib/format";
@@ -24,6 +25,8 @@ export function ModelList(props: {
   /** Several chosen at once, where the list toggles. */
   chosen?: string[];
   onPick: (p: MediaModel) => void;
+  /** What sits beside the search. */
+  beside?: JSX.Element;
 }) {
   const modelName = useModelName(),
     times = useModelTimes();
@@ -54,6 +57,7 @@ export function ModelList(props: {
     <>
       <GroupedPicker
         label="Search Models"
+        beside={props.beside}
         groups={groups}
         id={(p) => p.id}
         empty={shown().length ? "No Matches" : "No Models"}

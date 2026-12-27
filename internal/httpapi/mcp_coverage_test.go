@@ -220,6 +220,8 @@ var reach = map[string]string{
 	"DELETE /api/library/fleet/models/{name}":           "library_files",
 	"POST /api/library/radiance/reload":                 "fleet",
 	"POST /api/library/radiance/models/{name}/{action}": "fleet",
+	"PUT /api/library/recipes":                          "recipes",
+	"DELETE /api/library/recipes":                       "delete_recipe",
 	"POST /api/library/loras/activation":                "fleet",
 	"DELETE /api/library/loras/activation":              "fleet",
 	"PUT /api/library/items/{kind}/{id...}":             "edit_library",

@@ -109,7 +109,7 @@ export function CallEditor(props: {
                 label="Model"
                 models={list()}
                 value={inputs().model || undefined}
-                unset="Default"
+                unset={props.inputs.recipe || "Default"}
                 onChange={(model) => set({ model: model ?? "" })}
               />
             </Row>
