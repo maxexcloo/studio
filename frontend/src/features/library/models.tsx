@@ -27,7 +27,7 @@ import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
@@ -76,7 +76,7 @@ const [sorting, setSorting] = persisted("library-models-sort", {
   descending: false,
 });
 
-/** Models: Radiance's models with their state; administrators load, park and pin them. */
+/** Models: Radiance's models with their state, to load, park and pin. */
 export function Models() {
   const navigate = useNavigate();
   const [q, setQ] = kept("models:q", "");
@@ -111,7 +111,6 @@ export function Models() {
   const cloud = useCloudModels();
   const [adding, setAdding] = createSignal(false);
   const [added, setAdded] = createSignal(0);
-  const admin = () => isAdmin(me);
   const installs = useInstalls();
   const act = useRadianceAction();
   const fleet = useFleet();
@@ -154,73 +153,65 @@ export function Models() {
       disabled: !named(m.id)?.civitai,
       onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
     },
-    ...(admin()
+    {
+      label: "Radiance Card…",
+      description: "What Radiance says it can do.",
+      icon: <Icon of={FileCode} />,
+      onSelect: () => setCard(m),
+    },
+  ];
+  const radiance = (m: Card): MenuItem[] => [
+    ...byLabel([
+      ...(entryOf(m.id)
+        ? [
+            {
+              label: "Edit Radiance…",
+              description: ABOUT.editRadiance,
+              icon: <Icon of={SlidersHorizontal} />,
+              onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+            },
+          ]
+        : []),
+      {
+        label: "Load",
+        description: "Readies it on a GPU now.",
+        icon: <Icon of={Play} />,
+        disabled: m.state === "resident",
+        onSelect: () => act.mutate({ name: m.id, action: "load" }),
+      },
+      {
+        label: "Park",
+        description: "Frees GPU memory; stays ready.",
+        icon: <Icon of={Pause} />,
+        disabled: m.state !== "resident",
+        onSelect: () => act.mutate({ name: m.id, action: "park" }),
+      },
+      {
+        label: m.pinned ? "Unpin" : "Pin",
+        description: m.pinned ? "Lets Radiance unload it." : "Radiance never unloads it.",
+        icon: <Icon of={m.pinned ? PinOff : Pin} />,
+        onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+      },
+      {
+        label: "Unload",
+        description: "Frees all its memory.",
+        icon: <Icon of={PowerOff} />,
+        disabled: m.state !== "resident" && m.state !== "parked",
+        onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+      },
+    ]),
+    ...(entryOf(m.id)
       ? [
           {
-            label: "Radiance Card…",
-            description: "What Radiance says it can do.",
-            icon: <Icon of={FileCode} />,
-            onSelect: () => setCard(m),
+            label: "Remove From Radiance",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            divider: true,
+            onSelect: () => setRemoving(m.id),
           },
         ]
       : []),
   ];
-  // Loading and the fleet file are file detail, an administrator's.
-  const radiance = (m: Card): MenuItem[] =>
-    !admin()
-      ? []
-      : [
-          ...byLabel([
-            ...(entryOf(m.id)
-              ? [
-                  {
-                    label: "Edit Radiance…",
-                    description: ABOUT.editRadiance,
-                    icon: <Icon of={SlidersHorizontal} />,
-                    onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
-                  },
-                ]
-              : []),
-            {
-              label: "Load",
-              description: "Readies it on a GPU now.",
-              icon: <Icon of={Play} />,
-              disabled: m.state === "resident",
-              onSelect: () => act.mutate({ name: m.id, action: "load" }),
-            },
-            {
-              label: "Park",
-              description: "Frees GPU memory; stays ready.",
-              icon: <Icon of={Pause} />,
-              disabled: m.state !== "resident",
-              onSelect: () => act.mutate({ name: m.id, action: "park" }),
-            },
-            {
-              label: m.pinned ? "Unpin" : "Pin",
-              description: m.pinned ? "Lets Radiance unload it." : "Radiance never unloads it.",
-              icon: <Icon of={m.pinned ? PinOff : Pin} />,
-              onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-            },
-            {
-              label: "Unload",
-              description: "Frees all its memory.",
-              icon: <Icon of={PowerOff} />,
-              disabled: m.state !== "resident" && m.state !== "parked",
-              onSelect: () => act.mutate({ name: m.id, action: "unload" }),
-            },
-          ]),
-          ...(entryOf(m.id)
-            ? [
-                {
-                  label: "Remove From Radiance",
-                  icon: <Icon of={Trash2} />,
-                  danger: true,
-                  divider: true,
-                  onSelect: () => setRemoving(m.id),
-                },
-              ]
-            : []),
-        ];
   const editModel = (m: Card) => {
     const saved = savedOf(m.id);
     openEditor(
@@ -267,7 +258,7 @@ export function Models() {
   const metaFor = (m: Card) => {
     const name = nameOf(m.id);
     return [
-      admin() && reviewMark(savedOf(m.id)),
+      reviewMark(savedOf(m.id)),
       savedOf(m.id)?.description?.trim(),
       // A phone's row has room for what the model is and when it changed, not its guide and runs.
       desktop() && guideOf(m.id),
@@ -333,7 +324,7 @@ export function Models() {
                 icon: <Icon of={Download} />,
                 onSelect: () => location.assign("/api/library/export/models"),
               },
-              ...importRecord(),
+              importRecord,
             ]}
             trigger={(p) => <MoreButton {...p} />}
           />
@@ -349,11 +340,7 @@ export function Models() {
           />
         }
         filters={<ModelFilters filters={filters()} onFilter={onFilter} options={options()} />}
-        select={
-          <Show when={admin()}>
-            <SelectButton selection={selection} disabled={!cards().length} />
-          </Show>
-        }
+        select={<SelectButton selection={selection} disabled={!cards().length} />}
       />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Show

@@ -16,7 +16,7 @@ import {
   useRestoreStyle,
   useSaveItem,
 } from "../../queries/library";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
@@ -99,7 +99,7 @@ export function Templates() {
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
           (!uncensored() || !!e.uncensored === (uncensored() === "yes")) &&
-          (!isAdmin(me) || reviewMatches(e, reviewed())),
+          reviewMatches(e, reviewed()),
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
@@ -125,7 +125,7 @@ export function Templates() {
       .map((m) => m.label)
       .join(" & ");
     return [
-      isAdmin(me) && reviewMark(e),
+      reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
       savedLine(e),
@@ -174,7 +174,7 @@ export function Templates() {
     ];
     const hasMod = all.some((e) => dataOf(e).modifier);
     const hasPlain = all.some((e) => !dataOf(e).modifier);
-    const rv = isAdmin(me) ? reviewFacet(all, reviewed(), setReviewed) : undefined;
+    const rv = reviewFacet(all, reviewed(), setReviewed);
     const statusOptions = STATUSES.filter(
       (s) => status() === s.value || all.some((e) => enabled(e) === (s.value === "enabled")),
     );
@@ -222,30 +222,24 @@ export function Templates() {
           </Show>
         }
         count={shown().length ? count(shown().length, "Template") : undefined}
-        imports={<ItemButtons items={importRecord()} />}
-        select={
-          <Show when={isAdmin(me)}>
-            <SelectButton selection={selection} disabled={!shown().length} />
-          </Show>
-        }
+        imports={<ItemButtons items={[importRecord]} />}
+        select={<SelectButton selection={selection} disabled={!shown().length} />}
         primary={
-          <Show when={isAdmin(me)}>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                openEditor({
-                  entry: {
-                    ...blank("styles"),
-                    data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
-                  },
-                  isNew: true,
-                })
-              }
-            >
-              <Icon of={Plus} />
-              New Template
-            </Button>
-          </Show>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              openEditor({
+                entry: {
+                  ...blank("styles"),
+                  data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
+                },
+                isNew: true,
+              })
+            }
+          >
+            <Icon of={Plus} />
+            New Template
+          </Button>
         }
         sort={
           <SortMenu
@@ -300,18 +294,16 @@ export function Templates() {
                     ]}
                     meta={meta(e(), g().title)}
                     trailing={
-                      <Show when={isAdmin(me)}>
-                        <Switch
-                          label={`Enable ${e().name}`}
-                          checked={enabled(e())}
-                          onChange={(on) => toggle(e(), on)}
-                        />
-                      </Show>
+                      <Switch
+                        label={`Enable ${e().name}`}
+                        checked={enabled(e())}
+                        onChange={(on) => toggle(e(), on)}
+                      />
                     }
                     menu={menu(
                       e(),
                       [],
-                      e().customised && isAdmin(me)
+                      e().customised
                         ? [
                             {
                               label: "Restore Built-In Wording",
