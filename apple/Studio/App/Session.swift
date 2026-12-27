@@ -58,6 +58,8 @@ final class Session {
   @ObservationIgnored private var lists: [GalleryQuery: MediaList] = [:]
   @ObservationIgnored private var recent: [GalleryQuery] = []
   @ObservationIgnored private var refreshing: Task<Void, Never>?
+  /// A read failed for want of a connection, so what it was for is still missing.
+  @ObservationIgnored private var missed = false
 
   init(account: StudioAccount) {
     self.account = account
@@ -140,7 +142,7 @@ final class Session {
 
   private func note(_ error: StudioError) {
     switch error {
-    case .offline, .unreachable: offline = true
+    case .offline, .unreachable: (offline, missed) = (true, true)
     default: if error.isSignedOut { ended() }
     }
   }
@@ -176,6 +178,11 @@ final class Session {
       offline = false
       // What changed while the events were lost comes from reading the queue again.
       queue.refresh()
+      if missed {
+        missed = false
+        refreshAccount()
+        tell(.reset)
+      }
     case .lost:
       offline = true
     case .event(let event):
