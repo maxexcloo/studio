@@ -163,10 +163,11 @@ extension Session {
   func importClipboard() {
     #if os(iOS)
       let board = UIPasteboard.general
-      if let provider = board.itemProviders.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }) {
-        let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) ? .image : .movie
-        Task { await perform { await bring([try await BroughtFile(from: provider, as: type).url]) } }
-        return
+      for provider in board.itemProviders {
+        for kind in [UTType.image, .movie] where !provider.registeredContentTypes(conformingTo: kind).isEmpty {
+          Task { await perform { await bring([try await BroughtFile(from: provider, as: kind).url]) } }
+          return
+        }
       }
       let link = board.url ?? board.string.flatMap(Self.link)
     #else

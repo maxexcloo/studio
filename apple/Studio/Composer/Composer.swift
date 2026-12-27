@@ -321,6 +321,14 @@ final class Composer {
     for _ in 0..<50 where !catalogue.loaded { try? await Task.sleep(for: .milliseconds(100)) }
   }
 
+  /// Where in its song a video begins, in whole seconds, while it has one.
+  var songStart: (now: Int, last: Int, fps: Int)? {
+    guard let fps = caps?.length?.fps, fps > 0, draft.reference(ReferenceSlot(role: .song, index: 0, title: "")) != nil else { return nil }
+    let frames = Int(fps.rounded())
+    let last = max(0, seconds - 1)
+    return (min((draft.guideFrame ?? 0) / frames, last), last, frames)
+  }
+
   /// The model a mask is painted for: the draft's where it paints, else the first ready that does.
   var painter: MediaModel? {
     model?.caps.inpaint == true ? model : Catalogue.first(models.filter { $0.caps.inpaint == true && $0.runs })
