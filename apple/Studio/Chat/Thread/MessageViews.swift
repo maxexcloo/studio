@@ -145,7 +145,7 @@ private struct MessageEditor: View {
       HStack {
         Button("Cancel", role: .cancel) { thread.editing = nil }.keyboardShortcut(.cancelAction)
         AsyncButton("Send") { if await thread.edit(message, to: words) { thread.editing = nil } }
-          .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
+          .prominent().keyboardShortcut(.return, modifiers: .command)
           .disabled(words.isEmpty || text == message.content || thread.running)
       }
       .controlSize(.small)

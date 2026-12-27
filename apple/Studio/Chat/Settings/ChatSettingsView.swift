@@ -257,7 +257,7 @@ private struct NamedField<Field: View>: View {
   @ViewBuilder let field: Field
 
   var body: some View {
-    LabeledContent(name) { field.labelsHidden().multilineTextAlignment(.trailing).accessibilityLabel(name) }
+    LabeledContent(name) { field.labelsHidden().multilineTextAlignment(.trailing) }
   }
 }
 

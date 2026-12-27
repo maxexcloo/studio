@@ -207,7 +207,7 @@ private struct HeldCall: View {
       if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary) }
       if answerable, let thread {
         FlowLayout(spacing: 8) {
-          Button("Allow") { answer { await thread.allow(call, always: false) } }.buttonStyle(.borderedProminent)
+          Button("Allow") { answer { await thread.allow(call, always: false) } }.prominent()
           if call.name.contains("__") {
             Button("Always Allow") { answer { await thread.allow(call, always: true) } }.buttonStyle(.bordered)
           }

@@ -77,7 +77,7 @@ struct ChatSharing: View {
         Button("Copy Public Link", systemImage: "globe") { Clipboard.copy(url.absoluteString) }
       }
       Button("Update Link", systemImage: "arrow.clockwise") { Task { _ = await store.share(chat.id) } }.disabled(unsaid)
-      Button("Revoke Link", systemImage: "link.badge.minus", role: .destructive) { Task { await store.revoke(chat.id) } }
+      Button("Revoke Link", systemImage: "network.slash", role: .destructive) { Task { await store.revoke(chat.id) } }
     }
   }
 }

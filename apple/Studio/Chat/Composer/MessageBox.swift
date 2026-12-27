@@ -118,7 +118,7 @@ struct MessageBox: View {
         Button("Stop", systemImage: "stop.fill") { thread.stop() }.controlIcon()
       }
       Button("Send", systemImage: "arrow.up") { send() }
-        .labelStyle(.iconOnly).fontWeight(.semibold).buttonStyle(.borderedProminent).buttonBorderShape(.circle)
+        .labelStyle(.iconOnly).fontWeight(.semibold).prominent().buttonBorderShape(.circle)
         .disabled(!box.ready).accessibilityIdentifier("send")
     }
   }
