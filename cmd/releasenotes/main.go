@@ -578,7 +578,7 @@ func classify(subject string, convType string) category {
 		"one", "details", "view", "viewer", "gallery", "composer", "dream",
 		"chat", "iterate", "compare", "civitai", "reddit", "browse", "library",
 		"activity", "performance", "taste", "character", "characters", "settings",
-		"videos", "images", "audio", "loras", "item", "runs",
+		"videos", "images", "audio", "loras", "item", "runs", "storyboard",
 	) || containsAny(lower,
 		"screen review", "toolbar", "sidebar", "top bar", "menu", "menus",
 		"dialog", "modal", "drawer", "badge", "badges", "button", "buttons",

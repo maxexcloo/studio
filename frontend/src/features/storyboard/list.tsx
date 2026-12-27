@@ -1,0 +1,71 @@
+import { useNavigate } from "@solidjs/router";
+import { Plus } from "lucide";
+import { createMemo, For, Show } from "solid-js";
+
+import { kept } from "../../lib/entry";
+import { ago } from "../../lib/format";
+import { matches } from "../../lib/search";
+import { useStoryboards } from "../../queries/storyboard";
+import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
+import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
+import { Page } from "../../ui/page";
+import { Toolbar } from "../../ui/toolbar";
+import { StoryboardForm } from "./form";
+import { Header, lengthOf } from "./header";
+import { nameOf, useDeleteItem } from "./menu";
+import { drafting, setDrafting } from "./open";
+
+/** Every storyboard, the latest changed first. */
+export function Storyboards(props: { back: () => void }) {
+  const navigate = useNavigate();
+  const storyboards = useStoryboards();
+  const deleteItem = useDeleteItem();
+  const [q, setQ] = kept("storyboards:q", "");
+  const all = () => storyboards.data ?? [];
+  const shown = createMemo(() => all().filter((b) => matches(`${b.title} ${b.brief}`, q())));
+  return (
+    <>
+      <Header title="Storyboards" back={props.back} />
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <Page width="reading" class="flex flex-1 flex-col gap-3 pb-8">
+          <Toolbar
+            placed
+            noun="Storyboards"
+            q={q()}
+            onQ={setQ}
+            primary={
+              <Button variant="secondary" onClick={() => setDrafting({})}>
+                <Icon of={Plus} />
+                New Storyboard
+              </Button>
+            }
+          />
+          <Show
+            when={shown().length}
+            fallback={<Empty>{all().length ? "No Matches" : "No Storyboards"}</Empty>}
+          >
+            <Group>
+              <For each={shown()} keyed={(b) => b.id}>
+                {(b) => (
+                  <RecordRow
+                    name={nameOf(b())}
+                    meta={`${lengthOf(b().shots, b().seconds)} · ${ago(b().updatedAt)}`}
+                    onOpen={() => navigate(`/storyboard/${b().id}`)}
+                    menu={() => [deleteItem(b())]}
+                  />
+                )}
+              </For>
+            </Group>
+          </Show>
+        </Page>
+      </div>
+      <StoryboardForm
+        from={drafting()}
+        onClose={() => setDrafting(undefined)}
+        onSaved={(b) => navigate(`/storyboard/${b.id}`)}
+      />
+    </>
+  );
+}

@@ -12,11 +12,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
+	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 )
 
 // All are the plugins by ID.
 var All = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
-	"mcp": mcp.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}, "taste": taste.Plugin{},
+	"mcp": mcp.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "taste": taste.Plugin{},
 }

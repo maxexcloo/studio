@@ -14,6 +14,7 @@ import {
   projectInfo,
   redditInfo,
   str,
+  storyboardInfo,
   strings,
   tasteInfo,
   type ToolInfo,
@@ -459,6 +460,8 @@ export function toolInfo(
       case "comparisons":
       case "variants":
         return comparisonsInfo(value, resolve);
+      case "storyboard":
+        return storyboardInfo(value);
       case "preferences":
       case "set_preferences":
         return preferencesInfo(name, argObj, value, resolve);

@@ -371,6 +371,19 @@ const SCREENS: Screen[] = [
       ),
   ],
 
+  [
+    "storyboards",
+    (c) =>
+      at(c.page, "/storyboard", (p) => p.getByRole("button", { name: /^The Last Ferry/ }).first()),
+  ],
+  [
+    "storyboard",
+    (c) =>
+      at(c.page, `/storyboard/${c.tour.storyboard}`, (p) =>
+        p.getByRole("heading", { name: "The Last Ferry" }),
+      ),
+  ],
+
   // Browse
   ["browse-civitai", (c) => openSource(c.page, "Civitai")],
   [

@@ -16,7 +16,7 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 - **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Radiance › More** offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**. When the file has changed since Radiance last loaded it, administrators see a notice offering **Reload**.
 - **Validation:** run `studio --config studio.yaml --check` to validate environment variables, YAML and stored settings without starting the server. Errors name the exact key or environment variable to fix.
 - **Export:** **Administration › Upkeep › Export Settings** downloads your effective non-default settings as a clean `studio.yaml` file (referencing secrets by `-env` variable name only, never secret values).
-- **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
+- **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP**, **Reddit** and **Storyboard** start off.
 - **Connection Health:** **Administration › Connections** tests Radiance, `studio-agent` and every enabled plugin's upstream service, one with **Test** or all with **Test All**, and reports any error.
 
 - [Precedence](#precedence)
@@ -150,18 +150,19 @@ Every plugin has a `plugins.<name>.enabled` switch (editable in Administration �
 
 ### Overview
 
-| Plugin    | Default | Needs   | Purpose                                                                                   |
-| --------- | ------- | ------- | ----------------------------------------------------------------------------------------- |
-| `chat`    | **On**  | —       | Conversational assistant with Studio media, gallery and external tools                    |
-| `compare` | **On**  | —       | Side-by-side multi-parameter comparisons                                                  |
-| `dream`   | **On**  | `taste` | Idle-time image and video generation deck                                                 |
-| `push`    | **On**  | —       | Web Push notifications (generates its own keys in `data-dir`; needs HTTPS or `localhost`) |
-| `shares`  | **On**  | —       | Revocable public share links for gallery items and chats                                  |
-| `taste`   | **On**  | —       | Learnt taste profile and `Always` / `Never` Prompt Rules                                  |
-| `civitai` | Off     | —       | Browse Civitai, import media and install LoRAs                                            |
-| `cloud`   | Off     | —       | OpenAI-compatible cloud image, video, text and embedding gateways                         |
-| `mcp`     | Off     | —       | Streamable HTTP MCP server (`/mcp`) and outside MCP servers for Chat                      |
-| `reddit`  | Off     | —       | Browse Reddit through Redlib and import posts                                             |
+| Plugin       | Default | Needs   | Purpose                                                                                   |
+| ------------ | ------- | ------- | ----------------------------------------------------------------------------------------- |
+| `chat`       | **On**  | —       | Conversational assistant with Studio media, gallery and external tools                    |
+| `compare`    | **On**  | —       | Side-by-side multi-parameter comparisons                                                  |
+| `dream`      | **On**  | `taste` | Idle-time image and video generation deck                                                 |
+| `push`       | **On**  | —       | Web Push notifications (generates its own keys in `data-dir`; needs HTTPS or `localhost`) |
+| `shares`     | **On**  | —       | Revocable public share links for gallery items and chats                                  |
+| `taste`      | **On**  | —       | Learnt taste profile and `Always` / `Never` Prompt Rules                                  |
+| `civitai`    | Off     | —       | Browse Civitai, import media and install LoRAs                                            |
+| `cloud`      | Off     | —       | OpenAI-compatible cloud image, video, text and embedding gateways                         |
+| `mcp`        | Off     | —       | Streamable HTTP MCP server (`/mcp`) and outside MCP servers for Chat                      |
+| `reddit`     | Off     | —       | Browse Reddit through Redlib and import posts                                             |
+| `storyboard` | Off     | —       | Shot lists for planning a video, written by hand or by Chat's text model                  |
 
 ### Civitai (`plugins.civitai`)
 

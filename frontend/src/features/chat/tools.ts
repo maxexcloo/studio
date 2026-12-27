@@ -117,7 +117,7 @@ type Link = { label: string; href: string };
 const MOST = 6;
 
 /**
- * What a call's result opens in Studio: a comparison it ran or read, a Dream project, a character it
+ * What a call's result opens in Studio: a comparison it ran or read, a storyboard, a Dream project, a character it
  * saved or a collection it filled or renamed, each by its name, as Studio's own screens show them.
  */
 export function toolLinks(name: string, content: string | undefined): Link[] {
@@ -140,6 +140,10 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
         label: Array.isArray(value.comparisons) && c.title ? c.title : "Open Comparison",
         href: `/compare/${c.id}`,
       }));
+  if (name === "storyboard")
+    return records(value.storyboards, value)
+      .slice(0, MOST)
+      .map((b) => ({ label: b.title || "Open Storyboard", href: `/storyboard/${b.id}` }));
   if (name === "project" || name === "edit_project")
     return records(value.projects, value)
       .filter((p) => p.name)

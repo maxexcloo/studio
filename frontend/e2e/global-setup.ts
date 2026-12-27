@@ -113,6 +113,7 @@ plugins:
   compare: { enabled: true }
   dream: { enabled: true, daily-limit-images: 4, models: [fixture-image] }
   reddit: { enabled: true, redlib-url: "${redlib.origin}", redlib-link-url: "${redlib.origin}" }
+  storyboard: { enabled: true }
   taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);

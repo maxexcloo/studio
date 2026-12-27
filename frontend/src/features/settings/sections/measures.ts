@@ -56,6 +56,7 @@ export const JOBS: Record<string, string> = {
   recreate: "Recreate",
   rewrite: "Enhance",
   "run-name": "Run Name",
+  storyboard: "Storyboard",
   style: "Style",
   suggest: "Suggest",
   summary: "Summary",

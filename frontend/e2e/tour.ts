@@ -17,6 +17,7 @@ export interface TourSeed {
   image: number;
   /** The highest seeded media ID; screens that don't generate filter out later temporary items. */
   lastMedia: number;
+  storyboard: number;
   video: number;
 }
 

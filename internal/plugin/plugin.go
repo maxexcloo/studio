@@ -259,6 +259,29 @@ type Chats struct {
 	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
 	// context for a writer.
 	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
+	// Shots has the account's text model write a storyboard's shots, and a title for them.
+	Shots func(ctx context.Context, a store.Account, brief ShotBrief) (ShotList, error)
+}
+
+// ShotBrief is what a storyboard's shots are written from: its story or idea, how many to write and
+// the saved characters they may show.
+type ShotBrief struct {
+	Brief      string
+	Count      int
+	Characters []store.Character
+}
+
+type ShotList struct {
+	Title string `json:"title"`
+	Shots []Shot `json:"shots"`
+}
+
+// Shot is one shot as the text model wrote it, naming the characters it shows.
+type Shot struct {
+	Prompt     string   `json:"prompt"`
+	Camera     string   `json:"camera"`
+	Seconds    float64  `json:"seconds"`
+	Characters []string `json:"characters"`
 }
 
 // ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.
