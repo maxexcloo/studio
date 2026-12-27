@@ -40,7 +40,6 @@ test("Follow keeps a subreddit among Reddit's places, with one feed of everythin
   if (!isPhone(page)) {
     // A post's menu follows its author too.
     await browser(page).locator("[data-post]").first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
     const author = page.getByRole("menuitem", { name: /^(Follow|Unfollow) u\/heronwatcher$/ });
     const wanted = (await author.textContent())!.startsWith("Follow");
     await author.click();
@@ -73,14 +72,14 @@ test("A followed Civitai creator opens from the places' Following, which lists t
   await showTab(page, "Images");
   await browser(page).locator("[data-tile] a").first().click();
   await expect(civitaiViewer(page)).toBeAttached();
-  const like = page.locator("[data-chrome]").getByRole("button", { name: "Like", exact: true });
-  await like.click();
+  const more = page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true });
+  await more.click();
   const followed = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().includes("/follows/"),
   );
   await page.getByRole("menuitem", { name: `Follow ${creator}`, exact: true }).click();
   await followed;
-  await like.click();
+  await more.click();
   await expect(
     page.getByRole("menuitem", { name: `Unfollow ${creator}`, exact: true }),
   ).toBeVisible();
@@ -137,7 +136,7 @@ test("A new Civitai collection says it is empty, whatever else is liked @shared"
   };
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
   await create(unique("Herons"));
   await places(page).click();
   await create(unique("Egrets"));

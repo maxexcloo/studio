@@ -63,7 +63,7 @@ function DreamMenu() {
             ...actions,
             {
               label: "Discards",
-              description: "Results you disliked.",
+              description: "What Dream didn't keep.",
               icon: <Icon of={ArchiveRestore} />,
               divider: actions.length > 0,
               onSelect: () => navigate("/dream-settings/discards"),

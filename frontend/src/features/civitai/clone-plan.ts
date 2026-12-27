@@ -8,7 +8,7 @@ import type {
 } from "../../api/types.gen";
 import { askAssistant } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
-import { matchInstalledLora, stripLoraTags } from "../browse/prompt";
+import { isLora, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { referencesOf, withCharacter } from "../composer/character-prompt";
 import { OFF } from "../composer/enhance";
 import { aspectOf, dimensions, slots, usualPixels } from "../composer/profile";
@@ -24,8 +24,6 @@ export type CloneLora = {
   triggers?: string[];
 };
 
-const LORA = /^(lora|locon|dora|lyco)/i;
-
 /** The LoRAs an item used, matched to those installed here by Civitai version, else by name. */
 export function cloneLoras(
   made: CivitaiGeneration | undefined,
@@ -35,7 +33,7 @@ export function cloneLoras(
   return (made?.resources ?? []).flatMap((r, i) => {
     const ref = String(r.versionId ?? r.hash ?? "");
     const model = ref ? named.find((n) => n.ref === ref) : undefined;
-    if (!LORA.test(model?.type ?? r.type ?? "")) return [];
+    if (!isLora(model?.type ?? r.type)) return [];
     const own = model
       ? library.find((l) => l.installed && l.id === model.libraryId)
       : matchInstalledLora(r.name, library);

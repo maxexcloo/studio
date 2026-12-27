@@ -657,6 +657,14 @@ export interface StudioRoutes {
     response: Array<StoreCollection> | null;
     transport: "json";
   };
+  "GET /api/gallery/collections/holding": {
+    params: Record<string, never>;
+    query: { "id"?: string | string[]; };
+    headers: Record<string, never>;
+    request: void;
+    response: Array<string> | null;
+    transport: "json";
+  };
   "GET /api/gallery/counts": {
     params: Record<string, never>;
     query: { "kind"?: string; };
@@ -1243,7 +1251,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1263,6 +1271,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamDeckCounts;
+    transport: "json";
+  };
+  "GET /api/plugins/dream/estimate": {
+    params: Record<string, never>;
+    query: { "window"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamEstimate;
     transport: "json";
   };
   "GET /api/plugins/dream/inbox": {
@@ -1323,7 +1339,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -3749,11 +3765,13 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
 export type DreamDeleted = { "deleted": number; };
 
 export type DreamDismissed = { "dismissed": number; "ids": Array<number> | null; };
+
+export type DreamEstimate = { "accounts": number; "images": number; "known": boolean; "upkeep": boolean; "videos": number; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
@@ -3851,7 +3869,9 @@ export type DreamVisited = { "since": number | null; };
 
 export type DreamWithdrawn = { "withdrawn": number; };
 
-export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "tasks": Array<GalleryTask> | null; "vectors": number; "vectorsOn": boolean; };
+
+export type GalleryTask = { "id": string; "lastRun"?: string; "nextRun"?: string; "state"?: string; "waiting": number; };
 
 export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 

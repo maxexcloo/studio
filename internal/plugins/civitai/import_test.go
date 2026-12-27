@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,10 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	migrations, _ := fs.Sub(contents, "migrations")
+	if err := db.MigratePlugin(t.Context(), "civitai", migrations); err != nil {
+		t.Fatal(err)
+	}
 	picture, err := os.ReadFile("../../radiancefake/testdata/image.png")
 	if err != nil {
 		t.Fatal(err)
@@ -56,8 +61,11 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Media: files, Context: context.Background(), client: client,
+	s := &service{Store: db, Media: files, Context: context.Background(), Publish: events.New().Publish, Enabled: func(string) bool { return false }, client: client,
 		cache: &answers{entries: map[string]answer{}}, download: &http.Client{Transport: pictures{picture}}}
+	if _, err := s.changeBookmarks(t.Context(), account, bookmarkChange{Items: []bookmarkEdit{{Kind: "media", ID: 5}}}); err != nil {
+		t.Fatal(err)
+	}
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/media/5/import", nil)
 	r.SetPathValue("id", "5")
@@ -80,6 +88,9 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 		params.ModelName != "inkwell" || params.Generation.Steps != "20" || params.Generation.Guidance != "7" ||
 		saved.Settings.Seed == nil || *saved.Settings.Seed != 18446744073709551615 || saved.SetID == nil {
 		t.Fatalf("imported %+v with %+v", saved, params)
+	}
+	if saved.Verdict != "star" {
+		t.Fatalf("a liked image arrived %q", saved.Verdict)
 	}
 	// Several import as a tool asks, one already here as itself and one Civitai lacks saying so.
 	answer, err := s.saveTool(t.Context(), account, json.RawMessage(`{"action":"import","ids":[5,6]}`))

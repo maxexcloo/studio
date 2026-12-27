@@ -55,6 +55,7 @@ test("A link from before Library's sections moved lands on their new address @sh
     ["/library/taste", "/dream-settings/taste"],
     ["/library/projects?project=none", "/dream-settings/projects?project=none"],
     ["/settings/admin", "/administration"],
+    ["/settings/prompt-rules", "/dream-settings/taste"],
     ["/settings/workers", "/administration/workers"],
   ] as const) {
     await open(page, old);

@@ -235,6 +235,9 @@ public enum API {
   public static func getGalleryCollections() -> StudioRequest<[StoreCollection]> {
     StudioRequest("GET", "/api/gallery/collections")
   }
+  public static func getGalleryCollectionsHolding(id: [String] = []) -> StudioRequest<[String]> {
+    StudioRequest("GET", "/api/gallery/collections/holding", query: [Wire.query("id", id)])
+  }
   public static func getGalleryCounts(kind: String? = nil) -> StudioRequest<StoreGalleryCounts> {
     StudioRequest("GET", "/api/gallery/counts", query: [Wire.query("kind", kind)])
   }
@@ -454,14 +457,17 @@ public enum API {
   public static func getDreamAccountsState(id: Int) -> StudioRequest<DreamPausedState> {
     StudioRequest("GET", "/api/plugins/dream/accounts/\(Wire.segment(id))/state")
   }
-  public static func getDreamCards(aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil, status: String? = nil) -> StudioRequest<DreamCardPage> {
-    StudioRequest("GET", "/api/plugins/dream/cards", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source), Wire.query("status", status)])
+  public static func getDreamCards(aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil) -> StudioRequest<DreamCardPage> {
+    StudioRequest("GET", "/api/plugins/dream/cards", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source)])
   }
   public static func getDreamChats() -> StudioRequest<DreamAttachedChats> {
     StudioRequest("GET", "/api/plugins/dream/chats")
   }
   public static func getDreamCount() -> StudioRequest<DreamDeckCounts> {
     StudioRequest("GET", "/api/plugins/dream/count")
+  }
+  public static func getDreamEstimate(window: String? = nil) -> StudioRequest<DreamEstimate> {
+    StudioRequest("GET", "/api/plugins/dream/estimate", query: [Wire.query("window", window)])
   }
   public static func getDreamInbox(status: String? = nil) -> StudioRequest<DreamProposalList> {
     StudioRequest("GET", "/api/plugins/dream/inbox", query: [Wire.query("status", status)])
@@ -484,8 +490,8 @@ public enum API {
   public static func getDreamProjectsChanges(id: Int) -> StudioRequest<DreamProjectHistory> {
     StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/changes")
   }
-  public static func getDreamProjectsResults(id: Int, aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil, status: String? = nil) -> StudioRequest<DreamCardPage> {
-    StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/results", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source), Wire.query("status", status)])
+  public static func getDreamProjectsResults(id: Int, aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil) -> StudioRequest<DreamCardPage> {
+    StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/results", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source)])
   }
   public static func getDreamProjectsSources(id: Int) -> StudioRequest<DreamSourceList> {
     StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/sources")
@@ -2808,7 +2814,6 @@ public struct DreamDeckFacets: Codable, Equatable, Sendable {
   public var modelNames: [String: String]
   public var models: [String]
   public var projects: [Int]
-  public var setAside: Int?
   public var sources: [String]
 }
 
@@ -2819,6 +2824,14 @@ public struct DreamDeleted: Codable, Equatable, Sendable {
 public struct DreamDismissed: Codable, Equatable, Sendable {
   public var dismissed: Int
   public var ids: [Int]
+}
+
+public struct DreamEstimate: Codable, Equatable, Sendable {
+  public var accounts: Int
+  public var images: Int
+  public var known: Bool
+  public var upkeep: Bool
+  public var videos: Int
 }
 
 public struct DreamFeedbackInput: Codable, Equatable, Sendable {
@@ -3294,8 +3307,17 @@ public struct GalleryStatus: Codable, Equatable, Sendable {
   public var failed: Int
   public var nextRun: String?
   public var refusal: String?
+  public var tasks: [GalleryTask]
   public var vectors: Int
   public var vectorsOn: Bool
+}
+
+public struct GalleryTask: Codable, Equatable, Sendable {
+  public var id: String
+  public var lastRun: String?
+  public var nextRun: String?
+  public var state: String?
+  public var waiting: Int
 }
 
 public struct HttpapiAccountEditInput: Codable, Equatable, Sendable {

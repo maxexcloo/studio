@@ -1,14 +1,26 @@
+import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 
 import { useConfirmAvoid, useDismissAsk, useSuggestedAvoids } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Page } from "../../ui/page";
+import { toast } from "../../ui/toast";
 
 /** What Dream's passes suggest avoiding, one at a time: Confirm makes it a rule everywhere, Dismiss stops suggesting it. */
 export function AvoidSuggestion() {
   const suggested = useSuggestedAvoids();
   const confirm = useConfirmAvoid();
   const dismiss = useDismissAsk();
+  const navigate = useNavigate();
+  const avoid = (phrase: string) =>
+    confirm(phrase)?.then(
+      () =>
+        toast.success(`Added “${phrase}” to Never`, {
+          action: { label: "Open", onClick: () => navigate("/dream-settings/taste") },
+        }),
+      // The shared toast reports a failed save.
+      () => {},
+    );
   return (
     <Show when={suggested.data?.[0]}>
       {(ask) => (
@@ -32,7 +44,7 @@ export function AvoidSuggestion() {
             size="sm"
             variant="secondary"
             class="shrink-0"
-            onClick={() => confirm(ask().phrase)}
+            onClick={() => void avoid(ask().phrase)}
           >
             Confirm
           </Button>

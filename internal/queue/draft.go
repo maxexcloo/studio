@@ -6,6 +6,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"slices"
+	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -49,23 +52,24 @@ func batchImageCount(jobs []store.Job) int {
 	return images
 }
 
-// applyDraftSize scales a bulk image job down to ~1K when the batch meets the account's Images Bulk Draft threshold.
-func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage, batchImages int) error {
+// applyDraftSize scales a bulk image job down to ~1K and marks it a draft when the batch meets the
+// account's Images Bulk Draft threshold. A draft run again stays one.
+func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
 	if job.Route() != "image" || job.Action == "upscale" {
 		return nil
 	}
-	prefs, err := q.db.Preferences(ctx, a.ID)
-	if err != nil {
-		return err
-	}
-	minImages, _ := prefs.DraftThreshold()
-	if minImages <= 0 {
-		return nil
-	}
-	var count int
-	_ = json.Unmarshal(params["n"], &count)
-	if max(batchImages, count) < minImages {
-		return nil
+	if !job.Draft {
+		prefs, err := q.db.Preferences(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		minImages := prefs.DraftThreshold()
+		var count int
+		_ = json.Unmarshal(params["n"], &count)
+		if minImages <= 0 || max(batchImages, count) < minImages {
+			return nil
+		}
+		job.Draft = true
 	}
 	if job.Provider == store.ProviderCloud {
 		var res string
@@ -101,29 +105,86 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job store.J
 	return nil
 }
 
-// PromoteLiked queues a higher-res upgrade (upscale or native remake) for a liked ~1K draft image
-// from a bulk run when the account has Images Bulk Draft turned on.
-func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, mediaID int64) error {
+type requestKey struct{}
+
+// request counts the images one request makes, which may take several calls.
+type request struct{ made, total atomic.Int64 }
+
+// WithRequest makes the runs queued under ctx one request, such as a chat reply's, so its calls
+// count together towards a bulk run.
+func WithRequest(ctx context.Context) context.Context {
+	return context.WithValue(ctx, requestKey{}, &request{})
+}
+
+// WithTotal says how many images the request under ctx makes across all its calls, so the first
+// ones draft with the rest.
+func WithTotal(ctx context.Context, images int) context.Context {
+	r, ok := ctx.Value(requestKey{}).(*request)
+	if !ok {
+		ctx = WithRequest(ctx)
+		r = ctx.Value(requestKey{}).(*request)
+	}
+	r.total.Store(max(r.total.Load(), int64(images)))
+	return ctx
+}
+
+// requestImages adds a batch to the request under ctx and returns how many images the request makes
+// so far, or in all where that is known, with an undo for a batch that is refused. A comparison
+// counts alone, with those of its jobs held for later (WithBatch), so that its sides stay one size.
+func requestImages(ctx context.Context, jobs []store.Job) (int, func()) {
+	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
+		jobs = whole
+	}
+	batch := batchImageCount(jobs)
+	r, ok := ctx.Value(requestKey{}).(*request)
+	if !ok || batch == 0 || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Origin == "compare" }) {
+		return batch, func() {}
+	}
+	made := r.made.Add(int64(batch))
+	return int(max(made, r.total.Load())), func() { r.made.Add(-int64(batch)) }
+}
+
+// Rate records an item's verdict, or undoes its last with a nil one, and upgrades a bulk draft it
+// newly likes. It also answers the verdict the item had.
+func (q *Queue) Rate(ctx context.Context, a store.Account, id int64, verdict *string) (store.Media, string, error) {
+	item, was, err := q.db.Rate(ctx, a.ID, id, verdict)
+	if err != nil {
+		return item, was, err
+	}
+	store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
+	if verdict != nil && *verdict == "star" && was != "star" {
+		q.PromoteLiked(ctx, a, id)
+	}
+	return item, was, nil
+}
+
+// PromoteLiked queues a higher-res upgrade (upscale or native remake) for each newly liked bulk
+// draft. The like stands whether or not its upgrade can be queued.
+func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, ids ...int64) {
+	for _, id := range ids {
+		// An upgrade is a request of its own, never part of the bulk run that asked for the like.
+		if err := q.promote(WithRequest(ctx), a, id); err != nil {
+			slog.Warn("upgrade a liked bulk draft", "media", id, "error", err)
+		}
+	}
+}
+
+func (q *Queue) promote(ctx context.Context, a store.Account, id int64) error {
+	if draft, err := q.db.IsDraft(ctx, a.ID, id); err != nil || !draft {
+		return err
+	}
+	item, err := q.db.Media(ctx, a.ID, id)
+	if err != nil {
+		return err
+	}
+	if item.Hidden || item.Width <= 0 || item.Height <= 0 || item.Width*item.Height > draftThreshold {
+		return nil
+	}
 	prefs, err := q.db.Preferences(ctx, a.ID)
 	if err != nil {
 		return err
 	}
-	minImages, mode := prefs.DraftThreshold()
-	if minImages <= 0 {
-		return nil
-	}
-	item, err := q.db.Media(ctx, a.ID, mediaID)
-	if err != nil || item.Kind != "image" || item.Hidden || item.Action == "upscale" {
-		return nil
-	}
-	if item.Width <= 0 || item.Height <= 0 || item.Width*item.Height > draftThreshold {
-		return nil
-	}
-	bulk, err := q.db.IsBulkImage(ctx, a.ID, mediaID, minImages)
-	if err != nil || !bulk {
-		return err
-	}
-	if mode == store.DraftModeRemake {
+	if prefs.DraftBulkImages != nil && *prefs.DraftBulkImages == store.DraftModeRemake {
 		handled, err := q.remakeLiked(ctx, a, item)
 		if err != nil || handled {
 			return err

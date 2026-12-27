@@ -2,18 +2,18 @@ import { Download } from "lucide";
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { ActionButton, BarDivider } from "../../ui/action-bar";
-import { DISLIKE, Icon } from "../../ui/icon";
+import { BarDivider } from "../../ui/action-bar";
 import type { MenuItem } from "../../ui/menu";
 import { BarAction } from "./bar-action";
 import type { ExternalAction } from "./external-viewer";
 import type { Source } from "./hides";
-import { actionRow, toggleHidden, type Hideable } from "./offer";
-import { LikeMenu, MoreMenu } from "./offer-bar";
+import { actionRow, collectionRow, toggleHidden, type Hideable } from "./offer";
+import { DislikeButton, LikeButton, MoreMenu } from "./offer-bar";
 
 /**
  * What a selection bar does with what is chosen, laid out as the gallery's: importing by name, a
- * hairline, Like and Dislike, then ⋯, which holds the import too on a phone.
+ * hairline, Like and Dislike, then ⋯, which holds the import too on a phone. A like or dislike
+ * finishes the selection.
  */
 export function SelectedActions(props: {
   source: Source;
@@ -21,10 +21,12 @@ export function SelectedActions(props: {
   onImport?: () => unknown;
   importing: boolean;
   liked: boolean;
-  /** Like's rows for all of them together. */
+  /** Likes them all, or takes their likes back once every one is liked. */
+  onLike: () => void;
+  /** Add to Collection's rows for all of them together. */
   collections: () => MenuItem[];
   hides: () => Hideable[];
-  /** Add to Project's row, none while Dream is off. */
+  /** Add to Dream Project's row, none while Dream is off. */
   project: MenuItem[];
   onDone: () => void;
 }) {
@@ -47,7 +49,11 @@ export function SelectedActions(props: {
         },
       })),
     }));
-  const more = () => [...(!desktop() && imports() ? [actionRow(imports()!)] : []), ...project()];
+  const more = () => [
+    ...(!desktop() && imports() ? [actionRow(imports()!)] : []),
+    collectionRow(props.collections()),
+    ...project(),
+  ];
   const disliked = () => props.hides().every((h) => h.hidden);
   return (
     <>
@@ -59,21 +65,21 @@ export function SelectedActions(props: {
           </>
         )}
       </Show>
-      <LikeMenu liked={props.liked} items={() => props.collections()} />
-      <ActionButton
-        label={disliked() ? "Undo Dislike" : "Dislike"}
+      <LikeButton
+        on={props.liked}
+        onClick={() => {
+          props.onLike();
+          props.onDone();
+        }}
+      />
+      <DislikeButton
         on={disliked()}
-        mark
         onClick={() => {
           toggleHidden(props.source, props.hides());
           props.onDone();
         }}
-      >
-        <Icon of={DISLIKE} class={disliked() ? "fill-danger text-danger" : undefined} />
-      </ActionButton>
-      <Show when={more().length}>
-        <MoreMenu items={more} />
-      </Show>
+      />
+      <MoreMenu items={more} />
     </>
   );
 }

@@ -60,6 +60,7 @@ type generateArgs struct {
 	RecipeClosest  bool           `json:"recipe_closest,omitempty"`
 	Tier           string         `json:"tier,omitempty"`
 	Count          int            `json:"count,omitempty"`
+	Total          int            `json:"total,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
 	Characters     []string       `json:"characters,omitempty"`
@@ -104,6 +105,7 @@ const generateSchema = `"prompt":{"type":"string","description":"One finished, s
 ` + recipeSchema + `,
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
+"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
@@ -494,6 +496,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.Run(ctx), raw)
 	if earlier, ok := recentGenerates.get(key); ok {
 		return earlier, nil
+	}
+	if args.Total > 0 {
+		ctx = queue.WithTotal(ctx, args.Total)
 	}
 	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); errors.Is(err, queue.ErrUnknownModel) {
 		return nil, unknownModels(err, entries, args.Kind, models)

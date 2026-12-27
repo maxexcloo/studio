@@ -6,7 +6,7 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
-import { PromptRules, TastePreferences } from "../../taste/preferences";
+import { TastePreferences } from "../../taste/preferences";
 import { DefaultsGroup } from "./default-rows";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
@@ -54,16 +54,10 @@ export function PersonSettings(props: {
         </div>
         <Show when={taste.data}>
           {(value) => (
-            <>
-              <PromptRules
-                prefs={value().preferences}
-                onSave={(patch) => saveTaste.mutate(patch)}
-              />
-              <TastePreferences
-                prefs={value().preferences}
-                onSave={(patch) => saveTaste.mutate(patch)}
-              />
-            </>
+            <TastePreferences
+              prefs={value().preferences}
+              onSave={(patch) => saveTaste.mutate(patch)}
+            />
           )}
         </Show>
       </div>

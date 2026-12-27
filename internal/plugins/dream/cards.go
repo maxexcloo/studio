@@ -111,7 +111,6 @@ type deckFacets struct {
 	ModelNames  map[string]string `json:"modelNames,omitempty"`
 	Models      []string          `json:"models"`
 	Projects    []int64           `json:"projects"`
-	SetAside    int               `json:"setAside,omitempty"`
 	Sources     []string          `json:"sources"`
 }
 
@@ -132,13 +131,13 @@ func groupOf(source string) string {
 	return ""
 }
 
-// deckFilter narrows the deck: by kind, status, aspect, family, format, video length, LoRA, source,
+// deckFilter narrows the deck: by kind, aspect, family, format, video length, LoRA, source,
 // model and project, oldest first or mixed (optionally seeded) if asked.
 type deckFilter struct {
-	kind, status, aspect, family, format, length, lora, source, model, seed string
-	familyModels, familyPrefixes                                            []string
-	project                                                                 int64
-	oldest, mixed                                                           bool
+	kind, aspect, family, format, length, lora, source, model, seed string
+	familyModels, familyPrefixes                                    []string
+	project                                                         int64
+	oldest, mixed                                                   bool
 }
 
 var cardFormats = []string{"single", "pair", "set"}
@@ -265,7 +264,6 @@ const apart = `(c.source='comparison')`
 
 type cardQuery struct {
 	Kind    string `json:"-" query:"kind"`
-	Status  string `json:"-" query:"status"`
 	Aspect  string `json:"-" query:"aspect"`
 	Family  string `json:"-" query:"family"`
 	Format  string `json:"-" query:"format"`
@@ -304,7 +302,6 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 	}
 	f := deckFilter{
 		kind:    q.Kind,
-		status:  q.Status,
 		aspect:  q.Aspect,
 		family:  q.Family,
 		format:  q.Format,
@@ -319,9 +316,6 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 	}
 	if f.kind != "" && f.kind != "image" && f.kind != "video" {
 		return cardPage{}, plugin.ToolError{Message: "Choose image or video"}
-	}
-	if f.status != "" && f.status != "discarded" {
-		return cardPage{}, plugin.ToolError{Message: "Choose discarded"}
 	}
 	if _, ok := cardAspects[f.aspect]; f.aspect != "" && !ok {
 		return cardPage{}, plugin.ToolError{Message: "Choose landscape, portrait or square"}
@@ -370,7 +364,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 			}
 		}
 		var undone []card
-		if view == "active" && f.status == "" {
+		if view == "active" {
 			if undone, err = readUndoneCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
 				return err
 			}
@@ -404,7 +398,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 			if out.Total, err = countCards(ctx, tx, a.ID, view, f, cursor); err != nil {
 				return err
 			}
-			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, f.status, modelFamilies, nameOf); err != nil {
+			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, modelFamilies, nameOf); err != nil {
 				return err
 			}
 		}
@@ -445,22 +439,15 @@ func nameCards(cards []card, families library.ModelFamilies, nameOf func(string)
 	}
 }
 
-// setAsideSQL matches cards Dream itself set aside whose discarded results still exist.
-const setAsideSQL = `c.status='decided' AND c.decided_by='dream' AND EXISTS (SELECT 1 FROM dream_members dm JOIN media m ON m.id=dm.media_id WHERE dm.card_id=c.id AND dm.choice='pass' AND m.hidden AND m.deleted_at IS NULL)`
-
-// readFacets reads what the deck's cards of a kind differ by, and counts any Dream set aside.
-func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
-	statusSQL := "c.status='ready'"
-	if status == "discarded" {
-		statusSQL = setAsideSQL
-	}
+// readFacets reads what the deck's cards of a kind differ by.
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,c.format,coalesce(c.project_id,0),coalesce(j.model,''),
 		coalesce(m.width,0),coalesce(m.height,0),coalesce(m.duration,0),coalesce(m.kind,'')
 		FROM dream_cards c
 		LEFT JOIN dream_jobs d ON d.card_id=c.id AND d.active=1
 		LEFT JOIN jobs j ON j.id=d.job_id
 		LEFT JOIN media m ON m.job_id=d.job_id AND m.deleted_at IS NULL
-		WHERE c.account_id=?1 AND `+statusSQL+` AND (?2='' OR c.kind=?2)`, account, kind)
+		WHERE c.account_id=?1 AND c.status='ready' AND (?2='' OR c.kind=?2)`, account, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -511,7 +498,7 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status str
 		JOIN dream_jobs d ON d.card_id=c.id AND d.active=1
 		JOIN media m ON m.job_id=d.job_id AND m.deleted_at IS NULL
 		JOIN media_loras l ON l.media_id=m.id
-		WHERE c.account_id=?1 AND `+statusSQL+` AND (?2='' OR c.kind=?2)
+		WHERE c.account_id=?1 AND c.status='ready' AND (?2='' OR c.kind=?2)
 		ORDER BY l.name`, account, kind)
 	if err != nil {
 		return nil, err
@@ -527,10 +514,6 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status str
 		}
 	}
 	if err := loraRows.Err(); err != nil {
-		return nil, err
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards c
-		WHERE c.account_id=?1 AND `+setAsideSQL+` AND (?2='' OR c.kind=?2)`, account, kind).Scan(&out.SetAside); err != nil {
 		return nil, err
 	}
 	slices.Sort(out.Aspects)
@@ -567,11 +550,7 @@ func cardsWhereSQL(account int64, view string, f deckFilter, cursor int64) (stri
 	args := []any{account}
 	switch view {
 	case "active":
-		if f.status == "discarded" {
-			where = append(where, setAsideSQL)
-		} else {
-			where = append(where, "c.status='ready'")
-		}
+		where = append(where, "c.status='ready'")
 		if cursor > 0 {
 			where = append(where, "c.id>?")
 			args = append(args, cursor)

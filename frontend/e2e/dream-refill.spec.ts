@@ -111,6 +111,9 @@ test("Dream suggests what its passes taught to avoid, for Confirm @shared", asyn
     never: true,
   });
   await expect(page.getByText("Avoid “clowns” everywhere?")).toHaveCount(0);
+  await expect(page.getByText("Added “clowns” to Never", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(/\/dream-settings\/taste$/);
 });
 
 test("Dream's menu shows its status and withdraws every failed card after confirming the count @shared", async ({

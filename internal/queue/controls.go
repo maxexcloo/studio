@@ -260,7 +260,7 @@ func again(old store.Job) store.Job {
 	return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, EnhanceAddOns: old.EnhanceAddOns, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID,
 		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-		Speed: old.Speed}
+		Speed: old.Speed, Draft: old.Draft}
 }
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
@@ -404,7 +404,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 			j.Status == "failed" && !j.Retryable
 	})
 	if len(jobs) == 0 {
-		return nil, fmt.Errorf("%w: nothing in this run is held", ErrJobState)
+		return nil, fmt.Errorf("%w: nothing in this run is paused", ErrJobState)
 	}
 	if !switches {
 		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {

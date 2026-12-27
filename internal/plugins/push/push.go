@@ -201,7 +201,7 @@ func (s *Service) job(account int64, kind string, value any) {
 	case "audio":
 		gallery = "/audio"
 	}
-	msg := Notification{Title: "Generation Failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
+	msg := Notification{Title: "Generation Failed", Body: "Open Studio to check this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
 		msg.Title, msg.Body = "Generation Finished", "Your generation is ready in Studio."
 		if len(job.ResultIDs) > 0 {
@@ -230,7 +230,7 @@ func (s *Service) dream(account int64, value any) {
 	case "quota_reached":
 		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: "Dream reached today's limit. More tomorrow.", URL: "/dream"}})
 	case "paused":
-		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to review or resume it.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to check or resume it.", URL: "/dream"}})
 	}
 }
 

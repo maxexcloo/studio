@@ -530,6 +530,26 @@ func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, e
 	})
 }
 
+// askedMedia is the items a list of IDs (?2) stands for among an account's (?1): an upscaled copy
+// stands for the item it belongs to, as in visibleIDs.
+const askedMedia = `SELECT DISTINCT iif(m.hidden=1 AND m.action='upscale',coalesce(m.parent_id,m.id),j.value) AS id
+	   FROM json_each(?2) j LEFT JOIN media m ON m.id=j.value AND m.account_id=?1`
+
+// CollectionsHolding is the IDs of the account's collections that hold every one of ids.
+func (s *Store) CollectionsHolding(ctx context.Context, account int64, ids []int64) ([]string, error) {
+	rows, err := s.read.QueryContext(ctx, `WITH asked AS (`+askedMedia+`)
+	   SELECT r.collection_id FROM gallery_collection_media r WHERE r.account_id=?1 AND r.media_id IN (SELECT id FROM asked)
+	   GROUP BY r.collection_id HAVING count(*)=(SELECT count(*) FROM asked) ORDER BY r.collection_id`, account, jsonIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (string, error) {
+		var id string
+		err := rows.Scan(&id)
+		return id, err
+	})
+}
+
 func (s *Store) SaveCollection(ctx context.Context, account int64, c Collection, ids *[]int64) (Collection, error) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_collections VALUES (?,?,?)
@@ -562,7 +582,7 @@ func (s *Store) ChangeCollectionMedia(ctx context.Context, account int64, id str
 				return err
 			}
 		} else if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_collection_media
-		   WHERE account_id=? AND collection_id=? AND media_id IN (SELECT value FROM json_each(?))`, account, id, jsonIDs(ids)); err != nil {
+		   WHERE account_id=?1 AND collection_id=?3 AND media_id IN (`+askedMedia+`)`, account, jsonIDs(ids), id); err != nil {
 			return err
 		}
 		return countCollection(ctx, tx, account, &c)

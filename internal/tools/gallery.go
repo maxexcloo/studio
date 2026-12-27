@@ -119,7 +119,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"action":{"enum":["get","versions","export"],"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
 "everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
@@ -141,7 +141,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
 			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), join videos into one, and manage collections, saved views, or result sets."},
-		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
+		"review": {Title: "Look at Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
 		"delete_media": {Title: "Delete Media", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteMedia, InputSchema: plugin.Schema(galleryIDs, `"ids"`),
@@ -543,6 +543,10 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
 			return nil, invalid("show original or upscale")
 		}
+		collections, err := s.Store.Collections(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
 			switch {
@@ -557,7 +561,19 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 					item, err = s.Store.Media(ctx, a.ID, *item.ParentID)
 				}
 			}
-			return plugin.MediaLinks(item), err
+			if err != nil {
+				return nil, err
+			}
+			held, err := s.Store.CollectionsHolding(ctx, a.ID, []int64{item.ID})
+			names := []string{}
+			for _, c := range collections {
+				if slices.Contains(held, c.ID) {
+					names = append(names, c.Name)
+				}
+			}
+			out := plugin.MediaLinks(item)
+			out["collections"] = names
+			return out, err
 		})
 	}
 	return nil, plugin.Choose([]string{"get", "versions", "export"})
@@ -641,10 +657,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 
 func (s services) galleryAction(ctx context.Context, a store.Account, id int64, args galleryArgs) (any, error) {
 	verdict := func(value *string) (any, error) {
-		item, err := s.Store.Verdict(ctx, a.ID, id, value)
-		if err == nil {
-			store.MediaVerdict.Publish(s.Publish, a.ID, item)
-		}
+		item, _, err := s.Queue.Rate(ctx, a, id, value)
 		return brief(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {

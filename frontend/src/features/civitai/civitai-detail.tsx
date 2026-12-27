@@ -201,6 +201,16 @@ export function CivitaiModel(props: Props) {
     const id = samples()[i]?.id;
     return id ? ready(full)?.find((x) => x.id === id) : undefined;
   };
+  createEffect(
+    () =>
+      sampleAt(
+        Math.max(
+          0,
+          samples().findIndex((s) => s.id && s.id === props.open.sample),
+        ),
+      ),
+    (item) => props.handoff.readAhead(item),
+  );
   const offer = (i: number): Offer => {
     const sample = sampleAt(i);
     return modelOffer(page.m()!, {
@@ -282,7 +292,6 @@ export function CivitaiModel(props: Props) {
                   <Recipe
                     item={sample()}
                     mine={props.mine}
-                    handoff={props.handoff}
                     onModel={(id, version, name) => {
                       if (id !== props.open.id) return props.onModel(id, version, name);
                       page.setVersion(version);

@@ -121,12 +121,12 @@
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
 # # and Dream reviews and proposals), which yields to people and runs only while its model is
-# # resident or a card has room for it; inside the window, captions and Dream reviews may also load
-# # the vision model in place of idle ones.
+# # resident or a card has room for it; inside its hours each task goes before Dream and may load
+# # its model in place of idle ones.
 # background:
-#   # When background work runs; 00:00-00:00, always. (app)
+#   # When Upkeep goes before Dream; 00:00-00:00, any hour. (app)
 #   window: 01:00-07:00
-#   # The window's time zone; unset, the server's. (app)
+#   # The time zone of Upkeep's and Dream's hours; unset, the server's. (app)
 #   timezone: UTC
 #   # Also runs when idle; 0 never. (app)
 #   idle-minutes: 15
@@ -142,6 +142,12 @@
 #   dream-reviews: true
 #   # Suggests projects to Dream's Inbox. (app)
 #   dream-proposals: true
+#   # When captions run; unset, Upkeep's hours. (app)
+#   captions-window: 01:00-07:00
+#   # When embeddings go before Dream; unset, Upkeep's hours. (app)
+#   embeddings-window: 01:00-07:00
+#   # When Dream reviews run; unset, Upkeep's hours. (app)
+#   dream-reviews-window: 01:00-07:00
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
@@ -241,6 +247,8 @@
 #     daily-limit-images: 200
 #     # Per account; 0 makes none. (app)
 #     daily-limit-videos: 100
+#     # When Dream may run; 00:00-00:00, any hour. (app)
+#     window: 00:00-00:00
 #     # On or off for everyone; unset, each chooses. (app)
 #     override: off
 #     # Highest anyone can choose; 0 never. (app)

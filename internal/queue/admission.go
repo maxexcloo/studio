@@ -87,21 +87,32 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 
 // admit prepares the jobs, then checks and saves them in one transaction.
 func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
-	if err := q.ctx.Err(); err != nil {
+	refs, err := q.save(ctx, a, jobs, link)
+	if err != nil {
 		return err
+	}
+	q.likeAnimated(ctx, a, jobs, refs)
+	return nil
+}
+
+// save admits the jobs and starts them, returning the references each was asked with.
+func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) (refs [][]store.Reference, err error) {
+	if err := q.ctx.Err(); err != nil {
+		return nil, err
 	}
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batch := jobs
-	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
-		batch = whole
-	}
-	batchImages := batchImageCount(batch)
+	batchImages, refused := requestImages(ctx, jobs)
+	defer func() {
+		if err != nil {
+			refused()
+		}
+	}()
 	for i, job := range jobs {
 		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		jobs[i] = prepared
 	}
@@ -109,9 +120,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	defer q.creating.Unlock()
 	saved, err := q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	refs := make([][]store.Reference, len(jobs))
+	refs = make([][]store.Reference, len(jobs))
 	for i, job := range jobs {
 		refs[i] = job.References
 	}
@@ -131,15 +142,13 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		}
 		q.publishPrompt(ctx, job)
 	}
-	q.likeAnimated(ctx, saved, refs)
-	return nil
+	return refs, nil
 }
 
 // likeAnimated stars the source image when a user animates it, unless it is already liked.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
-func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]store.Reference) {
-	type key struct{ account, media int64 }
-	seen := map[key]bool{}
+func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]store.Reference) {
+	seen := map[int64]bool{}
 	star := "star"
 	for i, job := range jobs {
 		if job.Kind != "video" || job.Origin == "dream" {
@@ -155,18 +164,15 @@ func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]sto
 			}
 		}
 		for _, id := range ids {
-			k := key{job.AccountID, id}
-			if seen[k] {
+			if seen[id] {
 				continue
 			}
-			seen[k] = true
-			item, err := q.db.Media(ctx, job.AccountID, id)
+			seen[id] = true
+			item, err := q.db.Media(ctx, a.ID, id)
 			if err != nil || item.Kind != "image" || item.Verdict == "star" {
 				continue
 			}
-			if updated, err := q.db.Verdict(ctx, job.AccountID, id, &star); err == nil {
-				store.MediaVerdict.Publish(q.hub.Publish, job.AccountID, updated)
-			}
+			_, _, _ = q.Rate(ctx, a, id, &star)
 		}
 	}
 }
@@ -299,7 +305,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
 		}
-		if err := q.applyDraftSize(ctx, a, job, params, batchImages); err != nil {
+		if err := q.applyDraftSize(ctx, a, &job, params, batchImages); err != nil {
 			return job, err
 		}
 		if err := q.fitSize(ctx, job, params); err != nil {

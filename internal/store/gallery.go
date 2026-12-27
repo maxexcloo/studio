@@ -677,6 +677,32 @@ func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (i
 	return item, was, err
 }
 
+// LikeImported likes an item imported from something its account liked, unless the account rated it
+// already. The outside like taught Taste, so this one doesn't teach it again.
+func (s *Store) LikeImported(ctx context.Context, account, id int64) (Media, bool, error) {
+	liked := false
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches)
+			SELECT id,verdict,?,0 FROM media WHERE id=? AND account_id=? AND verdict='neutral' AND deleted_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM media_verdicts WHERE media_id=media.id)`, time.Now().UnixMilli(), id, account)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		liked = true
+		_, err = tx.ExecContext(ctx, "UPDATE media SET verdict='star' WHERE id=?", id)
+		return err
+	})
+	if err != nil {
+		return Media{}, false, err
+	}
+	item, err := s.Media(ctx, account, id)
+	return item, liked, err
+}
+
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.
 func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
 	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))
@@ -820,25 +846,11 @@ func namedSet(ctx context.Context, db interface {
 	return id, err
 }
 
-// IsBulkImage reports whether media was made by a bulk image run (a batch of more than one image
-// job, or a single image job that asked for more than one image). A comparison's jobs are one run,
-// though a scouted one queues them in two.
-func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages int) (bool, error) {
-	if minImages <= 0 {
-		return false, nil
-	}
-	var bulk bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
-		WHERE m.id = ?1 AND m.account_id = ?2 AND j.kind = 'image'
-		  AND (
-			coalesce(json_extract(j.request, '$.n'), 1) >= ?3
-			OR (SELECT coalesce(sum(coalesce(json_extract(j2.request, '$.n'), 1)), 0)
-				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.kind = 'image'
-				  AND (j2.group_id = j.group_id OR j.origin = 'compare' AND j2.set_id = j.set_id)) >= ?3
-		  )
-	)`, id, account, minImages).Scan(&bulk)
-	return bulk, err
+// IsDraft reports whether an image was made small by a bulk run, whatever the account's setting is now.
+func (s *Store) IsDraft(ctx context.Context, account, id int64) (bool, error) {
+	var draft bool
+	err := s.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE id = ? AND account_id = ?", id, account).Scan(&draft)
+	return draft, err
 }
 
 // MaskedImage reports whether an image was made by an edit within a painted mask.

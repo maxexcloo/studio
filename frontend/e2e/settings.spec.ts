@@ -12,7 +12,6 @@ const SECTIONS = [
   ["settings/dream", "Dream"],
   ["settings/models", "Models"],
   ["settings/notifications", "Notifications"],
-  ["settings/prompt-rules", "Prompt Rules"],
   ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
@@ -441,12 +440,12 @@ test("Users creates a user and deletes it @shared", async ({ page }) => {
   await expect(more).toHaveCount(0);
 });
 
-test("Workers shows its services, queue hold, unfinished work and a way to Radiance's models @shared", async ({
+test("Workers shows its services, Pause Generations, unfinished work and a way to Radiance's models @shared", async ({
   page,
 }) => {
   await open(page, "/administration/workers");
   await expect(
-    page.getByRole("switch", { name: "Hold Generations", exact: true }),
+    page.getByRole("switch", { name: "Pause Generations", exact: true }),
   ).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
@@ -492,6 +491,18 @@ test("Dream's models row says how many of its models it uses @shared", async ({ 
   await open(page, "/administration/dream");
   const row = page.getByText("Models", { exact: true }).last().locator("xpath=../..");
   await expect(row.getByText(/^1 of \d+$/)).toBeVisible();
+});
+
+test("Dream's Hours say about how much it makes in them @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/estimate*", (route) =>
+    route.fulfill({ json: { accounts: 1, images: 118, known: true, upkeep: true, videos: 12 } }),
+  );
+  await open(page, "/administration/dream");
+  await expect(
+    page.getByText(
+      "About 120 images and 12 videos a day. Upkeep goes first where their hours meet.",
+    ),
+  ).toBeVisible();
 });
 
 test("Notifications offers its events", async ({ page }) => {

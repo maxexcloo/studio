@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { CopyPlus } from "lucide";
 import { createSignal, flush } from "solid-js";
 
 import { api } from "../../api/client";
@@ -14,12 +15,15 @@ import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { importCivitaiMedia } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import { useMakeMenus } from "../browse/make-menus";
 import { setBrowsing } from "../browse/open";
-import { matchInstalledLora, stripLoraTags } from "../browse/prompt";
+import { leftText, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
@@ -28,6 +32,10 @@ import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+import { cloneLoras } from "./clone-plan";
+
+/** The image or video the Clone sheet makes again while open. */
+export const [cloning, setCloning] = createSignal<CivitaiItem>();
 
 /** What the models an item used are asked for by. */
 export const refsOf = (item: CivitaiItem) => {
@@ -56,6 +64,17 @@ export const mediaToAdd = (items: CivitaiItem[]): ToAdd => ({
 /** The model and LoRAs an item recreates with here; none where this Studio runs neither. */
 type Recipe = { model?: string; loras?: { name: string; strength: number; enabled: boolean }[] };
 
+/** The models an item used, as Civitai names them; null where it couldn't be read. */
+type Used = CivitaiUsedResource[] | null;
+
+/** Clone, with how many LoRAs it could install. */
+const cloneRow = (item: CivitaiItem, missing?: number): MenuItem => ({
+  label: "Clone…",
+  description: missing ? leftText(missing) : undefined,
+  icon: <Icon of={CopyPlus} />,
+  onSelect: () => setCloning(item),
+});
+
 /** Whether the account may install LoRAs: an administrator's, with studio-agent beside Radiance. */
 export function useInstalls() {
   const me = useMe(),
@@ -72,8 +91,9 @@ export function useHandoff(mine: Mine) {
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const make = useMakeMenus();
-  // Each item's recipe once read, which its Animate and Recreate menus wait for.
-  const [recipes, setRecipes] = createSignal<Record<number, Recipe>>({});
+  // What items used once read, by what they ask for, which their menus wait for.
+  const [read, setRead] = createSignal<Record<string, Used>>({});
+  const keyOf = (item: CivitaiItem) => JSON.stringify(refsOf(item));
   const go = (to: string) => {
     setBrowsing(undefined);
     navigate(to);
@@ -88,17 +108,48 @@ export function useHandoff(mine: Mine) {
     flush();
     openNarrowed(navigate, kind, () => narrow(kind, { set: run }));
   };
-  /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, and those LoRAs. */
-  const recipe = async (item: CivitaiItem): Promise<Recipe> => {
+  /** The models an item used, kept for its menus; none where Civitai can't be read. */
+  const load = async (item: CivitaiItem): Promise<Used> => {
     const { versions, hashes } = refsOf(item);
-    const used: CivitaiUsedResource[] =
-      versions.length || hashes.length
-        ? await queryClient.fetchQuery(civitaiQueries.resources(versions, hashes)).then(
-            (r) => r.items ?? [],
-            () => [],
-          )
-        : [];
-    return recipeOf(item, used);
+    const used = await (versions.length || hashes.length
+      ? queryClient.fetchQuery(civitaiQueries.resources(versions, hashes)).then(
+          (r) => r.items ?? [],
+          () => null,
+        )
+      : []);
+    setRead((all) => ({ ...all, [keyOf(item)]: used }));
+    return used;
+  };
+  /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, those LoRAs, and what is left out. */
+  const recipe = (item: CivitaiItem, used: Used) => {
+    const made = recipeOf(item, used ?? []);
+    const loras = mine.settled() ? cloneLoras(item.generation, used ?? [], mine.loras()) : [];
+    const missing = loras.filter((l) => !l.installed).length;
+    const unfit = loras.filter(
+      (l) => l.installed && !made.loras?.some((x) => x.name === l.installed),
+    ).length;
+    return {
+      made,
+      missing,
+      left: used ? leftText(missing, unfit) : "Couldn't read its LoRAs",
+    };
+  };
+  /** Says what recreating an item left out, with Clone for LoRAs it could install. */
+  const tell = (item: CivitaiItem, { left, missing }: { left: string; missing: number }) => {
+    if (left)
+      toast(left, {
+        action:
+          missing && item.generation?.prompt
+            ? {
+                label: "Clone…",
+                // Composer's own page has closed the browser, which holds the sheet.
+                onClick: () => {
+                  setBrowsing("civitai");
+                  setCloning(item);
+                },
+              }
+            : undefined,
+      });
   };
   /** The recipe from what the item used, matching Civitai IDs/hashes first and local LoRA names as fallback. */
   const recipeOf = (item: CivitaiItem, used: CivitaiUsedResource[]): Recipe => {
@@ -136,56 +187,78 @@ export function useHandoff(mine: Mine) {
   };
   return {
     busy,
+    /** Reads ahead what the item shown used, so a press on its Recreate knows what is missing. */
+    readAhead(item?: CivitaiItem) {
+      if (item?.generation?.prompt && read()[keyOf(item)] === undefined) void load(item);
+    },
+    /** Whether an item that shares its prompt is known to use a LoRA not installed here. */
+    lacks(item: CivitaiItem) {
+      const used = read()[keyOf(item)];
+      return !!item.generation?.prompt && used !== undefined && recipe(item, used).missing > 0;
+    },
     /** Writes an item's prompt in Composer, on its model and LoRAs where this Studio has them, importing it automatically. */
     async usePrompt(item: CivitaiItem) {
       if (!item.mediaId) void importCivitaiMedia(item.id).catch(() => {});
-      const made = await recipe(item);
+      const own = recipe(item, await load(item));
       promptDraft(
         item.kind === "video" ? "video" : "image",
         stripLoraTags(item.generation!.prompt!),
         item.generation!.negative ?? "",
         item.generation!.seed ?? "",
       );
-      updateDraft(made);
+      updateDraft(own.made);
       openComposer();
+      tell(item, own);
     },
-    /** Animate's, Edit's or Recreate's choices for an item, the gallery's own, which import it once one is chosen. */
-    menu(item: CivitaiItem, use: "animate" | "edit" | "recreate") {
-      const known = recipes()[item.id];
+    /**
+     * Animate's, Edit's or Recreate's choices for an item, the gallery's own, which import it once
+     * one is chosen; Clone leads Recreate's where the item shares its prompt.
+     */
+    menu(item: CivitaiItem, use: "animate" | "edit" | "recreate"): MenuItem[] {
+      const used = read()[keyOf(item)];
+      const known = used === undefined ? undefined : recipe(item, used);
+      const clone: MenuItem[] =
+        use === "recreate" && item.generation?.prompt ? [cloneRow(item, known?.missing)] : [];
       if (!known) {
-        void recipe(item).then((r) => setRecipes((all) => ({ ...all, [item.id]: r })));
-        return [{ label: "Loading…", disabled: true }];
+        void load(item);
+        return [...clone, { label: "Loading…", disabled: true }];
       }
-      return make(
+      const rows = make(
         use,
         {
           kind: item.kind === "video" ? "video" : "image",
           prompt: stripLoraTags(item.generation?.prompt ?? ""),
           width: item.width,
           height: item.height,
-          model: known.model,
-          loras: known.loras?.map(({ name, strength }) => ({ name, strength })),
+          model: known.made.model,
+          loras: known.made.loras?.map(({ name, strength }) => ({ name, strength })),
         },
         () => importCivitaiMedia(item.id),
+        use === "recreate" ? () => tell(item, known) : undefined,
       );
+      return clone.length ? [...clone, ...group(rows)] : rows;
     },
-    /** Imports an item, or takes the copy already imported, then uses it. */
+    /** Imports an item, or takes the copy already imported, then uses it; recreating one with a LoRA missing opens Clone instead. */
     async use(item: CivitaiItem, use: Use) {
       setBusy(true);
       try {
+        // Read first, as carrying it into Composer closes the browser.
+        const own = use === "recreate" ? recipe(item, await load(item)) : undefined;
+        if (own?.missing && item.generation?.prompt) return void setCloning(item);
         const saved = await importCivitaiMedia(item.id);
         // An import shows in place, as the item's Imported mark.
         if (use === "import") return;
-        // Read first, as carrying it into Composer closes the browser.
-        // One without a prompt has its recreation written, which brings its own model and LoRAs.
-        const made = use === "recreate" && saved.prompt.trim() ? await recipe(item) : undefined;
         imported(
           use === "recreate" && saved.prompt
             ? { ...saved, prompt: stripLoraTags(saved.prompt) }
             : saved,
           use,
         );
-        if (made) updateDraft(made);
+        // One without a prompt has its recreation written, which brings its own model and LoRAs.
+        if (own && saved.prompt.trim()) {
+          updateDraft(own.made);
+          tell(item, own);
+        }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Couldn't import");
       } finally {
@@ -219,10 +292,10 @@ export function useHandoff(mine: Mine) {
         setBusy(false);
       }
     },
-    /** Add to Project for images and videos, each imported as it is added. */
+    /** Add to Dream Project for images and videos, each imported as it is added. */
     mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
     /**
-     * Add to Project for a model's version: the LoRA installed here, else installed first where the
+     * Add to Dream Project for a model's version: the LoRA installed here, else installed first where the
      * account may, else added as one the project goes without.
      */
     modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>

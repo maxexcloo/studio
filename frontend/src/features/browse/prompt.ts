@@ -1,4 +1,17 @@
 import type { LibraryEntry, MediaAIResource } from "../../api/types.gen";
+import { count } from "../../lib/format";
+
+/** Whether a resource's type, as Civitai or a file's metadata names it, is a LoRA. */
+export const isLora = (type?: string) => /^(lora|locon|dora|lyco)/i.test(type ?? "");
+
+/** What recreating an item leaves out: its LoRAs not installed here, and those its model here doesn't take. */
+export const leftText = (missing: number, unfit = 0) =>
+  [
+    missing && `${count(missing, "LoRA")} ${missing === 1 ? "isn't" : "aren't"} installed`,
+    unfit && `${count(unfit, "LoRA")} won't run here`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 /** Strips A1111/LyCORIS inline tags (`<lora:name:0.8>`) from a prompt for Radiance. */
 export function stripLoraTags(prompt: string): string {

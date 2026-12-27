@@ -27,8 +27,9 @@ export const useUsage = (days: () => number, owner: () => string = () => "") =>
     ...settingsQueries.usage(owner() ? Number(owner()) : undefined, days()),
     select: (usage) => usage ?? [],
   }));
-export const useUpkeep = () => useQuery(() => settingsQueries.descriptions());
-/** Catch Up: retries what the background pass left undescribed and answers with the new status. */
+export const useUpkeep = () =>
+  useQuery(() => ({ ...settingsQueries.descriptions(), refetchInterval: 60_000 }));
+/** Catch Up: runs what Upkeep has left now, before Dream, and answers with the new status. */
 export const useCatchUp = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/admin/gallery/descriptions"),
