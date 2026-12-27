@@ -750,9 +750,9 @@ final class StudioTests: XCTestCase {
     app.buttons["Files"].firstMatch.tap()
     pause(4)
     keep("reference-files")
-    app.buttons["Browse"].firstMatch.tap()
-    pause(2)
-    app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch.tap()
+    let file = app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch
+    if !file.exists { app.buttons["Browse"].firstMatch.tap(); pause(2) }
+    file.tap()
     pause(4)
     keep("reference-file-brought")
     XCTAssert(app.buttons["generate"].firstMatch.isEnabled)
