@@ -564,7 +564,9 @@ final class CompareTests: XCTestCase {
     XCTAssert(app.buttons["Files"].waitForExistence(timeout: 10))
     pause(); pause()
     keep("reference-picker")
-    app.scrollViews.buttons.allElementsBoundByIndex.filter(\.isHittable)[6].tap()
+    app.buttons.matching(identifier: "reference").firstMatch.tap()
+    // A model that takes several keeps the picker open for the rest.
+    if app.buttons["Add 1"].waitForExistence(timeout: 2) { app.buttons["Add 1"].firstMatch.tap() }
     XCTAssert(app.buttons["Change Image to Edit"].waitForExistence(timeout: 5))
     let more = app.buttons["Add LoRA…"].firstMatch
     for _ in 0..<3 where !more.isHittable { app.swipeUp() }

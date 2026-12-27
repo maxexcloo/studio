@@ -177,11 +177,15 @@ final class Composer {
     return ModelProfile.lengths(caps).choices.contains(own) ? own : 0
   }
 
-  /// The length a run makes, and 0 where an audio model ends the clip itself.
-  var seconds: Int {
-    if draft.seconds > 0 { return draft.seconds }
+  /// The length made unasked.
+  var usualSeconds: Int {
     guard kind == .video, let caps else { return 0 }
     return standardSeconds > 0 ? standardSeconds : ModelProfile.lengths(caps).usual
+  }
+
+  /// The length a run makes, and 0 where an audio model ends the clip itself.
+  var seconds: Int {
+    draft.seconds > 0 ? draft.seconds : usualSeconds
   }
 
   var slots: [ReferenceSlot] { caps?.slots(media: draft.media) ?? [] }
@@ -227,7 +231,7 @@ final class Composer {
     case .mask(let id): await open(id) { try await self.edit($0, saying: "") }
     case .loras(let id): await open(id) { self.takeLoras(of: $0) }
     case .recreate(let id): await open(id) { self.recreate($0) }
-    case .reference(let id): await open(id) { self.refer(to: $0) }
+    case .reference(let id): await open(id) { try await self.refer(to: $0) }
     case .character(let character):
       await ready()
       kind = .image
@@ -310,10 +314,73 @@ final class Composer {
   }
 
   /// Adds an item to the first place the draft's model has for it.
-  func refer(to item: StoreMedia) {
-    let place = slots.first { $0.role.kind == item.kind && draft.reference($0) == nil } ?? slots.last { $0.role.kind == item.kind }
-    let role: ReferenceRole = item.kind == "image" ? (kind == .video ? .start : .reference) : item.kind == "video" ? .video : .audio
-    draft.fill(place ?? ReferenceSlot(role: role, index: 0, title: ""), with: item.shown.id)
+  func refer(to item: StoreMedia) async throws {
+    let role: ReferenceRole = item.kind == "image" ? (kind == .video ? .start : .reference) : item.kind == "video" ? .video : .song
+    try await put(item, in: place(for: item.kind) ?? ReferenceSlot(role: role, index: 0, title: ""))
+  }
+
+  /// The first free place for a kind of item, one made for it before one it can stand in for.
+  func freePlace(for kind: String) -> ReferenceSlot? {
+    let free = slots.filter { draft.reference($0) == nil }
+    return free.first { $0.role.kind == kind } ?? free.first { $0.role.takes.contains(kind) }
+  }
+
+  private func place(for kind: String) -> ReferenceSlot? {
+    freePlace(for: kind) ?? slots.last { $0.role.kind == kind } ?? slots.last { $0.role.takes.contains(kind) }
+  }
+
+  /// Puts an item in a place. A video gives a picture's place its last frame.
+  func put(_ item: StoreMedia, in slot: ReferenceSlot) async throws {
+    guard slot.role.kind == "image", item.kind == "video" else { return draft.fill(slot, with: item.shown.id) }
+    let frame = try await session.send(
+      API.postReferenceAssetsFromGallery(body: HttpapiReferenceFormInput(at: max(0, item.duration - 0.05), mediaId: item.id)))
+    draft.fill(slot, with: frame.id)
+  }
+
+  func clearReferences() {
+    var next = draft
+    (next.references, next.mask) = ([], nil)
+    replace(with: next, why: "References cleared")
+  }
+
+  /// The model the draft asks for has gone, so another stands in.
+  var missesModel: Bool { catalogue.loaded && !draft.model.isEmpty && !models.contains { $0.id == draft.model } }
+
+  // MARK: LoRAs
+
+  var enabledLoras: Int { draft.loras.count(where: \.enabled) }
+  var takesLoras: Bool { caps?.loras == true && model?.cloud == false && session.library.usesLoras }
+  var loraCrowd: Bool { model.map { catalogue.crowds(draft.loras.filter(\.enabled).map(\.name), on: $0) } ?? false }
+
+  func clearLoras() {
+    var next = draft
+    next.loras = []
+    replace(with: next, why: "LoRAs cleared")
+  }
+
+  /// Turns them all on, as far as a run takes, or all off.
+  func enableLoras(_ on: Bool) {
+    var next = draft
+    for at in next.loras.indices { next.loras[at].enabled = on && at < Self.mostLoras }
+    draft = next
+  }
+
+  /// Puts a LoRA where another was, at its own strength.
+  func swap(lora name: String, for lora: LoraInfo) {
+    guard let at = draft.loras.firstIndex(where: { $0.name == name }), !draft.loras.contains(where: { $0.name == lora.id }) else { return }
+    draft.loras[at] = Draft.Lora(name: lora.id, strength: lora.strength, enabled: draft.loras[at].enabled)
+  }
+
+  // MARK: Recent
+
+  func pinPrompt(negative: Bool = false) async {
+    let text = negative ? draft.negative : draft.prompt
+    guard !text.trimmed.isEmpty else { return }
+    await session.perform {
+      _ = try await session.send(
+        API.postPrompts(field: negative ? "negative" : "prompt", kind: kind.rawValue, body: HttpapiPromptLikeInput(prompt: text)))
+      session.notice = "Prompt Pinned"
+    }
   }
 
   /// Waits a moment for the models, which an app just opened may still be reading.
@@ -350,7 +417,7 @@ final class Composer {
     let role = ReferenceRole.reference
     if holds(character) {
       next.prompt = next.prompt.replacingOccurrences(of: words, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-      let all = CharacterRole.allCases.compactMap(character.picture)
+      let all = character.pictures.values
       next.references.removeAll { $0.role == role && all.contains($0.item) }
     } else {
       next.prompt = "\(words)\n\n\(next.prompt)".trimmingCharacters(in: .whitespacesAndNewlines)
@@ -375,8 +442,38 @@ final class Composer {
   }
 
   func holds(_ character: StoreCharacter) -> Bool {
-    let words = character.appearance.trimmingCharacters(in: .whitespacesAndNewlines)
-    return !words.isEmpty && draft.prompt.contains(words)
+    let words = character.appearance.trimmed
+    return words.isEmpty ? character.pictures.values.contains(where: holds(picture:)) : draft.prompt.contains(words)
+  }
+
+  func holds(picture id: Int) -> Bool { draft.references.contains { $0.role == .reference && $0.item == id } }
+
+  /// Whether every place for a picture is taken.
+  var picturesFull: Bool {
+    let places = slots.filter { $0.role == .reference }
+    return places.allSatisfy { draft.reference($0) != nil }
+  }
+
+  /// Adds one of a character's pictures, or takes it out and closes the gap.
+  func toggle(picture id: Int) {
+    var next = draft
+    if holds(picture: id) {
+      if next.reference(ReferenceSlot(role: .reference, index: 0, title: ""))?.item == id { next.mask = nil }
+      next.references.removeAll { $0.role == .reference && $0.item == id }
+      let kept = next.references.indices.filter { next.references[$0].role == .reference }.sorted { next.references[$0].index < next.references[$1].index }
+      for (index, at) in kept.enumerated() { next.references[at].index = index }
+    } else if let slot = slots.first(where: { $0.role == .reference && draft.reference($0) == nil }) {
+      next.fill(slot, with: id)
+    }
+    draft = next
+  }
+
+  /// Why the model works from a character's words alone.
+  var charactersNote: String? {
+    guard let caps else { return nil }
+    if caps.choosesReferences, !draft.media, !draft.references.isEmpty { return "With frames, this model uses their description, not their pictures." }
+    let most = caps.kind == "video" ? caps.videoReferences : caps.references
+    return (most ?? 0) > 0 ? nil : "This model uses their description, not their pictures."
   }
 
   // MARK: Enhancing
@@ -487,7 +584,12 @@ final class Composer {
       if let seed = out.patch["seed"]?.number { next.seed = UInt64(seed) }
       if let sampler = out.patch["sampler"]?.text { next.sampler = sampler }
       replace(with: next, why: "Prompt changed")
-      if read {
+      // One asked for without a review runs at once, as Enhance does.
+      if !reviewsFirst, keeps {
+        reviewed = next.prompt
+        busy = nil
+        _ = await generate(reviewing: false)
+      } else if read {
         reviewed = next.prompt
         review(next.prompt)
       }
@@ -600,6 +702,7 @@ final class Composer {
   private func job() async throws -> HttpapiJobFormInput? {
     guard let model else { return nil }
     var draft = draft
+    if !session.library.usesLoras { draft.loras = [] }
     if model.caps.loras == true, draft.loras.contains(where: \.enabled) {
       // LoRAs the model can't use stay in the draft, for one that can.
       let fit = try await catalogue.loras(for: model.id)

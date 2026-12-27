@@ -112,6 +112,8 @@ struct StoryboardView: View {
         }
       } header: {
         Text("Shots")
+      } footer: {
+        if session.catalogue.writes, storyboard.brief.isEmpty { Text("Add a brief, and Studio can write the shots from it.") }
       }
     }
     #if os(iOS)
@@ -156,8 +158,7 @@ struct StoryboardView: View {
       ToolbarItem(placement: .primaryAction) {
         Button("Write…", systemImage: "sparkles") { asking = true }
           .disabled(writing || storyboard.brief.isEmpty)
-          .help(storyboard.brief.isEmpty ? "Give it a brief first, with Edit." : "Write Shots")
-          .accessibilityHint(storyboard.brief.isEmpty ? "Give it a brief first, with Edit." : "")
+          .help(storyboard.brief.isEmpty ? "Add a Brief to Write From" : "Write the Shots From the Brief")
       }
     }
     ToolbarItemGroup(placement: .primaryAction) {

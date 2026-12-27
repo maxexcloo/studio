@@ -8,6 +8,8 @@ struct PromptBar: View {
   @FocusState.Binding var typing: Bool
   /// Whether the session has no prompt yet for a change to rewrite.
   let first: Bool
+  /// The last change is still being written, and the next one starts from it.
+  let waits: Bool
   let send: (MediaModel, Int) -> Void
 
   @State private var settings = false
@@ -24,7 +26,7 @@ struct PromptBar: View {
 
   private var count: Int {
     let wanted = store.draft.count
-    return model?.cloud == true ? min(max(wanted, 1), 4) : wanted > 0 ? wanted : max(catalogue.work?.imageCount ?? 1, 1)
+    return model?.cloud == true ? min(max(wanted, 1), 8) : wanted > 0 ? wanted : max(catalogue.work?.imageCount ?? 1, 1)
   }
 
   private var varying: String? { if case .varying(let prompt) = store.mode { prompt } else { nil } }
@@ -36,7 +38,7 @@ struct PromptBar: View {
 
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   private var ready: Bool {
-    model?.runs == true && store.next.uploads == 0 && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    model?.runs == true && !(waits && store.mode == .change) && store.next.uploads == 0 && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
   }
 
   var body: some View {
@@ -44,6 +46,9 @@ struct PromptBar: View {
     VStack(alignment: .leading, spacing: 8) {
       if let failure = store.failure {
         Text(failure).font(.footnote).foregroundStyle(.red).padding(.horizontal, 4)
+      }
+      if waits, store.mode == .change, !store.draft.prompt.isEmpty {
+        Text("Wait for the last change to be written.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
       }
       if store.mode != .change {
         HStack(spacing: 6) {
@@ -142,7 +147,7 @@ struct PromptBar: View {
         .accessibilityValue(aspect)
         Menu {
           Picker("Images", selection: Binding { count } set: { store.draft.count = $0 }) {
-            ForEach(Array(Set((model.cloud ? [1, 2, 3, 4] : [1, 2, 3, 4, 6, 8, 12, 16]) + [count])).sorted(), id: \.self) { Text($0, format: .number) }
+            ForEach(Array(Set((model.cloud ? [1, 2, 3, 4, 6, 8] : [1, 2, 3, 4, 6, 8, 12, 16]) + [count])).sorted(), id: \.self) { Text($0, format: .number) }
           }
           .pickerStyle(.inline)
         } label: { Chip(text: "\(count)", symbol: "square.stack") }

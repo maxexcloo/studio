@@ -13,6 +13,11 @@ struct ModelPicker: View {
   @State private var editing = false
   @State private var naming = false
   @State private var name = ""
+  /// The often liked settings being named; without them, the draft's own are.
+  @State private var keeping: LibraryLikedRecipe?
+  @State private var notice: UndoNotice?
+  /// How long each model usually takes, in words.
+  @State private var times: [String: String] = [:]
   /// A recipe that can no longer run as saved, before its closest replacement stands in.
   @State private var replacing: LibraryRecipe?
 
@@ -23,7 +28,7 @@ struct ModelPicker: View {
       ForEach(families, id: \.name) { family in
         Section(family.name) {
           ForEach(family.models) { model in
-            Button { choose(model) } label: { ModelRow(model: model, chosen: model.id == composer.model?.id) }
+            Button { choose(model) } label: { ModelRow(model: model, time: times[model.id], chosen: model.id == composer.model?.id) }
               .disabled(!model.runs)
           }
         }
@@ -41,6 +46,7 @@ struct ModelPicker: View {
       ToolbarItem(placement: .primaryAction) {
         Button("Save as Recipe", systemImage: "bookmark") {
           let names = composer.draft.loras.filter(\.enabled).map { session.catalogue.loras[$0.name]?.name ?? $0.name }
+          keeping = nil
           name = String(([composer.model?.name ?? ""] + names).joined(separator: " + ").prefix(60))
           naming = true
         }
@@ -51,9 +57,10 @@ struct ModelPicker: View {
     .alert("Save as Recipe", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
-      Button("Save") { keep(as: name) }
+      Button("Save") { if let keeping { keep(keeping, as: name.trimmed) } else { keep(as: name.trimmed) } }
+        .disabled(name.trimmed.isEmpty || taken)
     } message: {
-      Text("Keeps the model, LoRAs and settings.")
+      Text(taken ? "Another recipe has that name." : "Keeps the model, LoRAs and settings.")
     }
     .alert("Use the Closest Replacement?", isPresented: $replacing.presence(), presenting: replacing) { recipe in
       Button("Cancel", role: .cancel) {}
@@ -61,32 +68,40 @@ struct ModelPicker: View {
     } message: { recipe in
       Text(recipe.gone ?? "")
     }
+    .undoNotice($notice)
     .task { await read() }
+    .task {
+      let usual = (try? await session.send(API.getModelsTimes())) ?? [:]
+      times = usual.filter { $0.value > 0 }.mapValues {
+        "Usually " + Duration.milliseconds(max(1000, $0)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
+      }
+    }
   }
+
+  private var taken: Bool { recipes?.items.contains { $0.name.caseInsensitiveCompare(name.trimmed) == .orderedSame } == true }
 
   @ViewBuilder private var recipeRows: some View {
     let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
     if !saved.isEmpty {
       Section {
         ForEach(saved, id: \.name) { recipe in
-          SavedRow(editing: editing, savable: composer.model != nil) {
-            keep(as: recipe.name)
-          } delete: {
-            delete(recipe.name)
-          } choose: { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe }
-          } words: {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(recipe.name)
-              Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
+          HStack(spacing: 16) {
+            Button { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe } } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(recipe.name)
+                Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
             }
+            .disabled(recipe.gone != nil && recipe.closest == nil)
+            Button("Update \(recipe.name)", systemImage: "square.and.arrow.down") { update(recipe) }
+              .help("Update With This Model & Settings")
+              .disabled(composer.model == nil)
+            Button("Delete \(recipe.name)", systemImage: "trash") { delete(recipe) }.help("Delete Recipe")
           }
-          .disabled(!editing && recipe.gone != nil && recipe.closest == nil)
-          .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
-          .swipeActions(edge: .leading) { Button("Update", systemImage: "square.and.arrow.down") { keep(as: recipe.name) }.tint(.accentColor) }
-          .contextMenu {
-            Button("Update With This Model & Settings", systemImage: "square.and.arrow.down") { keep(as: recipe.name) }.disabled(composer.model == nil)
-            Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) }
-          }
+          .labelStyle(.iconOnly)
+          .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe) } }
         }
       } header: {
         SavedHeading(title: "Recipes", editing: $editing)
@@ -99,15 +114,23 @@ struct ModelPicker: View {
     if !liked.isEmpty {
       Section("Often Liked") {
         ForEach(Array(liked.enumerated()), id: \.offset) { _, recipe in
-          Button { apply(recipe.model, recipe.settings) } label: {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(combination(recipe.model, recipe.settings))
-              Text("Liked \(recipe.liked) of \(recipe.rated)").font(.footnote).foregroundStyle(.secondary)
+          HStack(spacing: 16) {
+            Button { apply(recipe.model, recipe.settings) } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(combination(recipe.model, recipe.settings))
+                Text("Liked \(recipe.liked) of \(recipe.rated)").font(.footnote).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
+            .disabled(session.catalogue.model(recipe.model)?.runs != true)
+            Button("Save as Recipe", systemImage: "bookmark") {
+              name = String(combination(recipe.model, recipe.settings).prefix(60))
+              keeping = recipe
+              naming = true
+            }
+            .labelStyle(.iconOnly)
           }
-          .disabled(session.catalogue.model(recipe.model)?.runs != true)
         }
       }
     }
@@ -164,11 +187,35 @@ struct ModelPicker: View {
     }
   }
 
-  private func delete(_ name: String) {
+  private func keep(_ liked: LibraryLikedRecipe, as name: String) {
     Task {
       await session.perform {
-        _ = try await session.send(API.deleteLibraryRecipes(name: name))
+        try await session.keepRecipe(liked.settings, named: name, kind: liked.kind, model: liked.model)
         await read()
+      }
+    }
+  }
+
+  private func update(_ recipe: LibraryRecipe) {
+    keep(as: recipe.name)
+    notice = UndoNotice(text: "Recipe updated") { restore(recipe) }
+  }
+
+  private func restore(_ recipe: LibraryRecipe) {
+    Task {
+      await session.perform {
+        try await session.keepRecipe(recipe.settings, named: recipe.name, kind: recipe.kind, model: recipe.model)
+        await read()
+      }
+    }
+  }
+
+  private func delete(_ recipe: LibraryRecipe) {
+    Task {
+      await session.perform {
+        _ = try await session.send(API.deleteLibraryRecipes(name: recipe.name))
+        await read()
+        notice = UndoNotice(text: "Recipe deleted") { restore(recipe) }
       }
     }
   }
@@ -235,6 +282,7 @@ private struct SavedHeading: View {
 
 private struct ModelRow: View {
   let model: MediaModel
+  let time: String?
   let chosen: Bool
 
   var body: some View {
@@ -258,6 +306,7 @@ private struct ModelRow: View {
     if model.caps.kind == "image", model.caps.edit == true { parts.append("Edits") }
     if model.caps.loras == true { parts.append("LoRAs") }
     if model.caps.kind == "video", model.caps.audio == true { parts.append("Sound") }
+    if let time { parts.append(time) }
     return parts.joined(separator: " · ")
   }
 
@@ -364,7 +413,7 @@ struct RecentPrompts: View {
   }
 
   private func about(_ record: StorePromptRecord) -> String {
-    var parts = [Date(timeIntervalSince1970: Double(record.updatedAt) / 1000).formatted(.relative(presentation: .named))]
+    var parts = (record.pinned ? ["Pinned"] : []) + [Date(timeIntervalSince1970: Double(record.updatedAt) / 1000).formatted(.relative(presentation: .named))]
     if record.uses > 1 { parts.append("\(record.uses) times") }
     return parts.joined(separator: " · ")
   }
@@ -389,9 +438,9 @@ struct RecentPrompts: View {
   }
 
   private func pinCurrent() {
-    let text = negative ? composer.draft.negative : composer.draft.prompt
-    change {
-      _ = try await session.send(API.postPrompts(field: field, kind: composer.kind.rawValue, body: HttpapiPromptLikeInput(prompt: text)))
+    Task {
+      await composer.pinPrompt(negative: negative)
+      await load()
     }
   }
 
@@ -410,304 +459,6 @@ struct RecentPrompts: View {
       await session.perform(work)
       await load()
     }
-  }
-}
-
-/// The LoRAs the model takes, each ticked while it is in the draft, and stacks of several.
-struct LoraPicker: View {
-  @Environment(Session.self) private var session
-  /// Combinations the account likes most, besides those it saved.
-  @State private var liked: [LibraryLikedStack] = []
-  @Environment(\.dismiss) private var dismiss
-  let composer: Composer
-
-  @State private var search = ""
-  @State private var ids: [String]?
-  /// Whether the stacks show Update and Delete rather than being chosen.
-  @State private var editing = false
-  @State private var failure: String?
-  @State private var naming = false
-  @State private var name = ""
-
-  var body: some View {
-    let shown = shown
-    List {
-      if search.isEmpty, !stacks.isEmpty {
-        Section {
-          ForEach(stacks, id: \.name) { stack in
-            SavedRow(editing: editing, savable: !on.isEmpty) {
-              keep(as: stack.name)
-            } delete: {
-              save(stacks.filter { $0.name != stack.name })
-            } choose: {
-              apply(stack.loras)
-            } words: {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(stack.name)
-                Text(stack.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: ", "))
-                  .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-              }
-            }
-            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
-            .contextMenu {
-              Button("Update With the LoRAs That Are On", systemImage: "square.and.arrow.down") { keep(as: stack.name) }.disabled(on.isEmpty)
-              Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
-          }
-        } header: {
-          SavedHeading(title: "Stacks", editing: $editing)
-        }
-      }
-      if search.isEmpty, !oftenLiked.isEmpty {
-        Section("Often Liked") {
-          ForEach(Array(oftenLiked.enumerated()), id: \.offset) { _, stack in
-            Button { apply(stack.loras) } label: {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(stack.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: " + "))
-                Text("Liked \(stack.liked) times").font(.footnote).foregroundStyle(.secondary)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(.rect)
-            }
-          }
-        }
-      }
-      Section(stacks.isEmpty && oftenLiked.isEmpty ? "" : "LoRAs") {
-        ForEach(shown) { lora in
-          let on = composer.draft.loras.contains { $0.name == lora.id }
-          Button { toggle(lora) } label: {
-            HStack {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(lora.name)
-                if !lora.summary.isEmpty { Text(lora.summary).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
-              }
-              Spacer()
-              Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                .font(.title3)
-            }
-            .contentShape(.rect)
-          }
-          .disabled(!on && composer.draft.loras.filter(\.enabled).count >= Composer.mostLoras)
-          .accessibilityAddTraits(on ? .isSelected : [])
-        }
-      }
-    }
-    .buttonStyle(.plain)
-    .overlay {
-      if let failure {
-        LoadFailure(message: failure, retry: load)
-      } else if ids == nil {
-        ProgressView()
-      } else if shown.isEmpty {
-        if search.isEmpty { ContentUnavailableView("No LoRAs Fit This Model", systemImage: "square.stack.3d.up") } else { ContentUnavailableView.search(text: search) }
-      }
-    }
-    .onChange(of: stacks.isEmpty) { if $1 { editing = false } }
-    .searchable(text: $search, prompt: "Search LoRAs")
-    .safeAreaInset(edge: .bottom) {
-      NotReviewed(count: session.catalogue.unreviewed(among: ids, keeping: Set(composer.draft.loras.map(\.name))), page: .loras)
-    }
-    .navigationTitle("LoRAs")
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        if session.catalogue.writes, !composer.draft.prompt.isEmpty {
-          Button("Suggest LoRAs", systemImage: "sparkles") { composer.suggestLoras() }
-            .disabled(composer.busy != nil)
-            .help("Suggest LoRAs for the Prompt")
-        }
-      }
-      ToolbarItem(placement: .primaryAction) {
-        Button("Save Stack", systemImage: "bookmark") {
-          name = String(on.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: " + ").prefix(60))
-          naming = true
-        }
-        .disabled(on.isEmpty)
-        .help("Save the LoRAs That Are On as a Stack")
-      }
-    }
-    .alert("Save Stack", isPresented: $naming) {
-      TextField("Name", text: $name)
-      Button("Cancel", role: .cancel) {}
-      Button("Save") { keep(as: name) }
-    } message: {
-      Text("Keeps the LoRAs that are on, with their strengths.")
-    }
-    .task { await load() }
-  }
-
-  /// Those the model takes in part or whole.
-  private var oftenLiked: [LibraryLikedStack] { liked.filter { stack in stack.loras.contains { ids?.contains($0.name) == true } } }
-
-  private var on: [Draft.Lora] { composer.draft.loras.filter(\.enabled) }
-  private var stacks: [StoreLoRAStack] {
-    (session.catalogue.preferences?.loraStacks ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
-
-  private var shown: [LoraInfo] {
-    (ids ?? []).map { session.catalogue.loras[$0] ?? LoraInfo(unrecorded: $0) }
-      .filter { lora in
-        (!lora.hidden && !lora.unreviewed || composer.draft.loras.contains { $0.name == lora.id })
-          && (search.isEmpty || lora.name.localizedCaseInsensitiveContains(search) || lora.summary.localizedCaseInsensitiveContains(search))
-      }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
-
-  private func load() async {
-    guard let model = composer.model else { return }
-    do {
-      ids = try await session.catalogue.loras(for: model.id)
-      failure = nil
-      let known = Set(stacks.map { Set($0.loras.map(\.name)) })
-      liked = ((try? await session.send(API.getLibraryLorasUsage()))?.stacks ?? []).filter { !known.contains(Set($0.loras.map(\.name))) }
-    } catch is CancellationError {
-    } catch { failure = error.localizedDescription }
-  }
-
-  private func toggle(_ lora: LoraInfo) {
-    if composer.draft.loras.contains(where: { $0.name == lora.id }) {
-      composer.draft.loras.removeAll { $0.name == lora.id }
-    } else {
-      composer.draft.loras.append(Draft.Lora(name: lora.id, strength: lora.strength))
-    }
-  }
-
-  private func keep(as name: String) {
-    let new = StoreLoRAStackInput(loras: on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, name: name)
-    session.catalogue.save(StorePreferencesInput(loraStacks: inputs(stacks.filter { $0.name != name }) + [new]))
-  }
-
-  private func apply(_ loras: [StoreLoRA]) {
-    var next = composer.draft
-    next.loras = loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
-    composer.replace(with: next, why: "LoRAs replaced")
-    dismiss()
-  }
-
-  private func inputs(_ stacks: [StoreLoRAStack]) -> [StoreLoRAStackInput] {
-    stacks.map { stack in
-      StoreLoRAStackInput(loras: stack.loras.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, name: stack.name)
-    }
-  }
-
-  private func save(_ stacks: [StoreLoRAStack]) { session.catalogue.save(StorePreferencesInput(loraStacks: inputs(stacks))) }
-}
-
-/// The account's characters, each putting its words and pictures in the draft.
-struct CharacterChooser: View {
-  @Environment(Session.self) private var session
-  let composer: Composer
-
-  @State private var characters: [StoreCharacter]?
-  @State private var failure: String?
-  @State private var search = ""
-  @State private var making = false
-
-  private var shown: [StoreCharacter] {
-    (characters ?? []).filter { search.isEmpty || $0.name.localizedStandardContains(search) }
-  }
-
-  private var held: [StoreCharacter] { (characters ?? []).filter(composer.holds) }
-
-  var body: some View {
-    let held = held
-    let full = held.count >= CharacterPicker.most
-    ScrollView {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
-        ForEach(shown, id: \.id) { character in
-          let on = composer.holds(character)
-          Button { composer.toggle(character) } label: {
-            VStack(spacing: 6) {
-              Group {
-                if let picture = character.face ?? character.body ?? character.turnaround {
-                  MediaImage(id: picture, size: CGSize(width: 104, height: 104))
-                } else {
-                  Image(systemName: "person.crop.square").font(.largeTitle).foregroundStyle(.secondary)
-                    .frame(width: 104, height: 104).background(.quaternary)
-                }
-              }
-              .clipShape(.rect(cornerRadius: 14))
-              .overlay(alignment: .bottomTrailing) {
-                if on { Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .tint).font(.title3).padding(6) }
-              }
-              Text(character.name).font(.subheadline).lineLimit(1)
-            }
-          }
-          .buttonStyle(.plain)
-          .disabled(full && !on)
-          .opacity(full && !on ? 0.4 : 1)
-          .accessibilityAddTraits(on ? .isSelected : [])
-        }
-      }
-      .padding(16)
-      VStack(alignment: .leading, spacing: 16) {
-        if composer.pictureSlots.isEmpty {
-          if composer.model != nil {
-            Text("\(composer.caps?.choosesReferences == true ? "With frames, this" : "This") model uses their description, not their pictures.")
-              .font(.footnote).foregroundStyle(.secondary)
-          }
-        } else {
-          ForEach(held, id: \.id, content: pictures)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding([.horizontal, .bottom], 16)
-    }
-    .overlay {
-      if let failure {
-        LoadFailure(message: failure, retry: load)
-      } else if characters == nil {
-        ProgressView()
-      } else if characters?.isEmpty == true {
-        ContentUnavailableView {
-          Label("No Characters", systemImage: "person.crop.rectangle.stack")
-        } actions: {
-          Button("New Character") { making = true }.buttonStyle(.bordered)
-        }
-      } else if shown.isEmpty {
-        ContentUnavailableView.search(text: search)
-      }
-    }
-    .searchable(text: $search, prompt: "Search Characters")
-    .navigationTitle("Characters")
-    .toolbar { ToolbarItem(placement: .primaryAction) { Button("New Character", systemImage: "plus") { making = true } } }
-    // One made here joins the draft.
-    .sheet(isPresented: $making) {
-      CharacterWizard(start: CharacterStart()) { made in
-        if held.count < CharacterPicker.most, !composer.holds(made) { composer.toggle(made) }
-        Task { await load() }
-      }
-      .readableSheet().environment(session).environment(session.router)
-    }
-    .task { await load() }
-  }
-
-  /// Which of a chosen character's pictures go with the draft, while the model has room.
-  @ViewBuilder private func pictures(_ character: StoreCharacter) -> some View {
-    let roles = CharacterRole.allCases.filter { character.picture($0) != nil }
-    let sent = composer.pictureSlots.compactMap { composer.draft.reference($0)?.item }
-    if !roles.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("\(character.name) Pictures").font(.subheadline.weight(.medium))
-        Flow(spacing: 8) {
-          ForEach(roles) { role in
-            let id = character.picture(role)!
-            let on = sent.contains(id)
-            Toggle(role.title, isOn: Binding { on } set: { _ in composer.toggle(picture: id) })
-              .toggleStyle(.button)
-              .buttonBorderShape(.capsule)
-              .disabled(!on && sent.count >= composer.pictureSlots.count)
-          }
-        }
-      }
-    }
-  }
-
-  private func load() async {
-    do {
-      characters = try await session.send(API.getCharacters())
-      failure = nil
-    } catch is CancellationError {
-    } catch { failure = error.localizedDescription }
   }
 }
 
