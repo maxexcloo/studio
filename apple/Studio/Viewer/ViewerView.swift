@@ -154,7 +154,7 @@ struct ViewerView: View {
 
   #if os(macOS)
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-      ForEach([[ItemAction.like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
+      ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
         ToolbarItemGroup(placement: .primaryAction) {
           ForEach(actions) { ShownAction(action: $0, shown: shown) }
         }
@@ -244,7 +244,9 @@ private struct ViewerPage: View {
     let shown: Shown
 
     var body: some View {
-      if let item = shown.item { ItemActionButton(action: action, item: item).disabled(!action.suits(item, in: session)) }
+      if let item = shown.item, action != .accept || action.suits(item, in: session) {
+        ItemActionButton(action: action, item: item).disabled(!action.suits(item, in: session))
+      }
     }
   }
 

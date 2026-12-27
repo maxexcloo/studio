@@ -73,7 +73,8 @@ nonisolated extension StoreIDs {
 /// What an item's menu holds, in one order on every screen: making from it, rating, organising, sharing,
 /// its record, and Delete.
 struct ItemMenuRows {
-  let making, rating, organising, sharing, record, deleting: [MenuRow]
+  let making, organising, sharing, record, deleting: [MenuRow]
+  private(set) var rating: [MenuRow]
 
   var groups: [MenuGroup] { [making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) } }
 
@@ -114,6 +115,12 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
+    if ItemAction.accept.suits(item, in: session) {
+      rating.insert(.button("Accept", "checkmark") { session.dream.accept([item.id]) }, at: 0)
+    }
+    if session.has(plugin: "dream"), item.kind != "audio" {
+      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.count - 1)
+    }
     self.organising = organising
     var sharing = [
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
