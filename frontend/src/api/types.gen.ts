@@ -625,6 +625,14 @@ export interface StudioRoutes {
     response: Array<StoreCollection> | null;
     transport: "json";
   };
+  "GET /api/gallery/collections/holding": {
+    params: Record<string, never>;
+    query: { "id"?: string | string[]; };
+    headers: Record<string, never>;
+    request: void;
+    response: Array<string> | null;
+    transport: "json";
+  };
   "GET /api/gallery/counts": {
     params: Record<string, never>;
     query: { "kind"?: string; };

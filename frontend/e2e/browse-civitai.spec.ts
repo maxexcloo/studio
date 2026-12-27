@@ -148,17 +148,13 @@ test("Liking a Civitai model lists it under Liked @shared", async ({ page }) => 
   await openModel(page);
   // A phone's Details close first.
   if (isPhone(page)) await page.keyboard.press("Escape");
-  await page
+  const like = page
     .locator("[data-chrome]")
     .getByRole("toolbar")
-    .getByRole("button", { name: "Like", exact: true })
-    .click();
+    .getByRole("button", { name: /^(Undo )?Like$/ });
   // Specs share the account's likes, and none removes one.
-  const liked = page.getByRole("menuitemcheckbox", { name: "Liked", exact: true });
-  if ((await liked.getAttribute("aria-checked")) !== "true") await liked.click();
-  await expect(liked).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
-  await expect(liked).toHaveCount(0);
+  if ((await like.getAttribute("aria-pressed")) !== "true") await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
   await showPlace(page, "Liked");
@@ -171,8 +167,7 @@ test("Civitai puts an image in a new collection, which Liked narrows to", async 
   await showTab(page, "Images");
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
-  // Like holds Liked, the collections and a new one.
-  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
   const name = unique("Herons");

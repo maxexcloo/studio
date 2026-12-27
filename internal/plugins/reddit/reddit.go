@@ -262,7 +262,11 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 	if shown.Metadata != nil && shown.Metadata.Prompt != "" {
 		input.FallbackMeta = shown.Metadata
 	}
-	return s.Media.Ingest(ctx, importKey(a, shown.ID, index), input)
+	item, err := s.Media.Ingest(ctx, importKey(a, shown.ID, index), input)
+	if err != nil {
+		return item, err
+	}
+	return plugin.BringLike(ctx, s.Services, a.ID, item, "SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?", a.ID, shown.ID)
 }
 
 func clampText(s string, maxBytes int) string {

@@ -328,7 +328,8 @@ export default function Reddit() {
             onImport={pictured().some((p) => !allImported(p)) ? importSelected : undefined}
             importing={importing()}
             liked={reddit.liked(chosen())}
-            collections={() => reddit.likeItems(chosen())}
+            onLike={() => reddit.toggleLike(chosen())}
+            collections={() => reddit.collectionItems(chosen())}
             hides={() => chosen().map(reddit.hideOf)}
             project={pictured().length ? toProject(reddit.postsToAdd(pictured())) : []}
             onDone={() => setSelected(undefined)}

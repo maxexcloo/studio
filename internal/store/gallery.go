@@ -652,6 +652,32 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 	return item, err
 }
 
+// LikeImported likes an item imported from something its account liked, unless the account rated it
+// already. The outside like taught Taste, so this one doesn't teach it again.
+func (s *Store) LikeImported(ctx context.Context, account, id int64) (Media, bool, error) {
+	liked := false
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches)
+			SELECT id,verdict,?,0 FROM media WHERE id=? AND account_id=? AND verdict='neutral' AND deleted_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM media_verdicts WHERE media_id=media.id)`, time.Now().UnixMilli(), id, account)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		liked = true
+		_, err = tx.ExecContext(ctx, "UPDATE media SET verdict='star' WHERE id=?", id)
+		return err
+	})
+	if err != nil {
+		return Media{}, false, err
+	}
+	item, err := s.Media(ctx, account, id)
+	return item, liked, err
+}
+
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.
 func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
 	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))

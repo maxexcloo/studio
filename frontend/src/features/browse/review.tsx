@@ -11,6 +11,7 @@ import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { ActionBar, ActionButton, BarDivider } from "../../ui/action-bar";
+import { ContextMenu } from "../../ui/context-menu";
 import { DeckKeys } from "../../ui/deck-keys";
 import type { Fling } from "../../ui/deck-release";
 import { DEPTH, Stack, type Role, type StackControl } from "../../ui/deck-stack";
@@ -20,7 +21,7 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { MEDIA_CONTROL, VideoControls } from "../../ui/video-controls";
 import { BarAction } from "./bar-action";
-import { firstPart, reviewMoreRows, type Offer } from "./offer";
+import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
 import { warmImages } from "./warm";
 
@@ -523,17 +524,19 @@ export function BrowseReview<T extends BrowseCard>(props: {
                     <Light to="down" class="inset-0 bg-star/25" />
                     <Icon of={LIKE} class="relative" />
                   </ActionButton>
-                  <ActionButton
-                    label="Dislike"
-                    keys={SHORTCUTS.Deck.dislike.keys}
-                    disabled={!card()}
-                    mark
-                    class="relative"
-                    onClick={() => judge("dislike")}
-                  >
-                    <Light to="left" class="inset-0 bg-danger/25" />
-                    <Icon of={DISLIKE} class="relative" />
-                  </ActionButton>
+                  <ContextMenu class="contents" items={() => dislikeRows(offer())}>
+                    <ActionButton
+                      label="Dislike"
+                      keys={SHORTCUTS.Deck.dislike.keys}
+                      disabled={!card()}
+                      mark
+                      class="relative"
+                      onClick={() => judge("dislike")}
+                    >
+                      <Light to="left" class="inset-0 bg-danger/25" />
+                      <Icon of={DISLIKE} class="relative" />
+                    </ActionButton>
+                  </ContextMenu>
                   <ActionButton
                     label="Skip"
                     keys={SHORTCUTS.Deck.skip.keys}
@@ -544,7 +547,7 @@ export function BrowseReview<T extends BrowseCard>(props: {
                     <Light to="right" class="inset-0 bg-warning/25" />
                     <Icon of={Check} class="relative" />
                   </ActionButton>
-                  <MoreMenu items={() => reviewMoreRows(offer())} />
+                  <MoreMenu items={() => moreRows(offer())} />
                 </div>
               </ActionBar>
             </div>

@@ -530,6 +530,22 @@ func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, e
 	})
 }
 
+// CollectionsHolding is the IDs of the account's collections that hold every one of ids.
+func (s *Store) CollectionsHolding(ctx context.Context, account int64, ids []int64) ([]string, error) {
+	raw, _ := json.Marshal(ids)
+	rows, err := s.read.QueryContext(ctx, `SELECT r.collection_id FROM gallery_collection_media r
+	   WHERE r.account_id=? AND r.media_id IN (SELECT value FROM json_each(?))
+	   GROUP BY r.collection_id HAVING count(*)=? ORDER BY r.collection_id`, account, string(raw), len(ids))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (string, error) {
+		var id string
+		err := rows.Scan(&id)
+		return id, err
+	})
+}
+
 func (s *Store) SaveCollection(ctx context.Context, account int64, c Collection, ids *[]int64) (Collection, error) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_collections VALUES (?,?,?)

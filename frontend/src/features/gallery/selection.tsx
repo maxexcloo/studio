@@ -3,7 +3,6 @@ import {
   Columns2,
   Download,
   Ellipsis,
-  FolderPlus,
   LayoutDashboard,
   MessageSquare,
   type IconNode,
@@ -191,11 +190,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       ...(loaded() && compareSelected(sel())
         ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
         : []),
-      {
-        label: "Add to Collection",
-        icon: icon(FolderPlus),
-        items: collectionItems(chosen(props.kind), props.kind),
-      },
+      collectionItems(chosen(props.kind), props.kind),
       ...(loaded() ? chatItems() : []),
       ...(loaded() ? boardItems() : []),
       ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),
