@@ -56,6 +56,8 @@ export type Offer = {
   project?: MenuItem[];
   /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
+  /** Its page on the site, where its bar has a button for it: a menu lists it last, after `goTo`. */
+  site?: ExternalAction;
   /** Its own address in Studio, which a tile's menu opens in a new tab. */
   href: string;
 };
@@ -69,7 +71,8 @@ const importsOf = (o: Offer): ExternalAction[] => {
 };
 
 /** The bar's first part, A–Z, so Animate leads wherever it shows. */
-export const firstPart = (o: Offer) => byLabel([...o.first, ...importsOf(o)]);
+export const firstPart = (o: Offer) =>
+  byLabel([...o.first, ...importsOf(o), ...(o.site ? [o.site] : [])]);
 
 /** An action as a menu's row: a press runs it, or its choices open. */
 export const actionRow = (a: ExternalAction): MenuItem => {
@@ -205,7 +208,7 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
     },
   ]),
   ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
-  ...group(byLabel(o.goTo)),
+  ...group([...byLabel(o.goTo), ...(o.site ? [actionRow(o.site)] : [])]),
 ];
 
 /** What the notice says as things leave Liked or a collection. */

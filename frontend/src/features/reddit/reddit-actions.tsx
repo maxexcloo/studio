@@ -418,20 +418,15 @@ export function useReddit() {
       open(place);
     };
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
-    const openOnReddit: ExternalAction = {
-      label: "Open on Reddit",
-      icon: ExternalLink,
-      run: page,
-    };
     return {
       source: "reddit",
       href: `/browse/reddit${postPath(p)}`,
       // Keep the viewer bar to four primary buttons: Animate, Import, Open on Reddit, Recreate on
       // images (with Edit in ⋯), and Edit, Import, Open on Reddit, Recreate on videos.
-      first: [
-        ...uses(...(image ? (["recreate", "animate"] as const) : (["edit", "recreate"] as const))),
-        openOnReddit,
-      ],
+      first: uses(
+        ...(image ? (["recreate", "animate"] as const) : (["edit", "recreate"] as const)),
+      ),
+      site: { label: "Open on Reddit", icon: ExternalLink, run: page },
       overflow: image ? uses("edit") : undefined,
       imports: [
         ...(item
