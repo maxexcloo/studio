@@ -32,7 +32,7 @@ struct Flow: Layout {
 }
 
 /// A word or two about something, or a choice that can be taken off.
-struct Tag: View {
+struct TasteTag: View {
   let text: String
   var prominent = false
   var remove: (() -> Void)?

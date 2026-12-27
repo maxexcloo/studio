@@ -352,7 +352,7 @@ private struct ProjectLimits: View {
       if !chosen.wrappedValue.isEmpty {
         Flow {
           ForEach(chosen.wrappedValue, id: \.self) { size in
-            Tag(text: ProjectWords.size(size)) { chosen.wrappedValue.removeAll { $0 == size } }
+            TasteTag(text: ProjectWords.size(size)) { chosen.wrappedValue.removeAll { $0 == size } }
           }
         }
       }

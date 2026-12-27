@@ -212,7 +212,7 @@ private struct ProjectCard: View {
           .menuIndicator(.hidden)
       }
       let badges = badges
-      if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { Tag(text: $0.text, prominent: $0.prominent) } } }
+      if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { TasteTag(text: $0.text, prominent: $0.prominent) } } }
       if !project.brief.description.isEmpty {
         Text(project.brief.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
       }
@@ -396,7 +396,7 @@ struct ProjectView: View {
   }
 
   @ViewBuilder private func tags(_ title: String, _ words: [String]) -> some View {
-    if !words.isEmpty { Section(title) { Flow { ForEach(words, id: \.self) { Tag(text: $0) } } } }
+    if !words.isEmpty { Section(title) { Flow { ForEach(words, id: \.self) { TasteTag(text: $0) } } } }
   }
 
   private func load() async {

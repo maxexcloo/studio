@@ -298,7 +298,7 @@ private struct TidyUp: View {
         Text(label).font(.caption).foregroundStyle(.secondary)
         Flow {
           ForEach(gone, id: \.self) { Text($0).strikethrough().foregroundStyle(.secondary).font(.subheadline).accessibilityLabel("Takes out \($0)") }
-          ForEach(added, id: \.self) { Tag(text: $0, prominent: true).accessibilityLabel("Adds \($0)") }
+          ForEach(added, id: \.self) { TasteTag(text: $0, prominent: true).accessibilityLabel("Adds \($0)") }
         }
       }
     }
