@@ -281,6 +281,11 @@
       DispatchQueue.main.async { [self] in if !(window?.firstResponder is NSText) { window?.makeFirstResponder(self) } }
     }
 
+    override func viewDidChangeBackingProperties() {
+      super.viewDidChangeBackingProperties()
+      ImagePipeline.screen = window?.screen?.colorSpace?.cgColorSpace ?? ImagePipeline.screen
+    }
+
     override func keyDown(with event: NSEvent) {
       if !pressed(event) { super.keyDown(with: event) }
     }
