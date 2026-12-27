@@ -5,12 +5,31 @@ import StudioKit
 /// A reply as it is written, apart from the messages before it so its words never touch their rows.
 @Observable
 final class StreamingReply {
-  fileprivate(set) var blocks: [LiveBlock] = []
+  private(set) var blocks: [LiveBlock] = []
   fileprivate(set) var thinking = ""
   /// How long it thought, once its words began.
   fileprivate(set) var seconds: Int?
+  /// The text its last block is in.
+  @ObservationIgnored weak var pen: GrowingTextView?
+  /// What shows, which `blocks` may be a few words behind.
+  @ObservationIgnored private var written: [LiveBlock] = []
 
   var isEmpty: Bool { blocks.isEmpty && thinking.isEmpty }
+
+  /// Words go straight into the text they join, and SwiftUI hears of them once they need more room.
+  fileprivate func write(_ next: [LiveBlock]) {
+    guard next != written else { return }
+    let joins = next.count == written.count && next.dropLast() == written.dropLast()
+    let last = joins ? next.last.flatMap { last in written.last?.joined(by: last) == true ? last : nil } : nil
+    written = next
+    if let last {
+      if pen?.write(last.lines) == true { return }
+    } else {
+      // The next words wait for a text of their own, as this one belongs to what came before.
+      pen = nil
+    }
+    blocks = next
+  }
 }
 
 /// One chat: its messages as rows, the reply being written, and what a person does in it.
@@ -246,7 +265,7 @@ final class ChatThread {
         let draft = draft
         let blocks = await reader.grow(draft.text, turn: draft.turn)
         guard !settling, self.draft.turn == draft.turn, self.draft.text.hasPrefix(draft.text) else { continue }
-        if reply.blocks != blocks { reply.blocks = blocks }
+        reply.write(blocks)
         if reply.thinking != draft.thinking { reply.thinking = draft.thinking }
         if !draft.text.isEmpty, !draft.thinking.isEmpty, reply.seconds == nil { reply.seconds = Self.seconds(since: draft.began) }
         if writing == nil, !reply.isEmpty {
@@ -264,7 +283,7 @@ final class ChatThread {
   private static func seconds(since began: Date) -> Int { max(1, Int(Date.now.timeIntervalSince(began).rounded())) }
 
   private func clearReply() {
-    if !reply.blocks.isEmpty { reply.blocks = [] }
+    reply.write([])
     if !reply.thinking.isEmpty { reply.thinking = "" }
     if reply.seconds != nil { reply.seconds = nil }
   }

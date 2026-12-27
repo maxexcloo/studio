@@ -254,9 +254,9 @@ private struct ChatListRow: View {
     return date.formatted(calendar.isDate(date, equalTo: .now, toGranularity: .year) ? .dateTime.day().month() : .dateTime.day().month().year())
   }
 
-  /// The first line with words, without its Markdown.
+  /// The first line with words, without its Markdown and with maths as it reads.
   private var line: String {
-    (chat.match?.line ?? chat.preview ?? "").split(separator: "\n").lazy
+    Markdown.withPlainMaths(chat.match?.line ?? chat.preview ?? "").split(separator: "\n").lazy
       .map { $0.drop { "#>*- \t".contains($0) }.filter { !"*`".contains($0) }.trimmingCharacters(in: .whitespaces) }
       .first { !$0.isEmpty } ?? ""
   }

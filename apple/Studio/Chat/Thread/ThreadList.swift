@@ -243,6 +243,12 @@ final class ThreadColumn: NSObject {
     tile()
   }
 
+  /// The reply being written is about to need more room.
+  func grow(by more: Double) {
+    guard let row = rows.last(where: { $0.row?.body == .reply(nil) }), row.known else { return }
+    resized(row.place, to: row.height + more)
+  }
+
   /// Sets a height, and says how far that moves what is on screen.
   private func resize(_ at: Int, to height: Double) -> Double {
     let row = rows[at]
@@ -352,7 +358,7 @@ extension RandomAccessCollection {
 
 #if os(macOS)
   final class ThreadScrollView: NSScrollView {
-    fileprivate weak var column: ThreadColumn?
+    weak var column: ThreadColumn?
     private let page = Page()
     private var last = 0.0
     private var gliding = false
@@ -382,6 +388,9 @@ extension RandomAccessCollection {
       super.layout()
       column?.tile()
     }
+
+    // macOS counts the app's sidebar again here, which would start the blur under the toolbar partway across.
+    override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
 
     @objc private func slid() {
       let change = offset - last
@@ -447,7 +456,7 @@ extension RandomAccessCollection {
   }
 #else
   final class ThreadScrollView: UIScrollView, UIScrollViewDelegate {
-    fileprivate weak var column: ThreadColumn?
+    weak var column: ThreadColumn?
     private var last = 0.0
     private var glided: (() -> Void)?
 

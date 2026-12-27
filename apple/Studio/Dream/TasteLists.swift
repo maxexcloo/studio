@@ -103,6 +103,7 @@ struct TasteSideSection: View {
         axis: .vertical
       )
       .labelsHidden()
+      .accessibilityLabel(list.title)
       .lineLimit(2...10)
       .focused($typing)
       .task(id: text) {

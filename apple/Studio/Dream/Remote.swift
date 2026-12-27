@@ -12,6 +12,8 @@ final class Remote<Value: Equatable> {
   @ObservationIgnored private var reading: Task<Void, Never>?
   @ObservationIgnored private var followers = 0
   @ObservationIgnored private var stale = true
+  /// Whether a read is waiting or under way.
+  @ObservationIgnored private var due = false
   /// Runs after each new value.
   @ObservationIgnored var arrived: () -> Void = {}
 
@@ -48,17 +50,22 @@ final class Remote<Value: Equatable> {
   /// Shows a value before Studio confirms it; a read already under way would undo it.
   func set(_ value: Value) {
     reading?.cancel()
+    due = false
     self.value = value
   }
 
+  /// Takes on part of the value from a live event, still making any read that was due for the rest of it.
   func edit(_ change: (inout Value) -> Void) {
     guard var next = value else { return }
     change(&next)
+    let due = due
     set(next)
+    if due { changed() }
   }
 
   private func start(after delay: Duration = .zero) {
     reading?.cancel()
+    due = true
     reading = Task {
       if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
       stale = false
@@ -68,10 +75,14 @@ final class Remote<Value: Equatable> {
         // The same answer again redraws nothing.
         if value != self.value { self.value = value }
         failure = nil
+        due = false
         arrived()
       } catch {
         stale = true
-        if !Task.isCancelled { failure = error.localizedDescription }
+        if !Task.isCancelled {
+          failure = error.localizedDescription
+          due = false
+        }
       }
     }
   }

@@ -43,6 +43,10 @@ struct DeckBar: View {
             .help("Accept (A)")
         }
       }
+      #if os(iOS)
+        // With Create beside a narrow deck, Activity floats over the corner.
+        .padding(.trailing, router.creating ? 72 : 0)
+      #endif
     }
     .accessibilityElement(children: .contain)
   }

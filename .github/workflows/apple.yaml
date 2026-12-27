@@ -1,0 +1,102 @@
+name: Apple
+
+# Builds the native app for iPhone, iPad and Mac, then runs its UI tests against Studio with the fake Radiance.
+on:
+  push:
+    branches: [main, "Native-App**"]
+    paths: [.github/workflows/apple.yaml, "apple/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: apple-${{ github.ref }}
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+# Naming the shell makes a failure on the left of a pipe fail its step.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path apple/StudioKit
+      - run: apple/Scripts/build.sh mac
+        env:
+          DERIVED: ${{ runner.temp }}/derived
+
+  build:
+    name: iPhone & iPad
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          xcodebuild build-for-testing -project apple/Studio.xcodeproj -scheme Studio -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" -quiet ARCHS=arm64
+          tar -C "$RUNNER_TEMP/derived/Build" -czf "$RUNNER_TEMP/products.tar.gz" Products
+      - uses: actions/upload-artifact@v7
+        with:
+          name: products
+          path: ${{ runner.temp }}/products.tar.gz
+          retention-days: 1
+
+  test:
+    name: ${{ matrix.suite }} on ${{ matrix.device }}
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+        suite: [BrowseTests, ChatTests, CompareTests, DreamTests, LibraryTests, StudioTests]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: products
+          path: ${{ runner.temp }}
+      - name: Start Studio
+        run: |
+          apple/Scripts/fixture.sh > "$RUNNER_TEMP/fixture.log" 2>&1 &
+          timeout=600
+          until grep -q 'Studio is at' "$RUNNER_TEMP/fixture.log"; do
+            sleep 2
+            timeout=$((timeout - 2))
+            [ $timeout -gt 0 ] || { tail -50 "$RUNNER_TEMP/fixture.log"; exit 1; }
+          done
+          if [ "$SUITE" = DreamTests ]; then sleep 10; apple/Scripts/fixture-dream.sh; fi
+        env:
+          SUITE: ${{ matrix.suite }}
+      - name: Test
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/products.tar.gz"
+          id=$(xcrun simctl list devices available --json |
+            jq -r --arg device "$DEVICE" '[.devices | to_entries | sort_by(.key) | reverse[] | .value[] | select(.name | startswith($device))][0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild test-without-building -xctestrun "$RUNNER_TEMP"/Products/*.xctestrun -destination "id=$id" \
+            -only-testing:"StudioUITests/$SUITE" -resultBundlePath "$RUNNER_TEMP/result.xcresult" |
+            grep -E "^Test Case|error:|Executed|\*\* TEST"
+        env:
+          DEVICE: ${{ matrix.device }}
+          SUITE: ${{ matrix.suite }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.suite }}-${{ matrix.device }}
+          path: ${{ runner.temp }}/result.xcresult
+          retention-days: 3

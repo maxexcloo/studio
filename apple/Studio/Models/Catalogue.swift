@@ -65,6 +65,16 @@ struct LoraInfo: Identifiable, Hashable {
   static func == (a: Self, b: Self) -> Bool { a.id == b.id }
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
+  /// One the model takes that has no record.
+  init(unrecorded id: String) {
+    self.id = id
+    name = id
+    summary = ""
+    family = ""
+    strength = 0.8
+    triggers = []
+  }
+
   init(_ record: LibraryEntry) {
     let data = record.data.fields
     id = record.id

@@ -181,6 +181,7 @@ private struct CardNotes: View {
     Section("Card Notes") {
       TextField("Card Notes", text: $text, prompt: Text("Tell Dream what to change next time"), axis: .vertical)
         .labelsHidden()
+        .accessibilityLabel("Card Notes")
         .lineLimit(2...8)
     }
     .task(id: text) {

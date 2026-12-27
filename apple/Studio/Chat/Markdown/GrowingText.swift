@@ -3,10 +3,11 @@ import SwiftUI
 /// The newest reply's Markdown. It draws the same being written and finished, so finishing builds nothing again.
 struct GrowingMarkdownView: View {
   let blocks: [LiveBlock]
+  var reply: StreamingReply?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      ForEach(blocks.indices, id: \.self) { LiveBlockView(block: blocks[$0]).equatable() }
+      ForEach(blocks.indices, id: \.self) { LiveBlockView(block: blocks[$0], reply: $0 == blocks.count - 1 ? reply : nil).equatable() }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -14,19 +15,21 @@ struct GrowingMarkdownView: View {
 
 private struct LiveBlockView: View, Equatable {
   let block: LiveBlock
+  /// The reply that is still writing it.
+  let reply: StreamingReply?
 
-  nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block }
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block && a.reply === b.reply }
 
   var body: some View {
     switch block {
-    case .words(let lines, quoted: false): GrowingText(lines: lines)
+    case .words(let lines, quoted: false): GrowingText(lines: lines, reply: reply)
     case .words(let lines, quoted: true):
-      GrowingText(lines: lines, quiet: true)
+      GrowingText(lines: lines, reply: reply, quiet: true)
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) }
     case .code(let lines, let language):
       CodeCard(language: language, code: { lines.map { String($0.text.characters) }.joined(separator: "\n") }) {
-        GrowingText(lines: lines, wraps: false)
+        GrowingText(lines: lines, reply: reply, wraps: false)
       }
     case .other(let block): MarkdownView(blocks: [block])
     }
@@ -39,12 +42,14 @@ struct GrowingText {
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.openURL) private var openURL
   let lines: [TextLine]
+  var reply: StreamingReply?
   var quiet = false
   var wraps = true
 
   private func update(_ view: GrowingTextView) {
     view.open = { openURL($0) }
     view.show(lines, quiet: quiet, wraps: wraps, size: size)
+    reply?.pen = view
   }
 }
 
@@ -132,6 +137,20 @@ final class GrowingTextView: PlatformTextView {
     replace(from, in: words, with: end)
     lines = next
     fitted = nil
+  }
+
+  /// Shows more lines without SwiftUI, and says whether they fit in the room it has. Where they don't, the
+  /// thread makes room at once, so SwiftUI lays the message out only once for them.
+  func write(_ next: [TextLine]) -> Bool {
+    guard let look, let was = fitted, let room else { return false }
+    show(next, quiet: look.quiet, wraps: look.wraps, size: look.size)
+    guard let now = fit(look.wraps ? room.size.width : nil), now != was else { return true }
+    if now.height > was.height {
+      var above = superview
+      while let view = above, !(view is ThreadScrollView) { above = view.superview }
+      (above as? ThreadScrollView)?.column?.grow(by: now.height - was.height)
+    }
+    return false
   }
 
   private func tail(_ words: NSTextStorage, before place: Int) -> [NSAttributedString.Key: Any] {
