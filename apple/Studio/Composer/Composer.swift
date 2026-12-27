@@ -183,6 +183,10 @@ final class Composer {
     case .edit(let id): await open(id) { try await self.edit($0) }
     case .recreate(let id): await open(id) { self.recreate($0) }
     case .reference(let id): await open(id) { self.refer(to: $0) }
+    case .character(let character):
+      await ready()
+      kind = .image
+      if !holds(character) { toggle(character) }
     }
   }
 
