@@ -71,8 +71,9 @@ export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Red
 export async function expectCompact(page: Page) {
   const header = browser(page).locator("header").first();
   const box = (await header.boundingBox())!;
-  // The top bar's 60 px and a toolbar line of 48 px, or 56 on desktop.
-  expect(box.height).toBeLessThanOrEqual(isPhone(page) ? 108 : 116);
+  // The top bar's 60 px and a toolbar line of 48 px (or 56 on desktop), plus a phone search row when open.
+  const searchRow = isPhone(page) && (await header.locator("input").count()) > 0;
+  expect(box.height).toBeLessThanOrEqual(isPhone(page) ? (searchRow ? 160 : 108) : 116);
   const width = page.viewportSize()!.width;
   const edges = await header
     .locator("button, a, input")
@@ -135,14 +136,15 @@ export async function pickSort(page: Page, sort: string, time?: string) {
 /** The dropdown of where a browser is looking, named by the place shown. */
 export const places = (page: Page) => browser(page).getByRole("button", { name: /^Places: / });
 
-/** A browser's search field, opened over a phone's toolbar from its icon. */
+/** A browser's search field, opened on a phone's search row from its icon. */
 export async function searchBox(page: Page, name: string) {
   const box = browser(page).getByRole("textbox", { name, exact: true });
-  if (isPhone(page) && !(await box.isVisible()))
-    await browser(page)
+  if (isPhone(page) && !(await box.isVisible())) {
+    const toggle = browser(page)
       .getByRole("button", { name: /^Search / })
-      .first()
-      .click();
+      .first();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
   return box;
 }
 
