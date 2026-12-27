@@ -3,7 +3,7 @@ name: Apple
 # Builds the native app for iPhone, iPad and Mac, then runs its UI tests against Studio with the fake Radiance.
 on:
   push:
-    branches: [main, "Native-App**"]
+    branches: [main, Native-App]
     paths: [.github/workflows/apple.yaml, "apple/**"]
   workflow_dispatch:
     inputs:
@@ -15,8 +15,9 @@ on:
 permissions:
   contents: read
 
+# GitHub's Macs can take a while to start, so a run keeps its place and a newer push replaces only the waiting one.
 concurrency:
-  cancel-in-progress: true
+  cancel-in-progress: false
   group: apple-${{ github.ref }}
 
 env:
