@@ -1,39 +1,25 @@
 import { expect, test, vi } from "vitest";
 
-const seen = vi.hoisted(() => ({ asked: 0, staged: [] as unknown[] }));
-vi.mock("../../queries/client", async () => {
-  const { QueryClient } = await import("@tanstack/query-core");
-  return {
-    queryClient: new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } }),
-  };
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+vi.stubGlobal("document", {
+  documentElement: { toggleAttribute() {} },
+  addEventListener() {},
+  visibilityState: "visible",
 });
-vi.mock("../../api/client", () => ({
-  api: {
-    request: async () => (seen.asked++, { mediaId: 4, model: "krea", prompt: "a leaf" }),
-  },
-}));
-vi.mock("../../queries/models", () => ({ useMediaModels: () => ({ list: () => [] }) }));
-vi.mock("../../queries/settings", () => ({
-  hasPlugin: () => true,
-  useMe: () => ({ data: {} }),
-  useWorkDefaults: () => ({ data: {} }),
-}));
-vi.mock("../../ui/toast", () => ({ toast: { dismiss() {}, error() {}, loading: () => 1 } }));
-vi.mock("./draft", () => ({
-  composer: { image: { model: "krea" }, video: { model: "" } },
-  referenceOf: async () => 4,
-  stageRecreation: (...args: unknown[]) => seen.staged.push(args[2]),
-}));
-vi.mock("./over", () => ({ useOpenComposer: () => () => {} }));
+vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+vi.stubGlobal("addEventListener", () => {});
+vi.stubGlobal("location", { pathname: "/", search: "", hash: "", href: "http://studio.test/" });
+vi.stubGlobal("history", { state: null });
+vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { useRecreateWithAI } = await import("./write-recreation");
+const { recreation } = await import("./write-recreation");
 
-test("a prompt already written opens the composer again", async () => {
-  const ai = useRecreateWithAI();
-  const picture = { id: 4, kind: "image" } as never;
-  ai.run(picture, true, undefined, "image");
-  await vi.waitFor(() => expect(seen.staged).toEqual([4]));
-  ai.run(picture, false, undefined, "image");
-  await vi.waitFor(() => expect(seen.staged).toEqual([4, undefined]));
-  expect(seen.asked).toBe(1);
+test("a prompt already written is brought back without asking again", async () => {
+  const written = { mediaId: 4, model: "krea", prompt: "a leaf" };
+  const fetched = vi.fn(async () => Response.json(written));
+  vi.stubGlobal("fetch", fetched);
+  expect(await recreation(4, "krea")).toEqual(written);
+  expect(await recreation(4, "krea")).toEqual(written);
+  expect(fetched).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
 });
