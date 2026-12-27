@@ -6,22 +6,18 @@ enum BrowseSheet: Identifiable {
   case character(Find, index: Int)
   case clone(CivitaiItem)
   case hidden(Site)
-  case collections(Find)
   case feed(FeedStart)
   case feeds
   case userComments(String)
-  case review(FindQuery)
 
   var id: String {
     switch self {
     case .character(let find, let index): "character \(find.id.picture(index))"
     case .clone(let item): "clone \(item.id)"
     case .hidden(let site): "hidden \(site)"
-    case .collections(let find): "collections \(find.id)"
     case .feed(let start): "feed \(start.id ?? "new")"
     case .feeds: "feeds"
     case .userComments(let name): "comments \(name)"
-    case .review: "review"
     }
   }
 }

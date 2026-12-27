@@ -30,8 +30,9 @@ final class FindFrames {
     var columns = 1
     var gap = 0.0
     var arrangement = FindArrangement.masonry
-    /// What a feed's card adds under its picture.
+    /// What a feed's card adds under its picture, and what stands in for one on a post of words.
     var footer = 0.0
+    var words = 0.0
 
     var side: Double { max(1, ((width - gap * Double(columns - 1)) / Double(columns)).rounded(.down)) }
   }
@@ -60,7 +61,7 @@ final class FindFrames {
         case .grid: side
         // One long strip doesn't push everything else away.
         case .masonry: side / min(max(shown, 0.4), 3)
-        case .feed: side / min(max(shown, 0.66), 3) + shape.footer
+        case .feed: (item.pictures.isEmpty ? shape.words : side / min(max(shown, 0.66), 3)) + shape.footer
         }
       column[item.id] = at
       ids.append(item.id)

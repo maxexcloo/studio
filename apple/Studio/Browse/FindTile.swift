@@ -22,6 +22,8 @@ struct FindTile: View, Equatable {
   let playing: Bool
   let badges: Bool
   let captions: Bool
+  /// Whether a post of words says its own name, which a feed's card does under it.
+  var headed = true
   var selected: Bool?
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -134,18 +136,18 @@ struct FindTile: View, Equatable {
   /// A post of words, or a model without samples.
   private var words: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(find.title).font(.subheadline.weight(.semibold)).lineLimit(4)
+      if headed { Text(find.title).font(.subheadline.weight(.semibold)).lineLimit(4) }
       if case .post(let post) = find, let text = post.text {
         Text(PlainHTML.text(text)).font(.caption).foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
-      Text(find.byline).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+      if headed { Text(find.byline).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
     }
     .multilineTextAlignment(.leading)
     .padding(12)
-    .padding(.top, badges ? 20 : 0)
+    .padding(.top, badges && headed ? 20 : 0)
     .frame(width: size.width, height: size.height, alignment: .topLeading)
-    .background(.quinary)
+    .background { if headed { Rectangle().fill(.quinary) } }
   }
 
   private func mark(_ on: Bool) -> some View {
