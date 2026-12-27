@@ -184,11 +184,20 @@ func TestSharedChatIsASnapshotUntilUpdatedAndGoesWithItsLinkChatAndAccount(t *te
 		}
 		return out
 	}
+	read := func(page string) string {
+		response := apitest.Request(t, guest, "GET", page, "", nil, 404)
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		return response.Header.Get("Content-Type") + string(body)
+	}
 	gone := func(api, why string) {
 		t.Helper()
 		page := strings.TrimSuffix(strings.Replace(api, "/api/shares/", "/share/", 1), "/chat")
 		if a, p := status(t, guest, api).StatusCode, status(t, guest, page).StatusCode; a != 404 || p != 404 {
 			t.Errorf("%s: the chat answers %d and its page %d, want 404", why, a, p)
+		}
+		if got, unknown := read(page), read("/share/unknown"); got != unknown || !strings.Contains(got, "This Link No Longer Works") {
+			t.Errorf("%s: the page reads %q, an unknown link's %q", why, got, unknown)
 		}
 	}
 

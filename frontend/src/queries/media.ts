@@ -337,3 +337,8 @@ onEvent("media.created", setLastCreated);
 /** The last deleted item's ID, so an open viewer can move off it. */
 export const [lastDeleted, setLastDeleted] = createSignal<number>();
 onEvent("media.deleted", ({ id }) => setLastDeleted(id));
+/** The items deleted during this visit, one at a time or many, which what was imported checks against. */
+export const [deleted, setDeleted] = createSignal<ReadonlySet<number>>(new Set());
+const gone = (ids: number[]) => setDeleted((all) => new Set([...all, ...ids]));
+onEvent("media.deleted", ({ id }) => gone([id]));
+onEvent("gallery.purged", ({ ids }) => gone(ids ?? []));

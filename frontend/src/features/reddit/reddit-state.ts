@@ -5,6 +5,7 @@ import type { RedditPost } from "../../data/plugins/reddit/queries";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
+import { deleted } from "../../queries/media";
 import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
 import { places } from "../browse/open";
 import type { SavedSort } from "./reddit-bar";
@@ -185,7 +186,18 @@ export function openText(text: string, redlib?: string, everywhere = false) {
     return;
   }
   if (!("place" in link)) return link;
-  go({ place: link.place, q: link.q ?? "" });
+  if ("q" in link) {
+    // Its order first, so the search is read once, in it.
+    const { search } = prefs.sorts;
+    savePrefs({
+      sorts: {
+        ...prefs.sorts,
+        search: { sort: link.searchSort ?? search.sort, period: link.period ?? search.period },
+      },
+    });
+    return go({ place: link.place, q: link.q, everywhere: link.everywhere });
+  }
+  go({ place: link.place });
   if (link.sort || link.period) {
     const kind = placeKind(link.place);
     const was = prefs.sorts[kind];
@@ -205,8 +217,10 @@ export const [reading, setReading] = createSignal<
 
 /** Gallery items made from posts during this visit, by post and place in it, ahead of the next listing. */
 const [fresh, setFresh] = createSignal<ReadonlyMap<string, number>>(new Map());
-export const imported = (p: RedditPost, index: number) =>
-  fresh().get(`${p.id}:${index}`) ?? p.media?.[index]?.mediaId;
+export const imported = (p: RedditPost, index: number) => {
+  const id = fresh().get(`${p.id}:${index}`) ?? p.media?.[index]?.mediaId;
+  return id && !deleted().has(id) ? id : undefined;
+};
 export const noteImported = (p: RedditPost, index: number, id: number) =>
   setFresh((m) => new Map(m).set(`${p.id}:${index}`, id));
 /** Whether all a post holds is in the gallery. */
@@ -226,7 +240,11 @@ export const visible = (p: RedditPost) =>
   shows(p, spot().show) &&
   !(prefs.nsfw === "hide" && p.nsfw) &&
   !(prefs.spoilers === "hide" && p.spoiler) &&
-  !(prefs.hideImported && !!p.media?.length && p.media.every((m) => m.mediaId));
+  !(
+    prefs.hideImported &&
+    !!p.media?.length &&
+    p.media.every((m) => m.mediaId && !deleted().has(m.mediaId))
+  );
 /** Why a post's picture is blurred, if it is. */
 export const veil = (p: RedditPost) =>
   p.nsfw && prefs.nsfw === "blur"

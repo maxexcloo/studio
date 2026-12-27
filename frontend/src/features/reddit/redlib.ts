@@ -167,7 +167,8 @@ export function readAddress(address: string): Address {
 export type Link =
   | { post: { id: string; subreddit?: string } }
   | { share: { subreddit: string; code: string } }
-  | { place: string; sort?: Sort; period?: Period; q?: string };
+  | { place: string; sort?: Sort; period?: Period }
+  | { place: string; q: string; everywhere: boolean; searchSort?: SearchSort; period?: Period };
 
 /** A Reddit path on the Redlib Studio links to, else on reddit.com. */
 export const redditUrl = (redlib: string | undefined, path: string) =>
@@ -209,14 +210,20 @@ export function redditLink(text: string, redlib?: string): Link | undefined {
       },
     };
   const period = key(PERIODS, url.searchParams.get("t"));
-  const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
-  if (sub)
+  const q = url.searchParams.get("q")?.trim();
+  const search = q && /^(?:\/r\/([\w+-]+))?\/search(?:\/|$)/i.exec(path);
+  if (search) {
+    const place = search[1] ? `/r/${search[1]}` : "";
     return {
-      place: `/r/${sub[1]}`,
-      sort: key(SORTS, sub[2]?.toLowerCase()),
+      place,
+      q,
+      everywhere: !searchable(place),
+      searchSort: key(SEARCH_SORTS, url.searchParams.get("sort")),
       period,
-      ...(sub[2] === "search" && { q: url.searchParams.get("q") ?? "" }),
     };
+  }
+  const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
+  if (sub) return { place: `/r/${sub[1]}`, sort: key(SORTS, sub[2]?.toLowerCase()), period };
   const user = /^\/u(?:ser)?\/([\w-]{1,20})/i.exec(path)?.[1];
   if (user)
     return {
