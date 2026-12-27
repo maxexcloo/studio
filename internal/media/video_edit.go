@@ -130,7 +130,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-		"-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,r_frame_rate,duration:format=duration,format_name", "-of", "json", path)
+		"-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,r_frame_rate,duration:stream_side_data=rotation:format=duration,format_name", "-of", "json", path)
 	result, err := cmd.Output()
 	if err != nil {
 		return videoInfo{}, err
@@ -147,8 +147,9 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 			Pixels    string `json:"pix_fmt"`
 			Width     int
 			Height    int
-			FrameRate string `json:"r_frame_rate"`
-			Duration  string `json:"duration"`
+			FrameRate string                       `json:"r_frame_rate"`
+			Duration  string                       `json:"duration"`
+			SideData  []struct{ Rotation float64 } `json:"side_data_list"`
 		}
 	}
 	if err := json.Unmarshal(result, &info); err != nil {
@@ -162,6 +163,12 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	for _, stream := range info.Streams {
 		if stream.Kind == "video" {
 			out.width, out.height = stream.Width, stream.Height
+			for _, side := range stream.SideData {
+				// A phone's upright clip is stored on its side, and ffmpeg turns it as it reads it.
+				if math.Mod(math.Abs(side.Rotation), 180) == 90 {
+					out.width, out.height = stream.Height, stream.Width
+				}
+			}
 			out.codec, out.tag, out.pixels = stream.Codec, stream.Tag, stream.Pixels
 			if vdur, err := strconv.ParseFloat(stream.Duration, 64); err == nil && vdur > 0 {
 				out.duration = vdur
@@ -224,8 +231,7 @@ var ErrJoin = errors.New("Studio could not join this extension onto its video")
 
 // JoinExtension puts an extension after the account's clip it continues, as one MP4 that input
 // then describes: the clip, then the extension without its first frame, which repeats the clip's
-// last. The extension takes the clip's size and frame rate, and a piece without sound plays silent
-// beside one with it.
+// last. The extension takes the clip's size and frame rate.
 func (f *Files) JoinExtension(ctx context.Context, clip int64, input Input) (Input, error) {
 	defer input.Body.Close()
 	source, err := f.db.Media(ctx, input.Record.AccountID, clip)
@@ -236,63 +242,188 @@ func (f *Files) JoinExtension(ctx context.Context, clip int64, input Input) (Inp
 	if err != nil {
 		return input, err
 	}
-	file, size, err := joinExtension(ctx, dir, f.original(source), input.Body)
+	joined, size, err := func() (io.ReadCloser, videoInfo, error) {
+		added := filepath.Join(dir, "extension.mp4")
+		file, err := os.Create(added)
+		if err != nil {
+			return nil, videoInfo{}, err
+		}
+		_, err = io.Copy(file, input.Body)
+		// A download that drops is the provider's to fetch again, so it stays apart from a failed join.
+		if err = cmp.Or(err, file.Close()); err != nil {
+			return nil, videoInfo{}, err
+		}
+		pieces, err := readPieces(ctx, f.original(source), added)
+		if err == nil {
+			pieces[1].repeats = true
+			joined, size, joinErr := joinPieces(ctx, dir, pieces, pieces[0].fps)
+			if joinErr == nil {
+				return joined, size, nil
+			}
+			err = joinErr
+		}
+		return nil, videoInfo{}, fmt.Errorf("%w: %w", ErrJoin, err)
+	}()
 	if err != nil {
 		os.RemoveAll(dir)
 		return input, err
 	}
-	input.Body, input.Record.MIME = file, "video/mp4"
+	input.Body, input.Record.MIME = joined, "video/mp4"
 	input.Record.Width, input.Record.Height, input.Record.Duration = size.width, size.height, size.duration
 	return input, nil
 }
 
-// joinExtension writes the joined clip in dir and returns it with its size and length.
-func joinExtension(ctx context.Context, dir, source string, extension io.Reader) (io.ReadCloser, videoInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	added := filepath.Join(dir, "extension.mp4")
-	file, err := os.Create(added)
+// MaxJoin is the most clips one join takes, as many as a tool call may name.
+const MaxJoin = 50
+
+// maxJoinPixels is how many pixels a join may encode, about ten minutes of 1080p at 24 frames a second.
+const maxJoinPixels = 30e9
+
+// maxJoinSources is how many pixels a join's sources may have between them, as ffmpeg holds a few
+// frames of each at once: about a gigabyte for 24 clips of 1080p.
+const maxJoinSources = 50e6
+
+// JoinClips plays the account's videos one after another as one new video, in the order given and
+// encoded once. Each clip shows its upscale where it has one, and the first sets the size, which a
+// clip of another shape fits inside. The fastest clip sets the frame rate, so none loses a frame.
+// It waits for a video edit under way.
+func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from store.Origin) (store.Media, error) {
+	if len(ids) < 2 || len(ids) > MaxJoin {
+		return store.Media{}, EditRefusal(fmt.Sprintf("Choose from two to %d videos to join", MaxJoin))
+	}
+	paths := make([]string, len(ids))
+	clips := make([]store.Reference, len(ids))
+	for i, id := range ids {
+		item, err := f.db.Media(ctx, account, id)
+		if err != nil {
+			return store.Media{}, err
+		}
+		if item.Kind != "video" {
+			return store.Media{}, EditRefusal("Only videos can be joined")
+		}
+		if item.UpscaleID != nil {
+			if item, err = f.db.Media(ctx, account, *item.UpscaleID); err != nil {
+				return store.Media{}, err
+			}
+		}
+		paths[i], clips[i] = f.original(item), store.Reference{ID: id, Role: "video"}
+	}
+	select {
+	case editSlot <- struct{}{}:
+		defer func() { <-editSlot }()
+	case <-ctx.Done():
+		return store.Media{}, ctx.Err()
+	}
+	pieces, err := readPieces(ctx, paths...)
+	if errors.Is(err, errNoPicture) {
+		return store.Media{}, EditRefusal("Studio could not read one of these videos")
+	} else if err != nil {
+		return store.Media{}, err
+	}
+	var duration, fps, sources float64
+	for _, piece := range pieces {
+		if piece.duration <= 0 || piece.width*piece.height > 3840*2160 || piece.fps > 120 {
+			return store.Media{}, EditRefusal("Joining takes readable videos of up to 3840 × 2160 and 120 frames per second")
+		}
+		duration += piece.duration
+		sources += float64(piece.width * piece.height)
+		fps = max(fps, piece.fps)
+	}
+	if sources > maxJoinSources || float64(pieces[0].width)*float64(pieces[0].height)*duration*fps > maxJoinPixels {
+		return store.Media{}, EditRefusal("Those videos are too long or large to join. Try fewer or smaller ones.")
+	}
+	dir, err := os.MkdirTemp(f.root, ".staging-join-")
 	if err != nil {
-		return nil, videoInfo{}, err
+		return store.Media{}, err
 	}
-	_, err = io.Copy(file, extension)
-	// A download that drops is the provider's to fetch again, so it stays apart from a failed join.
-	if err = cmp.Or(err, file.Close()); err != nil {
-		return nil, videoInfo{}, err
+	joined, size, err := joinPieces(ctx, dir, pieces, fps)
+	if err != nil {
+		os.RemoveAll(dir)
+		return store.Media{}, err
 	}
-	var first, second videoInfo
-	for _, piece := range []struct {
-		info *videoInfo
-		path string
-	}{{&first, source}, {&second, added}} {
-		*piece.info, err = probeMedia(ctx, piece.path)
-		if err == nil && (piece.info.width <= 0 || piece.info.height <= 0 || piece.info.fps <= 0) {
-			err = errors.New("no picture")
+	return f.Ingest(ctx, rand.Text(), Input{Body: joined, Record: store.Media{
+		AccountID: account, Kind: "video", MIME: "video/mp4", Action: "video-edit",
+		Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail,
+		Width: size.width, Height: size.height, Duration: size.duration,
+		Settings: store.Settings{References: clips},
+	}})
+}
+
+// joinPiece is one of the files a join plays in turn.
+type joinPiece struct {
+	videoInfo
+	path string
+	// repeats leaves out its first frame, which the piece before it ends on.
+	repeats bool
+}
+
+var errNoPicture = errors.New("no picture")
+
+func readPieces(ctx context.Context, paths ...string) ([]joinPiece, error) {
+	pieces := make([]joinPiece, len(paths))
+	for i, path := range paths {
+		info, err := probeMedia(ctx, path)
+		if err == nil && (info.width <= 0 || info.height <= 0 || info.fps <= 0) {
+			err = errNoPicture
 		}
 		if err != nil {
-			return nil, videoInfo{}, fmt.Errorf("%w: reading %s: %w", ErrJoin, filepath.Base(piece.path), err)
+			return nil, fmt.Errorf("reading %s: %w", filepath.Base(path), err)
 		}
+		pieces[i] = joinPiece{videoInfo: info, path: path}
 	}
-	filter := fmt.Sprintf("[0:v:0]setpts=PTS-STARTPTS,setsar=1[v0];[1:v:0]trim=start_frame=1,setpts=PTS-STARTPTS,fps=%f,scale=%d:%d,setsar=1[v1];",
-		first.fps, first.width, first.height)
-	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source, "-i", added,
-		"-filter_threads", "2", "-filter_complex_threads", "2"}
-	const even = "pad=ceil(iw/2)*2:ceil(ih/2)*2[v]"
-	firstDuration := max(first.duration, 0)
-	secondDuration := max(second.duration-1/second.fps, 0)
-	if first.sound || second.sound {
-		const sound, silence = "aformat=sample_rates=48000:channel_layouts=stereo", "anullsrc=r=48000:cl=stereo,atrim=duration=%f"
-		tracks := []string{fmt.Sprintf(silence, firstDuration), fmt.Sprintf(silence, secondDuration)}
-		if first.sound {
-			tracks[0] = fmt.Sprintf("[0:a:0]asetpts=PTS-STARTPTS,%s,apad,atrim=0:%f,asetpts=PTS-STARTPTS", sound, firstDuration)
+	return pieces, nil
+}
+
+// joinPieces writes the pieces as one MP4 in dir, encoded once at the first one's size and at fps,
+// and returns it with its size and length. A piece without sound plays silent beside one with it.
+func joinPieces(ctx context.Context, dir string, pieces []joinPiece, fps float64) (io.ReadCloser, videoInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	out := videoInfo{width: pieces[0].width + pieces[0].width%2, height: pieces[0].height + pieces[0].height%2, fps: fps}
+	for _, p := range pieces {
+		out.sound = out.sound || p.sound
+	}
+	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file"}
+	var chains, inputs strings.Builder
+	for i, p := range pieces {
+		args = append(args, "-threads", "2", "-i", p.path)
+		length, picture, sound := p.duration, "", ""
+		if p.repeats {
+			length -= 1 / p.fps
+			picture, sound = "trim=start_frame=1,", fmt.Sprintf("atrim=start=%f,", 1/p.fps)
 		}
-		if second.sound {
-			tracks[1] = fmt.Sprintf("[1:a:0]atrim=start=%f,asetpts=PTS-STARTPTS,%s,apad,atrim=0:%f,asetpts=PTS-STARTPTS", 1/second.fps, sound, secondDuration)
+		// Whole frames, which the sound matches, so every piece starts right after the one before.
+		frames := max(math.Round(length*fps), 0)
+		length = frames / fps
+		out.duration += length
+		fmt.Fprintf(&chains, "[%d:v:0]%ssetpts=PTS-STARTPTS,fps=%s,", i, picture, strconv.FormatFloat(fps, 'g', -1, 64))
+		if frames > 0 {
+			fmt.Fprintf(&chains, "tpad=stop=-1:stop_mode=clone,trim=end_frame=%.0f,", frames)
 		}
-		filter += tracks[0] + "[a0];" + tracks[1] + "[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[joined][a];[joined]" + even
-		args = append(args, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-c:a", "aac")
+		// A shape a few pixels off fills the picture rather than leaving slivers beside it.
+		if shape := float64(p.width) * float64(out.height) / float64(p.height) / float64(out.width); shape > 0.97 && shape < 1.03 {
+			fmt.Fprintf(&chains, "scale=%d:%d", out.width, out.height)
+		} else {
+			fmt.Fprintf(&chains, "scale=%[1]d:%[2]d:force_original_aspect_ratio=decrease,pad=%[1]d:%[2]d:-1:-1", out.width, out.height)
+		}
+		fmt.Fprintf(&chains, ",setsar=1,format=yuv420p[v%d];", i)
+		fmt.Fprintf(&inputs, "[v%d]", i)
+		if !out.sound {
+			continue
+		}
+		if p.sound {
+			fmt.Fprintf(&chains, "[%d:a:0]%sasetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:%f,asetpts=PTS-STARTPTS[a%d];", i, sound, length, i)
+		} else {
+			fmt.Fprintf(&chains, "anullsrc=r=48000:cl=stereo,atrim=duration=%f[a%d];", length, i)
+		}
+		fmt.Fprintf(&inputs, "[a%d]", i)
+	}
+	args = append(args, "-filter_threads", "2", "-filter_complex_threads", "2")
+	if out.sound {
+		args = append(args, "-filter_complex", fmt.Sprintf("%s%sconcat=n=%d:v=1:a=1[v][a]", chains.String(), inputs.String(), len(pieces)),
+			"-map", "[v]", "-map", "[a]", "-c:a", "aac")
 	} else {
-		args = append(args, "-filter_complex", filter+"[v0][v1]concat=n=2:v=1:a=0,"+even, "-map", "[v]")
+		args = append(args, "-filter_complex", fmt.Sprintf("%s%sconcat=n=%d:v=1:a=0[v]", chains.String(), inputs.String(), len(pieces)), "-map", "[v]")
 	}
 	target := filepath.Join(dir, "joined.mp4")
 	// The clip is encoded again each time it is extended, so it keeps more than ffmpeg's default quality.
@@ -302,12 +433,11 @@ func joinExtension(ctx context.Context, dir, source string, extension io.Reader)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
-		return nil, videoInfo{}, fmt.Errorf("%w: ffmpeg: %w: %s", ErrJoin, err, lines[len(lines)-1])
+		return nil, videoInfo{}, fmt.Errorf("ffmpeg join: %w: %s", err, lines[len(lines)-1])
 	}
-	joinedFile, err := os.Open(target)
+	file, err := os.Open(target)
 	if err != nil {
 		return nil, videoInfo{}, err
 	}
-	return &tempFile{File: joinedFile, dir: dir}, videoInfo{width: first.width + first.width%2, height: first.height + first.height%2,
-		duration: firstDuration + secondDuration}, nil
+	return &tempFile{File: file, dir: dir}, out, nil
 }

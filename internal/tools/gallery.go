@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -120,7 +121,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items, or the whole gallery, as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["like","dislike","unrate","undo_rating","show_upscale","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; undo_rating puts back the rating before the last change; details sets the title and notes. collect adds the items to a collection, making it when new."},
+"action":{"enum":["like","dislike","unrate","undo_rating","show_upscale","report","viewed","details","review","save_frame","video_edit","join","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; undo_rating puts back the rating before the last change; details sets the title and notes. collect adds the items to a collection, making it when new; join makes one video of several, played in the order of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
 "title":{"type":"string","description":"details and set: the new title."},
 "notes":{"type":"string","description":"details and set: the new notes."},
@@ -135,7 +136,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
-			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), collections, saved views, or result sets."},
+			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), join videos into one, and manage collections, saved views, or result sets."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -562,7 +563,7 @@ func refusalText(err error) string {
 var verdicts = map[string]string{"like": "star", "dislike": "hide", "unrate": "neutral", "liked": "star", "disliked": "hide", "unrated": "neutral"}
 var rating = map[string]string{"star": "liked", "hide": "disliked", "neutral": "unrated"}
 
-var galleryActions = []string{"like", "dislike", "unrate", "undo_rating", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit",
+var galleryActions = []string{"like", "dislike", "unrate", "undo_rating", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit", "join",
 	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "rename_view", "delete_view", "set"}
 
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -588,6 +589,15 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 		if len(args.IDs) != 1 {
 			return nil, invalid("give " + args.Action + " one item")
 		}
+	case "join":
+		joined, err := s.Media.JoinClips(ctx, a.ID, args.IDs, queue.From(ctx))
+		if _, refused := errors.AsType[media.EditRefusal](err); refused {
+			err = plugin.ToolError{Message: err.Error()}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return plugin.MediaLinks(joined), nil
 	}
 	return each(args.IDs, func(id int64) (any, error) { return s.galleryAction(ctx, a, id, args) })
 }

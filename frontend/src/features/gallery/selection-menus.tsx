@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { BookmarkX, Plus } from "lucide";
+import { BookmarkX, ListVideo, Plus } from "lucide";
 
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
@@ -14,6 +14,7 @@ import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
+import { JOIN_MOST, openJoin } from "./dialogs";
 import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
@@ -89,8 +90,8 @@ export const animateItems = (sel: Applied): MenuItem[] =>
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
 /** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
-export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] =>
-  agreed(
+export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] => {
+  const rows = agreed(
     applied(
       sel,
       (m) => sel.actions.menus.edit(m, false),
@@ -108,6 +109,27 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
           i.label !== "Paint Mask…"),
     )
     .map((i) => (i.label === REFERENCE ? { ...i, onSelect: () => reference(sel) } : i));
+  const clips = sel.picked.length;
+  if (sel.picked[0]?.kind !== "video" || clips < 2 || clips > JOIN_MOST) return rows;
+  // Among the clip's other new versions, A–Z.
+  return rows.toSpliced(
+    rows.findIndex((i) => i.label === "Reverse"),
+    0,
+    {
+      label: "Join Clips…",
+      description: "Plays them as one new video.",
+      icon: <Icon of={ListVideo} />,
+      onSelect: () => {
+        // The order they were chosen in, which the dialog can change.
+        const chosen = [...selection("video")];
+        openJoin(
+          sel.picked.toSorted((a, b) => chosen.indexOf(a.id) - chosen.indexOf(b.id)),
+          () => sel.keep([]),
+        );
+      },
+    },
+  );
+};
 const REFERENCE = "Reference in Composer";
 
 /** Opens the composer once and adds each selected image as a reference, in order. */

@@ -14,6 +14,12 @@ export const useVideoEdit = () =>
         body: { edit },
       }),
   }));
+/** Joins clips, in order, into one new video. */
+export const useJoinClips = () =>
+  useMutation(() => ({
+    mutationFn: (ids: number[]) => api.request("POST /api/media/join", { body: { ids } }),
+    meta: { inlineError: true },
+  }));
 export const useSaveFrame = () =>
   useMutation(() => ({
     mutationFn: ({ id, at }: { id: number; at: number }) =>

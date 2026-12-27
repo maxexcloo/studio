@@ -1,9 +1,12 @@
 package mcp_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -161,5 +164,26 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	call("notifications", `{"changes":{"jobDone":true}}`, &notifications)
 	if !notifications.JobDone || notifications.JobFailed != failed {
 		t.Fatalf("notifications should change only what it names: %+v", notifications)
+	}
+
+	clips := make([]int64, 2)
+	for i := range clips {
+		body, err := os.ReadFile("../../radiancefake/testdata/video.mp4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		clip, err := f.Files.Receive(t.Context(), io.NopCloser(bytes.NewReader(append(body, make([]byte, i)...))), 1, "clip.mp4", store.Origin{Kind: "upload"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clips[i] = clip.ID
+	}
+	var joined struct{ Media store.Media }
+	call("gallery", fmt.Sprintf(`{"action":"join","ids":[%d,%d]}`, clips[1], clips[0]), &joined)
+	if refs := joined.Media.Settings.References; joined.Media.Origin != "mcp" || joined.Media.Duration != 2 || len(refs) != 2 || refs[0].ID != clips[1] {
+		t.Fatalf("join should make one video in the order given: %+v", joined.Media)
+	}
+	if reply := call("gallery", fmt.Sprintf(`{"action":"join","ids":[%d,%d]}`, clips[0], made.ID), nil); !reply.IsError {
+		t.Fatal("a picture was joined")
 	}
 }

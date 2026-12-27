@@ -33,12 +33,27 @@ func (a API) videoEdit(ctx context.Context, account store.Account, in videoEditF
 		return store.Media{}, plugin.Refuse(422, "Select an available video")
 	}
 	result, err := a.Media.EditVideo(ctx, item, in.Edit)
+	return result, editError(err)
+}
+
+type joinForm struct {
+	IDs []int64 `json:"ids"`
+}
+
+// joinClips joins the account's videos in the order given; it goes on if the page leaves, as it may
+// take minutes.
+func (a API) joinClips(ctx context.Context, account store.Account, in joinForm) (store.Media, error) {
+	joined, err := a.Media.JoinClips(context.WithoutCancel(ctx), account.ID, in.IDs, store.Origin{})
+	return joined, editError(err)
+}
+
+func editError(err error) error {
 	if _, ok := errors.AsType[media.EditRefusal](err); ok {
 		err = plugin.Refuse(422, err.Error())
 	} else if errors.Is(err, media.ErrEditBusy) {
 		err = plugin.ConflictError(err.Error())
 	}
-	return result, itemError(err)
+	return itemError(err)
 }
 
 // gif downloads one of the account's videos as a looping GIF.

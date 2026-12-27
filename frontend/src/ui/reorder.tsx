@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowUp, GripVertical } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { reorder } from "../../lib/drag";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { reorder } from "../lib/drag";
+import { Button } from "./button";
+import { Icon } from "./icon";
 
 /** A movable row's place among the movable rows, for its `data-order`, and its handle. */
 export type Drag = {

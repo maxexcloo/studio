@@ -24,6 +24,17 @@ export const openMoodboard = (items: StoreMedia[]) => {
   setBoard(items);
   setBoarding(true);
 };
+// Kept with the last clips, so the dialog plays its exit.
+const [joining, setJoining] = createSignal<{ clips: StoreMedia[]; done: () => void }>();
+const [joinOpen, setJoinOpen] = createSignal(false);
+export { joining, joinOpen, setJoinOpen };
+/** The most clips one join takes, as the server allows. */
+export const JOIN_MOST = 50;
+/** Join Clips: puts clips in order and plays them as one new video; `done` runs once it is made. */
+export const openJoin = (clips: StoreMedia[], done: () => void) => {
+  setJoining({ clips, done });
+  setJoinOpen(true);
+};
 /** Delete, confirmed with the count: it removes the items and their files for good. */
 export const confirmDelete = (count: number, run: () => void) =>
   confirmAction({

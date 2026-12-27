@@ -24,8 +24,8 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { createReorder, MoveButtons, type MoveActions } from "../../ui/reorder";
 import { pauseAll } from "./about";
-import { createReorder, MoveButtons, type MoveActions } from "./drag";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {

@@ -73,6 +73,7 @@ var reach = map[string]string{
 	"POST /api/media/{id}/report":                        "gallery",
 	"POST /api/media/{id}/frames":                        "gallery",
 	"POST /api/media/{id}/video-edit":                    "gallery",
+	"POST /api/media/join":                               "gallery",
 	"POST /api/media/bulk":                               "gallery",
 	"POST /api/media/{id}/mask":                          "generate",
 	"PUT /api/media/{id}/upscale":                        "gallery",
