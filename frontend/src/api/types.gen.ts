@@ -4237,9 +4237,9 @@ export type RedditPost = { "author": string; "comments": number; "created": numb
 
 export type RedditPostInput = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMediaInput> | null; "metadata"?: MediaAIMetadataInput | null; "nsfw"?: boolean; "preview"?: string; "score"?: number | null; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 
-export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
-export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
 export type RedditPostMetadata = { "metadata": MediaAIMetadata | null; };
 
