@@ -7,6 +7,7 @@ struct ImagePage: View {
   @Environment(\.displayScale) private var scale
   let item: StoreMedia
   let showing: Bool
+  var keys: PageKeys?
   let tap: () -> Void
   let zoom: () -> Void
 
@@ -21,7 +22,7 @@ struct ImagePage: View {
   private var whole: Bool { zoomed == item.id }
 
   var body: some View {
-    ZoomView(id: item.id, image: image, ratio: item.ratio, resets: !showing, tap: tap) {
+    ZoomView(id: item.id, image: image, ratio: item.ratio, resets: !showing, keys: keys, tap: tap) {
       zoomed = item.id
       zoom()
     }

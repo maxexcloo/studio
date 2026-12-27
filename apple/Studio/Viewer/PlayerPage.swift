@@ -9,6 +9,9 @@ struct PlayerPage: View {
   let showing: Bool
   /// Whether the controls show, with the rest of the viewer's.
   let controls: Bool
+  /// The room the bars take at its foot.
+  let foot: Double
+  let keys: PageKeys
   let tap: () -> Void
 
   @State private var player: AVQueuePlayer?
@@ -33,7 +36,7 @@ struct PlayerPage: View {
         PlayerControls(player: player, length: item.duration)
           .frame(maxWidth: 520)
           .padding(.horizontal, 12)
-          .padding(.bottom, 112)
+          .padding(.bottom, foot)
           .environment(\.colorScheme, .dark)
           .transition(.opacity)
       }
@@ -58,6 +61,13 @@ struct PlayerPage: View {
     looper = AVPlayerLooper(player: queue, templateItem: clip)
     player = queue
     queue.play()
+    let length = item.duration
+    keys.playing = .init(item: item.id) { [weak queue] in
+      guard let queue else { return }
+      queue.rate > 0 ? queue.pause() : queue.play()
+    } skip: { [weak queue] in
+      queue?.skip($0, of: length)
+    }
   }
 
   private func stop() {

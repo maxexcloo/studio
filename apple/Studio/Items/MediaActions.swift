@@ -202,12 +202,17 @@ extension Session {
   func copies(of item: StoreMedia) -> [MenuRow] {
     var rows: [MenuRow] = []
     if item.kind == "image" { rows.append(.button("Copy Image", "photo") { self.copyImage(item) }) }
-    if !item.prompt.isEmpty {
-      rows.append(.button("Copy Prompt", "text.quote") {
-        Pasteboard.copy(item.prompt)
-        self.notice = "Prompt Copied"
+    func text(_ name: String, _ symbol: String, _ value: String?) {
+      guard let value, !value.isEmpty else { return }
+      rows.append(.button("Copy \(name)", symbol) {
+        Pasteboard.copy(value)
+        self.notice = "\(name) Copied"
       })
     }
+    text("Prompt", "text.quote", item.prompt)
+    text("Negative Prompt", "text.badge.minus", item.settings.negative)
+    text("Title", "textformat", item.title)
+    text("Notes", "note.text", item.notes)
     rows.append(.button("Copy Details", "doc.text") {
       Task {
         // The item's own read adds its file size and timing, which a list's copy lacks.

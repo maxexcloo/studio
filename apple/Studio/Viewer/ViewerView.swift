@@ -15,10 +15,14 @@ struct ViewerView: View {
   let route: ItemRoute
 
   @State private var current: Int?
+  /// The list its pages turn through: the one it was opened from, until the strip picks from another.
+  @State private var among: GalleryQuery
   @State private var chrome = true
   @State private var details = false
   @State private var deleting = false
   @State private var opened = OpenedItem()
+  @State private var keys = PageKeys()
+  @AppStorage("viewer.strip") private var strip = false
   #if os(macOS)
     @State private var shown = Shown()
     @State private var title: String?
@@ -32,6 +36,7 @@ struct ViewerView: View {
   init(route: ItemRoute) {
     self.route = route
     _current = State(initialValue: route.id)
+    _among = State(initialValue: route.among)
   }
 
   /// Whether Details covers the lower half, so the item moves into the upper.
@@ -40,7 +45,7 @@ struct ViewerView: View {
   /// A video plays on black, whatever the appearance.
   private var dark: Bool { item?.kind == "video" }
 
-  private var list: MediaList { session.list(route.among) }
+  private var list: MediaList { session.list(among) }
   private var item: StoreMedia? { current.flatMap(list.item) }
 
   var body: some View {
@@ -60,6 +65,8 @@ struct ViewerView: View {
       #if os(iOS)
         .overlay(alignment: .bottom) { bar }
         .simultaneousGesture(raise, isEnabled: chrome && !details)
+      #else
+        .overlay(alignment: .bottom) { thumbnails.padding(12) }
       #endif
       .overlay { if list.items.isEmpty { placeholder(list) } }
       #if os(iOS)
@@ -67,7 +74,7 @@ struct ViewerView: View {
         .toolbar { toolbar }
       #else
         .navigationTitle(title ?? item?.label ?? "")
-        .modifier(ViewerToolbar(shown: shown, details: $details, deleting: $deleting))
+        .modifier(ViewerToolbar(shown: shown, strip: $strip, details: $details, deleting: $deleting))
         .onChange(of: item, initial: true) {
           shown.show(item, in: session)
           if title == nil { title = item?.label }
@@ -93,7 +100,7 @@ struct ViewerView: View {
         .statusBarHidden(!chrome)
         .zoomsFrom(current ?? route.id, in: space)
       #endif
-      .task { await list.load() }
+      .task(id: among) { await list.load() }
       .task(id: current) { await viewed() }
       #if os(iOS)
         .onChange(of: current) { list.focus = current }
@@ -115,32 +122,15 @@ struct ViewerView: View {
       }
       .focusedSceneValue(\.item, opened)
       .onChange(of: item, initial: true) { opened.show(item) }
-      .onAppear { (opened.details, opened.delete) = ({ details.toggle() }, { deleting = true }) }
+      .onAppear { (opened.thumbnails, opened.details, opened.delete) = ({ strip.toggle() }, { details.toggle() }, { deleting = true }) }
       .focusable()
       .focusEffectDisabled()
-      .onKeyPress(.leftArrow) { step(-1) }
-      .onKeyPress(.rightArrow) { step(1) }
-      .onKeyPress("f") { rate(.star) }
-      .onKeyPress("x") { rate(.hide) }
-      .onKeyPress("a") { act(.accept) { session.dream.accept([$0.id]) } }
-      .onKeyPress("c") {
-        withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
-        return .handled
-      }
-      .onKeyPress("e") { act(.edit) { router.sheet = .change([$0.id], .edit) } }
-      .onKeyPress("i") {
-        details.toggle()
-        return .handled
-      }
-      .onKeyPress(.escape) {
-        dismiss()
-        return .handled
-      }
+      .onKeyPress(phases: [.down, .repeat], action: pressed)
   }
 
   private func pager(_ list: MediaList) -> some View {
     Pager(list: list, current: $current) { item, showing in
-      ViewerPage(item: item, showing: showing, controls: chrome && !raised) {
+      ViewerPage(item: item, showing: showing, controls: chrome && !raised, head: raised ? 0 : head, foot: raised ? 16 : foot, keys: keys) {
         withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
       } zoom: {
         if !details { withAnimation(.easeInOut(duration: 0.2)) { chrome = false } }
@@ -148,6 +138,37 @@ struct ViewerView: View {
         .environment(session)
     }
     .accessibilityIdentifier("viewer")
+  }
+
+  /// The room the bars take over a page.
+  private var head: Double {
+    #if os(iOS)
+      104
+    #else
+      60
+    #endif
+  }
+
+  private var foot: Double {
+    #if os(iOS)
+      112 + (strip ? ViewerStrip.height : 0)
+    #else
+      strip ? 24 + ViewerStrip.height : 24
+    #endif
+  }
+
+  @ViewBuilder private var thumbnails: some View {
+    if let item, strip, chrome, !raised {
+      ViewerStrip(item: item, results: session.list(route.among), pick: pick)
+        .frame(maxWidth: 720)
+        .environment(\.colorScheme, dark ? .dark : scheme)
+        .transition(.opacity)
+    }
+  }
+
+  private func pick(_ id: Int, _ from: GalleryQuery) {
+    guard id != current else { return }
+    (among, current) = (from, id)
   }
 
   @ViewBuilder private func placeholder(_ list: MediaList) -> some View {
@@ -162,8 +183,10 @@ struct ViewerView: View {
     /// The item's actions, in reach of a thumb and clear of the bars.
     @ViewBuilder private var bar: some View {
       if let item, chrome, !raised {
-        ItemBar(item: item)
-          .frame(maxWidth: 560)
+        VStack(spacing: 8) {
+          thumbnails
+          ItemBar(item: item).frame(maxWidth: 560)
+        }
           .padding(.horizontal, 12)
           .padding(.bottom, 4)
           .environment(\.colorScheme, dark ? .dark : scheme)
@@ -183,12 +206,73 @@ struct ViewerView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
       if let item {
         ToolbarItemGroup(placement: .primaryAction) {
+          Button("Thumbnails", systemImage: "squares.below.rectangle") { withAnimation(.snappy) { strip.toggle() } }
+            .accessibilityAddTraits(strip ? .isSelected : [])
           Button("Details", systemImage: "info.circle") { details.toggle() }
           Menu("More", systemImage: "ellipsis") { ItemMenu(item: item) { deleting = true } }
         }
       }
     }
   #endif
+
+  /// The web's keys. One held down only repeats what moves.
+  private func pressed(_ press: KeyPress) -> KeyPress.Result {
+    guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+    let playing = keys.playing.flatMap { $0.item == current ? $0 : nil }
+    switch press.key {
+    case .leftArrow, .rightArrow:
+      let way = press.key == .leftArrow ? -1 : 1
+      guard press.modifiers.contains(.shift) else { return step(way) }
+      return hit(playing) { $0.skip(Double(way) * 5) }
+    default: break
+    }
+    let picture = item?.kind == "image" ? keys.picture : nil
+    switch press.characters {
+    case "+", "=": return hit(picture) { $0.zoom(by: 1.5) }
+    case "-": return hit(picture) { $0.zoom(by: 1 / 1.5) }
+    default: break
+    }
+    guard press.phase == .down else { return .ignored }
+    switch press.key {
+    case .escape: return leave()
+    case .delete, .deleteForward: return hit(item) { _ in deleting = true }
+    default: break
+    }
+    switch press.characters.lowercased() {
+    case "0": return hit(picture) { $0.zoom(by: nil) }
+    case "k", " ": return hit(playing) { $0.toggle() }
+    case "f": return rate(.star)
+    case "d": return rate(.hide)
+    case "a": return act(.accept) { session.dream.accept([$0.id]) }
+    case "e": return act(.edit) { router.sheet = .change([$0.id], .edit) }
+    case "u": return act(.upscale) { item in Task { await session.turnUpscale(of: item) } }
+    case "r":
+      return hit(item.flatMap { $0.prompt.isEmpty ? nil : $0 }) { Changing(items: [$0], mode: .recreate, session: session).again() }
+    case "p": return hit(item) { router.sheet = .composer(.recreate($0.id)) }
+    case "c": return hit(item) { _ in withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() } }
+    case "t": return hit(item) { _ in withAnimation(.snappy) { strip.toggle() } }
+    case "i": return hit(item) { _ in details.toggle() }
+    default: return .ignored
+    }
+  }
+
+  private func hit<Target>(_ target: Target?, _ run: (Target) -> Void) -> KeyPress.Result {
+    guard let target else { return .ignored }
+    run(target)
+    return .handled
+  }
+
+  /// Leaves full screen, then Details, then the viewer.
+  private func leave() -> KeyPress.Result {
+    if !chrome {
+      withAnimation(.easeInOut(duration: 0.2)) { chrome = true }
+    } else if details {
+      details = false
+    } else {
+      dismiss()
+    }
+    return .handled
+  }
 
   private func step(_ by: Int) -> KeyPress.Result {
     guard let current, let index = list.index(of: current), list.items.indices.contains(index + by) else { return .ignored }
@@ -239,14 +323,16 @@ private struct ViewerPage: View {
   let item: StoreMedia
   let showing: Bool
   let controls: Bool
+  let head, foot: Double
+  let keys: PageKeys
   let tap: () -> Void
   let zoom: () -> Void
 
   var body: some View {
     switch item.kind {
-    case "image": ImagePage(item: item, showing: showing, tap: tap, zoom: zoom)
-    case "audio": AudioPage(item: item, showing: showing, tap: tap)
-    default: PlayerPage(item: item, showing: showing, controls: controls, tap: tap)
+    case "image": ImagePage(item: item, showing: showing, keys: keys, tap: tap, zoom: zoom)
+    case "audio": AudioPage(item: item, showing: showing, head: head, foot: foot, keys: keys, tap: tap)
+    default: PlayerPage(item: item, showing: showing, controls: controls, foot: foot, keys: keys, tap: tap)
     }
   }
 }
@@ -277,6 +363,7 @@ private struct ViewerPage: View {
 
   private struct ViewerToolbar: ViewModifier {
     let shown: Shown
+    @Binding var strip: Bool
     @Binding var details: Bool
     @Binding var deleting: Bool
 
@@ -289,6 +376,7 @@ private struct ViewerPage: View {
           ToolbarSpacer(.fixed)
         }
         ToolbarItemGroup(placement: .primaryAction) {
+          Button("Thumbnails", systemImage: "squares.below.rectangle") { strip.toggle() }.help("Thumbnails")
           Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
           ShownMenu(shown: shown, deleting: $deleting)
         }

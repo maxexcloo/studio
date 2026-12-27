@@ -8,6 +8,7 @@ struct ZoomView {
   let ratio: Double
   /// Returns to its fitted size, as it does once another page shows.
   let resets: Bool
+  var keys: PageKeys?
   let tap: () -> Void
   let zoomed: () -> Void
 }
@@ -21,6 +22,7 @@ struct ZoomView {
       view.zoomed = zoomed
       view.show(image, ratio: ratio)
       if resets, view.zoomScale != 1 { view.setZoomScale(1, animated: false) }
+      if !resets { keys?.picture = view }
     }
   }
 
@@ -87,6 +89,12 @@ struct ZoomView {
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { zoomed() }
 
+    /// Zooms by a keyboard's step, or fits the picture again without one.
+    func zoom(by step: Double?) {
+      if step != nil { zoomed() }
+      setZoomScale(step.map { min(max(zoomScale * $0, 1), maximumZoomScale) } ?? 1, animated: true)
+    }
+
     @objc private func tapped() { tap() }
 
     @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
@@ -112,6 +120,7 @@ struct ZoomView {
       view.show(image, ratio: ratio)
       if resets || view.id != id, view.magnification != 1 { view.magnification = 1 }
       view.id = id
+      if !resets { keys?.picture = view }
     }
   }
 
@@ -164,6 +173,12 @@ struct ZoomView {
     /// A swipe across a picture that isn't zoomed turns the page.
     override func scrollWheel(with event: NSEvent) {
       if magnification > 1 { super.scrollWheel(with: event) } else { nextResponder?.scrollWheel(with: event) }
+    }
+
+    /// Zooms by a keyboard's step, or fits the picture again without one.
+    func zoom(by step: Double?) {
+      if step != nil { zoomed() }
+      animator().magnification = step.map { min(max(magnification * $0, 1), maxMagnification) } ?? 1
     }
 
     @objc private func magnified() { zoomed() }
