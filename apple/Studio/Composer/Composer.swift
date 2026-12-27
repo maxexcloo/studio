@@ -1,0 +1,485 @@
+import Foundation
+import Observation
+import StudioKit
+
+/// The composer's drafts, one for each kind of output, kept on this device until sent or cleared, and
+/// what turning one into a run needs.
+@Observable
+final class Composer {
+  var kind: GalleryQuery.Kind { didSet { if kind != oldValue { changed() } } }
+  private var drafts: [String: Draft]
+  /// The draft something replaced, for Undo.
+  private(set) var replaced: (kind: GalleryQuery.Kind, draft: Draft, why: String)?
+  /// What the assistant is doing.
+  private(set) var busy: String?
+  private(set) var sending = false
+  /// Why the last run was refused, until the draft changes.
+  private(set) var failure: String?
+  /// How long the draft would take, and wait.
+  private(set) var estimate: HttpapiEstimate?
+  var uploads = 0
+
+  @ObservationIgnored unowned let session: Session
+  @ObservationIgnored private var asking: Task<Void, Never>?
+  @ObservationIgnored private var saving: Task<Void, Never>?
+  /// The prompt Enhance wrote and showed, which runs as it reads.
+  @ObservationIgnored private var reviewed: String?
+
+  private static let place = URL.applicationSupportDirectory.appending(path: "drafts.json")
+  static let mostLoras = 8
+
+  init(session: Session) {
+    self.session = session
+    let kept = (try? Data(contentsOf: Self.place)).flatMap { try? JSONDecoder().decode([String: Draft].self, from: $0) }
+    drafts = kept ?? [:]
+    kind = .image
+  }
+
+  var draft: Draft {
+    get { drafts[kind.rawValue] ?? Draft() }
+    set {
+      guard newValue != draft else { return }
+      drafts[kind.rawValue] = newValue
+      changed()
+    }
+  }
+
+  private func changed() {
+    failure = nil
+    saving?.cancel()
+    saving = Task {
+      guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+      let drafts = drafts
+      let place = Self.place
+      await Task.detached(priority: .utility) {
+        try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(drafts).write(to: place, options: .atomic)
+      }.value
+    }
+  }
+
+  /// Puts another draft in place, with Undo for the one it replaces.
+  func replace(with next: Draft, in kind: GalleryQuery.Kind? = nil, why: String) {
+    if let kind { self.kind = kind }
+    guard next != draft else { return }
+    replaced = draft.isEmpty ? nil : (self.kind, draft, why)
+    draft = next
+  }
+
+  func undo() {
+    guard let replaced else { return }
+    kind = replaced.kind
+    draft = replaced.draft
+    self.replaced = nil
+    reviewed = nil
+  }
+
+  func settle() { replaced = nil }
+
+  // MARK: The model and what it makes
+
+  private var catalogue: Catalogue { session.catalogue }
+
+  var models: [MediaModel] { catalogue.offered(kind, keeping: draft.model) }
+
+  /// The model picked, else Studio's default for the output, else the first ready.
+  var model: MediaModel? {
+    let list = models
+    let standard = kind == .image ? catalogue.work?.imageModel : kind == .video ? catalogue.work?.videoModel : nil
+    return list.first { $0.id == draft.model } ?? list.first { $0.id == standard } ?? Catalogue.first(list)
+  }
+
+  var caps: QueueCapabilities? { model?.caps }
+
+  /// How many images a run makes. A cloud model makes one unless asked for more, as each is paid for.
+  var count: Int {
+    let asked = draft.count
+    return model?.cloud == true ? min(max(asked, 1), 8) : asked > 0 ? asked : max(catalogue.work?.imageCount ?? 1, 1)
+  }
+
+  var mostImages: Int { model?.cloud == true ? 8 : 100 }
+
+  /// The Studio default video length where the model allows it, else 0 for the model's own.
+  private var standardSeconds: Int {
+    guard let caps, let own = catalogue.work?.videoSeconds else { return 0 }
+    return ModelProfile.lengths(caps).choices.contains(own) ? own : 0
+  }
+
+  /// The length a run makes, and 0 where an audio model ends the clip itself.
+  var seconds: Int {
+    if draft.seconds > 0 { return draft.seconds }
+    guard kind == .video, let caps else { return 0 }
+    return standardSeconds > 0 ? standardSeconds : ModelProfile.lengths(caps).usual
+  }
+
+  var slots: [ReferenceSlot] { caps?.slots(media: draft.media) ?? [] }
+
+  var editing: Bool {
+    guard let caps, caps.kind != "video", caps.edit == true else { return false }
+    return !draft.sent(to: caps).isEmpty
+  }
+
+  var action: String {
+    if kind == .video { return "Generate Video" }
+    if kind == .audio { return caps?.audioKind == "music" ? "Generate Music" : "Generate Speech" }
+    if editing { return count > 1 ? "Edit · \(count) Images" : "Edit Image" }
+    return count > 1 ? "Generate \(count) Images" : "Generate Image"
+  }
+
+  /// Why Generate can't run yet, most useful first.
+  var blocker: String? {
+    guard let model else { return catalogue.loaded ? "No model makes this here." : catalogue.problem ?? "Loading models…" }
+    let blank = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if kind == .audio {
+      if blank { return model.caps.audioKind == "music" ? "Write the lyrics." : "Write the text to speak." }
+      if model.caps.instructionsRequired == true, draft.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        return model.caps.audioKind == "music" ? "\(model.name) needs a style." : "\(model.name) needs instructions."
+      }
+    } else if blank, draft.sent(to: model.caps).isEmpty {
+      return "Write a prompt or add a reference."
+    }
+    if !model.runs { return "\(model.name) \(model.status == .failed ? "failed to start" : "is offline")." }
+    if uploads > 0 { return "Wait for the reference upload to finish." }
+    if busy != nil { return "Wait for the assistant to finish." }
+    return nil
+  }
+
+  // MARK: Opening from elsewhere
+
+  func open(_ start: ComposerStart) async {
+    switch start {
+    case .blank: return
+    case .draft(let kind, let draft): replace(with: draft, in: kind, why: "Draft replaced")
+    case .animate(let id): await open(id) { try await self.animate($0) }
+    case .edit(let id): await open(id) { try await self.edit($0) }
+    case .recreate(let id): await open(id) { self.recreate($0) }
+    case .reference(let id): await open(id) { self.refer(to: $0) }
+    }
+  }
+
+  private func open(_ id: Int, _ use: (StoreMedia) async throws -> Void) async {
+    await session.perform { try await use(try await session.send(API.getMedia(id: id))) }
+  }
+
+  private func animate(_ item: StoreMedia) async throws {
+    await ready()
+    let list = catalogue.offered(.video)
+    let chosen = catalogue.preferences?.videoModel ?? catalogue.work?.videoModel
+    var next = Draft()
+    next.parent = item.id
+    if item.kind == "video" {
+      // A clip continues on its own model from its last frame.
+      let model = list.first { $0.id == item.model && !$0.cloud && $0.runs } ?? list.first { $0.id == chosen } ?? Catalogue.first(list)
+      next.model = model?.id ?? ""
+      next.prompt = item.prompt
+      let frame = try await session.send(
+        API.postReferenceAssetsFromGallery(body: HttpapiReferenceFormInput(at: max(0, item.duration - 0.05), mediaId: item.id)))
+      next.fill(ReferenceSlot(role: .start, index: 0, title: ""), with: frame.id)
+    } else {
+      next.model = list.first { $0.id == chosen && $0.caps.startFrame == true }?.id
+        ?? Catalogue.first(list.filter { $0.caps.startFrame == true })?.id ?? ""
+      next.fill(ReferenceSlot(role: .start, index: 0, title: ""), with: item.shown.id)
+    }
+    replace(with: next, in: .video, why: "Draft replaced")
+  }
+
+  private func edit(_ item: StoreMedia) async throws {
+    await ready()
+    var next = Draft()
+    next.parent = item.id
+    if item.kind == "video" {
+      let list = catalogue.offered(.video).filter { ($0.caps.videoClips ?? 0) > 0 }
+      next.model = (list.first { $0.id == item.model } ?? Catalogue.first(list))?.id ?? ""
+      next.media = true
+      next.fill(ReferenceSlot(role: .video, index: 0, title: ""), with: item.id)
+      replace(with: next, in: .video, why: "Draft replaced")
+      return
+    }
+    let editors = catalogue.offered(.image).filter { $0.caps.edit == true }
+    let family = catalogue.model(item.model)?.family
+    let editor =
+      editors.first { $0.id == catalogue.preferences?.editModel } ?? Catalogue.first(editors.filter { $0.family == family })
+      ?? Catalogue.first(editors)
+    next.model = editor?.id ?? ""
+    // The source's LoRAs carry over to an editor of its family.
+    if let editor, editor.family == family {
+      next.loras = item.settings.loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
+    }
+    next.fill(ReferenceSlot(role: .reference, index: 0, title: ""), with: item.shown.id)
+    replace(with: next, in: .image, why: "Draft replaced")
+  }
+
+  private func recreate(_ item: StoreMedia) {
+    let kind = GalleryQuery.Kind(rawValue: item.kind) ?? .image
+    var next = Draft(settings: item.settings, prompt: item.prompt, model: item.model, kind: kind)
+    next.parent = item.id
+    // A new run, not the same picture again.
+    next.seed = nil
+    replace(with: next, in: kind, why: "Draft replaced")
+  }
+
+  /// Adds an item to the first place the draft's model has for it.
+  func refer(to item: StoreMedia) {
+    let place = slots.first { $0.role.kind == item.kind && draft.reference($0) == nil } ?? slots.last { $0.role.kind == item.kind }
+    let role: ReferenceRole = item.kind == "image" ? (kind == .video ? .start : .reference) : item.kind == "video" ? .video : .audio
+    draft.fill(place ?? ReferenceSlot(role: role, index: 0, title: ""), with: item.shown.id)
+  }
+
+  /// Waits a moment for the models, which an app just opened may still be reading.
+  private func ready() async {
+    for _ in 0..<50 where !catalogue.loaded { try? await Task.sleep(for: .milliseconds(100)) }
+  }
+
+  /// The model a mask is painted for: the draft's where it paints, else the first ready that does.
+  var painter: MediaModel? {
+    model?.caps.inpaint == true ? model : Catalogue.first(models.filter { $0.caps.inpaint == true && $0.runs })
+  }
+
+  /// Keeps a painted mask, on a model that takes one.
+  func paint(_ mask: String) {
+    if let painter, painter.id != model?.id { draft.move(to: painter) }
+    draft.mask = mask
+  }
+
+  // MARK: Characters
+
+  /// Puts a character's words and its two best pictures in the draft, or takes them out.
+  func toggle(_ character: StoreCharacter) {
+    var next = draft
+    let words = character.appearance.trimmingCharacters(in: .whitespacesAndNewlines)
+    let pictures = [character.face, character.turnaround, character.body, character.angle].compactMap { $0 }.prefix(2)
+    let role = ReferenceRole.reference
+    if holds(character) {
+      next.prompt = next.prompt.replacingOccurrences(of: words, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+      next.references.removeAll { $0.role == role && pictures.contains($0.item) }
+    } else {
+      next.prompt = "\(words)\n\n\(next.prompt)".trimmingCharacters(in: .whitespacesAndNewlines)
+      if caps?.choosesReferences == true, next.references.isEmpty { next.media = true }
+      let taken = Set(next.references.filter { $0.role == role }.map(\.index))
+      var free = (0...).lazy.filter { !taken.contains($0) }.makeIterator()
+      for id in pictures { next.references.append(Draft.Reference(item: id, role: role, index: free.next()!)) }
+    }
+    draft = next
+  }
+
+  func holds(_ character: StoreCharacter) -> Bool {
+    let words = character.appearance.trimmingCharacters(in: .whitespacesAndNewlines)
+    return !words.isEmpty && draft.prompt.contains(words)
+  }
+
+  // MARK: Enhancing
+
+  static let off = "off"
+  static let guides = "guides"
+  static let negativeAddOn = "negative"
+
+  struct Level: Identifiable {
+    let id: String
+    let name: String
+    let hint: String
+  }
+
+  var levels: [Level] {
+    let own = [
+      Level(id: Self.off, name: "Off", hint: "Sends as typed."),
+      Level(id: "improve:tidy", name: "Tidy", hint: "Cleans up wording, adds nothing."),
+      Level(id: "improve:enhance", name: "Enhance", hint: "Makes what's there specific."),
+      Level(id: "improve:creative", name: "Creative", hint: "Builds a vivid scene."),
+    ]
+    return own + styles(modifiers: false).filter { style in !own.contains { $0.id == style.id } }
+  }
+
+  var addOns: [Level] {
+    [Level(id: Self.guides, name: "Follow Guides", hint: "Follows the model's guide.")]
+      + (caps?.negative == true ? [Level(id: Self.negativeAddOn, name: "Negative Prompt", hint: "Writes what to keep out.")] : [])
+      + styles(modifiers: true)
+  }
+
+  private func styles(modifiers: Bool) -> [Level] {
+    (catalogue.templates["improve"] ?? [])
+      .filter { ($0.modifier ?? false) == modifiers && $0.unreviewed != true }
+      .map { Level(id: $0.id, name: $0.name, hint: $0.description) }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  private static let usualLevel = "improve:enhance"
+
+  /// The level Enhance rewrites the prompt at; one that has gone counts as off.
+  var level: String {
+    let id = draft.enhance ?? (catalogue.preferences?.enhance).flatMap { $0.isEmpty ? nil : $0 } ?? Self.usualLevel
+    return id == Self.off || (catalogue.templates["improve"] ?? []).contains { $0.id == id } ? id : Self.off
+  }
+
+  /// The add-ons on: the draft's, the account's, or Studio's own for the level.
+  var addOnsOn: [String] {
+    let on = draft.addOns ?? catalogue.preferences?.enhanceAddOns
+      ?? (level == Self.off ? [Self.guides] : [Self.guides, Self.negativeAddOn, "improve:fix"])
+    return on.filter { id in id == Self.guides || id == Self.negativeAddOn || (catalogue.templates["improve"] ?? []).contains { $0.id == id } }
+  }
+
+  func toggle(addOn id: String) {
+    let on = addOnsOn
+    draft.addOns = on.contains(id) ? on.filter { $0 != id } : on + [id]
+  }
+
+  var reviewsFirst: Bool { catalogue.preferences?.reviewFirst ?? true }
+
+  private var writes: Bool { level != Self.off || addOnsOn.contains { $0 != Self.guides } }
+
+  // MARK: The assistant
+
+  func stop() {
+    asking?.cancel()
+    busy = nil
+  }
+
+  private func ask(_ status: String, _ work: @escaping () async throws -> Void) {
+    asking?.cancel()
+    busy = status
+    asking = Task {
+      await session.perform(work)
+      if !Task.isCancelled { busy = nil }
+    }
+  }
+
+  private func input(_ action: String) -> ChatAssistantInputInput {
+    var input = ChatAssistantInputInput(action: action, model: catalogue.writer)
+    input.generationModel = model?.id
+    input.prompt = draft.prompt
+    input.loras = draft.loras.filter(\.enabled).map(\.name)
+    input.referenceIds = pictures
+    return input
+  }
+
+  /// The pictures the model is sent, for a writer to look at.
+  private var pictures: [Int] { caps.map { draft.sent(to: $0).filter { $0.role.kind == "image" }.map(\.item) } ?? [] }
+
+  /// The change templates that suit the draft.
+  var changes: [LibraryTemplate] {
+    guard kind != .audio else { return [] }
+    let mode = pictures.isEmpty ? "recreate" : "edit"
+    return (catalogue.templates["change"] ?? []).filter { $0.unreviewed != true && ($0.actions.isEmpty || $0.actions.contains(mode)) }
+  }
+
+  func change(_ words: String? = nil, template: String? = nil) {
+    var body = input("ask-change")
+    body.change = words
+    body.templateId = template
+    if kind != .video { body.mode = pictures.isEmpty ? .recreate : .edit }
+    ask("Changing Prompt…") { [self] in
+      let out = try await session.send(API.postChatAssistant(body: body))
+      var next = draft
+      if let text = out.patch["prompt"]?.text { next.prompt = text }
+      if let text = out.patch["negative_prompt"]?.text { next.negative = text }
+      if let seed = out.patch["seed"]?.number { next.seed = UInt64(seed) }
+      if let sampler = out.patch["sampler"]?.text { next.sampler = sampler }
+      replace(with: next, why: "Prompt changed")
+    }
+  }
+
+  func writeNegative() {
+    let body = input("negative")
+    ask("Writing Negative…") { [self] in
+      guard let text = try await session.send(API.postChatAssistant(body: body)).text else { return }
+      var next = draft
+      next.negative = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      replace(with: next, why: "Negative prompt written")
+    }
+  }
+
+  /// Rewrites the prompt at the level chosen and shows it, with Undo.
+  func enhanceNow() {
+    ask("Enhancing Prompt…") { [self] in try await enhance() }
+  }
+
+  private func enhance() async throws {
+    var body = input("rewrite")
+    body.templateId = level == Self.off ? Self.usualLevel : level
+    body.addOns = addOnsOn.filter { $0 != Self.negativeAddOn || (caps?.negative == true && draft.negative.isEmpty) }
+    let out = try await session.send(API.postChatAssistant(body: body))
+    guard let text = out.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+    var next = draft
+    next.prompt = text
+    if let negative = out.negative, !negative.isEmpty { next.negative = negative }
+    replace(with: next, why: "Prompt enhanced")
+    reviewed = text
+  }
+
+  /// Prompt ideas for an empty prompt, from Taste, or changes for a written one.
+  func suggestions(besides offered: [String]) async throws -> [(label: String, brief: String, text: String)] {
+    if draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      guard session.has(plugin: "taste") else { return [] }
+      let body = TastePromptsFormInput(
+        generationModel: model?.id, model: catalogue.writer, offered: offered, referenceIds: pictures)
+      return try await session.send(API.postTastePrompts(body: body)).ideas.map { ($0.label, $0.brief ?? "", $0.prompt) }
+    }
+    var body = input("suggest")
+    body.offered = offered
+    return try await session.send(API.postChatAssistant(body: body)).steps.map { ($0.label, $0.brief ?? "", $0.request) }
+  }
+
+  // MARK: Running
+
+  private func job() async throws -> HttpapiJobFormInput? {
+    guard let model else { return nil }
+    var draft = draft
+    if model.caps.loras == true, draft.loras.contains(where: \.enabled) {
+      // LoRAs the model can't use stay in the draft, for one that can.
+      let fit = try await catalogue.loras(for: model.id)
+      draft.loras.removeAll { !fit.contains($0.name) }
+    }
+    draft.enhance = level
+    draft.addOns = addOnsOn
+    if reviewed == draft.prompt || !catalogue.writes {
+      draft.enhance = Self.off
+      draft.addOns = addOnsOn.filter { $0 == Self.guides }
+    }
+    if draft.upscale {
+      draft.upscaleModel = draft.upscaleModel ?? catalogue.preferences?.upscaleEngine ?? catalogue.upscalers.first?.id
+      draft.upscaleSize = draft.upscaleSize ?? UpscaleSize(catalogue.preferences?.upscaleSize).key
+    }
+    let request = draft.request(on: model, count: count, seconds: draft.seconds > 0 ? draft.seconds : standardSeconds)
+    return HttpapiJobFormInput(
+      action: draft.parent == nil ? nil : "recreate", kind: kind.rawValue, model: model.id, parentId: draft.parent,
+      provider: model.provider, request: request)
+  }
+
+  /// Queues the draft. With Review Prompt First on, the enhanced prompt shows first and the next run sends it.
+  func generate() async -> Bool {
+    guard !sending, blocker == nil else { return false }
+    sending = true
+    failure = nil
+    defer { sending = false }
+    do {
+      if reviewsFirst, catalogue.writes, writes, reviewed != draft.prompt, kind != .audio {
+        busy = "Enhancing Prompt…"
+        defer { busy = nil }
+        try await enhance()
+        return false
+      }
+      guard let job = try await job() else { return false }
+      _ = try await session.send(API.postJobs(body: job))
+      replaced = nil
+      session.notice = kind == .image ? (count > 1 ? "Making \(count) Images" : "Making an Image") : kind == .video ? "Making a Video" : "Making Audio"
+      return true
+    } catch is CancellationError {
+      return false
+    } catch {
+      failure = error.localizedDescription
+      return false
+    }
+  }
+
+  /// What an estimate depends on, so it is asked for again only when that changes.
+  var estimated: [String] {
+    [model?.id ?? "", draft.size, String(count), String(seconds), String(draft.steps ?? 0), String(slots.count), String(blocker == nil)]
+  }
+
+  func readEstimate() async {
+    guard blocker == nil, (try? await Task.sleep(for: .milliseconds(400))) != nil, let job = try? await job() else {
+      estimate = nil
+      return
+    }
+    if let next = try? await session.send(API.postEstimate(body: job)) { estimate = next }
+  }
+}
