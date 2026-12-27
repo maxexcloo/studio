@@ -119,99 +119,86 @@ func (q *Queue) loadSeconds(model string) float64 {
 	return 20
 }
 
+// placement is the pool member a job would run on, empty to leave the choice to Radiance, and
+// whether it runs side by side with text.
+type placement struct {
+	member string
+	side   bool
+}
+
+// placements is where each waiting image or video job would run. Callers must not hold q.mu.
+func (q *Queue) placements(ctx context.Context, jobs []store.Job) []placement {
+	// Only Automatic counts a group's images, and only a pool's how long each takes.
+	groups := map[int64][]int64{}
+	typical := map[string]float64{}
+	q.mu.Lock()
+	for _, job := range jobs {
+		if job.Speed != "" || cmp.Or(q.gpuUse, config.GPUAutomatic) != config.GPUAutomatic {
+			continue
+		}
+		if !slices.Contains(groups[job.AccountID], job.GroupID) {
+			groups[job.AccountID] = append(groups[job.AccountID], job.GroupID)
+		}
+		if one, _ := q.members(job.Model); one != "" {
+			typical[job.Model] = 10
+		}
+	}
+	q.mu.Unlock()
+	counts := map[int64]store.GroupCount{}
+	for account, ids := range groups {
+		found, err := q.db.GroupImages(ctx, account, ids)
+		if err != nil {
+			slog.Warn("count a group's images", "account", account, "error", err)
+		}
+		maps.Copy(counts, found)
+	}
+	for model := range typical {
+		if ms, err := q.db.TypicalTime(ctx, model); err == nil && ms > 0 {
+			typical[model] = ms / 1000
+		}
+	}
+	placed := make([]placement, len(jobs))
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i, job := range jobs {
+		count := counts[job.GroupID]
+		placed[i].member, placed[i].side = q.member(job, count.All, count.Waiting, typical[job.Model])
+	}
+	return placed
+}
+
 // place names the pool member a waiting image or video job would run on and says whether it runs
 // side by side, which text follows once it starts (TextMember). Callers must not hold q.mu.
 func (q *Queue) place(job store.Job) (store.Job, bool) {
-	q.mu.Lock()
-	one, two := q.members(job.Model)
-	auto := job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
-	needGroup := (job.Kind != "video" && auto && !job.Background() && !q.textBusy()) || (one != "" && auto)
-	q.mu.Unlock()
-
-	var images, waiting int
-	if needGroup {
-		var err error
-		if images, waiting, err = q.db.GroupImages(q.ctx, job.AccountID, job.GroupID); err != nil {
-			slog.Warn("count a group's images", "group", job.GroupID, "error", err)
-		}
-	}
-
-	typical := 10.0
-	q.mu.Lock()
-	if one != "" && auto && waiting > 0 {
-		side := q.sideBySide(job, images)
-		want, other := two, one
-		if side {
-			want, other = one, two
-		}
-		_, wantWarm := q.warm(want)
-		_, otherWarm := q.warm(other)
-		if otherWarm && !wantWarm {
-			q.mu.Unlock()
-			if ms, err := q.db.TypicalTime(q.ctx, job.Model); err == nil && ms > 0 {
-				typical = ms / 1000
-			}
-			q.mu.Lock()
-		}
-	}
-	member, side := q.member(job, images, waiting, typical)
-	q.mu.Unlock()
-	job.Member = member
-	job.SideBySide = side && member != ""
-	return job, side
+	placed := q.placements(q.ctx, []store.Job{job})[0]
+	job.Member = placed.member
+	job.SideBySide = placed.side && placed.member != ""
+	return job, placed.side
 }
 
-// Annotate marks active and queued jobs that Automatic (or Side by Side) runs on one card beside
-// local text, so Activity can say so in words.
+// Annotate marks active and queued jobs that run on one card beside local text, so Activity can
+// say so in words.
 func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
-	if len(jobs) == 0 {
-		return
-	}
-	var queued []int
-	groupsByAccount := map[int64][]int64{}
-	seen := map[[2]int64]bool{}
-	for i := range jobs {
-		j := &jobs[i]
-		if !paced(*j) || (j.Status != "queued" && j.Status != "running" && j.Status != "cancelling") {
+	var at []int
+	var queued []store.Job
+	for i, job := range jobs {
+		if !paced(job) || (job.Status != "queued" && job.Status != "running" && job.Status != "cancelling") {
 			continue
 		}
-		q.mu.Lock()
-		r := q.active[j.ID]
-		q.mu.Unlock()
-		if r != nil {
+		if r := q.activeRun(job.ID); r != nil {
 			r.mu.Lock()
-			j.SideBySide = r.job.SideBySide
+			jobs[i].SideBySide = r.job.SideBySide
 			r.mu.Unlock()
-			continue
-		}
-		if j.Status != "queued" {
-			continue
-		}
-		queued = append(queued, i)
-		key := [2]int64{j.AccountID, j.GroupID}
-		if !seen[key] {
-			seen[key] = true
-			groupsByAccount[j.AccountID] = append(groupsByAccount[j.AccountID], j.GroupID)
+		} else if job.Status == "queued" {
+			at, queued = append(at, i), append(queued, job)
 		}
 	}
 	if len(queued) == 0 {
 		return
 	}
-	counts := make(map[[2]int64]int, len(seen))
-	for account, groups := range groupsByAccount {
-		if batch, err := q.db.GroupImagesBatch(ctx, account, groups); err == nil {
-			for group, n := range batch {
-				counts[[2]int64{account, group}] = n
-			}
-		}
+	for i, placed := range q.placements(ctx, queued) {
+		jobs[at[i]].SideBySide = placed.side && placed.member != ""
 	}
-	q.mu.Lock()
-	for _, i := range queued {
-		j := &jobs[i]
-		one, _ := q.members(j.Model)
-		j.SideBySide = one != "" && q.sideBySide(*j, counts[[2]int64{j.AccountID, j.GroupID}])
-	}
-	q.mu.Unlock()
 }
 
 // textMember is the member a text request for model names while Studio runs text and images side

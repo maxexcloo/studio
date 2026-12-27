@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
@@ -221,9 +220,8 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	return ordered
 }
 
-// waitsForLoad reports which model job waits on, whether it waits for that model to load (else to
-// finish), and after (the model whose run it waits to finish, if any). q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job) (waitModel string, loading bool, after string) {
+// waitsForLoad is the model job waits on, to load or to finish, nil for none. q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job) *hold {
 	var due *deferral
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
@@ -239,7 +237,7 @@ func (q *Queue) waitsForLoad(job store.Job) (waitModel string, loading bool, aft
 	}
 	known, warm := q.warm(cmp.Or(job.Member, job.Model))
 	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
-		return due.model, true, ""
+		return &hold{model: due.model, loads: true}
 	}
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
@@ -249,12 +247,12 @@ func (q *Queue) waitsForLoad(job store.Job) (waitModel string, loading bool, aft
 			q.turn = turn{job.Model, time.Now()}
 			q.turns[job.AccountID] = q.turn.since
 		}
-		return "", false, ""
+		return nil
 	}
 	if _, ok := q.deferred[job.ID]; !ok {
 		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID, job.Model}
 	}
-	return other, false, other
+	return &hold{model: other}
 }
 
 // finishesIn says about how long the run on model has left, from its pace so far, as ", about 3
@@ -271,12 +269,12 @@ func (q *Queue) finishesIn(model string) string {
 	var left time.Duration
 	for _, r := range runs {
 		r.mu.Lock()
-		progress, sent := r.job.Progress, r.sent
+		runLeft, ok := remaining(r.job, r.sent)
 		r.mu.Unlock()
-		if progress <= 0 || sent.IsZero() {
+		if !ok {
 			return ""
 		}
-		left = max(left, time.Since(sent)*time.Duration(100-progress)/time.Duration(progress))
+		left = max(left, runLeft)
 	}
 	switch {
 	case len(runs) == 0:
@@ -296,17 +294,6 @@ func (q *Queue) modelName(model string) string {
 	}
 	q.mu.Unlock()
 	return radiance.NameOfCard(q.ctx, q.db, model, card)
-}
-
-// showWait shows on a waiting job why it waits unless it already does. Callers must not hold q.mu.
-func (q *Queue) showWait(job store.Job, why string) {
-	if job.Waiting == why {
-		return
-	}
-	job.Waiting = why
-	if err := q.update(&run{job: job}, job, store.JobProgress); err != nil {
-		slog.Warn("show why a job waits", "job", job.ID, "error", err)
-	}
 }
 
 // pruneDeferred forgets deferrals of jobs that no longer wait to be released, except an overdue

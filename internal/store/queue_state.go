@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -64,12 +65,7 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 // JobHeld reports whether a waiting job must stay queued rather than reach its provider.
 func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 	var held bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM queue_hold)
-		OR coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0)
-		OR EXISTS (SELECT 1 FROM queue_group_holds WHERE account_id=?1 AND group_id=?2)
-		OR EXISTS (SELECT 1 FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND model=?5)
-		OR ?3 AND EXISTS (SELECT 1 FROM service_holds WHERE kind=?4)`,
-		job.AccountID, job.GroupID, job.Provider == "" || job.Provider == ProviderRadiance, job.Kind, job.Model).Scan(&held)
+	err := s.read.QueryRowContext(ctx, `SELECT `+heldJob+` FROM jobs WHERE id=?`, job.ID).Scan(&held)
 	return held, err
 }
 
@@ -237,6 +233,50 @@ func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
 }
 
+// HeldWaiting lists the queued jobs a pause or hold keeps waiting that still show why they waited
+// before it: the account's, or every account's when account is 0.
+func (s *Store) HeldWaiting(ctx context.Context, account int64) ([]Job, error) {
+	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND waiting<>'' AND (?1=0 OR account_id=?1) AND `+heldJob, account)
+}
+
+// SetWaiting records why queued jobs that haven't been sent wait, returning those it changed.
+func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job, error) {
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.write.QueryContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?3))
+		AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+strings.Replace(jobSummaryColumns, jobLineAt, "0", 1),
+		why, time.Now().UnixMilli(), string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	// Numbering each line once is far cheaper on a long queue than jobLineAt, which counts it for each job.
+	rows, err = s.read.QueryContext(ctx, `SELECT id, row_number() OVER (PARTITION BY account_id ORDER BY `+jobLine+`) FROM jobs
+		WHERE status='queued' AND account_id IN (SELECT account_id FROM jobs WHERE id IN (SELECT value FROM json_each(?)))`, string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	lines := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var line int
+		if err := rows.Scan(&id, &line); err != nil {
+			return nil, err
+		}
+		lines[id] = line
+	}
+	for i := range jobs {
+		jobs[i].Line = lines[jobs[i].ID]
+	}
+	return jobs, rows.Err()
+}
+
 // GroupJobs lists one group's jobs with the given statuses, oldest first.
 func (s *Store) GroupJobs(ctx context.Context, account, group int64, statuses ...string) ([]Job, error) {
 	wanted, err := json.Marshal(statuses)
@@ -319,25 +359,18 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 	return moved, err
 }
 
-// GroupImages counts the images a group's jobs ask for, finished or not, and those still waiting.
-func (s *Store) GroupImages(ctx context.Context, account, group int64) (all, waiting int, err error) {
-	err = s.read.QueryRowContext(ctx, `SELECT coalesce(sum(max(coalesce(count,1),1)),0),
-		coalesce(sum(CASE WHEN status='queued' THEN max(coalesce(count,1),1) END),0) FROM jobs
-		WHERE account_id=? AND coalesce(group_id,id)=? AND kind='image'`, account, group).Scan(&all, &waiting)
-	return all, waiting, err
-}
+// GroupCount is how many images a group's jobs ask for, finished or not, and how many still wait.
+type GroupCount struct{ All, Waiting int }
 
-// GroupImagesBatch counts the images each listed group's jobs ask for, finished or not.
-func (s *Store) GroupImagesBatch(ctx context.Context, account int64, groups []int64) (map[int64]int, error) {
-	counts := make(map[int64]int, len(groups))
-	if len(groups) == 0 {
-		return counts, nil
-	}
+// GroupImages counts the images each listed group's jobs ask for.
+func (s *Store) GroupImages(ctx context.Context, account int64, groups []int64) (map[int64]GroupCount, error) {
+	counts := make(map[int64]GroupCount, len(groups))
 	wanted, err := json.Marshal(groups)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(group_id,id), coalesce(sum(max(coalesce(count,1),1)),0) FROM jobs
+	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(group_id,id), coalesce(sum(max(coalesce(count,1),1)),0),
+		coalesce(sum(CASE WHEN status='queued' THEN max(coalesce(count,1),1) END),0) FROM jobs
 		WHERE account_id=? AND coalesce(group_id,id) IN (SELECT value FROM json_each(?)) AND kind='image'
 		GROUP BY coalesce(group_id,id)`, account, string(wanted))
 	if err != nil {
@@ -346,11 +379,11 @@ func (s *Store) GroupImagesBatch(ctx context.Context, account int64, groups []in
 	defer rows.Close()
 	for rows.Next() {
 		var group int64
-		var all int
-		if err := rows.Scan(&group, &all); err != nil {
+		var count GroupCount
+		if err := rows.Scan(&group, &count.All, &count.Waiting); err != nil {
 			return nil, err
 		}
-		counts[group] = all
+		counts[group] = count
 	}
 	return counts, rows.Err()
 }

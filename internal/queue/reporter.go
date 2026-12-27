@@ -171,20 +171,17 @@ func (r *Reporter) Submitted() {
 // the queue.
 func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 	q := r.queue
-	q.mu.Lock()
-	dream := r.run.dream
-	yields := dream && q.ownWorkInFlight()
-	q.mu.Unlock()
-	if dream && !yields {
-		yields = q.ownWorkWaitsDB()
-	}
 	r.run.mu.Lock()
-	defer r.run.mu.Unlock()
-	if !yields && r.run.job.Untaken() {
-		yields = q.imagesWaitDB(r.run.job)
-	}
+	job := r.run.job
+	r.run.mu.Unlock()
+	others := q.companyOf(job)
+	q.mu.Lock()
+	yields := q.givesWay(job, others) != nil
+	q.mu.Unlock()
 	if yields {
+		r.run.mu.Lock()
 		r.run.requeue = true
+		r.run.mu.Unlock()
 	}
 	return yields, nil
 }
