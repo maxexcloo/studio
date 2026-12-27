@@ -143,7 +143,52 @@ nonisolated struct BroughtFile: Transferable, Sendable {
   }
 }
 
+/// Something dropped or pasted: one of Studio's own items, or a file.
+nonisolated enum Brought: Transferable, Sendable {
+  case item(Int)
+  case file(BroughtFile, UTType)
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(importedContentType: .studioItem) { data in
+      guard let id = Int(String(decoding: data, as: UTF8.self)) else { throw CocoaError(.coderInvalidValue) }
+      return .item(id)
+    }
+    FileRepresentation(importedContentType: .image) { .file(try BroughtFile(copying: $0.file), .image) }
+    FileRepresentation(importedContentType: .movie) { .file(try BroughtFile(copying: $0.file), .movie) }
+    FileRepresentation(importedContentType: .audio) { .file(try BroughtFile(copying: $0.file), .audio) }
+  }
+}
+
+nonisolated extension UTType {
+  /// An item's ID, for a drag that stays in Studio.
+  static let studioItem = UTType(exportedAs: "com.excloo.studio.item", conformingTo: .data)
+}
+
 extension Composer {
+  /// Puts what was brought in the first free place that takes it.
+  func take(_ brought: [Brought]) -> Bool {
+    var used = false
+    for one in brought {
+      let kind: String? =
+        if case .file(_, let type) = one { type == .image ? "image" : type == .movie ? "video" : "audio" } else { nil }
+      let free = slots.first { slot in
+        draft.reference(slot) == nil && (kind == nil ? slot.role.kind != "audio" : slot.role.kind == kind)
+      }
+      if let free, take(one, into: free) { used = true }
+    }
+    return used
+  }
+
+  func take(_ brought: Brought, into slot: ReferenceSlot) -> Bool {
+    switch brought {
+    case .item(let id): draft.fill(slot, with: id)
+    case .file(let file, let type):
+      guard slot.role.kind == (type == .image ? "image" : type == .movie ? "video" : "audio") else { return false }
+      bring(to: slot) { file }
+    }
+    return true
+  }
+
   /// Uploads a file from outside Studio and puts it in a reference's place.
   func bring(to slot: ReferenceSlot, _ read: @escaping () async throws -> BroughtFile?) {
     uploads += 1
