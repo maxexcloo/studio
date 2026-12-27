@@ -101,7 +101,7 @@ test("A message that fails after moving to another chat waits in its own @shared
   fail();
   await expect(page.getByText(/Refused for now/).first()).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Meant for the second");
-  await expect(log(page).getByRole("button", { name: "Retry", exact: true })).toBeHidden();
+  await expect(log(page).getByText(/Refused for now/)).toBeHidden();
   await go(first);
   await expect(messageBox(page)).toHaveValue("Meant for the first");
 });
