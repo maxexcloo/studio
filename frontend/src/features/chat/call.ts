@@ -85,6 +85,10 @@ const ids = (v: unknown) =>
 const promptKey = (name: string, a: Args) =>
   name === "animate" && text(a.prompt) ? "prompt" : FIELDS[name]?.prompt;
 
+/** The question a call asked the person, empty for any other call. */
+export const askedBy = (name: string, json: string | undefined) =>
+  name === "ask" ? text(parse(json).question).trim() : "";
+
 /** A call's inputs, or nothing for a tool without any to show. */
 export function callInputs(name: string, json: string | undefined): CallInputs | undefined {
   const f = FIELDS[name];

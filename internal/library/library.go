@@ -138,7 +138,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, Entry]("json", l.putItem)},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
-			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[recordQuery, exported]("json", l.export)},
+			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[collection, exported]("json", l.export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
 			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.previewNormalise)},

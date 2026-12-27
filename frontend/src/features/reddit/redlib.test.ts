@@ -142,6 +142,18 @@ test("Feeds export as lines that import again, adding to a feed of the same name
   });
 });
 
+test("Importing the feeds as exported changes nothing", () => {
+  const feeds = [
+    { id: "art", name: "Art", subreddits: ["pics"] },
+    { id: "art-birds", name: "Art: Birds", subreddits: ["birding", "Herons"] },
+    { id: "art-2", name: "Art", subreddits: ["museum"] },
+    { id: "robin", name: "Robin: Posts", subreddits: [], user: "Robin" },
+  ];
+  expect(importFeeds(exportFeeds(feeds), feeds)).toEqual({ feeds, read: 4 });
+  expect(importFeeds(exportFeeds(feeds.slice(1, 2)), []).feeds[0]!.name).toBe("Art: Birds");
+  expect(importFeeds("Mix: https://www.reddit.com/r/pics+art", []).feeds[0]!.name).toBe("Mix");
+});
+
 test("Each kind of place keeps a sort of its own", () => {
   expect(placeKind("")).toBe("front");
   expect(placeKind("/r/all")).toBe("front");

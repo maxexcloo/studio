@@ -32,6 +32,7 @@ import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer, useLoraKind } from "./compose";
 import { blank, openEditor } from "./editor";
+import { importRecords, readRecords } from "./import-records";
 import { unreviewed, waiting } from "./review";
 
 /** Downloads a record as the JSON the Library stores. */
@@ -43,19 +44,6 @@ function exportEntry(e: LibraryEntry) {
   URL.revokeObjectURL(url);
 }
 
-/** Reads a record Download saved, of one kind. */
-async function readEntry(file: File, kind: string) {
-  let e: Partial<LibraryEntry>;
-  try {
-    e = JSON.parse(await file.text());
-  } catch {
-    throw new Error(`${file.name} isn't a record Studio downloaded.`);
-  }
-  if (e.kind !== kind || typeof e.id !== "string" || typeof e.name !== "string")
-    throw new Error(`${file.name} isn't one of these records.`);
-  return e as LibraryEntry;
-}
-
 /** A Browse entry among a toolbar's other actions, named for what it does there. */
 export const browseRow = (item: MenuItem): MenuItem => ({
   ...item,
@@ -64,12 +52,20 @@ export const browseRow = (item: MenuItem): MenuItem => ({
   section: undefined,
 });
 
-/** Import Record…, for those who may change the kind: a file Download saved, opened as a new record to check before Create. */
+/**
+ * Import Record…, for those who may change the kind: a file Download saved, opened as a new record to
+ * check before Create, or a whole kind's as Export saves it.
+ */
 export function useImportRecord(kind: string): () => MenuItem[] {
   const me = useMe();
   const read = useMutation(() => ({
-    mutationFn: (file: File) => readEntry(file, kind),
-    onSuccess: (e: LibraryEntry) =>
+    mutationFn: async (file: File) => {
+      const records = await readRecords(file, kind);
+      if (!Array.isArray(records)) return records;
+      await importRecords(kind, records);
+    },
+    onSuccess: (e?: LibraryEntry) =>
+      e &&
       openEditor({
         entry: { ...blank(kind, e), id: e.id, name: e.name },
         isNew: true,

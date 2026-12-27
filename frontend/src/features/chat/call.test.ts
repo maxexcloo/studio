@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { callInputs, withInputs } from "./call";
+import { askedBy, callInputs, withInputs } from "./call";
+
+it("reads the question a call asked, and nothing of other calls", () => {
+  expect(askedBy("ask", '{"question":" Which heron? ","choices":["Grey","White"]}')).toBe(
+    "Which heron?",
+  );
+  expect(askedBy("ask", "{")).toBe("");
+  expect(askedBy("plan", '{"question":"Which heron?"}')).toBe("");
+});
 
 describe("withInputs", () => {
   it("writes back only what changed, in the tool's own arguments", () => {

@@ -266,21 +266,28 @@ export function feedId(name: string, taken: string[]) {
 
 /**
  * Feeds read from lines such as `Name: a+b+c`, a Redlib or Reddit link to several subreddits, or a
- * bare `a+b+c`, which is named for its first subreddits. A line naming a feed there already adds to it.
+ * bare `a+b+c`, which is named for its first subreddits. A line naming a feed there already adds to it, and one of a user followed
+ * already changes nothing.
  */
 export function importFeeds(text: string, feeds: RedditFeed[]) {
   const next = feeds.map((f) => ({ ...f }));
   let read = 0;
   for (const line of text.split("\n")) {
-    const named = /^\s*([^:]{1,80}?)\s*:\s*(?!\/\/)(.+)$/.exec(line);
+    // The last colon ends the name, which may hold others; a link's own never does.
+    const named = /^\s*((?:(?!:\/\/).){1,80}\S|\S)\s*:\s*(?!\/\/)(.+)$/.exec(line);
     const user = /^u\/([\w-]{1,20})$/.exec(named?.[2]?.trim() ?? "")?.[1];
     const subreddits = user ? [] : names(named?.[2] ?? line);
     if (!user && !subreddits.length) continue;
     const name = named?.[1] ?? subreddits.slice(0, 2).join(" & ");
     read++;
-    const same = next.find((f) => f.name.toLowerCase() === name.toLowerCase() && !f.user && !user);
-    if (same) same.subreddits = [...new Set([...(same.subreddits ?? []), ...subreddits])];
-    else
+    if (user && next.some((f) => f.user?.toLowerCase() === user.toLowerCase())) continue;
+    const there = next.filter((f) => f.name.toLowerCase() === name.toLowerCase() && !f.user);
+    const lacks = (f: RedditFeed) =>
+      subreddits.filter((s) => !f.subreddits?.some((had) => had.toLowerCase() === s));
+    if (!user && there.length) {
+      if (there.every((f) => lacks(f).length))
+        there[0]!.subreddits = [...(there[0]!.subreddits ?? []), ...lacks(there[0]!)];
+    } else
       next.push({
         id: feedId(
           name,

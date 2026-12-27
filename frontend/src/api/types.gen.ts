@@ -747,7 +747,7 @@ export interface StudioRoutes {
   };
   "GET /api/library/export/{kind}": {
     params: { "kind": string; };
-    query: { "after"?: string; "q"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: LibraryExported;
@@ -3987,7 +3987,7 @@ export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "descrip
 
 export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryExported = { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+export type LibraryExported = { "entries": Array<LibraryEntry> | null; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; "modelDirs": Array<string> | null; };
 
