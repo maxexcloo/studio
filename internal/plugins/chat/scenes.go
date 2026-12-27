@@ -92,7 +92,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 			return nil, err
 		}
 		if len(guides) > 0 {
-			guide = "The model's prompting guide:\n" + strings.Join(guides, "\n")
+			guide = prompts.Guide(model, guides)
 		}
 	}
 	rng := seeded()

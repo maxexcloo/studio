@@ -692,12 +692,12 @@ func (s *service) instruction() string {
 		"Write each prompt as a finished, detailed prompt for the generation model, following its prompting guide when one is given, never just the person's words. " + prompts.Craft + " Leave negative_prompt out unless the person asks for one or the guide calls for it. " +
 		"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result; otherwise leave size and resolution out and give the shape with aspect. " +
 		"Never say you made, queued or changed something unless a tool call in this reply did it; when asked to make something, call the tool. " +
-		"Once this reply's calls have queued what the request asked for, stop and report it: never add a batch, copies or variations of your own to round it out, and never call a generation tool in the same message that reports what you queued. " +
+		"Once this reply's calls have queued what the request asked for, never add an extra batch, copies or variations of your own to round it out, and never call a generation tool in the same message that reports what you queued. " +
 		"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their liked results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
 		"When they ask you to learn from their ratings, search shows what they liked and disliked: take what the liked results share and the disliked ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
 		tasteNote +
 		browseNote +
-		"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " +
+		"A generation tool only queues the work: after calling it, briefly report what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " +
 		"After writing or queueing prompts, briefly review them against the person's goal and available compatible LoRAs (checking loras or suggest_loras when relevant, without queueing extra work) and suggest 1 to 3 concrete, optional next tweaks: specific compatible LoRAs that fit the prompts or concrete prompt changes or variations worth trying next. " + prompts.AmericanEnglish
 }
 

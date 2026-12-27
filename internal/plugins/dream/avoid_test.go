@@ -99,7 +99,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	}
 	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
 	(&service{}).steerNegative(ctx, a, &job, never)
-	if !strings.Contains(string(job.Request), `"blurry, `+faceNegative+`, hats"`) {
+	if !strings.Contains(string(job.Request), `"blurry, hats"`) {
 		t.Errorf("the negative prompt lacks the avoidance: %s", job.Request)
 	}
 

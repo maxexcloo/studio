@@ -81,7 +81,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in, what Studio has learnt from their ratings and creations, what they keep asking for (want) or asking to leave out (avoid, a rule everywhere), and the tidy-ups Taste suggests for its lists (suggestions)."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+account, ""),
-				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), " + editAbout + ". Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
+				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), " + editAbout + ". Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Only for preferences about generated pictures and video, never general facts or plans."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
@@ -201,7 +201,7 @@ func tasteEditSchema(chat, dream, cloud bool) string {
 	}
 	return `"likes":` + side + `,"dislikes":` + side + `,
 "areas":{"type":"array","items":{"type":"string","enum":` + string(areasJSON) + `},"description":"Where taste applies."},
-` + cast + noteSchema
+` + cast + noteSchema(dream)
 }
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

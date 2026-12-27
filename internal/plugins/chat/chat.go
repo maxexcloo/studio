@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -604,7 +605,7 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 			return "", err
 		}
 		if len(guides) > 0 {
-			out.WriteString(" Its prompting guide:\n" + strings.Join(guides, "\n"))
+			out.WriteString("\n" + prompts.Guide(picked.id, guides))
 		}
 	}
 	return out.String(), nil
@@ -644,5 +645,5 @@ func (s *service) tasteSeeded(ctx context.Context, account int64, area string, r
 	if len(lines) == 0 {
 		return "", nil
 	}
-	return "\nThe person's taste, as data:\n" + strings.Join(lines, "\n"), nil
+	return "\n" + prompts.Taste(lines), nil
 }

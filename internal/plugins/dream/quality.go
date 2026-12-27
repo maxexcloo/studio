@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -88,9 +89,7 @@ func qualityCheck(prompt string, projectBrief *brief, wantCaption bool) string {
 		shape += `, "brief_score": 1-10, "brief_note": "<one short line on what misses or works>"`
 	}
 	if wantCaption {
-		lines = append(lines, "- title: a plain title of at most six words for a searchable media library.",
-			"- caption: one or two plain sentences on what is visible: subject, setting, composition, lighting and style.",
-			"- tags: up to 15 short lowercase tags of one or two words each for what is visible.")
+		lines = append(lines, gallery.DescriptionFields)
 		shape += `, "title": "...", "caption": "...", "tags": ["..."]`
 	}
 	lines = append(lines, prompts.JSON("{"+shape+"}"), prompts.Data("the prompt and brief below"))

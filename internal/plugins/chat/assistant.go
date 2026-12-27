@@ -127,7 +127,7 @@ const (
 )
 
 var assistantInstructions = map[string]string{
-	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Write in English, translating any other language, but keep quoted text and any language the person asks for. Match the effort to the input: expand a short prompt, and only tidy a detailed one.",
+	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English.",
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
 	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+negativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
@@ -290,6 +290,8 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		extra = "\nThen apply each style below." + extra
 	} else if !levelOff && input.Action == "rewrite" && extra != "" {
 		extra = "\nThen apply the style below." + extra
+	} else if !levelOff && input.Action == "rewrite" {
+		extra = "\nMatch the effort to the input: expand a short prompt without inventing unrelated subjects, and only tidy a detailed one."
 	}
 	if input.Action == "next-steps" {
 		return s.nextSteps(ctx, a, input)
@@ -339,7 +341,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 					return assistantDraft{}, err
 				}
 				if len(texts) > 0 {
-					extra = "\nPrompting guide for " + input.GenerationModel + ":\n" + strings.Join(texts, "\n") + extra
+					extra = "\n" + prompts.Guide(input.GenerationModel, texts) + extra
 				}
 			}
 		}
@@ -852,7 +854,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		drawn = directions(seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, a.Access.Features["uncensoredModels"], combinedContext) + drawn + avoidOffered(labels(offered)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + avoidOffered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, text, image, motion, cloudOnly)
 	if err != nil {
@@ -1111,7 +1113,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing, explicit bool, extraContext string) string {
+func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
@@ -1141,7 +1143,6 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing, e
 	} else {
 		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
-	add(prompts.Content(explicit))
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
 	if item.Width > 0 && item.Height > 0 {
