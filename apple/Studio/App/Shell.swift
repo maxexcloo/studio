@@ -27,6 +27,12 @@ struct Shell: View {
         let comparison = defaults.integer(forKey: "meter-comparison")
         if comparison > 0 { router.open(.comparison(comparison)) }
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+        // `-meter-library loras` or `-meter-library characters`.
+        switch defaults.string(forKey: "meter-library") {
+        case "loras": router.follow(.libraryList(.loras))
+        case "characters": router.follow(.characters)
+        default: break
+        }
       }
     #endif
     .createAccessory(shown: !router.full)
