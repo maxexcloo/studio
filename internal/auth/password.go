@@ -145,16 +145,29 @@ func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, passwo
 // password. A wrong username or password waits a second, and from the fifth in a row the username
 // refuses sign-in for a while (failed).
 func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, username, password string) error {
+	account, err := s.checkPassword(r.Context(), username, password)
+	if err != nil {
+		return err
+	}
+	if prev := s.SessionKey(r); prev != "" {
+		_ = s.db.DeleteSession(r.Context(), prev)
+	}
+	_, err = s.start(w, r, account)
+	return err
+}
+
+// checkPassword is the account a username and password sign in to.
+func (s *Service) checkPassword(ctx context.Context, username, password string) (store.Account, error) {
 	if s.mode != "local" && !s.passwords {
-		return ErrWrongPassword
+		return store.Account{}, ErrWrongPassword
 	}
 	checking.Lock()
 	name, _ := Username(username)
 	if time.Now().Before(s.failures[name].until) {
 		checking.Unlock()
-		return ErrTooManyTries
+		return store.Account{}, ErrTooManyTries
 	}
-	account, hash, err := s.db.PasswordAccount(r.Context(), PasswordIdentity(name))
+	account, hash, err := s.db.PasswordAccount(ctx, PasswordIdentity(name))
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && hash == "":
 		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
@@ -172,17 +185,9 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 	}
 	checking.Unlock()
 	if errors.Is(err, ErrWrongPassword) {
-		sleep(r.Context(), WrongPasswordDelay)
-		return ErrWrongPassword
+		sleep(ctx, WrongPasswordDelay)
 	}
-	if err != nil {
-		return err
-	}
-	if prev := s.SessionKey(r); prev != "" {
-		_ = s.db.DeleteSession(r.Context(), prev)
-	}
-	_, err = s.start(w, r, account)
-	return err
+	return account, err
 }
 
 // HasPassword reports whether an account signs in with a password.

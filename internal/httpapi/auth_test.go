@@ -235,8 +235,6 @@ func TestOIDCCookieSession(t *testing.T) {
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":[{"name":"adapter","strength":1}]}}`, nil, 403).Body.Close()
 	apitest.Request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
 	f.Client.Jar = nil
-	// A session is a cookie; its value sent as a bearer token signs no one in.
-	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + session.Value}, 401).Body.Close()
 	cookie := map[string]string{"Cookie": session.Name + "=" + session.Value}
 	if apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
 		t.Fatal("the session cookie did not resolve to the signed-in user")

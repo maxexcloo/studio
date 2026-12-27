@@ -595,7 +595,7 @@ export interface StudioRoutes {
   };
   "GET /api/auth/login": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "code_challenge"?: string; "code_challenge_method"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -1975,6 +1975,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/auth/token": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AuthTokenRequestInput;
+    response: HttpapiAppToken;
     transport: "json";
   };
   "POST /api/characters": {
@@ -3461,6 +3469,8 @@ export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "
 
 export type AgentMoveInput = { "from"?: string; "name": string; "to": string; };
 
+export type AuthTokenRequestInput = { "code"?: string; "codeVerifier"?: string; "password"?: string; "username"?: string; };
+
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"?: StoreSuite; };
@@ -3834,6 +3844,8 @@ export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?:
 export type HttpapiAccountFormInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 
 export type HttpapiAccountWorkFormInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+
+export type HttpapiAppToken = { "token": string; };
 
 export type HttpapiBenchmarkFileInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 

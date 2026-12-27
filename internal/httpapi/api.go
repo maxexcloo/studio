@@ -89,11 +89,12 @@ type Route struct {
 func (a API) Routes() []Route {
 	routes := []Route{
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
-		{Pattern: "GET /api/auth/login", Handler: plugin.Public[plugin.None, plugin.None]("redirect", a.Auth.Login), open: true},
+		{Pattern: "GET /api/auth/login", Handler: plugin.Public[appChallenge, plugin.None]("redirect", a.Auth.Login), open: true},
 		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
 		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
 		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
 		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
+		{Pattern: "POST /api/auth/token", Handler: plugin.Public[auth.TokenRequest, appToken]("json", a.token), open: true},
 		{Pattern: "PUT /api/me/password", Handler: plugin.Handle(a.changePassword)},
 		{Pattern: "PUT /api/me/username", Handler: plugin.Handle(a.changeUsername)},
 		{Pattern: "POST /api/auth/logout", Handler: plugin.Public[plugin.None, plugin.None]("json", a.logout), open: true},

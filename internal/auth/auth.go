@@ -43,6 +43,9 @@ type Service struct {
 	provider *oidc.Provider
 	// failures holds each username's wrong passwords in a row, guarded by checking.
 	failures map[string]failure
+	// grants holds single sign-ons the native app has yet to collect, by their code's hash.
+	granting sync.Mutex
+	grants   map[string]grant
 }
 
 type Session struct {
@@ -51,7 +54,7 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, failures: map[string]failure{}, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
+	s := &Service{db: db, failures: map[string]failure{}, grants: map[string]grant{}, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
 		secure: strings.HasPrefix(publicURL, "https://")}
 	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {
@@ -96,15 +99,18 @@ func (s *Service) signOn(ctx context.Context) (oauth2.Config, *oidc.IDTokenVerif
 }
 
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
-	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := store.TokenHash(cookie.Value)
+	token, app := credential(r)
+	if token != "" {
+		key := store.TokenHash(token)
 		account, used, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
 			if time.Since(used) > sessionTouch {
 				if err := s.db.TouchSession(r.Context(), key); err != nil {
 					return Session{}, err
 				}
-				s.cookie(w, sessionCookie, cookie.Value, int(cookieAge.Seconds()))
+				if !app {
+					s.cookie(w, sessionCookie, token, int(cookieAge.Seconds()))
+				}
 			}
 			return Session{Account: account, Key: key}, nil
 		}
@@ -112,7 +118,8 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 			return Session{}, err
 		}
 	}
-	if !s.local {
+	// Single-user mode signs a browser in on sight, while the app asks for a token first.
+	if !s.local || app {
 		return Session{}, sql.ErrNoRows
 	}
 	account, err := s.db.Account(r.Context(), "local", "Studio")
@@ -128,8 +135,7 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
-	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := store.TokenHash(cookie.Value)
+	if key := s.SessionKey(r); key != "" {
 		if err := s.db.DeleteSession(r.Context(), key); err != nil {
 			return err
 		}
@@ -162,8 +168,8 @@ func (s *Service) cookie(w http.ResponseWriter, name, value string, maxAge int) 
 }
 
 func (s *Service) SessionKey(r *http.Request) string {
-	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		return store.TokenHash(cookie.Value)
+	if token, _ := credential(r); token != "" {
+		return store.TokenHash(token)
 	}
 	return ""
 }
