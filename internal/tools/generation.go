@@ -354,7 +354,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	cards := map[string]queue.Capabilities{}
 	var entries []modelEntry
-	local := slices.ContainsFunc(models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
+	local := slices.ContainsFunc(models, func(m string) bool { return s.Queue.ProviderOf(args.Kind, m) != store.ProviderCloud })
 	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || local {
 		var err error
 		entries, err = s.catalogue(ctx, a, args.Kind)
@@ -424,7 +424,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		dropped = append(dropped, left...)
 		plan = append(plan, planned{Model: model, Size: settings.Size, Jobs: -len(jobs), Results: -results})
-		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
+		kind, provider := args.Kind, s.Queue.ProviderOf(args.Kind, model)
 		if provider != store.ProviderCloud {
 			if err := s.fitLoRAs(ctx, model, settings.LoRAs); err != nil {
 				return nil, err
@@ -790,7 +790,7 @@ var guidesSent = struct {
 // half hour, by model, so a guide comes with its model's first use and again once a client has
 // likely summarised it away.
 func (s services) newGuides(ctx context.Context, a store.Account, entries []modelEntry, kind string, models []string) (map[string]string, error) {
-	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return queue.ReusedProvider(kind, m) != store.ProviderCloud }) {
+	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return s.Queue.ProviderOf(kind, m) != store.ProviderCloud }) {
 		var err error
 		if entries, err = s.catalogue(ctx, a, kind); err != nil {
 			return nil, err
@@ -871,7 +871,7 @@ func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, ch
 		listed, err := s.Radiance.LoRANames(ctx, model)
 		return err == nil && !slices.ContainsFunc(loras, func(l loraArgument) bool { return !slices.Contains(listed, l.Name) })
 	}
-	if queue.ReusedProvider(kind, chosen) == store.ProviderCloud || takes(chosen) {
+	if s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud || takes(chosen) {
 		return chosen, nil
 	}
 	entries, err := s.catalogue(ctx, a, kind)
@@ -1093,7 +1093,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	}
 	// The cloud takes the resolution and shape as asked. The size stays beside them for the local
 	// model a job may move to, without an image's scale, which many of those don't make.
-	cloud := queue.ReusedProvider(args.Kind, model) == store.ProviderCloud
+	cloud := s.Queue.ProviderOf(args.Kind, model) == store.ProviderCloud
 	if cloud && args.Resolution != "" {
 		settings.Resolution = strings.ToLower(args.Resolution)
 		if imageTier(args.Resolution) > 0 {
@@ -1295,7 +1295,7 @@ func squash(name string) string {
 // Model is the ID Radiance serves for a generation model as an assistant named it, or why not,
 // naming the listed models it resembles. A cloud model, and no model, pass as given.
 func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model string) (string, error) {
-	if model == "" || queue.ReusedProvider(kind, model) == store.ProviderCloud {
+	if model == "" || s.Queue.ProviderOf(kind, model) == store.ProviderCloud {
 		return model, nil
 	}
 	entries, err := services{s}.catalogue(ctx, a, kind)
@@ -1313,7 +1313,7 @@ func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model 
 func (s services) served(ctx context.Context, a store.Account, entries []modelEntry, kind string, models []string) error {
 	listed := func(entries []modelEntry, unopened bool) func(string) bool {
 		return func(model string) bool {
-			return queue.ReusedProvider(kind, model) == store.ProviderCloud || slices.ContainsFunc(entries, func(e modelEntry) bool {
+			return s.Queue.ProviderOf(kind, model) == store.ProviderCloud || slices.ContainsFunc(entries, func(e modelEntry) bool {
 				return e.ID == model && (!unopened || e.Capabilities.Kind == "unknown")
 			})
 		}
@@ -1460,7 +1460,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 		kind = "image"
 	}
 	switchedCloud := false
-	if chosen != "" && (radiance.CloudModel(chosen) || queue.ReusedProvider(kind, chosen) == store.ProviderCloud) {
+	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud) {
 		cloudAllowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 			(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
 		if cloudAllowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {

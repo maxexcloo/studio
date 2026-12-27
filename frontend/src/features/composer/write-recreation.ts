@@ -21,8 +21,8 @@ async function recreation(id: number, model: string) {
   const options = chatQueries.recreation(id, model);
   // A written recreation is kept; one that failed, or never came, is asked for again.
   const kept = queryClient.getQueryData<Recreation>(options.queryKey);
-  if (!done(kept) || kept.error)
-    queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
+  if (done(kept) && !kept.error) return kept;
+  queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
   const observer = new QueryObserver(queryClient, { ...options, retry: false });
   const written = await new Promise<ChatRecreation>((resolve, reject) => {
     const stop = observer.subscribe(({ data, error }) => {

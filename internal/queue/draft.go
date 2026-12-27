@@ -3,8 +3,9 @@ package queue
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
-	"slices"
+	"errors"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -132,8 +133,8 @@ func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, mediaID int64
 }
 
 // remakeLiked queues a native higher-res remake of item (same model, prompt, LoRAs and seed),
-// returning handled=false when the model has no native resolution above ~1K so the caller can fall
-// back to upscaling.
+// returning handled=false so the caller can fall back to upscaling when the model has no native
+// resolution above ~1K, or the picture can't be made again: its mask isn't kept, or a reference is gone.
 func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Media) (bool, error) {
 	if exists, err := q.db.HasDraftUpgrade(ctx, a.ID, item.ID, "recreate"); err != nil || exists {
 		return true, err
@@ -142,22 +143,31 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if prompt == "" || item.Model == "" {
 		return false, nil
 	}
+	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
+		return false, err
+	}
+	for _, ref := range item.Settings.References {
+		if _, err := q.db.Media(ctx, a.ID, ref.ID); errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
-	if ReusedProvider("image", item.Model) == store.ProviderCloud {
+	if q.ProviderOf("image", item.Model) == store.ProviderCloud {
 		if item.Model != "grok-imagine-image-2.0" || item.Settings.Resolution == "2k" || item.Settings.Resolution == "4k" {
 			return false, nil
 		}
-		job, err := ReuseJob(item, Reuse{
+		job, err := q.ReuseJob(item, Reuse{
 			Prompt:   &prompt,
 			SameSeed: true,
 			Count:    1,
 			Enhance:  "off",
-			Settings: store.Settings{Resolution: "2k", Negative: neg},
+			Settings: store.Settings{Resolution: "2k", Negative: neg, References: item.Settings.References},
 		})
 		if err != nil {
 			return false, nil
 		}
-		job.References = q.existingRefs(ctx, a.ID, item.Settings.References)
 		_, err = q.Admit(ctx, a, job)
 		return true, err
 	}
@@ -178,17 +188,16 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if tw <= 0 || th <= 0 || tw*th <= item.Width*item.Height {
 		return false, nil
 	}
-	job, err := ReuseJob(item, Reuse{
+	job, err := q.ReuseJob(item, Reuse{
 		Prompt:   &prompt,
 		SameSeed: true,
 		Count:    1,
 		Enhance:  "off",
-		Settings: store.Settings{Size: targetSize, Negative: neg},
+		Settings: store.Settings{Size: targetSize, Negative: neg, References: item.Settings.References},
 	})
 	if err != nil {
 		return false, nil
 	}
-	job.References = q.existingRefs(ctx, a.ID, item.Settings.References)
 	_, err = q.Admit(ctx, a, job)
 	return true, err
 }
@@ -228,16 +237,4 @@ func (q *Queue) upscaleLiked(ctx context.Context, a store.Account, prefs store.P
 	id := item.ID
 	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id})
 	return err
-}
-
-// existingRefs keeps only the reference media that still exist in the account's gallery.
-func (q *Queue) existingRefs(ctx context.Context, account int64, refs []store.Reference) []store.Reference {
-	if len(refs) == 0 {
-		return nil
-	}
-	kept := slices.Clone(refs)
-	return slices.DeleteFunc(kept, func(ref store.Reference) bool {
-		_, err := q.db.Media(ctx, account, ref.ID)
-		return err != nil
-	})
 }

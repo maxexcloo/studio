@@ -814,6 +814,14 @@ func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages in
 	return bulk, err
 }
 
+// MaskedImage reports whether an image was made by an edit within a painted mask.
+func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
+	var masked bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
+	return masked, err
+}
+
 // HasDraftUpgrade reports whether an image already has a queued, running or finished upgrade of
 // action ("upscale" or "recreate"), so liking it again never duplicates the job.
 func (s *Store) HasDraftUpgrade(ctx context.Context, account, id int64, action string) (bool, error) {

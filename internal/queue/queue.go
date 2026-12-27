@@ -49,6 +49,7 @@ type Queue struct {
 	hub         *events.Hub
 	prepareHook Prepare
 	expandHook  Prepare
+	cloudKind   func(model string) string
 	providers   map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
 	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,

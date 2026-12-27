@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -132,6 +133,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		grok: grok, listed: listed, embedders: shared.Embedders}
 	var connections []plugin.Connection
 	var jobs map[string]queue.Provider
+	var tasks []func(context.Context)
 	if hasMedia {
 		shared.Generation = func(id string) (queue.Capabilities, bool) {
 			if kind, ok := c.knownKind(id); ok {
@@ -139,6 +141,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			}
 			return queue.Capabilities{}, false
 		}
+		shared.Kind = c.listed.kind
 		shared.GenerationModels = func(ctx context.Context) ([]string, error) {
 			listed, err := c.listed.list(ctx)
 			ids := []string{}
@@ -150,6 +153,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return ids, err
 		}
 		shared.Quota = grok.quota
+		// Read the list at start, so Kind knows it before anyone opens a model picker.
+		tasks = append(tasks, func(ctx context.Context) {
+			if _, err := listed.list(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("Studio could not list the cloud's models", "error", err)
+			}
+		})
 		jobs = map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}}
 		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway (Images & Videos)",
 			Settings: []string{"plugins.cloud.url", "plugins.cloud.api-key-env"}, Key: cfg.KeyEnv, Health: c.listed.health})
@@ -160,7 +169,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
-		Jobs: jobs,
+		Jobs: jobs, Tasks: tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: plugin.Handle(c.models)},
 			{Method: "GET", Path: "/embedding-models", Handler: plugin.Handle(c.embeddingModels)},

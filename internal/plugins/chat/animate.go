@@ -91,7 +91,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	}
 	if brief.Seconds == 0 {
 		// The writer paces the clip to the length the model makes by default.
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: queue.ReusedProvider("video", input.GenerationModel), Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", input.GenerationModel), Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
 		if err != nil {
 			return brief, err
 		}
@@ -517,7 +517,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			in.Seconds = &input.Seconds
 		}
 		in.References = []store.Reference{{ID: item.ID}}
-		job := in.Job("video", queue.ReusedProvider("video", input.GenerationModel))
+		job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
 		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 		if input.switched {
 			job = s.Queue.Switched(job, "")
