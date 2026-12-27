@@ -241,7 +241,7 @@ struct CharactersView: View {
   }
 
   private func chat(_ character: StoreCharacter) {
-    router.open(.newChat(ChatStart(characters: [character.id])))
+    router.open(.newChat(ChatStart(characters: [character.id], hint: "What would you like to make with \(character.name)?")))
   }
 }
 

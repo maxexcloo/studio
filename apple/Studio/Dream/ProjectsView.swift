@@ -351,7 +351,7 @@ struct ProjectView: View {
         }
       }
       Section {
-        ProjectResults(results: results)
+        ProjectResults(results: results) { await load() }
       } header: {
         HStack {
           Text("Results")
@@ -549,22 +549,26 @@ private struct ChangeRow: View {
 
 /// What Dream made for a project, with its own score of each.
 private struct ProjectResults: View {
+  @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let results: Pages<DreamCard>
+  let retry: () async -> Void
 
   var body: some View {
     let items = results.items.flatMap(\.media)
     let scores = Dictionary(results.items.flatMap(\.choices).compactMap { choice in choice.aiScore.map { (choice.mediaId, $0) } }) { $1 }
     if items.isEmpty {
-      if results.loading { ProgressView().frame(maxWidth: .infinity).padding() } else {
-        ContentUnavailableView(results.failure ?? "No Results", systemImage: "photo")
+      if results.loading { ProgressView().frame(maxWidth: .infinity).padding() } else if let failure = results.failure {
+        LoadFailure(message: failure, retry: retry)
+      } else {
+        ContentUnavailableView("No Results", systemImage: "photo")
       }
     } else {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 2)], spacing: 2) {
         ForEach(items) { item in
           Button { router.open(.item(ItemRoute(id: item.id, ids: Array(items.map(\.id).prefix(100))))) } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
-              .overlay { GeometryReader { MediaTile(item: item, size: $0.size).equatable() } }
+              .overlay { GeometryReader { MediaTile(item: item, size: $0.size, badges: false).equatable() } }
               .overlay(alignment: .topLeading) {
                 if let score = scores[item.id] {
                   Text("\(score)/10").font(.caption2.bold()).foregroundStyle(.white).shadow(radius: 2).padding(6)
@@ -573,11 +577,43 @@ private struct ProjectResults: View {
               }
           }
           .buttonStyle(.plain)
+          .overlay(alignment: .topTrailing) {
+            if item.kind != "image", item.duration > 0 {
+              Text(Duration.seconds(item.duration), format: .time(pattern: .minuteSecond))
+                .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white).shadow(radius: 2).padding(6)
+            }
+          }
+          .overlay(alignment: .bottomTrailing) {
+            HStack(spacing: 0) {
+              rate(item, "Like", "hand.thumbsup", item.liked, .star)
+              rate(item, "Dislike", "hand.thumbsdown", item.disliked, .hide)
+            }
+          }
         }
         if results.more {
           ProgressView().frame(maxWidth: .infinity).task(id: results.items.count) { await results.next() }
         }
       }
+      .onStudioEvent { event in
+        switch event {
+        case .mediaUpdated(let item), .mediaMarked(let item), .mediaVerdict(let item):
+          results.edit { card in
+            for job in card.jobs.indices {
+              if let at = card.jobs[job].media.firstIndex(where: { $0.id == item.id }) { card.jobs[job].media[at] = item }
+            }
+          }
+        default: break
+        }
+      }
     }
+  }
+
+  private func rate(_ item: StoreMedia, _ title: String, _ symbol: String, _ on: Bool, _ rating: GalleryQuery.Rating) -> some View {
+    Button { session.rate(item, rating) } label: {
+      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(.white).shadow(radius: 2).frame(width: 36, height: 36).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("\(title) \(item.label)")
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }

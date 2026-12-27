@@ -150,6 +150,22 @@ struct GalleryQuery: Hashable {
   /// Sorted by date, the grid heads each day.
   var byDay: Bool { (sort == .newest || sort == .oldest) && ids.isEmpty && similar.isEmpty }
 
+  /// What a folded tile stands for: its whole run or chat as a gallery with the same filters, or its comparison.
+  func whole(of item: StoreMedia) -> Route? {
+    guard let stack = item.stack, stack > 1 else { return nil }
+    if view == .comparisons { return item.comparisonId.map(Route.comparison) }
+    var next = self
+    next.day = nil
+    if view == .chats {
+      guard item.origin == "chat", let chat = item.originRef, !chat.hasPrefix("trail:") else { return nil }
+      next.view = .source(origin: "chat", ref: chat, name: item.originDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "Chat")
+    } else {
+      guard let run = item.setId else { return nil }
+      next.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
+    }
+    return .gallery(next)
+  }
+
   func cleared() -> Self {
     var query = GalleryQuery(kind: kind, view: view)
     query.search = search
@@ -238,6 +254,19 @@ enum GalleryScope: Hashable {
     case .civitai: "Civitai"
     case .reddit: "Reddit"
     case .collection(_, let name), .run(_, let name), .source(_, _, let name): name
+    }
+  }
+
+  /// What an empty one says.
+  func nothing(of kind: GalleryQuery.Kind) -> String {
+    switch self {
+    case .all, .run, .source: "No \(kind.title)"
+    case .chats, .comparisons, .runs, .uploads: "No \(title)"
+    case .liked, .disliked, .archived: "Nothing \(title)"
+    case .dream: "No Dream Results"
+    case .imported: "No Imports"
+    case .civitai, .reddit: "No \(title) Imports"
+    case .collection: "Nothing in \(title)"
     }
   }
 

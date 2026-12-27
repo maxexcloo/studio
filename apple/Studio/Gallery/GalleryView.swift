@@ -31,10 +31,13 @@ struct GalleryView: View {
 
   /// Whether it is the Gallery itself, rather than a list opened from elsewhere.
   private let root: Bool
+  /// The chat it was opened on, which it can narrow to one run of.
+  private let chat: GalleryScope?
 
   init(query: GalleryQuery) {
     _query = State(initialValue: query)
     root = query == GalleryQuery()
+    chat = query.view.origin == "chat" ? query.view : nil
   }
 
   private var list: MediaList { session.list(query) }
@@ -42,12 +45,14 @@ struct GalleryView: View {
   private func grid(_ list: MediaList) -> some View {
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
       .safeAreaBar(edge: .top, spacing: 0) {
-        if root, selection == nil {
+        if selection == nil {
           VStack(spacing: 0) {
-            views
-            if !query.search.trimmed.isEmpty { SearchElsewhere(search: query.search.trimmed) }
+            if root { views } else if !query.similar.isEmpty { closeness }
+            if root, !query.search.trimmed.isEmpty { SearchElsewhere(search: query.search.trimmed) }
+            if let chat { ChatRuns(query: $query, chat: chat) }
+            if query.filters > 0 { FilterChips(query: $query) }
           }
-        } else if !query.similar.isEmpty, selection == nil { closeness }
+        }
       }
       .dropDestination(for: Incoming.self) { incoming, _ in session.bring(incoming) }
       .onChange(of: session.brought) {
@@ -168,6 +173,14 @@ struct GalleryView: View {
       switch list.state {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
+      case .ready where list.pending:
+        ContentUnavailableView("Not Ready Yet", systemImage: "hourglass", description: Text("Studio is still looking at this item."))
+          .task {
+            while !Task.isCancelled, list.pending {
+              guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+              await list.reload()
+            }
+          }
       case .ready:
         if query.narrowed {
           ContentUnavailableView {
@@ -181,13 +194,25 @@ struct GalleryView: View {
           }
         } else {
           ContentUnavailableView {
-            Label("Nothing Here Yet", systemImage: query.kind.symbol)
+            Label(gap ?? query.view.nothing(of: query.kind), systemImage: gap == nil ? query.kind.symbol : "exclamationmark.triangle")
           } actions: {
-            if query.view == .all { Button("Create…") { router.sheet = .composer(.blank) } }
+            if gap != nil {
+              if session.administrator { Button("Connect Radiance") { router.open(.web(.setup)) } }
+            } else if query.view == .all { Button("Create…") { router.sheet = .composer(.blank) } }
           }
         }
       }
     }
+  }
+
+  /// Why nothing can be made, where that is what leaves the gallery empty. What serves the models is an administrator's to know.
+  private var gap: String? {
+    guard query.view == .all else { return nil }
+    let catalogue = session.catalogue
+    let unanswered = catalogue.problem != nil
+    guard unanswered || (catalogue.loaded && catalogue.models.isEmpty) else { return nil }
+    if !session.administrator { return "Nothing Can Be Made Right Now" }
+    return unanswered ? "Radiance Isn't Answering" : "Radiance Has No Models"
   }
 
   // MARK: Toolbar
@@ -216,6 +241,9 @@ struct GalleryView: View {
         ToolbarItem(placement: .primaryAction) {
           Button("Review", systemImage: "rectangle.stack") { router.open(.review(query)) }.help("Review These One at a Time")
         }
+      }
+      if !root {
+        ToolbarItem(placement: .primaryAction) { Button("Select") { selection = [] }.disabled(list.items.isEmpty) }
       }
       if !wide { ToolbarItemGroup(placement: .primaryAction) { arranging } }
       #if os(macOS)

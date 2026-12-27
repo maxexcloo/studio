@@ -8,6 +8,7 @@ struct StudioWebView: View {
   @Environment(Router.self) private var router
   @Environment(\.openURL) private var openURL
   let page: WebPage
+  var query: [URLQueryItem] = []
 
   @State private var web: WebPageController?
   @State private var answer = ""
@@ -36,7 +37,7 @@ struct StudioWebView: View {
     }
     .task {
       guard web == nil else { return }
-      let made = await WebPageController(client: session.account.client, server: session.account.session.server, path: page.rawValue)
+      let made = await WebPageController(client: session.account.client, server: session.account.session.server, path: page.rawValue, query: query)
       made.follow = { openURL($0) }
       made.report = { session.problem = $0 }
       web = made
@@ -160,9 +161,10 @@ final class WebPageController {
   @ObservationIgnored private let client: StudioClient
   @ObservationIgnored private let address: URL
 
-  init(client: StudioClient, server: StudioServer, path: String) async {
+  init(client: StudioClient, server: StudioServer, path: String, query: [URLQueryItem]) async {
     self.client = client
-    address = server.url.appending(path: path)
+    let plain = server.url.appending(path: path)
+    address = query.isEmpty ? plain : plain.appending(queryItems: query)
     var configuration = WebKit.WebPage.Configuration()
     configuration.websiteDataStore = .nonPersistent()
     // Studio's pages fill the screen for it, without the web app around them.

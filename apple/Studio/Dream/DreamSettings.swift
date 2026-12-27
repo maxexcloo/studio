@@ -287,9 +287,13 @@ private struct SliderRow: View {
 }
 
 extension View {
-  /// Offers a changed setting's default, by swipe or menu.
+  /// Offers a changed setting's default beneath it, and by swipe or menu.
   fileprivate func usesDefault(changed: Bool, _ reset: @escaping () -> Void) -> some View {
-    swipeActions { if changed { Button("Use Default", systemImage: "arrow.uturn.backward", action: reset) } }
+    VStack(alignment: .leading, spacing: 6) {
+      self
+      if changed { Button("Use Default", action: reset).buttonStyle(.borderless).font(.subheadline) }
+    }
+    .swipeActions { if changed { Button("Use Default", systemImage: "arrow.uturn.backward", action: reset) } }
       .contextMenu { if changed { Button("Use Default", systemImage: "arrow.uturn.backward", action: reset) } }
   }
 }

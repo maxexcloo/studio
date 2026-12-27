@@ -137,7 +137,7 @@ private struct TasteTags: View {
     if !refs.isEmpty {
       Flow {
         ForEach(refs, id: \.key) { ref in
-          TasteTag(text: dream.name(ref.kind, ref.id)) { withAnimation { dream.remove(ref, from: list) } }
+          TasteTag(text: dream.name(ref.kind, ref.id), kind: TasteWords.kinds[ref.kind] ?? "") { withAnimation { dream.remove(ref, from: list) } }
         }
       }
     }

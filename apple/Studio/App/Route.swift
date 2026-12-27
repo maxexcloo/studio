@@ -146,12 +146,14 @@ struct ChatStart: Hashable {
   var pictures: [Int] = []
   /// The saved characters it keeps in everything it makes.
   var characters: [Int] = []
+  /// What the empty message box asks, in place of its usual words.
+  var hint = ""
   /// A small text file, by its name.
   var file: (name: String, text: String)?
   /// Sends at once rather than waiting to be read.
   var sends = false
 
-  private var key: [String] { [text, file?.name ?? "", file?.text ?? "", sends ? "sends" : ""] + pictures.map(String.init) + characters.map { "character \($0)" } }
+  private var key: [String] { [text, hint, file?.name ?? "", file?.text ?? "", sends ? "sends" : ""] + pictures.map(String.init) + characters.map { "character \($0)" } }
   static func == (a: Self, b: Self) -> Bool { a.key == b.key }
   func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
