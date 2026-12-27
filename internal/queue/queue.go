@@ -106,6 +106,11 @@ type Queue struct {
 	// next run waits out (TextTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
 	textHolds int
 	textWake  chan struct{}
+	// storage is set while Studio can't write to its data folder, and closes once it can (keep), looking
+	// every storagePoll; q.mu guards it. saveDelays are the waits between tries at keeping a result.
+	storage     chan struct{}
+	storagePoll time.Duration
+	saveDelays  []time.Duration
 	// preloaded remembers when each concrete model was last asked to preload (Preload).
 	preloaded map[string]time.Time
 }
@@ -132,7 +137,8 @@ type run struct {
 	expansion *expansion
 	finishing bool
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
-	// GPUs for, or a video Radiance hasn't started while an image waits.
+	// GPUs for, a video Radiance hasn't started while an image waits, or one not sent when Studio's
+	// storage failed.
 	requeue bool
 	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
 	// but hasn't started.
@@ -148,6 +154,8 @@ type run struct {
 	saved time.Time
 	// heard is when Radiance last reported on the run, in Unix nanoseconds.
 	heard atomic.Int64
+	// kept, when set, drops the generator's copy of the result once Studio has kept it.
+	kept func(context.Context) error
 	// lapsed ends once the run goes its deadline without a word from Radiance, or Studio stops; a
 	// submit outlives a cancel, to learn the ID to cancel, but not the deadline.
 	lapsed context.Context
@@ -168,7 +176,8 @@ var deadlines = map[string]time.Duration{
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), preloaded: map[string]time.Time{}}
+		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
+		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
 
 func (q *Queue) Resume() error {
@@ -897,7 +906,17 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	var batch *media.Batch
 	var reporter *Reporter
 	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
-		batch, err = q.files.NewBatch()
+		if batch, err = q.files.NewBatch(); err != nil && job.RadianceID == "" && q.storageBack() != nil {
+			// Not sent yet, so it goes back to wait with the rest.
+			active.mu.Lock()
+			active.requeue = true
+			active.mu.Unlock()
+		} else if err != nil {
+			err = q.keep(ctx, active, func() (err error) {
+				batch, err = q.files.NewBatch()
+				return err
+			})
+		}
 		if err == nil {
 			defer batch.Close()
 			if active.expansion != nil {
@@ -990,14 +1009,32 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	q.freeModel(active)
 	upscale := job.UpscaleAfter != nil
 	if err == nil {
-		job, err = q.files.Commit(ctx, job, batch)
+		err = q.keep(ctx, active, func() error {
+			done, err := q.files.Commit(ctx, job, batch)
+			if err == nil {
+				job = done
+			} else if !errors.Is(err, media.ErrNoMedia) {
+				err = storageError{err}
+			}
+			return err
+		})
 	}
 	active.mu.Lock()
+	kept := active.kept
 	if err == nil {
 		active.job = job
 		active.finishing = false
 		active.mu.Unlock()
 		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
+		if kept != nil {
+			q.wg.Go(func() {
+				ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+				defer cancel()
+				if err := kept(ctx); err != nil {
+					slog.Warn("delete a saved result from the generator", "job", job.ID, "error", err)
+				}
+			})
+		}
 		q.succeeded(job.Model)
 		q.settled(job)
 		if upscale {
@@ -1045,9 +1082,10 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 }
 
 // sample records how long the run's current provider took, or that it failed; active.mu is held.
-// A run resumed after a restart, or refused before it was sent, has no time to record.
+// A run resumed after a restart, or refused before it was sent, has no time to record, and one
+// whose result Studio couldn't keep didn't fail.
 func (q *Queue) sample(active *run, err error) {
-	if active.sent.IsZero() || err != nil && Refusal(err) {
+	if active.sent.IsZero() || err != nil && (Refusal(err) || storageFault(err)) {
 		return
 	}
 	job := active.job
