@@ -142,7 +142,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 			if err != nil && err != io.EOF {
 				return err
 			}
-			return errors.New("Cloud provider did not return an image")
+			return queue.Reason{Text: "The cloud provider returned no image — try again"}
 		}
 		return r.Save(ctx, media.Input{Record: m, Body: struct {
 			io.Reader
@@ -160,10 +160,14 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 func (p provider) fetch(ctx context.Context, asset, model string, save func(context.Context, io.ReadCloser) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	const failed = "The finished result could not be downloaded from the cloud provider"
 	_, err := retryTransient(ctx, func() (struct{}, error) {
 		content, err := p.downloadClient().Download(ctx, asset, p.mediaHosts(model))
-		if err != nil {
+		if errors.Is(err, context.Canceled) {
 			return struct{}{}, err
+		}
+		if err != nil {
+			return struct{}{}, queue.Reason{Text: failed, Err: err}
 		}
 		return struct{}{}, save(ctx, content)
 	})
@@ -172,9 +176,10 @@ func (p provider) fetch(ctx context.Context, asset, model string, save func(cont
 	}
 	if radiance.Lost(err) || errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("Cloud result download failed", "model", model, "error", err)
-		err = errors.New("The finished result could not be downloaded from the cloud provider")
+		// Its error names the result's signed address, which jobs don't keep.
+		err = queue.Reason{Text: failed}
 	}
-	return queue.Permanent{Err: userError(err)}
+	return queue.Permanent{Err: err}
 }
 
 func (p provider) video(ctx context.Context, j store.Job, args request, m store.Media, r *queue.Reporter) error {
@@ -288,7 +293,7 @@ func jpegPicture(url string) (*picture, error) {
 	}
 	img, err := png.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
 	if err != nil {
-		return nil, fmt.Errorf("Studio could not read a reference: %w", err)
+		return nil, queue.Reason{Text: "Studio could not read a reference", Err: err}
 	}
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 90}); err != nil {
@@ -321,8 +326,8 @@ func shape(kind, aspect, size string) string {
 	return slices.MinFunc(shapes[kind], func(a, b string) int { return cmp.Compare(off(a), off(b)) })
 }
 
-// pollError turns a failed video poll's status and error JSON into a concise error without leaking
-// billing URLs or discarding the provider's rejection reason.
+// pollError words a failed video poll's status and error JSON, keeping the provider's own reason for
+// administrators, without billing URLs.
 func pollError(status string, raw json.RawMessage) error {
 	var msg string
 	if len(raw) > 0 && string(raw) != "null" {
@@ -346,14 +351,19 @@ func pollError(status string, raw json.RawMessage) error {
 		}
 		msg = strings.TrimSpace(msg)
 	}
-	if radiance.IsBillingError(0, msg, string(raw)) {
-		return errors.New(radiance.BillingErrorMessage)
-	}
+	detail := fmt.Errorf("cloud video ended with status %s", status)
 	if safe := radiance.SafeMessage(msg); safe != "" {
-		return fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(safe, 240))
-	}
-	if msg != "" {
+		detail = fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(safe, 240))
+	} else if msg != "" {
 		slog.Warn("Cloud video failed with internal detail", "status", status, "detail", radiance.Truncate(msg, 500))
 	}
-	return fmt.Errorf("cloud video ended with status %s", status)
+	switch {
+	case radiance.IsBillingError(0, msg, string(raw)):
+		return queue.Reason{Text: radiance.BillingErrorMessage}
+	case radiance.RefusesContent(string(raw)):
+		return fmt.Errorf("%w: %w", queue.ErrContent, detail)
+	case status == "expired":
+		return queue.Reason{Text: "The cloud provider ran out of time on this video — try again", Err: detail}
+	}
+	return queue.Reason{Text: "The cloud provider could not finish this video — try again or switch models", Err: detail}
 }

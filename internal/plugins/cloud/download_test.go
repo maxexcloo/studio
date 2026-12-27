@@ -21,17 +21,19 @@ import (
 )
 
 // A paid video whose download drops is downloaded again and never bought again, even when every
-// download drops. Not parallel: it changes transientBackoff.
+// download drops or is refused. Not parallel: it changes transientBackoff.
 func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 	backoff := transientBackoff
 	t.Cleanup(func() { transientBackoff = backoff })
 	transientBackoff = []time.Duration{0, 0}
 	for name, test := range map[string]struct {
 		drops, downloads int32
+		refuses          bool
 		status           string
 	}{
-		"once":  {1, 2, "done"},
-		"every": {99, 3, "failed"},
+		"once":    {1, 2, false, "done"},
+		"every":   {99, 3, false, "failed"},
+		"refused": {99, 1, true, "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var submits, downloads atomic.Int32
@@ -43,6 +45,10 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 					fmt.Fprint(w, `{"request_id":"video-1"}`)
 				case strings.HasSuffix(r.URL.Path, ".mp4"):
 					if downloads.Add(1) <= test.drops {
+						if test.refuses {
+							w.WriteHeader(http.StatusForbidden)
+							return
+						}
 						w.Header().Set("Content-Length", "1000")
 						_, _ = io.WriteString(w, "cut short")
 						return

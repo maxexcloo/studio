@@ -178,7 +178,7 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	}
 	// Radiance refuses each edit on a model that edits no pictures, so none is queued.
 	if job.Kind == "image" && job.Provider != store.ProviderCloud && known && !card.Capabilities.ImageEdit {
-		return nil, fmt.Errorf("%w: %s edits no pictures; choose a model that edits", ErrInvalidJob, job.Model)
+		return nil, fmt.Errorf("%w: this model edits no pictures; choose a model that edits", ErrInvalidJob)
 	}
 	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Kind == "image" && len(job.References) > limit {
 		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
@@ -260,12 +260,12 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 			// Radiance reads a clip's, sound's or song's file as it is, taking a sound from its audio track.
 			data, sound, err := q.files.Clip(ctx, item)
 			if err != nil {
-				return job, fmt.Errorf("Studio could not read reference %d: %w", i+1, err)
+				return job, Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
 			}
 			params[fields[i]], _ = json.Marshal("data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data))
 			if ref.Role == "song" {
 				if item.Kind == "video" && !sound {
-					return job, fmt.Errorf("Studio could not read reference %d: the video has no sound", i+1)
+					return job, Reason{Text: fmt.Sprintf("Reference %d has no sound", i+1)}
 				}
 				continue
 			}
@@ -289,11 +289,11 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		}
 		data, err := q.files.PNG(ctx, item, limit)
 		if err != nil {
-			return job, fmt.Errorf("Studio could not read reference %d: %w", i+1, err)
+			return job, Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
 		}
 		if masked && i == 0 {
 			if first, err = png.DecodeConfig(bytes.NewReader(data)); err != nil {
-				return job, fmt.Errorf("Studio could not read reference 1: %w", err)
+				return job, Reason{"Studio could not read reference 1", err}
 			}
 		}
 		url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
