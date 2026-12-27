@@ -127,6 +127,8 @@ struct GalleryQuery: Hashable {
   /// Items like these, closest first.
   var similar: [Int] = []
   var closeness = Closeness.similar
+  /// The day it opens at, with the rest of the order after it.
+  var day: Date?
 
   /// How many filters narrow it, for the Filters button.
   var filters: Int {
@@ -174,11 +176,13 @@ struct GalleryQuery: Hashable {
       let start = Date.now.timeIntervalSince1970 - Double(days) * 86_400
       return String(Int(start / 3600) * 3_600_000)
     }
+    // Newest first, a day opens at its end; oldest first, at its start.
+    let opens = day.map { String(Int((sort == .oldest ? $0 : Calendar.current.date(byAdding: .day, value: 1, to: $0)!).timeIntervalSince1970 * 1000)) }
     return API.getMedia(
       aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
       comparison: compared.map { $0 ? "compared" : "standalone" },
       comparisons: view == .comparisons ? "1" : nil, cursor: cursor, family: families,
-      folded: view == .runs ? "1" : nil, from: from, ids: asking == .ids ? "true" : nil,
+      folded: view == .runs ? "1" : nil, from: sort == .oldest ? opens ?? from : from, ids: asking == .ids ? "true" : nil,
       imported: view == .imported ? "1" : nil, kind: kind.rawValue, limit: String(limit), lora: loras,
       maxDuration: length?.to.map { String($0) },
       meaning: asking == .meaning ? "true" : nil, minDuration: length?.from.map { String($0) }, model: models, origin: view.origin.map { [$0] } ?? origins,
@@ -187,6 +191,7 @@ struct GalleryQuery: Hashable {
       seed: asking != .meaning && (sort == .shuffle || sort == .best) ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
       sort: asking == .meaning ? nil : sort.rawValue,
       strictness: similar.isEmpty || closeness == .similar ? nil : closeness.rawValue, tag: tags,
+      until: sort == .newest ? opens : nil,
       uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil,
       verdict: view.rating?.rawValue ?? rating?.rawValue, viewed: viewed.map { $0 ? "true" : "false" })
   }
@@ -194,7 +199,7 @@ struct GalleryQuery: Hashable {
   /// Whether an item belongs in the list as far as the app can tell without asking Studio; nothing
   /// where only Studio can say.
   func holds(_ item: StoreMedia) -> Bool? {
-    guard ids.isEmpty, similar.isEmpty, search.isEmpty else { return nil }
+    guard ids.isEmpty, similar.isEmpty, search.isEmpty, day == nil else { return nil }
     guard item.kind == kind.rawValue, item.hidden != true else { return false }
     let verdict = view.rating ?? rating
     if let verdict, item.verdict != verdict.rawValue { return false }

@@ -125,6 +125,8 @@ enum Sheet: Identifiable, Hashable {
   case join([Int])
   case moodboard([Int])
   case notes(Int)
+  /// The title and notes of the run an item is from.
+  case runNotes(Int)
   case projects([Int])
   case report(Int)
   /// An item beside its upscales.

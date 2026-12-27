@@ -10,6 +10,8 @@
     let hint: String
     /// Changes when a prompt is put in place other than by typing, which the field then shows.
     let version: String
+    /// What Return does, unless it starts a new line.
+    let enter: () -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(composer) }
 
@@ -22,6 +24,7 @@
 
     func updateNSView(_ view: Scroller, context: Context) {
       let words = view.words
+      words.enter = enter
       words.hint = hint
       words.setAccessibilityLabel(title)
       guard context.coordinator.shown != version else { return }
@@ -90,6 +93,7 @@
 
     /// Plain words, with the hint shown while there are none.
     final class Words: NSTextView {
+      var enter: () -> Bool = { false }
       var hint = "" { didSet { if hint != oldValue { needsDisplay = true } } }
 
       convenience init() {
@@ -117,6 +121,7 @@
       override func doCommand(by selector: Selector) {
         // Tab goes on to the next control, as in any other field.
         switch selector {
+        case #selector(insertNewline(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) != true && enter(): break
         case #selector(insertTab(_:)): window?.selectNextKeyView(nil)
         case #selector(insertBacktab(_:)): window?.selectPreviousKeyView(nil)
         default: super.doCommand(by: selector)

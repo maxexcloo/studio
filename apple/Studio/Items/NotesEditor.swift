@@ -1,11 +1,12 @@
 import StudioKit
 import SwiftUI
 
-/// An item's title and notes.
+/// An item's title and notes, or its run's.
 struct NotesEditor: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let id: Int
+  var run = false
 
   @State private var item: StoreMedia?
   @State private var title = ""
@@ -20,7 +21,7 @@ struct NotesEditor: View {
       }
       .formStyle(.grouped)
       .disabled(item == nil)
-      .navigationTitle("Title & Notes")
+      .navigationTitle(run ? "Run Title & Notes" : "Title & Notes")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -28,7 +29,7 @@ struct NotesEditor: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
-            if let item { session.describe(item, title: title, notes: notes) }
+            if let item { if run { session.describe(runOf: item, title: title, notes: notes) } else { session.describe(item, title: title, notes: notes) } }
             dismiss()
           }
           .disabled(item == nil)
@@ -37,7 +38,8 @@ struct NotesEditor: View {
       .task {
         let read = await session.perform {
           let item = try await session.send(API.getMedia(id: id))
-          (title, notes, self.item) = (item.title, item.notes, item)
+          (title, notes) = run ? (item.setTitle ?? "", item.setNotes ?? "") : (item.title, item.notes)
+          self.item = item
         }
         if !read { dismiss() }
       }

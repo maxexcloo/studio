@@ -179,7 +179,11 @@ nonisolated struct Draft: Codable, Hashable {
     if caps.feather == true, mask != nil { request.feather = feather }
     if caps.transparent == true, transparent { request.background = "transparent" }
     if model.twoWays, !video { request.speed = speed }
-    if used.contains(where: { $0.role == .song }) { request.guideFrame = guideFrame }
+    if used.contains(where: { $0.role == .song }) {
+      // Never past the clip's end, as after choosing a shorter length.
+      let end = Int((Double(seconds) * (caps.length?.fps ?? 0)).rounded())
+      request.guideFrame = guideFrame.map { end > 0 ? min($0, end) : $0 }
+    }
     if caps.loras == true {
       let on = loras.filter(\.enabled)
       if !on.isEmpty { request.loras = on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) } }

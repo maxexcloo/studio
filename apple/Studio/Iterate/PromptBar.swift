@@ -97,7 +97,7 @@ struct PromptBar: View {
     .frame(maxWidth: 760)
     .padding(.horizontal, 12)
     .padding(.bottom, 8)
-    .dropDestination(for: Brought.self) { brought, _ in store.next.take(brought) }
+    .dropDestination(for: Brought.self) { brought, _ in _ = store.next.take(brought) }
     .sheet(isPresented: $settings) { StepSettings(composer: store.next) }
   }
 

@@ -11,45 +11,13 @@ struct ModelPicker: View {
   @State private var recipes: LibraryRecipeList?
   @State private var naming = false
   @State private var name = ""
+  /// A recipe that can no longer run as saved, before its closest replacement stands in.
+  @State private var replacing: LibraryRecipe?
 
   var body: some View {
     List {
-      let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
-      if !saved.isEmpty {
-        Section("Recipes") {
-          ForEach(saved, id: \.name) { recipe in
-            Button { apply(recipe.closest?.model ?? recipe.model, recipe.closest?.settings ?? recipe.settings) } label: {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(recipe.name)
-                Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(.rect)
-            }
-            .disabled(recipe.gone != nil && recipe.closest == nil)
-            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
-            .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
-          }
-        }
-      }
-      let liked = search.isEmpty ? (recipes?.suggestions ?? []).filter { $0.kind == composer.kind.rawValue } : []
-      if !liked.isEmpty {
-        Section("Often Liked") {
-          ForEach(Array(liked.enumerated()), id: \.offset) { _, recipe in
-            Button { apply(recipe.model, recipe.settings) } label: {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(
-                  ([session.catalogue.model(recipe.model)?.name ?? recipe.model]
-                    + recipe.settings.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }).joined(separator: " + "))
-                Text("Liked \(recipe.liked) of \(recipe.rated)").font(.footnote).foregroundStyle(.secondary)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(.rect)
-            }
-            .disabled(session.catalogue.model(recipe.model)?.runs != true)
-          }
-        }
-      }
+      recipeRows
+      likedRows
       ForEach(families, id: \.name) { family in
         Section(family.name) {
           ForEach(family.models) { model in
@@ -77,11 +45,66 @@ struct ModelPicker: View {
     .alert("Save as Recipe", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
-      Button("Save") { save() }
+      Button("Save") { keep(as: name) }
     } message: {
       Text("Keeps the model, LoRAs and settings.")
     }
+    .alert("Use the Closest Replacement?", isPresented: $replacing.presence(), presenting: replacing) { recipe in
+      Button("Cancel", role: .cancel) {}
+      Button("Use Closest") { if let closest = recipe.closest { apply(closest.model, closest.settings) } }
+    } message: { recipe in
+      Text(recipe.gone ?? "")
+    }
     .task { await read() }
+  }
+
+  @ViewBuilder private var recipeRows: some View {
+    let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
+    if !saved.isEmpty {
+      Section("Recipes") {
+        ForEach(saved, id: \.name) { recipe in
+          Button { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe } } label: {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(recipe.name)
+              Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+          }
+          .disabled(recipe.gone != nil && recipe.closest == nil)
+          .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
+          .swipeActions(edge: .leading) { Button("Update", systemImage: "square.and.arrow.down") { keep(as: recipe.name) }.tint(.accentColor) }
+          .contextMenu {
+            Button("Update With This Model & Settings", systemImage: "square.and.arrow.down") { keep(as: recipe.name) }.disabled(composer.model == nil)
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) }
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var likedRows: some View {
+    let liked = search.isEmpty ? (recipes?.suggestions ?? []).filter { $0.kind == composer.kind.rawValue } : []
+    if !liked.isEmpty {
+      Section("Often Liked") {
+        ForEach(Array(liked.enumerated()), id: \.offset) { _, recipe in
+          Button { apply(recipe.model, recipe.settings) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(combination(recipe.model, recipe.settings))
+              Text("Liked \(recipe.liked) of \(recipe.rated)").font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+          }
+          .disabled(session.catalogue.model(recipe.model)?.runs != true)
+        }
+      }
+    }
+  }
+
+  private func combination(_ model: String, _ settings: StoreSettings) -> String {
+    let loras = settings.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }
+    return ([session.catalogue.model(model)?.name ?? model] + loras).joined(separator: " + ")
   }
 
   private func matches(_ text: String) -> Bool { search.isEmpty || text.localizedCaseInsensitiveContains(search) }
@@ -119,7 +142,7 @@ struct ModelPicker: View {
 
   private func read() async { recipes = try? await session.send(API.getLibraryRecipes()) }
 
-  private func save() {
+  private func keep(as name: String) {
     guard let model = composer.model else { return }
     Task {
       await session.perform {

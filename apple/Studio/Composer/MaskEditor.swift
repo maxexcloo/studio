@@ -20,6 +20,8 @@ struct MaskEditor: View {
   private enum Mark {
     case stroke(Stroke)
     case whole(CGImage)
+    /// What was painted left alone, and the rest painted.
+    case inverted
   }
 
   @State private var item: StoreMedia?
@@ -88,6 +90,14 @@ struct MaskEditor: View {
         Button("Find Subject", systemImage: "person.and.background.dotted") { Task { await find() } }
           .buttonStyle(.bordered)
           .disabled(finding || item == nil)
+        Button("Invert", systemImage: "circle.lefthalf.filled.inverse") {
+          marks.append(.inverted)
+          undone = []
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .help("Paint What Isn't Painted")
+        .disabled(marks.isEmpty)
       }
     }
     .padding(.horizontal, 20)
@@ -120,6 +130,9 @@ struct MaskEditor: View {
           layer.blendMode = .sourceIn
           layer.fill(Path(CGRect(origin: .zero, size: size)), with: colour)
         }
+      case .inverted:
+        context.blendMode = .xor
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: colour)
       case .stroke(let stroke):
         var path = Path()
         let points = stroke.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
