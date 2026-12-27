@@ -107,7 +107,9 @@ final class Dream {
     _ remote: Remote<Value>, _ edit: (inout Value) -> Void, sending: @escaping (Session) async throws -> Void
   ) {
     guard let before = remote.value else { return }
-    remote.edit(edit)
+    var next = before
+    edit(&next)
+    remote.set(next)
     let session = session
     Task {
       if await !session.perform({ try await sending(session) }) { remote.set(before) }
