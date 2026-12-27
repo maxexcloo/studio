@@ -25,8 +25,8 @@ func (e Permanent) Error() string { return e.Err.Error() }
 func (e Permanent) Unwrap() error { return e.Err }
 
 // permanent reports the failures Studio never runs again by itself, as they would only recur: a
-// prompt a provider refused or a source it can't read (Permanent), and a request Studio or the
-// generator refused as asked. Every other failure runs again.
+// prompt a provider refused or a source it can't read (Permanent), a result Studio couldn't keep,
+// and a request Studio or the generator refused as asked. Every other failure runs again.
 func permanent(err error) bool {
 	status := 0
 	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
@@ -35,8 +35,7 @@ func permanent(err error) bool {
 		// The cloud's, whose moderation refusals its provider has already moved to a local model.
 		status = response.Status
 	}
-	_, isPermanent := errors.AsType[Permanent](err)
-	return isPermanent || Refusal(err) ||
+	return hasErr[Permanent](err) || storageFault(err) || Refusal(err) ||
 		status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity
 }
 

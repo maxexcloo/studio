@@ -30,7 +30,7 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 		"slow":           {time.Hour, false, "done", "done", ""},
 		"restarted":      {time.Hour, true, "done", "done", ""},
 		"never finishes": {100 * time.Millisecond, false, "processing", "failed", "The cloud provider took too long to finish this video"},
-		"unknown status": {time.Hour, false, "resting", "failed", "Cloud provider returned an unknown video status"},
+		"unknown status": {time.Hour, false, "resting", "failed", "The cloud provider sent a video status Studio doesn't know"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			videoWait = test.wait

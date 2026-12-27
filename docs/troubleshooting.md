@@ -105,6 +105,14 @@ Radiance stopped reporting progress on the run. Retry it; if it happens repeated
 
 Check that `ffmpeg` and `ffprobe` are installed and on `PATH`, and that Studio's data folder is writable with free disk space.
 
+### Waiting for Storage
+
+Studio can't write to its data folder, or less than 512 MiB is free on its disk. Finished results are kept and new work waits. Free some space or restore write access; Studio looks every 10 seconds and carries on by itself.
+
+### Studio Could Not Save the Finished Result
+
+The data folder works, but saving failed four times, most often because `ffmpeg` could not make a thumbnail. The run isn't repeated by itself. Check Studio's log for the cause, then retry it.
+
 ## Cloud Models
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
