@@ -26,14 +26,15 @@ import SwiftUI
       say("\(name) \(Int((Date.now.timeIntervalSince1970 - start) * 1000)) ms")
     }
 
-    /// Counts frames for a moment from now, as something moves.
-    static func watch(_ name: String, for seconds: Double = 0.8) {
+    /// Counts frames for a moment from now, as something moves, or as `moves` moves it by each frame's time.
+    static func watch(_ name: String, for seconds: Double = 0.8, moves: ((Double) -> Void)? = nil) {
       #if os(macOS)
         guard let view = NSApp.windows.first(where: \.isVisible)?.contentView else { return }
         count(name, on: view)
       #else
         count(name)
       #endif
+      counter?.moves = moves
       let mine = counter
       Task {
         try? await Task.sleep(for: .seconds(seconds))
