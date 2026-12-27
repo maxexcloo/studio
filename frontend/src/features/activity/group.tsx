@@ -275,7 +275,7 @@ export function RunGroup(props: {
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">
-                {`${named(h().model)} failed twice, so the rest wait. ${h().error}`}
+                {`${named(h().model)} failed twice, so the rest wait. ${h().error}.`}
               </p>
             )}
           </For>
