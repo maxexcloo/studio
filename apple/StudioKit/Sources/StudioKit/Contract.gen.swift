@@ -442,6 +442,9 @@ public enum API {
   public static func getCloudTextCredits() -> StudioRequest<CloudCreditReport> {
     StudioRequest("GET", "/api/plugins/cloud/text-credits")
   }
+  public static func getCompareArchive(cursor: String? = nil) -> StudioRequest<ComparePage> {
+    StudioRequest("GET", "/api/plugins/compare/archive", query: [Wire.query("cursor", cursor)])
+  }
   public static func getCompareComparisons(id: Int) -> StudioRequest<CompareComparison> {
     StudioRequest("GET", "/api/plugins/compare/comparisons/\(Wire.segment(id))")
   }
@@ -2486,6 +2489,11 @@ public struct CompareMatrixInput: Codable, Equatable, Sendable {
     self.prompts = prompts
     self.scout = scout
   }
+}
+
+public struct ComparePage: Codable, Equatable, Sendable {
+  public var comparisons: [CompareComparison]
+  public var nextCursor: String
 }
 
 public struct ComparePickFormInput: Codable, Equatable, Sendable {

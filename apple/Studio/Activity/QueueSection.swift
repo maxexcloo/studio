@@ -163,7 +163,18 @@ nonisolated extension StoreJob {
     default: nil
     }
   }
+}
 
+/// Something Studio was asked to make, which says in plain words why it failed.
+nonisolated protocol Failing {
+  var kind: String { get }
+  var error: String? { get }
+}
+
+nonisolated extension StoreJob: Failing {}
+nonisolated extension CompareVariant: Failing {}
+
+nonisolated extension Failing {
   /// Whether it failed for want of memory, which a smaller size may fit.
   var outOfMemory: Bool { has(#"out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b"#) }
 
@@ -212,7 +223,9 @@ nonisolated extension StoreJob {
     }
     return "Couldn't make this \(what)."
   }
+}
 
+nonisolated extension StoreJob {
   var queueKind: QueueKind {
     if origin == "dream" { return .dream }
     if action == "upscale" { return .upscale }

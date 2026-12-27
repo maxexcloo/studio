@@ -140,7 +140,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		return s.withShareLink(ctx, a, out)
 	case "list":
-		return s.list(ctx, a.ID, args.Query, args.Cursor)
+		return s.list(ctx, a.ID, args.Query, args.Cursor, false)
 	case "get":
 		return s.detail(ctx, a, comparison)
 	case "again":

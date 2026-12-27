@@ -10,6 +10,8 @@ struct PromptBar: View {
   let first: Bool
   let send: (MediaModel, Int) -> Void
 
+  @State private var settings = false
+
   private var store: IterateStore { session.iterate }
   private var catalogue: Catalogue { session.catalogue }
   private var models: [MediaModel] { catalogue.offered(.image, keeping: store.draft.model) }
@@ -34,7 +36,7 @@ struct PromptBar: View {
 
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   private var ready: Bool {
-    model?.runs == true && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    model?.runs == true && store.next.uploads == 0 && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
   }
 
   var body: some View {
@@ -54,12 +56,27 @@ struct PromptBar: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 4)
       }
+      if let replaced = store.next.replaced {
+        HStack {
+          Text(replaced.why)
+          Spacer(minLength: 0)
+          Button("Undo") { store.undo() }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 4)
+      }
       TextField("Prompt", text: $store.draft.prompt, prompt: Text(placeholder), axis: .vertical)
         .textFieldStyle(.plain)
         .lineLimit(1...6)
         .focused($typing)
         .padding(.horizontal, 4)
         .accessibilityIdentifier("change")
+        .onKeyPress(.escape) {
+          guard store.mode != .change else { return .ignored }
+          store.cancelMode()
+          return .handled
+        }
         .onKeyPress(.return, phases: .down) { key in
           guard key.modifiers.isEmpty || key.modifiers == .command else { return .ignored }
           submit()
@@ -80,6 +97,20 @@ struct PromptBar: View {
     .frame(maxWidth: 760)
     .padding(.horizontal, 12)
     .padding(.bottom, 8)
+    .dropDestination(for: Brought.self) { brought, _ in store.next.take(brought) }
+    .sheet(isPresented: $settings) { StepSettings(composer: store.next) }
+  }
+
+  /// What the next step works from beyond its prompt, named on the button that changes it.
+  private var extras: String {
+    guard let model else { return "" }
+    let draft = store.draft
+    let loras = model.caps.loras == true && !model.cloud ? draft.loras.count(where: \.enabled) : 0
+    let references = draft.sent(to: model.caps).count
+    return [
+      references > 0 ? Studio.count(references, "Reference") : "", loras > 0 ? Studio.count(loras, "LoRA") : "",
+      draft.seed == nil ? "" : "Seed",
+    ].filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
   private var choices: some View {
@@ -117,6 +148,12 @@ struct PromptBar: View {
         } label: { Chip(text: "\(count)", symbol: "square.stack") }
         .accessibilityLabel("Images")
         .accessibilityValue("\(count)")
+        Button { settings = true } label: {
+          Chip(text: extras.isEmpty ? "Settings" : extras, symbol: "slider.horizontal.3").foregroundStyle(extras.isEmpty ? .secondary : .primary)
+        }
+        .accessibilityLabel("References, LoRAs & Settings")
+        .accessibilityValue(extras)
+        .help("References, LoRAs & Settings")
       }
       if store.writers.count > 1 || !store.writer.isEmpty, store.mode != .editing, !first || varying != nil {
         Menu {

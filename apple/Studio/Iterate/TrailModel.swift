@@ -95,6 +95,10 @@ final class TrailModel {
   }
 
   private func remove(_ ids: Set<Int>) {
+    // A step sent from here goes with the last of its pictures.
+    for step in steps where !step.items.isEmpty && step.waiting.isEmpty && step.items.allSatisfy({ ids.contains($0.id) }) {
+      session.iterate.drop(step)
+    }
     if items.contains(where: { ids.contains($0.id) }) { items.removeAll { ids.contains($0.id) } }
   }
 }

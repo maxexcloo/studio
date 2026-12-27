@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Synchronization
 
 /// A picture at the size it shows at.
 public struct ImageRequest: Hashable, Sendable {
@@ -52,6 +53,17 @@ public final class ImagePipeline: Sendable {
   private let downloads = InFlight<String, Data>()
   private let images = InFlight<ImageRequest, CGImage>()
   private let decoding = Gate(max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
+
+  #if os(macOS)
+    private static let colours = Mutex(CGDisplayCopyColorSpace(CGMainDisplayID()))
+
+    /// The colours of the screen pictures show on, the main one's until a grid says otherwise. The Mac converts any picture that isn't in them on the main
+    /// thread as it first shows, so they are drawn in them as they are decoded.
+    public static var screen: CGColorSpace {
+      get { colours.withLock { $0 } }
+      set { colours.withLock { $0 = newValue } }
+    }
+  #endif
 
   init(client: StudioClient, directory: URL, memoryLimit: Int = 192 << 20, diskLimit: Int = 512 << 20) {
     self.client = client
@@ -120,26 +132,23 @@ func downsample(_ data: Data, to pixels: CGSize, fill: Bool) -> CGImage? {
     kCGImageSourceShouldCacheImmediately: true,
     kCGImageSourceThumbnailMaxPixelSize: (max(width, height) * scale).rounded(.up),
   ]
-  return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(ready)
+  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  #if os(macOS)
+    if let image { return drawn(image, in: ImagePipeline.screen) ?? image }
+  #endif
+  return image
 }
 
-/// The picture as the screen takes it, so showing one converts nothing on the main thread.
-private func ready(_ image: CGImage) -> CGImage {
-  #if os(macOS)
-    let space = CGDisplayCopyColorSpace(CGMainDisplayID())
-  #else
-    let space = CGColorSpace(name: image.colorSpace?.isWideGamutRGB == true ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
-  #endif
-  let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
-  let alpha = opaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst
-  guard
+#if os(macOS)
+  private func drawn(_ image: CGImage, in colours: CGColorSpace) -> CGImage? {
+    let solid = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+    let layout = (solid ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     let context = CGContext(
-      data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-      bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-  else { return image }
-  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-  return context.makeImage() ?? image
-}
+      data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: colours, bitmapInfo: layout)
+    context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return context?.makeImage()
+  }
+#endif
 
 /// Decoded pictures. NSCache is safe from any thread and gives memory back when the system runs short.
 private final class MemoryCache: @unchecked Sendable {
