@@ -150,7 +150,7 @@ func (b builder) history(w *writing) error {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		exploratory := b.settings.Exploration == "exploratory"
 		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, len(b.prompts) > 0, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
 		}
 		if w.kind == "video" {

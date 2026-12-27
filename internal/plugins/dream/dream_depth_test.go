@@ -532,13 +532,13 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "quota_reached", "Daily Limit Reached")
+	waitState(t, f, "waiting", "Nothing to Make From Your Mix")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
 	}
 	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":30}`, nil, 200).Body.Close()
-	waitState(t, f, "quota_reached", "Daily Limit Reached")
+	waitState(t, f, "waiting", "Nothing to Make From Your Mix")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
 	}
@@ -595,4 +595,14 @@ func TestDreamProjectSaysWhenNoAllowedModelIsLeft(t *testing.T) {
 			t.Errorf("%s says no model is left: listed %t, read %t, want %t", p.Name, p.NoModel, one.NoModel, want)
 		}
 	}
+}
+
+// With one image left today and only a comparison to make, which needs two, the limit is why Dream waits.
+func TestDreamWaitsForTomorrowWhereOnlyALargerCardIsLeft(t *testing.T) {
+	t.Parallel()
+	f := depthFixture(t, dreamUpstream(t, ""), 1, "")
+	likedImage(t, f)
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "quota_reached", "Daily Limit Reached")
 }

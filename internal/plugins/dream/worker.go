@@ -461,7 +461,14 @@ func ordered(kinds []string, share func(string) float64, r run, local func(strin
 	return kinds
 }
 
+// step does an account's next piece of work, trying the other kind where the first has nothing to make.
 func (s *service) step(ctx context.Context, id int64) error {
+	return s.stepWithout(ctx, id, nil, false)
+}
+
+// stepWithout is a step that leaves out the kinds already found to have nothing to make, tight where
+// one of them had only a card too large for what today allows.
+func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tight bool) error {
 	if err := s.reconcile(ctx, id); err != nil {
 		return err
 	}
@@ -545,6 +552,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 	} else {
 		unseen = "Waiting on " + counted(comparisonUnseen, "Comparison") + " to Judge"
 	}
+	// Judging what waits lets a kind with nothing else to make go on.
+	blocked := comparisonsFull && state.Effective.MixComparisons > 0 || slices.ContainsFunc(kinds, kindFull)
 	if comparisonsFull || state.Effective.MixComparisons == 0 {
 		open := slices.DeleteFunc(slices.Clone(kinds), kindFull)
 		if len(kinds) > 0 && len(open) == 0 {
@@ -554,6 +563,20 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	if len(v.pending)+len(loves) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "Every Mix Source Is Off", time.Time{})
+	}
+	if len(bare) > 0 {
+		kinds = slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool { return slices.Contains(bare, kind) })
+		switch {
+		case len(kinds) > 0:
+		case ahead:
+			return nil
+		case blocked:
+			return s.transition(ctx, id, state.Version, waiting, unseen, time.Time{})
+		case tight:
+			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
+		default:
+			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make From Your Mix")
+		}
 	}
 	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
 	// run keeps its kind first.
@@ -707,7 +730,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	} else {
 		pending, err = propose(card{})
-		if ahead && (errors.Is(err, errNothing) || errors.Is(err, errUnwritten)) {
+		if ahead && errors.Is(err, errUnwritten) {
 			return nil
 		}
 		if errors.Is(err, errNothing) || errors.Is(err, errUnwritten) {
@@ -719,11 +742,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if errors.Is(err, errUnwritten) {
 			return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
 		}
-		if errors.Is(err, errNothing) && (kindFull(kind) || comparisonsFull) {
-			return s.transition(ctx, id, state.Version, waiting, unseen, time.Time{})
-		}
 		if errors.Is(err, errNothing) {
-			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
+			large := func(c card) bool { return c.Kind == kind && c.Members > allowance.available() }
+			return s.stepWithout(ctx, id, append(bare, kind), tight || errors.Is(err, errTight) || slices.ContainsFunc(v.pending, large))
 		}
 		if err != nil {
 			return err
@@ -1016,6 +1037,9 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	}
 	return kind, provider, selected, lean, nil
 }
+
+// bareRetry is how soon Dream looks again once its mix has nothing to make.
+const bareRetry = 10 * time.Minute
 
 // writerRetry is how soon Dream asks its idea writer again after it wrote no usable idea.
 const writerRetry = time.Minute
