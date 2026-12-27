@@ -6,6 +6,8 @@ struct ComposerView: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let start: ComposerStart
+  /// Closes the panel it stays open in, where it isn't a sheet that a run finishes with.
+  var close: (() -> Void)?
 
   @State private var sheet: ComposerSheet?
   @State private var opened = false
@@ -29,6 +31,8 @@ struct ComposerView: View {
         if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
       }
       .formStyle(.grouped)
+      .dropDestination(for: Brought.self) { brought, _ in composer.take(brought) }
+      .pasteDestination(for: Brought.self) { _ = composer.take($0) }
       .scrollDismissesKeyboard(.interactively)
       .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
       #if os(iOS)
@@ -37,7 +41,7 @@ struct ComposerView: View {
       .toolbar {
         #if os(iOS)
           ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+            Button("Close", systemImage: "xmark", role: .close) { if let close { close() } else { dismiss() } }
           }
         #endif
         ToolbarItem(placement: .principal) {
@@ -103,7 +107,7 @@ struct ComposerView: View {
     let sent = await composer.generate()
     // The Mac's window stays for the next one.
     #if os(iOS)
-      if sent { dismiss() }
+      if sent, close == nil { dismiss() }
     #endif
   }
 
@@ -364,10 +368,9 @@ private struct SlotTile: View {
       Text(slot.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
     .frame(width: side)
-    .dropDestination(for: Data.self) { data, _ in
-      guard slot.role.kind == "image", let data = data.first else { return false }
-      composer.bring(to: slot) { try BroughtFile(data, name: "Dropped.png") }
-      return true
+    .dropDestination(for: Brought.self) { brought, _ in
+      guard let first = brought.first else { return false }
+      return composer.take(first, into: slot)
     }
   }
 }
@@ -684,9 +687,12 @@ private struct SettingsSection: View {
       }
     }
     HStack {
+      Text("Seed")
       TextField(
         "Seed", text: Binding { composer.draft.seed.map { String($0) } ?? "" } set: { composer.draft.seed = UInt64($0.filter(\.isNumber)) },
         prompt: Text("Random"))
+        .labelsHidden()
+        .multilineTextAlignment(.trailing)
         #if os(iOS)
           .keyboardType(.numberPad)
         #endif
