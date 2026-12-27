@@ -27,15 +27,12 @@ struct Shell: View {
         .badge(place == .dream ? session.dream.waiting : 0)
       }
       if !narrow {
-        TabSection("Make") {
-          ForEach(Place.making.filter(session.has)) { place in
-            Tab(place.title, systemImage: place.symbol, value: place) {
-              PlaceView(place: place).task { router.showed(place) }
-            }
-            .tabPlacement(.sidebarOnly)
+        ForEach(Place.making.filter(session.has)) { place in
+          Tab(place.title, systemImage: place.symbol, value: place) {
+            PlaceView(place: place).task { router.showed(place) }
           }
+          .tabPlacement(.sidebarOnly)
         }
-        .defaultVisibility(.hidden, for: .tabBar)
       }
     }
     .tabViewStyle(.sidebarAdaptable)
@@ -319,6 +316,7 @@ private struct SheetView: View {
     case .join(let ids): JoinClips(ids: ids)
     case .moodboard(let ids): Moodboard(ids: ids)
     case .notes(let id): NotesEditor(id: id)
+    case .runNotes(let id): NotesEditor(id: id, run: true)
     case .report(let id): ReportView(id: id)
     case .upscales(let id): UpscaleCompare(id: id)
     case .comparison(let start): CompareSetup(start: start)

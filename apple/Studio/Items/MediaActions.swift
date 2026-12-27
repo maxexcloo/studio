@@ -19,6 +19,16 @@ extension Session {
     }
   }
 
+  func describe(runOf item: StoreMedia, title: String, notes: String) {
+    guard let run = item.setId else { return }
+    Task {
+      await perform {
+        _ = try await send(API.putSets(set: run, body: HttpapiSetFormInput(notes: notes, title: title)))
+        show(try await send(API.getMedia(id: item.id)))
+      }
+    }
+  }
+
   func delete(_ ids: [Int]) async {
     await perform {
       if ids.count == 1 {
@@ -115,11 +125,21 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
+    if let run = item.setId, item.kind != "audio", item.hidden != true {
+      organising.append(.button("Review Run", "rectangle.stack") {
+        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
+        query.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
+        router.open(.review(query))
+      })
+    }
+    if item.kind == "image" {
+      organising.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) })
+    }
     if ItemAction.accept.suits(item, in: session) {
       rating.insert(.button("Accept", "checkmark") { session.dream.accept([item.id]) }, at: 0)
     }
     if session.has(plugin: "dream"), item.kind != "audio" {
-      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.count - 1)
+      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.firstIndex { $0.title == "Similar" } ?? 0)
     }
     self.organising = organising
     var sharing = [
@@ -127,6 +147,7 @@ struct ItemMenuRows {
     ]
     if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
     if item.kind == "video" { sharing.append(.button("Save as GIF", "photo.stack") { session.saveGif(of: item) }) }
+    sharing.append(MenuRow(title: "Copy", symbol: "doc.on.doc", does: .open([MenuGroup(rows: session.copies(of: item))])))
     if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
     record = [
@@ -166,5 +187,57 @@ struct ItemMenu<Opening: View, Making: View>: View {
 extension ItemMenu where Opening == EmptyView, Making == EmptyView {
   init(item: StoreMedia, delete: @escaping () -> Void) {
     self.init(item: item, delete: delete) {} making: {}
+  }
+}
+
+/// What of an item goes to the clipboard.
+extension Session {
+  func copies(of item: StoreMedia) -> [MenuRow] {
+    var rows: [MenuRow] = []
+    if item.kind == "image" { rows.append(.button("Copy Image", "photo") { self.copyImage(item) }) }
+    if !item.prompt.isEmpty {
+      rows.append(.button("Copy Prompt", "text.quote") {
+        Pasteboard.copy(item.prompt)
+        self.notice = "Prompt Copied"
+      })
+    }
+    rows.append(.button("Copy Details", "doc.text") {
+      Task {
+        // The item's own read adds its file size and timing, which a list's copy lacks.
+        let whole = (try? await self.send(API.getMedia(id: item.id))) ?? item
+        Pasteboard.copy(ItemFacts(item: whole).text(administrator: self.administrator))
+        self.notice = "Details Copied"
+      }
+    })
+    if offers(.itemLinks(item.id)) {
+      rows.append(.button("Copy Link", "link") {
+        Task {
+          await self.perform {
+            Pasteboard.copy(try await self.send(API.postSharesMedia(id: item.id)).url)
+            self.notice = "Link Copied"
+          }
+        }
+      })
+    }
+    return rows
+  }
+
+  private func copyImage(_ item: StoreMedia) {
+    Task {
+      await perform {
+        let file = MediaFile(item: item, client: account.client)
+        let url = try await file.fetch()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let data = try Data(contentsOf: url)
+        #if os(iOS)
+          UIPasteboard.general.setData(data, forPasteboardType: file.type.identifier)
+        #else
+          NSPasteboard.general.clearContents()
+          guard let image = NSImage(data: data) else { throw Refusal("The image couldn't be copied.") }
+          NSPasteboard.general.writeObjects([image])
+        #endif
+        notice = "Image Copied"
+      }
+    }
   }
 }
