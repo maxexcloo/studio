@@ -149,5 +149,15 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
   /** Whether an upscaler makes the item larger, so U and Dream's Upscale can run at once. */
   const grows = (m: StoreMedia) =>
     m.kind === "video" ? choices.videoEngines(m).length > 0 : available(m);
-  return Object.assign(menu, { available, grows });
+  /** Upscales the item immediately with the remembered upscaler and size. */
+  const runDefault = (m: StoreMedia) => {
+    const all = engines(m);
+    if (!all.length) return;
+    const isVideo = m.kind === "video";
+    const id = (all.find((e) => e.id === choices.engine(isVideo)) ?? all[0])?.id;
+    if (!id) return;
+    choices.setEngine(id);
+    jobs.upscale(m, choices.sizeRequest(), id);
+  };
+  return Object.assign(menu, { available, grows, runDefault });
 }

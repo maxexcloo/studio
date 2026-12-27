@@ -118,7 +118,14 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       : props.kind === "audio"
         ? // Uploaded clips have no text to run again.
           picked().some((m) => m.prompt)
-          ? [{ ...createAction("recreate"), items: recreateItems(sel(), each) }]
+          ? [
+              {
+                ...createAction("recreate"),
+                split: true,
+                onSelect: each((m) => m.prompt && actions.again(m)),
+                items: recreateItems(sel(), each),
+              },
+            ]
           : []
         : [
             // A selection of clips extends them; one with pictures in it animates.
@@ -131,11 +138,38 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               items: animateItems(sel()),
             },
             ...(props.kind === "image" || picked().every((m) => m.kind === "video")
-              ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
+              ? [
+                  {
+                    ...createAction("edit"),
+                    ...(props.kind === "image" && {
+                      split: true,
+                      onSelect: () => referenceSelected(sel()),
+                    }),
+                    items: editItems(sel(), referenceSelected),
+                  },
+                ]
               : []),
-            { ...createAction("recreate"), items: recreateItems(sel(), each) },
+            {
+              ...createAction("recreate"),
+              ...(picked().some((m) => m.prompt) && {
+                split: true,
+                onSelect: each((m) => m.prompt && actions.again(m)),
+              }),
+              items: recreateItems(sel(), each),
+            },
             ...(upscaleItems(sel()).length
-              ? [{ ...createAction("upscale"), items: upscaleItems(sel()) }]
+              ? [
+                  {
+                    ...createAction("upscale"),
+                    split: true,
+                    onSelect: () => {
+                      for (const m of picked().filter((x) => actions.menus.upscale.grows(x)))
+                        actions.menus.upscale.runDefault(m);
+                      keep([]);
+                    },
+                    items: upscaleItems(sel()),
+                  },
+                ]
               : []),
           ],
     rate: [

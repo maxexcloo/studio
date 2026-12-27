@@ -79,6 +79,7 @@ export const actionRow = (a: ExternalAction): MenuItem => {
         label: a.label,
         icon: <Icon of={a.icon} />,
         disabled: a.busy,
+        ...(a.run && { split: true, onSelect: () => void a.run() }),
         get items() {
           return items();
         },
@@ -188,8 +189,20 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...group([...byLabel([...o.first, ...(o.overflow ?? [])]).map(actionRow), ...promptRow(o)]),
   ...group((o.more ?? []).map(actionRow)),
   ...group([
-    { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },
-    { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },
+    {
+      label: "Like",
+      icon: <Icon of={LIKE} />,
+      split: true,
+      onSelect: () => likeRows(o)[0]?.onSelect?.(),
+      items: likeRows(o),
+    },
+    {
+      label: "Dislike",
+      icon: <Icon of={DISLIKE} />,
+      split: true,
+      onSelect: () => void hideItem(o),
+      items: dislikeRows(o),
+    },
   ]),
   ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
   ...group(byLabel(o.goTo)),

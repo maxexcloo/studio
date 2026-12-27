@@ -355,7 +355,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                         disabled={item().disabled}
                         aria-label={`More in ${item().label}`}
                         onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
-                        class="relative flex min-h-9 w-9 shrink-0 items-center justify-center rounded-field outline-none no-highlight cursor-(--cursor-interactive) text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-default hover:text-foreground active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11 pointer-coarse:w-11"
+                        class="relative flex min-h-9 w-9 shrink-0 items-center justify-center rounded-field outline-none no-highlight cursor-(--cursor-interactive) text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-separator/60 hover:bg-default hover:text-foreground active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11 pointer-coarse:w-11"
                       >
                         <Icon of={ChevronRight} />
                       </DropdownMenu.SubTrigger>

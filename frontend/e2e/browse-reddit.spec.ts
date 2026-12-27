@@ -142,7 +142,7 @@ test("A liked post joins a collection, and leaves it with the rest selected @sha
   if (await like.isVisible()) await like.click();
   await expect(tile.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
   await post(page, "A slow egret").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Like", exact: true }).click();
+  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   await page
     .getByRole("dialog", { name: "New Collection", exact: true })
@@ -224,8 +224,10 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
       imports++;
   });
   const recreateWithAI = async () => {
-    await pick(page, "Recreate");
-    await pick(page, "Recreate Image With AI");
+    await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
+    await page
+      .getByRole("menuitem", { name: "More in Recreate Image With AI", exact: true })
+      .click();
     expect(imports).toBe(0);
     await pick(page, "Prompt Only");
   };

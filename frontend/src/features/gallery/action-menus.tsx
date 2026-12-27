@@ -52,23 +52,33 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       if (!l) return (start(), PENDING);
       return l.menus[key](m, suggest);
     };
+  const animate =
+    () =>
+    (m: StoreMedia, suggest?: boolean, batch?: Batch): MenuItem[] => {
+      const l = loaded();
+      if (!l) return (start(), PENDING);
+      return l.menus.animate(m, suggest, batch);
+    };
   return {
     menus: {
-      animate: (m: StoreMedia, suggest?: boolean, batch?: Batch): MenuItem[] => {
-        const l = loaded();
-        if (!l) return (start(), PENDING);
-        return l.menus.animate(m, suggest, batch);
-      },
+      animate: Object.assign(animate(), {
+        canCompose: (m: StoreMedia) => loaded()?.menus.animate.canCompose(m) ?? false,
+        inComposer: (m: StoreMedia) => loaded()?.menus.animate.inComposer(m) ?? start(),
+      }),
       // Edit in Composer, once the menus have loaded.
       edit: Object.assign(menu("edit"), {
+        canCompose: (m: StoreMedia) => loaded()?.menus.edit.canCompose(m) ?? false,
         inComposer: (m: StoreMedia) => loaded()?.menus.edit.inComposer(m) ?? start(),
       }),
-      recreate: menu("recreate"),
+      recreate: Object.assign(menu("recreate"), {
+        defaultRun: (m: StoreMedia) => loaded()?.menus.recreate.defaultRun(m),
+      }),
       // Whether the item has Upscale, and whether it can grow, until the menus load taken to be so.
       upscale: Object.assign(menu("upscale"), {
         available: (m: StoreMedia) =>
           m.kind !== "audio" && (loaded()?.menus.upscale.available(m) ?? true),
         grows: (m: StoreMedia) => m.kind !== "audio" && (loaded()?.menus.upscale.grows(m) ?? true),
+        runDefault: (m: StoreMedia) => loaded()?.menus.upscale.runDefault(m) ?? start(),
       }),
       discover: menu("discover"),
     },

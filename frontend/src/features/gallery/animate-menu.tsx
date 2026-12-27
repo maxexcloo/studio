@@ -145,7 +145,7 @@ export function useAnimateMenu(
   };
   // Without the assistant only templates with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
-  return (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
+  const menu = (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
@@ -188,4 +188,7 @@ export function useAnimateMenu(
       },
     ];
   };
+  const canCompose = (m: StoreMedia) => animating.videoModels(m).length > 0;
+  const inComposer = (m: StoreMedia) => void (canCompose(m) && compose(m));
+  return Object.assign(menu, { canCompose, inComposer });
 }

@@ -137,7 +137,7 @@ test("A Civitai model's tile imports all of its samples @shared", async ({ page,
   await browser(page)
     .getByRole("link", { name: "Ink Wash", exact: true })
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "More in Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 3 to Images")).toBeVisible();
   expect(imports).toBe(3);

@@ -38,7 +38,7 @@ test("Follow keeps a subreddit among Reddit's places, with one feed of everythin
   if (!isPhone(page)) {
     // A post's menu follows its author too.
     await browser(page).locator("[data-post]").first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Like", exact: true }).click();
+    await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
     const author = page.getByRole("menuitem", { name: /^(Follow|Unfollow) u\/heronwatcher$/ });
     const wanted = (await author.textContent())!.startsWith("Follow");
     await author.click();

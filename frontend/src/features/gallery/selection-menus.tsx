@@ -36,18 +36,21 @@ const applied = (
   menu: (m: StoreMedia) => MenuItem[],
   keepAsIs: (i: MenuItem) => boolean,
 ) => {
-  const apply = (i: MenuItem, path: string[]): MenuItem =>
-    keepAsIs(i)
-      ? i
-      : i.items
-        ? { ...i, disabled: false, items: i.items.map((x) => apply(x, [...path, x.label])) }
-        : {
-            ...i,
-            onSelect: () => {
-              sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
-              sel.keep([]);
-            },
-          };
+  const apply = (i: MenuItem, path: string[]): MenuItem => {
+    if (keepAsIs(i)) return i;
+    const run = () => {
+      sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
+      sel.keep([]);
+    };
+    if (i.items)
+      return {
+        ...i,
+        disabled: false,
+        ...(i.split && i.onSelect && { onSelect: run }),
+        items: i.items.map((x) => apply(x, [...path, x.label])),
+      };
+    return { ...i, onSelect: run };
+  };
   return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
 };
 
@@ -186,7 +189,9 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
     runAgain?.items
       ? {
           ...runAgain,
+          split: true,
           disabled: !runnable,
+          onSelect: each((m) => m.prompt && sel.actions.again(m)),
           items: runAgain.items.map((i) =>
             i.label === "Choose…" ? { ...i, ...chooseModels("Run", models) } : row(i),
           ),
