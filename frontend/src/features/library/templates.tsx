@@ -291,6 +291,7 @@ export function Templates() {
                       e().uncensored &&
                         e().name.trim().toLowerCase() !== "uncensored" &&
                         "Uncensored",
+                      isAdmin(me) && reviewMark(e()),
                     ]}
                     meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
                     facts={<Stats layout="row" stats={facts(e(), g().title)} />}
