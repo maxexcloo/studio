@@ -2,7 +2,11 @@ import { useNavigate } from "@solidjs/router";
 import { BookmarkPlus, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
-import type { StoreGalleryFilterInput, StorePreferences } from "../../api/types.gen";
+import type {
+  StoreCollection,
+  StoreGalleryFilterInput,
+  StorePreferences,
+} from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
@@ -145,12 +149,13 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   // The view Update saves to: the open one, or the one the filters have since moved away from.
   const updating = () => saved() ?? mine()?.find((v) => v.id === c().edited);
   const noun = () => TABS[galleryPage(props.kind)].label;
+  // What this page lists of a collection, which may hold other kinds too.
+  const held = (x: StoreCollection) => x.kinds?.[props.kind] ?? 0;
   const total = () => {
     const v = c().view;
     if (v === "review" || props.count !== undefined) return props.count;
     if (c().saved) return saved()?.count;
-    if (v.startsWith("collection:"))
-      return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
+    if (v.startsWith("collection:")) return collection() && held(collection()!);
     const page = VIEWS.find(([id]) => id === v)?.[2];
     return page ? ready(pages)?.[page] : undefined;
   };
@@ -213,10 +218,14 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ];
   };
   const rest = (): MenuItem[] => [
-    ...sortedBy(ready(collections), (c) => c.name).map((x, i) => ({
+    // One holding only other kinds is left to their pages; an empty one is on every page.
+    ...sortedBy(
+      ready(collections)?.filter((x) => held(x) || !x.count || c().view === `collection:${x.id}`),
+      (c) => c.name,
+    ).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
-      hint: String(x.count),
+      hint: String(held(x)),
       checked: c().view === `collection:${x.id}`,
       onSelect: () => go(`collection:${x.id}`),
     })),

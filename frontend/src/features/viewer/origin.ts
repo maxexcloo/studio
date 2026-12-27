@@ -1,16 +1,18 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { usePageHere } from "../browse/page";
 import { trailPath } from "../iterate/shown";
 
 /**
  * Where an item or job came from, as a page to open: its chat, comparison, Dream project or Iterate
- * trail here, or its post or page on the web.
+ * trail here, or its post or page on the web, which `open` shows inside Studio where it can.
  */
 export function useOriginThread() {
   const me = useMe();
+  const pageHere = usePageHere();
   return (
     m: Pick<StoreMedia, "origin" | "originRef">,
-  ): { label: string; href: string } | undefined => {
+  ): { label: string; href: string; open?: () => void } | undefined => {
     const ref = m.originRef ?? "";
     const web = /^https?:\/\//.test(ref) ? ref : undefined;
     if (ref.startsWith("trail:")) return { label: "Open Iterate", href: trailPath(ref) };
@@ -20,8 +22,8 @@ export function useOriginThread() {
       return { label: "Open Comparison", href: `/compare/${ref}` };
     if (m.origin === "dream" && /^\d+$/.test(ref) && hasPlugin(me, "dream"))
       return { label: "Open Project", href: `/dream-settings/projects?project=${ref}` };
-    if (m.origin === "reddit" && web) return { label: "Open Post", href: web };
+    if (m.origin === "reddit" && web) return { label: "Open Post", href: web, open: pageHere(web) };
     if ((m.origin === "import" || m.origin === "civitai") && web)
-      return { label: "Open Page", href: web };
+      return { label: "Open Page", href: web, open: pageHere(web) };
   };
 }

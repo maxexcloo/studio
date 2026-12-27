@@ -150,6 +150,7 @@ export function useModelList(
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return {
+    listed,
     cards,
     types,
     options,

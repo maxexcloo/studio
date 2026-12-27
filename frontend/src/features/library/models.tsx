@@ -17,14 +17,14 @@ import {
   Trash2,
   WandSparkles,
 } from "lucide";
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
-import { useDuplicates, useRadianceAction } from "../../queries/library";
+import { useDuplicates, useLibraryItems, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -39,14 +39,16 @@ import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { Toolbar } from "../../ui/toolbar";
+import { fileTitle } from "../activity/transfers";
 import { useBrowseItems } from "../browse/entries";
+import { usePageHere } from "../browse/page";
 import { useInstalls } from "../civitai/civitai-actions";
 import { ABOUT } from "../gallery/about";
 import { showFacet } from "../gallery/state";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
-import { blank, openEditor } from "./editor";
+import { blank, editing, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
@@ -83,7 +85,7 @@ export function Models() {
   const [card, setCard] = createSignal<Card>();
   const [type, setType] = kept("models:type", "");
   // A chooser's "Not Reviewed" opens here on them.
-  const [search] = useSearchParams<{ reviewed?: string }>();
+  const [search, setSearch] = useSearchParams<{ model?: string; reviewed?: string }>();
   const [filters, setFilters] = kept<Filters>(
     "models:filters",
     untrack(() => search.reviewed) === "no" ? { Reviewed: "Not Reviewed" } : {},
@@ -94,6 +96,7 @@ export function Models() {
   );
   const browse = useBrowseItems();
   const {
+    listed,
     cards,
     types,
     options,
@@ -113,8 +116,10 @@ export function Models() {
   const [added, setAdded] = createSignal(0);
   const admin = () => isAdmin(me);
   const installs = useInstalls();
+  const pageHere = usePageHere();
   const act = useRadianceAction();
   const fleet = useFleet();
+  const records = useLibraryItems(() => "models");
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
   // Each dialog keeps what it showed while it closes.
@@ -152,7 +157,9 @@ export function Models() {
       label: "Open Source Page",
       icon: <Icon of={ExternalLink} />,
       disabled: !named(m.id)?.civitai,
-      onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
+      onSelect:
+        pageHere(named(m.id)?.civitai) ??
+        (() => open(named(m.id)?.civitai, "_blank", "noreferrer")),
     },
     ...(admin()
       ? [
@@ -237,6 +244,30 @@ export function Models() {
           },
     );
   };
+  // A finished download's Review opens the model its file serves here, once: closed, it stays closed
+  // as the list refreshes.
+  const downloaded = () => {
+    const file = search.model;
+    const id =
+      file &&
+      (fleet()?.models?.find((e) => fileTitle(e.model?.split("/").at(-1) ?? "") === file)?.name ??
+        file);
+    return id ? listed().find((m) => m.id === id) : undefined;
+  };
+  let linked: string | undefined;
+  createEffect(
+    () => [search.model, downloaded(), records.isSuccess && !records.hasNextPage] as const,
+    ([file, m, ready]) => {
+      if (file && (!m || !ready || file === linked)) return;
+      linked = file;
+      if (m) editModel(m);
+    },
+  );
+  // Closed, it leaves the address, so its link opens it again.
+  createEffect(editing, (open, was) => {
+    if (was && !open && untrack(() => search.model))
+      setSearch({ model: undefined }, { replace: true });
+  });
   const menuFor = (m: Card): MenuItem[] => {
     const kind = output(m);
     const use = kind

@@ -91,6 +91,17 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
 
+test("A finished download's Review opens its model, once @shared", async ({ page }) => {
+  await open(page, "/administration/models?model=fixture-image");
+  const editor = page.getByRole("dialog", { name: /Model$/ });
+  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Fixture Image",
+  );
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(page).not.toHaveURL(/model=/);
+});
+
 test("Models sorts by name either way and opens Civitai from its toolbar @shared", async ({
   page,
 }) => {

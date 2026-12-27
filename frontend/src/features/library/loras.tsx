@@ -35,6 +35,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
+import { usePageHere } from "../browse/page";
 import { useInstalls } from "../civitai/civitai-actions";
 import { showFacet } from "../gallery/state";
 import { useLoraKind } from "./compose";
@@ -100,6 +101,7 @@ export function Loras() {
   const check = useCheckUpdates();
   const install = useCivitaiInstall();
   const installs = useInstalls();
+  const pageHere = usePageHere();
   const menu = useRecordMenu();
   const kindOf = useLoraKind();
   const typeOf = (l: LibraryEntry) => KINDS[kindOf(l) ?? "other"]!;
@@ -230,7 +232,9 @@ export function Loras() {
               {
                 label: "Open Source Page",
                 icon: <Icon of={ExternalLink} />,
-                onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
+                onSelect:
+                  pageHere(dataOf(l).source) ??
+                  (() => open(dataOf(l).source, "_blank", "noreferrer")),
               },
             ]
           : []),

@@ -33,9 +33,11 @@ import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import { TextLink } from "../../ui/text-link";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
+import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import {
   failure,
@@ -168,8 +170,14 @@ export function JobRow(props: {
   };
   const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
-  const asker = () =>
-    props.run ? [] : [job().origin === "dream" ? "" : heading(job()), job().originDetail];
+  const from = () => [job().origin === "dream" ? "" : heading(job()), job().originDetail];
+  const originThread = useOriginThread();
+  // It opens where it was made, as a run's heading does, from a line of its own.
+  const thread = () => {
+    const t = props.run ? undefined : originThread(job());
+    return t?.href.startsWith("/") ? t : undefined;
+  };
+  const asker = () => (props.run || thread() ? [] : from());
   const line = (parts: (string | number | false | undefined)[]) =>
     parts.filter(Boolean).join(" · ");
   const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
@@ -337,6 +345,15 @@ export function JobRow(props: {
         menu={menu()}
       />
       <div class="space-y-1.5 pb-2 pl-13 empty:hidden">
+        <Show when={thread()}>
+          {(t) => (
+            <p class="truncate text-xs text-muted">
+              <TextLink href={t().href} title={t().label} onClick={() => props.ctx.close()}>
+                {line(from()) || t().label}
+              </TextLink>
+            </p>
+          )}
+        </Show>
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
           <p class="text-xs text-muted tabular-nums">

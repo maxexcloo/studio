@@ -173,9 +173,10 @@ export function tasteInfo(
     });
   }
   if (!isRecord(value)) return undefined;
-  const likes = formatTasteSide(value.likes, resolve);
-  const dislikes = formatTasteSide(value.dislikes, resolve);
-  const areas = strings(value.areas).map(toolTitle);
+  const prefs = isRecord(value.preferences) ? value.preferences : {};
+  const likes = formatTasteSide(prefs.likes, resolve);
+  const dislikes = formatTasteSide(prefs.dislikes, resolve);
+  const areas = strings(prefs.areas).map(toolTitle);
   const notes = list(value.notes)
     .map((n) => (isRecord(n) ? str(n.text) || str(n.note) : str(n)))
     .filter(Boolean);
@@ -185,7 +186,7 @@ export function tasteInfo(
   const suggestions = list(value.suggestions)
     .map((s) => (isRecord(s) ? str(s.title) : ""))
     .filter(Boolean);
-  const cast = strings(value.cast);
+  const cast = strings(prefs.cast);
   const badgeParts = [
     likes.count ? count(likes.count, "Like") : "",
     dislikes.count ? count(dislikes.count, "Avoid") : "",

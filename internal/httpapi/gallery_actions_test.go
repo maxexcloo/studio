@@ -391,6 +391,33 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	apitest.Request(t, f, "DELETE", "/api/gallery/collections/theirs/media", fmt.Sprintf(`{"ids":[%d]}`, items[2]), nil, 404).Body.Close()
 }
 
+// A collection counts, by kind, what its pages list: not what is disliked, archived or deleted.
+func TestCollectionCountsWhatEachPageLists(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "")
+	item := func(kind string) apitest.FixtureItem {
+		return apitest.FixtureItem{Kind: kind, Prompt: "Coast", Params: "{}"}
+	}
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{item("image"), item("video"), item("video"), item("image"), item("image")})
+	c := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
+		fmt.Sprintf(`{"name":"Coast","mediaIds":[%d,%d,%d,%d,%d]}`, items[0], items[1], items[2], items[3], items[4]), nil, 200))
+	if c.Count != 5 || c.Kinds["image"] != 3 || c.Kinds["video"] != 2 {
+		t.Fatalf("saved: %+v", c)
+	}
+	apitest.Exec(t, f, "UPDATE media SET verdict='hide' WHERE id=?", items[3])
+	apitest.Exec(t, f, "UPDATE media SET review='archived' WHERE id=?", items[4])
+	apitest.Request(t, f, "POST", "/api/gallery/collections", `{"name":"Empty"}`, nil, 200).Body.Close()
+	listed := apitest.ReadJSON[[]store.Collection](t, apitest.Request(t, f, "GET", "/api/gallery/collections", "", nil, 200))
+	if len(listed) != 2 || listed[0].Count != 3 || listed[0].Kinds["image"] != 1 || listed[0].Kinds["video"] != 2 || listed[1].Count != 0 {
+		t.Fatalf("listed: %+v", listed)
+	}
+	for kind, n := range listed[0].Kinds {
+		if got := apitest.IDs(t, f, "/api/media?kind="+kind+"&collection="+c.ID); len(got) != n {
+			t.Fatalf("%s counts %d but lists %v", kind, n, got)
+		}
+	}
+}
+
 // Files shared into the installed app open the composer with the first, or cue the gallery that the share failed.
 func TestShareTargetOpensTheComposer(t *testing.T) {
 	t.Parallel()
