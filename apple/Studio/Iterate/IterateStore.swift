@@ -179,8 +179,13 @@ final class IterateStore {
     mode = .change
   }
 
+  /// The session last open, which a picture or another screen over it leaves as it was.
+  @ObservationIgnored private var last: String?
+
   /// Tidies what the last session left as another opens: its finished steps, and a prompt being edited or varied.
-  func settle() {
+  func opened(_ trail: String) {
+    defer { last = trail }
+    guard let last, last != trail else { return }
     let left = pending.filter { $0.jobs.isEmpty || $0.jobs.contains { jobs[$0]?.underWay ?? true } }
     if left != pending { pending = left }
     failure = nil

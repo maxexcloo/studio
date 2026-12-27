@@ -310,20 +310,20 @@ struct RecentPrompts: View {
       }
       Section(earlier.isEmpty || prompts?.isEmpty != false ? "" : "Recent Prompts") {
         ForEach(prompts ?? [], id: \.id) { record in
-          Button { use(record) } label: {
-            HStack(alignment: .firstTextBaseline) {
+          HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Button { use(record) } label: {
               VStack(alignment: .leading, spacing: 4) {
                 Text(record.prompt).lineLimit(4)
                 Text(about(record)).font(.footnote).foregroundStyle(.secondary)
               }
-              Spacer(minLength: 12)
-              Button(record.pinned ? "Unpin" : "Pin", systemImage: record.pinned ? "pin.fill" : "pin") { pin(record) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
             }
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            Button(record.pinned ? "Unpin" : "Pin", systemImage: record.pinned ? "pin.fill" : "pin") { pin(record) }
+              .labelStyle(.iconOnly)
+              .buttonStyle(.borderless)
           }
-          .buttonStyle(.plain)
           .swipeActions { Button("Forget", systemImage: "trash", role: .destructive) { forget(record) } }
           .contextMenu {
             Button("Copy", systemImage: "doc.on.doc") { copy(record.prompt) }
