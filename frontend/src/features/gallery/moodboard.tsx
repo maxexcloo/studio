@@ -125,7 +125,7 @@ export function Moodboard() {
           </div>
           <Switch>
             <Match when={read.isPending}>
-              <LoadingState label="Finding the look" />
+              <LoadingState label="Finding the Look" />
             </Match>
             <Match when={read.error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Match>
             <Match when={read.data}>
