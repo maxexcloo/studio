@@ -154,7 +154,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Newest First"].firstMatch.tap()
     pause(2)
     let current = app.buttons["Current"].firstMatch
-    if !current.exists { app.buttons["Accept"].firstMatch.tap() }
+    if !current.exists { app.buttons["Accept"].firstMatch.tap(); pause(2) }
     XCTAssert(current.waitForExistence(timeout: 5))
     current.tap()
     XCTAssert(app.buttons["Original"].firstMatch.waitForExistence(timeout: 2))
@@ -166,6 +166,8 @@ final class DreamTests: XCTestCase {
     app.buttons["Accept"].firstMatch.tap()
     _ = dealt(after: edit)
     let sides = named("Sides")
+    // A series may come first, each of its results judged in turn.
+    for _ in 0..<4 where !sides.exists { app.buttons["Accept"].firstMatch.tap(); pause(2) }
     XCTAssert(sides.waitForExistence(timeout: 5))
     let one = title
     sides.tap()
@@ -349,6 +351,11 @@ final class DreamTests: XCTestCase {
     pause(2)
     XCTAssertFalse(app.alerts.firstMatch.exists)
     keep("variations")
+    app.buttons["Filters"].firstMatch.tap()
+    pause()
+    app.buttons["Reset"].firstMatch.tap()
+    app.buttons["Done"].firstMatch.tap()
+    pause()
   }
 
   private func ask(_ what: String) async throws {

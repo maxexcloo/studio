@@ -33,6 +33,8 @@ final class StackMotion {
   /// How far the card beneath has risen.
   private(set) var rise = 0.0
   private(set) var moving = false
+  /// Whether the hidden last card is drawn, which waits until the ones above have come to rest.
+  private(set) var full = true
   /// Whether letting go now judges the card.
   private(set) var ripe = false
   @ObservationIgnored private var places: [Int: CardPlace] = [:]
@@ -60,6 +62,16 @@ final class StackMotion {
     rise = verdict == nil ? 0 : share
   }
 
+  /// Shows the top card's buttons, then a moment later draws the last card, so no one frame does both.
+  private func rest() {
+    moving = false
+    guard !full else { return }
+    Task {
+      try? await Task.sleep(for: .milliseconds(150))
+      if !moving { full = true }
+    }
+  }
+
   /// Lets a card go back to its place.
   func settle(_ id: Int) {
     ripe = false
@@ -69,7 +81,7 @@ final class StackMotion {
       pull = nil
       rise = 0
     } completion: {
-      if self.flights == 0 { self.moving = false }
+      if self.flights == 0 { self.rest() }
     }
   }
 
@@ -84,6 +96,7 @@ final class StackMotion {
     leaving.removeAll { $0.id == entry.id }
     leaving.append(entry)
     moving = true
+    full = false
     ripe = false
     Meter.watch("Deck throw")
     flights += 1
@@ -96,7 +109,7 @@ final class StackMotion {
     } completion: {
       self.flights -= 1
       if self.thrown.contains(entry.id) { self.leaving.removeAll { $0.id == entry.id } }
-      if self.flights == 0 { self.moving = false }
+      if self.flights == 0 { self.rest() }
     }
   }
 
@@ -137,8 +150,7 @@ struct CardStack<Face: View>: View {
   }
 
   private var cards: [Dealt] {
-    // The deepest card is hidden, and is drawn once a throw is over rather than during it.
-    let showing = entries.prefix(motion.leaving.isEmpty ? Deck.depth : Deck.depth - 1).enumerated().map { Dealt(entry: $1, depth: $0) }
+    let showing = entries.prefix(motion.full ? Deck.depth : Deck.depth - 1).enumerated().map { Dealt(entry: $1, depth: $0) }
     let ids = Set(showing.map(\.id))
     let leaving = motion.leaving.filter { !ids.contains($0.id) }
     return showing + leaving.enumerated().map { Dealt(entry: $1, depth: $0 - leaving.count) }

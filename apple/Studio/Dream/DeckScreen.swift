@@ -148,6 +148,12 @@ struct DeckScreen: View {
         entry: entry, stage: stage, clip: entry.media.flatMap { clips[$0.id] }, original: isTop && onOriginal,
         originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full)
     }
+    // On the cards alone, so the buttons over them keep their own taps.
+    .gesture(
+      SpatialTapGesture(count: 2).onEnded { mark(at: $0.location) }
+        .exclusively(before: TapGesture().onEnded { if top != nil { fill(!full) } })
+    )
+    .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.12).onChanged { if $0.magnification > 1.15 { zoom() } })
     .overlay {
       if let top {
         CardCorners(
@@ -160,11 +166,6 @@ struct DeckScreen: View {
     .background { PullHaptics(motion: motion) }
     .overlay { LikeBurst(count: bursts, at: burstAt) }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
-    .gesture(
-      SpatialTapGesture(count: 2).onEnded { mark(at: $0.location) }
-        .exclusively(before: TapGesture().onEnded { if top != nil { fill(!full) } })
-    )
-    .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.12).onChanged { if $0.magnification > 1.15 { zoom() } })
     .padding(.horizontal, full ? 0 : 12)
     .frame(maxWidth: full ? .infinity : 1100)
     .ignoresSafeArea(edges: full ? .all : [])
