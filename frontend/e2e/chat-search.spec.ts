@@ -58,10 +58,12 @@ test("A search result from an earlier version opens the chat showing it", async 
   await expect.poll(async () => (await messages()).at(-1)?.content).toBe("Something else.");
   await open(page, "/chat");
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(word);
-  await page
+  const row = page
     .getByRole("navigation", { name: "Chats", exact: true })
-    .getByRole("link", { name: new RegExp(`^${chat.title} `) })
-    .click();
+    .getByRole("link", { name: new RegExp(`^${chat.title} `) });
+  // The unfiltered list holds the chat too, and opens it at its end.
+  await expect(row).toContainText(`Bake the ${word} slowly.`);
+  await row.click();
   await expect(log(page).getByText(`Bake the ${word} slowly.`, { exact: true })).toBeInViewport();
   await expect(log(page).getByText("Something else.", { exact: true })).toHaveCount(0);
 });

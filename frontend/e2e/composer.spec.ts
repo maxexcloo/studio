@@ -354,13 +354,16 @@ test("A small phone shows Generate without scrolling, but not while typing", asy
       ),
     )
     .toBe("367px");
-  // The prompt has all the room above the keyboard.
+  // The prompt has all the room above the keyboard but the 2.5rem every sheet leaves at the top.
+  const gap = await page.evaluate(
+    () => 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
   await expect
     .poll(async () => {
       const { y, height } = (await sheet.boundingBox())!;
-      return [Math.round(y), Math.round(height)];
+      return [y, height];
     })
-    .toEqual([40, 327]);
+    .toEqual([gap, 367 - gap]);
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(generate).toBeInViewport({ ratio: 1 });
 });
