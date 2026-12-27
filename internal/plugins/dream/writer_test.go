@@ -818,11 +818,13 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Run until take 2 rolls a long clip (35% chance on "often") and verify take 1 stays at 5s.
+	// Run until take 2 rolls a long clip (35% chance on "often") on a single-window long model and
+	// verify take 1 stays at 5s.
+	singleWindowLong := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 1200, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
 	sawLong := false
 	for range 40 {
 		loveCard := card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, longCard, 8, "often", taste.Steering{}); err != nil {
+		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, singleWindowLong, 8, "often", taste.Steering{}); err != nil {
 			t.Fatal(err)
 		}
 		var loveIn inputs

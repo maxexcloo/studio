@@ -16,18 +16,18 @@ type option[T comparable] struct {
 // A clip's plan draws each part from these, as the motion writer is told them.
 var (
 	clipEnergies = []option[string]{
-		{"atmospheric: a calm, expressive real-time moment with clear visual change in movement, light, or environment", 30},
-		{"moderate: one purposeful, vivid action at real-time speed with real weight and follow-through", 45},
-		{"high: energetic, full-body movement or dramatic momentum where the picture supports it", 25},
+		{"atmospheric: an expressive real-time moment with clear visual change in movement, light, and environment", 15},
+		{"moderate: purposeful, vivid physical action at real-time speed with real weight and follow-through", 50},
+		{"high: energetic, full-body movement or dramatic momentum where the picture supports it", 35},
 	}
 	clipShots        = []option[int]{{1, 70}, {2, 30}}
 	clipStories      = even(motion.Stories)
 	clipImageStories = even(motion.ImageStories)
 	clipCameras      = even(motion.Cameras)
 	clipImageCameras = weighted(motion.ImageCameras,
-		"a locked-off static camera that lets the performance fill the frame",
 		"a steady lateral slide past foreground objects",
 		"a pull back that reveals the surroundings",
+		"a truck alongside the action, with the background sliding past",
 	)
 	clipLenses = even(motion.Lenses)
 	clipTones  = even(motion.Tones)

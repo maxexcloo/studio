@@ -148,6 +148,9 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	if got := grok.Check(&Written{Prompt: "The camera pushes in with small amplitude at slow speed toward her hands."}); !strings.Contains(got, "real-time speed") {
 		t.Errorf("a slow camera move should be rejected: %q", got)
 	}
+	if got := grok.Check(&Written{Prompt: "She turns slowly while the background remains still."}); !strings.Contains(got, "real-time speed") {
+		t.Errorf("slowly / frozen background wording should be rejected: %q", got)
+	}
 	slowGrok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally.", Modifiers: []string{"Play the clip in lush slow motion instead of real-time speed."}}
 	if got := slowGrok.Check(&Written{Prompt: "She turns in slow motion as hair lifts."}); got != "" {
 		t.Errorf("explicit slow motion modifier should allow slow-motion wording, got %q", got)
