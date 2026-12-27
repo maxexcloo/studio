@@ -167,9 +167,9 @@ test.describe(() => {
       }),
     );
     const queue = await openActivity(page);
-    // A run's heading names it and its rows read what each makes, as a job of its own does.
+    // A run's heading names it (without repeating Dream under the Dream bucket) and its rows read what each makes.
     await expect(
-      queue.getByText(/^Dream · Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
+      queue.getByText(/^Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
     ).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();

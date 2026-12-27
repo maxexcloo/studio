@@ -35,7 +35,7 @@ import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
-import { askEdit, chatPrefs, saveChatPrefs, saveDraft } from "./current";
+import { askEdit, chatPrefs, draftPicked, saveChatPrefs, saveDraft } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
@@ -245,14 +245,32 @@ export function Composer(props: {
   );
   // With a mouse, the box takes focus as a chat or a new chat opens; flush any pending draft for the previous chat.
   let box: HTMLTextAreaElement | undefined;
+  let lastPicked = "";
   createEffect(
     () => props.id,
     () => {
       flushPending();
       typedIn = "";
+      lastPicked = "";
       if (!touchOnly) focus(box);
     },
   );
+  // Tapping an assistant choice pill fills the input box without submitting so the message can be edited.
+  createEffect(draftPicked, (picked) => {
+    if (!picked || picked.chat !== props.id) return;
+    const current = text();
+    const next =
+      !current.trim() || current === lastPicked
+        ? picked.text
+        : `${current.trimEnd()} ${picked.text}`;
+    lastPicked = next;
+    type(next);
+    requestAnimationFrame(() => {
+      if (!box) return;
+      focus(box);
+      box.setSelectionRange(next.length, next.length);
+    });
+  });
   // A message past its one line takes the box's whole width, until the box is empty again.
   const [long, setLong] = createSignal(false);
   let minHeight = 0;

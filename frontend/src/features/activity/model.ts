@@ -308,11 +308,8 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
-  return [
-    origin(job),
-    job.setTitle || (!origin(job) && !e.varied && job.title && jobTitle(job)),
-    what,
-  ]
+  const who = e.dream ? job.originDetail : origin(job);
+  return [who, job.setTitle || (!origin(job) && !e.varied && job.title && jobTitle(job)), what]
     .filter(Boolean)
     .join(" · ");
 }

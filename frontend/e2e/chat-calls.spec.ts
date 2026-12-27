@@ -194,7 +194,7 @@ test("A call on two subjects shows each subject's results under its own heading 
   ).toBeVisible();
 });
 
-test("A question's choices answer it with a press, and go once answered @shared", async ({
+test("A question's choices fill the chat box without submitting, and go once sent @shared", async ({
   page,
   request,
 }) => {
@@ -206,7 +206,12 @@ test("A question's choices answer it with a press, and go once answered @shared"
   );
   await expect(log(page).getByText("Which shape?", { exact: true })).toBeVisible();
   await log(page).getByRole("button", { name: "Portrait", exact: true }).click();
-  // The pick shows as the person's message, and the choices go.
+  // Tapping a pill puts it in the input box without sending yet.
+  const box = page.getByRole("textbox", { name: "Message" });
+  await expect(box).toHaveValue("Portrait");
+  await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Send" }).click();
+  // Once sent, the pick shows as the person's message and the choices go.
   await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
   await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeHidden();
 });

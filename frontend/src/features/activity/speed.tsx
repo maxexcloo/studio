@@ -8,6 +8,15 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 
+/** How a running or waiting local job shares GPUs, when its model can run both ways. */
+export function speedLabel(job: StoreJob, twoWays: boolean): string | undefined {
+  if (job.status !== "running" && job.status !== "queued") return undefined;
+  if (job.provider === "cloud") return undefined;
+  if (job.speed === "full-speed") return "Full Speed";
+  if (job.speed === "side-by-side" || job.sideBySide) return "Side by Side";
+  return twoWays ? "Full Speed" : undefined;
+}
+
 /** Speed for a run's waiting images, where their model runs both ways; none otherwise. */
 export function useSpeedItem() {
   const models = useModels(),

@@ -79,7 +79,7 @@ test("a run says what it is and its jobs what tells them apart", () => {
     }),
   ]);
   expect([runTitle(dream!), runTitle(compare!), runTitle(upscale!)]).toEqual([
-    "Dream · 2 Videos",
+    "2 Videos",
     "Comparison",
     "Chat · Harbours · Upscale ×2",
   ]);
