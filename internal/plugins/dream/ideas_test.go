@@ -409,6 +409,29 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
 		t.Fatalf("a liked edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
 	}
+	// Once either picture was animated, outside Dream too, or a waiting card animates it, it isn't again.
+	for name, animate := range map[string]string{
+		"source": `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id) VALUES (900,?1,'video','v',1,1,5,'video/mp4','v','m',0,?2)`,
+		"edit":   `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id) VALUES (900,?1,'video','v',1,1,5,'video/mp4','v','m',0,?3)`,
+		"card": `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (900,?1,'single','video','pending','x','x',0,'animate',?2,json_object('referenceIds',json_array(?2)))`,
+	} {
+		if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, animate, a.ID, source, edit); return err }); err != nil {
+			t.Fatal(err)
+		}
+		if c, _ := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}}); c.Prompt != "" {
+			t.Errorf("%s: an animated picture was used again: %+v", name, c)
+		}
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM media WHERE id=900")
+			if err == nil {
+				_, err = tx.ExecContext(ctx, "DELETE FROM dream_cards WHERE id=900")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // A clip offers its video model's compatible LoRAs to the motion writer instead of blindly bolting
