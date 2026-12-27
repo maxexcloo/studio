@@ -16,15 +16,18 @@
     @AppStorage(LiveWork.setting) private var on = true
     /// The one shown, by its ID.
     @State private var activity: String?
+    @State private var ready = false
 
     func body(content: Content) -> some View {
       let work = on ? now : nil
       content
-        .onChange(of: work, initial: true) { Task { await show(work) } }
-        .task {
-          // One left from before the app closed is taken up again rather than doubled.
-          activity = Activity<WorkAttributes>.activities.first?.id
-          await Self.keepOnly(activity)
+        .task(id: work) {
+          if !ready {
+            ready = true
+            // One left from before the app closed is taken up again rather than doubled. An ended one lingers but can't change.
+            activity = Activity<WorkAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }?.id
+            await Self.keepOnly(activity)
+          }
           await show(work)
         }
     }

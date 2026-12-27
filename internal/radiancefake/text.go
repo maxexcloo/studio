@@ -202,9 +202,6 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if strings.HasPrefix(system, "Suggest four concrete changes") {
 		parts = []string{`{"steps":[{"label":"Add Snowfall","brief":"Cover it in snow","request":"Cover the ground in fresh snow with flakes falling through the scene"},{"label":"Dusk Light","brief":"Move it to dusk","request":"Move the scene to dusk with warm light low on the horizon"}]}`}
 	}
-	if strings.HasPrefix(content, "Cover the ground in fresh snow") {
-		parts = []string{`{"prompt":"A small synthetic landscape under fresh snow, flakes falling"}`}
-	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{straight.Replace(reply)}
@@ -296,6 +293,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 				parts = []string{string(reply)}
 			}
 		}
+	}
+	if strings.Contains(string(last.Content), "Cover the ground in fresh snow") {
+		parts = []string{`{"prompt":"A small synthetic landscape under fresh snow, flakes falling"}`}
 	}
 	if strings.HasPrefix(system, "You find the look a set of pictures share") {
 		parts = []string{`{"name":"Quiet Coast","brief":"Empty beaches at first light.","look":"soft haze, muted film tones","prompt":"A lone jetty at dawn, soft haze, muted film tones"}`}

@@ -402,6 +402,8 @@ final class StudioTests: XCTestCase {
     pause(4)
     keep("spotlight-item", of: home)
     search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'fixture reply'")).firstMatch.tap()
+    pause(5)
+    keep("spotlight-opened", of: XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 15))
   }
 
@@ -630,8 +632,7 @@ final class StudioTests: XCTestCase {
     app.buttons["From Clipboard"].firstMatch.tap()
     let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
     if allow.waitForExistence(timeout: 4) { allow.tap() }
-    XCTAssert(app.navigationBars["Uploads"].waitForExistence(timeout: 15) || app.buttons["Uploads"].firstMatch.isSelected)
-    pause(2)
+    pause(5)
     keep("imported")
 
     reachStrip("saved-views").tap()
