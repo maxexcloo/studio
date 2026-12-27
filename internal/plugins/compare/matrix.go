@@ -45,7 +45,7 @@ func (m matrix) variants(provider func(kind, model string) store.Provider) ([]va
 	if m.Scout {
 		first = min(scouts, rounds)
 	}
-	one := 1
+	one := int64(1)
 	out := make([]variantInput, 0, rounds*len(m.Models))
 	for i := range rounds {
 		prompt, at := m.Prompts[i%len(m.Prompts)], seed+uint64(i/len(m.Prompts))
