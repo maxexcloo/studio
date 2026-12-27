@@ -2,6 +2,8 @@ import SwiftUI
 
 /// A picture under the system's own zoom and pan: pinch, or double tap where it is tapped.
 struct ZoomView {
+  /// Whose picture it is, where one view shows many: another's starts fitted.
+  var id = 0
   let image: CGImage?
   let ratio: Double
   /// Returns to its fitted size, as it does once another page shows.
@@ -108,11 +110,13 @@ struct ZoomView {
       view.tap = tap
       view.zoomed = zoomed
       view.show(image, ratio: ratio)
-      if resets, view.magnification != 1 { view.magnification = 1 }
+      if resets || view.id != id, view.magnification != 1 { view.magnification = 1 }
+      view.id = id
     }
   }
 
   final class ZoomScrollView: NSScrollView {
+    var id = 0
     var tap: () -> Void = {}
     var zoomed: () -> Void = {}
     private let picture = NSView()

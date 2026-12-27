@@ -9,6 +9,8 @@ struct Pager<Item: Identifiable, Page: View> {
   /// The item so many steps from another, reading on as the end nears.
   let beside: (Item.ID, _ step: Int) -> Item?
   let page: (Item, _ showing: Bool) -> Page
+  /// What makes a page the same one: the Mac puts one picture after another in the page it has, as a new one takes several frames.
+  let kept: (Item) -> AnyHashable
 }
 
 extension Pager where Item == StoreMedia {
@@ -19,7 +21,7 @@ extension Pager where Item == StoreMedia {
         list.reached(id)
         guard let index = list.index(of: id), list.items.indices.contains(index + step) else { return nil }
         return list.items[index + step]
-      }, page: page)
+      }, page: page, kept: { $0.kind == "image" ? "image" : $0.id })
   }
 }
 
@@ -114,8 +116,8 @@ extension Pager where Item == StoreMedia {
     var body: some View {
       if let current, let item = item(current) {
         page(item, true)
-          .id(current)
-          .onAppear { _ = beside(current, 1) }
+          .id(kept(item))
+          .onChange(of: current, initial: true) { _ = beside(current, 1) }
           .background(SwipeReader { step in
             if let next = beside(current, step) { self.current = next.id }
           })
