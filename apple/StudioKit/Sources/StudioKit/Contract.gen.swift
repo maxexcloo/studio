@@ -277,8 +277,8 @@ public enum API {
   public static func getLibraryDuplicates(kind: String) -> StudioRequest<[String: [LibraryEntry]?]> {
     StudioRequest("GET", "/api/library/duplicates/\(Wire.segment(kind))")
   }
-  public static func getLibraryExport(kind: String, after: String? = nil, q: String? = nil) -> StudioRequest<LibraryExported> {
-    StudioRequest("GET", "/api/library/export/\(Wire.segment(kind))", query: [Wire.query("after", after), Wire.query("q", q)])
+  public static func getLibraryExport(kind: String) -> StudioRequest<LibraryExported> {
+    StudioRequest("GET", "/api/library/export/\(Wire.segment(kind))")
   }
   public static func getLibraryFiles() -> StudioRequest<LibraryFileListing> {
     StudioRequest("GET", "/api/library/files")
@@ -1722,12 +1722,14 @@ public struct ChatEditedMessageInput: Codable, Equatable, Sendable {
   public var files: [Int]?
   public var images: [Int]?
   public var model: String?
+  public var timeZone: String?
 
-  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil) {
+  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, timeZone: String? = nil) {
     self.content = content
     self.files = files
     self.images = images
     self.model = model
+    self.timeZone = timeZone
   }
 }
 
@@ -1772,6 +1774,7 @@ public struct ChatLoraPick: Codable, Equatable, Sendable {
   public var name: String
   public var reason: String
   public var strength: Double
+  public var title: String?
 }
 
 public struct ChatMatch: Codable, Equatable, Sendable {
@@ -1787,6 +1790,7 @@ public struct ChatMessage: Codable, Equatable, Sendable {
   public var queue: String?
   public var role: String
   public var stats: ChatStats?
+  public var timeZone: String?
   public var toolCallId: String?
   public var toolCalls: [RadianceChatCall]
   public var turn: String
@@ -1800,6 +1804,7 @@ public struct ChatMessage: Codable, Equatable, Sendable {
     case queue
     case role
     case stats
+    case timeZone
     case toolCallId = "tool_call_id"
     case toolCalls = "tool_calls"
     case turn
@@ -1865,13 +1870,15 @@ public struct ChatNewMessageInput: Codable, Equatable, Sendable {
   public var images: [Int]?
   public var model: String?
   public var steer: Bool?
+  public var timeZone: String?
 
-  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, steer: Bool? = nil) {
+  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, steer: Bool? = nil, timeZone: String? = nil) {
     self.content = content
     self.files = files
     self.images = images
     self.model = model
     self.steer = steer
+    self.timeZone = timeZone
   }
 }
 
@@ -4119,7 +4126,6 @@ public struct LibraryEntryVersion: Codable, Equatable, Sendable {
 
 public struct LibraryExported: Codable, Equatable, Sendable {
   public var entries: [LibraryEntry]
-  public var nextCursor: String
 }
 
 public struct LibraryFileListing: Codable, Equatable, Sendable {
