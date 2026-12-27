@@ -4,7 +4,7 @@
 
   /// Uses the viewer, Create and the mask brush by itself, counting the frames of each: `-meter-tour YES`.
   enum MeterTour {
-    static func start(_ session: Session) {
+    static func start(_ session: Session, _ router: Router) {
       guard UserDefaults.standard.bool(forKey: "meter-tour") else { return }
       Task { await run(session, router) }
     }
