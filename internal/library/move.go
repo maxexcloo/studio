@@ -41,9 +41,7 @@ func (l library) settleMove(d agent.Download) {
 		if !busy(err) {
 			break
 		}
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
+		if !l.pause(wait) {
 			return
 		}
 		err = l.repointMove(ctx, d.ID)
@@ -56,8 +54,16 @@ func (l library) settleMove(d agent.Download) {
 		slog.Warn("Radiance did not take a moved model file", "file", d.Name, "to", d.ModelDir, "error", err)
 		reason = "Radiance didn't take the file's new place"
 	}
-	if _, err := l.Agent.FinishMove(ctx, d.ID, reason); err != nil {
+	// Until studio-agent hears, the move keeps one of its slots, so only its answer ends the asking.
+	for wait := followWait; ; wait = min(2*wait, followMost) {
+		_, err := l.Agent.FinishMove(ctx, d.ID, reason)
+		if err == nil {
+			return
+		}
 		slog.Warn("Studio could not finish moving a model file", "file", d.Name, "error", err)
+		if _, refused := errors.AsType[*agent.Error](err); refused || !l.pause(wait) {
+			return
+		}
 	}
 }
 
