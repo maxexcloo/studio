@@ -191,7 +191,9 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
         open={asking()}
         onOpenChange={setAsking}
         has={shots().length}
-        onWrite={(count) => void write.mutate({ id: b().id, count }).catch(noop)}
+        onWrite={(count) =>
+          void write.mutate({ id: b().id, count, replace: !!shots().length }).catch(noop)
+        }
       />
     </>
   );

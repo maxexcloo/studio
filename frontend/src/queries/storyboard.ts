@@ -37,13 +37,13 @@ export const useDeleteStoryboard = () =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/plugins/storyboard/storyboards/{id}", { params: param(id) }),
   }));
-/** Has the text model write a storyboard's shots, in place of any it has. */
+/** Has the text model write a storyboard's shots, in place of those it has only with `replace`. */
 export const useWriteShots = () =>
   useMutation(() => ({
-    mutationFn: ({ id, count }: { id: number; count: number }) =>
+    mutationFn: ({ id, count, replace }: { id: number; count: number; replace: boolean }) =>
       api.request("POST /api/plugins/storyboard/storyboards/{id}/write", {
         params: param(id),
-        body: { count, replace: true },
+        body: { count, replace },
       }),
     onSuccess: keep,
   }));
