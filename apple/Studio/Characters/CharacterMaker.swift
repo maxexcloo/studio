@@ -328,25 +328,27 @@ final class CharacterMaker {
   func nameChanged() { nameTaken = false }
 
   /// Saves the character and ends the making of it, or says why it couldn't.
-  func save() async -> Bool {
-    guard let now = making, now.complete else { return false }
+  func save() async -> StoreCharacter? {
+    guard let now = making, now.complete else { return nil }
     saving = true
     defer { saving = false }
     let (name, appearance, pictures) = (now.name.trimmed, now.appearance.trimmed, now.pictures)
     do {
+      let saved: StoreCharacter
       if let id = now.id {
         let body = HttpapiCharacterFormInput(
           angle: pictures[.angle], appearance: appearance, body: pictures[.body], expressions: pictures[.expressions],
           face: pictures[.face], name: name, scene: pictures[.scene], turnaround: pictures[.turnaround])
-        session.tell(.characterSaved(try await session.send(API.putCharacters(id: id, body: body))))
+        saved = try await session.send(API.putCharacters(id: id, body: body))
       } else {
         let body = HttpapiCharacterFieldsInput(
           angle: pictures[.angle], appearance: appearance, body: pictures[.body], expressions: pictures[.expressions],
           face: pictures[.face], name: name, scene: pictures[.scene], turnaround: pictures[.turnaround])
-        session.tell(.characterSaved(try await session.send(API.postCharacters(body: body))))
+        saved = try await session.send(API.postCharacters(body: body))
       }
+      session.tell(.characterSaved(saved))
       end()
-      return true
+      return saved
     } catch StudioError.refused(status: 409, _, _) {
       nameTaken = true
       making?.step = .details
@@ -354,7 +356,7 @@ final class CharacterMaker {
     } catch {
       session.problem = error.localizedDescription
     }
-    return false
+    return nil
   }
 }
 

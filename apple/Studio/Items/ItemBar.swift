@@ -132,7 +132,7 @@ struct ActionBar<Buttons: View>: View {
 }
 
 /// A symbol over its name, as a bar with room for a thumb shows each action.
-private struct BarLabelStyle: LabelStyle {
+struct BarLabelStyle: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(spacing: 3) {
       configuration.icon.font(.system(size: 19)).frame(height: 22)
@@ -145,7 +145,7 @@ private struct BarLabelStyle: LabelStyle {
   }
 }
 
-private struct BarButtonStyle: ButtonStyle {
+struct BarButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
 
   func makeBody(configuration: Configuration) -> some View {

@@ -6,6 +6,7 @@ import SwiftUI
 struct MessageBox: View {
   @Environment(ChatStore.self) private var store
   @Environment(Session.self) private var session
+  @Environment(ThreadSheets.self) private var sheets
   @Environment(\.horizontalSizeClass) private var sizeClass
   let thread: ChatThread
   @Bindable var box: ChatBox
@@ -24,7 +25,7 @@ struct MessageBox: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      if box.text.isEmpty, !thread.running, !thread.kept, let next = thread.conversation?.next, !next.isEmpty { suggestions(next) }
+      Suggestions(thread: thread, box: box) { focused = true }
       VStack(alignment: .leading, spacing: 6) {
         let attached = box.readable
         if !attached.isEmpty {
@@ -44,10 +45,6 @@ struct MessageBox: View {
       .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
     .disabled(thread.kept)
-    .dropDestination(for: URL.self) { urls, _ in
-      box.attach(files: urls)
-      return !urls.isEmpty
-    }
     .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
     .onChange(of: photos) {
       box.attach(photos: photos)
@@ -72,21 +69,6 @@ struct MessageBox: View {
       + [.text, .json, .xml, .yaml, .sourceCode, .commaSeparatedText, .tabSeparatedText, .log]
   }
 
-  private func suggestions(_ next: [String]) -> some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) {
-        ForEach(next, id: \.self) { line in
-          Button(line) {
-            box.pick(line)
-            focused = true
-          }
-          .buttonStyle(.glass).lineLimit(1)
-        }
-      }
-    }
-    .scrollIndicators(.hidden).scrollClipDisabled()
-  }
-
   private var controls: some View {
     HStack(spacing: 4) {
       Menu("Attach Files", systemImage: "plus") {
@@ -101,22 +83,18 @@ struct MessageBox: View {
         .controlIcon(on: !box.setup.instructions.isEmpty || !box.setup.variety.isEmpty)
         .accessibilityIdentifier("setup")
       let kept = box.kept.compactMap { id in store.characters.first { $0.id == id } }
-      if !store.characters.isEmpty {
-        Button { sheet = .characters } label: {
-          if kept.isEmpty {
-            Image(systemName: "person.crop.circle")
-          } else {
-            HStack(spacing: -8) { ForEach(kept, id: \.id) { CharacterFace(character: $0, side: 24) } }
-          }
+      Button { sheet = .characters } label: {
+        if kept.isEmpty {
+          Image(systemName: "person.crop.circle")
+        } else {
+          HStack(spacing: -8) { ForEach(kept, id: \.id) { CharacterFace(character: $0, side: 24) } }
         }
-        .controlIcon()
-        .accessibilityLabel("Characters").accessibilityValue(kept.map(\.name).joined(separator: ", "))
       }
+      .controlIcon()
+      .accessibilityLabel("Characters").accessibilityValue(kept.map(\.name).joined(separator: ", "))
       Spacer(minLength: 4)
       modelChip
-      if thread.running {
-        Button("Stop", systemImage: "stop.fill") { thread.stop() }.controlIcon()
-      }
+      StopButton(thread: thread)
       Button("Send", systemImage: "arrow.up") { send() }
         .labelStyle(.iconOnly).fontWeight(.semibold).prominent().buttonBorderShape(.circle)
         .disabled(!box.ready).accessibilityIdentifier("send")
@@ -133,7 +111,7 @@ struct MessageBox: View {
       }
       .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 36).contentShape(.rect)
     }
-    .buttonStyle(.plain).disabled(thread.running)
+    .buttonStyle(.plain).modifier(HeldByReply(thread: thread))
     .accessibilityLabel("Model").accessibilityValue(preset?.name ?? thread.model?.name ?? "")
   }
 
@@ -154,13 +132,15 @@ struct MessageBox: View {
       Text(box.setup.instructions.isEmpty ? "None" : CallWords.clip(box.setup.instructions.replacing("\n", with: " · "), 60))
       Image(systemName: "text.quote")
     }
-    Picker("Variety", systemImage: "dice", selection: $box.setup.variety) {
+    // A picker makes a choice of each line; a toggle keeps the second under the first.
+    Menu("Variety", systemImage: "dice") {
       ForEach(ChatVariety.allCases) { variety in
-        Text(variety.title)
-        Text(variety.about)
+        Toggle(isOn: Binding { box.setup.variety == variety.rawValue } set: { _ in box.setup.variety = variety.rawValue }) {
+          Text(variety.title)
+          Text(variety.about)
+        }
       }
     }
-    .pickerStyle(.menu)
     if !store.servers.isEmpty {
       Menu("Tools", systemImage: "powerplug") {
         ForEach(store.servers, id: \.id) { server in
@@ -199,11 +179,20 @@ struct MessageBox: View {
   }
 
   /// Return sends from a keyboard, Shift starts a line and Option steers; from an empty box Escape
-  /// stops the reply and ↑ edits the last message.
+  /// stops the reply and ↑ edits the last message. Tab moves to the newest result, which F and D rate.
   private func press(_ key: KeyPress) -> KeyPress.Result {
     switch key.key {
     case .return where !key.modifiers.contains(.shift):
       send(steering: key.modifiers.contains(.option) && thread.running)
+      return .handled
+    case .tab where key.modifiers.isEmpty:
+      guard let newest = thread.results.last else { return .ignored }
+      focused = false
+      Task {
+        sheets.focusing = newest
+        try? await Task.sleep(for: .milliseconds(200))
+        sheets.focusing = nil
+      }
       return .handled
     case .escape where box.text.isEmpty && thread.running:
       thread.stop()
@@ -296,4 +285,42 @@ struct CharacterFace: View {
     }
     .frame(width: side, height: side).clipShape(.circle).overlay { Circle().strokeBorder(.background, lineWidth: 1) }
   }
+}
+
+/// What the assistant offers to be asked next.
+private struct Suggestions: View {
+  let thread: ChatThread
+  let box: ChatBox
+  let picked: () -> Void
+
+  var body: some View {
+    if !thread.locked, let next = thread.conversation?.next, !next.isEmpty, box.text.isEmpty {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          ForEach(next, id: \.self) { line in
+            Button(line) {
+              box.pick(line)
+              picked()
+            }
+            .buttonStyle(.glass).lineLimit(1)
+          }
+        }
+      }
+      .scrollIndicators(.hidden).scrollClipDisabled()
+    }
+  }
+}
+
+private struct StopButton: View {
+  let thread: ChatThread
+
+  var body: some View {
+    if thread.running { Button("Stop", systemImage: "stop.fill") { thread.stop() }.controlIcon() }
+  }
+}
+
+private struct HeldByReply: ViewModifier {
+  let thread: ChatThread
+
+  func body(content: Content) -> some View { content.disabled(thread.running) }
 }
