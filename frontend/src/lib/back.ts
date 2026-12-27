@@ -37,6 +37,11 @@ const levels = new Map<number, number>();
 /** How each layer that opens again does so, by a key, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
+/** Those showing as the router set out, which writes its entry only once the page it opens is ready. */
+let setOut: string[] = [];
+/** Called as the router sets out for another page. */
+export const departs = () => (setOut = [...showing]);
+const toReopen = () => [...new Set([...setOut, ...showing])];
 /** Ids of the layers a push stepped off that stayed open, as a mode does: back on the entry that names them (`floats`), each takes an entry again. */
 const floating = new Set<number>();
 // Counted from the load's time, as an entry an earlier load left still carries its layer's id.
@@ -166,8 +171,7 @@ export function useReopen(on: () => boolean, reopen?: () => void) {
     clearTimeout(drop);
     drop = undefined;
     showing.add(key);
-    // A moment later: a link's press may close the layer before its navigation writes history, which
-    // WebKit takes more than a task over.
+    // A moment later: a link's press may close the layer before the router sets out.
     return () => {
       drop = setTimeout(() => {
         drop = undefined;
@@ -278,7 +282,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
     if (!replace && entries.length) {
       floats = [...entries];
       for (const id of floats) floating.add(id);
-      reopen = [...showing];
+      reopen = toReopen();
       popping++;
       history.go(-entries.length);
       entries.length = 0;
@@ -287,7 +291,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
     }
     const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
     if (!replace) {
-      reopen ??= [...showing];
+      reopen ??= toReopen();
       history.replaceState(
         { ...history.state, floats, reopen: reopen.length ? reopen : undefined },
         "",
@@ -309,9 +313,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       scroll: false,
       state: {
         ...(ios && {
-          trail: to.replace
-            ? trail
-            : [...trail, { at: here, bag, reopen: [...showing] }].slice(-20),
+          trail: to.replace ? trail : [...trail, { at: here, bag, reopen: toReopen() }].slice(-20),
         }),
         // What the entry keeps (`lib/entry.ts`) stays with it.
         ...(to.replace && { bag }),
@@ -321,6 +323,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
         ...(layer && { layer: at }),
       },
     });
+    setOut = [];
     here = address();
   });
 }

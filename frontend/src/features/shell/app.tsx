@@ -1,8 +1,8 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import { useBeforeLeave, useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
-import { returnsWith } from "../../lib/back";
+import { departs, returnsWith } from "../../lib/back";
 import { attached } from "../../lib/ref";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
@@ -116,6 +116,7 @@ function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   returnsWith((to, state) => navigate(to, { replace: true, state }));
+  useBeforeLeave(departs);
   createEffect(
     // A viewer opened away from its gallery page keeps that page underneath.
     () => pagePath(location),
