@@ -14,6 +14,7 @@ struct SettingsRoutes: View {
       case .connections: ConnectionSettings()
       case .mcp: McpSettings()
       case .models: ModelSettings()
+      case .device: DeviceSettings()
       case .stats: StatsView()
       }
     } else {

@@ -33,6 +33,9 @@ GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Studio
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.graphics-design
+INFOPLIST_KEY_NSCameraUsageDescription = Studio takes a picture to use as a reference.
+INFOPLIST_KEY_NSFaceIDUsageDescription = Studio unlocks with Face ID when you turn its lock on.
+INFOPLIST_KEY_NSSupportsLiveActivities = YES
 INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = Studio saves the pictures and videos you download.
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Studio connects to your server when it is on this network.
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*] = YES

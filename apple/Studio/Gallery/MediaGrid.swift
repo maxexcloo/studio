@@ -23,7 +23,7 @@ struct MediaGrid: View {
           sections: sections,
           list: list, session: session, columns: GridOptions.columns(chosen, width: whole.size.width),
           insets: whole.safeAreaInsets, selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
-          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu)
+          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
@@ -89,7 +89,10 @@ final class TilePicture {
     // A tile that only changed size keeps its picture until the sharper one comes.
     if !same { show(item.thumbhash.flatMap(Self.blur)) }
     loading = Task {
-      if let image = try? await images.image(request), !Task.isCancelled { show(image) }
+      if let image = try? await images.image(request), !Task.isCancelled {
+        show(image)
+        Meter.mark("first picture")
+      }
     }
   }
 

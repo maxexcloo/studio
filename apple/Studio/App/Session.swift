@@ -7,7 +7,12 @@ import SwiftUI
 @Observable
 final class Session {
   @ObservationIgnored let account: StudioAccount
-  let router = Router()
+  /// The router of the window in front, which menus and actions open things in.
+  @ObservationIgnored var router = Router()
+  /// What the Mac's Create window works from, new each time something opens it.
+  var composing = (id: UUID(), start: ComposerStart.blank)
+  /// Opens an item in a window of its own, where the device has windows.
+  @ObservationIgnored var openWindow: ((Int) -> Void)?
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 

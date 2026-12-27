@@ -1,11 +1,14 @@
+import CoreSpotlight
 import StudioKit
 import SwiftUI
+import WidgetKit
 
 /// The app signed in: its places, with Create always in reach.
 struct Shell: View {
   @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
   @Environment(\.scenePhase) private var phase
+  /// Each window goes its own way.
+  @State private var router = Router()
 
   var body: some View {
     @Bindable var router = router
@@ -28,8 +31,54 @@ struct Shell: View {
     #endif
     .createAccessory(shown: !router.full)
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
-    .onOpenURL { session.follow($0) }
+    .onOpenURL {
+      session.router = router
+      session.follow($0)
+    }
     .onChange(of: phase, initial: true) { if phase == .active { session.notifications.seen() } }
+    #if MEASURE && os(macOS)
+      .onAppear { MeterTour.start(session, router) }
+    #endif
+    #if os(iOS)
+      .modifier(CreatePanel())
+      .showsLiveWork()
+    #endif
+    .onChange(of: Inbox.shared.link, initial: true) { _, link in
+      guard let link else { return }
+      Inbox.shared.link = nil
+      session.router = router
+      session.follow(link)
+    }
+    .onContinueUserActivity(CSSearchableItemActionType) { found in
+      guard let id = (found.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(Int.init) else { return }
+      router.follow(.item(ItemRoute(id: id)))
+    }
+    .onChange(of: phase) { if phase == .background { WidgetCenter.shared.reloadTimelines(ofKind: "recent") } }
+    .opensSheets(from: router)
+    .studioAppearance()
+  }
+}
+
+extension View {
+  /// Opens what a window's router asks for over it, or in a window of its own, and says what was begun or went wrong.
+  func opensSheets(from router: Router) -> some View { modifier(OpensSheets(router: router)) }
+}
+
+private struct OpensSheets: ViewModifier {
+  @Environment(Session.self) private var session
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.openWindow) private var openWindow
+  @Environment(\.supportsMultipleWindows) private var windows
+  @Bindable var router: Router
+
+  /// Only the window in front says what went wrong.
+  private var problem: Binding<Bool> {
+    Binding { session.problem != nil && session.router === router } set: { if !$0 { session.problem = nil } }
+  }
+
+  func body(content: Content) -> some View {
+    content
+    .onAppear { if windows { session.openWindow = { openWindow(id: "item", value: $0) } } }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
@@ -37,24 +86,53 @@ struct Shell: View {
         .environment(router)
     }
     #if os(macOS)
-      .modifier(OwnWindows())
-    #else
-      .modifier(CreatePanel())
+      .modifier(OwnWindows(router: router))
     #endif
     .overlay(alignment: .top) { NoticeBanner() }
-    .alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
+    .alert("Something Went Wrong", isPresented: problem, presenting: session.problem) { _ in
       Button("OK") {}
     } message: { problem in
       Text(problem)
     }
-    .studioAppearance()
+    .environment(router)
+    // Menus and actions open things in the window in front.
+    #if os(macOS)
+      .background { FrontWindow { session.router = router } }
+    #else
+      .onChange(of: phase, initial: true) { if phase == .active { session.router = router } }
+    #endif
   }
 }
 
 #if os(macOS)
+  /// Says when its window comes to the front.
+  private struct FrontWindow: NSViewRepresentable {
+    let came: () -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.came = came }
+
+    final class Watcher: NSView {
+      var came: () -> Void = {}
+
+      override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        came()
+        NotificationCenter.default.addObserver(self, selector: #selector(front), name: NSWindow.didBecomeMainNotification, object: window)
+      }
+
+      @objc private func front() { came() }
+    }
+  }
+#endif
+
+#if os(macOS)
   /// Opens Create and Activity in their windows wherever iPhone and iPad would show a sheet.
   private struct OwnWindows: ViewModifier {
-    @Environment(Router.self) private var router
+    @Environment(Session.self) private var session
+    let router: Router
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
@@ -64,7 +142,7 @@ struct Shell: View {
           case .activity: openWindow(id: "activity")
           case .composer(let start):
             // Create alone brings back the draft as it was left.
-            if start != .blank { router.composing = (UUID(), start) }
+            if start != .blank { session.composing = (UUID(), start) }
             openWindow(id: "create")
           default: return false
           }
@@ -188,7 +266,10 @@ private struct SheetView: View {
     switch sheet {
     case .composer(let start): ComposerView(start: start)
     case .activity: ActivityView()
+    case .change(let ids, let mode): ChangeView(ids: ids, mode: mode)
     case .collections(let ids): CollectionPicker(ids: ids)
+    case .join(let ids): JoinClips(ids: ids)
+    case .moodboard(let ids): Moodboard(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
     case .comparison(let start): CompareSetup(start: start)
