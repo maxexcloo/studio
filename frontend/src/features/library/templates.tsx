@@ -28,13 +28,12 @@ import { Icon } from "../../ui/icon";
 import { ItemButtons } from "../../ui/menu";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { type Stat, Stats } from "../../ui/stat-table";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
 import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, savedFacts } from "./parts";
+import { dataOf } from "./parts";
 import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "./review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
@@ -121,12 +120,12 @@ export function Templates() {
       .filter((g) => g.rows.length),
   );
   const revealed = useRevealed(groups, (g) => g.rows);
-  /** Its menus, only where the heading doesn't say, then its version. */
-  const facts = (e: LibraryEntry, heading: string): Stat[] => {
+  /** Its menus, only where the heading doesn't say. */
+  const narrower = (e: LibraryEntry, heading: string) => {
     const used = MENUS.filter((m) => usedIn(e).includes(m.value))
       .map((m) => m.label)
       .join(" & ");
-    return [["Used In", used === heading ? undefined : used], ...savedFacts(e)];
+    return used !== heading && used;
   };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {
@@ -281,6 +280,7 @@ export function Templates() {
                     name={e().name}
                     flags={[
                       !enabled(e()) && "Disabled",
+                      narrower(e(), g().title),
                       dataOf(e()).modifier &&
                         (dataOf(e()).kind === "improve" ? "Add-On" : "Modifier"),
                       e().uncensored &&
@@ -289,7 +289,6 @@ export function Templates() {
                       reviewMark(e()),
                     ]}
                     meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
-                    facts={<Stats layout="row" stats={facts(e(), g().title)} />}
                     trailing={
                       <Switch
                         label={`Enable ${e().name}`}
