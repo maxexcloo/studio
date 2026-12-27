@@ -36,6 +36,9 @@ func (s *service) tools() map[string]plugin.Tool {
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
+		"moodboard": {Title: "Moodboard", Call: s.moodboardTool, InputSchema: plugin.Schema(
+			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
+			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},

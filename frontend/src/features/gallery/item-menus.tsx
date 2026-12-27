@@ -31,6 +31,7 @@ import { newTrailPath } from "../iterate/shown";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";
+import { useFindSimilar } from "./find-similar";
 import {
   useItemChoices,
   whileWriting,
@@ -40,7 +41,7 @@ import {
 } from "./item-jobs";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
-import { openNarrowed, showSimilar, type Kind } from "./state";
+import { type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -69,6 +70,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     enhance = useEnhance(),
     templates = useTemplates("change");
   const more = useMoreLikeThis();
+  const findSimilar = useFindSimilar();
   const compose = (fill: () => void) => {
     fill();
     options.onCompose?.();
@@ -271,18 +273,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         id: "discover-similar",
         label: "Similar",
         icon: <Icon of={ScanSearch} />,
-        // Asked first, so a gallery without an embedding model says so instead of failing to list.
-        onSelect: () =>
-          void api
-            .request("GET /api/media", {
-              query: { kind: m.kind, similar: String(m.id), limit: "1" },
-            })
-            .then(
-              () => {
-                openNarrowed(navigate, m.kind as Kind, () => showSimilar(m));
-              },
-              (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
-            ),
+        onSelect: () => findSimilar(m.kind as Kind, [m], m.title || "This Item"),
       },
     ],
   };

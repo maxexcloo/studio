@@ -851,7 +851,7 @@ export interface StudioRoutes {
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiMediaPage;
@@ -2153,6 +2153,14 @@ export interface StudioRoutes {
     response: ChatInspection;
     transport: "json";
   };
+  "POST /api/plugins/chat/assistant/moodboard": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatMoodboardRequestInput;
+    response: ChatMoodboard;
+    transport: "json";
+  };
   "POST /api/plugins/chat/assistant/trail-step": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3336,6 +3344,10 @@ export type ChatLoraPick = { "name": string; "reason": string; "strength": numbe
 export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
+
+export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
+
+export type ChatMoodboardRequestInput = { "ids": Array<number> | null; };
 
 export type ChatMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
 
