@@ -42,6 +42,9 @@ func (s *service) Inspect(ctx context.Context, a store.Account, id int64) (inspe
 	if item.Kind != "image" || item.Hidden {
 		return inspection{}, sql.ErrNoRows
 	}
+	if err := s.adults(ctx, a.ID, nil, item.Prompt); err != nil {
+		return inspection{}, err
+	}
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	if err != nil {
 		slog.Warn("Inspect Image could not read the image", "media", id, "error", err)

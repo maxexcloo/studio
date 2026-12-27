@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -76,6 +77,9 @@ func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, 
 		`"role": "<one of ` + strings.Join(roles, ", ") + `>", "triggers": ["<the words that call it up, only where the facts give them>"], ` +
 		`"tags": ["<up to six short lowercase tags for what it shows>"]}` + "\n" +
 		"Use only what the facts say; leave a field empty rather than guess.\n\n" + strings.Join(facts, "\n")
+	if safety.Refused(safety.Described(strings.Join(facts, "\n"))) {
+		return loraSuggestion{}, safety.ErrRefused
+	}
 	ctx = radiance.WithJob(ctx, "library-fill")
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if model, _ := l.Assistant.For(ctx); radiance.CloudModel(model) {

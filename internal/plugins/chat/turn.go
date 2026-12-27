@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -793,7 +794,18 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
+	// Titles of other work are no part of what is asked for here.
+	if safety.Refused(subjects) {
+		subjects = ""
+	}
+	if safety.Refused(work) {
+		work = ""
+	}
 	live := subjects + work
+	told, err := s.told(ctx, account, c)
+	if err != nil {
+		return nil, err
+	}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content, live = own+noTools+steering, ""
@@ -856,12 +868,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			records = append(records, m)
 		}
-		// A message asking for what admission refuses reaches no model, as a model that declined it
-		// would pass it to its uncensored version.
-		if i := lastAsked(records); i >= 0 {
-			if err := s.adults(ctx, account, records[i].Images, records[i].Content); err != nil {
-				return nil, err
-			}
+		// Nothing admission refuses reaches a model, as one that declined it would pass it to its
+		// uncensored version.
+		sent, gist, err := s.sendable(ctx, account, told, summary, records)
+		if err != nil {
+			return nil, err
 		}
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
@@ -921,8 +932,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(deferredBuiltins, ", ") + "."
 			}
 			now := live
-			if start > 0 && summary != "" {
-				now = earlier + summary + now
+			if start > 0 && gist != "" {
+				now = earlier + gist + now
 			}
 			if model.Capabilities.Tools && len(offered) == 0 {
 				now += lastRound
@@ -936,7 +947,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 				unanswered = nil
 			}
-			for _, m := range records[start:] {
+			for _, m := range sent[start:] {
 				if m.Role == "tool" {
 					unanswered = slices.DeleteFunc(unanswered, func(id string) bool { return id == m.ToolCallID })
 				} else {
@@ -990,7 +1001,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if start > 0 && records[start].ID > summaryTo && !summarised {
 			summarised = true
 			s.wait(account, c.ID, "Summarising earlier messages")
-			summary, summaryTo = s.summarise(ctx, account, c, records, start, summary, summaryTo)
+			// A brief left out is written again from the messages that weren't.
+			if gist != summary {
+				summaryTo = 0
+			}
+			summary, summaryTo = s.summarise(ctx, account, c, sent, start, gist, summaryTo)
+			gist = summary
 			s.wait(account, c.ID, "")
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -1400,14 +1416,4 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
-}
-
-// lastAsked is the position of the person's latest message, or -1.
-func lastAsked(records []Message) int {
-	for i, m := range slices.Backward(records) {
-		if m.Role == "user" {
-			return i
-		}
-	}
-	return -1
 }

@@ -34,7 +34,7 @@ func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, re
 	}
 	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: j.References, Enhance: j.Enhance,
 		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
-		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
+		Run: j.Run, Turn: j.Turn, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
 		UpscaleAfter: j.UpscaleAfter, AccountID: j.AccountID}, true
 }
 

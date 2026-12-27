@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -49,6 +50,8 @@ func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, take
 		browsed, err = s.Taste.Browsed(ctx, tx, a.ID, learn, browsedRead)
 		return err
 	})
+	others := append(slices.Clone(names), taken...)
+	browsed = safety.Keep(&others, browsed, func(b taste.Browsed) []string { return b.Phrases })
 	if err != nil || len(browsed) < browsedLeast {
 		return nil, err
 	}

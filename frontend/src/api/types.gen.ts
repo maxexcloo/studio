@@ -3473,7 +3473,7 @@ export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "gen
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "refused"?: number; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
 
 export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
@@ -3555,7 +3555,7 @@ export type ChatTrailStepInputInput = { "basePrompt": string; "change"?: string;
 
 export type ChatTrailStepStarted = { "key": string; "status": string; "trail": string; };
 
-export type ChatTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
+export type ChatTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "leftOut"?: string; "prompt"?: string; "trail": string; "varied": boolean; };
 
 export type ChatUnsentMessageInput = { "unsent": string; };
 

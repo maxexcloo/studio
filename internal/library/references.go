@@ -84,8 +84,8 @@ func Unoffered(ctx context.Context, db *store.Store, a store.Account) (map[strin
 	return restricted, err
 }
 
-// RestrictedLoRAs are the LoRAs marked uncensored, which an account without Uncensored Models may
-// not see or use; none for an account with it.
+// RestrictedLoRAs are the LoRAs marked uncensored, by ID and by store.LoRAKey, which an account
+// without Uncensored Models may not see or use; none for an account with it.
 func RestrictedLoRAs(ctx context.Context, db *store.Store, a store.Account) (map[string]bool, error) {
 	restricted := map[string]bool{}
 	if a.Access.Features["uncensoredModels"] {
@@ -102,7 +102,7 @@ func RestrictedLoRAs(ctx context.Context, db *store.Store, a store.Account) (map
 			if err := rows.Scan(&id); err != nil {
 				return err
 			}
-			restricted[id] = true
+			restricted[id], restricted[store.LoRAKey(id)] = true, true
 		}
 		return rows.Err()
 	})

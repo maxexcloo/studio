@@ -59,7 +59,7 @@ func (l library) likedStacks(ctx context.Context, a store.Account) ([]likedStack
 		return err
 	})
 	return slices.DeleteFunc(out, func(s likedStack) bool {
-		return len(s.LoRAs) < 2 || slices.ContainsFunc(s.LoRAs, func(l store.LoRA) bool { return restricted[l.Name] })
+		return len(s.LoRAs) < 2 || slices.ContainsFunc(s.LoRAs, func(l store.LoRA) bool { return restricted[store.LoRAKey(l.Name)] })
 	}), err
 }
 

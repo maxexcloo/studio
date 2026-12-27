@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -238,6 +239,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	var c card
 	var dropSteers bool
 	var draft writing
+	var refused bool
+	asking := ctx
 	for skipNew := false; ; skipNew = true {
 		c, dropSteers, draft = card{}, false, writing{}
 		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -376,19 +379,34 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if err != nil {
 			return card{}, err
 		}
-		// The writer runs between the read and the write, before the card claims a model.
+		// The writer runs between the read and the write, before the card claims a model. No writer is
+		// given a card the adults-only check refuses: it gives way as one that can't be written does,
+		// then is saved as withdrawn, so More Like This moves on.
+		asked, err := s.asked(ctx, a.ID, c.ProjectID, c.Inputs, lean.steering)
+		if err != nil {
+			return card{}, err
+		}
+		asked = append(slices.Concat(asked, draft.look.texts(), draft.shots), c.Prompt, draft.basis, draft.source, draft.change, c.clip.theme, c.clip.modifier, wanted(c.clip.context))
+		if safety.Refused(asked...) {
+			if !skipNew && c.Source != "steer" {
+				continue
+			}
+			refused = true
+			break
+		}
+		asking = queue.WithAsked(ctx, asked...)
 		if c.Axis == "wording" {
 			// Without new wording there is nothing to compare.
-			if !s.writeWording(ctx, a, &c, draft) {
+			if !s.writeWording(asking, a, &c, draft) {
 				continue
 			}
 		} else if draft.change != "" {
-			s.writeChange(ctx, a, &c, draft)
+			s.writeChange(asking, a, &c, draft)
 		} else if len(draft.shots) > 0 {
-			s.writeSeries(ctx, a, &c, draft)
+			s.writeSeries(asking, a, &c, draft)
 		} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
-			s.writeComparisonPrompts(ctx, a, &c, draft.source, draft.excluded)
-		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
+			s.writeComparisonPrompts(asking, a, &c, draft.source, draft.excluded)
+		} else if draft.template != "" && !s.writeIdea(asking, a, &c, draft) {
 			if c.Source == "steer" {
 				// Without a writer, More Like This falls back to its template.
 				break
@@ -400,10 +418,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		break
 	}
-	if c.Kind == "video" && c.Source == "remaster" {
-		s.writeRemasterPrompt(ctx, a, &c, draft.source, draft.excluded)
-	} else if c.Kind == "video" && c.Source != "comparison" {
-		if !s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) &&
+	if !refused && c.Kind == "video" && c.Source == "remaster" {
+		s.writeRemasterPrompt(asking, a, &c, draft.source, draft.excluded)
+	} else if !refused && c.Kind == "video" && c.Source != "comparison" {
+		if !s.writeClip(asking, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) &&
 			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
 			// Never queue an unwritten extend card or a static image-prompt animate card when a writer is active.
 			if firstOnly {
@@ -431,9 +449,15 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
-			VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject, c.Kind,
-			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
+			VALUES (?,?,?,?,?,?,?,?,iif(?,'withdrawn','pending'),?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject, c.Kind,
+			refused, c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 	})
+	if err == nil && refused {
+		if firstOnly {
+			return card{}, errNothing
+		}
+		return card{}, errUnwritten
+	}
 	return c, err
 }
 

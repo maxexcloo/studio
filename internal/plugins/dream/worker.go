@@ -761,16 +761,17 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
 	}
+	writing := queue.WithAsked(ctx, append(asked, pending.Prompt)...)
 	models := selected
 	if pending.Provider != provider {
 		models = cloudModels
 	}
 	if pending.Source == "love" && pending.Kind == "image" {
-		if err := s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases()); err != nil {
+		if err := s.writeLovePrompts(writing, a, &pending, models, lean.steering.Phrases()); err != nil {
 			return err
 		}
 	} else if pending.Source == "love" {
-		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering); err != nil {
+		if err := s.writeLoveClip(writing, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering); err != nil {
 			return err
 		}
 	}

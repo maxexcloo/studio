@@ -1537,6 +1537,7 @@ public struct ChatAssistantDraft: Codable, Equatable, Sendable {
   public var name: String?
   public var negative: String?
   public var patch: [String: JSONValue]
+  public var refused: Int?
   public var steps: [ChatNextStep]
   public var text: String?
   public var variations: [String]
@@ -2000,6 +2001,7 @@ public struct ChatTrailStepWritten: Codable, Equatable, Sendable {
   public var error: String?
   public var jobIds: [Int]
   public var key: String
+  public var leftOut: String?
   public var prompt: String?
   public var trail: String
   public var varied: Bool

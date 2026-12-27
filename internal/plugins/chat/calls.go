@@ -31,7 +31,11 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 		return nil, err
 	}
 	ctx = queue.WithAsked(ctx, asked...)
-	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	calling := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn)
+	result, err := tool.Call(calling, a, args)
+	if s.Queue != nil {
+		s.Queue.Refused(calling, err)
+	}
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
 	case err == nil:
@@ -46,34 +50,63 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
 }
 
-// asked is what a chat's work is asked for with: the person's messages, the instructions and memory
-// the model is told beside them, and what they like while Taste steers Chats.
+// asked is what a chat's work is asked for with: what its model is told beside the conversation, and
+// the person's messages.
 func (s *service) asked(ctx context.Context, account int64, c Conversation) ([]string, error) {
 	records, err := s.records(ctx, account, c.ID, 0, true)
 	if err != nil {
 		return nil, err
 	}
-	prefs, err := s.Store.Preferences(ctx, account)
+	asked, err := s.told(ctx, account, c)
 	if err != nil {
 		return nil, err
-	}
-	asked := []string{c.Instructions}
-	if prefs.ChatMemory != nil {
-		asked = append(asked, *prefs.ChatMemory)
 	}
 	for _, m := range records {
 		if m.Role == "user" {
 			asked = append(asked, m.Content)
 		}
 	}
+	return asked, nil
+}
+
+// told is what a chat's model is told beside the conversation: its instructions and characters, its
+// project's brief but not what that rules out, the person's memory, and what they like while Taste
+// steers Chats.
+func (s *service) told(ctx context.Context, account int64, c Conversation) ([]string, error) {
+	prefs, err := s.Store.Preferences(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	told := []string{c.Instructions}
+	if prefs.ChatMemory != nil {
+		told = append(told, *prefs.ChatMemory)
+	}
+	if s.Enabled("dream") && s.Dream != nil {
+		brief, err := s.Dream.Brief(ctx, account, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		for line := range strings.Lines(brief) {
+			if !strings.HasPrefix(line, "Avoid: ") {
+				told = append(told, line)
+			}
+		}
+	}
+	characters, err := s.kept(ctx, account, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(characters) > 0 {
+		told = append(told, described(characters))
+	}
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, account, "chats")
 		if err != nil {
 			return nil, err
 		}
-		asked = append(asked, steering.Liked()...)
+		told = append(told, steering.Liked()...)
 	}
-	return asked, nil
+	return told, nil
 }
 
 type runRequest struct {

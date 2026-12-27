@@ -104,3 +104,11 @@ func TestDescribed(t *testing.T) {
 		t.Error("what it shows should count")
 	}
 }
+
+func TestKeepLeavesOutWhatTheRestRefuses(t *testing.T) {
+	given := []string{"by a window"}
+	kept := Keep(&given, []string{"a teen reading", "wearing lingerie", "at dusk"}, func(s string) []string { return []string{s} })
+	if len(kept) != 2 || kept[1] != "at dusk" || len(given) != 3 {
+		t.Fatalf("kept %q of %q", kept, given)
+	}
+}

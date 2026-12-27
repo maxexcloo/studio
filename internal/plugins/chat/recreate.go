@@ -213,6 +213,9 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 // a cloud one (AskVision), else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	ctx = radiance.WithJob(ctx, "recreate")
+	if err := s.adults(ctx, a.ID, []int64{item.ID}); err != nil {
+		return "", err
+	}
 	var images []string
 	instruction := describeImage
 	if item.Kind == "video" {

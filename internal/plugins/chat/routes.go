@@ -268,6 +268,9 @@ func (s *service) deleteConversation(ctx context.Context, a store.Account, in co
 		return err
 	})
 	if err == nil {
+		if s.Queue != nil {
+			s.Queue.Forget(store.Origin{Kind: "chat", Ref: in.ID})
+		}
 		plugin.ChatDeleted.Publish(s.Publish, a.ID, store.Removed{ID: in.ID})
 	}
 	return plugin.None{}, err

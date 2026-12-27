@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"strings"
 	"sync"
 
 	"modernc.org/sqlite"
@@ -13,9 +14,13 @@ import (
 	"github.com/maxexcloo/studio/internal/safety"
 )
 
-// `refused(prompt)` is whether Studio refuses the prompt for sexualising anyone not clearly an
+// `lora_key(name)` is LoRAKey, and `refused(prompt)` is whether Studio refuses the prompt for sexualising anyone not clearly an
 // adult, so what Taste and Dream learn from leaves it out.
 func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("lora_key", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		name, _ := args[0].(string)
+		return LoRAKey(name), nil
+	})
 	// Taste and Dream read the same prompts over and over, so each one's answer is kept.
 	var mu sync.Mutex
 	known := map[[sha256.Size]byte]bool{}
@@ -37,6 +42,14 @@ func init() {
 		known[key] = refused
 		return refused, nil
 	})
+}
+
+// LoRAKey is a LoRA's name however a request spells it: in any case, in a folder or not, with or
+// without its file's extension and a strength.
+func LoRAKey(name string) string {
+	name, _, _ = strings.Cut(strings.ToLower(name), ":")
+	name = strings.TrimSpace(name[strings.LastIndexAny(name, `/\`)+1:])
+	return strings.TrimSuffix(name, ".safetensors")
 }
 
 // LineageText is what an account's items and everything they came from say of themselves: the
@@ -74,10 +87,14 @@ func (s *Store) LineageText(ctx context.Context, account int64, ids []int64) ([]
 	return texts, err
 }
 
-// Resources is what the Library says of a job's model and LoRAs (their names, descriptions, tags
+// Resources is what the Library says of a job's models and LoRAs (their names, descriptions, tags
 // and trigger words) and whether any of them is marked uncensored.
-func (s *Store) Resources(ctx context.Context, model string, loras []string) (texts []string, explicit bool, err error) {
-	names, err := json.Marshal(append([]string{}, loras...))
+func (s *Store) Resources(ctx context.Context, models, loras []string) (texts []string, explicit bool, err error) {
+	keys := make([]string, len(loras))
+	for i, name := range loras {
+		keys[i] = LoRAKey(name)
+	}
+	names, err := json.Marshal(map[string][]string{"loras": keys, "models": models})
 	if err != nil {
 		return nil, false, err
 	}
@@ -92,7 +109,8 @@ func (s *Store) Resources(ctx context.Context, model string, loras []string) (te
 			coalesce((SELECT group_concat(v.value->>'$.trainedWords',' ') FROM json_each(i.data,'$.civitai.modelVersions') v
 				WHERE v.value->>'$.id'=i.data->>'$.versionId'),'')
 			FROM library_items i WHERE i.owner_id=0
-			AND (i.kind='models' AND i.id=? OR i.kind='loras' AND i.id IN (SELECT value FROM json_each(?)))`, model, string(names))
+			AND (i.kind='models' AND i.id IN (SELECT value FROM json_each(?1,'$.models'))
+				OR i.kind='loras' AND lora_key(i.id) IN (SELECT value FROM json_each(?1,'$.loras')))`, string(names))
 		if err != nil {
 			return err
 		}

@@ -76,6 +76,9 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 	}
 	reply, err := s.write(ctx, a, model, summaryInstruction, written)
 	reply = strings.TrimSpace(reply)
+	if err == nil {
+		err = s.adults(ctx, account, nil, reply)
+	}
 	if err != nil || reply == "" {
 		if ctx.Err() == nil {
 			slog.Warn("Summarise a chat's earlier messages", "conversation", c.ID, "error", err)

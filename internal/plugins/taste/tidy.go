@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -391,6 +392,10 @@ func (s *service) generalising(ctx context.Context, a store.Account, t *tidying,
 	var list strings.Builder
 	for i, e := range narrow {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, e.ref.ID)
+	}
+	// What they dislike is no request.
+	if side == "likes" && safety.Refused(list.String()) {
+		return Suggestion{}, false, nil
 	}
 	what := map[string]string{"likes": "likes", "dislikes": "dislikes"}[side]
 	instruction := prompts.Lines("These are entries a person "+what+" in pictures, numbered. Only if at least three of them are narrow cases of one clear idea (such as \"red wool coat\", \"long green coat\" and \"trench coat\", which are all \"long coats\"), name that idea in a short, wider phrase of at most four words that covers them all; otherwise reply {\"skip\":true}.",

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -60,7 +62,9 @@ type trailStepWritten struct {
 	// Varied says each job has a prompt of its own, varied from Prompt.
 	Varied bool    `json:"varied"`
 	JobIDs []int64 `json:"jobIds,omitempty"`
-	Error  string  `json:"error,omitempty"`
+	// LeftOut says how many of the variations Studio didn't queue, and why.
+	LeftOut string `json:"leftOut,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type trailStepStarted struct {
@@ -224,6 +228,9 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 	}
 	// One prompt refused leaves the others.
 	var refused error
+	if draft.Refused > 0 {
+		refused = safety.ErrRefused
+	}
 	for _, prompt := range prompts {
 		written["prompt"] = asText(prompt)
 		job, err := s.trailJob(ctx, a, input, written)
@@ -246,6 +253,9 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 	}
 	if len(out.JobIDs) == 0 {
 		return trailStepWritten{}, refused
+	}
+	if asked := len(prompts) + draft.Refused; len(out.JobIDs) < asked {
+		out.LeftOut = fmt.Sprintf("Studio left out %d of %d variations: %s", asked-len(out.JobIDs), asked, plugin.Words(answer(refused)))
 	}
 	return out, nil
 }

@@ -49,14 +49,24 @@ func chain(hooks []Prepare) Prepare {
 	}
 }
 
+// expanded is a job with its request rewritten as it is about to run. A refusal here also refuses
+// the rest of the turn that asked for the job.
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	expanded, err := q.expand(ctx, job)
+	if errors.Is(err, safety.ErrRefused) {
+		q.refusals.add(store.Origin{Kind: job.Origin, Ref: job.OriginRef}, job.Turn)
+	}
+	return expanded, err
+}
+
+func (q *Queue) expand(ctx context.Context, job store.Job) (store.Job, error) {
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
 	// Before the rewrite, so no writer is given what admission would refuse, and after it, as it may
 	// have added to the prompt.
-	if err := q.checkRunning(ctx, job, params); err != nil {
+	if err := q.checkAdults(ctx, job.AccountID, job, params); err != nil {
 		return job, err
 	}
 	if q.expandHook == nil {
@@ -69,7 +79,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
 	}
-	if err := q.checkRunning(ctx, job, params); err != nil {
+	if err := q.checkAdults(ctx, job.AccountID, job, params); err != nil {
 		return job, err
 	}
 	job.Request, err = json.Marshal(params)
@@ -181,22 +191,34 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 }
 
 // checked prepares a job for a provider Studio has. Once a chat's turn has asked for something the
-// adults-only check refuses, the rest of that turn is refused too, however it is reworded.
+// adults-only check refuses, the rest of that turn is refused too, however it is reworded. A client
+// that names no turn is held to it for a while instead, for anything either side of that check knows.
 func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
 	from, run := From(ctx), Run(ctx)
-	chat, turn := from.Kind+":"+from.Ref, from.Ref != "" && run != ""
-	if turn {
-		q.chatTurns.Store(chat, run)
-		if refused, _ := q.refusedTurns.Load(chat); refused == run {
-			return job, FieldError{"request.prompt", safety.ErrRefused}
-		}
+	at, refused := q.refusals.when(from, run)
+	if refused && run != "" {
+		return job, FieldError{"request.prompt", safety.ErrRefused}
+	}
+	if run != "" {
+		job.Turn = run
 	}
 	prepared, err := q.prepare(ctx, a, job, batchImages)
 	if err != nil {
-		if turn && errors.Is(err, safety.ErrRefused) {
-			q.refusedTurns.Store(chat, run)
-		}
+		q.Refused(ctx, err)
 		return job, err
+	}
+	if refused && time.Since(at) < refusalStands {
+		var params map[string]json.RawMessage
+		if err := json.Unmarshal(prepared.Request, &params); err != nil {
+			return job, err
+		}
+		texts, explicit, err := q.words(ctx, a.ID, prepared, params)
+		if err != nil {
+			return job, err
+		}
+		if explicit || safety.Sexual(texts...) || safety.Young(texts...) {
+			return job, FieldError{"request.prompt", safety.ErrRefused}
+		}
 	}
 	if q.providers[job.Route()] == nil {
 		return job, ErrUnknownKind
@@ -352,27 +374,27 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	return job, nil
 }
 
-// checkRunning is checkAdults as a job runs, whose refusal also refuses the rest of the chat turn
-// that asked for it.
-func (q *Queue) checkRunning(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	err := q.checkAdults(ctx, job.AccountID, job, params)
-	if errors.Is(err, safety.ErrRefused) {
-		// The job keeps no turn, so its chat's latest stands for the one it came from.
-		chat := job.Origin + ":" + job.OriginRef
-		if run, ok := q.chatTurns.Load(chat); ok {
-			q.refusedTurns.Store(chat, run)
-		}
+// checkAdults refuses a job whose words together sexualise anyone not clearly an adult. An
+// uncensored model or LoRA counts as sexual by itself. Nothing turns the check off, and its refusal
+// never runs again.
+func (q *Queue) checkAdults(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	texts, explicit, err := q.words(ctx, account, job, params)
+	if err != nil {
+		return err
 	}
-	return err
+	if explicit && safety.Young(texts...) || safety.Refused(texts...) {
+		return FieldError{"request.prompt", safety.ErrRefused}
+	}
+	return nil
 }
 
-// checkAdults refuses a job whose words together sexualise anyone not clearly an adult: every text
-// in its request but the negative prompt, its LoRAs' and model's Library records, what its sources
-// and everything they came from say of themselves, and the words it was asked for with, which its
-// prompt may leave out. An uncensored model or LoRA counts as sexual by itself. Nothing turns the
-// check off, and its refusal never runs again.
-func (q *Queue) checkAdults(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	texts := []string{job.ResultTitle}
+// words are a job's for the adults-only check: every text in its request but the negative prompt,
+// the title and notes its results are given, its LoRAs' and model's Library records, what its
+// sources and everything they came from say of themselves, and the words it was asked for with,
+// which its prompt may leave out. explicit says its model, one of that pool's members or a LoRA is
+// marked uncensored.
+func (q *Queue) words(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) (texts []string, explicit bool, err error) {
+	texts = []string{job.ResultTitle, job.SetTitle, job.SetNotes}
 	for key, raw := range params {
 		if !unread[key] {
 			texts = appendTexts(texts, key, raw)
@@ -390,9 +412,18 @@ func (q *Queue) checkAdults(ctx context.Context, account int64, job store.Job, p
 	for _, match := range promptLoRA.FindAllStringSubmatch(prompt, -1) {
 		loras = append(loras, match[1])
 	}
-	resources, explicit, err := q.db.Resources(ctx, job.Model, loras)
+	models := []string{job.Model}
+	if paced(job) {
+		q.ensureFleet(ctx)
+		q.mu.Lock()
+		if q.view != nil {
+			models = append(models, q.view.cards[job.Model].Pool...)
+		}
+		q.mu.Unlock()
+	}
+	resources, explicit, err := q.db.Resources(ctx, models, loras)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	sources := make([]int64, 0, len(job.References)+1)
 	if job.ParentID != nil {
@@ -403,14 +434,9 @@ func (q *Queue) checkAdults(ctx context.Context, account int64, job store.Job, p
 	}
 	lineage, err := q.db.LineageText(ctx, account, sources)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	texts = slices.Concat(texts, resources, lineage)
-	// Only the job's own words count against an uncensored model, as a long chat may mention anyone.
-	if explicit && safety.Young(texts...) || safety.Refused(append(texts, Asked(ctx)...)...) {
-		return FieldError{"request.prompt", safety.ErrRefused}
-	}
-	return nil
+	return slices.Concat(texts, resources, lineage, Asked(ctx)), explicit, nil
 }
 
 // unread are the request fields that never describe what is shown: what to keep out, and pictures,

@@ -197,6 +197,7 @@ export async function sendStep(
       const { prompt = base, change, varied } = written,
         jobs = written.jobIds ?? [];
       update({ jobs, writing: false, prompt, change, varied, count: varied ? jobs.length : count });
+      if (written.leftOut) toast(written.leftOut);
       return;
     }
     drop();

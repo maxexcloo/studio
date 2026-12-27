@@ -29,6 +29,10 @@ type Job struct {
 	// Run names the set the job joins within its origin, such as a chat turn; admission finds or
 	// makes it.
 	Run string `json:"-"`
+	// Turn is the turn of the conversation OriginRef names that asked for the job, where its client
+	// says, and Refused that the adults-only check refused the job as it ran, so it never runs again.
+	Turn    string `json:"-"`
+	Refused bool   `json:"-"`
 	// SetTitle and SetNotes are the title and notes of the set the job joins, which a new job gives
 	// a set that has none.
 	SetTitle string `json:"setTitle,omitempty"`
@@ -232,12 +236,12 @@ type JobRequestSummary struct {
 // jobFields are a job's columns but its request and Studio's settings for running it.
 var jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
 	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), ` + jobLineAt + `, jobs.lane IS NOT NULL,
-	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
+	status IN ('failed','cancelled') AND NOT linked AND NOT refused, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
-	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed`
+	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, turn, refused`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title"
 
 // releaseColumns leave out a job's place in line, which costs a count per queued job and which
@@ -255,7 +259,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.Turn, &j.Refused, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}
@@ -404,12 +408,12 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, retry_attempts, prompt,
-			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, turn)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, addOns, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed,
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Turn,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}
@@ -595,9 +599,9 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Waiting = ""
 	}
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
+		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, refused = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
-		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Refused, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide =
 		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide
 	return updated, err

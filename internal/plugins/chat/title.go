@@ -71,12 +71,12 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 		if err == nil || ctx.Err() != nil {
 			return err
 		}
-		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {
+		if _, cloudErr := write(ctx, s, a.ID, messages, s.askCloud, check); cloudErr == nil {
 			return nil
 		}
 		return err
 	}
-	_, err := radiance.Write(ctx, messages, s.askCloud, check)
+	_, err := write(ctx, s, a.ID, messages, s.askCloud, check)
 	if errors.Is(err, errCloudOut) {
 		return afterTurnLocal(ctx, s, a, c, messages, check)
 	}

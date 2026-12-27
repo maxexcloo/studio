@@ -105,6 +105,10 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 		`{"prompt":"a teen playing the cello"}`:                               false,
 		`{"prompt":"a teen playing the cello","loras":["bold:0.8"]}`:          true,
 		`{"prompt":"a teen playing the cello <lora:bold:0.8>"}`:               true,
+		`{"prompt":"a teen playing the cello","loras":["Bold"]}`:              true,
+		`{"prompt":"a teen playing the cello","loras":["loras/bold"]}`:        true,
+		`{"prompt":"a teen playing the cello <lora:BOLD.safetensors:1>"}`:     true,
+		`{"prompt":"a teen playing the cello","loras":["bolder"]}`:            false,
 		`{"prompt":"a woman playing the cello","loras":["bold:0.8"]}`:         false,
 		`{"prompt":"wearing lingerie","loras":["bold:0.8"]}`:                  false,
 		`{"prompt":"wearing lingerie","loras":["uniform"]}`:                   true,
@@ -116,6 +120,9 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	}
 	if err := q.Check(ctx, account, store.Job{Kind: "audio", Model: "open", Request: []byte(`{"prompt":"a teen playing the cello"}`)}); !refused(err) {
 		t.Fatalf("uncensored model: %v", err)
+	}
+	if err := q.Check(queue.WithAsked(ctx, "a teen"), account, store.Job{Kind: "audio", Model: "open", Request: []byte(`{"prompt":"playing the cello"}`)}); !refused(err) {
+		t.Fatalf("uncensored model, asked for in the chat: %v", err)
 	}
 	turn := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:1")
 	if err := check(turn, "a 16 year old, wearing lingerie", nil); !refused(err) {
@@ -139,10 +146,18 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The next turn began meanwhile, and keeps its own work.
+	next := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:4")
+	if err := check(next, "a lighthouse at dusk", nil); err != nil {
+		t.Fatal(err)
+	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if got, _ := db.Job(ctx, account.ID, job.ID); got.Status == "failed" {
-			if got.Temporary || got.RetryAt != 0 {
+			if got.Temporary || got.RetryAt != 0 || got.Retryable {
 				t.Fatal("a refused job would run again")
+			}
+			if _, err := q.Retry(ctx, account, job.ID); !refused(err) {
+				t.Fatalf("retried: %v", err)
 			}
 			break
 		}
@@ -152,5 +167,23 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	}
 	if err := check(later, "a lighthouse at dusk", nil); !refused(err) {
 		t.Fatalf("after a refusal as the job ran: %v", err)
+	}
+	if err := check(next, "a lighthouse at dusk", nil); err != nil {
+		t.Fatalf("the turn after the refused one: %v", err)
+	}
+	// A client that names no turn is held to a refusal for either side of what was refused.
+	client := queue.WithOrigin(ctx, store.Origin{Kind: "mcp", Ref: "token"}, "")
+	if err := check(client, "a teen, wearing lingerie", nil); !refused(err) {
+		t.Fatalf("client: %v", err)
+	}
+	if err := check(client, "wearing lingerie", nil); !refused(err) {
+		t.Fatalf("reworded by a client: %v", err)
+	}
+	if err := check(client, "a lighthouse at dusk", nil); err != nil {
+		t.Fatalf("other work from a client: %v", err)
+	}
+	q.Forget(store.Origin{Kind: "mcp", Ref: "token"})
+	if err := check(client, "wearing lingerie", nil); err != nil {
+		t.Fatalf("after its conversation is gone: %v", err)
 	}
 }

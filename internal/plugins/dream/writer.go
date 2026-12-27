@@ -121,6 +121,9 @@ func softDislikes(steering taste.Steering) []string {
 	return append(steering.Dislikes.IDs("words"), steering.Dislikes.IDs("tags")...)
 }
 
+// tasteNote begins a taste line that is a note the person gave.
+const tasteNote = "Their note: "
+
 func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note) []string {
 	sampled := steering
 	if rng != nil {
@@ -128,7 +131,7 @@ func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 	}
 	lines := sampled.Lines()
 	for _, n := range notes {
-		lines = append(lines, "Their note: "+n.Text)
+		lines = append(lines, tasteNote+n.Text)
 	}
 	return lines
 }
@@ -259,6 +262,46 @@ func (b builder) history(w *writing) error {
 	slices.SortFunc(w.motifs, func(x, y string) int { return cmp.Or(tags[y]-tags[x], strings.Compare(x, y)) })
 	w.motifs = w.motifs[:min(len(w.motifs), shownMotifs)]
 	return nil
+}
+
+// alone is a text as safety.Keep reads one.
+func alone(text string) []string { return []string{text} }
+
+// wanted is a brief's lines (brief.lines) without what it avoids, for the adults-only check.
+func wanted(lines string) string {
+	var kept strings.Builder
+	for line := range strings.Lines(lines) {
+		if !strings.HasPrefix(line, "Avoid: ") {
+			kept.WriteString(line)
+		}
+	}
+	return kept.String()
+}
+
+// held leaves out of what the writer is shown, such as other liked prompts and recent ideas, each
+// that the adults-only check refuses beside the idea itself, and returns the words that are left.
+// What they dislike or avoid doesn't count.
+func (w *writing) held(asked []string) []string {
+	given := append(slices.Concat(asked, w.look.texts(), describe(w.characters)), w.template, w.basis, w.aim)
+	if p := w.project; p != nil {
+		given = append(given, p.Name, p.Brief.Description, p.Brief.Styles)
+	}
+	// The basis comes first of the liked prompts and stays.
+	if w.basis != "" && len(w.liked) > 0 {
+		given = append(given, w.liked[0].Prompt, w.liked[0].Caption)
+	}
+	for _, id := range w.loras {
+		given = append(given, safety.Described(w.about[id]))
+	}
+	if safety.Refused(given...) {
+		return given
+	}
+	w.liked = safety.Keep(&given, w.liked, func(l taste.Liked) []string { return []string{l.Prompt, l.Caption} })
+	w.offered = safety.Keep(&given, w.offered, func(l lora) []string { return []string{l.Name, safety.Described(w.about[l.Name])} })
+	for _, list := range []*[]string{&w.notes, &w.sources, &w.projectIdeas, &w.cast, &w.recent, &w.subjects, &w.captions} {
+		*list = safety.Keep(&given, *list, alone)
+	}
+	return given
 }
 
 // messages are the writer's instruction and what it is given, all bounded.
@@ -555,7 +598,11 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
 		w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, ids, w.about)
 	}
+	recent := w.recent
+	given := w.held(queue.Asked(ctx))
 	messages := w.messages(prompts.Guide(w.model, guides))
+	// One the writer wasn't shown is still a repeat.
+	w.recent = recent
 	retry := "Choose a different concept, changing subject or subject role, scene, action and composition; do not paraphrase the rejected idea."
 	if w.basis != "" {
 		retry = "Keep the basis's kind of subject and its medium and look, and choose a different scene, action and composition; do not paraphrase the rejected idea."
@@ -563,7 +610,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	if w.project != nil {
 		retry = "Keep what the brief describes and its styles and choose a different scene, action and composition; do not paraphrase the rejected idea."
 	}
-	written, err := write(ctx, s, a, models, messages, func(written *struct {
+	written, err := write(ctx, s, a, models, messages, given, func(written *struct {
 		Prompt string
 		Title  string
 		Aspect string
@@ -746,8 +793,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) strin
 // changedWithLoRAs applies w's change and, when w.offered is non-empty, returns any non-conflicting
 // offered LoRAs the writer chose.
 func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora) {
-	// Its template meets the adults-only check before it runs.
-	if s.Assistant == nil || s.Radiance == nil || safety.Refused(w.change, w.source) {
+	if s.Assistant == nil || s.Radiance == nil {
 		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
@@ -764,7 +810,11 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
 		w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, ids, w.about)
 	}
-	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct {
+	given := []string{w.change, w.source}
+	for _, about := range w.about {
+		given = append(given, safety.Described(about))
+	}
+	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), given, func(written *struct {
 		Prompt string
 		LoRAs  []string
 	}) string {
@@ -815,7 +865,7 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(targetModel, guides))
 	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
-	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
+	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, []string{sourcePrompt}, func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -1131,6 +1181,23 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			}
 		}
 	}
+	given := append(slices.Concat(queue.Asked(ctx), brief.Modifiers), brief.Theme, wanted(brief.Context), brief.Scene, brief.Source())
+	for _, about := range slices.Concat(brief.LoRAs, brief.OfferedLoRAs) {
+		given = append(given, safety.Described(about))
+	}
+	if safety.Refused(given...) {
+		resetLong()
+		return false
+	}
+	brief.Recent = safety.Keep(&given, brief.Recent, alone)
+	// Only the notes among the taste lines are their own words; the likes are asked for already.
+	brief.Taste = safety.Keep(&given, brief.Taste, func(line string) []string {
+		note, _ := strings.CutPrefix(line, tasteNote)
+		if note == line {
+			return nil
+		}
+		return []string{note}
+	})
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
 	// takes the rest of the tries, so the clip still gets its motion.
 	seeing := true
@@ -1318,7 +1385,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(in.Model, guides))
 	user := prompts.Lines("Prompt: "+c.Prompt, prompts.Never(never))
-	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *motion.Written) string {
+	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, []string{c.Prompt}, func(written *motion.Written) string {
 		if problem := brief.Check(written); problem != "" {
 			return problem
 		}
@@ -1428,8 +1495,12 @@ const (
 var errNoWriter = errors.New("no text model can write now")
 
 // write has Dream's writer answer messages in a JSON object, read into T and checked by check
-// (radiance.Write).
-func write[T any](ctx context.Context, s *service, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
+// (radiance.Write). No model is asked where what messages are given to work from, with what the card
+// is made from (queue.WithAsked), is something the adults-only check refuses.
+func write[T any](ctx context.Context, s *service, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, given []string, check func(*T) string) (T, error) {
+	if safety.Refused(append(given, queue.Asked(ctx)...)...) {
+		return *new(T), safety.ErrRefused
+	}
 	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.writerReply(ctx, a, models, messages)
 	}, check)

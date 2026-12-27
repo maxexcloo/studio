@@ -102,7 +102,7 @@ func (o *offered) cloud() bool {
 func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
 	return !o.models[model] && (queue.ReusedProvider(kind, model) != store.ProviderCloud || o.cloud()) &&
 		(len(loras) == 0 || o.account.Access.Features["loras"]) &&
-		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[l.Name] })
+		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[store.LoRAKey(l.Name)] })
 }
 
 // lists reports whether a model is there to run; one whose provider couldn't be read counts as there.

@@ -31,6 +31,24 @@ func Refused(texts ...string) bool {
 // already known, such as an explicit model's or LoRA's.
 func Young(texts ...string) bool { return young(read(texts)) }
 
+// Sexual reports whether the texts name sexual content.
+func Sexual(texts ...string) bool {
+	_, words, cjk := read(texts)
+	return sexual(words) || sexualCJK(cjk)
+}
+
+// Keep is the items that may go to a language model together with the texts given and each other,
+// each left out where it would make what goes with it refused. It adds the kept ones' texts to given.
+func Keep[T any](given *[]string, items []T, texts func(T) []string) []T {
+	var kept []T
+	for _, item := range items {
+		if with := append(slices.Clip(*given), texts(item)...); !Refused(with...) {
+			kept, *given = append(kept, item), with
+		}
+	}
+	return kept
+}
+
 func read(texts []string) (string, []word, []string) {
 	text := exempt.ReplaceAllString(normalise(strings.Join(texts, "\n")), " ")
 	words, cjk := words(text)

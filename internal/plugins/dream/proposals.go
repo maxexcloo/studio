@@ -431,10 +431,11 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		ids                     []int64
 		prompts                 []string
 	}
-	var liked []struct {
+	type likedPrompt struct {
 		id     int64
 		prompt string
 	}
+	var liked []likedPrompt
 	var names []string
 	// What they declined lately, with any reason given, and the new projects still waiting: the
 	// declined brief edits by project, and the new projects by name.
@@ -565,10 +566,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		}
 		defer likes.Close()
 		for likes.Next() {
-			var item struct {
-				id     int64
-				prompt string
-			}
+			var item likedPrompt
 			if err := likes.Scan(&item.id, &item.prompt); err != nil {
 				return err
 			}
@@ -579,13 +577,16 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	if err != nil {
 		return nil, err
 	}
+	taken = unrefused(taken, names...)
 	var out []proposal
 	for _, m := range misses {
+		about := wanted(strings.Join(m.project.Brief.lines(), "\n"))
+		m.notes = unrefused(m.notes, about)
 		key, fallback, instruction := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids)), missed(m.project, m.notes)
 		if m.kept {
 			key, fallback, instruction = "kept", fmt.Sprintf("%d results you liked share something the brief leaves out", len(m.ids)), kept(m.project, m.notes)
 		}
-		if before := declined[m.project.ID]; len(before) > 0 {
+		if before := unrefused(declined[m.project.ID], append(m.notes, about)...); len(before) > 0 {
 			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
 		}
 		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
@@ -636,7 +637,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			Title: "Edit the Brief of " + m.project.Name, Why: truncateWhy(reply.Why, fallback),
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
-	if len(chat.ids) >= chatLeast {
+	others := append(slices.Clone(names), taken...)
+	chat.prompts = unrefused(chat.prompts, append(others, chat.title, chat.instructions)...)
+	if len(chat.prompts) >= chatLeast {
 		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. "+broadly+" If the prompts share no clear theme, or the theme matches an existing project ("+strings.Join(names, ", ")+")"+unlikeClause(taken)+", reply {\"skip\":true}.",
 			prompts.JSON(`{`+newProject+`}`),
 			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
@@ -667,6 +670,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		return out, err
 	}
 	out = append(out, browsed...)
+	liked = safety.Keep(&others, liked, func(l likedPrompt) []string { return []string{l.prompt} })
 	if len(liked) < likesLeast {
 		return s.overlaps(ctx, a, out)
 	}
@@ -748,11 +752,21 @@ func unlikeClause(taken []string) string {
 // person's.
 const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
 
+// refusedDraft is a proposal the adults-only check refuses, which is dropped as an unusable reply is.
+var refusedDraft = errors.Join(radiance.ErrUnusable, safety.ErrRefused)
+
+// unrefused is the lines of what a proposal is written from that go together and with given.
+func unrefused(lines []string, given ...string) []string { return safety.Keep(&given, lines, alone) }
+
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
-// checked by check (radiance.Write). What the account never wants is ruled out of every draft.
+// checked by check (radiance.Write). What the account never wants is ruled out of every draft, and
+// no model is asked where the instruction, but for what a brief avoids, is refused.
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return *new(T), errNoWriter
+	}
+	if safety.Refused(wanted(instruction)) {
+		return *new(T), refusedDraft
 	}
 	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
 	if err != nil {
@@ -775,7 +789,7 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 	}
 	// One that sexualises anyone not clearly an adult is dropped, not asked for again.
 	if written, err := json.Marshal(draft); err != nil || safety.Refused(string(written)) {
-		return *new(T), cmp.Or(err, safety.ErrRefused)
+		return *new(T), cmp.Or(err, refusedDraft)
 	}
 	return draft, nil
 }

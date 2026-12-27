@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -455,6 +456,9 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 // while cloud is out); ok is false when none was ready, Radiance was busy or the reply was
 // unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
+	if safety.Refused(prompt) {
+		return d, false, nil
+	}
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	ctx = s.prefer(ctx, account)

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -129,7 +130,7 @@ func writes(addOn string) bool { return addOn != store.AddOnGuides }
 
 // enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // level or an add-on that writes, just before it runs. A failed rewrite leaves the prompt as
-// written, noted on the job, rather than failing the job.
+// written, noted on the job, rather than failing the job; one the adults-only check refuses fails it.
 func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
@@ -146,6 +147,9 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 		if written, err = s.rewrite(ctx, a, job, params, prompt, negative); err != nil {
 			if ctx.Err() != nil {
 				return err
+			}
+			if errors.Is(err, safety.ErrRefused) {
+				return queue.FieldError{Field: "request.prompt", Err: err}
 			}
 			slog.Warn("Enhance failed; the job runs with its prompt as written", "job", job.ID, "style", style, "error", err)
 			job.EnhanceSkipped = true

@@ -10,7 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A card is judged with its project's brief, but not what the brief rules out; a project the
@@ -57,5 +59,23 @@ func TestProjectsKeepToAdults(t *testing.T) {
 	}
 	if !admissionRefused(queue.FieldError{Field: "request.prompt", Err: safety.ErrRefused}) {
 		t.Error("a refused card would be tried again")
+	}
+}
+
+// Dream's writers are asked for nothing the check refuses, and aren't shown other ideas that would
+// make an ordinary one refused.
+func TestDreamsWritersAreChecked(t *testing.T) {
+	s := &service{}
+	ctx := queue.WithAsked(t.Context(), "lingerie portraits")
+	_, err := write(ctx, s, store.Account{}, nil, []radiance.ChatMessage{{Role: "user", Content: "Write it."}}, []string{"a teen"}, func(*struct{}) string { return "" })
+	if !errors.Is(err, safety.ErrRefused) {
+		t.Fatalf("write: %v", err)
+	}
+	w := writing{template: "a woman by a window", liked: []taste.Liked{{Prompt: "a woman in lingerie"}, {Prompt: "a teen at school"}}, recent: []string{"kids on a beach", "a lighthouse"}}
+	if given := w.held(nil); safety.Refused(given...) || len(w.liked) != 1 || len(w.recent) != 1 || w.recent[0] != "a lighthouse" {
+		t.Fatalf("held %+v", w)
+	}
+	if text := wanted("Brief: portraits\nAvoid: teens\nStyle: soft"); text != "Brief: portraits\nStyle: soft" {
+		t.Fatalf("wanted %q", text)
 	}
 }

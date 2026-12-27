@@ -236,7 +236,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 			return err
 		}
 		for _, lora := range named {
-			if restricted[lora.Name] {
+			if restricted[store.LoRAKey(lora.Name)] {
 				return queue.FieldError{Field: "request.loras", Err: store.FeatureError("uncensoredModels")}
 			}
 		}

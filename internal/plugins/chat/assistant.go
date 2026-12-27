@@ -224,6 +224,8 @@ type assistantDraft struct {
 	Motion []nextStep `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
+	// Refused counts the variations the adults-only check left out.
+	Refused int `json:"refused,omitempty"`
 }
 
 // assist answers a writing action, refusing it where the words, what the pictures given say of
@@ -250,7 +252,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if len(draft.Variations) > 0 {
 		draft.Variations = slices.DeleteFunc(draft.Variations, func(v string) bool {
 			refused := s.adults(ctx, a.ID, nil, v)
-			err = cmp.Or(refused, err)
+			if refused != nil {
+				err = refused
+				draft.Refused++
+			}
 			return refused != nil
 		})
 		if len(draft.Variations) == 0 {
@@ -557,6 +562,9 @@ func menuText(text string, limit int) string {
 }
 
 func (s *service) write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
+	if err := s.adults(ctx, a.ID, nil, text); err != nil {
+		return "", err
+	}
 	return s.reply(ctx, a, radiance.Model{ID: model}, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
 }
 

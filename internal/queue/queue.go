@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -78,9 +79,7 @@ type Queue struct {
 	delay   time.Duration
 	maximum int
 
-	// chatTurns are each chat's latest turn to queue work and refusedTurns the ones the adults-only
-	// check refused, by conversation.
-	chatTurns, refusedTurns sync.Map
+	refusals refusals
 
 	creating  sync.Mutex
 	releasing sync.Mutex
@@ -1015,6 +1014,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
 	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), !permanent(err)
+	job.Refused = errors.Is(err, safety.ErrRefused)
 	return q.fail(active, job, err)
 }
 
