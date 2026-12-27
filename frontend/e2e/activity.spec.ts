@@ -328,7 +328,7 @@ test.describe(() => {
     const job = (id: number, status: string) => ({
       action: "",
       createdAt: id,
-      error: status === "failed" ? "num_inference_steps: must be 8 or less" : "",
+      error: status === "failed" ? "This model doesn't take that step count" : "",
       groupId: 70,
       id,
       kind: "image",
@@ -356,7 +356,7 @@ test.describe(() => {
           held: false,
           heldGroups: [],
           heldModels: [
-            { error: "num_inference_steps: must be 8 or less", group: 70, model: "fixture-image" },
+            { error: "This model doesn't take that step count", group: 70, model: "fixture-image" },
           ],
           paused: false,
           queued: 1,
