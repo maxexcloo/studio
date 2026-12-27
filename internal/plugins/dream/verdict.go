@@ -164,11 +164,7 @@ func (s *service) verdict(ctx context.Context, a store.Account, in feedback) (pl
 	if err == nil {
 		s.decided(a.ID, in.ID, in.Action, outcome)
 		if s.Queue != nil {
-			for _, id := range outcome.liked {
-				if err := s.Queue.PromoteLiked(ctx, a, id); err != nil {
-					slog.Warn("upgrade a liked Dream bulk draft", "media", id, "error", err)
-				}
-			}
+			s.Queue.PromoteLiked(ctx, a, outcome.liked...)
 		}
 	}
 	return plugin.None{}, err

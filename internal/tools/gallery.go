@@ -657,10 +657,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 
 func (s services) galleryAction(ctx context.Context, a store.Account, id int64, args galleryArgs) (any, error) {
 	verdict := func(value *string) (any, error) {
-		item, err := s.Store.Verdict(ctx, a.ID, id, value)
-		if err == nil {
-			store.MediaVerdict.Publish(s.Publish, a.ID, item)
-		}
+		item, _, err := s.Queue.Rate(ctx, a, id, value)
 		return brief(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {
