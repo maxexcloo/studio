@@ -23,6 +23,8 @@ test("A tile puts its LoRAs under its model, and the viewer's date stays on one 
   request,
 }) => {
   const prompt = unique("A tide chart");
+  // A lone result fills the row, so two make narrow tiles.
+  await generate(request, { prompt });
   const { results } = await generate(request, { prompt });
   const id = results[0]!;
   await page.route(/\/api\/events/, () => {});
@@ -38,7 +40,7 @@ test("A tile puts its LoRAs under its model, and the viewer's date stays on one 
     }
     await route.fulfill({ response, json });
   });
-  await openResults(page, prompt);
+  await openResults(page, prompt, 2);
   const model = tile(page, id).getByText("Fixture Image", { exact: true }).last();
   const lora = tile(page, id).getByText("Harbour Ink", { exact: true });
   await expect(lora).toBeVisible();
