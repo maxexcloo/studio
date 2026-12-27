@@ -237,6 +237,103 @@ final class DreamTests: XCTestCase {
     XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
+  /// Picks judged from the morning's sheet leave it, and Undo brings them back.
+  func testMorningPicks() {
+    open()
+    pill("Morning Picks")
+    let less = app.buttons.matching(identifier: "Less of This")
+    XCTAssert(less.firstMatch.waitForExistence(timeout: 5))
+    let shown = app.staticTexts["Morning Picks"].firstMatch
+    XCTAssert(shown.exists)
+    let undo = app.buttons["Undo"].firstMatch
+    XCTAssertFalse(undo.isEnabled)
+    less.firstMatch.tap()
+    pause()
+    app.buttons["More of This"].firstMatch.tap()
+    pause(2)
+    XCTAssert(undo.isEnabled)
+    keep("morning-judged")
+    undo.tap()
+    pause()
+    undo.tap()
+    pause()
+    XCTAssertFalse(undo.isEnabled)
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' in Dream'")).firstMatch.tap()
+    XCTAssert(less.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+  }
+
+  /// A note keeps with its card, and taking a card to Create accepts it.
+  func testNotesAndMaking() {
+    open()
+    app.buttons["Details"].firstMatch.tap()
+    pause()
+    let note = field("Card Notes")
+    for _ in 0..<3 where !(note.exists && note.isHittable) { app.swipeUp(); pause() }
+    note.tap()
+    note.typeText("Softer light")
+    pause()
+    pause()
+    keep("note")
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+    app.terminate()
+
+    open()
+    let first = title
+    app.buttons["Details"].firstMatch.tap()
+    pause()
+    for _ in 0..<3 where !(note.exists && note.isHittable) { app.swipeUp(); pause() }
+    XCTAssertEqual(note.value as? String, "Softer light")
+    dismiss()
+    app.buttons["Animate"].firstMatch.tap()
+    pause(2)
+    keep("animate")
+    XCTAssert(app.navigationBars.buttons.firstMatch.exists)
+    dismiss()
+    _ = dealt(after: first)
+  }
+
+  /// Items chosen in the gallery start a project of their own.
+  func testStartingAProjectFromTheGallery() {
+    open()
+    app.buttons["Gallery"].firstMatch.tap()
+    pause(2)
+    app.buttons["Select"].firstMatch.tap()
+    pause()
+    // Within a tile on either device: three columns, or four.
+    for x in [0.2, 0.7] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)).tap() }
+    let add = app.buttons["Add to Project"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 5))
+    for _ in 0..<3 where add.frame.maxX > app.frame.maxX { slide(at: add.frame.midY) }
+    keep("selection-project")
+    add.tap()
+    app.buttons["New Project…"].firstMatch.tap()
+    let name = app.alerts.textFields.firstMatch
+    XCTAssert(name.waitForExistence(timeout: 5))
+    pause()
+    keep("project-naming")
+    app.alerts.buttons["Create"].tap()
+    XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Added to '")).firstMatch.waitForExistence(timeout: 5))
+  }
+
+  /// Declining can say why.
+  func testDecliningWithAReason() {
+    open()
+    pill("Suggestions")
+    let light = app.staticTexts["Softer Light for Coastal Light"].firstMatch
+    XCTAssert(light.waitForExistence(timeout: 5))
+    app.buttons["Decline"].firstMatch.press(forDuration: 1)
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decline With Reason'")).firstMatch.tap()
+    let reason = app.alerts.textFields.firstMatch
+    XCTAssert(reason.waitForExistence(timeout: 5))
+    reason.typeText("Too close to the last one")
+    keep("decline-reason")
+    app.alerts.buttons["Decline"].tap()
+    XCTAssert(light.waitForNonExistence(timeout: 5))
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(light.waitForExistence(timeout: 5))
+  }
+
   func testDecidingSuggestions() {
     open()
     pill("Suggestions")
@@ -255,7 +352,9 @@ final class DreamTests: XCTestCase {
     pause()
     let tidy = app.staticTexts["Never Use Lens Flare"].firstMatch
     XCTAssert(tidy.exists)
-    app.buttons.matching(identifier: "Accept").allElementsBoundByIndex.first { $0.frame.minY > tidy.frame.minY }?.tap()
+    let accept = { self.app.buttons.matching(identifier: "Accept").allElementsBoundByIndex.first { $0.frame.minY > tidy.frame.minY } }
+    for _ in 0..<3 where accept()?.isHittable != true { app.swipeUp(); pause() }
+    accept()?.tap()
     XCTAssert(tidy.waitForNonExistence(timeout: 5))
     keep("tidied")
     app.buttons["Undo"].firstMatch.tap()
