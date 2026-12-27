@@ -100,11 +100,11 @@ test("Viewer header, bars and Details hold unbroken titles, URLs, filenames and 
   await expect(bar).toBeVisible();
   await expectButtonsInside(bar, page.locator("[data-viewer] [data-chrome]").last());
 
-  const detailsBtn = header.getByRole("button", { name: "Details", exact: true });
-  await detailsBtn.click();
+  // Desktop opens with Details beside the media; phones open it from the Details button.
   const detailsRegion = isPhone(page)
     ? page.getByRole("dialog", { name: "Details", exact: true })
     : page.getByRole("complementary", { name: "Details", exact: true });
+  if (isPhone(page)) await header.getByRole("button", { name: "Details", exact: true }).click();
   await expect(detailsRegion).toBeVisible();
   await expect(detailsRegion.getByText(UNBROKEN_FILE)).toBeVisible();
   await expectContained(page, detailsRegion);
