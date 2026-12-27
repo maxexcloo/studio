@@ -20,8 +20,6 @@ type SheetProps = {
   footer?: JSX.Element;
   /** Controls beside the close button. */
   actions?: JSX.Element;
-  /** Compact control or badge placed right beside the title. */
-  titleAside?: JSX.Element;
   /** Where the panel sits on desktop, right being a centred modal; phones always use a bottom sheet. */
   placement?: "bottom" | "right";
   /** Full height rather than fitting its content. */
@@ -164,17 +162,9 @@ function Panel(
           >
             <div class="flex items-center gap-3">
               <NoticeSlot class="flex-1">
-                <div class="flex min-w-0 flex-1 items-center gap-2">
-                  <Dialog.Title
-                    class={[
-                      "min-w-0 align-middle text-lg font-semibold text-foreground",
-                      props.titleAside ? "truncate" : "flex-1 wrap-break-word",
-                    ]}
-                  >
-                    {props.title}
-                  </Dialog.Title>
-                  {props.titleAside}
-                </div>
+                <Dialog.Title class="min-w-0 flex-1 align-middle text-lg font-semibold wrap-break-word text-foreground">
+                  {props.title}
+                </Dialog.Title>
                 {props.actions}
               </NoticeSlot>
               <Button

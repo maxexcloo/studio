@@ -147,20 +147,20 @@ export function Activity(props: { class: string }) {
   return (
     <Popup
       title="Activity"
-      titleAside={
-        <Loading fallback={null}>
-          <Errored fallback={null}>
-            <GpuUseBadge />
-          </Errored>
-        </Loading>
-      }
       reopens
       actions={
-        <Loading fallback={null}>
-          <Errored fallback={null}>
-            <Actions />
-          </Errored>
-        </Loading>
+        <div class="flex shrink-0 items-center gap-1">
+          <Loading fallback={null}>
+            <Errored fallback={null}>
+              <GpuUseBadge />
+            </Errored>
+          </Loading>
+          <Loading fallback={null}>
+            <Errored fallback={null}>
+              <Actions />
+            </Errored>
+          </Loading>
+        </div>
       }
       placement="bottom-end"
       class="w-112"

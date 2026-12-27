@@ -59,7 +59,7 @@ type Preferences struct {
 	// UncensoredWriting has Studio's own writing try an uncensored text model first while the
 	// account has Uncensored Models; unset means off.
 	UncensoredWriting *bool `json:"uncensoredWriting,omitempty" tool:"Studio's own writing tries an uncensored text model first, where the account may use one."`
-	// PromptHistory records submitted prompts for Recent; unset means on.
+	// PromptHistory records submitted prompts for Recent; unset means off.
 	PromptHistory *bool `json:"promptHistory,omitempty" tool:"Keep submitted prompts in Recent."`
 	// SeenAudio, SeenImages and SeenVideos are when each gallery's newest items were last in view,
 	// in milliseconds; later items are unseen.

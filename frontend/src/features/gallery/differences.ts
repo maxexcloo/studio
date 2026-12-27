@@ -112,7 +112,7 @@ const related = (a: Facts, b: Facts) =>
   a.kind === b.kind &&
   ((!!a.prompt && a.prompt === b.prompt) || (!!a.parentId && a.parentId === b.parentId));
 
-/** By item id, what each tile differs in from its run; seed-only runs and lone tiles get none. */
+/** By item id, what each tile differs in from its run; prompt- or seed-only runs and lone tiles get none. */
 export function differences(cells: Cell[]) {
   const lines = new Map<number, Differs>();
   const runs: Facts[][] = [];
@@ -147,8 +147,11 @@ export function differences(cells: Cell[]) {
 function runDiffers(items: Facts[]): [number, Differs][] {
   const all = items.map((f) => settings(f));
   const keys = [...new Set(all.flatMap((s) => [...s.keys()]))];
-  const varied = keys.filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1);
-  if (varied.every((k) => k === "seed")) return [];
+  const varied = keys.filter(
+    (k) =>
+      k !== "seed" && !k.startsWith("word:") && new Set(all.map((s) => s.get(k)?.text)).size > 1,
+  );
+  if (!varied.length) return [];
   return items.flatMap((f, i): [number, Differs][] => {
     const own = [...all[i]].filter(([k]) => varied.includes(k));
     if (!own.length) return [];
