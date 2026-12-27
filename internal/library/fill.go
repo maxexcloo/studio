@@ -320,28 +320,78 @@ func (l library) fill(ctx context.Context, a store.Account, in loraID) (Filled, 
 	return filled, plugin.DownloadError(err)
 }
 
-// recordNewLora saves a record for a LoRA file that arrived without one, filled in from its
-// metadata and header, so its trigger words, base model and family apply from the start.
+// recordNewLora saves a record for a LoRA file that arrived without one, so a run can name it at
+// once, then fills it in from its metadata and header, which can wait a long time for the text model.
 func (l library) recordNewLora(ctx context.Context, file string) {
 	id := strings.TrimSuffix(file, ".safetensors")
 	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
-	filled, err := l.fillLora(radiance.WithBackground(ctx), Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")})
-	var saved Entry
+	saved, err := l.keepLora(ctx, l.bareLora(ctx, id))
+	if err != nil {
+		slog.Warn("Studio could not record a new LoRA", "file", file, "error", err)
+		return
+	}
+	filled, err := l.fillLora(radiance.WithBackground(ctx), saved)
 	if err == nil {
-		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-			var err error
-			saved, err = save(ctx, tx, filled.Entry, 0)
-			return err
-		})
+		// What was found is kept where Studio stopped the text model.
+		saved, err = l.keepLora(context.WithoutCancel(ctx), filled.Entry)
+	}
+	// Someone's own change to the record meanwhile stays as they made it.
+	if errors.Is(err, errConflict) {
+		return
 	}
 	if err != nil {
 		slog.Warn("Studio could not fill in a new LoRA's record", "file", file, "error", err)
 		return
 	}
-	l.changed(ctx, itemSaved, saved)
 	l.applyBase(ctx, saved)
+}
+
+// bareLora is a new LoRA's record with only what its source said of it: its name, which version it
+// is and whether it is uncensored.
+func (l library) bareLora(ctx context.Context, id string) Entry {
+	e := Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
+	listing, err := l.Agent.List(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read a new LoRA's metadata", "lora", id, "error", err)
+	}
+	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
+	if i < 0 {
+		return e
+	}
+	source := sourceOf(listing.Files[i].Metadata)
+	if source == nil {
+		return e
+	}
+	data := map[string]any{}
+	if source.ModelID > 0 {
+		data["modelId"] = source.ModelID
+	}
+	if source.VersionID > 0 {
+		data["versionId"] = source.VersionID
+	}
+	if name := truncateBytes(strings.TrimSpace(source.Name), MaxEntryName); name != "" {
+		e.Name = name
+		data["filled"] = map[string]any{"name": map[string]any{"by": "found", "value": name}}
+	}
+	e.Uncensored = source.Uncensored
+	e.Data, _ = json.Marshal(data)
+	return e
+}
+
+// keepLora saves a LoRA's record as Studio's own and tells everyone who sees it.
+func (l library) keepLora(ctx context.Context, e Entry) (Entry, error) {
+	var saved Entry
+	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		saved, err = save(ctx, tx, e, 0)
+		return err
+	})
+	if err == nil {
+		l.changed(ctx, itemSaved, saved)
+	}
+	return saved, err
 }
 
 // applyBase writes an installed LoRA record's base model into its file's metadata, where Radiance

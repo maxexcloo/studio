@@ -148,7 +148,10 @@ func TestStudioPutsToUseWhatLandedWhileItWasAway(t *testing.T) {
 	land("harbour.safetensors")
 	f := r.studio(t, dir)
 	eventually(t, "the LoRA is recorded", func() bool { return recorded(t, f, "loras", "harbour") })
-	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=1", "", nil, 204).Body.Close()
+	eventually(t, "the LoRA's record is filled in", func() bool {
+		return apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200)).Version == 2
+	})
+	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=2", "", nil, 204).Body.Close()
 	f.Stop()
 	f.DB.Close()
 	land("tides.safetensors")
@@ -157,4 +160,28 @@ func TestStudioPutsToUseWhatLandedWhileItWasAway(t *testing.T) {
 	if recorded(t, f, "loras", "harbour") {
 		t.Error("a LoRA record someone deleted came back")
 	}
+}
+
+// A model that lands while Radiance is too busy to reload joins it once Radiance is free.
+func TestAModelJoinsRadianceOnceItIsFree(t *testing.T) {
+	t.Parallel()
+	r := newRemoteAgent(t)
+	fleet := &radiancefake.Fleet{}
+	fleet.Refuse("reload refused: Radiance is busy")
+	rad := httptest.NewServer(radiancefake.WithFleet(fleet))
+	t.Cleanup(rad.Close)
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+		func(s *plugin.Services) { s.Agent = r.client })
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", "/api/library/files", `{"url":"`+r.source+`/tides.safetensors","directory":"models"}`, nil, 202).Body.Close()
+	// Activity hears the file landed before Radiance takes it.
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		return ev.Kind == "library.download" && strings.Contains(string(ev.Data), `"state":"done"`)
+	})
+	if recorded(t, f, "models", "tides") {
+		t.Fatal("the model joined a busy Radiance")
+	}
+	time.Sleep(500 * time.Millisecond)
+	fleet.Refuse("")
+	eventually(t, "the model joins Radiance", func() bool { return recorded(t, f, "models", "tides") })
 }

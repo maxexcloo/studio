@@ -127,7 +127,7 @@ func TestModelFileDownloads(t *testing.T) {
 		t.Fatalf("upload not stored: %+v %v", uploaded, err)
 	}
 	apitest.Request(t, f, "PUT", "/api/library/files/loras/uploaded.safetensors", weights, nil, 409).Body.Close()
-	apitest.Request(t, f, "PUT", "/api/library/items/loras/other", `{"name":"Other","data":{"strength":0.7}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/loras/other", `{"name":"Other","version":1,"data":{"strength":0.7}}`, nil, 200).Body.Close()
 	moved := apitest.ReadJSON[agent.File](t, apitest.Request(t, f, "PATCH", "/api/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
 	// The record follows its file, keeping the old name as an alias.
 	var record string

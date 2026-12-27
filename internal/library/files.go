@@ -386,10 +386,11 @@ func (l library) advance(d agent.Download) {
 	if d.State == agent.Copied {
 		l.settleMove(d)
 	}
+	l.announce(l.Context, d)
+	// Radiance may be busy for minutes, long after the file landed.
 	if d.State == agent.Done && d.Directory == modelKind && d.From == "" {
 		l.joinRadiance(l.Context, d.Name, d.Path)
 	}
-	l.announce(l.Context, d)
 }
 
 // followRunning picks up, when Studio starts, the downloads still running and those that finished

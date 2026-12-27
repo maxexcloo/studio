@@ -265,19 +265,46 @@ func (l library) fleetChanged(ctx context.Context) {
 
 // joinRadiance serves a model file that has just landed as a model of its own, named by its stem,
 // unless a fleet entry already loads it or takes that name; a new model is Not Reviewed until an
-// administrator marks it. Radiance decides what it can serve: a file it refuses, such as one that
+// administrator marks it. It waits for a busy Radiance as a move does. Radiance decides what it can serve: a file it refuses, such as one that
 // isn't a model, stays in Files for Add to Radiance….
 func (l library) joinRadiance(ctx context.Context, name, file string) {
-	f, err := l.Agent.Fleet(ctx)
+	id, joined := fleetModelID(name), false
+	err := l.onceFree(func() (err error) {
+		joined, err = l.addToFleet(ctx, id, name, file)
+		return err
+	})
 	if err != nil {
-		slog.Warn("Studio could not read Radiance's fleet file to add a model", "file", name, "error", err)
+		slog.Warn("Radiance did not take a new model file as a model", "file", name, "error", err)
+	}
+	if !joined {
 		return
 	}
-	id := fleetModelID(name)
+	if _, err := get(ctx, l.Store, 0, modelKind, id); !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	var saved Entry
+	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+		saved, err = save(ctx, tx, Entry{Kind: modelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
+		return err
+	})
+	if err != nil {
+		slog.Warn("Studio could not record a new model", "model", id, "error", err)
+		return
+	}
+	l.changed(ctx, itemSaved, saved)
+}
+
+// addToFleet gives a model file a fleet entry named id, reporting false where one already loads the
+// file or takes the name.
+func (l library) addToFleet(ctx context.Context, id, name, file string) (bool, error) {
+	f, err := l.Agent.Fleet(ctx)
+	if err != nil {
+		return false, err
+	}
 	if referenced(f)[filepath.Clean(file)] != "" || slices.ContainsFunc(f.Models, func(m agent.FleetModel) bool {
 		return m.Name == id || strings.HasSuffix(m.Model, "/"+path.Base(name))
 	}) {
-		return
+		return false, nil
 	}
 	target := agent.File{Directory: modelKind, Name: name, Path: file}
 	if listing, err := l.Agent.List(ctx); err == nil {
@@ -295,21 +322,5 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 	_, _, err = l.applyFleet(ctx,
 		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },
 		func(ctx context.Context) (agent.Fleet, error) { return l.Agent.SetFleetModel(ctx, f.Version, entry) })
-	if err != nil {
-		slog.Warn("Radiance did not take a new model file as a model", "file", name, "error", err)
-		return
-	}
-	if _, err := get(ctx, l.Store, 0, modelKind, id); !errors.Is(err, sql.ErrNoRows) {
-		return
-	}
-	var saved Entry
-	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		saved, err = save(ctx, tx, Entry{Kind: modelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
-		return err
-	})
-	if err != nil {
-		slog.Warn("Studio could not record a new model", "model", id, "error", err)
-		return
-	}
-	l.changed(ctx, itemSaved, saved)
+	return err == nil, err
 }

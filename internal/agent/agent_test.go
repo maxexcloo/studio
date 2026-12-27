@@ -468,3 +468,38 @@ func TestReconnectAndRefusal(t *testing.T) {
 	}
 	noTemps(t, f.loras)
 }
+
+// Stopping Studio cuts off a download its own agent runs, but not one studio-agent runs elsewhere.
+func TestStoppingStudioCutsOffItsOwnDownloads(t *testing.T) {
+	held := make(chan struct{})
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-held
+		w.Write([]byte(content))
+	}))
+	defer source.Close()
+	client, err := Start(t.Context(), Config{MaxBytes: 1 << 20, Sources: []Source{{Origin: source.URL}},
+		Directories: map[string][]string{"loras": {t.TempDir()}, "models": {t.TempDir()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.Stops(t.Context()) {
+		t.Error("an idle agent holds Studio back")
+	}
+	d, err := client.Start(t.Context(), Request{URL: source.URL + "/a.safetensors", Directory: "loras", Name: "a.safetensors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !client.Stops(t.Context()) {
+		t.Error("a running download doesn't hold Studio back")
+	}
+	if elsewhere := NewClient(client.base, client.key); elsewhere.Stops(t.Context()) {
+		t.Error("a download studio-agent runs elsewhere holds Studio back")
+	}
+	close(held)
+	if err := client.Follow(t.Context(), d.ID, func(Download) {}); err != nil {
+		t.Fatal(err)
+	}
+	if client.Stops(t.Context()) {
+		t.Error("a finished download holds Studio back")
+	}
+}

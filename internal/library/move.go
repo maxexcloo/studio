@@ -32,20 +32,23 @@ func (l library) moveFile(ctx context.Context, a store.Account, in agent.Move) (
 // model loads: a copy that took minutes is worth more than one try.
 var reloadWaits = []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute}
 
+// onceFree tries again while Radiance is too busy, for as long as reloadWaits gives it.
+func (l library) onceFree(try func() error) error {
+	err := try()
+	for _, wait := range reloadWaits {
+		if !busy(err) || !l.pause(wait) {
+			break
+		}
+		err = try()
+	}
+	return err
+}
+
 // settleMove has Radiance use a moved model's copy, then has studio-agent remove the old file, or
 // the copy where Radiance refuses it. A Studio that stops partway settles it when it next starts.
 func (l library) settleMove(d agent.Download) {
 	ctx := l.Context
-	err := l.repointMove(ctx, d.ID)
-	for _, wait := range reloadWaits {
-		if !busy(err) {
-			break
-		}
-		if !l.pause(wait) {
-			return
-		}
-		err = l.repointMove(ctx, d.ID)
-	}
+	err := l.onceFree(func() error { return l.repointMove(ctx, d.ID) })
 	if ctx.Err() != nil {
 		return
 	}
