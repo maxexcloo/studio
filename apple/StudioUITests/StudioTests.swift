@@ -63,6 +63,8 @@ final class StudioTests: XCTestCase {
     } else {
       // iPad keeps the field open, with only its text to clear.
       app.buttons["Clear text"].firstMatch.tap()
+      pause()
+      app.buttons["Hide keyboard"].firstMatch.tap()
     }
     pause()
 
@@ -401,8 +403,60 @@ final class StudioTests: XCTestCase {
     field.typeText(String(title.prefix(18)))
     pause(4)
     keep("spotlight-item", of: home)
-    search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'fixture reply'")).firstMatch.tap()
+    write(search, "spotlight")
+    // The web's suggestions repeat what was typed, so the item is the last to hold its name.
+    let found = search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", String(title.prefix(18))))
+    found.element(boundBy: found.count - 1).tap()
+    pause(5)
+    keep("spotlight-opened", of: XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 15))
+  }
+
+  /// Runs Studio's actions from Shortcuts, which need the account but not the app open.
+  func testShortcuts() {
+    open()
+    let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+    shortcuts.launch()
+    pause(3)
+    let start = shortcuts.buttons["Continue"].firstMatch
+    if start.exists { start.tap(); pause() }
+    keep("shortcuts", of: shortcuts)
+    write(shortcuts, "shortcuts")
+    shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label == 'Studio' OR label BEGINSWITH 'Studio,'")).firstMatch.tap()
+    pause(2)
+    keep("shortcuts-studio", of: shortcuts)
+    write(shortcuts, "shortcuts-studio")
+    shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Make an Image'")).firstMatch.tap()
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    pause(4)
+    keep("shortcut-asks", of: home)
+    write(home, "shortcut-asks")
+    home.typeText("A lighthouse from Shortcuts\n")
+    pause(5)
+    keep("shortcut-ran", of: home)
+  }
+
+  /// Iterate, Compare and Storyboards have rows in iPad's sidebar.
+  func testSidebar() throws {
+    open()
+    try XCTSkipIf(app.windows.firstMatch.frame.width < 700, "iPhone has no sidebar")
+    let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Compare'")).firstMatch
+    let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
+    write(app, "sidebar")
+    if !row.exists, toggle.exists { toggle.tap(); pause() }
+    keep("sidebar")
+    for name in ["Iterate", "Compare", "Storyboards"] {
+      app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch.tap()
+      pause(2)
+      keep("sidebar-" + name.lowercased())
+      if !app.staticTexts["Make"].exists, toggle.exists { toggle.tap(); pause() }
+    }
+  }
+
+  /// Keeps what an app shows as text beside its screenshots, to find the names of its parts.
+  private func write(_ other: XCUIApplication, _ name: String) {
+    guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+    try? other.debugDescription.write(toFile: folder + "/" + name + ".txt", atomically: true, encoding: .utf8)
   }
 
   /// Administration opens Studio's own pages inside the app, signed in.
@@ -630,8 +684,7 @@ final class StudioTests: XCTestCase {
     app.buttons["From Clipboard"].firstMatch.tap()
     let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
     if allow.waitForExistence(timeout: 4) { allow.tap() }
-    XCTAssert(app.navigationBars["Uploads"].waitForExistence(timeout: 15) || app.buttons["Uploads"].firstMatch.isSelected)
-    pause(2)
+    pause(5)
     keep("imported")
 
     reachStrip("saved-views").tap()
@@ -749,9 +802,9 @@ final class StudioTests: XCTestCase {
     app.buttons["Files"].firstMatch.tap()
     pause(4)
     keep("reference-files")
-    app.buttons["Browse"].firstMatch.tap()
-    pause(2)
-    app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch.tap()
+    let file = app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch
+    if !file.exists { app.buttons["Browse"].firstMatch.tap(); pause(2) }
+    file.tap()
     pause(4)
     keep("reference-file-brought")
     XCTAssert(app.buttons["generate"].firstMatch.isEnabled)

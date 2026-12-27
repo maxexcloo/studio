@@ -27,6 +27,10 @@ struct StudioCommands: Commands {
             .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
         }
         Divider()
+        ForEach(Place.making.filter(session.has)) { place in
+          Button(place.title) { session.router.place = place }
+        }
+        Divider()
         Button("Activity") { session.router.sheet = .activity }
           .keyboardShortcut("0")
       }

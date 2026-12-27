@@ -152,6 +152,7 @@ extension Session {
     if has(plugin: "reddit"), host == "redd.it" || host == "reddit.com" || host.hasSuffix(".reddit.com") {
       return router.open(.reddit(path: link.path()))
     }
+    if has(plugin: "civitai"), let page = CivitaiLink(link.absoluteString) { return open(page) }
     notice = "Importing…"
     await perform {
       brought = try await send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString)))
