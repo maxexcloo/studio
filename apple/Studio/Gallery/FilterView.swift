@@ -10,39 +10,21 @@ struct FilterView: View {
   @State private var facets: StoreGalleryFacets?
   @State private var failure: String?
 
-  private static let ranges = [(1, "Today"), (7, "Past Week"), (30, "Past Month"), (365, "Past Year")]
 
   var body: some View {
     NavigationStack {
       Form {
         Section {
           if query.view.rating == nil {
-            Picker("Rating", selection: $query.rating) {
-              Text("Any").tag(GalleryQuery.Rating?.none)
-              ForEach(GalleryQuery.Rating.allCases) { Text($0.title).tag(Optional($0)) }
-            }
+            choice("Rating", $query.rating, GalleryQuery.Rating.allCases.map { ($0, $0.title, $0.rawValue) }, facets?.ratings)
           }
-          Picker("Viewed", selection: $query.viewed) {
-            Text("Any").tag(Bool?.none)
-            Text("Unviewed").tag(Optional(false))
-            Text("Viewed").tag(Optional(true))
-          }
-          Picker("Date", selection: $query.days) {
-            Text("Any").tag(Int?.none)
-            ForEach(Self.ranges, id: \.0) { Text($0.1).tag(Optional($0.0)) }
-          }
+          choice("Viewed", $query.viewed, [(false, "Unviewed", "unviewed"), (true, "Viewed", "viewed")], facets?.viewed)
+          choice("Date", $query.days, GalleryQuery.ranges, facets?.dates)
           if query.kind == .video {
-            Picker("Length", selection: $query.length) {
-              Text("Any").tag(GalleryQuery.Length?.none)
-              ForEach(GalleryQuery.Length.allCases) { Text($0.title).tag(Optional($0)) }
-            }
+            choice("Length", $query.length, GalleryQuery.Length.allCases.map { ($0, $0.title, $0.rawValue) }, facets?.lengths)
           }
-          if facets?.comparisons.isEmpty == false || query.compared != nil {
-            Picker("Comparison", selection: $query.compared) {
-              Text("Any").tag(Bool?.none)
-              Text("Compared").tag(Optional(true))
-              Text("Standalone").tag(Optional(false))
-            }
+          if session.has(plugin: "compare"), query.view != .comparisons {
+            choice("Comparison", $query.compared, [(true, "Compared", "compared"), (false, "Standalone", "standalone")], facets?.comparisons ?? [])
           }
           if facets?.hasVersions == true || query.originals {
             Toggle("Originals Only", isOn: $query.originals)
@@ -51,8 +33,11 @@ struct FilterView: View {
         if let facets {
           Section {
             facet("Family", facets.families, $query.families)
-            facet("LoRA", facets.loras, $query.loras)
-            facet("Model", facets.models, $query.models)
+            facet("LoRA", facets.loras, $query.loras) { id in
+              let family = session.catalogue.loras[id]?.family ?? ""
+              return facets.families.first(where: { $0.value == family })?.label ?? family.capitalized
+            }
+            facet("Model", facets.models, $query.models) { session.catalogue.model($0)?.family ?? "" }
             facet("Origin", query.view.origin == nil ? facets.origins : [], $query.origins, named: StoreMedia.named(origin:))
             facet("Shape", facets.aspects, $query.aspects)
             facet("Size", facets.sizes, $query.sizes)
@@ -83,12 +68,29 @@ struct FilterView: View {
     #endif
   }
 
+  /// One choice of a few, leaving out those that would show nothing.
+  @ViewBuilder private func choice<Value: Hashable>(
+    _ title: String, _ chosen: Binding<Value?>, _ all: [(value: Value, title: String, key: String)], _ counts: [StoreFacetValue]?
+  ) -> some View {
+    let count = { key in counts?.first(where: { $0.value == key })?.count ?? 0 }
+    let shown = all.filter { counts == nil || $0.value == chosen.wrappedValue || count($0.key) > 0 }
+    if !shown.isEmpty {
+      Picker(title, selection: chosen) {
+        Text("Any").tag(Value?.none)
+        ForEach(shown, id: \.key) { one in
+          Text(counts == nil ? one.title : "\(one.title) · \(count(one.key).formatted())").tag(Optional(one.value))
+        }
+      }
+    }
+  }
+
   @ViewBuilder private func facet(
-    _ title: String, _ values: [StoreFacetValue], _ chosen: Binding<[String]>, named name: ((String) -> String)? = nil, more: GalleryQuery? = nil
+    _ title: String, _ values: [StoreFacetValue], _ chosen: Binding<[String]>, named name: ((String) -> String)? = nil,
+    more: GalleryQuery? = nil, family: ((String) -> String)? = nil
   ) -> some View {
     if !values.isEmpty || !chosen.wrappedValue.isEmpty {
       NavigationLink {
-        FacetView(title: title, values: values, more: more, name: name, chosen: chosen)
+        FacetView(title: title, values: values, more: more, name: name, family: family, chosen: chosen)
       } label: {
         LabeledContent(title) {
           if !chosen.wrappedValue.isEmpty { Text(chosen.wrappedValue.count, format: .number) }
@@ -116,6 +118,8 @@ private struct FacetView: View {
   /// The gallery to search in Studio, where it has more of them than were listed.
   let more: GalleryQuery?
   let name: ((String) -> String)?
+  /// The family a value belongs to, which heads it.
+  let family: ((String) -> String)?
   @Binding var chosen: [String]
   @State private var search = ""
   @State private var found: [StoreFacetValue]?
@@ -126,9 +130,15 @@ private struct FacetView: View {
   }
 
   var body: some View {
-    List(shown, id: \.value) { value in
-      Toggle(isOn: on(value.value)) {
-        LabeledContent(label(value)) { Text(value.count, format: .number) }
+    List {
+      ForEach(groups, id: \.family) { group in
+        Section(group.family) {
+          ForEach(group.values, id: \.value) { value in
+            Toggle(isOn: on(value.value)) {
+              LabeledContent(label(value)) { Text(value.count, format: .number) }
+            }
+          }
+        }
       }
     }
     .navigationTitle(title)
@@ -138,6 +148,21 @@ private struct FacetView: View {
       guard let more, !search.isEmpty else { return found = nil }
       guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
       if let tags = try? await session.send(more.tags(named: search)) { found = tags }
+    }
+  }
+
+  /// By family, A to Z, with Other and Cloud last; without headings where there is only one.
+  private var groups: [(family: String, values: [StoreFacetValue])] {
+    guard let family else { return [("", shown)] }
+    let groups = Dictionary(grouping: shown) { value in
+      let name = family(value.value)
+      return name.isEmpty ? "Other" : name
+    }
+    guard groups.count > 1 else { return [("", shown)] }
+    let last = ["Other", "Cloud"]
+    return groups.map { (family: $0.key, values: $0.value) }.sorted { a, b in
+      let (x, y) = (last.firstIndex(of: a.family) ?? -1, last.firstIndex(of: b.family) ?? -1)
+      return x == y ? a.family.localizedStandardCompare(b.family) == .orderedAscending : x < y
     }
   }
 
@@ -151,15 +176,22 @@ private struct FacetView: View {
 }
 
 extension GalleryQuery {
+  /// How far back Date goes, by Studio's names.
+  static let ranges: [(value: Int, title: String, key: String)] = [
+    (1, "Today", "today"), (7, "Past Week", "week"), (30, "Past Month", "month"), (365, "Past Year", "year"),
+  ]
+
   /// What there is to filter by, with the filters already on.
   var facets: StudioRequest<StoreGalleryFacets> {
     API.getGalleryFilters(
       aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
       comparison: compared.map { $0 ? "compared" : "standalone" }, comparisons: view == .comparisons ? "1" : nil, family: families, folded: view == .runs ? "1" : nil,
+      from: days.map { String(Int(Date.now.timeIntervalSince1970 - Double($0) * 86_400) * 1000) },
       imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras,
       maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
-      origin: view.origin.map { [$0] } ?? origins, originals: originals ? "1" : nil,
-      q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil, size: sizes, tag: tags,
+      origin: view.origin.map { [$0] } ?? origins, originRef: view.ref, originals: originals ? "1" : nil,
+      q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil,
+      set: view.run.map(String.init), size: sizes, tag: tags,
       uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
       viewed: viewed.map { $0 ? "true" : "false" })
   }

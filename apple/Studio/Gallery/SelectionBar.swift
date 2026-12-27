@@ -32,6 +32,15 @@ struct SelectionBar: View {
       if list.query.kind != .audio, !engines.isEmpty {
         Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
           ForEach(engines, id: \.id) { engine in Button(engine.name) { upscale(ids, with: engine) } }
+          let sizes = sizes(for: items, by: engines)
+          if !sizes.isEmpty {
+            Picker("Size", selection: Binding { UpscaleSize(session.catalogue.preferences?.upscaleSize) } set: { size in
+              session.catalogue.save(StorePreferencesInput(upscaleSize: size.key))
+            }) {
+              ForEach(sizes, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.inline)
+          }
         }
         .disabled(ids.isEmpty)
       }
@@ -86,6 +95,12 @@ struct SelectionBar: View {
 
   private func save(_ ids: [Int]) {
     Task { await session.perform { session.save(try await read(ids)) } }
+  }
+
+  /// The sizes the upscaler last chosen makes of the smallest item, which has the most to grow into.
+  private func sizes(for items: [StoreMedia], by engines: [QueueUpscaleEngine]) -> [UpscaleSize] {
+    guard let smallest = items.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return [] }
+    return (engines.first { $0.id == session.catalogue.preferences?.upscaleEngine } ?? engines.first)?.sizes(for: smallest).map(\.size) ?? []
   }
 
   private func upscale(_ ids: [Int], with engine: QueueUpscaleEngine) {

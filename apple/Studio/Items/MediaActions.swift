@@ -88,7 +88,8 @@ struct ItemMenuRows {
 
   var groups: [MenuGroup] { [making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) } }
 
-  init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
+  /// `among` is the list it shows in, whose folded tiles stand for a whole chat.
+  init(item: StoreMedia, session: Session, among: GalleryQuery? = nil, delete: @escaping () -> Void) {
     let router = session.router
     func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
     var making: [MenuRow] = []
@@ -125,7 +126,11 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
-    if let run = item.setId, item.kind != "audio", item.hidden != true {
+    if among?.view == .chats, item.kind != "audio", item.hidden != true, case .gallery(let chat)? = among?.whole(of: item) {
+      organising.append(.button("Review Chat", "rectangle.stack") {
+        router.open(.review(GalleryQuery(kind: chat.kind, view: chat.view)))
+      })
+    } else if let run = item.setId, item.kind != "audio", item.hidden != true {
       organising.append(.button("Review Run", "rectangle.stack") {
         var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
         query.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
@@ -195,12 +200,17 @@ extension Session {
   func copies(of item: StoreMedia) -> [MenuRow] {
     var rows: [MenuRow] = []
     if item.kind == "image" { rows.append(.button("Copy Image", "photo") { self.copyImage(item) }) }
-    if !item.prompt.isEmpty {
-      rows.append(.button("Copy Prompt", "text.quote") {
-        Pasteboard.copy(item.prompt)
-        self.notice = "Prompt Copied"
+    func text(_ name: String, _ symbol: String, _ value: String?) {
+      guard let value, !value.isEmpty else { return }
+      rows.append(.button("Copy \(name)", symbol) {
+        Pasteboard.copy(value)
+        self.notice = "\(name) Copied"
       })
     }
+    text("Prompt", "text.quote", item.prompt)
+    text("Negative Prompt", "text.badge.minus", item.settings.negative)
+    text("Title", "textformat", item.title)
+    text("Notes", "note.text", item.notes)
     rows.append(.button("Copy Details", "doc.text") {
       Task {
         // The item's own read adds its file size and timing, which a list's copy lacks.

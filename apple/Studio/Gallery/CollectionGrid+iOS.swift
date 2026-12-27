@@ -82,7 +82,7 @@
           let look = grid.look
           cell.configurationUpdateHandler = { cell, state in
             cell.contentConfiguration = UIHostingConfiguration {
-              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges).environment(session)
+              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges, unviewed: look.unviewed).environment(session)
             }
             .margins(.all, 0)
           }
@@ -321,6 +321,7 @@
     private lazy var length = badge(UILabel())
     private lazy var pile = badge(UILabel())
     private lazy var note = badge(UILabel())
+    private lazy var fresh = badge(UIImageView(image: Self.dot))
     private lazy var day = badge(UILabel())
     private lazy var shade = UIView()
     private lazy var tick = badge(UIImageView())
@@ -358,11 +359,16 @@
       let stack = look.badges ? item.stack ?? 1 : 1
       if stack > 1 { write("\(stack)", on: pile, symbol: "square.stack") }
       set(pile, shown: stack > 1)
+      let new = look.unviewed && item.viewedAt == nil
+      if new || dotted {
+        dotted = true
+        fresh.isHidden = !new
+      }
       let words = look.notes[item.id]
       if words != nil || noted {
         noted = true
-        if let text = words?.differs { write(text, on: note) }
-        note.isHidden = words?.differs == nil
+        if let text = words?.foot { write(text, on: note) }
+        note.isHidden = words?.foot == nil
         if let text = words?.day { write(text, on: day) }
         day.isHidden = words?.day == nil
       }
@@ -378,6 +384,8 @@
       systemName: "checkmark.circle.fill",
       withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3).applying(
         UIImage.SymbolConfiguration(paletteColors: [.white, UIColor(named: "AccentColor") ?? .tintColor])))?.withRenderingMode(.alwaysOriginal)
+    private static let dot = UIImage(
+      systemName: "circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
     private static let empty = UIImage(systemName: "circle", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3))
 
     /// White over a picture's corner, its shadow drawn once.
@@ -413,6 +421,7 @@
     }
     private var made = false
     private var noted = false
+    private var dotted = false
 
     override func updateConfiguration(using state: UICellConfigurationState) {
       if state.isEditing || selecting {
@@ -447,10 +456,14 @@
         tick.frame.origin = CGPoint(x: bounds.maxX - tick.bounds.width - edge, y: bounds.maxY - tick.bounds.height - edge)
         if made, !length.isHidden, !tick.isHidden { length.frame.origin.y = edge }
       }
+      if dotted {
+        let beside = [made && !pile.isHidden ? pile.frame.minX : nil, made && !length.isHidden && length.frame.minY <= edge ? length.frame.minX : nil]
+        fresh.frame.origin = CGPoint(x: (beside.compactMap { $0 }.min() ?? bounds.maxX) - fresh.bounds.width - edge, y: edge + 2)
+      }
       if noted {
         // Each stops short of what shares its edge.
         let foot = [made && !length.isHidden && length.frame.minY > edge ? length.frame.minX : nil, selecting && !tick.isHidden ? tick.frame.minX : nil]
-        let head = [made && !pile.isHidden ? pile.frame.minX : nil, made && !length.isHidden && length.frame.minY <= edge ? length.frame.minX : nil]
+        let head = [dotted && !fresh.isHidden ? fresh.frame.minX : nil, made && !pile.isHidden ? pile.frame.minX : nil, made && !length.isHidden && length.frame.minY <= edge ? length.frame.minX : nil]
         func fit(_ view: UILabel, before others: [CGFloat?]) {
           view.frame.size.width = min(view.bounds.width, max(0, (others.compactMap { $0 }.min() ?? bounds.maxX) - edge * 2))
         }

@@ -422,14 +422,14 @@
       if item.kind == "audio" {
         loader.clear()
         tile.picture.contents = nil
-        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: pixels / tile.scale), note: note, badges: look.badges), session)
-        tile.mark(nil, nil, nil, nil, nil)
+        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: pixels / tile.scale), note: note, badges: look.badges, unviewed: look.unviewed), session)
+        tile.mark(nil, nil, nil, nil, nil, unviewed: false)
       } else {
         tile.host(nil, session)
         loader.load(item, pixels: pixels, from: session.account.images) { [tile] image in tile.set(image) }
         tile.mark(
           !look.badges ? nil : item.liked ? "hand.thumbsup.fill" : item.disliked ? "hand.thumbsdown.fill" : nil,
-          look.badges ? item.length : nil, look.badges ? item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil } : nil, note?.differs, note?.day)
+          look.badges ? item.length : nil, look.badges ? item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil } : nil, note?.foot, note?.day, unviewed: look.unviewed && item.viewedAt == nil)
       }
       tile.select(selecting ? isSelected : nil)
       tile.marked = isSelected
@@ -502,7 +502,7 @@
       }
     }
 
-    func mark(_ rating: String?, _ length: String?, _ pile: String?, _ note: String?, _ day: String?) {
+    func mark(_ rating: String?, _ length: String?, _ pile: String?, _ note: String?, _ day: String?, unviewed: Bool) {
       badge("rating", rating) { name in
         let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage())
         view.symbolConfiguration = NSImage.SymbolConfiguration(textStyle: .caption1)
@@ -513,6 +513,12 @@
       badge("pile", pile, Self.text)
       badge("note", note, Self.text)
       badge("day", day, Self.text)
+      badge("fresh", unviewed ? "circle.fill" : nil) { name in
+        let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage())
+        view.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+        view.contentTintColor = .systemBlue
+        return view
+      }
       needsLayout = true
     }
 
@@ -587,7 +593,11 @@
         view.setFrameSize(CGSize(width: min(view.intrinsicContentSize.width, max(0, end - edge * 2)), height: view.frame.height))
         return view
       }
-      if let day = fit("day", before: [badges["pile"], high == edge ? badges["length"] : nil]) { day.setFrameOrigin(CGPoint(x: edge, y: edge)) }
+      if let fresh = badges["fresh"] {
+        let beside = [badges["pile"], high == edge ? badges["length"] : nil].compactMap { $0?.frame.minX }.min() ?? bounds.maxX
+        fresh.setFrameOrigin(CGPoint(x: beside - fresh.frame.width - edge, y: edge + 2))
+      }
+      if let day = fit("day", before: [badges["fresh"], badges["pile"], high == edge ? badges["length"] : nil]) { day.setFrameOrigin(CGPoint(x: edge, y: edge)) }
       if let note = fit("note", before: [tick, high == edge ? nil : badges["length"]]) {
         note.setFrameOrigin(CGPoint(x: edge, y: bounds.maxY - note.frame.height - edge))
         badges["rating"]?.setFrameOrigin(CGPoint(x: edge, y: note.frame.minY - size("rating").height - 3))

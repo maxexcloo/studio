@@ -100,6 +100,14 @@ final class Queue {
   }
 
   subscript(id: Int) -> QueuedJob? { jobs[id] }
+
+  /// The work waiting, running and failed on any of some items, newest first.
+  func working(on items: Set<Int>) -> [QueuedJob] {
+    // Read for its changes alone, as the jobs aren't watched.
+    _ = sections
+    return jobs.values.filter { $0.job.parentId.map(items.contains) ?? false }.sorted { $0.id > $1.id }
+  }
+
   var isEmpty: Bool { sections.isEmpty && downloads.isEmpty }
   var paused: Bool { state?.paused == true || state?.held == true }
 

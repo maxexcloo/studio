@@ -22,6 +22,8 @@ final class MediaList {
   /// What a search describes, after what its words find.
   private(set) var similar: [StoreMedia] = []
   private(set) var state = State.loading
+  /// Whether Similar waits for Studio to look at its item.
+  private(set) var pending = false
   /// What the grid writes over its tiles.
   private(set) var notes: [Int: TileNote] = [:]
   /// The item last shown full screen, which the list keeps in view to return to.
@@ -54,6 +56,12 @@ final class MediaList {
     await Task { await start() }.value
   }
 
+  /// Shows items already at hand until the list loads.
+  func seed(_ known: [StoreMedia]) {
+    guard !started, items.isEmpty else { return }
+    replace(ordered(known))
+  }
+
   private func start() async {
     listening = session.listen { [weak self] in self?.receive($0) }
     if query == GalleryQuery() {
@@ -72,6 +80,7 @@ final class MediaList {
       let page = try await session.send(query.page(after: nil, limit: Self.page))
       replace(ordered(page.items))
       cursor = page.nextCursor
+      pending = page.pending == true
       describe()
       state = .ready
       let cache = session.account.cache
@@ -123,13 +132,13 @@ final class MediaList {
   }
 
   /// Works out what each tile says besides its picture, away from the main thread.
-  func annotate(differences: Bool, days: Bool) async {
+  func annotate(captions: Bool, differences: Bool, days: Bool) async {
     let days = days && query.byDay
-    guard differences || days else {
+    guard captions || differences || days else {
       if !notes.isEmpty { notes = [:] }
       return
     }
-    let found = await TileNote.all(query.byDay ? self.days.map(\.items) : [items], differences: differences, days: days)
+    let found = await TileNote.all(query.byDay ? self.days.map(\.items) : [items], captions: captions, differences: differences, days: days)
     if !Task.isCancelled, found != notes { notes = found }
   }
 
