@@ -166,9 +166,14 @@ func freshVariations(source string, earlier, offered []string, count int) (kept 
 		if p = strings.TrimSpace(p); p == "" || len(kept) == count {
 			continue
 		}
+		// One that only rearranges the source's words changes none to compare by, so it compares whole.
+		known := source
+		if prompts.Added(p, source) == 0 {
+			known = ""
+		}
 		alike := func(limit float64) func(string) bool {
 			return func(other string) bool {
-				return strings.EqualFold(p, strings.TrimSpace(other)) || prompts.Overlap(p, other, source) >= limit
+				return strings.EqualFold(p, strings.TrimSpace(other)) || prompts.Overlap(p, other, known) >= limit
 			}
 		}
 		switch {
