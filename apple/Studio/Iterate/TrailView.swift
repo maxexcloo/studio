@@ -89,7 +89,7 @@ struct TrailView: View {
     .onStudioEvent { model?.receive($0) }
     .onChange(of: store.changes) { model?.arrange() }
     .sensoryFeedback(.impact(weight: .light), trigger: sent)
-    .onDisappear { store.settle() }
+    .onAppear { store.opened(id) }
     .alert("Rename Session", isPresented: $renaming) {
       TextField("Title", text: $name)
       Button("Cancel", role: .cancel) {}

@@ -170,11 +170,7 @@ struct PendingTile: View {
     }
   }
 
-  /// Opens the job in Activity, or Activity alone once the job has left it.
-  private func show(_ job: StoreJob) {
-    session.queue.opening = session.queue[job.id]?.id
-    router.sheet = .activity
-  }
+  private func show(_ job: StoreJob) { router.show(job: job.id, in: session.queue) }
 
   static func status(_ job: StoreJob) -> String {
     let waiting = job.waiting.flatMap { $0.isEmpty ? nil : $0 }

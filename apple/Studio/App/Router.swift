@@ -39,6 +39,12 @@ final class Router {
     self[place].append(route)
   }
 
+  /// Opens a job in Activity, or Activity alone once the job has left it.
+  func show(job: Int, in queue: Queue) {
+    queue.opening = queue[job]?.id
+    sheet = .activity
+  }
+
   /// Opens a route from what stands over the screen, which closes, so going back returns to that screen.
   func leave(for route: Route) {
     sheet = nil

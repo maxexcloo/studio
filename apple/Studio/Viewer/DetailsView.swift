@@ -202,8 +202,8 @@ struct DetailsView<Leading: View>: View {
     let ref = item.originRef ?? ""
     let name = item.originName
     LabeledContent("From") {
-      if ref.hasPrefix("trail:") {
-        Button(name) { router.open(.trail(ref)) }
+      if ref.hasPrefix(Trail.prefix) {
+        Button(name) { router.open(.trail(String(ref.dropFirst(Trail.prefix.count)))) }
       } else if item.origin == "chat", !ref.isEmpty, session.has(plugin: "chat") {
         Button(name) { router.open(.chat(ref)) }
       } else if item.origin == "dream", let project = Int(ref), session.has(plugin: "dream") {

@@ -52,7 +52,7 @@ struct ViewerStrip: View {
     HStack(spacing: 4) {
       StripRow(
         items: items(source), current: item.id, working: source == .versions ? working : [],
-        reached: { if source == .results { results.reached($0) } }, pick: { choose($0, from: source) }, open: { router.sheet = .activity })
+        reached: { if source == .results { results.reached($0) } }, pick: { choose($0, from: source) }, open: { router.show(job: $0, in: session.queue) })
       if sources.count > 1 || comparison != nil { menu(sources, source) }
     }
     .padding(6)
@@ -153,13 +153,13 @@ private struct StripRow: View {
   let working: [QueuedJob]
   let reached: (Int) -> Void
   let pick: (Int) -> Void
-  let open: () -> Void
+  let open: (Int) -> Void
 
   var body: some View {
     ScrollViewReader { reader in
       ScrollView(.horizontal) {
         LazyHStack(spacing: 4) {
-          ForEach(working) { StripJob(entry: $0, open: open) }
+          ForEach(working) { entry in StripJob(entry: entry) { open(entry.id) } }
           ForEach(items) { item in
             StripThumb(item: item, current: item.id == current) { pick(item.id) }
               .onAppear { reached(item.id) }
