@@ -25,11 +25,11 @@ const across = (page: Page, name: string) =>
 const tall = (page: Page) =>
   page.addStyleTag({ content: ".page-view > * { min-height: 3000px !important }" });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-/** Nothing a swipe sets stays on the shown page, and the pages drawn beside it wait out of view. */
+/** Nothing a swipe sets stays on the shown page; those drawn beside it may wait moved out of view. */
 const clean = (page: Page) =>
   expect(
     page.locator(
-      '.page-view:not([data-hidden]):is([data-peek], [data-slide]), .page-view[style*="translate"]',
+      '.page-view:not([data-hidden]):is([data-peek], [data-slide]), .page-view[style*="translate"]:not([data-peek])',
     ),
   ).toHaveCount(0);
 

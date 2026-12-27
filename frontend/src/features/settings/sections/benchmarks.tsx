@@ -1,7 +1,12 @@
 import { Download, Info, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { BenchmarkEntry, StoreBenchmark, StoreSuite } from "../../../api/types.gen";
+import type {
+  BenchmarkEntry,
+  HttpapiModelEntry,
+  StoreBenchmark,
+  StoreSuite,
+} from "../../../api/types.gen";
 import { dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import {
@@ -88,7 +93,12 @@ function downloadBenchmark(b: StoreBenchmark, payload: unknown) {
 export function BenchmarkResults(props: {
   suite: ResultSuite;
   keep: (model: string, name: string) => boolean;
-  sort: (rows: StatRow[]) => { rows: StatRow[]; sorted: string; sortKey: string };
+  sort: (rows: StatRow[]) => {
+    rows: StatRow[];
+    sorted: string;
+    ascending: boolean;
+    sortKey: string;
+  };
 }) {
   const benchmarks = useBenchmarks();
   const remove = useDeleteBenchmark();
@@ -135,6 +145,7 @@ export function BenchmarkResults(props: {
         <StatTable
           nameLabel="Model"
           sorted={table().sorted}
+          ascending={table().ascending}
           sortKey={table().sortKey}
           rows={table().rows}
         />
@@ -270,7 +281,7 @@ export function RunsUnderWay() {
 
 /**
  * Run Benchmark, on the toolbar's right where a benchmark is installed: a dialog of the benchmarks,
- * each running on the models picked one after another, and the runs done.
+ * each running on the models picked one after another, Run All for all of them, and the runs done.
  */
 export function RunBenchmark() {
   const benchmarks = useBenchmarks();
@@ -280,7 +291,12 @@ export function RunBenchmark() {
   const [quick, setQuick] = createSignal(true);
   const installed = () => sortedBy(benchmarks.data?.runner.installed ?? [], (s) => SUITES[s]);
   const past = () => (benchmarks.data?.runner.runs ?? []).filter((r) => !underWay(r));
-  const choose = (suite: StoreSuite) =>
+  const runs = (m: HttpapiModelEntry, suite: StoreSuite) =>
+    suite === "media" || suite === "mediabench"
+      ? m.capabilities.kind === "image" || m.capabilities.kind === "video"
+      : m.capabilities.kind === "chat";
+  // Without a suite, each model picked runs every benchmark that takes it.
+  const choose = (suite?: StoreSuite) =>
     chooseMany({
       title: "Choose Models",
       action: "Run",
@@ -288,10 +304,7 @@ export function RunBenchmark() {
         (models.data ?? [])
           .filter(
             (m) =>
-              !m.id.startsWith("cloud/") &&
-              (suite === "media" || suite === "mediabench"
-                ? m.capabilities.kind === "image" || m.capabilities.kind === "video"
-                : m.capabilities.kind === "chat"),
+              !m.id.startsWith("cloud/") && (suite ? [suite] : installed()).some((s) => runs(m, s)),
           )
           .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
         (m) => ({
@@ -310,7 +323,19 @@ export function RunBenchmark() {
         onOpenChange={setOpen}
         title="Run Benchmark"
         footer={
-          <DialogFooter>
+          <DialogFooter
+            leading={
+              <Show when={installed().length > 1}>
+                <Button
+                  variant="secondary"
+                  title="Runs every benchmark on the models picked."
+                  onClick={() => choose()}
+                >
+                  Run All
+                </Button>
+              </Show>
+            }
+          >
             <Button onClick={() => setOpen(false)}>Done</Button>
           </DialogFooter>
         }

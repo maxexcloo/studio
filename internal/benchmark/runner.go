@@ -66,6 +66,13 @@ type Run struct {
 	Quick bool        `json:"quick"`
 }
 
+// Request asks for a suite on a model, or for every installed one that runs it where Suite is empty.
+type Request struct {
+	Suite store.Suite `json:"suite,omitempty"`
+	Model string      `json:"model"`
+	Quick bool        `json:"quick"`
+}
+
 // Entry is a run with who asked for it, how it went and, for a media test, what it measured.
 type Entry struct {
 	Run

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowLeft, Ellipsis } from "lucide";
+import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
@@ -186,28 +186,18 @@ export function Thread(props: { id: string }) {
           </Button>
         }
       >
-        {/* The sidebar holds New Chat where it shows. */}
-        <Show when={props.id !== "new"}>
-          <NewChat class="lg:hidden" />
-        </Show>
-        <Show
-          when={conversation()}
-          fallback={
-            // Holds the menu's place until the chat loads, so New Chat doesn't move aside.
-            <Show when={props.id !== "new"}>
-              <Button variant="ghost" label="More" class="invisible -mr-2">
-                <Icon of={Ellipsis} />
-              </Button>
-            </Show>
-          }
-        >
+        <Show when={conversation()}>
           {(c) => (
             <Menu
               label="Chat Actions"
-              trigger={(t) => <MoreButton {...t} class="-mr-2" />}
+              trigger={(t) => <MoreButton {...t} class="lg:-mr-2" />}
               items={chatMenu(c(), navigate, projectMenu, false, results.data)}
             />
           )}
+        </Show>
+        {/* The sidebar holds New Chat where it shows. */}
+        <Show when={props.id !== "new"}>
+          <NewChat class="-mr-2 lg:hidden" />
         </Show>
       </DetailHeader>
       <div class="relative flex min-h-0 flex-1 flex-col">

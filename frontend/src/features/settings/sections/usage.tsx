@@ -18,6 +18,13 @@ import { Toolbar } from "../../../ui/toolbar";
 import { originName } from "../../gallery/origins";
 
 type Sort = "failed" | "name" | "results" | "time";
+/** The model table's column each sort goes by. */
+const COLUMNS: Record<Sort, string> = {
+  failed: "Failed",
+  name: "Model",
+  results: "Results",
+  time: "GPU Time",
+};
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "failed", label: "Failed", order: ["Most Failures", "Fewest Failures"] }],
   [{ value: "time", label: "GPU Time", order: ["Most GPU Time", "Least GPU Time"] }],
@@ -212,20 +219,23 @@ export default function Usage() {
         <Group collapsible title="By Model" note={rows().length || undefined}>
           <StatTable
             nameLabel="Model"
+            sorted={COLUMNS[sorting.by]}
+            ascending={(sorting.by === "name") !== sorting.descending}
+            sortKey={`${sorting.by}:${sorting.descending}`}
             rows={rows().map((r) => ({
               key: `${r.kind}\n${r.model}`,
               name: r.name,
               flag: KINDS[r.kind] ?? r.kind,
               stats: [
-                ["Results", number(r.outputs)],
+                ["Results", number(r.outputs), r.outputs || undefined],
                 [
                   "Liked",
                   r.starred ? String(Math.round((r.starred / r.marked) * 100)) : undefined,
-                  undefined,
+                  r.starred ? r.starred / r.marked : undefined,
                   "%",
                 ],
-                ["Failed", number(r.failed)],
-                ["GPU Time", amount(r.ms / unit().ms), undefined, unit().name],
+                ["Failed", number(r.failed), r.failed || undefined],
+                ["GPU Time", amount(r.ms / unit().ms), r.ms || undefined, unit().name],
               ],
             }))}
           />
@@ -234,12 +244,13 @@ export default function Usage() {
           <Group collapsible title="By Origin" note={origins().length}>
             <StatTable
               nameLabel="Origin"
+              sorted="Results"
               rows={origins().map((o) => ({
                 key: o.origin,
                 name: originName(o.origin),
                 stats: [
-                  ["Results", number(o.outputs)],
-                  ["Failed", number(o.failed)],
+                  ["Results", number(o.outputs), o.outputs || undefined],
+                  ["Failed", number(o.failed), o.failed || undefined],
                 ],
               }))}
             />

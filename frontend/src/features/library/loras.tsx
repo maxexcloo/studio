@@ -195,7 +195,7 @@ export function Loras() {
           ? [
               {
                 label: l.outdated ? "Update" : "Install",
-                hint: l.outdated ? l.latest.name : undefined,
+                description: l.outdated ? l.latest.name : undefined,
                 icon: <Icon of={Download} />,
                 onSelect: () =>
                   void install
@@ -378,13 +378,12 @@ export function Loras() {
             label="More"
             placement="bottom-end"
             items={[
-              ...browse({ civitai: "lora", reddit: false }).map(browseRow),
               ...(hasPlugin(me, "civitai")
                 ? [
                     {
                       label: "Check for Updates",
                       icon: <Icon of={RefreshCw} />,
-                      hint: checked()
+                      description: checked()
                         ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
                         : undefined,
                       disabled: check.isPending,
@@ -392,6 +391,11 @@ export function Loras() {
                     },
                   ]
                 : []),
+              // Civitai alone, so it follows the row above.
+              ...browse({ civitai: "lora", reddit: false }).map((item) => ({
+                ...browseRow(item),
+                divider: true,
+              })),
               {
                 label: "Export LoRAs",
                 icon: <Icon of={Download} />,

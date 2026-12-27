@@ -23,7 +23,7 @@ type Admin struct {
 	ApplyUpdate  Call[None, any]
 
 	Benchmarks      Call[BenchmarkQuery, any]
-	RunBenchmark    Call[benchmark.Run, any]
+	RunBenchmark    Call[benchmark.Request, any]
 	StopBenchmark   Call[None, any]
 	DeleteBenchmark Call[BenchmarkID, any]
 

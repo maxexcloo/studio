@@ -11,6 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -108,5 +110,31 @@ func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
 	if len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 || got[0].Waiting != 2 ||
 		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 || got[1].Waiting != 2 {
 		t.Fatalf("cards: %+v", got)
+	}
+}
+
+// Without a suite, a run queues every installed benchmark that takes the model and no other.
+func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	client := radiance.New(upstream.URL, "")
+	runner := benchmark.NewRunner(t.Context(), f.DB, client, upstream.URL, "", nil)
+	t.Cleanup(runner.Wait)
+	t.Cleanup(runner.Stop)
+	api := httpapi.API{DB: f.DB, Radiance: client, Benchmarks: runner}
+	run := func(model string) (benchmark.Status, error) {
+		got, err := api.Admin().RunBenchmark(t.Context(), store.Account{ID: 1, Role: store.Administrator, Access: store.Access{AllModels: true}}, benchmark.Request{Model: model, Quick: true})
+		status, _ := got.(benchmark.Status)
+		return status, err
+	}
+	status, err := run(radiancefake.ImageModel)
+	if err != nil || len(status.Runs) != 2 || status.Runs[0].Suite == status.Runs[1].Suite {
+		t.Fatalf("an image model's runs: %+v, %v", status.Runs, err)
+	}
+	// No text benchmark is installed here, so a text model has nothing to run.
+	if _, err := run(radiancefake.ChatModel); err == nil {
+		t.Fatal("a text model ran a media benchmark")
 	}
 }

@@ -285,24 +285,38 @@ func (a API) deleteBenchmark(ctx context.Context, account store.Account, in plug
 }
 
 // runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
-// tests against one of its image or video models.
-func (a API) runBenchmark(ctx context.Context, account store.Account, form benchmark.Run) (benchmark.Status, error) {
+// tests against one of its image or video models; without a suite, every installed one that runs the
+// model, one after another while it is loaded.
+func (a API) runBenchmark(ctx context.Context, account store.Account, form benchmark.Request) (benchmark.Status, error) {
 	if err := administrators(account); err != nil {
 		return benchmark.Status{}, err
 	}
-	if !slices.Contains(a.Benchmarks.Status().Installed, form.Suite) {
-		return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
+	suites := a.Benchmarks.Status().Installed
+	if form.Suite != "" {
+		if !slices.Contains(suites, form.Suite) {
+			return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
+		}
+		suites = []store.Suite{form.Suite}
 	}
 	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
 		return benchmark.Status{}, plugin.UpstreamError(err)
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
-	switch media := form.Suite.Media(); {
-	case i < 0 || radiance.CloudModel(form.Model), media && !models[i].Capabilities.Image && !models[i].Capabilities.Video, !media && !models[i].Capabilities.Chat:
+	suites = slices.DeleteFunc(suites, func(suite store.Suite) bool {
+		if i < 0 || radiance.CloudModel(form.Model) {
+			return true
+		}
+		can := models[i].Capabilities
+		return suite.Media() && !can.Image && !can.Video || !suite.Media() && !can.Chat
+	})
+	if len(suites) == 0 {
 		return benchmark.Status{}, plugin.Refuse(http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
-	case a.Benchmarks.Start(form, account.Name) != nil:
-		return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
+	}
+	for _, suite := range suites {
+		if a.Benchmarks.Start(benchmark.Run{Suite: suite, Model: form.Model, Quick: form.Quick}, account.Name) != nil {
+			return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
+		}
 	}
 	return a.benchmarkRuns(ctx), nil
 }

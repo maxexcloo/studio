@@ -15,7 +15,7 @@ const marks = (m: DreamModelQuality): Stat[] => [
   mark("Artefacts", m.artefacts),
   mark("Anatomy", m.anatomy),
   // Images checked before placement was marked leave a model without it.
-  m.placement ? mark("Placement", m.placement) : ["Placement", "", 0],
+  m.placement ? mark("Placement", m.placement) : ["Placement", undefined],
   mark("Text", m.lettering),
   mark("Sharpness", m.sharpness),
   mark("Composition", m.composition),

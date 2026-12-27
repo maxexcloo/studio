@@ -56,7 +56,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
 		modelDesc += "; run_benchmark/benchmarks: target model"
 		benchProps = `
-"suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark/benchmarks: benchmark suite."},
+"suite":{"enum":["all","betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark/benchmarks: benchmark suite, or all."},
 "quick":{"type":"boolean","description":"run_benchmark: run short form."},`
 		readParts = append(readParts, "benchmarks")
 		actParts = append(actParts, "run or stop a benchmark")
@@ -408,14 +408,25 @@ func (s services) benchmarks(ctx context.Context, a store.Account, action, suite
 		if admin.RunBenchmark == nil {
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 		}
-		return admin.RunBenchmark(ctx, a, benchmark.Run{Suite: store.Suite(suite), Model: model, Quick: quick})
+		if suite == "" {
+			return nil, invalid("choose a suite, or all")
+		}
+		return admin.RunBenchmark(ctx, a, benchmark.Request{Suite: store.Suite(allSuites(suite)), Model: model, Quick: quick})
 	case "stop_benchmark":
 		if admin.StopBenchmark == nil {
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 		}
 		return admin.StopBenchmark(ctx, a, plugin.None{})
 	}
-	return admin.Benchmarks(ctx, a, plugin.BenchmarkQuery{Suite: suite, Model: model})
+	return admin.Benchmarks(ctx, a, plugin.BenchmarkQuery{Suite: allSuites(suite), Model: model})
+}
+
+// allSuites is a tool's suite as the routes take it, which name none for all.
+func allSuites(suite string) string {
+	if suite == "all" {
+		return ""
+	}
+	return suite
 }
 
 func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

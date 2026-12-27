@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type {
-  BenchmarkRunInput,
+  BenchmarkRequestInput,
   StoreGroupInput,
   StoreQueueState,
   StoreWorkDefaultsInput,
@@ -259,7 +259,7 @@ export const useBenchmarkDetails = (id: () => number | undefined) =>
 const rereadBenchmarks = () => queryClient.invalidateQueries({ queryKey: settingsKeys.benchmarks });
 export const useRunBenchmark = () =>
   useMutation(() => ({
-    mutationFn: (body: BenchmarkRunInput) =>
+    mutationFn: (body: BenchmarkRequestInput) =>
       api.request("POST /api/admin/benchmarks/run", { body }),
     onSettled: rereadBenchmarks,
   }));

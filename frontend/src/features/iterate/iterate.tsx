@@ -342,17 +342,17 @@ export default function Iterate() {
             </Button>
           }
         >
-          <Show when={steps().length}>
-            <NewTrail class="lg:hidden" />
-          </Show>
           <Show when={shown()}>
             {(t) => (
               <Menu
                 label="Iterate Actions"
-                trigger={(p) => <MoreButton {...p} class="-mr-2" />}
+                trigger={(p) => <MoreButton {...p} class="lg:-mr-2" />}
                 items={trailMenu(t())}
               />
             )}
+          </Show>
+          <Show when={steps().length}>
+            <NewTrail class="-mr-2 lg:hidden" />
           </Show>
         </DetailHeader>
         <div

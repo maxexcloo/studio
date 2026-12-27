@@ -308,17 +308,17 @@ for (const path of ["/images", "/videos", "/audio"])
           await x("button", /^Search /),
           await x("button", /^Filters/),
           await x("button", /^Sort/),
+          await x("button", "Select"),
           await x("button", "View"),
           await x("button", "Import"),
-          await x("button", "Select"),
         ]
       : [
           await x("textbox", /^Search /),
           await x("button", /^Filters/),
           await x("slider", "Zoom"),
           await x("button", /^Sort/),
-          await x("button", "Import"),
           await x("button", "Select"),
+          await x("button", "Import"),
         ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     if (!isPhone(page)) {
