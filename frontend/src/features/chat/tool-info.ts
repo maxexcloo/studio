@@ -386,14 +386,11 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
 function genericInfo(argsJson: string | undefined, value: unknown): ToolInfo {
   const ctx = clip(toolLine(argsJson), 48) || undefined;
   if (Array.isArray(value)) {
-    const rows: ToolRow[] = value
-      .filter(isRecord)
-      .map((item) => {
-        const title = itemLabel(item);
-        const detail = str(item.description) || str(item.summary) || str(item.reason);
-        return title ? { title, detail: detail ? clip(detail) : undefined } : undefined;
-      })
-      .filter((r): r is ToolRow => !!r);
+    const rows: ToolRow[] = value.filter(isRecord).flatMap((item): ToolRow[] => {
+      const title = itemLabel(item);
+      const detail = str(item.description) || str(item.summary) || str(item.reason);
+      return title ? [{ title, detail: detail ? clip(detail) : undefined }] : [];
+    });
     return finish({
       context: ctx,
       badge: value.length ? count(value.length, "Item") : "None",
