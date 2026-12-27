@@ -78,6 +78,9 @@ final class Dream {
 
   var tastes: Bool { session.has(plugin: "taste") }
 
+  /// Cards ready to judge, as Studio last counted them.
+  var waiting: Int { count.value.map { [$0.counts.image, $0.counts.video].reduce(0) { $0 + $1.ready + $1.comparisons } } ?? 0 }
+
   /// Changes to accept or decline, Taste's tidy-ups among them.
   var suggestions: Int { (inbox.value?.count ?? 0) + (tastes ? taste.value?.suggestions.count ?? 0 : 0) }
 

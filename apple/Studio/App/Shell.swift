@@ -22,10 +22,12 @@ struct Shell: View {
         Tab(place.title, systemImage: place.symbol, value: place) {
           PlaceView(place: place)
         }
+        .badge(place == .dream ? session.dream.waiting : 0)
       }
     }
     .tabViewStyle(.sidebarAdaptable)
     .createAccessory(shown: !router.full)
+    .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .sheet(item: sheet) { sheet in
       SheetView(sheet: sheet)

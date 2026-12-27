@@ -518,6 +518,9 @@ struct DeckKeys: ViewModifier {
 
   let focused: FocusState<Bool>.Binding
   let act: (Key) -> Bool
+  #if os(macOS)
+    @State private var actions = DeckActions()
+  #endif
 
   private static let keys: [KeyEquivalent: Key] = [
     "a": .accept, "f": .like, "d": .dislike, "z": .undo, "u": .upscale, "c": .full, .escape: .leave, .upArrow: .details, "+": .zoom,
@@ -536,10 +539,12 @@ struct DeckKeys: ViewModifier {
         .accessibilityHidden(true)
       }
     #else
-      content
+      actions.act = { _ = act($0) }
+      return content
         .focusable()
         .focused(focused)
         .focusEffectDisabled()
+        .focusedValue(\.dreamDeck, focused.wrappedValue ? actions : nil)
         .onKeyPress(keys: Set(Self.keys.keys)) { press in
           guard press.modifiers.isDisjoint(with: [.command, .control, .option]), let key = Self.keys[press.key] else { return .ignored }
           return act(key) ? .handled : .ignored

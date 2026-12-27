@@ -19,6 +19,9 @@ struct StudioApp: App {
       .defaultSize(width: 1280, height: 860)
     #endif
     .commands { StudioCommands(app: app) }
+    #if os(macOS)
+      .commands { DreamCommands(app: app) }
+    #endif
 
     #if os(macOS)
       // The Mac keeps Create and Activity beside the gallery rather than over it.

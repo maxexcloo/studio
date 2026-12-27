@@ -43,6 +43,10 @@ struct SelectionBar: View {
         .disabled(ids.isEmpty || ids.count > 100)
       }
       Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
+      if list.query.kind != .audio, session.has(plugin: "dream") {
+        Button("Project", systemImage: "moon.stars") { router.sheet = .projects(ids) }.disabled(ids.isEmpty)
+          .accessibilityLabel("Add to Project")
+      }
       if let collection = list.query.view.collection {
         Button("Remove", systemImage: "folder.badge.minus") { remove(ids, from: collection) }.disabled(ids.isEmpty)
       }
