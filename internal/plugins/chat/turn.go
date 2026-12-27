@@ -266,6 +266,7 @@ func (s *service) remove(ctx context.Context, a store.Account, in messagePath) (
 	id := in.MessageID
 	removed := []int64{}
 	var shown *int64
+	settled := false
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var queued bool
 		err := tx.QueryRowContext(ctx, "SELECT queue<>'' FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id).Scan(&queued)
@@ -283,13 +284,29 @@ func (s *service) remove(ctx context.Context, a store.Account, in messagePath) (
 			removed = append(removed, id)
 			return err
 		}
-		removed, shown, err = removeTurn(ctx, tx, c.ID, id)
+		var head int64
+		if err = tx.QueryRowContext(ctx, "SELECT head FROM chat_conversations WHERE id=?", c.ID).Scan(&head); err != nil {
+			return err
+		}
+		if removed, shown, err = removeTurn(ctx, tx, c.ID, id); err != nil {
+			return err
+		}
+		// The failure goes with the turn that failed, unless the thread now ends at a message still to be answered.
+		changed, err := scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='idle',error='' WHERE id=?1 AND status='failed' AND head<>?2
+			AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.id=chat_conversations.head AND m.role='user') RETURNING `+fields, c.ID, head))
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		c, settled = changed, err == nil
 		return err
 	})
 	if err != nil {
 		return plugin.None{}, err
 	}
 	messagesDeleted.Publish(s.Publish, a.ID, deletedMessages{c.ID, removed})
+	if settled {
+		s.changed(a.ID, c)
+	}
 	// Another version takes the deleted one's place.
 	if shown != nil {
 		err = s.showFrom(ctx, a.ID, c.ID, *shown)
@@ -500,6 +517,13 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		}
 		if records, err = appendMessages(ctx, tx, c, items...); err != nil {
 			return err
+		}
+		var empty bool
+		if err = tx.QueryRowContext(ctx, "SELECT head=0 FROM chat_conversations WHERE id=?", c.ID).Scan(&empty); err != nil {
+			return err
+		}
+		if empty {
+			return errNoMessage
 		}
 		if !chosen.Capabilities.ImageInput {
 			var images bool
