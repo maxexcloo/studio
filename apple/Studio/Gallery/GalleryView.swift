@@ -140,7 +140,7 @@ struct GalleryView: View {
   }
 
   @ViewBuilder private func placeholder(_ list: MediaList) -> some View {
-    if list.items.isEmpty {
+    if list.isEmpty {
       switch list.state {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
@@ -214,7 +214,7 @@ struct GalleryView: View {
         }
       }
       if !root {
-        ToolbarItem(placement: .primaryAction) { Button("Select") { selection = [] }.disabled(list.items.isEmpty) }
+        ToolbarItem(placement: .primaryAction) { Button("Select") { selection = [] }.disabled(list.isEmpty) }
       }
       if !wide { ToolbarItemGroup(placement: .primaryAction) { arranging } }
       #if os(macOS)
@@ -335,7 +335,7 @@ struct GalleryView: View {
         .buttonStyle(.borderless)
         .tint(.accentColor)
         .fontWeight(.medium)
-        .disabled(list.items.isEmpty)
+        .disabled(list.isEmpty)
         .padding(.horizontal, 12)
     }
     .buttonStyle(.bordered)

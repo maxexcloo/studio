@@ -25,7 +25,7 @@ struct MediaGrid: View {
     GeometryReader { space in
       ZStack(alignment: .topLeading) {
         CollectionGrid(
-          sections: sections,
+          sections: sections, shape: GridShape(list: ObjectIdentifier(list), order: list.order, compact: compact),
           list: list, session: session, columns: GridOptions.columns(chosen, width: space.size.width),
           insets: space.safeAreaInsets,
           look: TileLook(notes: list.notes, badges: session.catalogue.preferences?.tileBadges != .never, whole: whole,
@@ -43,23 +43,22 @@ struct MediaGrid: View {
       }
       .ignoresSafeArea()
     }
-    .task(id: Noted(titles: captions ? list.items.map(\.title) : nil, differences: differences, days: compact, items: list.items.count, first: list.items.first?.id)) {
+    .task(id: Noted(list: ObjectIdentifier(list), order: list.order, titled: list.titled, captions: captions, differences: differences, days: compact)) {
       await list.annotate(captions: captions, differences: differences, days: compact)
     }
   }
 
   private struct Noted: Equatable {
-    let titles: [String]?
-    let differences, days: Bool
-    let items: Int
-    let first: Int?
+    let list: ObjectIdentifier
+    let order, titled: Int
+    let captions, differences, days: Bool
   }
 
   private var sections: [GridSection] {
     let listed =
       list.query.byDay && !compact
       ? list.days.map { GridSection(heading: .day($0.id), items: $0.items) }
-      : [GridSection(heading: nil, items: Array(list.items.dropLast(list.similar.count)))]
+      : [GridSection(heading: nil, items: list.similar.isEmpty ? list.items : list.items.dropLast(list.similar.count))]
     return list.similar.isEmpty ? listed : listed + [GridSection(heading: .similar, items: list.similar)]
   }
 
@@ -67,6 +66,13 @@ struct MediaGrid: View {
     ItemMenuRows(item: item, session: session, among: list.query, delete: { delete(item.id) })
       .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
   }
+}
+
+/// What the grid's sections were made of: the same shape holds the same items in the same places.
+struct GridShape: Equatable {
+  let list: ObjectIdentifier
+  let order: Int
+  let compact: Bool
 }
 
 nonisolated struct GridSection {

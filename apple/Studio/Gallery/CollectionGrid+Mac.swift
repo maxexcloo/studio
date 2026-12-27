@@ -5,6 +5,7 @@
 
   struct CollectionGrid: NSViewRepresentable {
     let sections: [GridSection]
+    let shape: GridShape
     let list: MediaList
     let session: Session
     let columns: Int
@@ -28,6 +29,7 @@
       private let layout = NSCollectionViewFlowLayout()
       private var source: NSCollectionViewDiffableDataSource<GridSection.Heading?, Int>!
       private var ids: [[Int]] = []
+      private var shape: GridShape?
       private var headings: [GridSection.Heading?] = []
       private var focus: Int?
       private var ahead: [Int: Task<Void, Never>] = [:]
@@ -138,6 +140,8 @@
       }
 
       private func show() {
+        guard grid.shape != shape else { return refill() }
+        shape = grid.shape
         let next = grid.sections.map { $0.items.map(\.id) }
         let nextHeadings = grid.sections.map(\.heading)
         guard next != ids || nextHeadings != headings else { return refill() }
@@ -205,7 +209,7 @@
         case (.carriageReturn, _), (.enter, _), (_, " "): grid.open(item)
         case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(id)
         case (_, "f"): grid.session.rate(item, .star)
-        case (_, "x"): grid.session.rate(item, .hide)
+        case (_, "d"): grid.session.rate(item, .hide)
         default: return false
         }
         return true

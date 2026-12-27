@@ -16,7 +16,14 @@ final class MediaList {
   }
 
   let query: GalleryQuery
-  private(set) var items: [StoreMedia] = []
+  private(set) var items: [StoreMedia] = [] {
+    didSet { if isEmpty != items.isEmpty { isEmpty = items.isEmpty } }
+  }
+  /// Its own, so a screen that asks only this isn't drawn again for each item's change.
+  private(set) var isEmpty = true
+  /// Counts each change of which items it holds or their order, and of their titles, so a grid needn't compare them all.
+  private(set) var order = 0
+  private(set) var titled = 0
   /// The items by the day they were made, where the list is in that order.
   private(set) var days: [Day] = []
   /// What a search describes, after what its words find.
@@ -121,6 +128,7 @@ final class MediaList {
       for item in fresh { places[item.id] = places.count }
       items += fresh
       similar = fresh
+      order += 1
     }
   }
 
@@ -155,6 +163,7 @@ final class MediaList {
     let old = items[place]
     if old == item { return old }
     items[place] = item
+    if old.title != item.title { titled += 1 }
     if let at = similar.firstIndex(where: { $0.id == item.id }) { similar[at] = item }
     if query.byDay, let day = days.firstIndex(where: { $0.id == Self.day(of: item) }),
       let at = days[day].items.firstIndex(where: { $0.id == item.id })
@@ -194,6 +203,7 @@ final class MediaList {
     for item in kept { places[item.id] = places.count }
     items += kept
     similar = kept
+    order += 1
   }
 
   // MARK: Order
@@ -203,6 +213,7 @@ final class MediaList {
     similar = []
     days = []
     places = [:]
+    order += 1
     append(next)
   }
 
@@ -213,6 +224,7 @@ final class MediaList {
       places[item.id] = places.count
     }
     items += fresh
+    order += 1
     guard query.byDay else { return }
     var days = days
     for item in fresh {

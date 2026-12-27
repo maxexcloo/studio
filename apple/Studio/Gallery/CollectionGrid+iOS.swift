@@ -4,6 +4,7 @@
 
   struct CollectionGrid: UIViewRepresentable {
     let sections: [GridSection]
+    let shape: GridShape
     let list: MediaList
     let session: Session
     let columns: Int
@@ -31,6 +32,7 @@
       private let layout = UICollectionViewFlowLayout()
       private var source: UICollectionViewDiffableDataSource<GridSection.Heading?, Int>!
       private var ids: [[Int]] = []
+      private var shape: GridShape?
       private var headings: [GridSection.Heading?] = []
       private var focus: Int?
       private var ahead: [Int: Task<Void, Never>] = [:]
@@ -144,11 +146,12 @@
       }
 
       private func show() {
+        guard grid.shape != shape else { return view.indexPathsForVisibleItems.forEach(refill) }
+        shape = grid.shape
         let next = grid.sections.map { $0.items.map(\.id) }
         let nextHeadings = grid.sections.map(\.heading)
         guard next != ids || nextHeadings != headings else {
-          for path in view.indexPathsForVisibleItems { refill(path) }
-          return
+          return view.indexPathsForVisibleItems.forEach(refill)
         }
         let before = ids.reduce(0) { $0 + $1.count }
         let after = next.reduce(0) { $0 + $1.count }
