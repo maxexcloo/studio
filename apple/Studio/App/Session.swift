@@ -16,6 +16,8 @@ final class Session {
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
+  /// What the person's last action began, shown for a moment over any screen.
+  var notice: String?
 
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]
@@ -81,6 +83,14 @@ final class Session {
       problem = error.localizedDescription
       return false
     }
+  }
+
+  /// Queues work, saying what began. Returns the job, or nothing if Studio refused it.
+  @discardableResult
+  func submit(_ job: HttpapiJobFormInput, saying notice: String) async -> StoreJob? {
+    var queued: StoreJob?
+    if await perform({ queued = try await send(API.postJobs(body: job)) }) { self.notice = notice }
+    return queued
   }
 
   private func note(_ error: StudioError) {

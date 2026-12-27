@@ -42,33 +42,44 @@ final class MediaList {
   func index(of id: Int) -> Int? { places[id] }
 
   /// Loads the first page once; what the device last saw stands in until it arrives, or while offline.
+  /// The load is the list's own, as a view SwiftUI rebuilds cancels its tasks part way.
   func load() async {
     guard !started else { return }
     started = true
+    await Task { await start() }.value
+  }
+
+  private func start() async {
     listening = session.listen { [weak self] in self?.receive($0) }
     if query == GalleryQuery() {
       let kept = await session.account.cache.items().filter { query.holds($0) == true }
       if items.isEmpty, !kept.isEmpty { replace(kept.sorted { $0.createdAt > $1.createdAt }) }
     }
-    await reload()
+    await refresh()
   }
 
-  func reload() async {
+  func reload() async { await Task { await refresh() }.value }
+
+  private func refresh() async {
     more?.cancel()
     more = nil
     do {
       let page = try await session.send(query.page(after: nil, limit: Self.page))
-      replace(page.items)
+      replace(ordered(page.items))
       cursor = page.nextCursor
       state = .ready
       let cache = session.account.cache
       Task { await cache.save(page.items) }
-    } catch is CancellationError {
-      // The screen went before the first page came, so its next showing asks again.
-      if items.isEmpty { started = false }
     } catch {
       state = items.isEmpty ? .failed(error.localizedDescription) : .ready
     }
+  }
+
+  /// Items named one by one keep the order they were named in.
+  private func ordered(_ items: [StoreMedia]) -> [StoreMedia] {
+    guard !query.ids.isEmpty else { return items }
+    let found = Dictionary(items.map { ($0.id, $0) }) { first, _ in first }
+    return query.ids.compactMap { found[$0] }
   }
 
   /// Loads the next page once the list shows an item near its end.
