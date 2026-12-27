@@ -1,9 +1,9 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ArrowUpRight, Images, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
+import { ArrowUpRight, Images, Pencil, Plus, Sparkles, Trash2, WandSparkles, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamProject } from "../../api/types.gen";
+import type { DreamProject, DreamProposal } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -11,22 +11,25 @@ import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
 import {
+  useClearInbox,
   useDeletedProjects,
   useDeleteProject,
   useProjects,
+  useProposals,
   useRestoreProject,
   useSaveProject,
-  useSuggestionCount,
+  useSuggest,
+  useUndoDecision,
 } from "../../queries/dream-projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { FilterFacets } from "../../ui/filter-facets";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { Section } from "../../ui/section";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
@@ -37,6 +40,8 @@ import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
+import { bringsProject } from "./proposal-diff";
+import { type Editing, SuggestedProject } from "./suggestions";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -48,18 +53,33 @@ const STATUSES = [
   { value: "disabled", label: "Disabled" },
   { value: "deleted", label: "Deleted" },
 ];
+const GRID = "grid gap-3 md:grid-cols-2";
 const [sorting, setSorting] = persisted("library-projects-sort", {
   by: "name" as Sort,
   descending: false,
 });
 
-/** Projects A–Z: what Dream works on, how each is going and its share of turns. */
+/** Projects A–Z, after those Dream suggests: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
   const archived = useDeletedProjects();
   const deleted = () => ready(archived) ?? [];
-  const suggestions = useSuggestionCount();
-  const navigate = useNavigate();
+  const proposals = useProposals();
+  const suggest = useSuggest();
+  const clear = useClearInbox((cleared, restore) =>
+    undoable(`Cleared ${count(cleared, "suggestion")}`, restore),
+  );
+  const [suggestion, setSuggestion] = createSignal<Editing>();
+  // Suggestions started here, whose projects stand in their place until the page is left.
+  const [started, setStarted] = createSignal<DreamProposal[]>([]);
+  const undo = useUndoDecision((p) => setStarted((s) => s.filter((x) => x.id !== p.id)));
+  const decided = (p: DreamProposal) => {
+    const accepted = p.status === "accepted";
+    if (accepted && bringsProject(p)) setStarted((s) => [...s, p]);
+    undoable(`${!accepted ? "Declined" : p.projectId ? "Accepted" : "Started"} “${p.title}”`, () =>
+      undo.mutate(p.id),
+    );
+  };
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
@@ -83,12 +103,37 @@ export function Projects() {
   // Created lists the newest first, as its menu offers that direction first.
   const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));
+  const matches = (text: string) => text.toLowerCase().includes(q().trim().toLowerCase());
+  // Newest first; a filter by status leaves only projects there are.
+  const suggested = createMemo(() =>
+    status()
+      ? []
+      : [
+          ...started(),
+          ...proposals.data.filter(
+            (p) => bringsProject(p) && !started().some((x) => x.id === p.id),
+          ),
+        ]
+          .filter((p) => matches(`${p.title} ${p.why ?? ""}`))
+          .sort((a, b) => b.id - a.id),
+  );
+  const listed = createMemo(() =>
+    having(status()).filter((p) => matches(`${p.name} ${p.brief.description}`)),
+  );
   const shown = createMemo(() =>
-    having(status())
-      .filter((p) =>
-        `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()),
-      )
+    listed()
+      .filter((p) => !suggested().some((x) => x.appliedId === p.id))
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
+  );
+  const Card = (props: { project: DreamProject }) => (
+    <ProjectCard
+      project={props.project}
+      suggestions={
+        proposals.data.filter((x) => x.projectId === props.project.id && !bringsProject(x)).length
+      }
+      onEdit={() => setEditing(props.project)}
+      onDeleted={(id) => setStarted((s) => s.filter((x) => x.appliedId !== id))}
+    />
   );
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
@@ -96,7 +141,7 @@ export function Projects() {
         q={q()}
         onQ={setQ}
         noun="Projects"
-        count={count(shown().length, "Project")}
+        count={count(listed().length, "Project")}
         sort={
           <SortMenu
             groups={SORTS}
@@ -117,18 +162,40 @@ export function Projects() {
           </FilterPopup>
         }
         tools={
-          <Show when={suggestions()}>
-            {(n) => (
+          <Show
+            when={proposals.data.length}
+            fallback={
               <Button
                 variant="ghost"
-                label="Suggestions"
-                class="relative"
-                onClick={() => navigate("/dream-settings/suggestions")}
+                label="Suggest Now"
+                disabled={suggest.isPending}
+                onClick={() => suggest.mutate()}
               >
-                <Icon of={Lightbulb} />
-                <CountBadge count={n()} />
+                <Icon of={Sparkles} />
               </Button>
-            )}
+            }
+          >
+            <Menu
+              label="Suggestions"
+              trigger={(t) => <MoreButton {...t} />}
+              items={[
+                {
+                  label: "Suggest Now",
+                  description: "Looks for projects and changes.",
+                  icon: <Icon of={Sparkles} />,
+                  disabled: suggest.isPending,
+                  onSelect: () => suggest.mutate(),
+                },
+                {
+                  label: "Clear Suggestions",
+                  description: "Changes to projects too.",
+                  icon: <Icon of={X} />,
+                  disabled: clear.isPending,
+                  divider: true,
+                  onSelect: () => clear.mutate(),
+                },
+              ]}
+            />
           </Show>
         }
         primary={
@@ -139,15 +206,38 @@ export function Projects() {
         }
       />
       <FacetChips facets={facets()} />
+      <Show when={suggested().length}>
+        <Section title="Suggested">
+          <div class={GRID}>
+            <For each={suggested()} keyed={(p) => p.id}>
+              {(p) => (
+                <Show
+                  when={projects.data.find((x) => x.id === p().appliedId)}
+                  fallback={
+                    <SuggestedProject proposal={p()} onDecided={decided} onEdit={setSuggestion} />
+                  }
+                >
+                  {(project) => <Card project={project()} />}
+                </Show>
+              )}
+            </For>
+          </div>
+        </Section>
+      </Show>
       <Show
         when={shown().length}
         fallback={
-          projects.data.length || status() ? <Empty>No Matches</Empty> : <Empty>No Projects</Empty>
+          <Show when={!suggested().length}>
+            <Empty>{projects.data.length || q() || status() ? "No Matches" : "No Projects"}</Empty>
+          </Show>
         }
       >
-        <div class="grid gap-3 md:grid-cols-2">
+        <Show when={suggested().length}>
+          <h3 class="text-sm font-medium">Your Projects</h3>
+        </Show>
+        <div class={GRID}>
           <For each={shown()} keyed={(p) => p.id}>
-            {(p) => <ProjectCard project={p()} onEdit={() => setEditing(p())} />}
+            {(p) => <Card project={p()} />}
           </For>
         </div>
       </Show>
@@ -155,18 +245,33 @@ export function Projects() {
         id={open()}
         project={[...projects.data, ...deleted()].find((p) => p.id === open())}
         onEdit={setEditing}
+        onDecided={decided}
+        onEditSuggestion={setSuggestion}
       />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
+      <ProjectForm
+        project={suggestion()?.proposal.draft}
+        suggestion={suggestion()?.proposal}
+        accept={(draft) => suggestion()?.accept(draft)}
+        onClose={() => setSuggestion(undefined)}
+      />
     </div>
   );
 }
 
-function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
+function ProjectCard(props: {
+  project: DreamProject;
+  /** How many suggested changes wait on its page. */
+  suggestions: number;
+  onEdit: () => void;
+  onDeleted: (id: number) => void;
+}) {
   const save = useSaveProject();
   const restore = useRestoreProject();
-  const remove = useDeleteProject((gone) =>
-    undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id)),
-  );
+  const remove = useDeleteProject((gone) => {
+    props.onDeleted(gone.id);
+    undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id));
+  });
   const navigate = useNavigate();
   const p = () => props.project;
   const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
@@ -198,6 +303,13 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
               <Chip size="sm" tone="accent">
                 {p().unseen} New
               </Chip>
+            </Show>
+            <Show when={props.suggestions}>
+              {(n) => (
+                <Chip size="sm" tone="accent">
+                  {count(n(), "Suggestion")}
+                </Chip>
+              )}
             </Show>
             <For each={limitBadges(p().constraints, names)}>
               {(c) => <Chip size="sm">{c}</Chip>}

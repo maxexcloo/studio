@@ -20,6 +20,7 @@ import { DreamRates, Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
+import { TasteSuggestions } from "./suggestions";
 
 /** Taste: what every prompt includes and never uses, what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
 export default function Taste() {
@@ -52,20 +53,7 @@ export default function Taste() {
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
         <Show when={taste.data!.suggestions?.length}>
-          {(n) => (
-            <Group>
-              <Row label="Suggestions" hint={`${count(n(), "change")} to your lists to review.`}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="Review Suggestions"
-                  onClick={() => navigate("/dream-settings/suggestions")}
-                >
-                  Review
-                </Button>
-              </Row>
-            </Group>
-          )}
+          <TasteSuggestions suggestions={taste.data!.suggestions ?? []} />
         </Show>
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Show when={hasPlugin(me, "dream")}>

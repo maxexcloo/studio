@@ -7,8 +7,8 @@ import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
-import { ready, reportError } from "./client";
-import { decideSuggestion, undoSuggestion, useTaste } from "./taste";
+import { ready, settle } from "./client";
+import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -95,11 +95,14 @@ export const useAttachChat = () => {
 
 export const useProposals = () =>
   useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
-/** How many suggestions wait on Dream › Suggestions, Dream's and Taste's. */
-export const useSuggestionCount = () => {
+/** How many suggestions wait on Dream's projects and on Taste's lists. */
+export const useSuggestionCounts = () => {
   const proposals = useProposals();
   const taste = useTaste();
-  return () => (ready(proposals)?.length ?? 0) + (ready(taste)?.suggestions?.length ?? 0);
+  return () => ({
+    projects: ready(proposals)?.length ?? 0,
+    taste: ready(taste)?.suggestions?.length ?? 0,
+  });
 };
 export const useSuggest = () =>
   useMutation(() => ({
@@ -108,32 +111,13 @@ export const useSuggest = () =>
 const undoDecision = (id: number) =>
   api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } });
 
-/** Waits for every change and reports the first that failed, so the rest still count. */
-const settle = async <T>(changes: Promise<T>[]) => {
-  const settled = await Promise.allSettled(changes);
-  const failed = settled.find((r) => r.status === "rejected");
-  if (failed) reportError(failed.reason);
-  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-};
-/** Declines every waiting suggestion, Dream's and Taste's; `onSuccess` hears how many and what brings them back. */
-export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => void) => void) => {
-  const taste = useTaste();
-  return useMutation(() => ({
-    mutationFn: async () => {
-      const tidyUps = ready(taste)?.suggestions ?? [];
-      const { ids } = await api.request("POST /api/plugins/dream/inbox/clear", { body: {} });
-      const refused = await settle(
-        tidyUps.map((s) => decideSuggestion({ id: s.id, action: "refuse" })),
-      );
-      return { ids: ids ?? [], refused: refused.map((s) => s.id) };
-    },
-    onSuccess: ({ ids, refused }) =>
-      onSuccess(
-        ids.length + refused.length,
-        () => void settle<unknown>([...ids.map(undoDecision), ...refused.map(undoSuggestion)]),
-      ),
+/** Declines every waiting suggestion of Dream's; `onSuccess` hears how many and what brings them back. */
+export const useClearInbox = (onSuccess: (cleared: number, undo: () => void) => void) =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
+    onSuccess: ({ dismissed, ids }) =>
+      onSuccess(dismissed, () => void settle((ids ?? []).map(undoDecision))),
   }));
-};
 /** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
 export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
@@ -154,7 +138,9 @@ export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
         body: { action, reason, draft },
       }),
   }));
-export const useUndoDecision = () => useMutation(() => ({ mutationFn: undoDecision }));
+/** Takes a decision back; `onSuccess` hears of the suggestion, which waits again. */
+export const useUndoDecision = (onSuccess: (p: DreamProposal) => void) =>
+  useMutation(() => ({ mutationFn: undoDecision, onSuccess }));
 
 export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
   useInfiniteQuery(() => dreamViews.past(kind(), choice()));

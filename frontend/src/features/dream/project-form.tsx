@@ -8,6 +8,7 @@ import type {
   DreamProject,
   DreamProjectInput,
   DreamProjectInputInput,
+  DreamProposal,
 } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
 import { useTemplates } from "../../queries/composer";
@@ -24,6 +25,8 @@ import { toast } from "../../ui/toast";
 import { BriefField } from "./brief-field";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
+import { acceptLabel } from "./proposal-diff";
+import { About } from "./suggestion-about";
 
 type Form = {
   name: string;
@@ -114,6 +117,8 @@ export function useAnimateName() {
 export function ProjectForm(props: {
   project?: DreamProject | DreamProjectInput | "new";
   accept?: (draft: DreamProjectInputInput) => void;
+  /** The suggestion `accept` answers. */
+  suggestion?: DreamProposal;
   onClose: () => void;
   onCreated?: (p: DreamProject) => void;
 }) {
@@ -190,12 +195,13 @@ export function ProjectForm(props: {
             disabled={!form().name.trim() || !form().description.trim() || save.isPending}
             onClick={submit}
           >
-            {props.accept ? "Accept" : id() ? "Save" : "Create"}
+            {props.accept ? acceptLabel(props.suggestion) : id() ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       }
     >
       <div class="space-y-4">
+        <Show when={props.suggestion}>{(p) => <About proposal={p()} />}</Show>
         <TextField
           label="Name"
           value={form().name}

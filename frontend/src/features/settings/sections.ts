@@ -17,7 +17,6 @@ import {
   Keyboard,
   Layers,
   LayoutTemplate,
-  Lightbulb,
   MessageSquare,
   Palette,
   Plug,
@@ -323,7 +322,7 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste and its suggestions alone. */
+/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
 export const DREAM: Section[] = [
   {
     id: "discards",
@@ -348,15 +347,6 @@ export const DREAM: Section[] = [
       () => import("../dream/projects"),
       (m) => m.Projects,
     ),
-  },
-  {
-    id: "suggestions",
-    title: "Suggestions",
-    group: "",
-    icon: Lightbulb,
-    wide: true,
-    plugins: ["dream", "taste"],
-    view: lazy(() => import("./sections/suggestions")),
   },
   {
     id: "taste",
