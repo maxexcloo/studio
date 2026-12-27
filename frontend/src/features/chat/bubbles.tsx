@@ -161,7 +161,7 @@ export function Reply(props: {
             {/* How fast the model wrote is fleet detail, for administrators only. */}
             <p class="text-xs text-muted">{name()}</p>
             <Show when={isAdmin(me)}>
-              <Stats stats={replyStats(props.message.stats!)} />
+              <Stats layout="inline" stats={replyStats(props.message.stats!)} />
             </Show>
           </Show>
           <Actions

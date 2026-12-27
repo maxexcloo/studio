@@ -114,6 +114,8 @@ export function RecordRow(props: {
   /** Short labels after the name; false or empty entries are skipped. */
   flags?: (string | false | undefined)[];
   meta?: JSX.Element;
+  /** Its facts under the detail line (`Stats` with the `row` layout), which then takes two lines. */
+  facts?: JSX.Element;
   onOpen?: () => void;
   /** The address it opens, which makes the row a link (`follow`). */
   href?: string;
@@ -173,12 +175,17 @@ export function RecordRow(props: {
           </span>
           <span
             class={[
-              "block text-xs text-muted tabular-nums",
-              props.wrapMeta ? "wrap-break-word" : "truncate",
+              "text-xs text-muted tabular-nums",
+              props.wrapMeta
+                ? "block wrap-break-word"
+                : "facts" in props
+                  ? "line-clamp-2 wrap-break-word"
+                  : "block truncate",
             ]}
           >
             {props.meta}
           </span>
+          <span class="mt-1 block empty:hidden">{props.facts}</span>
         </span>
         {props.mark}
       </Dynamic>

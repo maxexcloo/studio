@@ -27,7 +27,7 @@ import { Icon } from "../../../ui/icon";
 import { byFamily } from "../../../ui/menu-items";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
-import { Stats, StatTable, type StatRow } from "../../../ui/stat-table";
+import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { benchmarkResult, benchmarkRun } from "./measures";
 
@@ -59,10 +59,18 @@ const RunRow = (props: { run: BenchmarkEntry }) => (
   <RecordRow
     name={props.run.modelName ?? ""}
     flags={[SUITES[props.run.suite], STATUSES[props.run.status]]}
-    meta={[props.run.requester, props.run.error || benchmarkRun(props.run), dateTime(props.run.at)]
-      .filter(Boolean)
-      .join(" · ")}
+    meta={props.run.error}
     wrapMeta
+    facts={
+      <Stats
+        layout="row"
+        stats={[
+          ["Started By", props.run.requester],
+          ...benchmarkRun(props.run),
+          ["Asked", dateTime(props.run.at)],
+        ]}
+      />
+    }
   />
 );
 
@@ -184,18 +192,14 @@ function BenchmarkDetailModal(props: {
   const pretty = createMemo(() =>
     detail.data?.details !== undefined ? JSON.stringify(detail.data.details, null, 2) : "",
   );
-  const meta = () =>
-    [
-      SUITES[props.benchmark.suite],
-      props.benchmark.provider === "cloud" ? "Cloud" : "Radiance",
-      props.benchmark.reasoning
-        ? `Reasoning ${props.benchmark.reasoning === "on" ? "On" : "Off"}`
-        : props.benchmark.setup,
-      props.benchmark.version && `Version ${props.benchmark.version}`,
-      dateTime(props.benchmark.ranAt),
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  // Its version and when it ran are the summary's last figures.
+  const about = (): Stat[] => [
+    ["Benchmark", SUITES[props.benchmark.suite]],
+    ["Runs On", props.benchmark.provider === "cloud" ? "Cloud" : "Radiance"],
+    props.benchmark.reasoning
+      ? ["Reasoning", props.benchmark.reasoning === "on" ? "On" : "Off"]
+      : ["Setup", props.benchmark.setup],
+  ];
   return (
     <Modal
       open={props.open}
@@ -220,7 +224,7 @@ function BenchmarkDetailModal(props: {
       }
     >
       <div class="space-y-3">
-        <p class="text-xs text-muted">{meta()}</p>
+        <Stats stats={about()} />
         <DetailSection title="Summary">
           <Stats stats={benchmarkResult(props.benchmark)} />
         </DetailSection>

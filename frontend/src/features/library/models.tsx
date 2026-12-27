@@ -23,7 +23,6 @@ import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
-import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
@@ -38,6 +37,7 @@ import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu } from "../../ui/sort-menu";
+import { type Stat, Stats } from "../../ui/stat-table";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
@@ -66,7 +66,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { savedLine } from "./parts";
+import { savedFacts } from "./parts";
 import { reviewMark, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeTitle } from "./type-groups";
@@ -265,17 +265,16 @@ export function Models() {
     ];
   };
   const metaFor = (m: Card) => {
-    const name = nameOf(m.id);
+    const about = savedOf(m.id)?.description?.trim();
+    return about === nameOf(m.id) ? undefined : about;
+  };
+  const factsFor = (m: Card): Stat[] => {
+    const guide = guideOf(m.id);
     return [
-      admin() && reviewMark(savedOf(m.id)),
-      savedOf(m.id)?.description?.trim(),
-      // A phone's row has room for what the model is and when it changed, not its guide and runs.
-      desktop() && guideOf(m.id),
-      desktop() && usedOf(m.id),
-      savedLine(savedOf(m.id)),
-    ]
-      .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
-      .join(" · ");
+      ["Guide", guide === nameOf(m.id) ? undefined : guide],
+      ...usedOf(m.id),
+      ...savedFacts(savedOf(m.id)),
+    ];
   };
   return (
     <>
@@ -380,8 +379,13 @@ export function Models() {
           {(m) => (
             <RecordRow
               name={nameOf(m().id)}
-              flags={[m().pinned && "Pinned", uncensoredOf(m().id) && "Uncensored"]}
+              flags={[
+                m().pinned && "Pinned",
+                uncensoredOf(m().id) && "Uncensored",
+                admin() && reviewMark(savedOf(m().id)),
+              ]}
               meta={metaFor(m())}
+              facts={<Stats layout="row" stats={factsFor(m())} />}
               trailing={
                 <Show when={m().state ? STATE[m().state!] : undefined}>
                   {(s) => {

@@ -1,12 +1,12 @@
 import { createMemo, type Accessor } from "solid-js";
 
-import { count } from "../../lib/format";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
+import type { Stat } from "../../ui/stat-table";
 import {
   FACETS,
   generates,
@@ -79,12 +79,14 @@ export function useModelList(
     return all;
   });
   const useOf = (id: string) => (runs().get(id)?.runs ? runs().get(id) : undefined);
-  const usedOf = (id: string) => {
+  const usedOf = (id: string): Stat[] => {
     const u = useOf(id);
-    if (!u) return undefined;
-    const failed = u.failed ? ` · ${Math.round((u.failed / u.runs) * 100)}% Failed` : "";
-    const liked = u.marked ? ` · ${Math.round((u.starred / u.marked) * 100)}% Liked` : "";
-    return `${count(u.runs, "Run")}${failed}${liked}`;
+    if (!u) return [];
+    return [
+      ["Runs", u.runs.toLocaleString("en-AU")],
+      ["Failed", u.failed ? `${Math.round((u.failed / u.runs) * 100)}%` : undefined],
+      ["Liked", u.marked ? `${Math.round((u.starred / u.marked) * 100)}%` : undefined],
+    ];
   };
   const facetsOf = (m: Card): Facets => ({
     Content: uncensoredOf(m.id) ? "Uncensored" : "Censored",

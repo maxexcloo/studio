@@ -398,8 +398,8 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
     page
       .getByRole("button")
       .filter({ hasText: name })
-      .filter({ hasText: "4 features" })
-      .filter({ hasText: "1 model" }),
+      .filter({ hasText: /Features\s*4/ })
+      .filter({ hasText: /Models\s*1/ }),
   ).toBeVisible();
   await more.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -432,6 +432,7 @@ test("Users creates a user and deletes it @shared", async ({ page }) => {
   });
   await expect(more).toBeVisible();
   await more.click();
+  await expect(page.getByRole("menuitem", { name: /^Copy Sign-In ID/ })).toBeVisible();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog", { name: /^Delete/ })
@@ -467,7 +468,7 @@ test("Performance runs a smoke test on each model chosen and lists the runs", as
   await dialog.getByText("Fixture Video", { exact: true }).click();
   await dialog.getByRole("button", { name: "Run", exact: true }).click();
   // The list rereads every 5 s while a test runs, so a result can take two reads to show.
-  await expect(page.getByText(/Run\s[\d.]+\sm?s\s·\sSize/).first()).toBeVisible({
+  await expect(page.getByText(/^Run\s*[\d.]+\sm?s$/).first()).toBeVisible({
     timeout: 15_000,
   });
 });
