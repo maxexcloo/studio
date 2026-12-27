@@ -6,12 +6,14 @@ import SwiftUI
 struct ProjectForm: View {
   enum Start: Identifiable {
     case new
+    /// A new project begun from a moodboard.
+    case drafted(DreamProjectInputInput)
     case project(DreamProject)
     case suggestion(DreamProposal)
 
     var id: Int {
       switch self {
-      case .new: 0
+      case .new, .drafted: 0
       case .project(let project): project.id
       case .suggestion(let proposal): -proposal.id
       }
@@ -37,6 +39,7 @@ struct ProjectForm: View {
     var form: DreamProjectInputInput =
       switch start {
       case .new: DreamProjectInputInput(brief: DreamBriefInput(description: ""), constraints: DreamConstraintsInput(), enabled: true, name: "")
+      case .drafted(let draft): draft
       case .project(let project): remade(project)
       case .suggestion(let proposal): remade(proposal.draft)
       }
@@ -47,7 +50,7 @@ struct ProjectForm: View {
 
   private var title: String {
     switch start {
-    case .new: "New Project"
+    case .new, .drafted: "New Project"
     case .project: "Edit Project"
     case .suggestion: "Edit Suggestion"
     }
@@ -55,7 +58,7 @@ struct ProjectForm: View {
 
   private var action: String {
     switch start {
-    case .new: "Create"
+    case .new, .drafted: "Create"
     case .project: "Save"
     case .suggestion: "Accept"
     }
@@ -165,7 +168,7 @@ struct ProjectForm: View {
       switch start {
       case .suggestion: accept(body)
       case .project(let project): _ = try await session.send(API.putDreamProjects(id: project.id, body: remade(body)))
-      case .new:
+      case .new, .drafted:
         let made = try await session.send(API.postDreamProjects(body: body))
         if let near = made.close {
           let router = router

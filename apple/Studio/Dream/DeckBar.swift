@@ -130,7 +130,7 @@ private struct SlidingRow<Row: View>: View {
 }
 
 /// A glass button, its name under its symbol, which lights as a card is pulled toward its verdict.
-private struct BarButton: ButtonStyle {
+struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var light: Verdict?
   var motion: StackMotion?
