@@ -57,7 +57,8 @@ export function Thread(props: { id: string }) {
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
-    lastHeight = 0;
+    lastHeight = 0,
+    changed = -Infinity;
   const toEnd = () => {
     if (!live()) return;
     const s = scroller();
@@ -95,6 +96,10 @@ export function Thread(props: { id: string }) {
     const left = s.scrollHeight - top - s.clientHeight;
     // The very top of a short page is a jump to it, though its end is near too.
     if (left < 80 && (top || left < 1)) atEnd = true;
+    // A card swapping its parts can shrink a short thread for a moment, which clamps it to its top;
+    // back at its size, it has no resize to follow, so the end is kept here.
+    else if (atEnd && !top && lastTop < s.clientHeight && performance.now() - changed < 100)
+      return toEnd();
     // A box shrinking after a send grows the pane, which clamps its scroll up.
     else if (top < lastTop && s.clientHeight <= lastHeight) atEnd = false;
     lastTop = top;
@@ -174,9 +179,12 @@ export function Thread(props: { id: string }) {
     });
     follow.observe(content);
     follow.observe(pane);
+    const changes = new MutationObserver(() => (changed = performance.now()));
+    changes.observe(content, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(unreadFrame);
       follow.disconnect();
+      changes.disconnect();
     };
   });
   const sent = () => {
