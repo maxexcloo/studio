@@ -1,6 +1,6 @@
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { hashKey } from "@tanstack/query-core";
+import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type {
   HttpapiBulkResult,
   HttpapiCollectionMediaFormInput,
+  HttpapiMediaPage,
   StoreMedia,
   StoreUpscale,
 } from "../api/types.gen";
@@ -24,7 +25,7 @@ import {
 import { queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
 import { same } from "./job-batch";
-import { useObserved } from "./observed";
+import { useObserved, useObservedPages } from "./observed";
 import { sendUpload } from "./uploads";
 
 export function useMediaList(filter: () => MediaFilter) {
@@ -103,6 +104,24 @@ export const useShownItem = (id: () => number, enabled: () => boolean) =>
     enabled: enabled(),
     initialData: () => cachedMedia(id()),
   }));
+/**
+ * The chosen items as plain signals, for a reader that must stay as it is while they change, such as
+ * one with an open menu: the items it had show until the new ones arrive. Its `data` never suspends.
+ */
+export function useShownItems(ids: () => number[]) {
+  const list = useObservedPages(() => ({
+    ...queries.media({ id: ids().map(String) }),
+    enabled: ids().length > 0,
+    select: (data: InfiniteData<HttpapiMediaPage>) =>
+      data.pages.flatMap((page) => page.items ?? []),
+    placeholderData: keepPreviousData,
+  }));
+  createEffect(
+    () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
+    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
+  );
+  return list;
+}
 /** An item's versions, read once per family as the viewer steps through it. */
 export const useVersions = (id: () => number) =>
   useQuery(() => ({
