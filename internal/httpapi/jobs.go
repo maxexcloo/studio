@@ -3,10 +3,12 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	crand "crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
@@ -16,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -172,10 +175,48 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, account store.Acc
 		return
 	}
 	// The jobs submitted together are one run; the first answers and the rest arrive as events.
-	jobs := slices.Repeat([]store.Job{job}, repeat)
+	jobs := wildcardJobs(job, repeat)
 	if lookup(w, a.Queue.AdmitBatch(r.Context(), account, jobs, nil)) {
 		plugin.JSON(w, http.StatusAccepted, jobs[0])
 	}
+}
+
+// wildcardJobs repeats a job, or, where its prompt has {a|b|c} wildcards, makes one for each item it
+// asks for with its own options. The job's seed also picks the options, so it repeats the run.
+func wildcardJobs(job store.Job, repeat int) []store.Job {
+	jobs := slices.Repeat([]store.Job{job}, repeat)
+	var request map[string]json.RawMessage
+	_ = json.Unmarshal(job.Request, &request)
+	var prompt string
+	_ = json.Unmarshal(request["prompt"], &prompt)
+	count, seed := repeat, rand.Uint64()
+	_ = json.Unmarshal(request["n"], &count)
+	seeded := json.Unmarshal(request["seed"], &seed) == nil
+	// Admission refuses a count out of range.
+	if count < 1 || count > store.MaxImageCount {
+		return jobs
+	}
+	resolved := prompts.Wildcards(prompt, count, rand.New(rand.NewPCG(seed, 0)))
+	if resolved[0] == prompt {
+		return jobs
+	}
+	// A shared run lists them as one from the start, before any has a result.
+	if job.Run == "" {
+		job.Run = "wildcards:" + crand.Text()
+	}
+	jobs = slices.Repeat([]store.Job{job}, count)
+	for i := range jobs {
+		request["prompt"], _ = json.Marshal(resolved[i])
+		if _, ok := request["n"]; ok {
+			request["n"] = json.RawMessage("1")
+		}
+		// Each image takes the seed it would have had in one batch.
+		if seeded {
+			request["seed"], _ = json.Marshal(seed + uint64(i))
+		}
+		jobs[i].Request, _ = json.Marshal(request)
+	}
+	return jobs
 }
 
 type jobQuery struct {
