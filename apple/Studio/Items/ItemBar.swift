@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What can be done to an item from a bar, in the order every screen shows it.
 enum ItemAction: String, CaseIterable, Identifiable {
-  case like, dislike, edit, animate, recreate, upscale, share, collect
+  case accept, like, dislike, edit, animate, recreate, upscale, share, collect
 
   var id: Self { self }
 
@@ -11,6 +11,8 @@ enum ItemAction: String, CaseIterable, Identifiable {
     switch self {
     case .edit, .animate: item.kind != "audio"
     case .upscale: session.canUpscale(item)
+    // One of Dream's discards.
+    case .accept: session.has(plugin: "dream") && session.dream.discarded.contains(item.id)
     default: true
     }
   }
@@ -26,6 +28,8 @@ struct ItemActionButton: View {
 
   var body: some View {
     switch action {
+    case .accept:
+      Button("Accept", systemImage: "checkmark") { session.dream.accept([item.id]) }.help("Accept")
     case .like:
       Button { session.rate(item, .star) } label: { mark("Like", "hand.thumbsup", on: item.liked, .green) }
         .accessibilityAddTraits(item.liked ? .isSelected : [])

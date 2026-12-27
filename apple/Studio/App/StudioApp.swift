@@ -27,6 +27,9 @@ struct StudioApp: App {
       .defaultSize(width: 1280, height: 860)
     #endif
     .commands { StudioCommands(app: app) }
+    #if os(macOS)
+      .commands { DreamCommands(app: app) }
+    #endif
 
     // One item in a window of its own.
     WindowGroup("Item", id: "item", for: Int.self) { $item in

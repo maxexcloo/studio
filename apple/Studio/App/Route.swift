@@ -106,6 +106,7 @@ enum Sheet: Identifiable, Hashable {
   case join([Int])
   case moodboard([Int])
   case notes(Int)
+  case projects([Int])
   case report(Int)
   case comparison(CompareStart)
   case character(CharacterStart)

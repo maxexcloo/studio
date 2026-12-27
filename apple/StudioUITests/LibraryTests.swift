@@ -125,7 +125,7 @@ final class LibraryTests: XCTestCase {
       pause(3)
       keep(way == "From Photos…" ? "upload-photos" : "upload-files")
       if way == "From Photos…" {
-        app.images.matching(NSPredicate(format: "label CONTAINS 'hoto'")).firstMatch.tap()
+        app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch.tap()
       } else {
         let file = app.cells.matching(NSPredicate(format: "label CONTAINS 'walk'")).firstMatch
         if !file.exists { last("Browse").tap() }
