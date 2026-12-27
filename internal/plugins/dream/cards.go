@@ -188,19 +188,9 @@ func lengthOf(kind string, duration float64) string {
 // mixedPool is how many of the newest ready cards a mixed deck is drawn from.
 const mixedPool = 1000
 
-// mixedDeck is n of the ready cards (newest first), old and new: the newest half and the rest
-// spread evenly through the older ones, taken in turn from each, each unlike the one before it
-// where one is left (in kind, where it came from and model).
-func mixedDeck(cards []card, n int) []card {
-	return pickMixed(cards, n, func(c card) string {
-		model := ""
-		if len(c.Jobs) > 0 {
-			model = c.Jobs[0].Model
-		}
-		return c.Kind + "|" + groupOf(c.Source) + "|" + model
-	})
-}
-
+// pickMixed is n of the ready cards (newest first), old and new: the newest half and the rest
+// spread evenly through the older ones, taken in turn from each, each unlike the one before it by
+// key where one is left.
 func pickMixed[T any](cards []T, n int, key func(T) string) []T {
 	if len(cards) <= n {
 		return interleave(cards, nil, key)

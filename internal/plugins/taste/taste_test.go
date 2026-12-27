@@ -262,7 +262,11 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
 		t.Fatalf("Dream inspiration ignored never-marked dislikes or carried likes text: %q %v", prompts, err)
 	}
-	steering, err := taste.SteeringFor(t.Context(), f.DB, 1, "dream")
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: f.DB, Models: config.Models{Embedding: radiancefake.EmbedModel}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steering, err := tastes.Taste.Steering(t.Context(), 1, "dream")
 	lines := strings.Join(steering.Lines(), "\n")
 	if err != nil || !strings.Contains(lines, "What they like: Warm palettes") || !strings.Contains(lines, "What they dislike: Busy scenes") ||
 		!strings.Contains(lines, "Never include these or anything equivalent, not even negated: Clown, neon") ||
@@ -286,7 +290,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	if prompts, err := taste.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, 1, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("Dream used taste with its area off: %+v %v", prompts, err)
 	}
-	if steering, err := taste.SteeringFor(t.Context(), f.DB, 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
+	if steering, err := tastes.Taste.Steering(t.Context(), 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
 		t.Fatalf("an area off still needs only what must never appear: %+v %v", steering, err)
 	}
 
