@@ -27,6 +27,7 @@ extension Session {
         try await bulk("delete", ids)
       }
       tell(.galleryPurged(StoreIDs(ids: ids)))
+      await Spotlight.forget(ids)
     }
   }
 
@@ -72,21 +73,24 @@ nonisolated extension StoreIDs {
 /// What an item's menu holds, in one order on every screen: making from it, rating, organising, sharing,
 /// its record, and Delete.
 struct ItemMenuRows {
-  let making, sharing, record, deleting: [MenuRow]
-  private(set) var rating, organising: [MenuRow]
+  let making, organising, sharing, record, deleting: [MenuRow]
+  private(set) var rating: [MenuRow]
 
   init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
     let router = session.router
-    func create(_ start: ComposerStart) { router.sheet = .composer(start) }
+    func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
     var making: [MenuRow] = []
     if item.kind != "audio" {
-      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { create(.animate(item.id)) })
-      making.append(.button("Edit…", "paintbrush") { create(.edit(item.id)) })
+      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { change(.animate) })
+      making.append(.button("Edit…", "paintbrush") { change(.edit) })
     }
     if item.kind == "image", !item.prompt.isEmpty {
       making.append(.button("Continue in Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) })
     }
-    making.append(.button("Recreate…", "arrow.clockwise") { create(.recreate(item.id)) })
+    making.append(.button("Recreate…", "arrow.clockwise") { change(.recreate) })
+    if !item.prompt.isEmpty {
+      making.append(.button("Run Again", "shuffle") { Changing(items: [item], mode: .recreate, session: session).again() })
+    }
     if session.canUpscale(item) {
       making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
     }
@@ -100,7 +104,8 @@ struct ItemMenuRows {
         session.rate(item, .hide)
       },
     ]
-    organising = [
+    var organising: [MenuRow] = session.openWindow.map { open in [.button("Open in New Window", "macwindow.badge.plus") { open(item.id) }] } ?? []
+    organising += [
       .button("Add to Collection…", "folder.badge.plus") { router.sheet = .collections([item.id]) },
       .button("Similar", "square.on.square.dashed") {
         var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
@@ -112,8 +117,9 @@ struct ItemMenuRows {
       rating.insert(.button("Accept", "checkmark") { session.dream.accept([item.id]) }, at: 0)
     }
     if session.has(plugin: "dream"), item.kind != "audio" {
-      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: 1)
+      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.count - 1)
     }
+    self.organising = organising
     var sharing = [
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
     ]

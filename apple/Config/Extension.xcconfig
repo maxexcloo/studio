@@ -1,0 +1,10 @@
+// What every extension shares with the app, less what belongs to the app alone.
+#include "App.xcconfig"
+PRODUCT_NAME = $(TARGET_NAME)
+SKIP_INSTALL = YES
+GENERATE_INFOPLIST_FILE = YES
+ASSETCATALOG_COMPILER_APPICON_NAME =
+LD_RUNPATH_SEARCH_PATHS[sdk=iphone*] = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+LD_RUNPATH_SEARCH_PATHS[sdk=macosx*] = $(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks
+CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/Extension.entitlements
+APPLICATION_EXTENSION_API_ONLY = YES

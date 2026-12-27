@@ -101,7 +101,10 @@ enum Route: Hashable {
 enum Sheet: Identifiable, Hashable {
   case composer(ComposerStart)
   case activity
+  case change([Int], ChangeMode)
   case collections([Int])
+  case join([Int])
+  case moodboard([Int])
   case notes(Int)
   case projects([Int])
   case report(Int)
@@ -133,7 +136,13 @@ struct ChatStart: Hashable {
 enum ComposerStart: Hashable {
   case blank
   case draft(GalleryQuery.Kind, Draft)
-  case animate(Int), edit(Int), recreate(Int), reference(Int)
+  /// An item to edit or animate, with what was said of it elsewhere.
+  case animate(Int, saying: String = ""), edit(Int, saying: String = "")
+  case recreate(Int), reference(Int)
+  /// An item's picture, opened on painting its mask.
+  case mask(Int)
+  /// An item's LoRAs, put in the draft as it is.
+  case loras(Int)
   case character(StoreCharacter)
 }
 

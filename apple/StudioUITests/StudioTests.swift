@@ -152,26 +152,174 @@ final class StudioTests: XCTestCase {
   func testMakingFromAnItem() {
     open()
     app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
-    for action in ["Edit", "Animate", "Recreate"] {
+    let words = app.textViews["Change"].exists ? app.textViews["Change"].firstMatch : app.descendants(matching: .any)["Change"].firstMatch
+    func change(_ action: String) {
       let button = app.buttons[action].firstMatch
       XCTAssert(button.waitForExistence(timeout: 5))
       button.tap()
-      pause(2)
-      keep("from-" + action.lowercased())
-      if action == "Edit" {
-        app.buttons["Paint Mask…"].firstMatch.tap()
-        pause(2)
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
-          .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
-        pause()
-        keep("mask")
-        app.buttons["Done"].firstMatch.tap()
-        pause()
-        keep("masked")
-      }
-      app.buttons["Close"].firstMatch.tap()
+      XCTAssert(app.buttons["Open in Create"].firstMatch.waitForExistence(timeout: 10), action)
+      pause(3)
+      keep("change-" + action.lowercased())
+    }
+    // Said in a person's own words, then read before it runs.
+    change("Edit")
+    words.tap()
+    words.typeText("make it snow")
+    keep("change-typed")
+    app.buttons["Edit"].allElementsBoundByIndex.last { $0.isHittable }!.tap()
+    pause(4)
+    keep("change-proposal")
+    let run = app.buttons["Run"].firstMatch
+    XCTAssert(run.waitForExistence(timeout: 20))
+    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: run)], timeout: 20)
+    run.tap()
+    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    // Words said here go with it to Create.
+    change("Animate")
+    app.swipeUp()
+    pause()
+    keep("change-animate-more")
+    app.buttons["Open in Create"].firstMatch.tap()
+    XCTAssert(app.navigationBars.buttons["Clear"].waitForExistence(timeout: 10))
+    pause()
+    keep("from-animate")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    change("Recreate")
+    app.swipeUp()
+    pause()
+    keep("change-recreate-more")
+    app.swipeDown()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run Again'")).firstMatch.tap()
+    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    pause(2)
+    // A mask is painted straight from Edit.
+    change("Edit")
+    let mask = app.buttons["Paint Mask…"].firstMatch
+    for _ in 0..<6 where !mask.isHittable { app.swipeUp() }
+    mask.tap()
+    XCTAssert(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+    pause(2)
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+      .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+    pause()
+    keep("mask")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    keep("masked")
+  }
+
+  /// Remakes a clip, joins several, and reads the look a few pictures share.
+  func testClipsAndMoodboard() {
+    open()
+    let tiles = app.collectionViews["gallery"].cells
+    func select(_ count: Int) {
+      app.buttons["Select"].firstMatch.tap()
+      for index in 0..<count { tiles.element(boundBy: index).tap() }
       pause()
     }
+    func act(_ name: String) {
+      let button = app.buttons[name].firstMatch
+      for _ in 0..<6 where !button.isHittable { app.buttons["Like"].firstMatch.swipeLeft() }
+      button.tap()
+    }
+    select(3)
+    keep("selection-images")
+    act("Recreate")
+    pause(3)
+    keep("change-several")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    let bar = app.otherElements["Selection Actions"].exists ? app.otherElements["Selection Actions"] : app.windows.firstMatch
+    let board = app.buttons["Moodboard"].firstMatch
+    for _ in 0..<8 where !board.isHittable {
+      bar.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.93)).press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.93)))
+    }
+    board.tap()
+    XCTAssert(app.buttons["Similar"].firstMatch.waitForExistence(timeout: 10))
+    pause(5)
+    keep("moodboard")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Done"].firstMatch.tap()
+    app.segmentedControls.buttons["Videos"].firstMatch.tap()
+    pause(2)
+    tiles.firstMatch.tap()
+    app.buttons["Edit"].firstMatch.tap()
+    pause(3)
+    keep("change-video")
+    let reverse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reverse'")).firstMatch
+    for _ in 0..<4 where !reverse.isHittable { app.swipeUp() }
+    reverse.tap()
+    XCTAssert(app.staticTexts["Making a New Version"].waitForExistence(timeout: 10))
+    pause(3)
+    keep("reversed")
+  }
+
+  /// Shares a picture from Photos into the gallery.
+  func testSharingIn() {
+    open()
+    let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+    photos.launch()
+    pause(3)
+    for name in ["Continue", "Not Now"] where photos.buttons[name].exists { photos.buttons[name].firstMatch.tap(); pause(2) }
+    photos.images.matching(NSPredicate(format: "label CONTAINS 'Photo'")).firstMatch.tap()
+    pause(2)
+    photos.buttons["Share"].firstMatch.tap()
+    pause(3)
+    keep("share-sheet", of: photos)
+    let studio = photos.cells["Studio"].firstMatch
+    if !studio.waitForExistence(timeout: 5) { photos.cells["More"].firstMatch.tap(); pause(2); keep("share-more", of: photos) }
+    photos.descendants(matching: .any)["Studio"].firstMatch.tap()
+    let add = photos.buttons["Add"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 15))
+    pause(2)
+    keep("share-studio", of: photos)
+    add.tap()
+    XCTAssert(add.waitForNonExistence(timeout: 30))
+  }
+
+  /// The run being made on the Lock Screen, and Studio's widgets.
+  func testOutsideTheApp() async throws {
+    open()
+    try await make("fixture:slow A lantern on the water")
+    pause(5)
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    XCUIDevice.shared.press(.home)
+    pause(3)
+    keep("island", of: home)
+    home.swipeLeft()
+    pause()
+    home.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+    pause()
+    if home.buttons["Edit"].exists { home.buttons["Edit"].firstMatch.tap(); pause() }
+    home.buttons["Add Widget"].firstMatch.tap()
+    pause(2)
+    let search = home.searchFields.firstMatch
+    XCTAssert(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Studio")
+    pause(2)
+    keep("widget-search", of: home)
+    home.cells.matching(NSPredicate(format: "label CONTAINS 'Studio'")).firstMatch.tap()
+    pause(4)
+    keep("widget-gallery", of: home)
+    home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch.tap()
+    pause(5)
+    keep("widget-home", of: home)
+    XCUIDevice.shared.press(.home)
+  }
+
+  /// What is kept to this device.
+  func testThisDevice() {
+    open()
+    app.buttons["Settings"].firstMatch.tap()
+    let row = app.buttons["This Device"].firstMatch
+    XCTAssert(row.waitForExistence(timeout: 5))
+    row.tap()
+    pause()
+    keep("this-device")
   }
 
   func testVideoAndAudio() {
@@ -233,8 +381,8 @@ final class StudioTests: XCTestCase {
   private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   /// Keeps a screenshot in the results, and in the folder `SHOTS` names.
-  private func keep(_ name: String) {
-    let shot = app.screenshot()
+  private func keep(_ name: String, of other: XCUIApplication? = nil) {
+    let shot = (other ?? app).screenshot()
     let attachment = XCTAttachment(screenshot: shot)
     attachment.name = name
     attachment.lifetime = .keepAlways

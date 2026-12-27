@@ -106,14 +106,7 @@ struct ModelPicker: View {
     Task {
       await session.perform {
         let request = composer.draft.request(on: model, count: composer.count, seconds: composer.draft.seconds)
-        // A recipe holds only settings, so what is this run's own stays out.
-        var fields = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(request))
-        for name in ["enhance", "enhanceAddOns", "mask", "prompt", "references", "seed", "speed", "upscaleAfter", "upscaleModel", "upscaleSize"] {
-          fields[name] = nil
-        }
-        let settings = try JSONDecoder().decode(StoreSettingsInput.self, from: JSONEncoder().encode(fields))
-        _ = try await session.send(
-          API.putLibraryRecipes(body: StoreRecipeInput(kind: composer.kind.rawValue, model: model.id, name: name, settings: settings)))
+        try await session.keepRecipe(request, named: name, kind: composer.kind.rawValue, model: model.id)
         await read()
       }
     }
@@ -564,5 +557,18 @@ struct SuggestionPicker: View {
       list = try await composer.suggestions(besides: offered)
     } catch is CancellationError {
     } catch { failure = error.localizedDescription }
+  }
+}
+
+extension Session {
+  /// Saves settings as a recipe, without what was one run's own.
+  func keepRecipe(_ settings: some Encodable, named name: String, kind: String, model: String) async throws {
+    var fields = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(settings))
+    for name in [
+      "count", "enhance", "enhanceAddOns", "mask", "prompt", "references", "seed", "served", "speed", "upscaleAfter", "upscaleModel",
+      "upscaleSize",
+    ] { fields[name] = nil }
+    let settings = try JSONDecoder().decode(StoreSettingsInput.self, from: JSONEncoder().encode(fields))
+    _ = try await send(API.putLibraryRecipes(body: StoreRecipeInput(kind: kind, model: model, name: name, settings: settings)))
   }
 }
