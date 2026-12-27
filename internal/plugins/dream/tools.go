@@ -97,8 +97,9 @@ func (s *service) tools() map[string]plugin.Tool {
 	sources = append(sources, "projects")
 	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
-		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards"), InputSchema: plugin.Schema(`
-"action":{"enum":["status","cards","morning_picks","inbox","discards"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
+		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards", "estimate"), InputSchema: plugin.Schema(`
+"action":{"enum":["status","cards","morning_picks","inbox","discards","estimate"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the Inbox or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
+"window":{"type":"string","description":"estimate: hours to try, such as 22:00-06:00; Dream's own when left out."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
 "status":{"enum":["discarded"],"description":"cards: results Dream set aside itself, still discarded until you judge them."},
 "source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
@@ -159,6 +160,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Project           int64                      `json:"project"`
 		Sort              string                     `json:"sort"`
 		Cursor            string                     `json:"cursor"`
+		Window            string                     `json:"window"`
 		Card              int64                      `json:"card"`
 		Winner            int64                      `json:"winner"`
 		Ratings           map[int64]float64          `json:"ratings"`
@@ -186,6 +188,8 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	switch args.Action {
 	case "status":
 		return guard(s.state)(ctx, a, plugin.None{})
+	case "estimate":
+		return s.estimate(ctx, a, estimateQuery{args.Window})
 	case "cards":
 		query := cardQuery{Kind: args.Kind, Status: args.Status, Source: args.Source, Model: args.Model, Sort: args.Sort}
 		if args.Project != 0 {

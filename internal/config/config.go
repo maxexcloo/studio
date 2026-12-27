@@ -33,7 +33,7 @@ type Config struct {
 	Models     Models            `yaml:"models" doc:"The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts, captions and gallery searches off this server."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
-	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
+	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside its hours each task goes before Dream and may load its model in place of idle ones."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, templates and guides."`
 	Updates    Updates           `yaml:"updates" doc:"How standalone binaries check for and install new releases; ignored in containers."`
@@ -114,8 +114,8 @@ type Gallery struct {
 }
 
 type Background struct {
-	Window       string `yaml:"window" doc:"When background work runs; 00:00-00:00, always." default:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
+	Window       string `yaml:"window" options:"hours" doc:"When Upkeep goes before Dream; 00:00-00:00, any hour." default:"01:00-07:00" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The time zone of Upkeep's and Dream's hours; unset, the server's." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" min:"0" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
@@ -124,6 +124,10 @@ type Background struct {
 	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar and by meaning." default:"true" app:"true"`
 	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
 	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
+	// Each task below keeps hours of its own, or the window's while unset.
+	CaptionsWindow     string `yaml:"captions-window" options:"hours" unset:"background.window" doc:"When captions run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
+	EmbeddingsWindow   string `yaml:"embeddings-window" options:"hours" unset:"background.window" doc:"When embeddings go before Dream; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
+	DreamReviewsWindow string `yaml:"dream-reviews-window" options:"hours" needs:"dream" unset:"background.window" doc:"When Dream reviews run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
@@ -534,29 +538,44 @@ func (b *Background) parse() error {
 	if b.MaxPerMinute <= 0 {
 		return fmt.Errorf("background.max-per-minute: expected a positive number")
 	}
-	if b.Window == "" {
-		return nil
-	}
-	from, to, ok := strings.Cut(b.Window, "-")
-	start, fromErr := time.Parse("15:04", strings.TrimSpace(from))
-	end, toErr := time.Parse("15:04", strings.TrimSpace(to))
-	if !ok || fromErr != nil || toErr != nil {
-		return fmt.Errorf("background.window: expected a daily span such as 01:00-07:00")
-	}
-	if start.Equal(end) {
-		return nil
-	}
-	b.From, b.To = time.Duration(start.Hour())*time.Hour+time.Duration(start.Minute())*time.Minute,
-		time.Duration(end.Hour())*time.Hour+time.Duration(end.Minute())*time.Minute
-	if b.Timezone == "" {
-		b.Location = time.Local
-		return nil
+	b.Location = time.Local
+	if b.Timezone != "" {
+		var err error
+		if b.Location, err = time.LoadLocation(b.Timezone); err != nil {
+			return fmt.Errorf("background.timezone: expected a time zone such as UTC")
+		}
 	}
 	var err error
-	if b.Location, err = time.LoadLocation(b.Timezone); err != nil {
-		return fmt.Errorf("background.timezone: expected a time zone such as UTC")
+	if b.From, b.To, err = Hours("background.window", b.Window); err != nil {
+		return err
+	}
+	for key, window := range map[string]string{"captions": b.CaptionsWindow, "dream-reviews": b.DreamReviewsWindow, "embeddings": b.EmbeddingsWindow} {
+		if _, _, err := Hours("background."+key+"-window", window); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// Hours reads the daily span of the setting key, such as 01:00-07:00, as times after midnight. An
+// empty span, or one that ends as it starts, is any hour.
+func Hours(key, span string) (from, to time.Duration, err error) {
+	if span == "" {
+		return 0, 0, nil
+	}
+	first, last, ok := strings.Cut(span, "-")
+	start, fromErr := time.Parse("15:04", strings.TrimSpace(first))
+	end, toErr := time.Parse("15:04", strings.TrimSpace(last))
+	if !ok || fromErr != nil || toErr != nil {
+		return 0, 0, fmt.Errorf("%s: expected a daily span such as 01:00-07:00", key)
+	}
+	if start.Equal(end) {
+		return 0, 0, nil
+	}
+	after := func(t time.Time) time.Duration {
+		return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
+	}
+	return after(start), after(end), nil
 }
 
 // secret reads the environment variable that the setting key names, or its Variable.
