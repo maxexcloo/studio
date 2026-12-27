@@ -647,8 +647,9 @@ const halfLife = 60 * 24 * time.Hour
 // where the passed ones did, while an accepted side neither gains nor loses; passing every side
 // lowers them together, while liking or accepting every side prefers none, so what Dream shows
 // most never gains by being shown. Dream reads the scores to
-// choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
-func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker) (map[string]float64, error) {
+// choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing,
+// nor does one answered before since.
+func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker, since int64) (map[string]float64, error) {
 	const answered = 500
 	type answer struct {
 		decided          int64
@@ -659,8 +660,8 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker) (m
 		(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep'),
 		(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
 		 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
-		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you'
-		ORDER BY 1 DESC LIMIT ?`, account, answered)
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you' AND c.decided_at>=?
+		ORDER BY 1 DESC LIMIT ?`, account, since, answered)
 	if err != nil {
 		return nil, err
 	}
@@ -683,7 +684,9 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker) (m
 			return nil, err
 		}
 		for _, p := range picked {
-			answers = append(answers, answer{decided: p.At, chosen: []int64{p.Winner}, sides: p.Sides})
+			if p.At >= since {
+				answers = append(answers, answer{decided: p.At, chosen: []int64{p.Winner}, sides: p.Sides})
+			}
 		}
 		slices.SortStableFunc(answers, func(a, b answer) int { return cmp.Compare(b.decided, a.decided) })
 		answers = answers[:min(len(answers), answered)]

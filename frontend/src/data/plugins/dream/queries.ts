@@ -31,6 +31,7 @@ export const dreamKeys = {
   count: ["plugin", "dream", "count"],
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],
+  morning: ["plugin", "dream", "morning"],
   past: ["plugin", "dream", "past"],
   quality: ["plugin", "dream", "quality"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
@@ -115,6 +116,12 @@ export const dreamQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/like-rates"),
       queryKey: dreamKeys.likeRates,
+    }),
+  /** Morning Picks, which Studio builds when first read after the background window. */
+  morning: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/morning"),
+      queryKey: dreamKeys.morning,
     }),
   /** Every account's checked Dream images by model; each check changes it, so each visit rereads it. */
   quality: () =>

@@ -28,6 +28,19 @@ if (!prefs.seed) savePrefs({ seed: randomSeed() });
 if (!prefs.kind) savePrefs({ kind: "image" });
 if (prefs.status === undefined) savePrefs({ status: "" });
 
+/** The deck's filters, all off. */
+export const NO_FILTERS = {
+  status: "",
+  aspect: "",
+  family: "",
+  format: "",
+  length: "",
+  lora: "",
+  source: "",
+  model: "",
+  project: "",
+} as const;
+
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>
   [p.status, p.aspect, p.family, p.format, p.length, p.lora, p.source, p.model, p.project].filter(
@@ -113,6 +126,8 @@ export const setFront = (card: number, media: number) =>
 const [judged, setJudged] = createSignal<Judgement[]>([]);
 /** The latest judged card the deck shows now. */
 export const lastJudged = () => judged().findLast((j) => fits(j.card));
+/** The latest judged of these cards, whatever the deck shows. */
+export const lastJudgedOf = (ids: number[]) => judged().findLast((j) => ids.includes(j.card.id));
 export const pushJudged = (j: Judgement) => setJudged((all) => [...all, j]);
 export const dropJudged = (card: DreamCard) =>
   setJudged((all) => all.filter((j) => j.card.id !== card.id));

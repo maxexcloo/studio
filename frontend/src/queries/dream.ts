@@ -148,15 +148,16 @@ export const sendUndo = (card: DreamCard) =>
       params: { id: String(card.id) },
     }),
   );
+const steer = ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
+  api.request("POST /api/plugins/dream/cards/{id}/more", {
+    params: { id: String(card.id) },
+    body: { mediaId },
+  });
 /** More Like This steers Dream's next ideas toward the shown take. */
-export const useSteerDream = () =>
-  useMutation(() => ({
-    mutationFn: ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
-      api.request("POST /api/plugins/dream/cards/{id}/more", {
-        params: { id: String(card.id) },
-        body: { mediaId },
-      }),
-  }));
+export const useSteerDream = () => useMutation(() => ({ mutationFn: steer }));
+/** The same from Morning Picks, which has already taken the card off, as a verdict does. */
+export const sendMore = (card: DreamCard, mediaId: number) =>
+  send(card, -1, () => steer({ card, mediaId }));
 export const useVariations = () =>
   useMutation(() => ({
     mutationFn: ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
@@ -207,9 +208,14 @@ export const recordVisit = () =>
   api
     .request("POST /api/plugins/dream/visit")
     .then(() =>
-      queryClient.invalidateQueries({ queryKey: dreamKeys.projects, refetchType: "none" }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: dreamKeys.projects, refetchType: "none" }),
+        queryClient.invalidateQueries({ queryKey: dreamKeys.morning }),
+      ]),
     )
     .catch(() => {});
+
+export const useMorning = () => useQuery(() => dreamQueries.morning());
 
 export const useLikeRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.likeRates(), enabled: enabled() }));

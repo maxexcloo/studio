@@ -96,8 +96,8 @@ func (s *service) tools() map[string]plugin.Tool {
 	sources = append(sources, "projects")
 	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
-		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
-"action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
+		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards"), InputSchema: plugin.Schema(`
+"action":{"enum":["status","cards","morning_picks","inbox","discards"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
 "status":{"enum":["discarded"],"description":"cards: results Dream set aside itself, still discarded until you judge them."},
 "source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
@@ -105,7 +105,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "project":{"type":"integer","description":"cards: only this project's."},
 "sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
-			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
+			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
 			InputSchema: plugin.Schema(judge, `"action"`), AdminSchema: plugin.Schema(judge+`,
 "account":{"type":"integer","description":"pause and resume: an administrator's hold on another account's Dream, by its ID from accounts."}`, `"action"`),
@@ -191,6 +191,8 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 			query.Project = strconv.FormatInt(args.Project, 10)
 		}
 		return guard(s.cards)(ctx, a, query)
+	case "morning_picks":
+		return guard(s.morning)(ctx, a, plugin.None{})
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
 		return guard(s.verdict)(ctx, a, feedback{named: card, Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
 	case "more":

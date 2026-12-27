@@ -58,6 +58,7 @@ setup("Seed the tour", async ({ request, seeded }) => {
     audio: audio!,
     card: made["A blue boathouse at the end of a long jetty"]!,
     chat,
+    morning: Object.values(made).slice(0, 10),
     comparison: ((await compared.json()) as { id: number }).id,
     image: made["A white lighthouse with a red lantern room at dusk"]!,
     lastMedia: latest.items?.[0]?.id ?? Math.max(...Object.values(made), video!, audio!),

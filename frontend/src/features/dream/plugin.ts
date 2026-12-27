@@ -12,6 +12,8 @@ export default {
   screen: lazy(() => import("./dream")),
   preload: () => {
     void queryClient.prefetchQuery(dreamQueries.cards(prefs));
+    // Its bar is there from the first frame, rather than moving the deck.
+    void queryClient.prefetchQuery(dreamQueries.morning());
     void queryClient.prefetchQuery(dreamQueries.state());
     import("../../data/plugins/dream/views")
       .then((m) => queryClient.prefetchQuery(m.dreamViews.projects()))

@@ -136,7 +136,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 				return err
 			}
 		}
-		scores, err = axisScores(ctx, tx, a.ID, nil)
+		scores, err = axisScores(ctx, tx, a.ID, nil, 0)
 		return err
 	})
 	if err != nil {

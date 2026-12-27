@@ -92,6 +92,20 @@ func (w Window) next(now time.Time) time.Time {
 	return start
 }
 
+// lastClose is when the window last closed, or the last midnight for a whole-day window.
+func (w Window) lastClose(now time.Time) time.Time {
+	location, to := w.Location, w.To
+	if location == nil || w.From == w.To {
+		location, to = time.Local, 0
+	}
+	local := now.In(location)
+	end := time.Date(local.Year(), local.Month(), local.Day(), 0, int(to.Minutes()), 0, 0, location)
+	if end.After(now) {
+		end = time.Date(local.Year(), local.Month(), local.Day()-1, 0, int(to.Minutes()), 0, 0, location)
+	}
+	return end
+}
+
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
 // request at a time, only to a model the fleet shows resident while no model is loading, waiting
 // for room or waited for (vision also only while no model runs anything, and inside the window or
@@ -252,6 +266,14 @@ func (b *Background) CloudRefusal() string {
 // NextOpen is when the window next opens, or zero while it is open or unset.
 func (b *Background) NextOpen() time.Time {
 	return b.window.next(b.now())
+}
+
+// LastClose is when the window last closed, or the last midnight while it is always open.
+func (b *Background) LastClose() time.Time {
+	if b == nil {
+		return Window{}.lastClose(time.Now())
+	}
+	return b.window.lastClose(b.now())
 }
 
 // InWindow reports whether a window is set and open.

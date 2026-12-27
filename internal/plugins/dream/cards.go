@@ -430,10 +430,16 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 			out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
 		}
 	}
-	for i := range out.Cards {
-		for j := range out.Cards[i].Jobs {
-			job := &out.Cards[i].Jobs[j]
-			job.Family = modelFamilies.Family(job.Model)
+	nameCards(out.Cards, modelFamilies, nameOf)
+	return out, nil
+}
+
+// nameCards names the models of the cards' jobs, results and parents.
+func nameCards(cards []card, families library.ModelFamilies, nameOf func(string) string) {
+	for i := range cards {
+		for j := range cards[i].Jobs {
+			job := &cards[i].Jobs[j]
+			job.Family = families.Family(job.Model)
 			if job.Model != "" {
 				job.ModelName = nameOf(job.Model)
 			}
@@ -443,11 +449,10 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 				}
 			}
 		}
-		if p := out.Cards[i].Parent; p != nil && p.Model != "" && (p.ModelName == "" || p.ModelName == p.Model) {
+		if p := cards[i].Parent; p != nil && p.Model != "" && (p.ModelName == "" || p.ModelName == p.Model) {
 			p.ModelName = nameOf(p.Model)
 		}
 	}
-	return out, nil
 }
 
 // setAsideSQL matches cards Dream itself set aside whose discarded results still exist.

@@ -133,6 +133,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/state", Handler: plugin.Handle(guard(s.state))},
 			{Method: "GET", Path: "/count", Handler: plugin.Handle(guard(s.cardCounts))},
 			{Method: "GET", Path: "/like-rates", Handler: plugin.Handle(guard(s.likeRates))},
+			{Method: "GET", Path: "/morning", Handler: plugin.Handle(guard(s.morning))},
 			{Method: "GET", Path: "/quality", Handler: plugin.Handle(s.qualityOf)},
 			{Method: "POST", Path: "/visit", Handler: plugin.Handle(guard(s.visit))},
 			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},

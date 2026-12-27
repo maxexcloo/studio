@@ -425,3 +425,33 @@ func TestBackgroundWakesImmediatelyAndIsolatesTextServer(t *testing.T) {
 		t.Fatal("Background.Do did not wake promptly after Wake()")
 	}
 }
+
+func TestWindowLastClose(t *testing.T) {
+	t.Parallel()
+	sydney, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := func(d, hour int) time.Time { return time.Date(2026, 3, d, hour, 0, 0, 0, sydney) }
+	window := Window{From: time.Hour, To: 7 * time.Hour, Location: sydney}
+	for _, test := range []struct {
+		window    Window
+		now, want time.Time
+	}{
+		{window, day(5, 9), day(5, 7)},
+		{window, day(5, 7), day(5, 7)},
+		// While the window is open, the last close was yesterday's.
+		{window, day(5, 3), day(4, 7)},
+		{Window{From: 22 * time.Hour, To: 6 * time.Hour, Location: sydney}, day(5, 23), day(5, 6)},
+		{window: Window{}, now: day(5, 9)},
+	} {
+		got := test.window.lastClose(test.now)
+		if test.window.From == test.window.To {
+			local := test.now.In(time.Local)
+			test.want = time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)
+		}
+		if !got.Equal(test.want) {
+			t.Errorf("%v at %v: closed %v, want %v", test.window, test.now, got, test.want)
+		}
+	}
+}

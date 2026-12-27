@@ -25,7 +25,9 @@ export default {
         );
       for (const queryKey of [
         ...(decided ? [] : [dreamKeys.cards]),
-        ...(status ? [dreamKeys.projects, dreamKeys.count, dreamKeys.state] : []),
+        ...(status
+          ? [dreamKeys.projects, dreamKeys.count, dreamKeys.morning, dreamKeys.state]
+          : []),
         ...(verdict || !status ? [dreamKeys.past] : []),
         ...(verdict ? [dreamKeys.likeRates] : []),
       ])
