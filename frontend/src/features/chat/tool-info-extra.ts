@@ -262,13 +262,15 @@ export function dreamInfo(
       context: ctx || "Deck",
       badge: cards.length ? count(cards.length, "Card") : "Empty Deck",
       rows: cards.map((c) => {
-        const prompt = str(c.prompt) || str(c.title) || str(c.projectName) || `Card #${c.id ?? ""}`;
-        const m = str(c.model);
+        const prompt = str(c.prompt) || str(c.subject) || `Card #${c.id ?? ""}`;
+        const models = list(c.jobs)
+          .filter(isRecord)
+          .map((j) => str(j.modelName) || resolve.model(str(j.model)));
         return {
           title: clip(prompt, 100),
           badges: [
             str(c.kind) && kindLabel(str(c.kind)),
-            m && resolve.model(m),
+            ...new Set(models),
             str(c.source) && toolTitle(str(c.source)),
           ].filter(Boolean),
         };
@@ -287,21 +289,49 @@ export function dreamInfo(
       })),
     });
   }
-  if (action === "discards" && Array.isArray(value.items)) {
-    const items = value.items.filter(isRecord);
+  if (action === "discards" && Array.isArray(value.results)) {
+    const items = value.results.filter(isRecord);
     return finish({
       context: "Discards",
-      badge: items.length ? count(items.length, "Discard") : "None",
+      badge: items.length
+        ? `${items.length}${value.nextCursor ? "+" : ""} ${items.length === 1 ? "Discard" : "Discards"}`
+        : "None",
       rows: items.map((d) => ({
-        title: clip(str(d.prompt) || str(d.title) || `Discard #${d.id ?? ""}`, 100),
+        title: clip(str(d.prompt) || kindLabel(str(d.kind)), 100),
         badges: [
-          str(d.model) && resolve.model(str(d.model)),
+          str(d.kind) && kindLabel(str(d.kind)),
           str(d.reason) && toolTitle(str(d.reason)),
         ].filter(Boolean),
       })),
     });
   }
   return undefined;
+}
+
+/** Chat presets as a call listed or changed them, the account's own before everyone's. */
+export function presetsInfo(value: unknown, resolve: ToolResolvers) {
+  if (!isRecord(value)) return undefined;
+  if (str(value.deleted)) return finish({ context: str(value.deleted), badge: "Deleted" });
+  const row = (p: Record<string, unknown>, everyone?: boolean): ToolRow => ({
+    title: str(p.name),
+    badges: [
+      str(p.model) && resolve.model(str(p.model)),
+      str(p.thinking) && `Thinking ${toolTitle(str(p.thinking))}`,
+      everyone ? "Everyone" : "",
+    ].filter(Boolean),
+    detail: str(p.instructions) ? clip(str(p.instructions)) : undefined,
+  });
+  if (str(value.name))
+    return finish({ context: str(value.name), badge: "Saved", rows: [row(value)] });
+  const rows = [
+    ...list(value.own)
+      .filter(isRecord)
+      .map((p) => row(p)),
+    ...list(value.everyone)
+      .filter(isRecord)
+      .map((p) => row(p, true)),
+  ];
+  return finish({ badge: rows.length ? count(rows.length, "Preset") : "No Presets", rows });
 }
 
 export function projectInfo(value: unknown, resolve: ToolResolvers) {

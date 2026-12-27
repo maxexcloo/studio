@@ -3,17 +3,22 @@ package chat
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // presetsKey is the runtime setting holding the presets administrators offer to everyone.
 const presetsKey = "chat-presets"
+
+const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, for up to 50 presets")
 
 func (s *service) presets(ctx context.Context) ([]store.ChatPreset, int64, error) {
 	presets := []store.ChatPreset{}
@@ -83,7 +88,7 @@ func (s *service) changePresets(ctx context.Context, a store.Account, change fun
 		return nil, err
 	}
 	if !store.PresetsValid(presets) {
-		return nil, plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, for up to 50 presets")
+		return nil, errPresets
 	}
 	err = s.Store.SaveSetting(ctx, a.ID, presetsKey, presets, &version)
 	if errors.Is(err, store.ErrStale) {
@@ -100,4 +105,133 @@ func (s *service) changePresets(ctx context.Context, a store.Account, change fun
 		presetsChanged.Publish(s.Publish, id, struct{}{})
 	}
 	return a.Shown(presets), nil
+}
+
+// presetList is what chat_presets answers: the account's own presets and those offered to everyone.
+type presetList struct {
+	Own      []store.ChatPreset `json:"own"`
+	Everyone []store.ChatPreset `json:"everyone"`
+}
+
+// presetsTool lists chat presets, and saves or deletes the account's own or, for an administrator,
+// one offered to everyone, as Settings and Administration do.
+func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action       string    `json:"action"`
+		Name         string    `json:"name"`
+		Rename       string    `json:"rename"`
+		Everyone     bool      `json:"everyone"`
+		Model        string    `json:"model"`
+		Thinking     *string   `json:"thinking"`
+		Instructions *string   `json:"instructions"`
+		Variety      *string   `json:"variety"`
+		Servers      *[]string `json:"servers"`
+		Uncensored   *bool     `json:"uncensored"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	actions := []string{"list", "save", "delete"}
+	if !slices.Contains(actions, args.Action) {
+		return nil, plugin.Choose(actions)
+	}
+	list, err := s.presetLists(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	named := store.ChatPreset{Name: args.Name}.Named
+	if args.Action == "list" {
+		for _, presets := range []*[]store.ChatPreset{&list.Own, &list.Everyone} {
+			if args.Name != "" {
+				*presets = slices.DeleteFunc(*presets, func(p store.ChatPreset) bool { return !named(p) })
+				continue
+			}
+			for i := range *presets {
+				(*presets)[i].Instructions = radiance.Truncate((*presets)[i].Instructions, 200)
+			}
+		}
+		return list, nil
+	}
+	if args.Name == "" {
+		return nil, plugin.ToolError{Message: "Name the preset"}
+	}
+	saved := list.Own
+	if args.Everyone {
+		saved = list.Everyone
+	}
+	at := slices.IndexFunc(saved, named)
+	if args.Action == "delete" {
+		if at < 0 {
+			return nil, plugin.Refuse(http.StatusNotFound, "Preset not found")
+		}
+		if args.Everyone {
+			_, err = s.deletePreset(ctx, a, savedPreset{args.Name})
+		} else {
+			err = s.saveOwn(ctx, a, slices.Delete(saved, at, at+1))
+		}
+		return map[string]any{"deleted": args.Name}, err
+	}
+	preset := store.ChatPreset{Name: args.Name}
+	if at >= 0 {
+		preset = saved[at]
+	}
+	preset.Name = cmp.Or(args.Rename, preset.Name)
+	if args.Model != "" {
+		if preset.Model, err = tools.Model(ctx, s.Services, a, "chat", args.Model); err != nil {
+			return nil, err
+		}
+	}
+	if preset.Model == "" {
+		return nil, plugin.ToolError{Message: "Give a new preset a chat model"}
+	}
+	set(&preset.Thinking, args.Thinking)
+	set(&preset.Instructions, args.Instructions)
+	set(&preset.Variety, args.Variety)
+	set(&preset.Servers, args.Servers)
+	set(&preset.Uncensored, args.Uncensored)
+	if args.Everyone {
+		_, err = s.savePreset(ctx, a, presetForm{savedPreset{args.Name}, preset})
+		return preset, err
+	}
+	if at >= 0 {
+		saved[at] = preset
+	} else {
+		saved = append(saved, preset)
+	}
+	return preset, s.saveOwn(ctx, a, saved)
+}
+
+func set[T any](field, value *T) {
+	if value != nil {
+		*field = *value
+	}
+}
+
+func (s *service) presetLists(ctx context.Context, a store.Account) (presetList, error) {
+	list := presetList{Own: []store.ChatPreset{}}
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return list, err
+	}
+	if prefs.ChatPresets != nil {
+		list.Own = *prefs.ChatPresets
+	}
+	list.Everyone, err = s.sharedPresets(ctx, a, plugin.None{})
+	return list, err
+}
+
+// saveOwn saves the account's own presets as Settings does.
+func (s *service) saveOwn(ctx context.Context, a store.Account, presets []store.ChatPreset) error {
+	if !store.PresetsValid(presets) {
+		return errPresets
+	}
+	prefs, err := s.Store.PatchPreferences(ctx, a.ID, store.Preferences{ChatPresets: &presets})
+	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
+		return plugin.ToolError{Message: err.Error()}
+	}
+	if err != nil {
+		return err
+	}
+	store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+	return nil
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { toolInfo } from "./tool-info";
-import { toolLinks } from "./tools";
+import { runContext, toolInfo } from "./tool-info";
+import { toolLinks, toolOutcome } from "./tools";
 
 const resolve = {
   model: (id: string) => ({ "flux-2": "Flux 2", "ltx-2": "LTX 2" })[id] ?? id,
@@ -55,6 +55,21 @@ describe("toolLinks", () => {
   it("opens nothing for a failure or another tool", () => {
     expect(toolLinks("variants", '{"error":"No"}')).toEqual([]);
     expect(toolLinks("search", '{"id":7}')).toEqual([]);
+  });
+});
+
+describe("toolOutcome", () => {
+  it("reads only the jobs a call queued", () => {
+    expect(toolOutcome('{"jobs":[{"id":1,"status":"queued"}]}').jobs).toEqual([1]);
+    expect(toolOutcome('[{"id":2,"status":"done"},{"id":3,"status":"queued"}]').jobs).toEqual([
+      2, 3,
+    ]);
+    for (const records of [
+      '{"comparisons":[{"id":4,"title":"Fog","status":"done","variants":[]}]}',
+      '{"cards":[{"id":5,"status":"ready","jobs":[{"id":6,"status":"done"}]}]}',
+      '{"proposals":[{"id":7,"title":"Harbours","status":"open"}]}',
+    ])
+      expect(toolOutcome(records)).toMatchObject({ jobs: [], media: [] });
   });
 });
 
@@ -173,5 +188,126 @@ describe("toolInfo", () => {
     );
     expect(activity.badge).toBe("1 Running");
     expect(activity.rows?.[0]?.badges).toContain("LTX 2");
+  });
+
+  // The server's own shapes, so a card can't read a field no tool sends.
+  const info = (name: string, args: object, value: unknown) =>
+    toolInfo(name, JSON.stringify(args), JSON.stringify(value), resolve);
+
+  it("tells a clear image from one that could not be inspected", () => {
+    expect(info("inspect_image", { id: 1 }, { status: "clear" }).badge).toBe("No Issues");
+    expect(info("inspect_image", { id: 1 }, { status: "issue", issue: "Two moons" }).badge).toBe(
+      "Issue Found",
+    );
+    const failed = info(
+      "inspect_image",
+      { id: 1 },
+      { status: "unavailable", reason: "No model can read images right now" },
+    );
+    expect(failed.badge).toBe("Not Checked");
+    expect(failed.lines).toEqual([["Result", "No model can read images right now"]]);
+  });
+
+  it("shows the prompts the assistant wrote", () => {
+    expect(
+      info("rewrite_prompt", { prompt: "fog" }, { text: "Fog over a pier", negative: "text" })
+        .lines,
+    ).toEqual([
+      ["Prompt", "Fog over a pier"],
+      ["Negative", "text"],
+    ]);
+    expect(info("suggest_negative", { prompt: "fog" }, { text: "blur" }).lines).toEqual([
+      ["Negative", "blur"],
+    ]);
+    expect(
+      info(
+        "suggest_prompt",
+        { prompt: "fog" },
+        { steps: [{ label: "Dawn", request: "Move it to dawn" }] },
+      ).rows,
+    ).toEqual([{ title: "Dawn", detail: "Move it to dawn" }]);
+  });
+
+  it("lists LoRA stacks, comparisons, Dream's cards and its discards", () => {
+    expect(
+      info(
+        "loras",
+        { action: "stacks" },
+        {
+          saved: [{ name: "Night", loras: [{ name: "ink_v2", strength: 0.8 }] }],
+          liked: [{ loras: [{ name: "ink_v2" }, { name: "glow", strength: 1 }], liked: 4 }],
+        },
+      ).rows,
+    ).toEqual([
+      { title: "Night", badges: undefined, detail: "Ink Wash 0.8" },
+      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, Soft Glow 1" },
+    ]);
+    expect(
+      info(
+        "comparisons",
+        { action: "list" },
+        { comparisons: [{ id: 4, title: "Fog", prompt: "p", status: "done", variants: [{}, {}] }] },
+      ).rows,
+    ).toEqual([{ title: "Fog", badges: ["Done", "2 Variants"], detail: "p" }]);
+    expect(
+      info(
+        "dream",
+        { action: "cards" },
+        {
+          cards: [
+            {
+              id: 5,
+              kind: "image",
+              prompt: "Fog",
+              source: "explore",
+              jobs: [{ id: 6, model: "flux-2", modelName: "Flux 2", status: "done" }],
+            },
+          ],
+        },
+      ).rows,
+    ).toEqual([{ title: "Fog", badges: ["Image", "Flux 2", "Explore"] }]);
+    const discards = info(
+      "dream",
+      { action: "discards" },
+      {
+        results: [{ key: "k", mediaId: 7, kind: "image", prompt: "Fog", reason: "similar" }],
+        nextCursor: "",
+      },
+    );
+    expect(discards.badge).toBe("1 Discard");
+    expect(discards.rows).toEqual([{ title: "Fog", badges: ["Image", "Similar"] }]);
+  });
+
+  it("counts what the account made and lists chat presets", () => {
+    const mine = info(
+      "preferences",
+      {},
+      { role: "user", stats: { images: 3, videos: 1, audio: 0 } },
+    );
+    expect(mine.badge).toBe("4 Items");
+    expect(mine.lines).toContainEqual(["Gallery", "3 Images · 1 Video"]);
+    expect(
+      info(
+        "chat_presets",
+        { action: "list" },
+        {
+          own: [{ name: "Helper", model: "flux-2" }],
+          everyone: [{ name: "Brief", model: "ltx-2" }],
+        },
+      ).rows?.map((r) => [r.title, r.badges]),
+    ).toEqual([
+      ["Helper", ["Flux 2"]],
+      ["Brief", ["LTX 2", "Everyone"]],
+    ]);
+  });
+
+  it("says what calls folded into one line were about", () => {
+    const list = (model: string) => ({
+      arguments: JSON.stringify({ action: "list", model }),
+      result: "[]",
+    });
+    expect(runContext("loras", [list("flux-2"), list("ltx-2"), list("flux-2")], resolve)).toBe(
+      "Flux 2, LTX 2",
+    );
   });
 });

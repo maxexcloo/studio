@@ -11,6 +11,7 @@ import {
   kindLabel,
   list,
   num,
+  presetsInfo,
   projectInfo,
   redditInfo,
   str,
@@ -91,6 +92,24 @@ function lorasInfo(args: Record<string, unknown>, value: unknown, resolve: ToolR
     });
   }
   if (!isRecord(value)) return undefined;
+  if (args.action === "stacks") {
+    const stacks = [...list(value.saved), ...list(value.liked)].filter(isRecord);
+    return finish({
+      context: "Stacks",
+      badge: stacks.length ? count(stacks.length, "Stack") : "No Stacks",
+      rows: stacks.map((s) => {
+        const loras = list(s.loras)
+          .filter(isRecord)
+          .map((l) => [resolve.lora(str(l.name)), num(l.strength)].filter(Boolean).join(" "));
+        const liked = num(s.liked);
+        return {
+          title: str(s.name) || "Often Liked Together",
+          badges: liked ? [count(liked, "Like")] : undefined,
+          detail: loras.join(", "),
+        };
+      }),
+    });
+  }
   const cat = isRecord(value.catalogue) ? value.catalogue : undefined;
   const data = cat && isRecord(cat.data) ? cat.data : {};
   const id = str(value.id) || str(args.name);
@@ -200,9 +219,28 @@ function queueInfo(
   value: unknown,
   resolve: ToolResolvers,
 ) {
+  const row = (j: Record<string, unknown>): ToolRow => {
+    const m = str(j.model);
+    return {
+      title: clip(str(j.prompt) || `${kindLabel(str(j.kind))} #${j.id ?? ""}`, 100),
+      badges: [
+        str(j.status) && toolTitle(str(j.status)),
+        str(j.kind) && kindLabel(str(j.kind)),
+        m && resolve.model(m),
+      ].filter(Boolean),
+    };
+  };
+  const action = str(args.action);
+  if (name === "control_queue" && Array.isArray(value)) {
+    const changed = value.filter(isRecord);
+    return finish({
+      context: action ? toolTitle(action) : undefined,
+      badge: changed.length ? count(changed.length, "Job") : "No Jobs",
+      rows: changed.map(row),
+    });
+  }
   if (!isRecord(value)) return undefined;
   if (name === "control_queue") {
-    const action = str(args.action);
     const cleared = num(value.cleared);
     return finish({
       context: action ? toolTitle(action) : undefined,
@@ -217,27 +255,20 @@ function queueInfo(
       lines: genericLines(value),
     });
   }
+  if (isRecord(value.job))
+    return finish({ badge: toolTitle(str(value.job.status)), rows: [row(value.job)] });
   const jobs = list(value.jobs).filter(isRecord);
   const waiting = list(value.waiting).filter(isRecord);
   const q = isRecord(value.queue) ? value.queue : {};
-  const running = jobs.filter((j) => j.status === "running").length;
+  const active = jobs.filter((j) => j.status === "running");
+  const running = active.length;
   const paused = q.paused === true || q.held === true;
   const statusParts = [
     paused ? "Paused" : "",
     running ? `${running} Running` : "",
     waiting.length ? `${waiting.length} Waiting` : "",
   ].filter(Boolean);
-  const rows: ToolRow[] = (waiting.length ? waiting : jobs.slice(0, 10)).map((j) => {
-    const m = str(j.model);
-    return {
-      title: clip(str(j.prompt) || `${kindLabel(str(j.kind))} #${j.id ?? ""}`, 100),
-      badges: [
-        str(j.status) && toolTitle(str(j.status)),
-        str(j.kind) && kindLabel(str(j.kind)),
-        m && resolve.model(m),
-      ].filter(Boolean),
-    };
-  });
+  const rows = (waiting.length ? [...active, ...waiting] : jobs.slice(0, 10)).map(row);
   const services = list(value.services)
     .filter(isRecord)
     .map((s) => `${str(s.name) || str(s.id)}: ${toolTitle(str(s.status) || str(s.state))}`)
@@ -262,12 +293,17 @@ function comparisonsInfo(value: unknown, resolve: ToolResolvers) {
         title: str(c.title) || `Comparison #${c.id ?? ""}`,
         badges: [
           str(c.status) && toolTitle(str(c.status)),
-          num(c.variants) !== undefined ? count(num(c.variants)!, "Variant") : "",
+          list(c.variants).length ? count(list(c.variants).length, "Variant") : "",
         ].filter(Boolean),
         detail: str(c.prompt) ? clip(str(c.prompt), 120) : undefined,
       })),
     });
   }
+  // A comparison just queued answers with only its jobs.
+  if (Array.isArray(value.jobIds))
+    return finish({
+      badge: value.jobIds.length ? `${count(value.jobIds.length, "Job")} Queued` : "Created",
+    });
   const variants = list(value.variants).filter(isRecord);
   if (variants.length || str(value.title)) {
     return finish({
@@ -303,14 +339,19 @@ function preferencesInfo(
     const id = str(prefs[key]);
     return id ? resolve.model(id) : "";
   };
-  const total = num(stats.total) ?? num(stats.items);
+  const made = [
+    [num(stats.images), "Image", "Images"],
+    [num(stats.videos), "Video", "Videos"],
+    [num(stats.audio), "Audio", "Audio"],
+  ] as const;
+  const total = made.reduce((sum, [n]) => sum + (n ?? 0), 0);
   return finish({
     badge:
       name === "set_preferences"
         ? args.reset
           ? "Reset"
           : "Saved"
-        : total !== undefined
+        : total
           ? count(total, "Item")
           : str(value.role)
             ? toolTitle(str(value.role))
@@ -323,11 +364,8 @@ function preferencesInfo(
       ["Role", str(value.role) ? toolTitle(str(value.role)) : ""],
       [
         "Gallery",
-        [
-          num(stats.images) !== undefined ? count(num(stats.images)!, "Image") : "",
-          num(stats.videos) !== undefined ? count(num(stats.videos)!, "Video") : "",
-          num(stats.liked) !== undefined ? `${stats.liked} Liked` : "",
-        ]
+        made
+          .map(([n, one, many]) => (n ? count(n, one, many) : ""))
           .filter(Boolean)
           .join(" · "),
       ],
@@ -338,7 +376,7 @@ function preferencesInfo(
 function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
   if (!isRecord(value)) return undefined;
   if (name === "suggest_loras") {
-    const picks = list(value.loras ?? value.picks).filter(isRecord);
+    const picks = list(value.loras).filter(isRecord);
     return finish({
       badge: picks.length ? count(picks.length, "Pick") : "No Picks",
       rows: picks.map((p) => {
@@ -352,12 +390,12 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
     });
   }
   if (name === "suggest_prompt") {
-    const picks = list(value.suggestions).filter(isRecord);
+    const picks = list(value.steps).filter(isRecord);
     return finish({
       badge: picks.length ? count(picks.length, "Idea") : undefined,
       rows: picks.map((s) => ({
         title: str(s.label) || "Suggestion",
-        detail: str(s.change) || str(s.prompt) || undefined,
+        detail: str(s.request) || undefined,
       })),
     });
   }
@@ -365,18 +403,18 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
     return finish({
       badge: name === "rewrite_prompt" ? "Rewritten" : "Ready",
       lines: [
-        ["Prompt", str(value.prompt)],
-        ["Negative", str(value.negative) || str(value.negativePrompt)],
+        [name === "rewrite_prompt" ? "Prompt" : "Negative", str(value.text)],
+        ["Negative", str(value.negative)],
       ],
     });
   }
   if (name === "inspect_image") {
     const issue = str(value.issue);
     return finish({
-      badge: issue ? "Issue Found" : "No Issues",
+      badge: issue ? "Issue Found" : value.status === "clear" ? "No Issues" : "Not Checked",
       lines: [
-        ["Issue", issue || "No clear defects or prompt mismatches found."],
-        ["Details", str(value.details)],
+        ["Issue", issue],
+        ["Result", str(value.reason)],
       ],
     });
   }
@@ -413,6 +451,16 @@ function genericInfo(argsJson: string | undefined, value: unknown): ToolInfo {
   }
   return finish({ context: ctx, lines: genericLines(value) });
 }
+
+/** What several calls of one tool were each about, once each, for the line they fold into. */
+export const runContext = (
+  name: string,
+  calls: { arguments?: string; result?: string }[],
+  resolve: ToolResolvers,
+) =>
+  [
+    ...new Set(calls.flatMap((c) => toolInfo(name, c.arguments, c.result, resolve).context ?? [])),
+  ].join(", ");
 
 /**
  * Turns any non-generation tool call and its JSON reply into a concise header context/badge plus
@@ -451,6 +499,8 @@ export function toolInfo(
       case "edit_project":
       case "delete_project":
         return projectInfo(value, resolve);
+      case "chat_presets":
+        return presetsInfo(value, resolve);
       case "characters":
         return charactersInfo(value);
       case "queue":
