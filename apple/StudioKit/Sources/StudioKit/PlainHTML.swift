@@ -1,17 +1,16 @@
 import Foundation
-import SwiftUI
 
 /// Reddit's small HTML and Civitai's Markdown as text SwiftUI shows, without a web view.
-nonisolated enum PlainHTML {
+public enum PlainHTML {
   /// Its first words alone, for a tile.
-  @concurrent static func excerpt(_ html: String) async -> String { String(attributed(html).characters.prefix(400)) }
+  @concurrent public static func excerpt(_ html: String) async -> String { String(attributed(html).characters.prefix(400)) }
 
   /// Many at once, such as a post's comments.
-  @concurrent static func all(_ html: [String]) async -> [AttributedString] { html.map(attributed) }
-  @concurrent static func all(markdown: [String]) async -> [AttributedString] { markdown.map(PlainHTML.markdown) }
+  @concurrent public static func all(_ html: [String]) async -> [AttributedString] { html.map(attributed) }
+  @concurrent public static func all(markdown: [String]) async -> [AttributedString] { markdown.map(PlainHTML.markdown) }
 
   /// Paragraphs, lists, quotes, links and emphasis; anything else shows as its words.
-  static func attributed(_ html: String) -> AttributedString {
+  public static func attributed(_ html: String) -> AttributedString {
     var result = AttributedString()
     var bold = 0, italic = 0, code = 0, quote = 0
     var link: URL?
@@ -55,12 +54,16 @@ nonisolated enum PlainHTML {
       case "a":
         link = ends ? nil : tag.firstMatch(of: /href=["']([^"']+)["']/).flatMap { URL(string: unescaped(String($0.1))) }
         if link?.scheme == nil, let path = link?.absoluteString, path.hasPrefix("/") { link = URL(string: "https://www.reddit.com\(path)") }
+        link = page(link)
       default: break
       }
     }
     add(words(rest, after: result, breaks: pending > 0, code: code > 0))
     return result
   }
+
+  /// A stranger's link, where it opens a page rather than another app or a file.
+  public static func page(_ link: URL?) -> URL? { link.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil } }
 
   private static func words(_ raw: Substring, after: AttributedString, breaks: Bool, code: Bool) -> String {
     var text = unescaped(String(raw))
@@ -82,9 +85,11 @@ nonisolated enum PlainHTML {
   }
 
   /// Civitai's Markdown, a paragraph or list item to a line.
-  static func markdown(_ text: String) -> AttributedString {
+  public static func markdown(_ text: String) -> AttributedString {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
     let lines = text.replacing(/(?m)^\s*[-*+]\s+/, with: "• ").replacing(/(?m)^#{1,6}\s+(.+)$/) { "**\($0.1)**" }
-    return (try? AttributedString(markdown: lines, options: options)) ?? AttributedString(text)
+    guard var result = try? AttributedString(markdown: lines, options: options) else { return AttributedString(text) }
+    for (link, range) in result.runs[\.link] where page(link) == nil { result[range].link = nil }
+    return result
   }
 }

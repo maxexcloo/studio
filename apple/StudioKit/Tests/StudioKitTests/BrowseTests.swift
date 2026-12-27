@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import StudioKit
@@ -55,5 +56,16 @@ struct BrowseTests {
     #expect(read == 3)
     #expect(RedditFeeds.text(next) == "Birds: herons+egrets\nRobin: u/robin\nowls & hawks: owls+hawks+kites")
     #expect(next.map(\.id) == ["birds", "robin", "owls-hawks"])
+  }
+
+  /// Strangers write posts and comments, so their links may only open pages.
+  @Test func linksOnlyToPages() {
+    let links = { (text: AttributedString) in text.runs.compactMap { $0.link?.absoluteString } }
+    let html = PlainHTML.attributed(
+      #"<a href="https://a.com/">a</a> <a href="/r/pics">b</a> <a href="tel:1">c</a> <a href="FILE:///etc">d</a> <a href="studio://chat">e</a> <a href="javascript:x">f</a>"#)
+    #expect(links(html) == ["https://a.com/", "https://www.reddit.com/r/pics"])
+    #expect(String(html.characters) == "a b c d e f")
+    let markdown = PlainHTML.markdown("[a](http://a.com) [b](sms:1) <shortcuts://run>")
+    #expect(links(markdown) == ["http://a.com"])
   }
 }

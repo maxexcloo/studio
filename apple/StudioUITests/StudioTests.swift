@@ -166,7 +166,7 @@ final class StudioTests: XCTestCase {
     words.tap()
     words.typeText("make it snow")
     keep("change-typed")
-    app.buttons["Edit"].allElementsBoundByIndex.last { $0.isHittable }!.tap()
+    app.buttons.matching(NSPredicate(format: "label == 'Edit'")).allElementsBoundByIndex.last { $0.isHittable }!.tap()
     pause(4)
     keep("change-proposal")
     let run = app.buttons["Run"].firstMatch

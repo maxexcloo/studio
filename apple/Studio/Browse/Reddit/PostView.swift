@@ -100,7 +100,7 @@ struct PostDetails: View {
         }
       }
       if let words { LongText(text: words, lines: 16) }
-      if let link = post.link, let url = URL(string: link) { Link(link, destination: url).lineLimit(3) }
+      if let link = post.link, let url = PlainHTML.page(URL(string: link)) { Link(link, destination: url).lineLimit(3) }
     }
     .environment(\.openURL, OpenURLAction(handler: follow))
     .task(id: index) { self.made = await browse.reddit.metadata(post, index) }
