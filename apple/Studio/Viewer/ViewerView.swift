@@ -18,6 +18,7 @@ struct ViewerView: View {
   @State private var chrome = true
   @State private var details = false
   @State private var deleting = false
+  @State private var opened = OpenedItem()
   #if os(macOS)
     @State private var shown = Shown()
     @State private var title: String?
@@ -112,7 +113,9 @@ struct ViewerView: View {
       } message: {
         Text("This can't be undone.")
       }
-      .focusedSceneValue(\.item, item.map { OpenedItem(item: $0, details: { details.toggle() }) { deleting = true } })
+      .focusedSceneValue(\.item, opened)
+      .onChange(of: item, initial: true) { opened.show(item) }
+      .onAppear { (opened.details, opened.delete) = ({ details.toggle() }, { deleting = true }) }
       .focusable()
       .focusEffectDisabled()
       .onKeyPress(.leftArrow) { step(-1) }

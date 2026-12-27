@@ -144,6 +144,8 @@ struct FindViewer: View {
         if !details { withAnimation(.easeInOut(duration: 0.2)) { chrome = false } }
       }
       .environment(session)
+    } kept: {
+      $0.id
     }
     .accessibilityIdentifier("find-viewer")
   }
