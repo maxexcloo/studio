@@ -15,7 +15,6 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -262,10 +261,7 @@ func (s *service) settleRuns(ctx context.Context) (bool, error) {
 				if ctx.Err() != nil {
 					return true, ctx.Err()
 				}
-				why = "Couldn't queue it"
-				if queue.Refusal(err) {
-					why = err.Error()
-				}
+				why = plugin.Words(err)
 				slog.Warn("Studio could not queue a run whose LoRAs installed", "run", r.id, "error", err)
 			}
 		}
