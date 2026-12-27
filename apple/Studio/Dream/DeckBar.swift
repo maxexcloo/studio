@@ -20,7 +20,7 @@ struct DeckBar: View {
   private var idle: Bool { entry == nil || (held && original == nil) }
 
   var body: some View {
-    VStack(spacing: 10) {
+    VStack(spacing: 14) {
       DeckTools(entry: entry, item: item, original: original != nil, create: create)
       GlassEffectContainer(spacing: 16) {
         HStack(spacing: 16) {
@@ -151,13 +151,14 @@ private struct PullLight: View {
 struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
   let dream: Dream
+  let wide: Bool
   @Binding var over: DeckScreen.Over?
 
   var body: some ToolbarContent {
     ToolbarItem(placement: .navigation) {
       Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
     }
-    ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck) }
+    if !wide { ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck) } }
     ToolbarItemGroup(placement: .primaryAction) {
       Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: sort) {
@@ -210,6 +211,7 @@ private struct KindSwitch: View {
 struct DeckStrip: View {
   @Environment(Router.self) private var router
   let dream: Dream
+  let wide: Bool
   @Binding var over: DeckScreen.Over?
 
   var body: some View {
@@ -224,6 +226,7 @@ struct DeckStrip: View {
   private var row: some View {
     let picks = dream.morning.value?.cards.count { !dream.deck.isOff($0) } ?? 0
     return HStack(spacing: 8) {
+      if wide { KindSwitch(deck: dream.deck) }
       Button { over = .status } label: {
         Label(dream.state.value?.brief ?? "Status", systemImage: dream.state.value?.paused == true ? "pause.circle" : "gauge.with.dots.needle.50percent")
       }

@@ -20,6 +20,15 @@ struct ProjectsView: View {
     RemoteView(remote: dream.projects) { all in
       let shown = arranged(all)
       ScrollView {
+        if let waiting = dream.inbox.value?.count, waiting > 0 {
+          Button { router.open(.dreamSuggestions(project: nil)) } label: {
+            Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
+          }
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.capsule)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding([.top, .horizontal])
+        }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 560), spacing: 16, alignment: .top)], spacing: 16) {
           ForEach(shown, id: \.id) { project in
             ProjectCard(project: project) { editing = .project(project) } delete: { deleting = project }
@@ -71,9 +80,6 @@ struct ProjectsView: View {
         }
       }
       .badge(enabled == nil ? 0 : 1)
-      if let waiting = dream.inbox.value?.count, waiting > 0 {
-        Button("Suggestions", systemImage: "lightbulb") { router.open(.dreamSuggestions(project: nil)) }.badge(waiting)
-      }
       Button("New Project", systemImage: "plus") { editing = .new }
     }
   }
@@ -177,7 +183,7 @@ private struct ProjectStats: View {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
       ForEach(stats, id: \.name) { stat in
         VStack(alignment: .leading, spacing: 1) {
-          Text(stat.value).font(.headline).monospacedDigit()
+          Text(stat.value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
           Text(stat.name).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

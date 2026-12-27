@@ -8,6 +8,9 @@ struct DeckScreen: View {
   @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.displayScale) private var scale
   @Environment(\.scenePhase) private var phase
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+  #endif
 
   enum Over: Identifiable {
     case filters, morning, status
@@ -27,6 +30,15 @@ struct DeckScreen: View {
   @State private var burstAt = CGPoint.zero
   @FocusState private var focused: Bool
 
+  /// An iPad's bar has the places in its middle, so the kinds go in the strip.
+  private var wide: Bool {
+    #if os(iOS)
+      sizeClass == .regular
+    #else
+      false
+    #endif
+  }
+
   private var dream: Dream { session.dream }
   private var deck: Deck { dream.deck }
   private var top: DeckEntry? { deck.entries.first }
@@ -35,20 +47,15 @@ struct DeckScreen: View {
   private var shown: StoreMedia? { onOriginal ? parent : top?.media }
 
   var body: some View {
-    VStack(spacing: 0) {
-      if !full {
-        DeckStrip(dream: dream, over: $over)
-        AvoidBanner(dream: dream)
-        CardHeader(entry: top, original: onOriginal ? parent : nil) { details = true }
-      }
-      cards
-      if !full {
-        DeckBar(
-          motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, undo: undo, judge: judge,
-          rate: rate, create: create
-        )
-        .padding(.vertical, 10)
-      }
+    HStack(spacing: 0) {
+      deckAndBar
+      #if os(iOS)
+        // The system's inspector keeps room for a bar that Full Screen hid.
+        if wide, details, !full {
+          Divider().ignoresSafeArea()
+          inspector.frame(width: 340).transition(.move(edge: .trailing))
+        }
+      #endif
     }
     .background { if full { Color.black.ignoresSafeArea() } }
     .onGeometryChange(for: CGSize.self) { window in
@@ -59,14 +66,18 @@ struct DeckScreen: View {
       stage = $0
     }
     .navigationTitle("Dream")
-    .toolbar { DeckToolbar(dream: dream, over: $over) }
-    #if os(iOS)
+    .toolbar { DeckToolbar(dream: dream, wide: wide, over: $over) }
+    .toolbar(removing: wide ? .title : nil)
+    #if os(macOS)
+      .inspector(isPresented: $details) { inspector }
+    #else
+      .animation(calm ? nil : .snappy, value: details)
+      .sheet(isPresented: Binding { details && !wide } set: { details = $0 }) { inspector.environment(session).environment(router) }
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(full ? .hidden : .automatic, for: .navigationBar, .tabBar)
       .statusBarHidden(full)
       .persistentSystemOverlays(full ? .hidden : .automatic)
     #endif
-    .inspector(isPresented: $details) { inspector }
     .sheet(item: $over) { over in
       Group {
         switch over {
@@ -107,6 +118,24 @@ struct DeckScreen: View {
   }
 
   // MARK: The cards
+
+  private var deckAndBar: some View {
+    VStack(spacing: 0) {
+      if !full {
+        DeckStrip(dream: dream, wide: wide, over: $over)
+        AvoidBanner(dream: dream)
+        CardHeader(entry: top, original: onOriginal ? parent : nil) { details.toggle() }
+      }
+      cards
+      if !full {
+        DeckBar(
+          motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, undo: undo, judge: judge,
+          rate: rate, create: create
+        )
+        .padding(.vertical, 10)
+      }
+    }
+  }
 
   private var cards: some View {
     CardStack(entries: deck.entries, motion: motion, locked: held || onOriginal, judge: fling) {
@@ -150,7 +179,9 @@ struct DeckScreen: View {
       CardDetails(entry: top, original: onOriginal ? parent : nil) { item in open(item) }
         .id(top.id)
         .presentationDetents([.medium, .large])
-        .inspectorColumnWidth(min: 300, ideal: 360, max: 460)
+        #if os(macOS)
+          .inspectorColumnWidth(min: 300, ideal: 360, max: 460)
+        #endif
     }
   }
 

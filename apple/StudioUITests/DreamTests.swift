@@ -7,6 +7,9 @@ final class DreamTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
+    #if os(iOS)
+      XCUIDevice.shared.orientation = .portrait
+    #endif
   }
 
   /// Each verdict deals the next card, and Undo brings each back in turn.
@@ -35,6 +38,15 @@ final class DreamTests: XCTestCase {
     from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
     pause()
     XCTAssertEqual(title, first)
+  }
+
+  func testLandscape() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    open()
+    keep("landscape")
+    app.buttons["Details"].firstMatch.tap(); pause(); keep("landscape-details")
+    XCUIDevice.shared.orientation = .portrait
+    pause()
   }
 
   func testDeckScreens() {
@@ -153,7 +165,8 @@ final class DreamTests: XCTestCase {
   private func open() {
     app.launch()
     let server = app.textFields["server"]
-    let dream = app.buttons["Dream"].firstMatch
+    // A tab, or a row of the sidebar.
+    let dream = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Dream' AND elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.staticText.rawValue])).firstMatch
     let first = NSPredicate { _, _ in MainActor.assumeIsolated { server.exists || dream.exists } }
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
     if server.exists {
@@ -175,7 +188,7 @@ final class DreamTests: XCTestCase {
   /// Opens one of the places in the strip over the deck.
   private func pill(_ name: String) {
     let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-    if button.frame.maxX > app.frame.maxX {
+    for _ in 0..<3 where button.frame.maxX > app.frame.maxX {
       let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: button.frame.midY))
       strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -app.frame.width * 0.8, dy: 0)))
       pause()

@@ -260,15 +260,11 @@ private struct ProjectLimits: View {
 
   var body: some View {
     Section("Generation Limits") {
-      LabeledContent("Aspects") {
-        HStack(spacing: 6) {
-          ForEach(ProjectWords.aspects, id: \.0) { id, name in
-            Toggle(name, isOn: Binding { limits.aspects?.contains(id) == true } set: { on in
-              form.constraints.aspects = ProjectWords.aspects.map(\.0).filter { $0 == id ? on : limits.aspects?.contains($0) == true }
-            })
-            .toggleStyle(.button)
-            .controlSize(.small)
-          }
+      ViewThatFits(in: .horizontal) {
+        LabeledContent("Aspects") { HStack(spacing: 6) { aspects }.fixedSize() }
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Aspects")
+          Flow { aspects }
         }
       }
       if !recipes.isEmpty || limits.recipes?.isEmpty == false {
@@ -324,6 +320,16 @@ private struct ProjectLimits: View {
       var all = form.constraints.resolutions ?? DreamSizesInput()
       all[keyPath: path] = sizes
       form.constraints.resolutions = all
+    }
+  }
+
+  private var aspects: some View {
+    ForEach(ProjectWords.aspects, id: \.0) { id, name in
+      Toggle(name, isOn: Binding { limits.aspects?.contains(id) == true } set: { on in
+        form.constraints.aspects = ProjectWords.aspects.map(\.0).filter { $0 == id ? on : limits.aspects?.contains($0) == true }
+      })
+      .toggleStyle(.button)
+      .controlSize(.small)
     }
   }
 
