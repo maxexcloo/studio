@@ -1,4 +1,4 @@
-// Command studiocontract generates the browser's wire types from the types of Studio's routes and events.
+// Command studiocontract generates the browser's and native app's wire types from the types of Studio's routes and events.
 package main
 
 //go:generate go run . -root ../..
@@ -32,19 +32,41 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "Studio source directory")
-	check := flag.Bool("check", false, "verify the generated file")
+	check := flag.Bool("check", false, "verify the generated files")
 	flag.Parse()
-	if err := generate(filepath.Join(*root, "frontend", "src", "api", "types.gen.ts"), *check); err != nil {
+	if err := generate(*root, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func generate(path string, check bool) error {
+func generate(root string, check bool) error {
 	routes, err := routes()
 	if err != nil {
 		return err
 	}
+	browser, err := typeScript(routes)
+	if err != nil {
+		return err
+	}
+	return errors.Join(
+		output(filepath.Join(root, "frontend", "src", "api", "types.gen.ts"), browser, check),
+		output(filepath.Join(root, "apple", "StudioKit", "Sources", "StudioKit", "Contract.gen.swift"), swift(routes), check),
+	)
+}
+
+// output writes a generated file, or checks that it is up to date.
+func output(path string, content []byte, check bool) error {
+	if !check {
+		return os.WriteFile(path, content, 0o644)
+	}
+	if old, err := os.ReadFile(path); err != nil || !bytes.Equal(old, content) {
+		return fmt.Errorf("%s is out of date. Run go generate ./cmd/studiocontract", filepath.Base(path))
+	}
+	return nil
+}
+
+func typeScript(routes []route) ([]byte, error) {
 	w := &wire{named: map[string]string{}, from: map[string]reflect.Type{}}
 	// The service worker reads it from a push message, not a route.
 	w.typeScript(reflect.TypeFor[push.Notification](), false)
@@ -56,7 +78,7 @@ func generate(path string, check bool) error {
 		missing = append(missing, w.route(&out, r))
 	}
 	if err := errors.Join(missing...); err != nil {
-		return err
+		return nil, err
 	}
 	out.WriteString("}\n\nexport interface StudioEventMap {\n")
 	names, payloads := events.Kinds()
@@ -76,14 +98,7 @@ func generate(path string, check bool) error {
 	for _, name := range slices.Sorted(maps.Keys(w.named)) {
 		fmt.Fprintf(&out, "\nexport type %s = %s;\n", name, w.named[name])
 	}
-	if check {
-		old, err := os.ReadFile(path)
-		if err != nil || !bytes.Equal(old, out.Bytes()) {
-			return errors.New("Studio client types are out of date. Run go generate ./cmd/studiocontract")
-		}
-		return nil
-	}
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	return out.Bytes(), nil
 }
 
 // route is a route by one method.
@@ -186,7 +201,7 @@ func (w *wire) address(in reflect.Type, query, headers map[string]string) bool {
 	return body
 }
 
-// limits are what the browser shares of Studio's bounds and defaults, by their TypeScript names.
+// limits are what the browser and app share of Studio's bounds and defaults, by their TypeScript names.
 var limits = []struct {
 	name  string
 	value any
