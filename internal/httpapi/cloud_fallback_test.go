@@ -149,7 +149,7 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	t.Parallel()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		io.WriteString(w, `{"error":"Rejected by content moderation."}`)
+		io.WriteString(w, `{"error":"Rejected by content filter."}`)
 	}))
 	defer gateway.Close()
 	local := httptest.NewServer(radiancefake.New())

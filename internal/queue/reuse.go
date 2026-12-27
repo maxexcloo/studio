@@ -75,6 +75,10 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
 		return store.Job{}, ErrInvalidJob
 	}
+	// A new size brings its own shape.
+	if r.Settings.Size != "" && r.Settings.Aspect == "" {
+		in.Aspect = ""
+	}
 	// A clip edited on a video model is its reference clip; anything else takes the kind's default role.
 	if r.Reference && item.Kind == "video" && kind == "video" {
 		in.References = []store.Reference{{ID: item.ID, Role: "video"}}

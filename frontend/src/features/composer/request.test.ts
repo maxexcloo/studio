@@ -192,16 +192,19 @@ test("a video model with keyframesWithRefs sends frames and reference media toge
 test("a cloud request keeps only the prompt, count, size, its own choices and references", () => {
   const image = model(
     { kind: "image", edit: true, references: 1 },
-    { cloud: true, qualities: ["high"] },
+    { cloud: true, aspects: ["3:4", "1:1"], qualities: ["high"] },
   );
   expect(request(draft, image, 4, 0)).toEqual({
     prompt: "a gum tree",
     enhance: "improve:tidy",
     count: 4,
+    aspect: "1:1",
     size: "1024x1024",
     quality: "high",
     references: [{ id: 11, role: "reference" }],
   });
+  // A shape the model doesn't list goes as the nearest it does.
+  expect(request({ ...draft, size: "912x1136" }, image, 4, 0).aspect).toBe("3:4");
   const video = model(
     { kind: "video", startFrame: true, audio: true },
     { cloud: true, resolutions: ["720p", "1080p"] },

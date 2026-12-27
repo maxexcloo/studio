@@ -2,7 +2,7 @@
 import type { StoreJobInputInput } from "../../api/types.gen";
 import type { MediaModel } from "../../queries/models";
 import type { Draft } from "./draft";
-import { clipReferences, resolutions, roleOf, slots } from "./profile";
+import { aspectOf, aspectsFor, clipReferences, resolutions, roleOf, slots } from "./profile";
 
 /** Drops undefined fields, as the JSON request body would. */
 const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
@@ -26,12 +26,16 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       seconds: d.seconds || undefined,
       seed: d.seed ? Number(d.seed) : undefined,
     });
-  if (p.cloud)
+  if (p.cloud) {
+    const [w = 0, h = 0] = d.size.split("x").map(Number);
     return plain({
       prompt: d.prompt.trim(),
       enhance: d.enhance,
       enhanceAddOns: d.enhanceAddOns,
       count: !video && count > 1 ? count : undefined,
+      // The shape by name, as a size is rounded to the pixels local models take.
+      aspect:
+        p.aspects && w && h ? aspectOf(w, h, aspectsFor(video ? "video" : "image", p)) : undefined,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
       resolution:
@@ -40,6 +44,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       seconds: video ? seconds || undefined : undefined,
       references: refs.length ? refs : undefined,
     });
+  }
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
   return plain({
     prompt: d.prompt.trim(),

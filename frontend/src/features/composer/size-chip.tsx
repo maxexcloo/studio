@@ -10,6 +10,7 @@ import { composer, draft, updateDraft } from "./draft";
 import {
   ASPECTS,
   aspectOf,
+  aspectsFor,
   customSize,
   dimensions,
   ownSize,
@@ -77,7 +78,7 @@ function useSizes() {
   };
   const picture = useItem(framing, () => !!framing());
   return {
-    aspects: () => ASPECTS[kind()],
+    aspects: () => aspectsFor(kind(), current()),
     at,
     caps,
     current,
@@ -119,7 +120,7 @@ export function SizeChip() {
         ? sizes.tier()
         : undefined;
     if (!w && !tier) return "Default Size";
-    return `${w ? aspectOf(w, h) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
+    return `${w ? aspectOf(w, h, sizes.current()?.cloud ? sizes.aspects() : undefined) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
   };
   return (
     <PickerChip
@@ -166,7 +167,7 @@ function SizePicker(props: {
   const tier = () => (custom() || !tiers().length ? CUSTOM : (sizeTier() ?? CUSTOM));
   const aspect = () => {
     const { w, h } = parse(size());
-    const near = w ? aspectOf(w, h) : "";
+    const near = w ? aspectOf(w, h, current()?.cloud ? aspects() : undefined) : "";
     return aspects().find((a) => a === near) ?? draft().aspect;
   };
   // The model's own size is what an unset one gives.

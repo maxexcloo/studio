@@ -3535,7 +3535,7 @@ export type CloudEmbeddingModel = { "id": string; "name": string; };
 
 export type CloudEmbeddingModels = { "data": Array<CloudEmbeddingModel> | null; };
 
-export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "familyName"?: string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
+export type CloudGenerationModel = { "aspects"?: Array<string>; "capabilities": QueueCapabilities; "family": string; "familyName"?: string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
 
 export type CloudGenerationModels = { "data": Array<CloudGenerationModel> | null; };
 
