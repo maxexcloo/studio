@@ -61,6 +61,10 @@ struct LoraInfo: Identifiable, Hashable {
   var range: ClosedRange<Double>?
   var hidden = false
   var unreviewed = false
+  /// What it is for, such as style or speed.
+  var role = ""
+  var source: URL?
+  var cover: Int?
 
   static func == (a: Self, b: Self) -> Bool { a.id == b.id }
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -92,6 +96,9 @@ struct LoraInfo: Identifiable, Hashable {
     if let bounds = data["strengthRange"]?.list.compactMap(\.number), bounds.count == 2, bounds[0] < bounds[1] {
       range = bounds[0]...bounds[1]
     }
+    role = data["role"]?.text ?? ""
+    source = data["source"]?.text.flatMap(URL.init)
+    cover = data["cover"]?.number.map(Int.init).flatMap { $0 > 0 ? $0 : nil }
     hidden = data["hidden"] == .bool(true)
     unreviewed = record.version > 0 && record.reviewed == nil
   }
@@ -136,7 +143,9 @@ final class Catalogue {
   private(set) var writer = ""
 
   @ObservationIgnored private unowned let session: Session
-  @ObservationIgnored private var fits: [String: [String]] = [:]
+  private var fits: [String: [String]] = [:]
+  /// How large each LoRA a model takes is, as a model holds only so much at full strength.
+  private var ranks: [String: [String: Double]] = [:]
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var refreshing: Task<Void, Never>?
 
@@ -221,9 +230,17 @@ final class Catalogue {
   /// The LoRAs a model takes, by ID.
   func loras(for model: String) async throws -> [String] {
     if let known = fits[model] { return known }
-    let ids = try await session.send(API.getLibraryLoras(model: model)).data.compactMap { $0?["id"]?.text }
+    let cards = try await session.send(API.getLibraryLoras(model: model)).data.compactMap(\.self)
+    let ids = cards.compactMap { $0["id"]?.text }
+    ranks[model] = Dictionary(cards.compactMap { card in card["id"]?.text.flatMap { id in card["rank"]?.number.map { (id, $0) } } }) { $1 }
     fits[model] = ids
     return ids
+  }
+
+  /// Whether LoRAs, with those a model always runs, are more than it holds at full strength.
+  func crowds(_ loras: [String], on model: MediaModel) -> Bool {
+    guard !loras.isEmpty, let most = model.caps.loraRank, most > 0, let ranks = ranks[model.id] else { return false }
+    return Set(loras + model.caps.defaultLoras).reduce(0) { $0 + (ranks[$1] ?? 0) } > Double(most)
   }
 
   /// The LoRAs a model takes, once they have been read.

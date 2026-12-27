@@ -28,7 +28,7 @@ struct ComposerView: View {
           if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
           if composer.kind == .audio { VoiceSection(composer: composer) }
           ModelSection(composer: composer, sheet: $sheet)
-          if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
+          if composer.takesLoras { LoraSection(composer: composer, sheet: $sheet) }
           if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
         }
         .formStyle(.grouped)
@@ -129,6 +129,7 @@ private struct ComposerDestination: View {
     case .model: ModelPicker(composer: composer)
     case .recent(let negative): RecentPrompts(composer: composer, negative: negative)
     case .loras: LoraPicker(composer: composer)
+    case .replace(let lora): LoraPicker(composer: composer, replacing: lora)
     case .reference(let slot): ReferencePicker(composer: composer, slot: slot)
     case .mask(let id): MaskEditor(composer: composer, id: id)
     case .characters: CharacterChooser(composer: composer)
@@ -139,6 +140,7 @@ private struct ComposerDestination: View {
 
 /// What an Iterate step works from and its settings, with the composer's own controls.
 struct StepSettings: View {
+  @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @Bindable var composer: Composer
   @State private var sheet: ComposerSheet?
@@ -147,15 +149,13 @@ struct StepSettings: View {
     NavigationStack {
       Form {
         if !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
-        if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
-        ModelSection(composer: composer, sheet: $sheet)
-        if composer.caps?.negative == true {
-          Section("Negative Prompt") {
-            TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
-              .labelsHidden()
-              .lineLimit(1...5)
-          }
+        Section {
+          Button("Characters…", systemImage: "person.crop.rectangle.stack") { sheet = .characters }
+          if session.catalogue.writes { EnhanceMenu(composer: composer, now: false) }
         }
+        if composer.takesLoras { LoraSection(composer: composer, sheet: $sheet) }
+        ModelSection(composer: composer, sheet: $sheet)
+        if composer.caps?.negative == true { Section("Negative Prompt") { NegativeField(composer: composer, sheet: $sheet) } }
         SettingsSection(composer: composer)
       }
       .formStyle(.grouped)
@@ -180,6 +180,7 @@ struct StepSettings: View {
 
 enum ComposerSheet: Hashable, Identifiable {
   case model, loras, characters, suggestions
+  case replace(lora: String)
   case recent(negative: Bool)
   case reference(ReferenceSlot)
   case mask(Int)
@@ -204,6 +205,8 @@ private struct PromptSection: View {
           guard session.catalogue.preferences?.enterToGenerate != false else { return false }
           if composer.blocker == nil, !composer.sending { generate() }
           return true
+        } up: {
+          sheet = .recent(negative: false)
         }
         .id("prompt")
       #else
@@ -233,14 +236,7 @@ private struct PromptSection: View {
       ReviewRow(composer: composer)
       tools
       if composer.caps?.negative == true {
-        HStack(alignment: .firstTextBaseline) {
-          TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
-            .labelsHidden()
-            .lineLimit(1...5)
-          Button("Recent Negative Prompts", systemImage: "clock") { sheet = .recent(negative: true) }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-        }
+        NegativeField(composer: composer, sheet: $sheet)
       }
     }
   }
@@ -273,6 +269,9 @@ private struct PromptSection: View {
         }
         if !composer.draft.prompt.isEmpty {
           Button("Copy", systemImage: "doc.on.doc") { copy(composer.draft.prompt) }
+          Button("Pin", systemImage: "pin") { Task { await composer.pinPrompt() } }
+            .keyboardShortcut("s")
+            .help("Pin the Prompt in Recent")
         }
       }
       .buttonStyle(.bordered)
@@ -290,7 +289,12 @@ private struct PromptSection: View {
   }
 
   private func templates(_ list: [LibraryTemplate]) -> some View {
-    ForEach(list, id: \.id) { template in Button(template.name) { composer.change(template: template.id) } }
+    ForEach(list, id: \.id) { template in
+      Button { composer.change(template: template.id) } label: {
+        Text(template.name)
+        if !template.description.isEmpty { Text(template.description) }
+      }
+    }
   }
 
   private var title: String {
@@ -304,6 +308,26 @@ private struct PromptSection: View {
     case .video: "Describe a video…"
     case .audio: composer.caps?.audioKind == "music" ? "Write the words sung…" : "Write the words spoken…"
     }
+  }
+}
+
+/// What to keep out, with those used before.
+private struct NegativeField: View {
+  @Bindable var composer: Composer
+  @Binding var sheet: ComposerSheet?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline) {
+      TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
+        .labelsHidden()
+        .lineLimit(1...5)
+      if !composer.draft.negative.isEmpty {
+        Button("Clear Negative Prompt", systemImage: "xmark.circle.fill") { composer.draft.negative = "" }.foregroundStyle(.secondary)
+      }
+      Button("Recent Negative Prompts", systemImage: "clock") { sheet = .recent(negative: true) }
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.borderless)
   }
 }
 
@@ -328,20 +352,31 @@ private struct PromptSection: View {
 private struct EnhanceMenu: View {
   @Environment(Session.self) private var session
   @Bindable var composer: Composer
+  /// Whether there is a prompt here to rewrite and read first.
+  var now = true
 
   var body: some View {
     Menu {
-      Button("Enhance Now", systemImage: "sparkles") { composer.enhanceNow() }.disabled(composer.draft.prompt.isEmpty)
-      Toggle("Review Prompt First", isOn: Binding { composer.reviewsFirst } set: {
-        session.catalogue.save(StorePreferencesInput(reviewFirst: $0))
-      })
-      Picker("When It Runs", selection: Binding { composer.level } set: { composer.draft.enhance = $0 }) {
-        ForEach(composer.levels) { Text($0.name).tag($0.id) }
+      if now {
+        Button("Enhance Now", systemImage: "sparkles") { composer.enhanceNow() }.disabled(composer.draft.prompt.isEmpty)
+        Toggle("Review Prompt First", isOn: Binding { composer.reviewsFirst } set: {
+          session.catalogue.save(StorePreferencesInput(reviewFirst: $0))
+        })
       }
-      .pickerStyle(.inline)
+      Section("When It Runs") {
+        ForEach(composer.levels) { level in
+          Toggle(isOn: Binding { composer.level == level.id } set: { _ in composer.draft.enhance = level.id }) {
+            Text(level.name)
+            if !level.hint.isEmpty { Text(level.hint) }
+          }
+        }
+      }
       Section("Add-Ons") {
         ForEach(composer.addOns) { addOn in
-          Toggle(addOn.name, isOn: Binding { composer.addOnsOn.contains(addOn.id) } set: { _ in composer.toggle(addOn: addOn.id) })
+          Toggle(isOn: Binding { composer.addOnsOn.contains(addOn.id) } set: { _ in composer.toggle(addOn: addOn.id) }) {
+            Text(addOn.name)
+            if !addOn.hint.isEmpty { Text(addOn.hint) }
+          }
         }
       }
     } label: {
@@ -358,7 +393,7 @@ private struct ReferenceSection: View {
   @Binding var sheet: ComposerSheet?
 
   var body: some View {
-    Section("References") {
+    Section {
       if composer.caps?.choosesReferences == true {
         Picker("Use", selection: $composer.draft.media) {
           Text("Frames").tag(false)
@@ -388,7 +423,26 @@ private struct ReferenceSection: View {
           }
         }
       }
+    } header: {
+      HStack {
+        Text("References")
+        Spacer()
+        if composer.slots.contains(where: { composer.draft.reference($0) != nil }) {
+          Button("Clear") { composer.clearReferences() }.accessibilityLabel("Clear References").buttonStyle(.borderless).font(.subheadline)
+        }
+      }
+    } footer: {
+      if !notes.isEmpty { Text(notes) }
     }
+  }
+
+  private var notes: String {
+    let roles = Set(composer.slots.map(\.role))
+    return [
+      roles.contains(.video) ? "A clip sends its sound too, unless muted." : nil,
+      roles.contains(.audio) ? "A sound is a video's soundtrack." : nil,
+      roles.contains(.song) ? "The song plays as the video's soundtrack." : nil,
+    ].compactMap(\.self).joined(separator: " ")
   }
 
   /// Those filled and the next one free of each kind, rather than a row of empty places.
@@ -480,6 +534,9 @@ private struct VoiceSection: View {
             prompt: Text(music ? "Genre, mood, instruments…" : "How it's spoken…"), axis: .vertical)
             .labelsHidden()
             .lineLimit(2...6)
+          if !composer.draft.instructions.isEmpty {
+            Button(music ? "Clear Style" : "Clear Instructions") { composer.draft.instructions = "" }.font(.subheadline)
+          }
         }
         if takesVoice {
           Picker("Voice", selection: $composer.draft.voice) {
@@ -539,11 +596,13 @@ private struct ModelSection: View {
       } else if !lengths.isEmpty {
         Picker("Length", selection: Binding { composer.seconds } set: { composer.draft.seconds = $0 }) {
           if composer.kind == .audio { Text("Automatic").tag(0) }
-          ForEach(lengths, id: \.self) { Text("\($0) s").tag($0) }
+          ForEach(lengths, id: \.self) { Text($0 == composer.usualSeconds ? "\($0) s (Default)" : "\($0) s").tag($0) }
         }
       }
     } footer: {
-      if composer.kind == .video, let caps = composer.caps, composer.seconds > ModelProfile.lengths(caps).whole, !lengths.isEmpty {
+      if composer.missesModel, let name = composer.model?.name {
+        Text("The draft's model isn't available, so Studio uses \(name).")
+      } else if composer.kind == .video, let caps = composer.caps, composer.seconds > ModelProfile.lengths(caps).whole, !lengths.isEmpty {
         Text("Made in parts, each continuing the last.")
       }
     }
@@ -564,34 +623,39 @@ private struct ModelSection: View {
 private struct SizePicker: View {
   @Bindable var composer: Composer
   let model: MediaModel
+  /// Asked for sides of its own, which are then typed.
+  @State private var typing = false
 
   var body: some View {
     let caps = model.caps
+    let custom = !model.cloud && (typing || own(size: composer.draft.size))
     let shapes = ModelProfile.aspects(video: caps.kind == "video", listed: model.aspects)
     VStack(alignment: .leading, spacing: 10) {
       LabeledContent("Size") { Text(name).foregroundStyle(.secondary).monospacedDigit() }
       ScrollView(.horizontal) {
         HStack(spacing: 6) {
-          shape("Auto", ratio: nil, on: composer.draft.size.isEmpty) { composer.draft.size = "" }
+          shape("Auto", on: composer.draft.size.isEmpty && !custom) { set("") }
           ForEach(shapes, id: \.self) { aspect in
-            shape(aspect, ratio: ModelProfile.ratio(aspect), on: chosen == aspect) {
-              composer.draft.size = ModelProfile.size(aspect, tier: tier, caps)
+            shape(aspect, ratio: ModelProfile.ratio(aspect), on: chosen == aspect && !custom) {
+              set(ModelProfile.size(aspect, tier: tier, caps))
             }
           }
+          if !model.cloud { shape("Custom", symbol: "pencil", on: custom) { typing = true } }
         }
       }
       .scrollIndicators(.hidden)
+      if custom { SizeFields(composer: composer, model: model).id(model.id) }
       let resolutions = composer.draft.resolutions(of: model)
-      if model.cloud, let first = resolutions.first {
+      if model.cloud, !resolutions.isEmpty {
         Picker(
-          "Resolution",
-          selection: Binding { composer.draft.resolution.flatMap { resolutions.contains($0) ? $0 : nil } ?? first } set: { composer.draft.resolution = $0 }
+          "Resolution", selection: Binding { composer.draft.resolution.flatMap { resolutions.contains($0) ? $0 : nil } } set: { composer.draft.resolution = $0 }
         ) {
-          ForEach(resolutions, id: \.self) { Text(ModelProfile.resolutionName($0)).tag($0) }
+          Text("Automatic").tag(String?.none)
+          ForEach(resolutions, id: \.self) { Text(ModelProfile.resolutionName($0)).tag(String?.some($0)) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-      } else if !model.cloud, tiers.count > 1 {
+      } else if !model.cloud, !custom, tiers.count > 1 {
         Picker("Resolution", selection: Binding { tier ?? tiers[0] } set: { next in
           composer.draft.size = ModelProfile.size(chosen ?? own, tier: next, caps)
         }) {
@@ -604,6 +668,18 @@ private struct SizePicker: View {
   }
 
   private var tiers: [ModelProfile.Tier] { ModelProfile.tiers(model.caps) }
+
+  private func set(_ size: String) {
+    typing = false
+    composer.draft.size = size
+  }
+
+  /// Whether a size is none of the shapes at none of the resolutions.
+  private func own(size: String) -> Bool {
+    guard let chosen, size != model.caps.defaultSize else { return false }
+    return size != ModelProfile.size(chosen, tier: nil, model.caps)
+      && !tiers.contains { size == ModelProfile.size(chosen, tier: $0, model.caps) || size == ModelProfile.size(chosen, pixels: $0.pixels, model.caps) }
+  }
 
   private var chosen: String? {
     ModelProfile.sides(composer.draft.size).map {
@@ -623,11 +699,11 @@ private struct SizePicker: View {
   private var name: String {
     if model.cloud { return chosen ?? "Automatic" }
     if let sides = ModelProfile.sides(composer.draft.size) { return "\(sides.w) × \(sides.h)" }
-    if composer.editing { return "As the Picture" }
+    if composer.editing || composer.draft.sent(to: model.caps).contains(where: { $0.role == .start }) { return "As the Picture" }
     return model.caps.defaultSize.flatMap(ModelProfile.sides).map { "\($0.w) × \($0.h)" } ?? "Automatic"
   }
 
-  private func shape(_ title: String, ratio: Double?, on: Bool, _ choose: @escaping () -> Void) -> some View {
+  private func shape(_ title: String, symbol: String = "aspectratio", ratio: Double? = nil, on: Bool, _ choose: @escaping () -> Void) -> some View {
     Button(action: choose) {
       VStack(spacing: 6) {
         ZStack {
@@ -636,7 +712,7 @@ private struct SizePicker: View {
               .strokeBorder(lineWidth: 1.5)
               .frame(width: 24 * min(1, ratio), height: 24 / max(1, ratio))
           } else {
-            Image(systemName: "aspectratio").font(.title3)
+            Image(systemName: symbol).font(.title3)
           }
         }
         .frame(width: 26, height: 26)
@@ -648,76 +724,64 @@ private struct SizePicker: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(ratio == nil ? "Automatic" : title.replacing(":", with: " by "))
+    .accessibilityLabel(title == "Auto" ? "Automatic" : title.replacing(":", with: " by "))
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
 
-// MARK: LoRAs
-
-private struct LoraSection: View {
-  @Environment(Session.self) private var session
+/// Two sides as typed. The draft takes the nearest size the model makes, which shows once typing ends.
+private struct SizeFields: View {
   @Bindable var composer: Composer
-  @Binding var sheet: ComposerSheet?
+  let model: MediaModel
+  @State private var width = ""
+  @State private var height = ""
+  @FocusState private var typing: Side?
+
+  private enum Side { case width, height }
 
   var body: some View {
-    Section("LoRAs") {
-      ForEach($composer.draft.loras) { $lora in LoraRow(lora: $lora, model: composer.model?.id ?? "") }
-        .onDelete { composer.draft.loras.remove(atOffsets: $0) }
-        .onMove { composer.draft.loras.move(fromOffsets: $0, toOffset: $1) }
-      Button("Add LoRA…", systemImage: "plus") { sheet = .loras }
+    HStack(spacing: 8) {
+      field("Width", $width, .width)
+      Text("×").foregroundStyle(.secondary)
+      field("Height", $height, .height)
+      Button("Swap Sides", systemImage: "arrow.left.arrow.right") {
+        (width, height) = (height, width)
+        apply()
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
     }
-    .task(id: composer.model?.id) {
-      if let id = composer.model?.id, !composer.draft.loras.isEmpty { _ = try? await session.catalogue.loras(for: id) }
-    }
+    .onAppear(perform: show)
+    .onChange(of: typing) { if typing == nil { show() } }
+    .onChange(of: composer.draft.size) { if typing == nil { show() } }
   }
-}
 
-private struct LoraRow: View {
-  @Environment(Session.self) private var session
-  @Binding var lora: Draft.Lora
-  let model: String
+  private func field(_ title: String, _ text: Binding<String>, _ side: Side) -> some View {
+    TextField(title, text: Binding { text.wrappedValue } set: {
+      text.wrappedValue = String($0.filter(\.isNumber).prefix(5))
+      apply()
+    })
+    .labelsHidden()
+    .textFieldStyle(.roundedBorder)
+    .multilineTextAlignment(.center)
+    .monospacedDigit()
+    .focused($typing, equals: side)
+    .onSubmit { typing = nil }
+    #if os(iOS)
+      .keyboardType(.numberPad)
+    #endif
+    .accessibilityLabel(title)
+  }
 
-  var body: some View {
-    let info = session.catalogue.loras[lora.name]
-    let range = info?.range ?? -2...2
-    let fits = session.catalogue.known(for: model).map { $0.contains(lora.name) } ?? true
-    VStack(alignment: .leading, spacing: 6) {
-      Toggle(isOn: $lora.enabled) {
-        Text(info?.name ?? lora.name)
-        if !fits { Text("Doesn't fit this model, so it waits.") }
-      }
-      if lora.enabled, fits {
-        HStack {
-          if let words = info?.slider { Text(words.negative).font(.caption).foregroundStyle(.secondary) }
-          // Rounded here, as a step this fine draws a crowd of ticks.
-          Slider(value: Binding { lora.strength } set: { lora.strength = ($0 * 20).rounded() / 20 }, in: range) { Text("Strength") }
-            .labelsHidden()
-          if let words = info?.slider { Text(words.positive).font(.caption).foregroundStyle(.secondary) }
-          Text(lora.strength, format: .number.precision(.fractionLength(2))).font(.callout).monospacedDigit()
-        }
-        if let words = info?.triggers, !words.isEmpty, info?.slider == nil {
-          ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-              ForEach(words, id: \.self) { word in
-                let on = lora.triggers?.contains(word) ?? true
-                Button(word) {
-                  var next = lora.triggers ?? words
-                  if on { next.removeAll { $0 == word } } else { next.append(word) }
-                  lora.triggers = next.count == words.count ? nil : next
-                }
-                .tint(on ? .accentColor : .secondary)
-                .accessibilityAddTraits(on ? .isSelected : [])
-              }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-          }
-          .scrollIndicators(.hidden)
-        }
-      }
-    }
+  private func apply() {
+    guard typing != nil || !width.isEmpty, let w = Int(width), let h = Int(height), w > 0, h > 0 else { return }
+    let size = ModelProfile.customSize(w, h, model.caps)
+    if composer.draft.size != size { composer.draft.size = size }
+  }
+
+  private func show() {
+    guard let sides = ModelProfile.sides(composer.draft.size) ?? model.caps.defaultSize.flatMap(ModelProfile.sides) else { return }
+    (width, height) = (String(sides.w), String(sides.h))
   }
 }
 
@@ -730,7 +794,7 @@ private struct SettingsSection: View {
   var body: some View {
     if let model = composer.model {
       let caps = model.caps
-      Section("Settings") {
+      Section {
         if model.cloud {
           if !model.qualities.isEmpty {
             Picker("Quality", selection: Binding { composer.draft.quality ?? model.qualities[0] } set: { composer.draft.quality = $0 }) {
@@ -740,6 +804,20 @@ private struct SettingsSection: View {
           if caps.kind == "video", caps.audio == true { Toggle("Sound", isOn: $composer.draft.sound) }
         } else {
           local(model, caps)
+        }
+      } header: {
+        HStack {
+          Text("Settings")
+          Spacer()
+          if composer.draft.isTuned(on: model) {
+            Button("Use Defaults") {
+              var next = composer.draft
+              next.untune(on: model)
+              composer.replace(with: next, why: "Settings put back")
+            }
+            .buttonStyle(.borderless)
+            .font(.subheadline)
+          }
         }
       }
     }

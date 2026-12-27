@@ -12,6 +12,8 @@
     let version: String
     /// What Return does, unless it starts a new line.
     let enter: () -> Bool
+    /// What the up arrow does while there are no words to move through.
+    let up: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(composer) }
 
@@ -24,7 +26,7 @@
 
     func updateNSView(_ view: Scroller, context: Context) {
       let words = view.words
-      words.enter = enter
+      (words.enter, words.up) = (enter, up)
       words.hint = hint
       words.setAccessibilityLabel(title)
       guard context.coordinator.shown != version else { return }
@@ -94,6 +96,7 @@
     /// Plain words, with the hint shown while there are none.
     final class Words: NSTextView {
       var enter: () -> Bool = { false }
+      var up: () -> Void = {}
       var hint = "" { didSet { if hint != oldValue { needsDisplay = true } } }
 
       convenience init() {
@@ -122,6 +125,7 @@
         // Tab goes on to the next control, as in any other field.
         switch selector {
         case #selector(insertNewline(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) != true && enter(): break
+        case #selector(moveUp(_:)) where string.isEmpty: up()
         case #selector(insertTab(_:)): window?.selectNextKeyView(nil)
         case #selector(insertBacktab(_:)): window?.selectPreviousKeyView(nil)
         default: super.doCommand(by: selector)
