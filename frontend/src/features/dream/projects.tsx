@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { ArrowUpRight, Images, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
@@ -8,16 +8,19 @@ import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
+import { undoable } from "../../lib/undo";
+import { ready } from "../../queries/client";
 import {
+  useDeletedProjects,
   useDeleteProject,
   useProjects,
+  useRestoreProject,
   useSaveProject,
   useSuggestionCount,
 } from "../../queries/dream-projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { Confirm } from "../../ui/confirm";
 import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
@@ -31,7 +34,7 @@ import { showResults } from "../gallery/show-results";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
-import { projectStats, ProjectSheet } from "./project-sheet";
+import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
 import { savePrefs } from "./state";
 
 type Sort = "name" | "created";
@@ -42,6 +45,7 @@ const SORTS: SortChoice<Sort>[][] = [
 const STATUSES = [
   { value: "enabled", label: "Enabled" },
   { value: "disabled", label: "Disabled" },
+  { value: "deleted", label: "Deleted" },
 ];
 const [sorting, setSorting] = persisted("library-projects-sort", {
   by: "name" as Sort,
@@ -51,6 +55,8 @@ const [sorting, setSorting] = persisted("library-projects-sort", {
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
+  const archived = useDeletedProjects();
+  const deleted = () => ready(archived) ?? [];
   const suggestions = useSuggestionCount();
   const navigate = useNavigate();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
@@ -58,12 +64,18 @@ export function Projects() {
   const open = () => Number(search.project) || undefined;
   const [q, setQ] = kept("projects:q", "");
   const [status, setStatus] = createSignal("");
+  const having = (status: string) =>
+    status === "deleted"
+      ? deleted()
+      : projects.data.filter((p) => !status || p.enabled === (status === "enabled"));
+  // With the last deleted project restored, the list goes back to the others.
+  createEffect(
+    () => status() === "deleted" && !deleted().length,
+    (none) => void (none && setStatus("")),
+  );
   const facets = () => {
-    const opts = STATUSES.filter(
-      (s) =>
-        status() === s.value || projects.data.some((p) => p.enabled === (s.value === "enabled")),
-    );
-    return opts.length > 1 || status()
+    const opts = STATUSES.filter((s) => status() === s.value || having(s.value).length);
+    return opts.length > 1 || status() || deleted().length
       ? [{ title: "Status", value: status(), options: opts, onChange: setStatus }]
       : [];
   };
@@ -71,11 +83,9 @@ export function Projects() {
   const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));
   const shown = createMemo(() =>
-    projects.data
-      .filter(
-        (p) =>
-          `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()) &&
-          (!status() || p.enabled === (status() === "enabled")),
+    having(status())
+      .filter((p) =>
+        `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()),
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
@@ -130,7 +140,9 @@ export function Projects() {
       <FacetChips facets={facets()} />
       <Show
         when={shown().length}
-        fallback={projects.data.length ? <Empty>No Matches</Empty> : <Empty>No Projects</Empty>}
+        fallback={
+          projects.data.length || status() ? <Empty>No Matches</Empty> : <Empty>No Projects</Empty>
+        }
       >
         <div class="grid gap-3 md:grid-cols-2">
           <For each={shown()} keyed={(p) => p.id}>
@@ -140,7 +152,7 @@ export function Projects() {
       </Show>
       <ProjectSheet
         id={open()}
-        project={projects.data.find((p) => p.id === open())}
+        project={[...projects.data, ...deleted()].find((p) => p.id === open())}
         onEdit={setEditing}
       />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
@@ -150,9 +162,11 @@ export function Projects() {
 
 function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const save = useSaveProject();
-  const remove = useDeleteProject();
+  const restore = useRestoreProject();
+  const remove = useDeleteProject((gone) =>
+    undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id)),
+  );
   const navigate = useNavigate();
-  const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
   const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
   const names = useLimitNames();
@@ -173,7 +187,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             </a>
           </h3>
           <div class="mt-1 flex flex-wrap gap-1.5">
-            <Show when={!p().enabled}>
+            <Show when={!p().enabled && !p().archived}>
               <Chip size="sm">Disabled</Chip>
             </Show>
             <Show when={p().favoured}>
@@ -189,68 +203,62 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             </For>
           </div>
         </div>
-        <Menu
-          label={`${p().name} Actions`}
-          trigger={(t) => <MoreButton {...t} for={p().name} />}
-          items={[
-            {
-              label: "Higher Priority",
-              description: "Doubles its share of Dream.",
-              checked: p().favoured,
-              toggle: true,
-              onSelect: () => set({ favoured: !p().favoured }),
-            },
-            { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
-            { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: open },
-            // Its waiting results are judged in the deck, narrowed to it by the deck's own filter.
-            ...(p().unseen
-              ? [
-                  {
-                    label: "Show in Dream",
-                    icon: <Icon of={WandSparkles} />,
-                    onSelect: () => {
-                      savePrefs({ kind: "", source: "", model: "", project: String(p().id) });
-                      navigate("/dream");
+        <Show when={!p().archived} fallback={<RestoreButton id={p().id} />}>
+          <Menu
+            label={`${p().name} Actions`}
+            trigger={(t) => <MoreButton {...t} for={p().name} />}
+            items={[
+              {
+                label: "Higher Priority",
+                description: "Doubles its share of Dream.",
+                checked: p().favoured,
+                toggle: true,
+                onSelect: () => set({ favoured: !p().favoured }),
+              },
+              { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
+              { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: open },
+              // Its waiting results are judged in the deck, narrowed to it by the deck's own filter.
+              ...(p().unseen
+                ? [
+                    {
+                      label: "Show in Dream",
+                      icon: <Icon of={WandSparkles} />,
+                      onSelect: () => {
+                        savePrefs({ kind: "", source: "", model: "", project: String(p().id) });
+                        navigate("/dream");
+                      },
                     },
-                  },
-                ]
-              : []),
-            {
-              label: "Show in Gallery",
-              icon: <Icon of={Images} />,
-              onSelect: () =>
-                void showResults(navigate, {
-                  origin: "dream",
-                  ref: String(p().id),
-                  title: p().name,
-                }),
-            },
-            {
-              label: "Delete",
-              icon: <Icon of={Trash2} />,
-              danger: true,
-              divider: true,
-              onSelect: () => setConfirming(true),
-            },
-          ]}
-        />
+                  ]
+                : []),
+              {
+                label: "Show in Gallery",
+                icon: <Icon of={Images} />,
+                onSelect: () =>
+                  void showResults(navigate, {
+                    origin: "dream",
+                    ref: String(p().id),
+                    title: p().name,
+                  }),
+              },
+              {
+                label: "Delete",
+                icon: <Icon of={Trash2} />,
+                danger: true,
+                divider: true,
+                onSelect: () => remove.mutate({ id: p().id, name: p().name }),
+              },
+            ]}
+          />
+        </Show>
       </div>
       <p class="line-clamp-2 text-sm wrap-break-word text-muted">{p().brief.description}</p>
       <Show when={p().coverIds?.length}>
         <Thumbs ids={p().coverIds!} />
       </Show>
       <Stats layout="row" stats={projectStats(p())} />
-      <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title={`Delete ${p().name}`}
-        action="Delete"
-        danger
-        onConfirm={() => remove.mutate(p().id)}
-      >
-        Dream stops making cards for it. Existing ones stay in your gallery.
-      </Confirm>
+      <Show when={!p().archived}>
+        <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
+      </Show>
     </article>
   );
 }

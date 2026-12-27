@@ -101,7 +101,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 - **What It Makes:** fresh ideas, comparisons, short character series, new takes on items you liked (edited, animated, extended or remade on a better model) and **Long Videos** (`Off`, `Sometimes` or `Often` in Settings › Dream when a video model supports long clips). **Draft Videos First** animates pictures on a quick model and remakes the clips you like on a fuller one.
 - **Morning Picks:** the first time you open Studio after the background window, a line at the top of Dream opens up to ten of its best new results, without near-duplicates, with what it learnt from your verdicts and which models used time without earning a like. **More of This** keeps a pick and steers Dream toward it, **Less of This** discards it and steers away for two weeks, and pressing a pick deals it in the deck. Opening it rates nothing, and nothing shows when Dream made nothing new.
-- **Projects:** give Dream a brief with preferred styles, avoidances, LoRAs and limits, a **Cast** of saved characters or your Taste cast to keep the same people from idea to idea (models that take references also get the characters' pictures), plus reference sources (pictures, Civitai/Reddit posts, LoRAs or models) that Dream explores on its own.
+- **Projects:** give Dream a brief with preferred styles, avoidances, LoRAs and limits, a **Cast** of saved characters or your Taste cast to keep the same people from idea to idea (models that take references also get the characters' pictures), plus reference sources (pictures, Civitai/Reddit posts, LoRAs or models) that Dream explores on its own. **Delete** offers **Undo**, and the **Deleted** status filter brings a project back later.
 - **Near-Twins:** automatically routes near-duplicate new ideas straight to Discards (where you can still accept them) once your comparisons calibrate similarity. Requires an embedding model.
 - **Suggestions:** Dream proposes new projects and refinements to existing ones — each backed by evidence — in **Dream › Suggestions** for you to accept, edit or decline.
 - **Kept Results:** optionally upscale kept images (`Off`, `Automatic`, `2×`, `4×`) and extend kept videos to a target length (`Off`, `Automatic`, `20 s`, `30 s`) while Studio is idle.
@@ -132,7 +132,7 @@ Open Civitai or Reddit directly from the Studio header menu (or swipe horizontal
 
 With the `mcp` plugin enabled, Studio exposes a Streamable HTTP MCP server at `/mcp`. Claude Desktop, LibreChat, Open WebUI or any MCP client can do almost everything available in the web UI under your account's permissions: generate and edit media, search the gallery, run comparisons, browse, manage projects and Taste, and (for administrators) administer the server. Credentials, keys and in-person confirmations stay in Studio.
 
-Media, exports and uploads return signed links that open without signing in. Tools that delete data for good (`delete_media`, `delete_project`, `reset_taste`) are marked destructive so clients prompt for confirmation first. See [`setup.md`](setup.md#use-from-other-apps) to connect a client.
+Media, exports and uploads return signed links that open without signing in. Tools that delete data for good (`delete_media`, `delete_character`, `reset_taste`) are marked destructive so clients prompt for confirmation first. See [`setup.md`](setup.md#use-from-other-apps) to connect a client.
 
 ## Run Studio for Others
 
