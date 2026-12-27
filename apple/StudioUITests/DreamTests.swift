@@ -175,7 +175,11 @@ final class DreamTests: XCTestCase {
   /// Opens one of the places in the strip over the deck.
   private func pill(_ name: String) {
     let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-    for _ in 0..<3 where !button.isHittable { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Suggestions'")).firstMatch.swipeLeft() }
+    if button.frame.maxX > app.frame.maxX {
+      let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: button.frame.midY))
+      strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -app.frame.width * 0.8, dy: 0)))
+      pause()
+    }
     button.tap()
     pause()
   }
