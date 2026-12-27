@@ -144,7 +144,7 @@ struct ViewerView: View {
     if let item {
       #if os(macOS)
         ToolbarItemGroup(placement: .primaryAction) {
-          ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
+          ForEach([ItemAction.accept, .like, .dislike].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
         }
         ToolbarSpacer(.fixed)
         ToolbarItemGroup(placement: .primaryAction) {
