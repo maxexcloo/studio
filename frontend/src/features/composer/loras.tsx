@@ -13,6 +13,7 @@ import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "./draft";
 import { LoraChoices } from "./lora-choices";
 import { LoraStack, MAX } from "./lora-stack";
+import { LoraStacks } from "./lora-stacks";
 import { PickerColumns, PickerSwitch } from "./picker";
 import { editing, useCurrent } from "./submit";
 
@@ -89,15 +90,22 @@ export function LorasChip() {
         />
       }
     >
-      {() => {
+      {(close) => {
         setAdding(untrack(() => !shown().length));
-        return <Picker warning={trimmed()} adding={adding()} onAdding={setAdding} />;
+        return (
+          <Picker warning={trimmed()} adding={adding()} onAdding={setAdding} onClose={close} />
+        );
       }}
     </PickerChip>
   );
 }
 
-function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: boolean) => void }) {
+function Picker(props: {
+  warning?: string;
+  adding: boolean;
+  onAdding: (adding: boolean) => void;
+  onClose: () => void;
+}) {
   const { current } = useCurrent();
   const all = useLoras(),
     fits = useLoras(() => current()?.id);
@@ -176,23 +184,31 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
           chosen={chosen}
           onPick={toggle}
           action={
-            <Show
-              when={
-                hasPlugin(me, "chat") &&
-                me.data?.access.features?.promptAssistant &&
-                model() &&
-                draft().prompt.trim()
-              }
-            >
-              <Button
-                variant="ghost"
-                label="Suggest LoRAs"
-                pending={finding()}
-                onClick={() => void suggest()}
+            <>
+              <LoraStacks
+                usable={usable}
+                titleOf={titleOf}
+                onApplied={() => props.onAdding(false)}
+                onNaming={props.onClose}
+              />
+              <Show
+                when={
+                  hasPlugin(me, "chat") &&
+                  me.data?.access.features?.promptAssistant &&
+                  model() &&
+                  draft().prompt.trim()
+                }
               >
-                <Icon of={Sparkles} />
-              </Button>
-            </Show>
+                <Button
+                  variant="ghost"
+                  label="Suggest LoRAs"
+                  pending={finding()}
+                  onClick={() => void suggest()}
+                >
+                  <Icon of={Sparkles} />
+                </Button>
+              </Show>
+            </>
           }
         />
       }

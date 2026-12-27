@@ -280,7 +280,20 @@ export async function withLoras(page: Page, seeded: Seeded) {
     route.fulfill({ json: { data: names.map((t) => ({ id: id(t), rank: 8 })) } }),
   );
   await page.route(/\/api\/library\/loras\/usage/, (route) =>
-    route.fulfill({ json: { items: [{ name: id(names[0]!), uses: 3, latest: seeded.media[0] }] } }),
+    route.fulfill({
+      json: {
+        items: [{ name: id(names[0]!), uses: 3, latest: seeded.media[0] }],
+        stacks: [
+          {
+            liked: 4,
+            loras: [
+              { name: "ink-wash", strength: 0.6 },
+              { name: "soft-light", strength: 0.3 },
+            ],
+          },
+        ],
+      },
+    }),
   );
   await page.route(/\/api\/library\/items\/loras/, (route) =>
     route.fulfill({
