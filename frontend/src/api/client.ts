@@ -91,6 +91,8 @@ const fromGateway = (response: Response) =>
 const unhandled = (response: Response) => response.status === 503 && fromGateway(response);
 /** What a request that got no answer says, in place of the browser's own text. */
 export const unreachable = "Can't reach Studio. Try again in a moment.";
+/** What an upload its sender stopped says. */
+export const uploadStopped = "Upload stopped.";
 const offline = "You're offline.";
 
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -211,7 +213,7 @@ export function upload<R extends FetchRoute>(
             ),
           );
     xhr.onerror = () => reject(new StudioError(route, 0, unreachable));
-    xhr.onabort = () => reject(new StudioError(route, 0, "Upload stopped."));
+    xhr.onabort = () => reject(new StudioError(route, 0, uploadStopped));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(body);
   });

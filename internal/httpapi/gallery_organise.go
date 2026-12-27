@@ -216,6 +216,8 @@ type bulkForm struct {
 type bulkResult struct {
 	ID    int64  `json:"id"`
 	Error string `json:"error,omitempty"`
+	// Was is the verdict a rated item had, which Undo gives back.
+	Was string `json:"was,omitempty"`
 }
 
 func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) ([]bulkResult, error) {
@@ -260,8 +262,12 @@ func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) 
 		switch in.Action {
 		case "delete":
 			err = a.Media.Delete(ctx, account.ID, id)
+			// One already gone, such as an upscaled copy whose item went first, is deleted.
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
 		case "star", "hide", "neutral":
-			_, err = a.setVerdict(ctx, account, id, &in.Action)
+			_, item.Was, err = a.setVerdict(ctx, account, id, &in.Action)
 		case "reference":
 			_, err = a.addReference(ctx, account.ID, id)
 		}

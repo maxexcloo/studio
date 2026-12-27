@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
+import { api } from "../../api/client";
 import { noop } from "../../queries/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -12,6 +13,7 @@ import { useBrowseItems } from "../browse/entries";
 import { openLink } from "../browse/open";
 import { civitaiLink } from "../civitai/civitai-link";
 import { hasView } from "./link";
+import { sendEach } from "./send-each";
 import { choose, setTransient, type Kind } from "./state";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);
@@ -21,11 +23,7 @@ export function useImport(kind: () => Kind) {
   const upload = useUpload(true),
     fromUrl = useImportUrl(),
     me = useMe();
-  const done = (failed: string[]) => {
-    if (failed.length)
-      toast.error(
-        failed.length === 1 ? failed[0]! : `${failed.length} files couldn't be imported.`,
-      );
+  const show = () => {
     setTransient(kind(), {});
     choose(kind(), {
       view: hasView("uploads", kind(), (id) => hasPlugin(me, id)) ? "uploads" : "imported",
@@ -33,17 +31,18 @@ export function useImport(kind: () => Kind) {
   };
   const files = async (list: File[]) => {
     if (!list.length) return;
-    const failed: string[] = [];
-    for (const file of list) {
-      try {
-        const results = await upload.mutate([file]);
-        if (results?.[0]?.error) failed.push(`${file.name}: ${results[0].error}`);
-      } catch {
-        // The request itself failed, which the default notification reports; the rest would too.
-        return;
-      }
-    }
-    done(failed);
+    const { sent, problem } = await sendEach(
+      list,
+      async (file) => (await upload.mutate([file]))?.[0]?.error,
+      () =>
+        api.request("GET /api/me").then(
+          () => true,
+          () => false,
+        ),
+    );
+    // Longer than other errors, as it names a file to look for.
+    if (problem) toast.error(problem, { duration: 10_000 });
+    if (sent) show();
   };
   const url = (url: string) => {
     // A link to a Reddit or Civitai page isn't a file: it opens there, where its media imports.
@@ -51,7 +50,7 @@ export function useImport(kind: () => Kind) {
       ? "reddit"
       : civitaiLink(url) && "civitai";
     if (source && hasPlugin(me, source)) return openLink(source, url);
-    void fromUrl.mutate(url).then(() => done([]), noop);
+    void fromUrl.mutate(url).then(show, noop);
   };
   return { files: (list: File[]) => void files(list), url };
 }
