@@ -139,6 +139,7 @@ struct TrailView: View {
     StepList(
       steps: steps, session: session, insets: insets, compact: sizeClass == .compact, type: type, varies: !store.writer.isEmpty,
       animates: !session.catalogue.offered(.video).isEmpty,
+      badges: session.catalogue.preferences?.tileBadges != .never,
       sources: Dictionary(steps.compactMap { $0.source.flatMap(store.trail).map { ($0.id, $0.name) } }) { first, _ in first },
       jump: jump, away: $away, place: { places = $0 },
       does: StepDoes(

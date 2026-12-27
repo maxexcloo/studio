@@ -55,7 +55,7 @@
         show(part, in: cell.part)
       } else if let cell = cell as? StepTile, let item = item(part) {
         let at = layout.now.parts.firstIndex(of: part).map { size(at: IndexPath(item: $0, section: 0)) } ?? cell.bounds.size
-        cell.show(item, pixels: pixels(at), images: list.session.account.images)
+        cell.show(item, pixels: pixels(at), images: list.session.account.images, look: look)
         cell.offer(item, animate: list.animates && item.kind == "image" ? list.does.animate : nil, menu: list.varies, next: list.does.next)
       } else if case .waiting = part {
         let session = list.session

@@ -25,6 +25,8 @@ struct StepList {
   /// Whether a writing model can vary a prompt, and a video model animate a picture.
   let varies: Bool
   let animates: Bool
+  /// Whether its pictures carry marks, as the gallery's do.
+  let badges: Bool
   /// The names of the sessions its steps' pictures came from.
   let sources: [String: String]
   /// Each change goes to the newest step.
@@ -71,6 +73,8 @@ final class StepListCoordinator: NSObject {
   }
 
   // MARK: What each cell holds
+
+  var look: TileLook { TileLook(notes: [:], badges: list.badges, whole: false) }
 
   func step(_ part: StepPart) -> Step? { steps[part.step] }
 
@@ -141,7 +145,7 @@ final class StepListCoordinator: NSObject {
   func update(to list: StepList) {
     self.list = list
     let moved = inset(list.insets)
-    let setup: [AnyHashable] = [list.compact, list.type, list.varies, list.animates, list.sources]
+    let setup: [AnyHashable] = [list.compact, list.type, list.varies, list.animates, list.badges, list.sources]
     if list.steps != shown || setup != self.setup || room != width {
       self.setup = setup
       arrange()
