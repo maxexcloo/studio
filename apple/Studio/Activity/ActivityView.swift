@@ -18,6 +18,7 @@ struct ActivityView: View {
         }
         ForEach(queue.sections) { QueueSectionView(section: $0, stopping: $stopping) }
         if queue.loaded { ServicesSection() }
+        if session.notifications.offered, session.notifications.status != .denied { Section { NotifyToggle(title: "Notify This Device") } }
       }
       #if os(iOS)
         .listStyle(.insetGrouped)
