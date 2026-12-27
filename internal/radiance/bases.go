@@ -9,8 +9,8 @@ import (
 // BaseSuits reports whether a LoRA made for base runs on a model that takes taken: the same base
 // model or a variant of it, across Civitai and Radiance naming differences (Flux.2 D vs Flux 2,
 // ZImageTurbo vs Z-Image, Wan Video 2.1 T2V vs Wan 2.1, LTXV 2 vs LTX-2, Qwen vs Qwen-Image,
-// MiniMax H3 vs FastH3), without conflating distinct versions or architectures (Qwen 2.1 vs
-// Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D).
+// Qwen-Image 2.1 vs Qwen 2.1, MiniMax H3 vs FastH3), without conflating distinct versions or
+// architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D).
 func BaseSuits(base, taken string) bool {
 	have, want := baseTokens(base), baseTokens(taken)
 	if len(have) == 0 || len(want) == 0 {
@@ -123,6 +123,8 @@ func normaliseBaseTokens(tokens []string) []string {
 	switch {
 	case len(tokens) == 1 && tokens[0] == "qwen":
 		return []string{"qwen", "image"}
+	case len(tokens) >= 3 && tokens[0] == "qwen" && tokens[1] == "image" && isVersionToken(tokens[2]):
+		tokens = append([]string{"qwen"}, tokens[2:]...)
 	case tokens[0] == "sdxl" && len(tokens) >= 2 && tokens[1] == "1.0":
 		tokens = append([]string{"sdxl"}, tokens[2:]...)
 	case tokens[0] == "wan" && len(tokens) >= 2 && tokens[1] == "video":
