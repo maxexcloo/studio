@@ -2,6 +2,7 @@
 // the modules here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
 
+import { ProxySignedOut } from "../api/client";
 import type { StudioEvent, StudioEventMap, StudioResponse } from "../api/types.gen";
 import { type Away, catalogue, keys, loadRegistry, startSync } from "../data/core";
 import { toast } from "../ui/toast";
@@ -56,7 +57,7 @@ let lost = false;
 sync.stream.subscribe(() => {
   const state = sync.stream.state();
   const { status } = state;
-  if (status === "signed-out") toSignIn();
+  if (status === "signed-out") toSignIn(state.proxy);
   if (status === "offline" || status === "waiting" || (status === "connecting" && state.retrying))
     lost = true;
   else if (status === "open" && lost) {
@@ -86,11 +87,11 @@ queryClient.getQueryCache().subscribe((event) => {
     return;
   }
   if (event.action.type !== "error") return;
-  if (isSignedOut(event.action.error)) toSignIn();
+  if (isSignedOut(event.action.error)) toSignIn(event.action.error instanceof ProxySignedOut);
   else if (event.query.state.data !== undefined)
     toast.error("Couldn't refresh.", { id: "refresh-failed" });
 });
 queryClient.getMutationCache().subscribe((event) => {
   if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))
-    toSignIn();
+    toSignIn(event.action.error instanceof ProxySignedOut);
 });
