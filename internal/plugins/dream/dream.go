@@ -66,10 +66,6 @@ type service struct {
 	// unjudged holds, by model, a LoRA stack a comparison wanted that Radiance hasn't confirmed, for
 	// judgeLoRAs to ask about once the model is open.
 	unjudged sync.Map
-	// screened holds the ready comparisons screen has measured, so each is measured once.
-	screened screenedCards
-	// unique holds the ready new ideas holdTwins has measured.
-	unique screenedCards
 	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
 	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).

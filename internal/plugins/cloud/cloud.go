@@ -268,6 +268,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read restricted models")
 		}
 	}
+	nameOf := radiance.ModelNamer(ctx, c.db)
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID
@@ -279,7 +280,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			continue
 		}
 		family := cloudFamily(id)
-		items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
+		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
 			Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 	}
 	return generationModels{items}, nil
