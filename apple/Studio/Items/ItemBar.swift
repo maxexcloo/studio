@@ -37,12 +37,12 @@ struct ItemActionButton: View {
         .sensoryFeedback(.selection, trigger: item.disliked)
         .help(item.disliked ? "Undo Dislike" : "Dislike")
     case .edit:
-      Button("Edit", systemImage: "paintbrush") { create(.edit(item.id)) }.help("Edit")
+      Button("Edit", systemImage: "paintbrush") { change(.edit) }.help("Edit")
     case .animate:
-      Button(item.kind == "video" ? "Extend" : "Animate", systemImage: "film") { create(.animate(item.id)) }
+      Button(item.kind == "video" ? "Extend" : "Animate", systemImage: "film") { change(.animate) }
         .help(item.kind == "video" ? "Extend" : "Animate")
     case .recreate:
-      Button("Recreate", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }.help("Recreate")
+      Button("Recreate", systemImage: "arrow.clockwise") { change(.recreate) }.help("Recreate")
     case .upscale:
       UpscaleMenu(item: item, versions: versions)
         .help("Upscale")
@@ -74,7 +74,7 @@ struct ItemActionButton: View {
     let upscale: Int?
   }
 
-  private func create(_ start: ComposerStart) { router.sheet = .composer(start) }
+  private func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
 }
 
 /// An item's main actions in view, for the foot of a picture or a card. It scrolls sideways where they don't fit.

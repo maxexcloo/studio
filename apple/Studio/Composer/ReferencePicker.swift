@@ -15,6 +15,7 @@ struct ReferencePicker: View {
   @State private var liked = false
   @State private var photos: [PhotosPickerItem] = []
   @State private var importing = false
+  @State private var shooting = false
 
   private var query: GalleryQuery {
     var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: slot.role.kind) ?? .image)
@@ -34,6 +35,11 @@ struct ReferencePicker: View {
             Label("Photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
           }
         }
+        #if os(iOS)
+          if slot.role.kind != "audio", Camera.here {
+            Button { shooting = true } label: { Label("Camera", systemImage: "camera").frame(maxWidth: .infinity) }
+          }
+        #endif
         Button { importing = true } label: { Label("Files", systemImage: "folder").frame(maxWidth: .infinity) }
         PasteButton(supportedContentTypes: [type]) { providers in paste(providers) }
           .labelStyle(.iconOnly)
@@ -87,6 +93,15 @@ struct ReferencePicker: View {
       composer.bring(to: slot) { try await photo.loadTransferable(type: BroughtFile.self) }
       dismiss()
     }
+    #if os(iOS)
+      .fullScreenCover(isPresented: $shooting) {
+        Camera(type: type) { shot in
+          composer.bring(to: slot) { try shot.get() }
+          dismiss()
+        }
+        .ignoresSafeArea()
+      }
+    #endif
     .fileImporter(isPresented: $importing, allowedContentTypes: [type]) { result in
       guard let url = try? result.get() else { return }
       composer.bring(to: slot) {

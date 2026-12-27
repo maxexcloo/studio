@@ -58,7 +58,7 @@ private struct ItemActions<Rows: View>: View {
     if images.count > 1, session.catalogue.writes, let model {
       let liked = images.filter(\.liked)
       Menu(title, systemImage: "film") {
-        Button("\(title)…", systemImage: "film") { create(.animate(item.id)) }
+        Button("\(title)…", systemImage: "film") { router.sheet = .change([item.id], .animate) }
         Section {
           Button("Animate All (\(images.count))", systemImage: "film.stack") { animate(images, on: model) }
           Button("Animate Liked (\(liked.count))", systemImage: "hand.thumbsup") { animate(liked, on: model) }.disabled(liked.isEmpty)
@@ -86,7 +86,6 @@ private struct ItemActions<Rows: View>: View {
     }
   }
 
-  private func create(_ start: ComposerStart) { router.sheet = .composer(start) }
 }
 
 /// An action's symbol, with its name where there is room.

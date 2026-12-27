@@ -84,6 +84,7 @@ struct ComposerView: View {
       guard !opened else { return }
       opened = true
       await composer.open(start)
+      if case .mask = start, let first = composer.draft.references.first { return sheet = .mask(first.item) }
       if composer.draft.prompt.isEmpty { writing = true }
     }
     .task { await session.catalogue.readModels() }
@@ -101,7 +102,7 @@ struct ComposerView: View {
 
   private var leads: Bool {
     switch start {
-    case .edit, .animate, .reference: !composer.slots.isEmpty
+    case .edit, .animate, .mask, .reference: !composer.slots.isEmpty
     default: false
     }
   }

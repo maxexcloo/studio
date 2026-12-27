@@ -6,19 +6,18 @@
   enum MeterTour {
     static func start(_ session: Session) {
       guard UserDefaults.standard.bool(forKey: "meter-tour") else { return }
-      Task { await run(session) }
+      Task { await run(session, router) }
     }
 
     private static func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
-    private static func run(_ session: Session) async {
+    private static func run(_ session: Session, _ router: Router) async {
       await rest(6)
       guard let window = NSApp.windows.first(where: \.isVisible),
         let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond })
       else { return }
       window.setFrameOrigin(CGPoint(x: screen.visibleFrame.minX, y: screen.visibleFrame.maxY - window.frame.height))
       await rest(1)
-      let router = session.router
       let query = GalleryQuery()
       let items = session.list(query).items
       for round in 0..<3 {
@@ -64,9 +63,8 @@
       await rest(7)
       Meter.mark("typed \(session.composer.draft.prompt.count) letters")
 
-      router.sheet = .composer(.edit(items[0].id))
-      // Time for the script to press Paint Mask.
-      await rest(14)
+      router.sheet = .composer(.mask(items[0].id))
+      await rest(5)
       var turn = 0.0
       func mouse(_ type: NSEvent.EventType) {
         let point = CGPoint(x: create.frame.width / 2 + 120 * cos(turn), y: create.frame.height / 2 + 60 + 80 * sin(turn * 1.3))

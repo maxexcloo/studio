@@ -13,7 +13,7 @@ final class Router {
   }
   /// Whether Create stands beside the screen, as it does on iPad.
   var creating = false
-  /// What the Mac's Create window or iPad's panel works from, new each time something opens it.
+  /// What iPad's panel works from, new each time something opens it.
   var composing = (id: UUID(), start: ComposerStart.blank)
 
   subscript(place: Place) -> [Route] {
