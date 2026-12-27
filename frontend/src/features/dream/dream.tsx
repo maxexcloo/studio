@@ -1,14 +1,18 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
-import { createEffect, Loading } from "solid-js";
+import { ArchiveRestore, Ellipsis, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
+import { createEffect, Loading, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
+import { useSuggestionCount } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
+import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, MoreButton } from "../../ui/menu";
+import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
@@ -23,12 +27,23 @@ function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
   const status = useStatusActions();
+  const suggestions = useSuggestionCount();
   return (
     <>
       <Menu
         label="Dream"
         header={<DreamStatus />}
-        trigger={(p) => <MoreButton {...p} />}
+        trigger={(p) => (
+          <Button
+            {...p}
+            variant="ghost"
+            label="More"
+            title={suggestions() ? `More · ${count(suggestions(), "Suggestion")}` : undefined}
+          >
+            <Icon of={Ellipsis} />
+            <Show when={suggestions()}>{(n) => <CountBadge count={n()} />}</Show>
+          </Button>
+        )}
         items={() => {
           const actions = status.rows();
           return [
@@ -48,7 +63,8 @@ function DreamMenu() {
             },
             {
               label: "Suggestions",
-              description: "Changes Dream proposes.",
+              description: "Changes to accept or decline.",
+              hint: suggestions() ? String(suggestions()) : undefined,
               icon: <Icon of={Lightbulb} />,
               onSelect: () => navigate("/dream-settings/suggestions"),
             },

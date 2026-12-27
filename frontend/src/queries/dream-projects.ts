@@ -7,6 +7,8 @@ import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
+import { ready } from "./client";
+import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -78,6 +80,12 @@ export const useAttachChat = () => {
 
 export const useProposals = () =>
   useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
+/** How many suggestions wait on Dream › Suggestions, Dream's and Taste's. */
+export const useSuggestionCount = () => {
+  const proposals = useProposals();
+  const taste = useTaste();
+  return () => (ready(proposals)?.length ?? 0) + (ready(taste)?.suggestions?.length ?? 0);
+};
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
