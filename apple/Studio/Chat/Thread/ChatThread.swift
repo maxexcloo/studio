@@ -60,8 +60,8 @@ final class ChatThread {
   private(set) var kept = false { didSet { settle() } }
   /// The items the chat has made, oldest first, as the viewer steps through them.
   private(set) var results: [Int] = []
-  /// Replies that came since the chat was last read: the first, and how many.
-  private(set) var unread: (first: Int, count: Int)?
+  /// Replies that came since the chat was last read: the first, how many, and whether they were there as it opened.
+  private(set) var unread: (first: Int, count: Int, waited: Bool)?
   /// The message whose text is being changed.
   var editing: Int?
 
@@ -90,6 +90,8 @@ final class ChatThread {
   /// What came while the messages were being read, to go over them again.
   @ObservationIgnored private var missed: [StudioEvent]?
   @ObservationIgnored private var readTo: Int?
+  /// The last message there was as the chat opened.
+  @ObservationIgnored private var openedAt: Int?
   @ObservationIgnored private var opened = false
   @ObservationIgnored private var resultsTask: Task<Void, Never>?
 
@@ -171,7 +173,7 @@ final class ChatThread {
       missed = nil
     } catch StudioError.refused(404, _, _) {
       missed = nil
-      state = .missing
+      vanish()
     } catch {
       missed = nil
       if state != .ready { state = .failed(error.localizedDescription) }
@@ -211,6 +213,13 @@ final class ChatThread {
     }
   }
 
+  /// The chat was deleted, here or on another device.
+  private func vanish() {
+    state = .missing
+    messages = []
+    (rows, queued, unread) = ([], [], nil)
+  }
+
   func use(_ names: CallNames) {
     guard names != self.names else { return }
     self.names = names
@@ -228,6 +237,7 @@ final class ChatThread {
         let reading = await reader.read(
           ThreadReader.Source(
             messages: messages, running: replying, contextFrom: conversation?.contextFrom, runs: runs, thoughts: thoughts, names: names))
+        if state == .missing { break }
         for job in reading.jobs { _ = store.work.job(job) }
         if queued != reading.queued { queued = reading.queued }
         // The saved message takes the place of the words streamed for it in the same frame.
@@ -302,21 +312,24 @@ final class ChatThread {
     guard !isNew else { return }
     opened = true
     readTo = session.catalogue.preferences?.chatRead[id]?.message
+    openedAt = nil
     markRead()
   }
 
   func close() { opened = false }
 
   func dismissUnread() {
-    readTo = nil
+    readTo = messages.last?.id
     if unread != nil { unread = nil }
   }
 
   private func markRead() {
     guard opened, !kept, let conversation, state == .ready else { return }
+    let openedAt = openedAt ?? messages.last?.id ?? 0
+    self.openedAt = openedAt
     if let readTo {
       let fresh = messages.filter { $0.role == "assistant" && $0.content?.isEmpty == false && $0.id > readTo }
-      let next = fresh.first.map { (first: $0.id, count: fresh.count) }
+      let next = fresh.first.map { (first: $0.id, count: fresh.count, waited: $0.id <= openedAt) }
       if next?.first != unread?.first || next?.count != unread?.count { unread = next }
     }
     store.list.markRead(conversation, message: messages.last?.id ?? 0)
@@ -351,7 +364,7 @@ final class ChatThread {
     case .chatMessagesRemoved(let removed) where removed.conversationId == id:
       messages.removeAll { $0.id > removed.after && ($0.queue ?? "").isEmpty }
       build()
-    case .chatConversationDeleted(let removed) where removed.id == id: state = .missing
+    case .chatConversationDeleted(let removed) where removed.id == id: vanish()
     case .characterDeleted(let removed): conversation?.characters.removeAll { $0 == removed.id }
     case .reset: Task { await load() }
     default: break

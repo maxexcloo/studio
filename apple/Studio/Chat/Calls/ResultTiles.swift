@@ -32,7 +32,7 @@ struct ResultTile: View {
         .overlay { if chosen { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2) } }
         .onHover { if $0 { choose() } }
         .contextMenu {
-          ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) {} making: { NewCharacterButton(item: media) }
+          ItemMenu(item: media, delete: { sheets.deletingItem = media.id }, without: ItemMenuRows.inChat) {} making: { NewCharacterButton(item: media) }
         }
         .focusable()
         .focused($focused)
@@ -141,7 +141,7 @@ struct PendingTile: View {
         }
       }
       .overlay(alignment: .bottomLeading) {
-        if let line = value.status == "failed" ? value.error : value.title {
+        if let line = value.status == "failed" ? value.reason : value.title {
           Text(line).font(.caption2).lineLimit(value.status == "failed" ? 3 : 1).padding(6)
             .foregroundStyle(value.status == "failed" ? .primary : .secondary)
         }

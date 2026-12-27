@@ -114,36 +114,39 @@ private struct CallDetails: View {
   @State private var all = false
 
   var body: some View {
+    if !info.lines.isEmpty || !info.rows.isEmpty {
+      Unfolded(text: { info.copyText }) { details }
+    }
+  }
+
+  private var details: some View {
     let rows = all ? info.rows[...] : info.rows.prefix(8)
-    if !info.lines.isEmpty || !rows.isEmpty {
-      VStack(alignment: .leading, spacing: 10) {
-        if !info.lines.isEmpty {
-          Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
-            ForEach(Array(info.lines.enumerated()), id: \.offset) { _, line in
-              GridRow {
-                Text(line.name).foregroundStyle(.secondary)
-                Text(line.value)
-              }
+    return VStack(alignment: .leading, spacing: 10) {
+      if !info.lines.isEmpty {
+        Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
+          ForEach(Array(info.lines.enumerated()), id: \.offset) { _, line in
+            GridRow {
+              Text(line.name).foregroundStyle(.secondary)
+              Text(line.value)
             }
           }
-        }
-        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-          VStack(alignment: .leading, spacing: 3) {
-            FlowLayout(spacing: 5) {
-              Text(row.title).fontWeight(.medium)
-              ForEach(row.badges, id: \.self) { Tag(text: $0) }
-            }
-            if !row.detail.isEmpty { Text(row.detail).foregroundStyle(.secondary).lineLimit(2) }
-          }
-        }
-        if info.rows.count > 8 {
-          Button(all ? "Show Less" : "Show \(info.rows.count - 8) More") { all.toggle() }
         }
       }
-      .font(.footnote)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(info.copyText) } }
+      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+        VStack(alignment: .leading, spacing: 3) {
+          FlowLayout(spacing: 5) {
+            Text(row.title).fontWeight(.medium)
+            ForEach(row.badges, id: \.self) { Tag(text: $0) }
+          }
+          if !row.detail.isEmpty { Text(row.detail).foregroundStyle(.secondary).lineLimit(2) }
+        }
+      }
+      if info.rows.count > 8 {
+        Button(all ? "Show Less" : "Show \(info.rows.count - 8) More") { all.toggle() }
+      }
     }
+    .font(.footnote)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -294,6 +297,10 @@ private struct MadeCard: View {
           if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         Spacer(minLength: 0)
+        if made.count > 1 {
+          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { show(made) }
+            .labelStyle(.iconOnly).buttonStyle(MessageButton())
+        }
         reruns
       }
       .frame(minHeight: 36)
@@ -312,10 +319,10 @@ private struct MadeCard: View {
       if stoppable.count > 1 {
         Button("Stop All", systemImage: "stop.fill") { stoppable.forEach(store.work.stop) }.font(.footnote)
       }
-      ResultActions(id: target, all: all) { more(made) }
+      ResultActions(id: target, all: all) { more }
       if detailed {
-        Text(call.arguments.pretty).font(.caption.monospaced()).textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+        Unfolded(text: { call.arguments.pretty }) { Text(call.arguments.pretty).font(.caption.monospaced()).textSelection(.enabled) }
+          .padding(8).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
       }
     }
     .callCard()
@@ -338,18 +345,17 @@ private struct MadeCard: View {
   }
 
   /// The card's own rows, ahead of the item's.
-  @ViewBuilder private func more(_ made: [CallOutcome.Item]) -> some View {
-    if made.count > 1 {
-      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: made[0].kind) ?? .image)
-        query.ids = Array(made.map(\.id).prefix(100))
-        router.open(.gallery(query))
-      }
-    }
+  @ViewBuilder private var more: some View {
     if call.reruns, let inputs = call.inputs, !inputs.items.isEmpty || !inputs.prompts.isEmpty {
       Button("Recreate in Composer", systemImage: "arrow.clockwise") { compose(inputs) }
     }
     if session.administrator { Toggle("Details", systemImage: "curlybraces", isOn: $detailed) }
+  }
+
+  private func show(_ made: [CallOutcome.Item]) {
+    var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: made[0].kind) ?? .image)
+    query.ids = Array(made.map(\.id).prefix(100))
+    router.open(.gallery(query))
   }
 
   private func run() async {
