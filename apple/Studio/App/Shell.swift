@@ -31,6 +31,15 @@ struct Shell: View {
       }
     }
     .tabViewStyle(.sidebarAdaptable)
+    #if MEASURE
+      // `-meter-comparison 3` or `-meter-trail <session>` opens the screen to measure.
+      .task {
+        let defaults = UserDefaults.standard
+        let comparison = defaults.integer(forKey: "meter-comparison")
+        if comparison > 0 { router.open(.comparison(comparison)) }
+        if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+      }
+    #endif
     .createAccessory(shown: !router.full)
     .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
@@ -189,6 +198,7 @@ private struct SheetView: View {
     case .projects(let ids): ProjectPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .comparison(let start): CompareSetup(start: start)
     case .character(let start): CharacterWizard(start: start)
     case .strengths(let id): StrengthTest(id: id)
     }

@@ -83,6 +83,9 @@ struct ItemMenuRows {
       making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { create(.animate(item.id)) })
       making.append(.button("Edit…", "paintbrush") { create(.edit(item.id)) })
     }
+    if item.kind == "image", !item.prompt.isEmpty {
+      making.append(.button("Continue in Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) })
+    }
     making.append(.button("Recreate…", "arrow.clockwise") { create(.recreate(item.id)) })
     if session.canUpscale(item) {
       making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
