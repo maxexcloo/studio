@@ -26,7 +26,7 @@ export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: numbe
   year: { label: "Past Year", days: 365 },
 };
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
-export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
+export const COMPARISONS = { compared: "Compared", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
   Exclude<Length, "any">,
   { label: string; min?: number; max?: number }

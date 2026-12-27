@@ -245,9 +245,14 @@ function Steps(props: {
             leading={
               <>
                 <Show when={step() === "start" && (m().source || m().words.trim()) && writes()}>
-                  <Button variant="secondary" pending={writing()} onClick={generateAll}>
+                  <Button
+                    variant="secondary"
+                    title="Writes the prompt and makes every picture."
+                    pending={writing()}
+                    onClick={generateAll}
+                  >
                     <Icon of={Sparkles} />
-                    Generate Prompt & Images
+                    Make All
                   </Button>
                 </Show>
                 <Show when={last() && cards.missing().length}>
