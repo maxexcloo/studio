@@ -17,7 +17,7 @@ import { useOpenComposer } from "./over";
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
 
 /** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
-async function recreation(id: number, model: string) {
+export async function recreation(id: number, model: string) {
   const options = chatQueries.recreation(id, model);
   // A written recreation is kept; one that failed, or never came, is asked for again.
   const kept = queryClient.getQueryData<Recreation>(options.queryKey);
