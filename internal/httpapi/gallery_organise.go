@@ -258,7 +258,7 @@ func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) 
 		case "delete":
 			err = a.Media.Delete(ctx, account.ID, id)
 		case "star", "hide", "neutral":
-			_, err = a.setVerdict(ctx, account.ID, id, &in.Action)
+			_, err = a.setVerdict(ctx, account, id, &in.Action)
 		case "reference":
 			_, err = a.addReference(ctx, account.ID, id)
 		}
