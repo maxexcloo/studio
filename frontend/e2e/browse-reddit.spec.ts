@@ -223,7 +223,7 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
   });
   const recreateWithAI = async () => {
     await pick(page, "Recreate");
-    await pick(page, "Recreate With AI");
+    await pick(page, "Recreate Image With AI");
     expect(imports).toBe(0);
     await pick(page, "Prompt Only");
   };
