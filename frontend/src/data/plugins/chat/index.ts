@@ -125,6 +125,8 @@ export default {
     },
     "chat.delta": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "text", text),
+    // A reply being written again starts from nothing.
+    "chat.draft.dropped": ({ conversationId }, client) => endDraft(client, conversationId),
     "chat.message": ({ conversationId, message }, client) => {
       // The saved message replaces the text streamed for it.
       if (message.role === "assistant") endDraft(client, conversationId);
