@@ -58,31 +58,35 @@ final class Composer {
 
   var draft: Draft {
     get {
-      var draft = drafts[kind.rawValue] ?? Draft()
-      if let typed { draft.prompt = typed }
-      return draft
+      // Read even while one is typed, so what draws the draft hears of its next change.
+      let kept = drafts[kind.rawValue] ?? Draft()
+      return typed ?? kept
     }
     set {
       let same = newValue == draft
-      if newValue.prompt != draft.prompt { rewrites += 1 }
+      let now = draft
+      if newValue.prompt != now.prompt || newValue.negative != now.negative || newValue.instructions != now.instructions { rewrites += 1 }
       typed = nil
       if drafts[kind.rawValue] ?? Draft() != newValue { drafts[kind.rawValue] = newValue }
       if !same { changed() }
     }
   }
 
-  /// Counts prompts put in place other than by typing, which the field then shows.
+  /// Counts words put in place other than by typing, which their field then shows.
   private(set) var rewrites = 0
-  /// The prompt as typed. The draft holds it at once, but nothing drawn from the draft hears of it until
+  /// The draft as typed. It holds each letter at once, but nothing drawn from the draft hears of it until
   /// something else changes, as redrawing all of Create takes longer than a frame.
-  @ObservationIgnored private var typed: String?
+  @ObservationIgnored private var typed: Draft?
 
-  func type(_ prompt: String) {
-    guard prompt != draft.prompt else { return }
+  func type(_ words: String, in field: WritableKeyPath<Draft, String> = \.prompt) {
+    var next = draft
+    let before = next[keyPath: field]
+    guard words != before else { return }
+    next[keyPath: field] = words
     // Whether there are words at all decides what can be done, so that shows at once.
-    if prompt.isEmpty != draft.prompt.isEmpty { return draft.prompt = prompt }
-    typed = prompt
-    if review != nil { endReview() }
+    if words.isEmpty != before.isEmpty || words.allSatisfy(\.isWhitespace) != before.allSatisfy(\.isWhitespace) { return draft = next }
+    typed = next
+    if field == \.prompt, review != nil { endReview() }
     changed()
   }
 

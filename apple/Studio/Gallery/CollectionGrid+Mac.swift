@@ -440,7 +440,10 @@
       super.prepareForReuse()
       loader.clear()
       tile.rates = nil
+      shown = nil
     }
+
+    private var shown: TileShown?
 
     override var isSelected: Bool { didSet {
         guard isSelected != oldValue else { return }
@@ -449,6 +452,9 @@
       } }
 
     func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool, look: TileLook, feed: Feed? = nil) {
+      let next = TileShown(item, pixels: pixels, look: look, large: feed != nil, foot: feed?.foot ?? 0, selecting: selecting)
+      guard next != shown else { return }
+      shown = next
       let note = look.notes[item.id]
       tile.picture.contentsGravity = look.whole ? .resizeAspect : .resizeAspectFill
       tile.picture.isOpaque = !look.whole

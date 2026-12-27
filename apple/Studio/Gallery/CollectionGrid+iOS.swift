@@ -87,8 +87,9 @@
       private func fill(_ cell: UICollectionViewCell, with id: Int) {
         guard let item = grid.list.item(id) else { return }
         if let cell = cell as? TileCell {
-          cell.show(item, pixels: pixels, images: grid.session.account.images, look: grid.look, large: grid.feed != nil)
-          if let feed = grid.feed { cell.show(row: feed.row?(item), height: feed.foot) }
+          let shows = cell.show(
+            item, pixels: pixels, images: grid.session.account.images, look: grid.look, large: grid.feed != nil, foot: grid.feed?.foot ?? 0)
+          if shows, let feed = grid.feed { cell.show(row: feed.row?(item), height: feed.foot) }
         } else {
           let foot = grid.feed?.foot ?? 0
           let size = CGSize(width: side, height: grid.feed.map { $0.height(of: item, width: side, within: room) - foot } ?? side)
@@ -382,7 +383,10 @@
     override func prepareForReuse() {
       super.prepareForReuse()
       loader.clear()
+      shown = nil
     }
+
+    private var shown: TileShown?
 
     /// Feed's actions, under the picture.
     private var row: (UIView & UIContentView)?
@@ -411,7 +415,13 @@
       setNeedsLayout()
     }
 
-    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline, look: TileLook, large: Bool = false) {
+    /// Says whether there was anything new to show.
+    @discardableResult
+    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline, look: TileLook, large: Bool = false, foot: Double = 0) -> Bool {
+      var next = TileShown(item, pixels: pixels, look: look, large: large, foot: foot)
+      next.type = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
+      guard next != shown else { return false }
+      shown = next
       picture.contentMode = look.whole ? .scaleAspectFit : .scaleAspectFill
       picture.backgroundColor = look.whole ? .clear : .quaternarySystemFill
       loader.load(item, pixels: pixels, large: large, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
@@ -443,6 +453,7 @@
       accessibilityLabel = item.label
       accessibilityValue = [item.tileValue, words?.differs, words?.day].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
       setNeedsLayout()
+      return true
     }
 
     private static let small = UIImage.SymbolConfiguration(textStyle: .caption2).applying(UIImage.SymbolConfiguration(weight: .semibold))

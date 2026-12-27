@@ -1,5 +1,6 @@
 import Foundation
 import StudioKit
+import SwiftUI
 
 /// How the grid's tiles look, beyond their pictures.
 struct TileLook {
@@ -11,6 +12,21 @@ struct TileLook {
   var unviewed = false
   /// Offers Like and Dislike under the pointer.
   var thumbs = false
+}
+
+/// All a tile shows, so that one item's change fills no other tile again.
+struct TileShown: Equatable {
+  let item: StoreMedia
+  let pixels, foot: Double
+  let note: TileNote?
+  let badges, whole, unviewed, thumbs, large, selecting: Bool
+  var type = DynamicTypeSize.large
+
+  init(_ item: StoreMedia, pixels: Double, look: TileLook, large: Bool, foot: Double, selecting: Bool = false) {
+    (self.item, self.pixels, self.foot, note) = (item, pixels, foot, look.notes[item.id])
+    (badges, whole, unviewed, thumbs) = (look.badges, look.whole, look.unviewed, look.thumbs)
+    (self.large, self.selecting) = (large, selecting)
+  }
 }
 
 /// What a tile says over its picture: its title, the settings that set it apart from its run, and the day it begins.

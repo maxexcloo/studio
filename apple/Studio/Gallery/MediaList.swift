@@ -179,7 +179,7 @@ final class MediaList {
     switch event {
     case .mediaCreated(let item):
       if query.holds(item) == true, query.sort == .newest, places[item.id] == nil {
-        replace([item] + items)
+        insert(item)
       }
     case .mediaUpdated(let item), .mediaMarked(let item), .mediaVerdict(let item):
       // A disliked item stays until the list is next read, so nothing moves under the finger.
@@ -197,25 +197,42 @@ final class MediaList {
 
   func remove(_ ids: Set<Int>) {
     guard ids.contains(where: { places[$0] != nil }) else { return }
-    let kept = similar.filter { !ids.contains($0.id) }
-    let old = Set(similar.map(\.id))
-    replace(items.filter { !ids.contains($0.id) && !old.contains($0.id) })
-    for item in kept { places[item.id] = places.count }
-    items += kept
-    similar = kept
+    items = items.filter { !ids.contains($0.id) }
+    similar = similar.filter { !ids.contains($0.id) }
+    days = days.compactMap { day in
+      let kept = day.items.filter { !ids.contains($0.id) }
+      return kept.isEmpty ? nil : Day(id: day.id, items: kept)
+    }
+    place()
     order += 1
   }
 
   // MARK: Order
 
+  /// Each part is set once, as a list emptied on the way draws the screen as though it held nothing.
   private func replace(_ next: [StoreMedia]) {
-    items = []
+    items = next
     similar = []
-    days = []
-    places = [:]
+    days = query.byDay ? Self.days(adding: next, to: []) : []
+    place()
     order += 1
-    append(next)
   }
+
+  /// Puts a new item first, without working the rest out again.
+  private func insert(_ item: StoreMedia) {
+    items.insert(item, at: 0)
+    place()
+    order += 1
+    guard query.byDay else { return }
+    let day = Self.day(of: item)
+    if let at = days.firstIndex(where: { $0.id == day }) {
+      days[at].items.insert(item, at: 0)
+    } else {
+      days.insert(Day(id: day, items: [item]), at: 0)
+    }
+  }
+
+  private func place() { places = Dictionary(items.enumerated().map { ($1.id, $0) }) { first, _ in first } }
 
   private func append(_ next: [StoreMedia]) {
     let fresh = next.filter { places[$0.id] == nil }
@@ -225,9 +242,12 @@ final class MediaList {
     }
     items += fresh
     order += 1
-    guard query.byDay else { return }
+    if query.byDay { days = Self.days(adding: fresh, to: days) }
+  }
+
+  private static func days(adding items: [StoreMedia], to days: [Day]) -> [Day] {
     var days = days
-    for item in fresh {
+    for item in items {
       let day = Self.day(of: item)
       if days.last?.id == day {
         days[days.count - 1].items.append(item)
@@ -237,7 +257,7 @@ final class MediaList {
         days.append(Day(id: day, items: [item]))
       }
     }
-    self.days = days
+    return days
   }
 
   private static func day(of item: StoreMedia) -> Date { Calendar.current.startOfDay(for: item.made) }
