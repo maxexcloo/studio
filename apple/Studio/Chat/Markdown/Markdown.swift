@@ -38,6 +38,16 @@ nonisolated enum Markdown {
     }
   }
 
+  /// The words with their maths as it reads, still marked up otherwise.
+  static func withPlainMaths(_ text: String) -> String {
+    pieces(text).map { piece in
+      switch piece {
+      case .maths(let maths): Maths.plain(maths)
+      case .text(let text): inlineMaths(text).replacing(String(maths), with: "")
+      }
+    }.joined()
+  }
+
   private enum Piece { case text(String), maths(String) }
 
   /// Parts maths on lines of its own from the rest, as Markdown would eat its backslashes.

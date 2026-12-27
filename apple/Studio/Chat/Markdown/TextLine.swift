@@ -59,6 +59,23 @@ nonisolated enum LiveBlock: Equatable, Sendable {
   case code([TextLine], language: String?)
   case other(MarkdownBlock)
 
+  /// What `GrowingText` draws of it.
+  var lines: [TextLine] {
+    switch self {
+    case .words(let lines, _), .code(let lines, _): lines
+    case .other: []
+    }
+  }
+
+  /// Whether another is this block with other lines.
+  func joined(by next: Self) -> Bool {
+    switch (self, next) {
+    case (.words(_, let quoted), .words(_, let next)): quoted == next
+    case (.code(_, let language), .code(_, let next)): language == next
+    default: false
+    }
+  }
+
   static func blocks(_ blocks: [MarkdownBlock]) -> [Self] {
     var live: [Self] = []
     for block in blocks {

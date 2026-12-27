@@ -46,7 +46,9 @@ final class ChatTests: XCTestCase {
   private func openChats() {
     app.launch()
     let server = app.textFields["server"]
-    let chat = app.buttons["Chat"].firstMatch
+    // A sidebar's rows are cells.
+    let chat = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == 'Chat' AND elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue])).firstMatch
     let first = NSPredicate { _, _ in server.exists || chat.exists }
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
     if server.exists {

@@ -186,8 +186,8 @@ struct MessageBox: View {
       send(steering: key.modifiers.contains(.option) && thread.running)
       return .handled
     case .tab where key.modifiers.isEmpty:
-      guard let newest = thread.results.last else { return .ignored }
       focused = false
+      guard let newest = thread.results.last else { return .handled }
       Task {
         sheets.focusing = newest
         try? await Task.sleep(for: .milliseconds(200))

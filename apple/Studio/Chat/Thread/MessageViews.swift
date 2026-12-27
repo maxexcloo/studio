@@ -242,7 +242,7 @@ private struct ReplyView: View {
     VStack(alignment: .leading, spacing: 10) {
       if !thinking.isEmpty { ThoughtView(text: thinking, seconds: reply?.thought?.seconds ?? writing?.seconds) }
       if !live.isEmpty {
-        GrowingMarkdownView(blocks: live)
+        GrowingMarkdownView(blocks: live, reply: writing)
       } else if let blocks = reply?.blocks, !blocks.isEmpty {
         MarkdownView(blocks: blocks)
           #if os(macOS)
