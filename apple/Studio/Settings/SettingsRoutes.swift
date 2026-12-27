@@ -3,7 +3,9 @@ import SwiftUI
 struct SettingsRoutes: View {
   let route: Route
 
-  var body: some View {
+  var body: some View { screen.calmed() }
+
+  @ViewBuilder private var screen: some View {
     if case .settingsPage(let page) = route {
       switch page {
       case .account: AccountSettings()

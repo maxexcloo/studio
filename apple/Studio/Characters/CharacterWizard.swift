@@ -38,6 +38,7 @@ struct CharacterWizard: View {
       }
     }
     .onAppear { maker.begin(start) }
+    .calmed()
     .showsProblems()
     #if os(macOS)
       .frame(width: 560, height: 640)
@@ -153,13 +154,7 @@ private struct StartStep: View {
         .accessibilityLabel("Description")
       }
       .padding(.vertical, 4)
-      ViewThatFits(in: .horizontal) {
-        HStack { PictureActions(role: nil, preview: $preview, ask: $ask).fixedSize() }
-        VStack(alignment: .leading) { PictureActions(role: nil, preview: $preview, ask: $ask) }
-      }
-      .labelStyle(.titleAndIcon)
-      .buttonStyle(.bordered)
-      .menuStyle(.button)
+      RowActions { PictureActions(role: nil, preview: $preview, ask: $ask) }
       // A picture already says who they are.
       if maker.making?.source == nil {
         Button("Randomise", systemImage: "dice") {

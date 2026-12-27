@@ -105,7 +105,10 @@ struct StacksView: View {
       }
       .buttonStyle(.plain)
       .accessibilityHint("Opens the composer with these LoRAs.")
-      change(stack).labelStyle(.iconOnly).buttonStyle(.borderless)
+      change(stack)
+        .labelStyle(TallTitle())
+        .buttonStyle(.light)
+        .foregroundStyle(stack.liked > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.red))
     }
     .swipeActions { change(stack).tint(stack.liked > 0 ? .accentColor : .red) }
     .contextMenu {
@@ -157,5 +160,12 @@ nonisolated extension StoreLoRAStack {
         }),
     ])
     self = try! JSONDecoder().decode(Self.self, from: JSONEncoder().encode(fields))
+  }
+}
+
+/// An action's name with room for a thumb around it.
+private struct TallTitle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.title.font(.subheadline).frame(minHeight: 44)
   }
 }

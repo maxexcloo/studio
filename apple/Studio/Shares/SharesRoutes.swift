@@ -4,6 +4,6 @@ struct SharesRoutes: View {
   let route: Route
 
   var body: some View {
-    if case .itemLinks(let id) = route { ItemLinksView(id: id) } else { SharesView() }
+    if case .itemLinks(let id) = route { ItemLinksView(id: id).calmed() } else { SharesView().calmed() }
   }
 }

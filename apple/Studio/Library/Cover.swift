@@ -69,6 +69,18 @@ extension ButtonStyle where Self == LightButton {
   static var light: LightButton { LightButton() }
 }
 
+/// What can be done with a row, named under it, and in more than one line where they need it.
+struct RowActions<Buttons: View>: View {
+  @ViewBuilder let buttons: Buttons
+
+  var body: some View {
+    FlowLayout(spacing: 8) { buttons }
+      .labelStyle(.titleOnly)
+      .buttonStyle(.bordered)
+      .menuStyle(.button)
+  }
+}
+
 /// A line that says something was taken away, with its Undo.
 struct UndoNotice: Equatable {
   let id = UUID()
@@ -81,8 +93,19 @@ struct UndoNotice: Equatable {
 extension View {
   func undoNotice(_ notice: Binding<UndoNotice?>) -> some View { modifier(UndoShowing(notice: notice)) }
 
+  /// Changes at once where the person asked for less motion, rather than sliding and springing.
+  func calmed() -> some View { modifier(Calming()) }
+
   /// Says what went wrong over a sheet, where the screen under it can't.
   func showsProblems() -> some View { modifier(ProblemShowing()) }
+}
+
+private struct Calming: ViewModifier {
+  @Environment(\.accessibilityReduceMotion) private var still
+
+  func body(content: Content) -> some View {
+    content.transaction { if still { $0.animation = nil } }
+  }
 }
 
 private struct UndoShowing: ViewModifier {
