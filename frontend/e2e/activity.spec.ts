@@ -451,6 +451,34 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
   ).toBe(true);
 });
 
+test("A run sharing GPUs in two ways says which on each of its jobs @shared", async ({ page }) => {
+  const job = (id: number, speed: string) => ({
+    action: "",
+    createdAt: 96,
+    groupId: 96,
+    id,
+    kind: "image",
+    model: "fixture-image",
+    origin: "composer",
+    progress: 0,
+    prompt: "Harbour at dusk",
+    title: "Harbour at dusk",
+    provider: "radiance",
+    results: null,
+    retryable: true,
+    speed,
+    status: "queued",
+    updatedAt: 96,
+  });
+  await page.route("**/api/jobs?*", (route) =>
+    route.fulfill({ json: { items: [job(96, "full-speed"), job(97, "side-by-side")] } }),
+  );
+  const queue = await openActivity(page);
+  await expect(queue.locator('[data-activity-job="96"]')).toContainText("Full Speed");
+  await expect(queue.locator('[data-activity-job="97"]')).toContainText("Side by Side");
+  await expect(queue.getByText("Full Speed")).toHaveCount(1);
+});
+
 test("A download shows its name, speed and time left, Reconnecting, and a refused file's page", async ({
   page,
 }) => {

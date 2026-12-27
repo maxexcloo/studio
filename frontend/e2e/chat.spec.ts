@@ -257,13 +257,17 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Animate Liked" })).toBeDisabled();
-  await pick(page, "Animate All");
+  await page.getByRole("menuitem", { name: "More in Animate All", exact: true }).click();
   await page
     .getByRole("menu", { name: "Animate All" })
     .getByText("Everyday", { exact: true })
     .click();
   await pick(page, "Come Alive");
   await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);
+  // Its label runs on them all at once.
+  await actions.getByRole("button", { name: "Animate", exact: true }).click();
+  await pick(page, "Animate All");
+  await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2, 2]);
 });
 
 test("A chat result's tile shows its rating only once it has one, and takes F and D while focused", async ({

@@ -89,7 +89,10 @@ export function useComparisonMenu() {
     return [
       {
         label: "Add Variant",
+        description: "Adds the first on a new seed.",
         icon: icon(Plus),
+        split: true,
+        onSelect: () => void addVariant(c),
         // As Run Again lists them: the models that can run, by family, then the run on its own model.
         items: [
           ...byFamily(
