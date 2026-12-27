@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -43,10 +42,7 @@ func mediaOptions(n int) []option[string] {
 	return out
 }
 
-// photoMedia are photographic and cinematic media used when an account's taste leans photographic.
-var photoMedia = mediaOptions(4)
-
-// baseMedia are realistic and classic artistic media for accounts without craft/illustration likes,
+// baseMedia are realistic and classic artistic media for accounts without likes yet,
 // leaving out novelty craft formats (miniatures, pixel art, dioramas, collages, printmaking).
 var baseMedia = mediaOptions(8)
 
@@ -121,54 +117,13 @@ func actionFixesFace(action string) bool {
 	return false
 }
 
-// mediumPool picks the medium options suited to the account's taste: photographic-heavy taste stays
-// within photographic and cinematic media, taste with art/craft/illustration likes gets the full
-// catalogue, and accounts without likes start on baseMedia (excluding novelty craft formats).
-func mediumPool(liked []taste.Liked, steering []string) []option[string] {
-	var photoHits, artHits, craftHits int
-	check := func(text string) {
-		lower := strings.ToLower(text)
-		for _, w := range []string{"photo", "photograph", "35mm", "candid", "smartphone", "film still", "camera", "dslr", "analog", "live-action"} {
-			if strings.Contains(lower, w) {
-				photoHits++
-				break
-			}
-		}
-		for _, w := range []string{"painting", "watercolor", "gouache", "illustration", "anime", "3d render", "oil ", "acrylic", "cel animation"} {
-			if strings.Contains(lower, w) {
-				artHits++
-				break
-			}
-		}
-		for _, w := range []string{"linocut", "woodcut", "risograph", "screen-print", "diorama", "miniature", "needle-felted", "clay", "pixel art", "collage", "paper-cut"} {
-			if strings.Contains(lower, w) {
-				craftHits++
-				break
-			}
-		}
-	}
-	for _, l := range liked {
-		check(l.Prompt)
-	}
-	for _, line := range steering {
-		check(line)
-	}
-	switch {
-	case craftHits > 0:
-		return lists["medium"]
-	case len(liked) >= 3 && photoHits >= len(liked)/2 && artHits == 0:
-		return photoMedia
-	default:
-		return baseMedia
-	}
-}
-
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
 // ideas don't settle into one look: a composition, a scene (newScenes) and lighting always, which a
 // project's brief overrules where it sets its own; expression and gaze optionally when the action
-// does not already fix the face; and medium, mood, palette, subject and twist only where open.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
+// does not already fix the face; and medium, mood, palette, subject and twist only where open, the
+// medium from baseMedia until something is liked.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exploratory, liked bool, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
 	drawFrom := func(id string, options []option[string], into *string) {
@@ -205,7 +160,11 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exp
 	if !open {
 		return l, err
 	}
-	drawFrom("medium", mediumPool(liked, steering), &l.Medium)
+	media := lists["medium"]
+	if !liked {
+		media = baseMedia
+	}
+	drawFrom("medium", media, &l.Medium)
 	if rng.Float64() < moodShare {
 		draw("mood", &l.Mood)
 	}

@@ -25,11 +25,13 @@ import (
 )
 
 var (
-	errNothing = errors.New("No Dream card fits today's allowance")
-	errLimits  = errors.New("No configured Dream model meets the project's limits")
-	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
-	errLoRAs   = errors.New("A comparison's side would run without a LoRA it names")
-	errSame    = errors.New("A comparison's sides would run the same request")
+	errNothing = errors.New("Dream's mix has nothing to make")
+	// errTight is errNothing where the mix has a card, but too large for what today allows.
+	errTight  = fmt.Errorf("%w within today's allowance", errNothing)
+	errLimits = errors.New("No configured Dream model meets the project's limits")
+	errSource = errors.New("Dream couldn't read the last frame of the clip to continue")
+	errLoRAs  = errors.New("A comparison's side would run without a LoRA it names")
+	errSame   = errors.New("A comparison's sides would run the same request")
 )
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
@@ -339,6 +341,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
 			}
+			nothing := errNothing
 			for _, group := range deckOrder(counts, kind, current.Effective) {
 				if full(group) || skipNew && (group == "new" || group == "existing" && kind == "image") {
 					continue
@@ -354,7 +357,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				if err != nil {
 					return err
 				}
-				if c.Prompt != "" && c.Members <= available {
+				if c.Prompt != "" && c.Members > available {
+					nothing = errTight
+				} else if c.Prompt != "" {
 					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
 						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
@@ -371,7 +376,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return nil
 				}
 			}
-			return errNothing
+			return nothing
 		})
 		if errors.Is(err, errNothing) && skipNew {
 			return card{}, unwritten(failure)
@@ -985,9 +990,6 @@ const likedPool = 200
 // thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
 // sides, with and without a LoRA or at two of its strengths.
 func (b builder) comparison() (card, error) {
-	if b.available < 2 {
-		return card{}, nil
-	}
 	clips := b.kind == "video"
 	bases, err := likedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
 	if bases = b.usable(bases); err != nil {
