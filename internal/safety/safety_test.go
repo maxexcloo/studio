@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,7 @@ func TestNoAccidentalTerms(t *testing.T) {
 
 func TestAServersOwnWords(t *testing.T) {
 	t.Parallel()
+	hidden := digest("hidden")
 	read := func(text string) (*Words, error) {
 		path := filepath.Join(t.TempDir(), "words.yaml")
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
@@ -101,7 +103,7 @@ func TestAServersOwnWords(t *testing.T) {
 	}
 	words, err := read(`
 add:
-  sexual: [placeholder, "sha256:` + digest("hidden") + `"]
+  sexual: [placeholder, "sha256:` + hex.EncodeToString(hidden[:]) + `"]
   under-18: [sprog]
   exceptions: [child <mascot>]
   groups: {mascot: [robot], animal: [otter]}
@@ -138,5 +140,18 @@ remove:
 		if _, err := change.apply(all).compile(); err == nil {
 			t.Error("an empty list was accepted")
 		}
+	}
+}
+
+// A long chat has every message read on each turn.
+func BenchmarkRefused(b *testing.B) {
+	prose := strings.Repeat("The old lighthouse keeper walks along the harbour wall at dawn, 45 years old, with 3 boats. ", 400)
+	for name, text := range map[string]string{"prose": prose, "with a child": prose + "a child", "refused": prose + "a teen, " + sexual} {
+		b.Run(name, func(b *testing.B) {
+			b.SetBytes(int64(len(text)))
+			for b.Loop() {
+				Refused(text)
+			}
+		})
 	}
 }
