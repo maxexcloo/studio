@@ -78,7 +78,7 @@ func variationCount(n int) int {
 }
 
 // variationRules shape the prompts of every set of variations.
-const variationRules = `Each variation is the whole prompt rewritten to stand on its own, since the image model sees neither the others nor the earlier prompt. Keep the subject's identity and every word that isn't being varied. Make one concrete, specific choice in each and state it as a plain visual description ("a navy wool peacoat over a cream sweater"), never as a request ("a random outfit", "a different hairstyle", "varied lighting", "another background"). Make the choices clearly different from each other and from the current prompt, never rewordings of one idea.`
+const variationRules = `Rewrite each variation as a complete standalone prompt, preserving subject identity and everything not being varied. Make one distinct, concrete visual choice per variation—never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
 
 // sameVariation is the overlap of what two variations change past which they are one idea.
 const sameVariation = 0.7
@@ -110,7 +110,7 @@ func variations(change, before string, reply []string) ([]string, string) {
 }
 
 // specificChanges grounds suggested changes in the picture.
-const specificChanges = `Ground every suggestion in what is actually depicted here (the subject, posture, expression, clothing, props, setting, light, and style) plus any chat, series, project, or taste context below. Each one changes the picture enough to see at a glance, and says in plain nouns what is there afterward: which object, which garment, which light from where, what the hands are doing. Never offer a small tweak ("warmer light", "slight smile"), general polish, or a stock preset, and never describe a result with mood words alone. No two of the four change the same thing.`
+const specificChanges = `Ground every suggestion in what is depicted here and any context below. Make each change clearly visible at a glance in concrete visual nouns—never minor polish or vague mood words—and have each of the four change something different.`
 
 // menuItems shapes the menus of suggestions and next steps.
 var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu

@@ -99,6 +99,21 @@ func Output(kind string) string {
 	return ""
 }
 
+// NegativeTraits describes what a written negative prompt contains.
+const NegativeTraits = "a short comma-separated list of unwanted traits, artifacts or styles to avoid, at most 40 words"
+
+// LoRASelection formats instructions for loaded and optional candidate LoRAs.
+func LoRASelection(loaded, offered []string, noun string) string {
+	var parts []string
+	if len(loaded) > 0 {
+		parts = append(parts, "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- "+strings.Join(loaded, "\n- "))
+	}
+	if len(offered) > 0 {
+		parts = append(parts, "Optional LoRAs (pick none, one or at most two by ID only where genuinely fitting; most "+noun+" need none, and two must serve different roles; follow each chosen LoRA's guide):\n- "+strings.Join(offered, "\n- "))
+	}
+	return strings.Join(parts, "\n")
+}
+
 // Lines joins the non-empty blocks of a prompt, one per line.
 func Lines(blocks ...string) string {
 	kept := blocks[:0:0]

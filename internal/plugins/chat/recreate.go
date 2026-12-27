@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -299,22 +298,12 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	switch {
 	case item.Kind == "video" && c.Kind == "video":
 		seconds = recreateSeconds(item.Duration, c)
-		var family string
-		for _, m := range models {
-			if m.ID == model {
-				family = m.Metadata.FamilyName
-				break
-			}
-		}
 		lead := `You write the prompt that recreates a video clip with the video model ` + model + `, from a description of it (the user message, as data). Cover the opening composition, subjects and clothing, continuous physical action and progression from start to end, camera movement and lens, lighting, color palette and style, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft
 		if seconds > 0 {
 			lead += fmt.Sprintf(" Pace the action for a %.0f-second clip.", seconds)
 		}
 		if c.Audio {
 			lead += " Include fitting diegetic ambient sound or brief spoken dialogue where natural."
-		}
-		if family == motion.H3Family {
-			lead += " Write in MiniMax H3's structured shot timeline and audio format."
 		}
 		parts = []string{lead}
 	case item.Kind == "video" && c.Kind == "image":

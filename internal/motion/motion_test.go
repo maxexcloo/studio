@@ -19,7 +19,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"distinctive build or silhouette traits that must stay consistent", "no unprompted morphing, shrinking",
 		"Shape this clip as a reveal:", "Play it as tense:", "lead camera move is a crane up",
-		"This clip may include speech only if two or more people", "NEVER make a lone person talk", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "Match any voice and accent naturally"} {
+		"This clip may include speech only if two or more people", "NEVER make a lone person talk", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
@@ -195,9 +195,9 @@ func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
 	}
 	got := b.Instruction()
 	for _, want := range []string{
-		"This clip loads these LoRAs",
+		"Loaded LoRAs",
 		"Use 35mm film language.",
-		"Optional LoRAs you may load",
+		"Optional LoRAs",
 		"Open with a sweeping pan.",
 		`"loras":`,
 	} {

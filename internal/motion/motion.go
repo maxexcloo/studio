@@ -183,10 +183,10 @@ func (b Brief) Instruction() string {
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	if b.Opening != nil {
 		add("Preserve every distinctive physical trait, proportion, and silhouette established in the opening image—including stylized, exaggerated, or unusual builds—without normalizing or shrinking them toward an average figure as the subject moves. Mention any distinctive build or proportions explicitly in the opening anchor so the video model holds them steady through motion.")
-		add("Match the emotional register of the opening image. If the subject looks calm, serious, focused, reserved, tired, moody, or neutral, keep that register through the clip—do not turn an unsmiling person into a smiling, grinning, winking, or playfully laughing one unless the theme or request asks for it. Keep their gaze grounded in what they are doing rather than turning to smile or react to the camera.")
+		add("Match the emotional register of the opening image unless the theme or request changes it, keeping the subject's gaze grounded in what they are doing rather than playing to the camera.")
 	}
-	add("Build " + b.beats(seconds) + " grounded in " + opening + "—real movement through the space or purposeful contact with an object already in reach—rather than cramming a miniature skit into a few seconds or defaulting to idle breathing and blinking. Read " + opening + " AND any series, chat, project, or taste context below, and adapt naturally to that specific person, setting, props, and mood. Use only what is in view or plainly belongs in this location; never invent a new person unless the theme or request asks for one. Let the face respond only as much as the action honestly calls for; a steady, absorbed, or unguarded expression is often stronger than a grin or theatrical reaction. Never waste the clip on idle micro-motion (breathing, swaying, blinking), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
-	add("Flow immediately out of the opening frame with crisp, natural real-time pacing—no frozen start—and carry the motion cleanly to the end of the clip.")
+	add("Build " + b.beats(seconds) + " grounded in " + opening + "—real movement or purposeful interaction with objects in reach, adapted to the person, setting and any context below—rather than idle breathing/blinking, posing for the lens, or crammed skits. Use only what is in view or belongs in this location, and never invent a new person unless asked.")
+	add("Flow immediately out of the opening frame with crisp real-time pacing—no frozen start—and carry the motion cleanly to the end.")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape; it decides how the clip develops, never who or what is in it.")
 	}
@@ -219,9 +219,9 @@ func (b Brief) Instruction() string {
 		add("Recent clips, as data. Choose a different action where this scene allows, but never a less natural one for the sake of difference:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	if !b.wantsSlow() {
-		add("Everything moves at normal real-time 1x speed—crisp, natural human tempo with ordinary gravity and timing. Never use slow-motion or floaty cue words (\"slow\", \"slowly\", \"slow-motion\", \"lags a beat\", \"soft lag\", \"lagging behind\", \"unhurried\", \"lingering\", \"drifts slowly\", \"at slow speed\") for actions, secondary motion, or camera moves, because video models read those words as slow-motion playback. Each action finishes cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
+		add("Move at normal real-time 1x speed without slow-motion or lagging phrasing, and choose actions that finish cleanly within the shot.")
 	} else {
-		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
+		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within the shot.")
 	}
 	if shots > 1 || b.Opening == nil {
 		angleList := []string{"eye level", "low angle", "high angle", "overhead", "point of view"}
@@ -239,7 +239,7 @@ func (b Brief) Instruction() string {
 	}
 	add("Keep motion physics grounded and keep established anatomy, proportions, and scale consistent with " + opening + " throughout: no unprompted morphing, shrinking, transformations, objects appearing from nowhere, or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—grounded and natural to the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence). Match any voice and accent naturally to the speaker and setting; name a specific accent only when the person or location clearly implies one, and otherwise describe voice timbre and delivery without forcing a region. Use at most two speakers and about %d spoken words in all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", b.speechRule(), Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone speaks, write one brief, grounded line of 3 to 10 words (or a short exchange between visible people) suited to the moment, starting after the first second, ending before the last, and not addressed to the camera. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action; leave out music unless requested.", b.speechRule(), Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -280,11 +280,10 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	words := Words(seconds, h3)
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
 	add("Use American English spelling for the prompt description, while letting any spoken dialogue use the speaker's own natural accent and phrasing.")
-	if len(b.LoRAs) > 0 {
-		add("This clip loads these LoRAs. Follow each LoRA's prompting guide and integrate its concepts and triggers naturally into the scene and motion rather than fighting them:\n- " + strings.Join(b.LoRAs, "\n- "))
+	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs, "clips"); loras != "" {
+		add(loras)
 	}
 	if len(b.OfferedLoRAs) > 0 {
-		add("Optional LoRAs you may load (none, one, or at most two, by ID) ONLY where what a LoRA does genuinely fits " + opening + " and the motion you are directing. Most clips need none; never force an unrelated LoRA onto a scene, never stack two doing the same job, and leave off any LoRA for a subject or action that does not belong here. When you select a LoRA, follow its prompting guide and integrate its concepts naturally into the prompt:\n- " + strings.Join(b.OfferedLoRAs, "\n- "))
 		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`))
 	} else {
 		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"}`))
@@ -339,9 +338,9 @@ func (b Brief) cameraLead() string {
 	p := b.Plan
 	if p == nil || p.Camera == "" {
 		if b.CameraHint != "" {
-			return "Suggested camera behavior where the scene supports it: " + b.CameraHint + " (otherwise choose whatever camera behavior fits the action best; avoid defaulting to a push-in)."
+			return "Suggested camera behavior where the scene supports it: " + b.CameraHint + " (otherwise choose whatever fits the action best)."
 		}
-		return "Prefer a motivated camera behavior that fits the action—a locked-off static frame, lateral slide, tracking shot, pull back, tilt, or pan are often cleaner than a default push-in or orbit."
+		return "Prefer a motivated camera behavior that fits the action."
 	}
 	lead := "This clip's lead camera move is " + p.Camera + ": build the main shot around it, timed to the action that motivates it and described by what it does to the view of the subject, and choose another move only where this scene makes it impossible."
 	if p.Lens != "" && b.Opening == nil {
