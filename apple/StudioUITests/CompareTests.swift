@@ -168,14 +168,113 @@ final class CompareTests: XCTestCase {
     app.buttons["Write…"].firstMatch.tap()
     pause()
     keep("storyboard-write")
-    app.buttons["Cancel"].firstMatch.tap()
-    pause()
+    app.buttons["Replace"].firstMatch.tap()
+    pause(); pause(); pause(); pause()
+    keep("storyboard-written")
     app.navigationBars.buttons.firstMatch.tap()
     pause()
     keep("storyboards")
   }
 
+  func testEveryAxis() throws {
+    open("Compare")
+    for axis in ["Prompt", "Model", "Resolution", "LoRA", "Prompt & Model"] {
+      let new = app.buttons["New Comparison…"].firstMatch
+      XCTAssert(new.waitForExistence(timeout: 10))
+      new.tap()
+      let vary = app.buttons["vary"].firstMatch
+      XCTAssert(vary.waitForExistence(timeout: 5))
+      vary.tap()
+      app.buttons[axis].firstMatch.tap()
+      pause()
+      let words = axis.hasPrefix("Prompt") ? "prompts" : "prompt"
+      let field = app.descendants(matching: .any)[words].firstMatch
+      if !field.exists || !field.isHittable { app.swipeUp() }
+      field.tap()
+      field.typeText(axis.hasPrefix("Prompt") ? "a red gum blossom\na snowfield range" : "a mug of coffee on timber")
+      switch axis {
+      case "Model": choose(["Fixture Pool", "Fixture Image", "Fixture Pool"])
+      case "Prompt & Model": choose(["Fixture Pool", "Fixture Image", "Fixture Pool"], runs: 16)
+      case "Resolution": choose(["1K", "2K", "4K", "Standard", "High"])
+      case "LoRA":
+        if !compare.isEnabled {
+          app.swipeDown()
+          app.buttons["Choose LoRAs"].firstMatch.tap()
+          app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch.tap()
+          app.navigationBars.buttons.firstMatch.tap()
+        }
+      default: break
+      }
+      keep("axis-\(axis)-setup")
+      XCTAssert(compare.isEnabled)
+      compare.tap()
+      let made = app.scrollViews[axis == "Prompt & Model" ? "matrix" : "comparison"]
+      XCTAssert(made.waitForExistence(timeout: 10), axis)
+      XCTAssert(app.buttons["Pick Winner"].firstMatch.waitForExistence(timeout: 20), axis)
+      pause()
+      if axis == "Prompt & Model" {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run Remaining'")).firstMatch.tap()
+        XCTAssert(app.buttons["Stop Here"].waitForNonExistence(timeout: 20))
+        pause()
+      }
+      keep("axis-\(axis)")
+      back()
+    }
+  }
+
+  func testSessionActions() throws {
+    open("Iterate")
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Blue Boathouse'")).firstMatch
+    XCTAssert(row.waitForExistence(timeout: 10))
+    row.swipeRight()
+    app.buttons["Pin"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Pinned"].waitForExistence(timeout: 5))
+    keep("sessions-pinned")
+    row.swipeRight()
+    app.buttons["Unpin"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Pinned"].waitForNonExistence(timeout: 5))
+
+    let search = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Search Iterate'")).firstMatch
+    if !search.exists { app.collectionViews.firstMatch.swipeDown() }
+    search.tap()
+    search.typeText("lighthouse")
+    XCTAssert(row.waitForNonExistence(timeout: 5))
+    keep("sessions-searched")
+    app.buttons.matching(NSPredicate(format: "label CONTAINS 'White Lighthouse'")).firstMatch.tap()
+
+    let more = app.scrollViews["steps"].buttons["Continue From Here"].firstMatch
+    XCTAssert(more.waitForExistence(timeout: 10))
+    keep("session-opened")
+    app.scrollViews["steps"].buttons["Edit Prompt"].firstMatch.tap()
+    pause()
+    keep("session-edit")
+    app.buttons["Cancel"].firstMatch.tap()
+    if app.keyboards.firstMatch.exists { app.scrollViews["steps"].swipeDown() }
+    app.scrollViews["steps"].buttons["Continue From Here"].firstMatch.tap()
+    pause(); pause()
+    keep("session-continued")
+    let field = app.descendants(matching: .any)["change"].firstMatch
+    field.tap()
+    field.typeText("fixture:reply {\"prompt\":\"A white lighthouse in fog\"}")
+    app.buttons["Generate"].firstMatch.tap()
+    pause(); pause(); pause(); pause(); pause(); pause()
+    keep("session-continued-changed")
+  }
+
   // MARK: Helpers
+
+  private var compare: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Compare'")).firstMatch }
+
+  /// Ticks rows until there are enough runs, as those ticked last time still are.
+  private func choose(_ rows: [String], runs: Int = 2) {
+    for row in rows where !(2...16).contains(where: { $0 >= runs && app.buttons["Compare · \($0)"].exists }) {
+      let check = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+      if !check.exists || !check.isHittable { app.swipeUp() }
+      if check.exists { check.tap() }
+    }
+  }
+
+  private func back() { app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Back', 'Comparisons'}")).firstMatch.tap() }
 
   private func open(_ place: String) {
     app.launchArguments = ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]
