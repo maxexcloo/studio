@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // fewTools is how many tools a step sends whole before non-core built-in or connected tools are
