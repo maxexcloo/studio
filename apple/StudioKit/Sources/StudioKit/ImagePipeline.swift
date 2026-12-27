@@ -50,11 +50,11 @@ public final class ImagePipeline: Sendable {
   private let decoding = Gate(max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
 
   #if os(macOS)
-    private static let colours = Mutex<CGColorSpace?>(nil)
+    private static let colours = Mutex(CGDisplayCopyColorSpace(CGMainDisplayID()))
 
-    /// The colours of the screen pictures show on. The Mac converts any picture that isn't in them on the main
+    /// The colours of the screen pictures show on, the main one's until a grid says otherwise. The Mac converts any picture that isn't in them on the main
     /// thread as it first shows, so they are drawn in them as they are decoded.
-    public static var screen: CGColorSpace? {
+    public static var screen: CGColorSpace {
       get { colours.withLock { $0 } }
       set { colours.withLock { $0 = newValue } }
     }
@@ -129,7 +129,7 @@ func downsample(_ data: Data, to pixels: CGSize, fill: Bool) -> CGImage? {
   ]
   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   #if os(macOS)
-    if let image, let screen = ImagePipeline.screen { return drawn(image, in: screen) ?? image }
+    if let image { return drawn(image, in: ImagePipeline.screen) ?? image }
   #endif
   return image
 }
