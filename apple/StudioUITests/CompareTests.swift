@@ -631,7 +631,7 @@ final class CompareTests: XCTestCase {
       storyboard.tap()
       pause(); pause()
       keep("audit-storyboard-opened")
-      XCTAssert(app.buttons["Edit…"].waitForExistence(timeout: 10))
+      XCTAssert(app.staticTexts["Shots"].waitForExistence(timeout: 10))
       try audit("storyboard-\(name)", large)
     }
   }
