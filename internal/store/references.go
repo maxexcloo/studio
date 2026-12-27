@@ -27,14 +27,3 @@ func (s *Store) AddReference(ctx context.Context, account, id int64) (Media, err
 	}
 	return s.Media(ctx, account, saved)
 }
-
-func (s *Store) References(ctx context.Context, account, before int64, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+` FROM media WHERE id IN (
-	  SELECT media_id FROM reference_assets WHERE account_id=? AND media_id<?)
-	  AND account_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?`, account, before, account, limit)
-}
-
-func (s *Store) Reference(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+` FROM media WHERE account_id=?1 AND id=?2
-	 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM reference_assets WHERE account_id=?1 AND media_id=?2)`, account, id))
-}

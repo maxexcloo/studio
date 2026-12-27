@@ -21,7 +21,7 @@ import { byName, collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
 import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../queries/library";
 import { KINDS, useFamilyName } from "../../queries/models";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -151,7 +151,7 @@ export function Loras() {
           (!family() || dataOf(l).family === family()) &&
           (!role() || dataOf(l).role === role()) &&
           (!uncensored() || !!l.uncensored === (uncensored() === "yes")) &&
-          (!isAdmin(me) || reviewMatches(l, reviewed())) &&
+          reviewMatches(l, reviewed()) &&
           (!status() ||
             (status() === "available"
               ? !l.installed
@@ -271,7 +271,7 @@ export function Loras() {
       : [];
     const showRole =
       roles().length > 1 || (roles().length === 1 && all.some((l) => !dataOf(l).role)) || !!role();
-    const rv = isAdmin(me) ? reviewFacet(all, reviewed(), setReviewed) : undefined;
+    const rv = reviewFacet(all, reviewed(), setReviewed);
     const statusOptions = (Object.entries(STATUSES) as [Status, string][])
       .filter(
         ([value]) =>
@@ -356,11 +356,7 @@ export function Loras() {
           </Show>
         }
         count={shown().length ? count(shown().length, "LoRA") : undefined}
-        select={
-          <Show when={isAdmin(me)}>
-            <SelectButton selection={selection} disabled={!shown().length} />
-          </Show>
-        }
+        select={<SelectButton selection={selection} disabled={!shown().length} />}
         primary={
           <Show when={installs()}>
             <Button
@@ -403,7 +399,7 @@ export function Loras() {
                 icon: <Icon of={Download} />,
                 onSelect: () => location.assign("/api/library/export/loras"),
               },
-              ...importRecord(),
+              importRecord,
             ]}
             trigger={(p) => <MoreButton {...p} />}
           />
@@ -469,7 +465,7 @@ export function Loras() {
               flags={[
                 l().installed === false && "Available",
                 l().uncensored && "Uncensored",
-                isAdmin(me) && reviewMark(l()),
+                reviewMark(l()),
               ]}
               cover={dataOf(l()).cover}
               meta={meta(l())}

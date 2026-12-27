@@ -10,6 +10,7 @@ import { cachedJob, keys } from "../../data/core";
 import { eachFrame } from "../../lib/each-frame";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
+import { batched } from "../../queries/batch";
 import { chatResults } from "../../queries/chat";
 import { queryClient, ready, shared } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
@@ -31,44 +32,14 @@ import { Act, CardActions, without } from "./card-actions";
 import { Pending, pendingCount, Slot } from "./pending";
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
-const CHUNK = 100;
 // Tiles a card mounts at a turn; every card's tiles share each frame's turns and the rest hold their
 // place, so a thread mounting many cards at once never makes a long frame.
 const STEP = 4;
 
-/** Coalesces concurrent media batch hydrations across cards mounting together into 100-ID requests. */
-type MediaBatch = { ids: Set<number>; waiters: (() => void)[]; failed: ((err: unknown) => void)[] };
-let pendingMedia: MediaBatch | undefined;
-
-function requestMedia(ids: number[]): Promise<void> {
-  if (!ids.length) return Promise.resolve();
-  if (!pendingMedia) {
-    const batch: MediaBatch = { ids: new Set(), waiters: [], failed: [] };
-    pendingMedia = batch;
-    queueMicrotask(() => {
-      pendingMedia = undefined;
-      const all = [...batch.ids];
-      void (async () => {
-        for (let i = 0; i < all.length; i += CHUNK) {
-          const part = all.slice(i, i + CHUNK);
-          const page = await api.request("GET /api/media", {
-            query: { id: part.map(String), limit: String(CHUNK) },
-          });
-          for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
-        }
-      })().then(
-        () => batch.waiters.forEach((resolve) => resolve()),
-        (err) => batch.failed.forEach((reject) => reject(err)),
-      );
-    });
-  }
-  const batch = pendingMedia;
-  for (const id of ids) batch.ids.add(id);
-  return new Promise<void>((resolve, reject) => {
-    batch.waiters.push(resolve);
-    batch.failed.push(reject);
-  });
-}
+const requestMedia = batched(async (id) => {
+  const page = await api.request("GET /api/media", { query: { id, limit: "100" } });
+  for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
+});
 
 async function fetchMediaBatch(ids: number[]) {
   await requestMedia(ids);

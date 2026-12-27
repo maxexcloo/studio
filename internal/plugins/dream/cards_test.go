@@ -222,7 +222,7 @@ func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
 		}
 		cards = append(cards, card{ID: int64(100 - i), Kind: kind, Source: "explore"})
 	}
-	deck := mixedDeck(cards, 20)
+	deck := pickMixed(cards, 20, func(c card) string { return c.Kind })
 	if len(deck) != 20 {
 		t.Fatalf("the deck should hold 20: %d", len(deck))
 	}

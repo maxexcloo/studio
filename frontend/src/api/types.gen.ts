@@ -1593,22 +1593,6 @@ export interface StudioRoutes {
     response: HttpapiReadiness;
     transport: "json";
   };
-  "GET /api/reference-assets": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "limit"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; };
-    transport: "json";
-  };
-  "GET /api/reference-assets/{id}/file": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: { "Range"?: string; };
-    request: void;
-    response: Blob;
-    transport: "binary";
-  };
   "GET /api/services/status": {
     params: Record<string, never>;
     query: Record<string, never>;

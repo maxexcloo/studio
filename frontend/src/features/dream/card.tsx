@@ -9,7 +9,8 @@ import { dateTime, duration } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaLoraNames } from "../viewer/facts";
+import { mediaCaption, plainPrompt, sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
