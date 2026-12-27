@@ -201,13 +201,15 @@ export function CivitaiModel(props: Props) {
     const id = samples()[i]?.id;
     return id ? ready(full)?.find((x) => x.id === id) : undefined;
   };
-  props.handoff.watch(() =>
-    sampleAt(
-      Math.max(
-        0,
-        samples().findIndex((s) => s.id && s.id === props.open.sample),
+  createEffect(
+    () =>
+      sampleAt(
+        Math.max(
+          0,
+          samples().findIndex((s) => s.id && s.id === props.open.sample),
+        ),
       ),
-    ),
+    (item) => props.handoff.readAhead(item),
   );
   const offer = (i: number): Offer => {
     const sample = sampleAt(i);

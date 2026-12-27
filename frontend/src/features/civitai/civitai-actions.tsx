@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { CopyPlus } from "lucide";
-import { createEffect, createSignal, flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 
 import { api } from "../../api/client";
 import type {
@@ -66,6 +66,14 @@ type Recipe = { model?: string; loras?: { name: string; strength: number; enable
 
 /** The models an item used, as Civitai names them; null where it couldn't be read. */
 type Used = CivitaiUsedResource[] | null;
+
+/** Clone, with how many LoRAs it could install. */
+const cloneRow = (item: CivitaiItem, missing?: number): MenuItem => ({
+  label: "Clone…",
+  description: missing ? leftText(missing) : undefined,
+  icon: <Icon of={CopyPlus} />,
+  onSelect: () => setCloning(item),
+});
 
 /** Whether the account may install LoRAs: an administrator's, with studio-agent beside Radiance. */
 export function useInstalls() {
@@ -180,10 +188,9 @@ export function useHandoff(mine: Mine) {
   return {
     busy,
     /** Reads ahead what the item shown used, so a press on its Recreate knows what is missing. */
-    watch: (shown: () => CivitaiItem | undefined) =>
-      createEffect(shown, (item) => {
-        if (item?.generation?.prompt && read()[keyOf(item)] === undefined) void load(item);
-      }),
+    readAhead(item?: CivitaiItem) {
+      if (item?.generation?.prompt && read()[keyOf(item)] === undefined) void load(item);
+    },
     /** Whether an item that shares its prompt is known to use a LoRA not installed here. */
     lacks(item: CivitaiItem) {
       const used = read()[keyOf(item)];
@@ -211,16 +218,7 @@ export function useHandoff(mine: Mine) {
       const used = read()[keyOf(item)];
       const known = used === undefined ? undefined : recipe(item, used);
       const clone: MenuItem[] =
-        use === "recreate" && item.generation?.prompt
-          ? [
-              {
-                label: "Clone…",
-                description: known?.missing ? leftText(known.missing) : undefined,
-                icon: <Icon of={CopyPlus} />,
-                onSelect: () => setCloning(item),
-              },
-            ]
-          : [];
+        use === "recreate" && item.generation?.prompt ? [cloneRow(item, known?.missing)] : [];
       if (!known) {
         void load(item);
         return [...clone, { label: "Loading…", disabled: true }];
