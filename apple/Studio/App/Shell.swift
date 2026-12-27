@@ -20,6 +20,7 @@ struct Shell: View {
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
+        .readableSheet()
         .environment(session)
         .environment(router)
     }
@@ -128,6 +129,15 @@ private struct SheetView: View {
 #endif
 
 extension View {
+  /// A solid ground for a sheet of forms or text, which pictures behind glass would colour.
+  func readableSheet() -> some View {
+    #if os(iOS)
+      presentationBackground(Color(.systemGroupedBackground))
+    #else
+      self
+    #endif
+  }
+
   /// Create, above iPhone's tab bar, over the corner on iPad and in the toolbar on the Mac.
   fileprivate func createAccessory(shown: Bool) -> some View {
     #if os(iOS)

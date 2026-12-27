@@ -89,61 +89,57 @@ extension Session {
   }
 }
 
-/// An item's Upscale menu: its upscalers, each running at once, the size they make, and the version shown.
+extension Session {
+  /// An item's Upscale menu: its upscalers, each running at once, the size they make, and the version shown.
+  func upscaleMenu(for item: StoreMedia, versions: [StoreUpscale] = []) -> [MenuGroup] {
+    var groups: [MenuGroup] = []
+    let engines = upscalers(for: item)
+    if engines.isEmpty {
+      groups.append(MenuGroup(rows: [MenuRow(title: "Already at the Largest Size", does: .nothing)]))
+    } else {
+      let size = UpscaleSize(catalogue.preferences?.upscaleSize)
+      groups.append(
+        MenuGroup(
+          title: "Model",
+          rows: engines.map { engine in
+            .button(engine.name) { [self] in
+              catalogue.save(StorePreferencesInput(upscaleEngine: engine.id))
+              Task { await upscale(item, with: engine, to: size) }
+            }
+          }))
+      let sizes = (engines.first { $0.id == catalogue.preferences?.upscaleEngine } ?? engines[0]).sizes(for: item)
+      // The size that runs is ticked where this item can't be the one last chosen.
+      let ticked = sizes.contains { $0.size == size } ? size : (item.kind == "video" ? sizes.last : sizes.first)?.size
+      groups.append(
+        MenuGroup(
+          title: "Size",
+          rows: sizes.map { made in
+            .choice("\(made.size.title) · \(made.width) × \(made.height)", on: made.size == ticked, stays: true) { [self] in
+              catalogue.save(StorePreferencesInput(upscaleSize: made.size.key))
+            }
+          }))
+    }
+    if !versions.isEmpty {
+      let rows: [MenuRow] =
+        versions.map { version in
+          .choice("\(version.modelName) · \(version.width) × \(version.height)", on: item.upscaleId == version.id) { [self] in
+            Task { await show(upscale: version.id, of: item) }
+          }
+        } + [.choice("Original", on: item.upscaleId == nil) { [self] in Task { await show(upscale: nil, of: item) } }]
+      groups.append(MenuGroup(title: "Show", rows: rows))
+    }
+    return groups
+  }
+}
+
 struct UpscaleMenu: View {
   @Environment(Session.self) private var session
   let item: StoreMedia
-  var title = "Upscale"
   var versions: [StoreUpscale] = []
 
-  private var catalogue: Catalogue { session.catalogue }
-
   var body: some View {
-    Menu(title, systemImage: "arrow.up.left.and.arrow.down.right") {
-      let engines = session.upscalers(for: item)
-      if engines.isEmpty {
-        Section("Already at the largest size") {}
-      } else {
-        let chosen = engines.first { $0.id == catalogue.preferences?.upscaleEngine } ?? engines[0]
-        Section("Model") {
-          ForEach(engines, id: \.id) { engine in
-            Button(engine.name) {
-              catalogue.save(StorePreferencesInput(upscaleEngine: engine.id))
-              Task { await session.upscale(item, with: engine, to: size) }
-            }
-          }
-        }
-        let sizes = chosen.sizes(for: item)
-        Picker("Size", selection: picked(sizes.map(\.size))) {
-          ForEach(sizes, id: \.size) { made in
-            Text("\(made.size.title) · \(made.width) × \(made.height)").tag(made.size)
-          }
-        }
-        .pickerStyle(.inline)
-        #if os(iOS)
-          .menuActionDismissBehavior(.disabled)
-        #endif
-      }
-      if !versions.isEmpty {
-        Picker("Show", selection: Binding { item.upscaleId } set: { id in Task { await session.show(upscale: id, of: item) } }) {
-          ForEach(versions, id: \.id) { version in
-            Text("\(version.modelName) · \(version.width) × \(version.height)").tag(Int?.some(version.id))
-          }
-          Text("Original").tag(Int?.none)
-        }
-        .pickerStyle(.inline)
-      }
-    }
-  }
-
-  private var size: UpscaleSize { UpscaleSize(catalogue.preferences?.upscaleSize) }
-
-  /// The size the account last chose, or the one that runs in its place where this item can't be it.
-  private func picked(_ sizes: [UpscaleSize]) -> Binding<UpscaleSize> {
-    Binding {
-      sizes.contains(size) ? size : (item.kind == "video" ? sizes.last : sizes.first) ?? size
-    } set: {
-      catalogue.save(StorePreferencesInput(upscaleSize: $0.key))
+    Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
+      MenuGroups(groups: session.upscaleMenu(for: item, versions: versions))
     }
   }
 }
