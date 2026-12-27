@@ -7,21 +7,22 @@ struct TrailView: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var sizeClass
-  @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.dynamicTypeSize) private var type
+  @Environment(\.zoomSpace) private var space
 
   let id: String
   /// Which session shows beside the list.
   @Binding var open: String?
 
   @State private var model: TrailModel?
-  @State private var width = 0.0
-  @State private var position = ScrollPosition(edge: .bottom)
-  /// Whether it keeps to the newest step, until the reader scrolls up from it.
-  @State private var following = true
   @State private var away = false
-  @State private var nearStart = false
+  /// Each change goes to the newest step.
+  @State private var jump = 0
+  /// Where the pictures in view were as one opened, for the viewer to close back into.
+  @State private var places: [(id: Int, frame: CGRect)] = []
   @State private var deletingStep: Step?
   @State private var deletingItem: StoreMedia?
+  @State private var spot = CGRect.zero
   @State private var deleting = false
   @State private var renaming = false
   @State private var sent = 0
@@ -33,46 +34,28 @@ struct TrailView: View {
 
   var body: some View {
     let steps = model?.steps ?? []
-    ScrollView {
-      LazyVStack(spacing: 20) {
-        ForEach(steps) { step in
-          StepView(
-            step: step, width: width, open: { open($0) },
-            edit: { store.edit($0); typing = true }, vary: { store.vary($0); typing = true }, branch: branch,
-            from: { go($0) }, delete: { deletingStep = step }, deleteItem: { deletingItem = $0 }
-          )
-          .equatable()
+    GeometryReader { whole in
+      ZStack(alignment: .topLeading) {
+        list(steps, insets: whole.safeAreaInsets)
+        ForEach(places, id: \.id) { place in
+          Color.clear
+            .frame(width: place.frame.width, height: place.frame.height)
+            .opensViewer(place.id, in: space)
+            .offset(x: place.frame.minX, y: place.frame.minY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
+        asking
       }
-      .padding(.bottom, 16)
+      .ignoresSafeArea()
     }
-    .scrollPosition($position)
-    .defaultScrollAnchor(.bottom, for: .initialOffset)
-    .defaultScrollAnchor(.top, for: .alignment)
-    // Following the newest step, or as older ones load above, the end holds still; else the start does.
-    .defaultScrollAnchor(following || model?.grewAbove == true ? .bottom : .top, for: .sizeChanges)
-    .scrollDismissesKeyboard(.interactively)
-    .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY > 80 + $0.contentInsets.bottom } action: { away = $1 }
-    // Older steps load a screen before they are needed, and go on until they fill a tall window.
-    .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY < $0.containerSize.height } action: { _, near in
-      nearStart = near
-      if near { model?.reachedStart() }
-    }
-    .onChange(of: steps.first?.id) { if nearStart { model?.reachedStart() } }
-    // The keyboard and a growing field take room from the steps, not only new ones.
-    .onScrollGeometryChange(for: Double.self) { $0.contentSize.height - $0.containerSize.height + $0.contentInsets.bottom } action: { _, _ in
-      if following { position.scrollTo(edge: .bottom) }
-    }
-    .onScrollPhaseChange { old, new in
-      if new == .interacting { following = false } else if new == .idle, old != .animating { following = !away }
-    }
-    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-    .accessibilityIdentifier("steps")
     .overlay { placeholder(steps) }
     .overlay(alignment: .bottom) {
-      if away, !following {
-        Button { newest() } label: { Label("Newest", systemImage: "arrow.down") }
+      if away {
+        Button { jump += 1 } label: { Label("Newest", systemImage: "arrow.down") }
           .buttonStyle(.glass)
+          .keyboardShortcut(.downArrow)
+          .help("Newest")
           .padding(.bottom, 8)
           .transition(.opacity)
       }
@@ -82,7 +65,7 @@ struct TrailView: View {
       PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true) { with, count in
         let after = model?.latest ?? ""
         sent += 1
-        newest()
+        jump += 1
         Task { await store.send(to: id, after: after, on: with, count: count) }
       }
     }
@@ -94,11 +77,9 @@ struct TrailView: View {
     .toolbar {
       if let trail {
         ToolbarItemGroup(placement: .primaryAction) {
-          TrailMenu(trail: trail, rename: { name = trail.name; renaming = true }, delete: { deleting = true }, spread: sizeClass != .compact)
+          TrailMenu(trail: trail, rename: { name = trail.name; renaming = true }, delete: { deleting = true }, spread: sizeClass != .compact,
+            fresh: { go(Trail.fresh()) })
         }
-      }
-      if sizeClass == .compact, !steps.isEmpty {
-        ToolbarItem(placement: .primaryAction) { Button("New Session", systemImage: "plus") { go(Trail.fresh()) } }
       }
     }
     .task {
@@ -122,16 +103,24 @@ struct TrailView: View {
     } message: {
       Text("Delete every picture in this iterate? This can't be undone.")
     }
-    .confirmationDialog("Delete Step", isPresented: $deletingStep.presence(), titleVisibility: .visible, presenting: deletingStep) { step in
-      Button("Delete", role: .destructive) { Task { await store.delete(step) } }
-    } message: { step in
-      Text("\(step.items.isEmpty ? "" : "Delete this step's \(count(step.items.count, "item").lowercased())? ")This can't be undone.")
-    }
-    .confirmationDialog("Delete Item", isPresented: $deletingItem.presence(), titleVisibility: .visible, presenting: deletingItem) { item in
-      Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
-    } message: { _ in
-      Text("This can't be undone.")
-    }
+  }
+
+  /// Asks before deleting, beside what goes.
+  private var asking: some View {
+    Color.clear
+      .frame(width: spot.width, height: spot.height)
+      .confirmationDialog("Delete Step", isPresented: $deletingStep.presence(), titleVisibility: .visible, presenting: deletingStep) { step in
+        Button("Delete", role: .destructive) { Task { await store.delete(step) } }
+      } message: { step in
+        Text("\(step.items.isEmpty ? "" : "Delete this step's \(count(step.items.count, "item").lowercased())? ")This can't be undone.")
+      }
+      .confirmationDialog("Delete Item", isPresented: $deletingItem.presence(), titleVisibility: .visible, presenting: deletingItem) { item in
+        Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
+      } message: { _ in
+        Text("This can't be undone.")
+      }
+      .offset(x: spot.minX, y: spot.minY)
+      .allowsHitTesting(false)
   }
 
   @ViewBuilder private func placeholder(_ steps: [Step]) -> some View {
@@ -146,9 +135,25 @@ struct TrailView: View {
     }
   }
 
-  private func newest() {
-    following = true
-    if still { position.scrollTo(edge: .bottom) } else { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
+  private func list(_ steps: [Step], insets: EdgeInsets) -> some View {
+    StepList(
+      steps: steps, session: session, insets: insets, compact: sizeClass == .compact, type: type, varies: !store.writer.isEmpty,
+      animates: !session.catalogue.offered(.video).isEmpty,
+      badges: session.catalogue.preferences?.tileBadges != .never,
+      sources: Dictionary(steps.compactMap { $0.source.flatMap(store.trail).map { ($0.id, $0.name) } }) { first, _ in first },
+      jump: jump, away: $away, place: { places = $0 },
+      does: StepDoes(
+        open: open, next: next, animate: { router.sheet = .change([$0.id], .animate) }, from: go, delete: { (deletingStep, spot) = ($0, $1) },
+        deleteItem: { (deletingItem, spot) = ($0, $1) }, older: { model?.reachedStart() }))
+  }
+
+  private func next(_ next: StepNext, _ picture: StoreMedia?, _ prompt: String) {
+    switch next {
+    case .vary: store.vary(prompt)
+    case .edit: store.edit(prompt)
+    case .branch: return picture.map(branch) ?? ()
+    }
+    typing = true
   }
 
   private func open(_ item: StoreMedia) { router.open(.item(ItemRoute(id: item.id, ids: model?.ids ?? []))) }

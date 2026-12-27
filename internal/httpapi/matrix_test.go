@@ -65,3 +65,36 @@ func TestAMatrixHoldsTheRestUntilItsModelsAreChosen(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", path+"/continue", `{"models":[]}`, nil, 409).Body.Close()
 }
+
+// An archived comparison leaves the gallery's list for the archive's, until it is restored.
+func TestTheArchiveListsOnlyArchivedComparisons(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	const url = "/api/plugins/compare/comparisons"
+	type named struct{ ID int64 }
+	run := func() int64 {
+		return apitest.ReadJSON[named](t, apitest.Request(t, f, "POST", url, fmt.Sprintf(
+			`{"prompt":"a gum tree","vary":{"axis":"seed","values":[1,2],"base":{"kind":"image","model":%q}}}`, radiancefake.ImageModel), nil, 202)).ID
+	}
+	archive := func() (ids []int64) {
+		t.Helper()
+		type page struct{ Comparisons []named }
+		for _, c := range apitest.ReadJSON[page](t, apitest.Request(t, f, "GET", "/api/plugins/compare/archive", "", nil, 200)).Comparisons {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
+	run()
+	gone := fmt.Sprint(url, "/", run())
+	if got := archive(); len(got) != 0 {
+		t.Fatalf("archived already: %v", got)
+	}
+	apitest.Request(t, f, "DELETE", gone, "", nil, 204).Body.Close()
+	if got := archive(); len(got) != 1 || fmt.Sprint(url, "/", got[0]) != gone {
+		t.Fatalf("archive: %v, want %s", got, gone)
+	}
+	apitest.Request(t, f, "POST", gone+"/restore", "", nil, 204).Body.Close()
+	if got := archive(); len(got) != 0 {
+		t.Fatalf("restored but archived: %v", got)
+	}
+}
