@@ -13,8 +13,9 @@ import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { type Choice, Select } from "../../ui/select";
 
-/** A side's name, in a row above its media. */
-export const LABEL = "flex h-8 shrink-0 items-center gap-2 text-xs font-medium";
+/** A side's name, wrapping up to two lines above its media so strengths and details stay legible. */
+export const LABEL =
+  "flex min-h-8 shrink-0 items-start gap-2 py-1 text-xs leading-snug font-medium";
 
 /**
  * Media fitted inside its box, on its ThumbHash until it loads, saying so quietly in the corner of

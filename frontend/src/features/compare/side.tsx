@@ -52,12 +52,21 @@ export function Side(props: {
   return (
     <section aria-label={props.side.label} class="flex min-w-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
-        <span class="truncate">{props.side.label}</span>
-        <Show when={props.winner}>
-          <Icon of={Trophy} class="shrink-0 text-star" />
-          <span class="sr-only">Winner</span>
-        </Show>
-        <SideFacts side={props.side} class="ml-auto font-normal text-muted" />
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start gap-1">
+            <span class="line-clamp-2 min-w-0 break-words">{props.side.label}</span>
+            <Show when={props.winner}>
+              <Icon of={Trophy} class="mt-0.5 shrink-0 text-star" />
+              <span class="sr-only">Winner</span>
+            </Show>
+          </div>
+          <Show when={props.side.facts}>
+            {(facts) => (
+              <span class="line-clamp-1 block text-[11px] font-normal text-muted">{facts()}</span>
+            )}
+          </Show>
+        </div>
+        <SideFacts side={props.side} timeOnly class="ml-auto shrink-0 font-normal text-muted" />
       </div>
       <div
         class={[

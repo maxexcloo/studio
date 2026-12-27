@@ -139,7 +139,9 @@ export const captionOf = (
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   const side = sideOf(card, media, modelName, loraTitle);
-  const loras = mediaLoraNames(media, loraTitle).filter((name) => !side?.includes(name));
+  const loras = mediaLoraNames(media, loraTitle).filter(
+    (entry) => !side?.includes(entry.replace(/ \([^)]+\)$/, "")),
+  );
   const time = media.createdAt || card.createdAt;
   return [
     place,
