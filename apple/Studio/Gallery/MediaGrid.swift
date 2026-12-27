@@ -23,7 +23,7 @@ struct MediaGrid: View {
           sections: sections,
           list: list, session: session, columns: GridOptions.columns(chosen, width: whole.size.width),
           insets: whole.safeAreaInsets, selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
-          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu)
+          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
