@@ -217,7 +217,7 @@ export function Gallery(props: { kind: Kind }) {
                     days={byDay(c())}
                     // Until the timeline says how many days there are, a gallery is taken to
                     // be long enough for the scrubber.
-                    scrubber={byDay(c()) && (days()?.length ?? 4) > 3}
+                    scrubber={byDay(c()) && (days()?.length ?? 2) > 1}
                   />
                 </Show>
               }

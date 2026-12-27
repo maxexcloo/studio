@@ -18,6 +18,7 @@ import { useDownloads } from "../../queries/library";
 import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
+import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
@@ -306,6 +307,62 @@ export default function QueuePanel(props: { close: () => void }) {
         </Show>
       </div>
     </>
+  );
+}
+
+/** Compact GPU Use indicator and switcher shown beside the Activity title for administrators. */
+export function GpuUseBadge() {
+  const me = useMe();
+  const gpuUse = useQuery(() => ({
+    ...settingsQueries.configuration(),
+    enabled: isAdmin(me),
+    select: (list) => list?.find((s) => s.key === "radiance.gpu-use"),
+  }));
+  const save = useSaveSetting();
+  const current = () => {
+    const s = gpuUse.data;
+    if (!s) return undefined;
+    const value = String(s.value || s.default || "automatic");
+    const option = GPU_USES.find((o) => o.value === value);
+    if (!option) return undefined;
+    return {
+      setting: s,
+      value,
+      label: option.label,
+      locked: s.source === "env" || (s.source === "file" && !s.writable),
+    };
+  };
+  return (
+    <Show when={current()}>
+      {(info) => (
+        <Menu
+          label="GPU Use"
+          placement="bottom-start"
+          items={() =>
+            GPU_USES.map((o) => ({
+              label: o.label,
+              description: o.description,
+              checked: o.value === info().value,
+              disabled: info().locked,
+              onSelect: () => save.mutate({ key: info().setting.key, value: o.value }),
+            }))
+          }
+          trigger={(p) => (
+            <Button
+              {...p}
+              variant="secondary"
+              size="sm"
+              menu
+              title={`GPU Use: ${info().label}`}
+              class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
+            >
+              <Icon of={Cpu} class="size-3.5 shrink-0 text-muted" />
+              <span class="truncate">{info().label}</span>
+            </Button>
+          )}
+        />
+      )}
+    </Show>
   );
 }
 

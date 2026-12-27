@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { ArchiveRestore, Ellipsis, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
-import { createEffect, createSignal, Loading, Show } from "solid-js";
+import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { count } from "../../lib/format";
@@ -18,12 +18,12 @@ import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
-import { page, scrollers } from "../shell/pages";
+import { page, resets, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
-import { lastJudged } from "./state";
+import { activeFilters, lastJudged, prefs, randomSeed, savePrefs } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
@@ -107,6 +107,24 @@ export default function Dream() {
     () => page() === "dream",
     (shown) => void (shown && recordVisit()),
   );
+  resets.set("dream", () => {
+    if (!activeFilters(prefs) && prefs.sort === "mixed") return false;
+    savePrefs({
+      status: "",
+      aspect: "",
+      family: "",
+      format: "",
+      length: "",
+      lora: "",
+      source: "",
+      model: "",
+      project: "",
+      sort: "mixed",
+      seed: randomSeed(),
+    });
+    return true;
+  });
+  onCleanup(() => resets.delete("dream"));
   // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "dream",

@@ -19,6 +19,8 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
+  /** Compact control or badge placed right beside the title. */
+  titleAside?: JSX.Element;
   /** As a phone's sheet, full height from the start; as a popover as tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
   tall?: boolean;
   /**
@@ -68,6 +70,7 @@ export function Popup(props: PopupProps) {
             open={open()}
             onOpenChange={setOpen}
             title={props.title}
+            titleAside={props.titleAside}
             footer={footer()}
             actions={props.actions}
             tall={props.tall}
@@ -123,9 +126,12 @@ export function Popup(props: PopupProps) {
                 fallback={<Popover.Title class="sr-only">{props.title}</Popover.Title>}
               >
                 <div class="flex min-h-8 shrink-0 items-center justify-between gap-2 px-4 pt-3">
-                  <Popover.Title class="truncate text-lg font-semibold">
-                    {props.title}
-                  </Popover.Title>
+                  <div class="flex min-w-0 items-center gap-2">
+                    <Popover.Title class="truncate text-lg font-semibold">
+                      {props.title}
+                    </Popover.Title>
+                    {props.titleAside}
+                  </div>
                   {props.actions}
                 </div>
               </Show>

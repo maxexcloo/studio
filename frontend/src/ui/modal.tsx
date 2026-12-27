@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
-import { desktop } from "../lib/viewport";
+import { desktop, keyboard } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -114,7 +114,8 @@ export function Modal(props: {
             >
               <Dialog.Content
                 class={[
-                  "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none max-md:my-0 md:my-auto",
+                  "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
+                  keyboard() ? "max-md:my-0 md:my-auto" : "my-auto",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}

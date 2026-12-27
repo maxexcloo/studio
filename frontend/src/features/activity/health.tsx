@@ -1,11 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { useQuery } from "@tanstack/solid-query";
-import { Cpu, Pause, WifiOff } from "lucide";
+import { Pause, WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
-import { settingsQueries } from "../../data/core";
-import { GPU_USES } from "../../lib/speed";
 import { connection } from "../../queries/events";
 import { usePauseQueue, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
@@ -145,17 +142,6 @@ export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
     navigate = useNavigate();
-  const gpuUse = useQuery(() => ({
-    ...settingsQueries.configuration(),
-    enabled: isAdmin(me),
-    select: (list) => list?.find((s) => s.key === "radiance.gpu-use"),
-  }));
-  const gpuLabel = () => {
-    const s = gpuUse.data;
-    if (!s) return undefined;
-    const current = String(s.value || s.default || "automatic");
-    return GPU_USES.find((o) => o.value === current)?.label;
-  };
   const active = () => running(services.data ?? undefined);
   const overall = () => {
     const list = active();
@@ -209,19 +195,9 @@ export function Health(props: { close: () => void }) {
         type="button"
         aria-label="Open Workers"
         onClick={() => (props.close(), navigate("/administration/workers"))}
-        class="flex w-full flex-col gap-1.5 rounded-sm text-left text-xs text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
+        class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
       >
-        <span class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1">{rows()}</span>
-        <Show when={gpuLabel()}>
-          {(mode) => (
-            <span class="flex items-center gap-1.5">
-              <Icon of={Cpu} class="size-3.5 shrink-0" />
-              <span>
-                GPU Use: <span class="text-foreground">{mode()}</span>
-              </span>
-            </span>
-          )}
-        </Show>
+        {rows()}
       </button>
     </Show>
   );
