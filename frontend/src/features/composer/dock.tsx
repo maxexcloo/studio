@@ -381,7 +381,8 @@ function Docked() {
           class={[
             "pointer-events-auto relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
             iterating()
-              ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
+              ? // Its row holds the writing model too, whose name and the model's both fit in this.
+                "max-w-[58rem]! bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
               : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
             !iterating() &&
               (expanded()
