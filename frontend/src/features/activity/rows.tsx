@@ -1,7 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  ArrowDownToLine,
-  ArrowUpToLine,
   AudioLines,
   CircleAlert,
   Film,
@@ -17,6 +15,7 @@ import { For, Show } from "solid-js";
 
 import type { StoreHeldModel, StoreJob } from "../../api/types.gen";
 import { duration, elapsed } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import {
   useCancel,
   usePauseGroup,
@@ -31,8 +30,9 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Progress } from "../../ui/progress";
-import { Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import { Grip, MoveButtons, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
@@ -161,12 +161,15 @@ export function JobRow(props: {
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
+  const canStart = () => queued() && !held() && !stuck() && !props.ctx.paused;
   const waitIn = () => {
-    if (!queued() || held() || stuck() || props.ctx.paused) return undefined;
+    if (!canStart()) return undefined;
     const secs = props.ctx.wait.get(job().id);
     return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
   };
-  const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
+  // Closed, a phone's waiting row keeps to one detail line, but a reason to wait still shows whole.
+  const brief = () => queued() && !desktop() && !open();
+  const usual = () => canStart() && !brief() && typical() && `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
   const asker = () =>
     props.run ? [] : [job().origin === "dream" ? "" : heading(job()), job().originDetail];
@@ -183,7 +186,7 @@ export function JobRow(props: {
       !props.run && gpuMode(),
       queued() && (held() || stuck()) && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      ...(usual() ? [] : asker()),
+      ...(usual() || (brief() && reason()) ? [] : asker()),
     ]);
   // With how long it usually takes, one line is too long, so that and who asked take a second.
   const about = () => usual() && line([usual(), ...asker()]);
@@ -210,32 +213,11 @@ export function JobRow(props: {
     queued()
       ? [
           ...editItem(),
-          ...(props.move?.onFront && props.move.canUp
-            ? [
-                {
-                  label: "Move to Front",
-                  icon: <Icon of={ArrowUpToLine} />,
-                  divider: editItem().length > 0,
-                  onSelect: props.move.onFront,
-                },
-              ]
-            : []),
-          ...(props.move?.onBack && props.move.canDown
-            ? [
-                {
-                  label: "Move to Back",
-                  icon: <Icon of={ArrowDownToLine} />,
-                  onSelect: props.move.onBack,
-                },
-              ]
-            : []),
+          ...(editItem().length ? group(moveItems(props.move)) : moveItems(props.move)),
           {
             // A job of its own is no run.
             label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
-            divider:
-              editItem().length > 0 ||
-              !!(props.move?.onFront && props.move.canUp) ||
-              !!(props.move?.onBack && props.move.canDown),
+            divider: editItem().length > 0 || moveItems(props.move).length > 0,
             description: pauseRun(held()),
             icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
@@ -279,7 +261,9 @@ export function JobRow(props: {
           when={failed()}
           fallback={
             <div class="flex shrink-0 items-center">
-              <MoveButtons label="Job" move={props.move} />
+              <Show when={desktop()}>
+                <MoveButtons label="Job" move={props.move} />
+              </Show>
               <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             </div>
           }
@@ -318,7 +302,7 @@ export function JobRow(props: {
         name={title()}
         meta={
           <>
-            <span class="block empty:hidden">{meta()}</span>
+            <span class={["block empty:hidden", brief() && !reason() && "truncate"]}>{meta()}</span>
             <span class="block empty:hidden">{about()}</span>
             <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
           </>
