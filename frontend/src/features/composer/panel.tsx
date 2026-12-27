@@ -148,13 +148,12 @@ function Expanded(props: PanelProps) {
   );
 
   // The estimate takes only the room left before Clear, so it never moves or wraps the row; where
-  // it doesn't fit whole it wraps out of sight below its one line rather than showing cut off. Its
-  // containment keeps its own width from being reserved, which would cut the model's name instead.
+  // it doesn't fit whole it wraps out of sight below its one line rather than showing cut off.
   const actions = (estimate: () => string) => (
     <>
       <Show when={!desktop()}>{output()}</Show>
       <Show when={!iterating()}>
-        <span class="flex h-[1lh] w-0 min-w-0 grow contain-inline-size flex-wrap justify-end overflow-hidden text-xs text-muted">
+        <span class="flex h-[1lh] w-0 min-w-0 grow flex-wrap justify-end overflow-hidden text-xs text-muted">
           <span class="h-full" />
           <span class="whitespace-nowrap">{estimate()}</span>
         </span>
