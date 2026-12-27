@@ -149,8 +149,8 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
   await page.getByRole("button", { name: "Compare · 10", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   await expect(page.getByRole("region", { name: "Without", exact: true })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Ink Wash · 1.5", exact: true })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Film Grain · 1", exact: true })).toBeAttached();
+  await expect(page.getByRole("region", { name: "1.5 · Ink Wash", exact: true })).toBeAttached();
+  await expect(page.getByRole("region", { name: "1 · Film Grain", exact: true })).toBeAttached();
   // A phone's composer closes itself a moment after a send, which leaves Compare open.
   await page.waitForTimeout(1000);
   await expect(page).toHaveURL(/\/compare\/\d+$/);
