@@ -146,6 +146,7 @@ export function useSteps() {
     const mySets = new Set<number>();
     const open = trail();
     const own = pending().filter((p) => p.trail === open);
+    const others = queued.isSuccess ? (queued.data ?? []) : [];
     const sent = own.map((p): Step => {
       const jobs = p.jobs.flatMap((id) => byId.get(id) ?? []);
       const set = jobs.find((job) => job.setId)?.setId;
@@ -153,26 +154,31 @@ export function useSteps() {
       const listed = set ? groups.get(`set:${set}`) : undefined;
       if (listed) groups.delete(listed.key);
       const items = listed?.items ?? [];
-      // A varied step runs a job for each of its results; any other runs one for them all.
-      const each = p.varied ? 1 : p.count;
+      // A varied step, or one with wildcards, runs a job for each of its results; any other runs one
+      // for them all. Studio answers wildcards with their first job, and the rest share its set.
+      const rest = set ? others.filter((j) => j.setId === set && !p.jobs.includes(j.id)) : [];
+      const each = p.varied || rest.length ? 1 : (jobs[0]?.requestSummary?.count ?? p.count);
       return {
         key: `sent:${p.key}`,
         prompt: p.varied ? p.prompt : (listed?.prompt ?? p.prompt),
         change: listed?.change ?? p.change,
         items,
-        jobs,
-        varied: !!p.varied,
+        jobs: [...jobs, ...rest],
+        varied: !!p.varied || isVaried(items),
         writing: p.writing,
-        waiting: Array.from({ length: p.count / each }, (_, i) =>
-          slotsOf(byId.get(p.jobs[i] ?? 0), each, items),
-        ).flat(),
+        waiting: [
+          ...Array.from({ length: p.varied ? p.count : 1 }, (_, i) =>
+            slotsOf(byId.get(p.jobs[i] ?? 0), each, items),
+          ),
+          ...rest.map((job) => slotsOf(job, job.requestSummary?.count ?? 1, [])),
+        ].flat(),
         aspect: p.aspect,
       };
     });
     const mine = new Set(own.flatMap((p) => p.jobs));
     // The jobs of one run, such as a varied step's, share a set and so a step.
     const runs = new Map<string, StoreJob[]>();
-    for (const job of queued.isSuccess ? (queued.data ?? []) : []) {
+    for (const job of others) {
       if (job.originRef !== open || job.action || !underWay(job)) continue;
       if (mine.has(job.id) || (job.setId && mySets.has(job.setId))) continue;
       const key = job.setId ? `set:${job.setId}` : `job:${job.id}`;

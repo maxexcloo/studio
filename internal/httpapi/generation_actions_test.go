@@ -272,6 +272,13 @@ func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {
 	if string(apitest.RequestOf(t, f, prompts.JobIDs[1])["prompt"]) != `"a wattle"` {
 		t.Fatal("prompt comparison lost the variant's prompt")
 	}
+	wild := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":"a {red|blue|gold} gum tree","vary":{"axis":"seed","values":[1,2],"base":{"kind":"image","model":%q,"settings":{"prompt":"a {red|blue|gold} gum tree"}}}}`,
+		radiancefake.ImageModel), nil, 202))
+	one, two := string(apitest.RequestOf(t, f, wild.JobIDs[0])["prompt"]), string(apitest.RequestOf(t, f, wild.JobIDs[1])["prompt"])
+	if one != two || strings.Contains(one, "{") {
+		t.Fatalf("a comparison's sides took different wildcards: %s and %s", one, two)
+	}
 }
 
 func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T) {

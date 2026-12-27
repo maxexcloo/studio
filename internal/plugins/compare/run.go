@@ -6,12 +6,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -75,8 +77,34 @@ func (s *service) run(ctx context.Context, a store.Account, input runInput) (sub
 		out, err := s.fromMedia(ctx, a, input)
 		return out, plugin.Missing(err, notFound)
 	}
+	input.resolveWildcards()
 	out, err := s.create(ctx, a, input, nil)
 	return out, plugin.Missing(err, notFound)
+}
+
+// resolveWildcards picks the options of the prompts' {a|b|c} wildcards, the same for every side, so
+// only what is compared differs.
+func (in *runInput) resolveWildcards() {
+	draw := rand.Uint64()
+	resolve := func(prompt string) string {
+		return prompts.Wildcards(prompt, 1, rand.New(rand.NewPCG(draw, 0)))[0]
+	}
+	in.Prompt = resolve(in.Prompt)
+	for i := range in.Variants {
+		in.Variants[i].Settings.Prompt = resolve(in.Variants[i].Settings.Prompt)
+	}
+	if in.Vary == nil {
+		return
+	}
+	in.Vary.Base.Settings.Prompt = resolve(in.Vary.Base.Settings.Prompt)
+	if in.Vary.Axis == "prompt" {
+		for i, raw := range in.Vary.Values {
+			var prompt string
+			if json.Unmarshal(raw, &prompt) == nil {
+				in.Vary.Values[i], _ = json.Marshal(resolve(prompt))
+			}
+		}
+	}
 }
 
 // fromMedia compares 2 or more of the account's images as they are. Each variant keeps its image's

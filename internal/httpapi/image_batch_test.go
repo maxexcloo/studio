@@ -62,3 +62,41 @@ func TestARunBeyondTheCardsBatchSplitsAsOneJob(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, store.MaxImageCount+1), nil, 400).Body.Close()
 }
+
+func TestEachItemOfARunTakesItsOwnWildcards(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	submit := func(kind, model, request string) store.Job {
+		t.Helper()
+		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":%q,"model":%q,"request":%s}`, kind, model, request), nil, 202))
+	}
+	first := submit("image", radiancefake.ImageModel, `{"prompt":"a {red|blue|gold} gum tree","count":3,"seed":7}`)
+	var got []string
+	for range 3 {
+		item, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
+		if err != nil || item.Settings.Seed == nil || item.SetID == nil || first.SetID == nil || *item.SetID != *first.SetID {
+			t.Fatalf("the run's item: %+v %v", item, err)
+		}
+		got = append(got, item.Prompt)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"a blue gum tree", "a gold gum tree", "a red gum tree"}) {
+		t.Fatalf("the items' prompts: %q", got)
+	}
+	var seeds []string
+	for id := first.ID; id < first.ID+3; id++ {
+		seeds = append(seeds, string(apitest.RequestOf(t, f, id)["seed"]))
+	}
+	if !slices.Equal(seeds, []string{"7", "8", "9"}) {
+		t.Fatalf("the items' seeds: %q", seeds)
+	}
+	if again := submit("image", radiancefake.ImageModel, `{"prompt":"a {red|blue|gold} gum tree","count":3,"seed":7}`); again.Prompt != first.Prompt {
+		t.Fatalf("one seed made %q, then %q", first.Prompt, again.Prompt)
+	}
+	if clip := submit("video", radiancefake.VideoModel, `{"prompt":"{a gum tree|a gum tree}"}`); clip.Prompt != "a gum tree" {
+		t.Fatalf("the video's prompt: %q", clip.Prompt)
+	}
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"{a|b}","count":%d}}`, radiancefake.ImageModel, store.MaxImageCount+1), nil, 400).Body.Close()
+}
