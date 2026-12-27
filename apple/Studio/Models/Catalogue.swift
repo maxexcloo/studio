@@ -246,6 +246,11 @@ final class Catalogue {
   /// The LoRAs a model takes, once they have been read.
   func known(for model: String) -> [String]? { fits[model] }
 
+  /// How many of a model's LoRAs a chooser leaves out until they are reviewed.
+  func unreviewed(among ids: [String]?, keeping kept: Set<String>) -> Int {
+    (ids ?? []).count { !kept.contains($0) && loras[$0].map { $0.unreviewed && !$0.hidden } == true }
+  }
+
   /// The models a chooser offers: reviewed ones, and any already in use.
   func offered(_ kind: GalleryQuery.Kind, keeping kept: String = "") -> [MediaModel] {
     (models[kind] ?? []).filter { !$0.unreviewed || $0.id == kept }

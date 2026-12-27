@@ -98,6 +98,9 @@ struct LoraPicker: View {
       }
     }
     .searchable(text: $search, prompt: "Search LoRAs")
+    .safeAreaInset(edge: .bottom) {
+      NotReviewed(count: session.catalogue.unreviewed(among: ids, keeping: Set(composer.draft.loras.map(\.name))), page: .loras)
+    }
     .navigationTitle(replacing == nil ? "LoRAs" : "Replace LoRA")
     .toolbar {
       if replacing == nil {

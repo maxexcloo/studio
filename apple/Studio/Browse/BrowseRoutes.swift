@@ -6,7 +6,8 @@ struct BrowseRoutes: View {
   let route: Route
 
   var body: some View {
-    screen.browseStage()
+    // A link followed while a page of its kind is open takes that page's place, which would keep the old one's state.
+    screen.id(route).browseStage()
   }
 
   @ViewBuilder private var screen: some View {

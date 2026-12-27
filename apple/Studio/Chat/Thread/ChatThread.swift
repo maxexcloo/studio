@@ -15,6 +15,8 @@ final class StreamingReply {
   @ObservationIgnored private var written: [LiveBlock] = []
 
   var isEmpty: Bool { blocks.isEmpty && thinking.isEmpty }
+  /// The lines its last block shows.
+  var newest: [TextLine]? { written.last?.lines }
 
   /// Words go straight into the text they join, and SwiftUI hears of them once they need more room.
   fileprivate func write(_ next: [LiveBlock]) {

@@ -35,6 +35,9 @@ struct ModelPicker: View {
     .buttonStyle(.plain)
     .overlay { if families.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
     .searchable(text: $search, prompt: "Search Models")
+    .safeAreaInset(edge: .bottom) {
+      NotReviewed(count: (session.catalogue.models[composer.kind] ?? []).count - composer.models.count, page: .models)
+    }
     .navigationTitle("Model")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
@@ -209,6 +212,22 @@ struct ModelPicker: View {
         await read()
         notice = UndoNotice(text: "Recipe deleted") { restore(recipe) }
       }
+    }
+  }
+}
+
+/// For administrators, how many a chooser leaves out until they are reviewed, opening Studio's list of them.
+struct NotReviewed: View {
+  @Environment(Session.self) private var session
+  let count: Int
+  let page: WebPage
+
+  var body: some View {
+    if session.administrator, count > 0 {
+      NavigationLink("\(count) Not Reviewed") { StudioWebView(page: page, query: [URLQueryItem(name: "reviewed", value: "no")]) }
+        .buttonStyle(.glass)
+        .font(.subheadline)
+        .padding(.bottom, 8)
     }
   }
 }

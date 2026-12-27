@@ -121,27 +121,30 @@ struct CompareView: View {
           ContentUnavailableView("Split Needs Two Finished Sides", systemImage: Layout.split.symbol)
         }
       } else {
+        // Found once, as each cell looking through every side again is slow to scroll.
+        let picked = model.sides.count > 1 ? selected?.id : nil
+        let winner = model.comparison?.winnerId
         GeometryReader { space in
           if let matrix = model.matrix {
             MatrixGrid(
               matrix: matrix, size: space.size, resume: model.archived ? nil : { await model.resume($0) },
               name: { session.catalogue.model($0)?.name ?? "Model" }
-            ) { side, width in cell(side, width: width, named: false) }
+            ) { side, width in cell(side, width: width, named: false, selected: side.id == picked, winner: winner) }
           } else {
-            grid(space.size)
+            grid(space.size, picked: picked, winner: winner)
           }
         }
       }
     }
   }
 
-  private func grid(_ size: CGSize) -> some View {
+  private func grid(_ size: CGSize, picked: String?, winner: Int?) -> some View {
     let gap = 12.0
     let box = CGSize(width: size.width - 24, height: size.height - 16)
     let fit = fitted(model.sides.count, in: box, ratio: model.ratio, gap: gap, label: label + 4, least: type.isAccessibilitySize ? 300 : 150)
     return ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.fixed(fit.width), spacing: gap), count: fit.columns), spacing: gap) {
-        ForEach(model.sides) { cell($0, width: fit.width) }
+        ForEach(model.sides) { cell($0, width: fit.width, selected: $0.id == picked, winner: winner) }
       }
       .frame(minWidth: size.width, minHeight: size.height)
     }
@@ -149,11 +152,10 @@ struct CompareView: View {
     .accessibilityIdentifier("comparison")
   }
 
-  private func cell(_ side: Side, width: Double, named: Bool = true) -> some View {
-    let selected = model.sides.count > 1 && selected?.id == side.id
-    return SideCell(
+  private func cell(_ side: Side, width: Double, named: Bool = true, selected: Bool, winner: Int?) -> some View {
+    SideCell(
       side: side, model: model, width: width, label: named ? label : label / 2, named: named, selected: selected,
-      winner: side.media != nil && side.media?.id == model.comparison?.winnerId, muted: muted || !selected
+      winner: side.media != nil && side.media?.id == winner, muted: muted || !selected
     ) {
       if selected, let media = side.media { open(media) } else { tapped = side.id }
     }

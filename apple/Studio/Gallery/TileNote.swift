@@ -7,16 +7,23 @@ struct TileLook {
   let badges: Bool
   /// Shows each picture whole rather than filling its square.
   let whole: Bool
+  /// Marks what hasn't been opened.
+  var unviewed = false
 }
 
-/// What a tile says over its picture: the settings that set it apart from its run, and the day it begins.
+/// What a tile says over its picture: its title, the settings that set it apart from its run, and the day it begins.
 nonisolated struct TileNote: Equatable, Sendable {
+  var title: String?
   var differs: String?
   var day: String?
 
-  @concurrent static func all(_ groups: [[StoreMedia]], differences: Bool, days: Bool) async -> [Int: TileNote] {
+  /// What it writes along its foot.
+  var foot: String? { title.map { title in differs.map { "\(title) · \($0)" } ?? title } ?? differs }
+
+  @concurrent static func all(_ groups: [[StoreMedia]], captions: Bool, differences: Bool, days: Bool) async -> [Int: TileNote] {
     var notes: [Int: TileNote] = [:]
     for group in groups {
+      if captions { for item in group where !item.title.isEmpty { notes[item.id, default: TileNote()].title = item.title } }
       if differences { for (id, text) in Self.differences(group) { notes[id, default: TileNote()].differs = text } }
       if days, let first = group.first { notes[first.id, default: TileNote()].day = first.made.formatted(.dateTime.weekday().day().month()) }
     }

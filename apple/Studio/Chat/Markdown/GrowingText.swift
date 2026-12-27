@@ -48,7 +48,8 @@ struct GrowingText {
 
   private func update(_ view: GrowingTextView) {
     view.open = { openURL($0) }
-    view.show(lines, quiet: quiet, wraps: wraps, size: size)
+    // SwiftUI may draw it between writes, when the lines it holds are a few words behind.
+    view.show(reply?.newest ?? lines, quiet: quiet, wraps: wraps, size: size)
     reply?.pen = view
   }
 }

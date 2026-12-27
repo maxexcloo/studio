@@ -8,9 +8,10 @@ struct MediaTile: View, Equatable {
   var selected: Bool?
   var note: TileNote?
   var badges = true
+  var unviewed = false
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
-    a.size == b.size && a.selected == b.selected && a.note == b.note && a.badges == b.badges && a.item == b.item
+    a.size == b.size && a.selected == b.selected && a.note == b.note && a.badges == b.badges && a.unviewed == b.unviewed && a.item == b.item
   }
 
   var body: some View {
@@ -18,11 +19,16 @@ struct MediaTile: View, Equatable {
       .overlay(alignment: .bottomLeading) {
         VStack(alignment: .leading, spacing: -6) {
           if badges { mark }
-          if let differs = note?.differs { Text(differs).lineLimit(1).badge() }
+          if let differs = note?.foot { Text(differs).lineLimit(1).badge() }
         }
       }
       .overlay(alignment: .bottomTrailing) { if badges { length } }
-      .overlay(alignment: .topTrailing) { if badges { pile } }
+      .overlay(alignment: .topTrailing) {
+        HStack(spacing: 0) {
+          if unviewed, item.viewedAt == nil { Image(systemName: "circle.fill").font(.system(size: 9)).foregroundStyle(.blue).padding(6) }
+          if badges { pile }
+        }
+      }
       .overlay {
         if let selected { SelectionMark(on: selected) }
       }

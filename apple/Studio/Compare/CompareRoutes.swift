@@ -7,7 +7,7 @@ struct CompareRoutes: View {
   var body: some View {
     switch route {
     case .comparisons: ComparisonsView()
-    case .comparison(let id): CompareView(id: id, session: session)
+    case .comparison(let id): CompareView(id: id, session: session).id(id)
     default: EmptyView()
     }
   }

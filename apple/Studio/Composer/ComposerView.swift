@@ -320,6 +320,7 @@ private struct NegativeField: View {
     HStack(alignment: .firstTextBaseline) {
       TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
         .labelsHidden()
+        .accessibilityLabel("Negative Prompt")
         .lineLimit(1...5)
       if !composer.draft.negative.isEmpty {
         Button("Clear Negative Prompt", systemImage: "xmark.circle.fill") { composer.draft.negative = "" }.foregroundStyle(.secondary)
@@ -533,6 +534,7 @@ private struct VoiceSection: View {
           TextField(music ? "Style" : "Instructions", text: $composer.draft.instructions,
             prompt: Text(music ? "Genre, mood, instruments…" : "How it's spoken…"), axis: .vertical)
             .labelsHidden()
+            .accessibilityLabel(music ? "Style" : "Instructions")
             .lineLimit(2...6)
           if !composer.draft.instructions.isEmpty {
             Button(music ? "Clear Style" : "Clear Instructions") { composer.draft.instructions = "" }.font(.subheadline)
@@ -724,7 +726,9 @@ private struct SizePicker: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(title == "Auto" ? "Automatic" : title.replacing(":", with: " by "))
+    // Named as it is drawn, with the spoken forms for Voice Control.
+    .accessibilityLabel(title)
+    .accessibilityInputLabels([title, title == "Auto" ? "Automatic" : title.replacing(":", with: " by ")])
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
@@ -868,6 +872,7 @@ private struct SettingsSection: View {
         "Seed", text: Binding { composer.draft.seed.map { String($0) } ?? "" } set: { composer.draft.seed = UInt64($0.filter(\.isNumber)) },
         prompt: Text("Random"))
         .labelsHidden()
+        .accessibilityLabel("Seed")
         .multilineTextAlignment(.trailing)
         #if os(iOS)
           .keyboardType(.numberPad)
@@ -932,7 +937,7 @@ private struct Setting: View {
       HStack {
         Text(title)
         Spacer()
-        if value != nil { Button("Default") { value = nil }.buttonStyle(.borderless).font(.subheadline) }
+        if value != nil { Button("Default") { value = nil }.buttonStyle(.borderless).font(.subheadline).accessibilityLabel("Default \(title)") }
         Text(value ?? own, format: .number.precision(.fractionLength(digits))).monospacedDigit().foregroundStyle(.secondary)
       }
       // Drawn without the step, as SwiftUI marks each one, and rounded to it instead.

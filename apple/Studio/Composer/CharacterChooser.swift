@@ -9,6 +9,7 @@ struct CharacterChooser: View {
   @State private var characters: [StoreCharacter]?
   @State private var shown: [StoreCharacter] = []
   @State private var search = ""
+  @State private var making = false
   @State private var failure: String?
 
   var body: some View {
@@ -29,7 +30,11 @@ struct CharacterChooser: View {
       } else if characters == nil {
         ProgressView()
       } else if characters?.isEmpty == true {
-        ContentUnavailableView("No Characters", systemImage: "person.crop.rectangle.stack", description: Text("Characters you make in the Gallery show here."))
+        ContentUnavailableView {
+          Label("No Characters", systemImage: "person.crop.rectangle.stack")
+        } actions: {
+          Button("New Character") { making = true }.buttonStyle(.bordered)
+        }
       } else if shown.isEmpty {
         ContentUnavailableView.search(text: search)
       }
@@ -37,6 +42,15 @@ struct CharacterChooser: View {
     .searchable(text: $search, prompt: "Search Characters")
     .onChange(of: search) { filter() }
     .navigationTitle("Characters")
+    .toolbar { ToolbarItem(placement: .primaryAction) { Button("New Character", systemImage: "plus") { making = true } } }
+    // One made here joins the draft.
+    .sheet(isPresented: $making) {
+      CharacterWizard(start: CharacterStart()) { made in
+        if !composer.holds(made) { composer.toggle(made) }
+        Task { await load() }
+      }
+      .readableSheet().environment(session).environment(session.router)
+    }
     .task { await load() }
   }
 
