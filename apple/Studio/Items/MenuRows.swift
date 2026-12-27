@@ -142,4 +142,51 @@ struct MenuRows: View {
 
     @objc private func chosen() { run() }
   }
+
+  /// A button whose menu is built as it opens. SwiftUI's own builds a toolbar's menus again on every change, which holds up turning pages.
+  struct MenuButton: View {
+    @Environment(Session.self) private var session
+    let title: String
+    let symbol: String
+    let groups: () -> [MenuGroup]
+
+    var body: some View {
+      Button(title, systemImage: symbol) {
+        guard let place = Pressed() else { return }
+        MenuGroup.menu(groups(), share: { place.share($0, in: session) }).popUp(positioning: nil, at: CGPoint(x: 0, y: place.foot), in: place.view)
+      }
+    }
+  }
+
+  /// Shares a file from the button pressed, for the same reason.
+  struct ShareButton: View {
+    @Environment(Session.self) private var session
+    let file: MediaFile
+
+    var body: some View {
+      Button("Share", systemImage: "square.and.arrow.up") { Pressed()?.share(file, in: session) }
+    }
+  }
+
+  /// The view just clicked, or the window's own when a key pressed it.
+  private struct Pressed {
+    let view: NSView
+
+    init?() {
+      guard let window = NSApp.currentEvent?.window ?? NSApp.keyWindow, let content = window.contentView else { return nil }
+      let point = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp || $0.type == .leftMouseDown ? $0.locationInWindow : nil }
+      view = point.flatMap { content.superview?.hitTest($0) } ?? content
+    }
+
+    var foot: Double { view.isFlipped ? view.bounds.maxY + 4 : -4 }
+
+    func share(_ file: MediaFile, in session: Session) {
+      Task {
+        await session.perform {
+          let url = try await file.fetch()
+          NSSharingServicePicker(items: [url]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+      }
+    }
+  }
 #endif

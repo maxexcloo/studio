@@ -100,6 +100,8 @@ private struct ChangeForm: View {
     }
     .navigationDestination(isPresented: $reviewing) { ProposalView(changing: changing, done: dismiss.callAsFunction) }
     .onChange(of: reviewing) { if !reviewing { changing.stop() } }
+    // With nothing written, it goes back to the words asked with.
+    .onChange(of: changing.proposing) { if !changing.proposing, changing.proposals.isEmpty { reviewing = false } }
     .task(id: changing.mode) { await changing.suggest() }
     .onStudioEvent(changing.receive)
     .alert("Guide Suggestions & Runs", isPresented: $guiding) {
@@ -123,6 +125,8 @@ private struct ChangeForm: View {
         TextField("Change", text: $changing.words, prompt: Text(hint), axis: .vertical)
           .labelsHidden()
           .lineLimit(2...8)
+          .accessibilityLabel("Change")
+          .accessibilityIdentifier("change")
           .focused($writing)
       }
     }

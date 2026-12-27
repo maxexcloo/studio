@@ -38,6 +38,10 @@ final class Session {
   var problem: String?
   /// What the person's last action began, shown for a moment over any screen.
   var notice: String? { didSet { noticed += 1 } }
+  /// The item last brought in from outside Studio, which the gallery in front turns to.
+  var brought: StoreMedia?
+  /// The files being imported, and those that failed until they are cleared.
+  var uploads: [Upload] = []
   /// Counts notices, as the same words can come twice.
   private(set) var noticed = 0
 

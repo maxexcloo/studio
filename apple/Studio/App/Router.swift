@@ -42,6 +42,20 @@ final class Router {
   func follow(_ route: Route) {
     sheet = nil
     place = route.place
-    paths[place] = route == place.root ? [] : [route]
+    let path = route == place.root ? [] : [route]
+    paths[place] = path
+    if !opened.contains(place) { followed = (place, path) }
+  }
+
+  /// The places shown so far, and where a link led in one before it was.
+  @ObservationIgnored private var opened: Set<Place> = []
+  @ObservationIgnored private var followed: (place: Place, path: [Route])?
+
+  /// A navigation stack empties its path as it first shows, which would lose the page a link asked for.
+  func showed(_ place: Place) {
+    opened.insert(place)
+    guard let followed, followed.place == place else { return }
+    self.followed = nil
+    if paths[place] != followed.path { paths[place] = followed.path }
   }
 }

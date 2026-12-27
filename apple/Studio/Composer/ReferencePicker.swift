@@ -45,7 +45,9 @@ struct ReferencePicker: View {
           .labelStyle(.iconOnly)
           .buttonBorderShape(.roundedRectangle)
       }
+      .labelStyle(StackedLabel())
       .buttonStyle(.bordered)
+      .buttonBorderShape(.roundedRectangle(radius: 14))
       .controlSize(.large)
       .padding([.horizontal, .top], 16)
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 3)], spacing: 3) {
@@ -123,6 +125,16 @@ struct ReferencePicker: View {
     let found = Task { try await BroughtFile(from: provider, as: type) }
     composer.bring(to: slot) { try await found.value }
     dismiss()
+  }
+}
+
+/// A symbol over its name, so a row of four holds its words on one line.
+private struct StackedLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    VStack(spacing: 4) {
+      configuration.icon
+      configuration.title.font(.caption).lineLimit(1).minimumScaleFactor(0.6)
+    }
   }
 }
 

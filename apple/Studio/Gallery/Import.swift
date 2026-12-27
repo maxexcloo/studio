@@ -1,0 +1,203 @@
+import PhotosUI
+import StudioKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Brings media in from Photos, Files, the clipboard or a link.
+struct ImportMenu: View {
+  @Environment(Session.self) private var session
+  @State private var choosing = false
+  @State private var photos: [PhotosPickerItem] = []
+  @State private var browsing = false
+  @State private var linking = false
+  @State private var link = ""
+
+  var body: some View {
+    Menu("Import", systemImage: "square.and.arrow.down.on.square") {
+      Button("Photos…", systemImage: "photo.on.rectangle") { choosing = true }
+      Button("Files or Folders…", systemImage: "folder") { browsing = true }
+      Button("From Clipboard", systemImage: "document.on.clipboard") { session.importClipboard() }
+      Button("From URL…", systemImage: "link") {
+        link = ""
+        linking = true
+      }
+    }
+    .photosPicker(isPresented: $choosing, selection: $photos, matching: .any(of: [.images, .videos]))
+    .onChange(of: photos) {
+      guard !photos.isEmpty else { return }
+      let chosen = photos
+      photos = []
+      Task {
+        await session.perform {
+          var files: [URL] = []
+          for photo in chosen { if let file = try await photo.loadTransferable(type: BroughtFile.self) { files.append(file.url) } }
+          await session.bring(files)
+        }
+      }
+    }
+    .fileImporter(isPresented: $browsing, allowedContentTypes: [.image, .movie, .audio, .folder], allowsMultipleSelection: true) { result in
+      if let files = try? result.get() { Task { await session.bring(files) } }
+    }
+    .alert("Import From URL", isPresented: $linking) {
+      TextField("https://", text: $link)
+        #if os(iOS)
+          .keyboardType(.URL)
+          .textInputAutocapitalization(.never)
+        #endif
+        .autocorrectionDisabled()
+      Button("Cancel", role: .cancel) {}
+      Button("Import") {
+        if let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) { Task { await session.bring(link: url) } }
+      }
+    }
+  }
+}
+
+/// Something dropped on the gallery.
+nonisolated enum Incoming: Transferable, Sendable {
+  /// One of its own tiles, which goes nowhere.
+  case own
+  case file(URL)
+  case link(URL)
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(importedContentType: .studioItem) { _ in .own }
+    FileRepresentation(importedContentType: .folder) { .file(try BroughtFile(copying: $0.file).url) }
+    FileRepresentation(importedContentType: .image) { .file(try BroughtFile(copying: $0.file).url) }
+    FileRepresentation(importedContentType: .movie) { .file(try BroughtFile(copying: $0.file).url) }
+    FileRepresentation(importedContentType: .audio) { .file(try BroughtFile(copying: $0.file).url) }
+    ProxyRepresentation { (url: URL) in url.isFileURL ? .file(url) : .link(url) }
+  }
+}
+
+/// A file on its way into the gallery.
+struct Upload: Identifiable, Equatable {
+  let id = UUID()
+  let file: URL
+  var sending = false
+  var problem: String?
+
+  var name: String { file.deletingPathExtension().lastPathComponent }
+}
+
+extension Session {
+  func bring(_ incoming: [Incoming]) {
+    let files = incoming.compactMap { if case .file(let url) = $0 { url } else { nil } }
+    let links = incoming.compactMap { if case .link(let url) = $0 { url } else { nil } }
+    Task {
+      if !files.isEmpty { await bring(files) }
+      for link in links { await bring(link: link) }
+    }
+  }
+
+  /// Uploads files, and the media in folders, one at a time, so any number can come.
+  func bring(_ places: [URL]) async {
+    let open = places.filter { $0.startAccessingSecurityScopedResource() }
+    defer { for place in open { place.stopAccessingSecurityScopedResource() } }
+    let files = await Self.media(in: places).map { Upload(file: $0) }
+    guard !files.isEmpty else {
+      problem = "There are no images, videos or sounds to import."
+      return
+    }
+    notice = files.count == 1 ? "Importing…" : "Importing \(files.count) Files…"
+    uploads += files
+    var (sent, failed): (Int, [Upload]) = (0, [])
+    var last: StoreMedia?
+    for file in files {
+      // One taken out of Activity while it waited isn't sent.
+      guard uploads.contains(where: { $0.id == file.id }) else { continue }
+      do {
+        last = try await upload(file)
+        sent += 1
+      } catch {
+        failed.append(uploads.first { $0.id == file.id } ?? file)
+      }
+    }
+    if failed.isEmpty, sent > 0 { notice = sent == 1 ? "Imported" : "Imported \(sent) Files" }
+    if let first = failed.first {
+      problem = failed.count == 1 ? "\(first.name): \(first.problem ?? "")" : "\(failed.count) files couldn't be imported. They are in Activity to try again."
+    }
+    if let last { brought = last }
+  }
+
+  /// Sends one again that failed.
+  func retry(_ file: Upload) {
+    Task {
+      let open = file.file.startAccessingSecurityScopedResource()
+      defer { if open { file.file.stopAccessingSecurityScopedResource() } }
+      if let media = try? await upload(file) { brought = media }
+    }
+  }
+
+  /// Sends a file, which stays in Activity until it is in the gallery.
+  private func upload(_ file: Upload) async throws -> StoreMedia? {
+    func set(_ change: (inout Upload) -> Void) {
+      if let index = uploads.firstIndex(where: { $0.id == file.id }) { change(&uploads[index]) }
+    }
+    set { ($0.sending, $0.problem) = (true, nil) }
+    do {
+      let result = try await send(API.postMediaImport(files: [UploadFile(file.file)])).first
+      guard let media = result?.media else { throw Refusal(result?.error ?? "It couldn't be imported.") }
+      uploads.removeAll { $0.id == file.id }
+      return media
+    } catch {
+      set { ($0.sending, $0.problem) = (false, error.localizedDescription) }
+      throw error
+    }
+  }
+
+  func bring(link: URL) async {
+    let host = link.host()?.lowercased() ?? ""
+    // A page rather than a file opens where its media imports from.
+    if has(plugin: "reddit"), host == "redd.it" || host == "reddit.com" || host.hasSuffix(".reddit.com") {
+      return router.open(.reddit(path: link.path()))
+    }
+    notice = "Importing…"
+    await perform {
+      brought = try await send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString)))
+      notice = "Imported"
+    }
+  }
+
+  func importClipboard() {
+    #if os(iOS)
+      let board = UIPasteboard.general
+      if let provider = board.itemProviders.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }) {
+        let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) ? .image : .movie
+        Task { await perform { await bring([try await BroughtFile(from: provider, as: type).url]) } }
+        return
+      }
+      let link = board.url ?? board.string.flatMap(Self.link)
+    #else
+      let board = NSPasteboard.general
+      if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+        Task { await bring(files) }
+        return
+      }
+      if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
+        let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+      {
+        Task { await perform { await bring([try BroughtFile(data, name: "Pasted.png").url]) } }
+        return
+      }
+      let link = board.string(forType: .string).flatMap(Self.link)
+    #endif
+    if let link { Task { await bring(link: link) } } else { notice = "The Clipboard Has No Image or Link" }
+  }
+
+  private static func link(_ text: String) -> URL? {
+    URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
+  }
+
+  @concurrent private nonisolated static func media(in places: [URL]) async -> [URL] {
+    func holds(_ file: URL) -> Bool {
+      guard let type = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType else { return false }
+      return type.conforms(to: .image) || type.conforms(to: .movie) || type.conforms(to: .audio)
+    }
+    return places.flatMap { place -> [URL] in
+      guard place.hasDirectoryPath || (try? place.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return [place] }
+      let inside = FileManager.default.enumerator(at: place, includingPropertiesForKeys: [.contentTypeKey], options: .skipsHiddenFiles)
+      return (inside?.allObjects as? [URL] ?? []).filter(holds)
+    }
+  }
+}

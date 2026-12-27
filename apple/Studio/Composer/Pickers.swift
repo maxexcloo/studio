@@ -14,10 +14,10 @@ struct ModelPicker: View {
 
   var body: some View {
     List {
-      let recipes = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
-      if !recipes.isEmpty {
+      let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
+      if !saved.isEmpty {
         Section("Recipes") {
-          ForEach(recipes, id: \.name) { recipe in
+          ForEach(saved, id: \.name) { recipe in
             Button { apply(recipe.closest?.model ?? recipe.model, recipe.closest?.settings ?? recipe.settings) } label: {
               VStack(alignment: .leading, spacing: 2) {
                 Text(recipe.name)
@@ -29,6 +29,24 @@ struct ModelPicker: View {
             .disabled(recipe.gone != nil && recipe.closest == nil)
             .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
             .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
+          }
+        }
+      }
+      let liked = search.isEmpty ? (recipes?.suggestions ?? []).filter { $0.kind == composer.kind.rawValue } : []
+      if !liked.isEmpty {
+        Section("Often Liked") {
+          ForEach(Array(liked.enumerated()), id: \.offset) { _, recipe in
+            Button { apply(recipe.model, recipe.settings) } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(
+                  ([session.catalogue.model(recipe.model)?.name ?? recipe.model]
+                    + recipe.settings.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }).joined(separator: " + "))
+                Text("Liked \(recipe.liked) of \(recipe.rated)").font(.footnote).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
+            }
+            .disabled(session.catalogue.model(recipe.model)?.runs != true)
           }
         }
       }
@@ -305,6 +323,8 @@ struct RecentPrompts: View {
 /// The LoRAs the model takes, each ticked while it is in the draft, and stacks of several.
 struct LoraPicker: View {
   @Environment(Session.self) private var session
+  /// Combinations the account likes most, besides those it saved.
+  @State private var liked: [LibraryLikedStack] = []
   @Environment(\.dismiss) private var dismiss
   let composer: Composer
 
@@ -320,7 +340,7 @@ struct LoraPicker: View {
       if search.isEmpty, !stacks.isEmpty {
         Section("Stacks") {
           ForEach(stacks, id: \.name) { stack in
-            Button { apply(stack) } label: {
+            Button { apply(stack.loras) } label: {
               VStack(alignment: .leading, spacing: 2) {
                 Text(stack.name)
                 Text(stack.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: ", "))
@@ -330,11 +350,27 @@ struct LoraPicker: View {
               .contentShape(.rect)
             }
             .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
-            .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
+            .contextMenu {
+              Button("Update With the LoRAs That Are On", systemImage: "square.and.arrow.down") { keep(as: stack.name) }.disabled(on.isEmpty)
+              Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
           }
         }
       }
-      Section(stacks.isEmpty ? "" : "LoRAs") {
+      if search.isEmpty, !oftenLiked.isEmpty {
+        Section("Often Liked") {
+          ForEach(Array(oftenLiked.enumerated()), id: \.offset) { _, stack in
+            Button { apply(stack.loras) } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(stack.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: " + "))
+                Text("Liked \(stack.liked) times").font(.footnote).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
+            }
+          }
+        }
+      }
+      Section(stacks.isEmpty && oftenLiked.isEmpty ? "" : "LoRAs") {
         ForEach(shown) { lora in
           let on = composer.draft.loras.contains { $0.name == lora.id }
           Button { toggle(lora) } label: {
@@ -369,6 +405,13 @@ struct LoraPicker: View {
     .navigationTitle("LoRAs")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
+        if session.catalogue.writes, !composer.draft.prompt.isEmpty {
+          Button("Suggest LoRAs", systemImage: "sparkles") { composer.suggestLoras() }
+            .disabled(composer.busy != nil)
+            .help("Suggest LoRAs for the Prompt")
+        }
+      }
+      ToolbarItem(placement: .primaryAction) {
         Button("Save Stack", systemImage: "bookmark") {
           name = String(on.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: " + ").prefix(60))
           naming = true
@@ -380,15 +423,15 @@ struct LoraPicker: View {
     .alert("Save Stack", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
-      Button("Save") {
-        let new = StoreLoRAStackInput(loras: on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, name: name)
-        session.catalogue.save(StorePreferencesInput(loraStacks: inputs(stacks.filter { $0.name != name }) + [new]))
-      }
+      Button("Save") { keep(as: name) }
     } message: {
       Text("Keeps the LoRAs that are on, with their strengths.")
     }
     .task { await load() }
   }
+
+  /// Those the model takes in part or whole.
+  private var oftenLiked: [LibraryLikedStack] { liked.filter { stack in stack.loras.contains { ids?.contains($0.name) == true } } }
 
   private var on: [Draft.Lora] { composer.draft.loras.filter(\.enabled) }
   private var stacks: [StoreLoRAStack] {
@@ -409,6 +452,8 @@ struct LoraPicker: View {
     do {
       ids = try await session.catalogue.loras(for: model.id)
       failure = nil
+      let known = Set(stacks.map { Set($0.loras.map(\.name)) })
+      liked = ((try? await session.send(API.getLibraryLorasUsage()))?.stacks ?? []).filter { !known.contains(Set($0.loras.map(\.name))) }
     } catch is CancellationError {
     } catch { failure = error.localizedDescription }
   }
@@ -421,9 +466,14 @@ struct LoraPicker: View {
     }
   }
 
-  private func apply(_ stack: StoreLoRAStack) {
+  private func keep(as name: String) {
+    let new = StoreLoRAStackInput(loras: on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, name: name)
+    session.catalogue.save(StorePreferencesInput(loraStacks: inputs(stacks.filter { $0.name != name }) + [new]))
+  }
+
+  private func apply(_ loras: [StoreLoRA]) {
     var next = composer.draft
-    next.loras = stack.loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
+    next.loras = loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
     composer.replace(with: next, why: "LoRAs replaced")
     dismiss()
   }

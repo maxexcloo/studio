@@ -2,6 +2,13 @@ import AVFoundation
 import StudioKit
 import SwiftUI
 
+/// A picture or clip under a divider, by the name it goes by there.
+struct SplitSide: Identifiable, Equatable {
+  let id: String
+  let label: String
+  var media: StoreMedia?
+}
+
 /// Two sides over each other under a divider, with a row that names each and picks it from the rest.
 struct SplitView: View {
   @Environment(Session.self) private var session
@@ -9,12 +16,12 @@ struct SplitView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.accessibilityReduceMotion) private var still
 
-  let sides: [Side]
-  let left: Side
-  let right: Side
+  let sides: [SplitSide]
+  let left: SplitSide
+  let right: SplitSide
   let control: SplitControl
   let muted: Bool
-  let choose: (_ side: Side, _ onLeft: Bool) -> Void
+  let choose: (_ side: SplitSide, _ onLeft: Bool) -> Void
 
   @State private var size = CGSize.zero
   @State private var images: [Int: CGImage] = [:]
@@ -53,7 +60,7 @@ struct SplitView: View {
     let whole: Bool
   }
 
-  @ViewBuilder private func picker(_ title: String, _ side: Side, other: Side, onLeft: Bool) -> some View {
+  @ViewBuilder private func picker(_ title: String, _ side: SplitSide, other: SplitSide, onLeft: Bool) -> some View {
     if sides.count > 2 {
       Menu {
         Picker(title, selection: Binding { side.id } set: { id in sides.first { $0.id == id }.map { choose($0, onLeft) } }) {
@@ -79,12 +86,12 @@ struct SplitView: View {
     }
   }
 
-  private func half(_ side: Side, _ player: AVPlayer?) -> SplitHalf {
+  private func half(_ side: SplitSide, _ player: AVPlayer?) -> SplitHalf {
     guard let media = side.media else { return SplitHalf(ratio: 1) }
     return SplitHalf(image: images[media.shown.id] ?? media.thumbhash.flatMap(ThumbHash.image), player: player, ratio: media.ratio)
   }
 
-  private func load(_ side: Side) async {
+  private func load(_ side: SplitSide) async {
     guard let media = side.media, size != .zero else { return }
     let screen = CGSize(width: size.width * scale, height: size.height * scale)
     let video = media.kind == "video"
