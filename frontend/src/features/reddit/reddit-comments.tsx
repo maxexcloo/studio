@@ -70,10 +70,8 @@ export function UserComments(props: { onOpen: (post: { id: string; subreddit: st
                   </TextLink>
                   <p class="flex items-center gap-1.5 pt-0.5 pb-1 text-xs text-muted tabular-nums">
                     <span class="truncate">r/{c.post?.subreddit}</span>
-                    <span class="shrink-0">
-                      {" · "}
-                      <Posted created={c.created} />
-                    </span>
+                    <span>·</span>
+                    <Posted created={c.created} />
                     <Show when={c.score !== undefined}>
                       <span class="flex shrink-0 items-center" title="Score">
                         <Icon of={ArrowBigUp} class="size-3.5" />

@@ -28,7 +28,6 @@ export function FactSection(props: {
   rows: Fact[];
   /** Keeps the rows' order, as Timing's is the order things happened. */
   keep?: boolean;
-  card?: boolean;
   collapsible?: boolean;
   defaultOpen?: boolean;
   summary?: string;
@@ -43,7 +42,6 @@ export function FactSection(props: {
     <Show when={rows().length}>
       <Section
         title={props.title}
-        card={props.card}
         collapsible={props.collapsible}
         defaultOpen={props.defaultOpen}
         summary={props.summary}
@@ -77,6 +75,16 @@ export function FactSection(props: {
   );
 }
 
+/** What the file is, folding to its size, length and type. */
+export function FileSection(props: { rows: Fact[] }) {
+  const summary = () =>
+    ["Dimensions", "File Size", "Length", "Type"]
+      .map((label) => props.rows.find(([l]) => l === label)?.[1])
+      .filter(Boolean)
+      .join(" · ");
+  return <FactSection collapsible summary={summary()} title="File" rows={props.rows} />;
+}
+
 /** The heading part: the title whole, beside its own actions and Copy, then what is said of it. */
 export function TitleSection(props: {
   title?: string;
@@ -106,14 +114,9 @@ export function TitleSection(props: {
 }
 
 /** The prompt, with its negative under it, each with its own Copy. */
-export function PromptSection(props: {
-  prompt: string;
-  negative?: string;
-  of: unknown;
-  card?: boolean;
-}) {
+export function PromptSection(props: { prompt: string; negative?: string; of: unknown }) {
   return (
-    <Section title="Prompt" card={props.card} copy={{ text: props.prompt, label: "Copy Prompt" }}>
+    <Section title="Prompt" copy={{ text: props.prompt, label: "Copy Prompt" }}>
       <LongText of={props.of}>{props.prompt}</LongText>
       <Show when={props.negative}>
         {(negative) => (

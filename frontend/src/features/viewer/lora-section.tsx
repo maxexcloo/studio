@@ -63,11 +63,7 @@ export function LoraSection(props: { title?: string; items: LoraFact[]; card?: b
       .join("\n");
   return (
     <Show when={props.items.length}>
-      <DetailSection
-        card={props.card}
-        title={title()}
-        copy={{ text: text(), label: `Copy ${title()}` }}
-      >
+      <DetailSection title={title()} copy={{ text: text(), label: `Copy ${title()}` }}>
         <ul class="divide-y divide-separator/40">
           <For each={props.items} keyed={(l) => l.name}>
             {(l) => {

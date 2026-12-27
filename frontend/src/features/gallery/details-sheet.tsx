@@ -20,26 +20,28 @@ export function DetailsSheet(props: {
 }) {
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details">
-      <>
-        <dl class="divide-y divide-separator">
-          <Row
-            dense
-            label="Made"
-          >{`${timeLabel(props.item.createdAt)}, ${dayLabel(props.item.createdAt)}`}</Row>
-          <Show when={props.item.kind !== "image"}>
-            <Row dense label="Length">
-              {duration(props.item.duration)}
+      <div class="space-y-3">
+        <Section>
+          <dl class="divide-y divide-separator">
+            <Row
+              dense
+              label="Made"
+            >{`${timeLabel(props.item.createdAt)}, ${dayLabel(props.item.createdAt)}`}</Row>
+            <Show when={props.item.kind !== "image"}>
+              <Row dense label="Length">
+                {duration(props.item.duration)}
+              </Row>
+            </Show>
+            <Row dense label="Origin">
+              {[originName(props.item.origin), props.item.action && ACTIONS[props.item.action!]]
+                .filter(Boolean)
+                .join(" · ")}
             </Row>
-          </Show>
-          <Row dense label="Origin">
-            {[originName(props.item.origin), props.item.action && ACTIONS[props.item.action!]]
-              .filter(Boolean)
-              .join(" · ")}
-          </Row>
-          <Row dense label="Rating">
-            {VERDICTS[props.item.verdict] ?? "Unrated"}
-          </Row>
-        </dl>
+            <Row dense label="Rating">
+              {VERDICTS[props.item.verdict] ?? "Unrated"}
+            </Row>
+          </dl>
+        </Section>
         <Show when={props.parts}>
           {(differs) => (
             <Section title="Differs From Its Run">
@@ -55,7 +57,7 @@ export function DetailsSheet(props: {
             </Section>
           )}
         </Show>
-      </>
+      </div>
     </Sheet>
   );
 }

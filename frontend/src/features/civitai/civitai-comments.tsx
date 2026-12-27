@@ -44,10 +44,8 @@ export function Comments(props: { kind: "model" | "media"; id: number }) {
                 >
                   <p class="flex items-center gap-1.5 pb-1 text-xs text-muted tabular-nums">
                     <span class="truncate font-medium">{c().author}</span>
-                    <span class="shrink-0">
-                      {" · "}
-                      <Posted created={c().created} />
-                    </span>
+                    <span>·</span>
+                    <Posted created={c().created} />
                     <Show when={c().likes}>
                       <span class="flex shrink-0 items-center gap-0.5" title="Likes">
                         <Icon of={ThumbsUp} class="size-3.5" />

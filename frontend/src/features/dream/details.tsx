@@ -160,88 +160,89 @@ export function Details(props: {
         </Show>
       }
     >
-      <Section title="Why Dream Made This">
-        <p class="mb-1 text-sm wrap-break-word">{props.card.reason}</p>
-        <div>
-          <Facts
-            rows={[
-              // A card made from one item links to it below instead.
-              ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
-              ["Failed", props.card.error && "Couldn't make every result."],
-              // A result names its model under Generation below.
-              ["Model", !props.media && modelOf(props.card, modelName)],
-              [
-                "Set Aside",
-                props.card.status === "decided" && props.card.passReason
-                  ? REASONS[props.card.passReason as Reason]
-                  : undefined,
-              ],
-              [
-                "Project",
-                props.project &&
-                  link(`/dream-settings/projects?project=${props.project.id}`, props.project.name),
-              ],
-              [
-                "Source",
-                <>
-                  {sourceLabel(props.card)}
-                  <Show when={taste()}> · {link("/dream-settings/taste", "Open Taste")}</Show>
-                </>,
-              ],
-              ["Styles", inputs()?.styles],
-            ]}
-          />
-          <Show when={review()}>
-            {(note) => (
-              <Row dense wrap label="Dream's Review">
-                {note()}
-              </Row>
-            )}
-          </Show>
-        </div>
-        <Show when={props.card.sourceId}>
-          {(id) => (
-            <a
-              href={openViewer.href(source(id()))}
-              onClick={(e) => follow(e, () => go(source(id())))}
-              draggable="false"
-              class="mt-2 flex w-fit items-center gap-2 rounded-md text-sm pointer-coarse:min-h-11 text-muted hover:text-foreground focus-visible:status-focused"
-            >
-              <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
-              Drawn From
-            </a>
-          )}
-        </Show>
-      </Section>
-      <Section title="Card Notes">
-        <TextArea
-          hideLabel
-          label="Card Notes"
-          value={text()}
-          onChange={type}
-          placeholder="Tell Dream what to change next time"
-        />
-      </Section>
-      <Show
-        when={props.media}
-        fallback={
-          <Show when={props.card.prompt}>
-            {(prompt) => (
-              <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
-                <LongText of={props.card.id} class="select-text">
-                  {prompt()}
-                </LongText>
-              </Section>
-            )}
-          </Show>
-        }
-      >
-        {(m) => (
-          <div class="mt-3 border-t border-separator pt-3">
-            <Shown media={m()} onLeave={() => props.onOpenChange(false)} />
+      <div class="space-y-3">
+        <Section title="Why Dream Made This">
+          <p class="mb-1 text-sm wrap-break-word">{props.card.reason}</p>
+          <div>
+            <Facts
+              rows={[
+                // A card made from one item links to it below instead.
+                ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
+                ["Failed", props.card.error && "Couldn't make every result."],
+                // A result names its model under Generation below.
+                ["Model", !props.media && modelOf(props.card, modelName)],
+                [
+                  "Set Aside",
+                  props.card.status === "decided" && props.card.passReason
+                    ? REASONS[props.card.passReason as Reason]
+                    : undefined,
+                ],
+                [
+                  "Project",
+                  props.project &&
+                    link(
+                      `/dream-settings/projects?project=${props.project.id}`,
+                      props.project.name,
+                    ),
+                ],
+                [
+                  "Source",
+                  <>
+                    {sourceLabel(props.card)}
+                    <Show when={taste()}> · {link("/dream-settings/taste", "Open Taste")}</Show>
+                  </>,
+                ],
+                ["Styles", inputs()?.styles],
+              ]}
+            />
+            <Show when={review()}>
+              {(note) => (
+                <Row dense wrap label="Dream's Review">
+                  {note()}
+                </Row>
+              )}
+            </Show>
           </div>
-        )}
-      </Show>
+          <Show when={props.card.sourceId}>
+            {(id) => (
+              <a
+                href={openViewer.href(source(id()))}
+                onClick={(e) => follow(e, () => go(source(id())))}
+                draggable="false"
+                class="mt-2 flex w-fit items-center gap-2 rounded-md text-sm pointer-coarse:min-h-11 text-muted hover:text-foreground focus-visible:status-focused"
+              >
+                <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
+                Drawn From
+              </a>
+            )}
+          </Show>
+        </Section>
+        <Section title="Card Notes">
+          <TextArea
+            hideLabel
+            label="Card Notes"
+            value={text()}
+            onChange={type}
+            placeholder="Tell Dream what to change next time"
+          />
+        </Section>
+        <Show
+          when={props.media}
+          fallback={
+            <Show when={props.card.prompt}>
+              {(prompt) => (
+                <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
+                  <LongText of={props.card.id} class="select-text">
+                    {prompt()}
+                  </LongText>
+                </Section>
+              )}
+            </Show>
+          }
+        >
+          {(m) => <Shown media={m()} onLeave={() => props.onOpenChange(false)} />}
+        </Show>
+      </div>
     </Sheet>
   );
 }
