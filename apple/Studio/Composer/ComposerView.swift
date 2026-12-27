@@ -24,7 +24,7 @@ struct ComposerView: View {
         Form {
           // What an edit or a video works from leads its prompt, so both show above the keyboard.
           if leads { ReferenceSection(composer: composer, sheet: $sheet) }
-          PromptSection(composer: composer, sheet: $sheet, writing: $writing) { changing = true }
+          PromptSection(composer: composer, sheet: $sheet, writing: $writing, change: { changing = true }, generate: { Task { await generate() } })
           if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
           if composer.kind == .audio { VoiceSection(composer: composer) }
           ModelSection(composer: composer, sheet: $sheet)
@@ -195,11 +195,17 @@ private struct PromptSection: View {
   @Binding var sheet: ComposerSheet?
   var writing: FocusState<Bool>.Binding
   let change: () -> Void
+  let generate: () -> Void
 
   var body: some View {
     Section {
       #if os(macOS)
-        PromptEditor(composer: composer, title: title, hint: hint, version: "\(composer.kind.rawValue) \(composer.rewrites)").id("prompt")
+        PromptEditor(composer: composer, title: title, hint: hint, version: "\(composer.kind.rawValue) \(composer.rewrites)") {
+          guard session.catalogue.preferences?.enterToGenerate != false else { return false }
+          if composer.blocker == nil, !composer.sending { generate() }
+          return true
+        }
+        .id("prompt")
       #else
         PromptField(composer: composer, title: title, hint: hint)
           .labelsHidden()
@@ -368,6 +374,11 @@ private struct ReferenceSection: View {
         .padding(.vertical, 2)
       }
       .scrollIndicators(.hidden)
+      if let song = composer.songStart {
+        Stepper(value: Binding { song.now } set: { composer.draft.guideFrame = $0 * song.fps }, in: 0...song.last) {
+          LabeledContent("Song Starts At", value: "\(song.now) s").monospacedDigit()
+        }
+      }
       if composer.kind == .image, composer.painter != nil, let first = composer.draft.reference(ReferenceSlot(role: .reference, index: 0, title: "")) {
         HStack {
           Button(composer.draft.mask == nil ? "Paint Mask…" : "Change Mask…", systemImage: "paintbrush.pointed") { sheet = .mask(first.item) }
