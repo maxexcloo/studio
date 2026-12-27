@@ -217,6 +217,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
 		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
 		{Pattern: "GET /api/gallery/collections", Handler: plugin.Handle(a.collections)},
+		{Pattern: "GET /api/gallery/collections/holding", Handler: plugin.Handle(a.collectionsHolding)},
 		{Pattern: "POST /api/gallery/collections", Handler: plugin.Handle(a.saveCollection)},
 		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: plugin.Handle(a.saveCollection)},
 		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: plugin.Handle(a.deleteCollection)},

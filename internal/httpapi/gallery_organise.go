@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -284,6 +285,23 @@ type collectionID struct {
 func (a API) collections(ctx context.Context, account store.Account, _ plugin.None) ([]store.Collection, error) {
 	rows, err := a.DB.Collections(ctx, account.ID)
 	return rows, itemError(err)
+}
+
+type holdingForm struct {
+	IDs []string `json:"-" query:"id"`
+}
+
+// collectionsHolding names the collections every item asked about is in, which menus tick.
+func (a API) collectionsHolding(ctx context.Context, account store.Account, in holdingForm) ([]string, error) {
+	ids := make([]int64, 0, len(in.IDs))
+	for _, raw := range in.IDs {
+		id, _ := strconv.ParseInt(raw, 10, 64)
+		ids = append(ids, id)
+	}
+	if !store.ValidSelection(ids) {
+		return nil, plugin.ToolError{Message: "Choose up to 100 unique media IDs"}
+	}
+	return a.DB.CollectionsHolding(ctx, account.ID, ids)
 }
 
 func (a API) deleteCollection(ctx context.Context, account store.Account, in collectionID) (plugin.None, error) {

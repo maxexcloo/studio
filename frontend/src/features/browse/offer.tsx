@@ -2,6 +2,7 @@ import {
   Box,
   Eye,
   EyeOff,
+  FolderPlus,
   ListPlus,
   Plus,
   Rss,
@@ -44,7 +45,9 @@ export type Offer = {
   more?: ExternalAction[];
   /** Whether it is liked, which Like shows. */
   liked: boolean;
-  /** Like's first rows (`collectionRows`): Liked, each collection and New Collection…. */
+  /** Likes it, or takes its like back. */
+  like: () => void;
+  /** Add to Collection's rows (`collectionRows`). */
   collections: MenuItem[];
   /** Who and where to follow. */
   follows: { name: string; following: boolean; toggle: () => void }[];
@@ -98,15 +101,14 @@ export const actionRow = (a: ExternalAction): MenuItem => {
 const hideIcon = { item: EyeOff, creator: User, model: Box, place: Rss };
 
 /**
- * Liked, then each collection, a box after those holding everything asked about, and a new one: Like's
- * rows for one item and for a selection alike.
+ * Add to Collection's rows, for one item and for a selection alike: each collection with a box after
+ * those holding everything asked about, and a new one.
  */
 export const collectionRows = (o: {
-  liked: { on: boolean; toggle: () => void };
   collections: { name: string; on: boolean; toggle: () => void }[];
   create: () => void;
 }): MenuItem[] => [
-  ...[{ name: "Liked", ...o.liked }, ...o.collections].map((c) => ({
+  ...o.collections.map((c) => ({
     label: c.name,
     checked: c.on,
     toggle: true,
@@ -115,33 +117,63 @@ export const collectionRows = (o: {
   { label: "New Collection…", icon: <Icon of={Plus} />, divider: true, onSelect: o.create },
 ];
 
-/** Like's rows: Liked and its collections, then following who made it and where. */
-export const likeRows = (o: Offer): MenuItem[] => [...o.collections, ...group(followRows(o))];
+/** Add to Collection, as the gallery's. */
+export const collectionRow = (items: MenuItem[]): MenuItem => ({
+  label: "Add to Collection",
+  icon: <Icon of={FolderPlus} />,
+  items,
+});
 
-/** Following who made it and where. */
-const followRows = (o: Offer): MenuItem[] =>
-  o.follows.map((f) => ({
-    label: `${f.following ? "Unfollow" : "Follow"} ${f.name}`,
-    icon: <Icon of={f.following ? UserCheck : UserPlus} />,
-    onSelect: f.toggle,
-  }));
-
-/** Adding it to a project and its subreddit to a feed, A–Z. */
+/** Keeping it in a feed, a collection or a project, A–Z. */
 const addRows = (o: Offer): MenuItem[] => [
   ...(o.feeds
     ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
     : []),
+  collectionRow(o.collections),
   ...(o.project ?? []),
 ];
 
-/** Dislike's rows: hiding it, then who made it, its model or its place, each undone the same way. */
+const hideRow = (o: Offer, h: Hideable): MenuItem => ({
+  label: `${h.hidden ? "Show" : "Hide"} ${h.role === "item" ? "This" : h.name}`,
+  icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
+  onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
+});
+
+/** What holding or right-clicking Dislike offers: hiding it, then who made it, its model or its place. */
 export const dislikeRows = (o: Offer): MenuItem[] =>
-  o.hides.map((h, i) => ({
-    label: `${h.hidden ? "Show" : "Hide"} ${h.role === "item" ? "This" : h.name}`,
-    icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
-    divider: i === 1,
-    onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
-  }));
+  o.hides.map((h, i) => ({ ...hideRow(o, h), divider: i === 1 }));
+
+/** Each creator and place it names: hiding and following it, then more from it. */
+const partyRows = (o: Offer): MenuItem[] => {
+  const names = new Set([
+    ...o.follows.map((f) => f.name),
+    ...o.hides.flatMap((h) => (h.role === "item" ? [] : [h.name])),
+  ]);
+  return [...names].flatMap((name) => [
+    ...o.hides.filter((h) => h.role !== "item" && h.name === name).map((h) => hideRow(o, h)),
+    ...o.follows
+      .filter((f) => f.name === name)
+      .map((f) => ({
+        label: `${f.following ? "Unfollow" : "Follow"} ${name}`,
+        icon: <Icon of={f.following ? UserCheck : UserPlus} />,
+        onSelect: f.toggle,
+      })),
+    ...o.goTo.filter((g) => g.label === `More from ${name}`),
+  ]);
+};
+
+/** Who made it and where, then its post and its page on the site, which `site` lists where no bar has it. */
+const leadRows = (o: Offer, site?: ExternalAction): MenuItem[] => {
+  const parties = partyRows(o);
+  const shown = new Set(parties.map((p) => p.label));
+  return [
+    ...group(parties),
+    ...group([
+      ...byLabel(o.goTo.filter((g) => !shown.has(g.label))),
+      ...(site ? [actionRow(site)] : []),
+    ]),
+  ];
+};
 
 /** Select, which a listing's menus lead with. */
 export type Select = { onSelect: () => void };
@@ -151,40 +183,18 @@ const promptRow = (o: Offer): MenuItem[] =>
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : [];
 
-/** ⋯'s rows beside the bar's own actions: any overflow action, Add to Feed, Add to Project and Use Prompt, then where it leads. */
+/** ⋯'s rows beside the bar's own actions: any overflow action, keeping it and Use Prompt, then who made it and where it leads. */
 export const moreRows = (o: Offer): MenuItem[] => [
   ...byLabel(o.overflow ?? []).map(actionRow),
   ...(o.overflow?.length
     ? group([...addRows(o), ...promptRow(o)])
     : [...addRows(o), ...promptRow(o)]),
-  ...group(byLabel(o.goTo)),
+  ...leadRows(o),
 ];
 
 /**
- * Review's ⋯ rows: Add to Feed, Add to Project and Use Prompt, then creator/subreddit Follow and
- * Hide (since Review's Like and Dislike are direct verdict buttons), then where it leads.
- */
-export const reviewMoreRows = (o: Offer): MenuItem[] => [
-  ...addRows(o),
-  ...promptRow(o),
-  ...group(
-    byLabel([
-      ...followRows(o),
-      ...o.hides
-        .filter((h) => h.role !== "item")
-        .map((h) => ({
-          label: `${h.hidden ? "Show" : "Hide"} ${h.name}`,
-          icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
-          onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
-        })),
-    ]),
-  ),
-  ...group(byLabel(o.goTo)),
-];
-
-/**
- * A tile's ⋯ and right click: Select, making from it, Like and Dislike, keeping it in a project or
- * the gallery, then its source.
+ * A tile's ⋯ and right click: Select, making from it, Like and Dislike, keeping it in a collection,
+ * a project or the gallery, then who made it and its source.
  */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
@@ -192,24 +202,19 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...group([...byLabel([...o.first, ...(o.overflow ?? [])]).map(actionRow), ...promptRow(o)]),
   ...group((o.more ?? []).map(actionRow)),
   ...group([
+    { label: o.liked ? "Undo Like" : "Like", icon: <Icon of={LIKE} />, onSelect: o.like },
     {
-      label: "Like",
-      icon: <Icon of={LIKE} />,
-      split: true,
-      onSelect: () => likeRows(o)[0]?.onSelect?.(),
-      items: likeRows(o),
-    },
-    {
-      label: "Dislike",
+      label: disliked(o) ? "Undo Dislike" : "Dislike",
       icon: <Icon of={DISLIKE} />,
-      split: true,
       onSelect: () => void hideItem(o),
-      items: dislikeRows(o),
     },
   ]),
   ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
-  ...group([...byLabel(o.goTo), ...(o.site ? [actionRow(o.site)] : [])]),
+  ...leadRows(o, o.site),
 ];
+
+/** Whether the item itself is hidden, which Dislike shows. */
+export const disliked = (o: Offer) => o.hides.some((h) => h.role === "item" && h.hidden);
 
 /** What the notice says as things leave Liked or a collection. */
 export const removedFrom = (list: string, n: number) =>

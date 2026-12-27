@@ -328,9 +328,7 @@ export function ExternalViewer(props: {
               },
             ]
           : []),
-        ...(offer()?.collections[0]?.onSelect
-          ? [{ ...k.like, run: () => offer()?.collections[0]?.onSelect?.() }]
-          : []),
+        ...(offer() ? [{ ...k.like, run: () => offer()?.like() }] : []),
         ...(offer() ? [{ ...k.dislike, run: () => offer() && hideItem(offer()!) }] : []),
         { ...k.previous, run: () => pswp?.prev() },
         { ...k.next, run: () => pswp?.next() },

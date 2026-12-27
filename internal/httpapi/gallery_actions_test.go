@@ -13,8 +13,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -382,6 +384,17 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	if got := members(); len(got) != 2 {
 		t.Fatalf("foreign media joined the collection: %v", got)
 	}
+	holding := func(ids ...int64) []string {
+		query := url.Values{}
+		for _, id := range ids {
+			query.Add("id", strconv.FormatInt(id, 10))
+		}
+		return apitest.ReadJSON[[]string](t, apitest.Request(t, f, "GET", "/api/gallery/collections/holding?"+query.Encode(), "", nil, 200))
+	}
+	if both, all := holding(items[0], items[1]), holding(items[0], items[1], items[2]); !slices.Equal(both, []string{c.ID}) || len(all) != 0 {
+		t.Fatalf("collections holding two of three = %v, all three = %v", both, all)
+	}
+	apitest.Request(t, f, "GET", "/api/gallery/collections/holding?id=x", "", nil, 400).Body.Close()
 	if got := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "DELETE", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200)); got.Count != 1 {
 		t.Fatalf("remove left the member: %+v", got)
 	}

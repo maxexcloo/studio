@@ -200,6 +200,7 @@ export function mediaOffer(
     first: mediaFirst(item, keep.handoff),
     imports: mediaImports(item, keep.handoff, post),
     liked: keep.saved.liked([ref]),
+    like: () => keep.saved.toggle([ref]),
     collections: keep.saved.rows([ref]),
     follows: follows(creator),
     hides: [
@@ -267,6 +268,7 @@ export function modelOffer(
     imports: oneImport(keep.imports ?? (version ? sampleImports(m, version, keep.handoff) : [])),
     more: keep.onMore && moreActs(keep.onMore),
     liked: keep.saved.liked([ref]),
+    like: () => keep.saved.toggle([ref]),
     collections: keep.saved.rows([ref]),
     follows: follows(creator),
     hides: [
