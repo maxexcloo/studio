@@ -6,7 +6,6 @@ struct ChatListView: View {
   @Environment(Session.self) private var session
   @Environment(ChatStore.self) private var store
   @Environment(Router.self) private var router
-  @Environment(\.chatsBeside) private var beside
   @Environment(\.chatOpener) private var open
 
   @State private var search = ""
@@ -120,10 +119,10 @@ struct ChatListView: View {
     }
   }
 
-  /// Under the chats where there is no tab bar, else across from New Chat.
+  /// Across from New Chat, clear of the last chats.
   private var extras: ToolbarItemPlacement {
     #if os(iOS)
-      beside ? .bottomBar : .topBarLeading
+      .topBarLeading
     #else
       .secondaryAction
     #endif

@@ -8,6 +8,8 @@ struct CharacterWizard: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let start: CharacterStart
+  /// Told of the character once it is saved.
+  var saved: (StoreCharacter) -> Void = { _ in }
 
   /// The place a picture is being chosen for, by any way.
   @State private var preview: Int?
@@ -44,7 +46,11 @@ struct CharacterWizard: View {
   @ViewBuilder private var confirm: some View {
     if start.character != nil || maker.step == .pictures {
       Button(start.character == nil ? "Create" : "Save") {
-        Task { if await maker.save() { dismiss() } }
+        Task {
+          guard let character = await maker.save() else { return }
+          saved(character)
+          dismiss()
+        }
       }
       .disabled(maker.making?.complete != true || maker.saving || maker.busy)
     } else {

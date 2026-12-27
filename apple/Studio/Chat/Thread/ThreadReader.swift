@@ -123,11 +123,14 @@ actor ThreadReader {
   private var stamp = 0
   private var growing = GrowingMarkdown()
   private var growingTurn = ""
+  /// The turns drawn as growing text, which stay so rather than be drawn again once another follows.
+  private var live: Set<String> = []
 
   func read(_ source: Source) -> Reading {
     if source.names != names { (names, calls) = (source.names, [:]) }
     let messages = source.messages.filter { ($0.queue ?? "").isEmpty }
     let lastTurn = messages.last?.turn
+    if let lastTurn { live.insert(lastTurn) }
     let facts = Facts(messages)
     let context = source.contextFrom.flatMap { from in
       messages.contains { $0.id < from } ? messages.first { $0.id >= from }?.id : nil
@@ -145,7 +148,7 @@ actor ThreadReader {
         jobs += runs.flatMap { $0.calls.flatMap(\.outcome.jobs) }
         body = .reply(
           ChatReply(
-            message: message, blocks: blocks(of: message), live: message.turn == lastTurn ? LiveBlock.blocks(blocks(of: message)) : [],
+            message: message, blocks: blocks(of: message), live: live.contains(message.turn) ? LiveBlock.blocks(blocks(of: message)) : [],
             thought: source.thoughts[message.id], runs: runs,
             ends: facts.ends[message.turn] == message.id && !waits, last: message.turn == lastTurn,
             answerable: message.turn == lastTurn && !waits,

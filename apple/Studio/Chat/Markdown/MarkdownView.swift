@@ -24,8 +24,8 @@ private struct BlockView: View, Equatable {
       Text(text).font(large ? .title3.bold() : .headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
     case .code(let code, let language): CodeView(code: code, language: language)
     case .maths(let maths):
-      ScrollView(.horizontal) { Text(maths).font(.callout.monospaced()).padding(.vertical, 4) }
-        .accessibilityLabel("Maths: \(maths)")
+      ScrollView(.horizontal) { Text(Maths.plain(maths)).font(.title3).fontDesign(.serif).fixedSize().padding(.vertical, 4) }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     case .quote(let blocks):
       MarkdownView(blocks: blocks)
         .foregroundStyle(.secondary)

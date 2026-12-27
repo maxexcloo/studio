@@ -7,6 +7,9 @@ import SwiftUI
 final class ThreadSheets {
   var deleting: ChatMessage?
   var deletingItem: Int?
+  /// The picture a character is being made from, then the character, which can stay in the chat.
+  var castingFrom: Int?
+  var cast: StoreCharacter?
   var regenerating: ChatMessage?
   var selecting: SelectedText?
 

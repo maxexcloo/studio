@@ -30,7 +30,11 @@ struct ResultTile: View {
         .opensViewer(media.id, in: space)
         .overlay { if chosen { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2) } }
         .onHover { if $0 { choose() } }
-        .contextMenu { ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) }
+        .contextMenu {
+          ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) {} making: { NewCharacterButton(item: media) }
+        }
+        .onKeyPress("f") { rate(media, .star) }
+        .onKeyPress("d") { rate(media, .hide) }
         .draggable(MediaFile(item: media, client: session.account.client))
     } else {
       Button(action: open) {
@@ -44,6 +48,11 @@ struct ResultTile: View {
     }
   }
 
+  private func rate(_ item: StoreMedia, _ rating: GalleryQuery.Rating) -> KeyPress.Result {
+    session.rate(item, rating)
+    return .handled
+  }
+
   private func open() {
     choose()
     router.open(.item(ItemRoute(id: item.id, ids: Self.window(among(), around: item.id))))
@@ -54,6 +63,18 @@ struct ResultTile: View {
     guard let at = ids.firstIndex(of: id) else { return [id] }
     let start = max(0, min(at - 50, ids.count - 100))
     return Array(ids[start..<min(start + 100, ids.count)])
+  }
+}
+
+/// Makes a character from a picture the chat made, which can then stay in the chat.
+struct NewCharacterButton: View {
+  @Environment(ThreadSheets.self) private var sheets
+  let item: StoreMedia
+
+  var body: some View {
+    if item.kind == "image" {
+      Button("New Character…", systemImage: "person.crop.circle.badge.plus") { sheets.castingFrom = item.id }
+    }
   }
 }
 

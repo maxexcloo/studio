@@ -54,7 +54,13 @@ private struct ThreadView: View {
   var body: some View {
     messages
       .overlay { Placeholder(thread: thread) }
-      .overlay(alignment: .bottom) { NewestPill(thread: thread, scroll: scroll).padding(.bottom, 10) }
+      .overlay(alignment: .bottom) {
+        VStack(spacing: 8) {
+          NewestPill(thread: thread, scroll: scroll)
+          KeepCharacter(box: thread.box, sheets: sheets)
+        }
+        .padding(.bottom, 10)
+      }
       .safeAreaBar(edge: .bottom, spacing: 0) {
         MessageBox(thread: thread, box: thread.box, sent: { scroll.follow() })
           .frame(maxWidth: 760)
@@ -141,6 +147,26 @@ private struct NewestPill: View {
         .buttonStyle(.glass)
       } else {
         Button("Newest", systemImage: "arrow.down") { scroll.follow() }.buttonStyle(.glass)
+      }
+    }
+  }
+}
+
+/// Offers to keep a character made from one of the chat's results, for a while.
+private struct KeepCharacter: View {
+  let box: ChatBox
+  let sheets: ThreadSheets
+
+  var body: some View {
+    if let made = sheets.cast, !box.kept.contains(made.id), box.kept.count < CharacterPicker.most {
+      Button("Keep \(made.name) in Chat", systemImage: "person.crop.circle.badge.plus") {
+        box.kept.append(made.id)
+        sheets.cast = nil
+      }
+      .buttonStyle(.glass)
+      .task(id: made.id) {
+        guard (try? await Task.sleep(for: .seconds(10))) != nil else { return }
+        sheets.cast = nil
       }
     }
   }
@@ -240,6 +266,11 @@ private struct ThreadDialogs: ViewModifier {
       .sheet(item: $sheets.regenerating) { message in
         ChatModelPicker(title: "Regenerate With", chosen: message.stats?.model ?? "") { model in
           Task { await thread.regenerate(message: message.id, on: model) }
+        }
+      }
+      .sheet(isPresented: $sheets.castingFrom.presence()) {
+        if let from = sheets.castingFrom {
+          CharacterWizard(start: CharacterStart(source: from)) { sheets.cast = $0 }.environment(session)
         }
       }
       .sheet(item: $sheets.selecting) { SelectText(text: $0.text) }

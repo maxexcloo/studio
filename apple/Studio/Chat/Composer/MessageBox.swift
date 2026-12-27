@@ -86,17 +86,15 @@ struct MessageBox: View {
         .controlIcon(on: !box.setup.instructions.isEmpty || !box.setup.variety.isEmpty)
         .accessibilityIdentifier("setup")
       let kept = box.kept.compactMap { id in store.characters.first { $0.id == id } }
-      if !store.characters.isEmpty {
-        Button { sheet = .characters } label: {
-          if kept.isEmpty {
-            Image(systemName: "person.crop.circle")
-          } else {
-            HStack(spacing: -8) { ForEach(kept, id: \.id) { CharacterFace(character: $0, side: 24) } }
-          }
+      Button { sheet = .characters } label: {
+        if kept.isEmpty {
+          Image(systemName: "person.crop.circle")
+        } else {
+          HStack(spacing: -8) { ForEach(kept, id: \.id) { CharacterFace(character: $0, side: 24) } }
         }
-        .controlIcon()
-        .accessibilityLabel("Characters").accessibilityValue(kept.map(\.name).joined(separator: ", "))
       }
+      .controlIcon()
+      .accessibilityLabel("Characters").accessibilityValue(kept.map(\.name).joined(separator: ", "))
       Spacer(minLength: 4)
       modelChip
       StopButton(thread: thread)

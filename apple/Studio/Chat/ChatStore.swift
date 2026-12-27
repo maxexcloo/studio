@@ -388,7 +388,7 @@ final class UnsentText {
     waiting = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String] ?? [:]
   }
 
-  static let key = "chat.unsent"
+  nonisolated static let key = "chat.unsent"
   private static let disk = DispatchQueue(label: "chat.unsent")
 
   /// Text the account has yet to take, which is newer than the account's own.
