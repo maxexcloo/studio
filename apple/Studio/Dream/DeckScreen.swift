@@ -304,7 +304,7 @@ struct DeckScreen: View {
     let requests = pictures.map { DeckPicture.request($0, stage: stage, scale: scale) }
     async let pictured: Void = session.account.images.prefetch(requests)
     // Making a player takes a moment, so it waits until no card moves.
-    try? await Task.sleep(for: .milliseconds(motion.moving ? 450 : 30))
+    await still()
     if !Task.isCancelled {
       let wanted = next.prefix(3).enumerated().flatMap { index, entry in
         [entry.media, index == 0 && entry.card.axis == nil ? entry.card.parent : nil].compactMap(\.self).filter { $0.kind == "video" }
@@ -315,11 +315,15 @@ struct DeckScreen: View {
       }
       for item in wanted where clips[item.id] == nil {
         clips[item.id] = Clip(item, client: session.account.client)
-        try? await Task.sleep(for: .milliseconds(80))
+        await still()
         if Task.isCancelled { break }
       }
     }
     await pictured
+  }
+
+  private func still() async {
+    repeat { try? await Task.sleep(for: .milliseconds(80)) } while motion.moving && !Task.isCancelled
   }
 
   private struct Playing: Equatable {
@@ -428,7 +432,7 @@ private struct CardCorners: View {
           choice.padding(12).padding(.bottom, clip == nil ? 0 : 30)
           Spacer(minLength: 0)
         }
-        .overlay(alignment: .bottom) { if let clip { ClipControls(clip: clip) } }
+        .overlay(alignment: .bottom) { if let clip { ClipControls(clip: clip, motion: motion) } }
       }
     }
     .animation(.snappy, value: liked)

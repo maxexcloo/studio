@@ -131,6 +131,7 @@ struct ClipLayer {
 /// Mute and Play, over a bar to seek by along the clip's foot.
 struct ClipControls: View {
   let clip: Clip
+  let motion: StackMotion
 
   var body: some View {
     VStack(alignment: .trailing, spacing: 10) {
@@ -144,7 +145,7 @@ struct ClipControls: View {
         }
       }
       .buttonStyle(CornerButton())
-      SeekBar(clip: clip)
+      SeekBar(clip: clip, motion: motion)
     }
     .padding(12)
   }
@@ -152,12 +153,16 @@ struct ClipControls: View {
 
 private struct SeekBar: View {
   let clip: Clip
+  let motion: StackMotion
 
   var body: some View {
+    // Hidden while a card moves, it rests, and it slides rather than resizes, as laying out the window ten times a second shows.
+    let progress = motion.moving ? 0 : clip.progress
     GeometryReader { box in
       Capsule().fill(.white.opacity(0.3))
-        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(4, box.size.width * clip.progress)) }
+        .overlay { Capsule().fill(.white).offset(x: box.size.width * (progress - 1)) }
         .frame(height: 4)
+        .clipShape(.capsule)
         .frame(maxHeight: .infinity)
         .contentShape(.rect)
         .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { clip.seek(to: $0.location.x / box.size.width) })
@@ -166,7 +171,7 @@ private struct SeekBar: View {
     .shadow(color: .black.opacity(0.4), radius: 2)
     .accessibilityElement()
     .accessibilityLabel("Position")
-    .accessibilityValue(clip.progress.formatted(.percent.precision(.fractionLength(0))))
+    .accessibilityValue(progress.formatted(.percent.precision(.fractionLength(0))))
     .accessibilityAdjustableAction { clip.seek(to: clip.progress + ($0 == .increment ? 0.1 : -0.1)) }
   }
 }
