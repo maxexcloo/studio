@@ -33,6 +33,8 @@ nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
 nonisolated struct ChatReply: Equatable, Sendable {
   let message: ChatMessage
   let blocks: [MarkdownBlock]
+  /// The words of the newest reply as they were written, which it keeps until the next message.
+  let live: [LiveBlock]
   let thought: Thought?
   let runs: [CallRun]
   /// The last message of its turn, once the turn is over: it holds the reply's actions.
@@ -143,7 +145,8 @@ actor ThreadReader {
         jobs += runs.flatMap { $0.calls.flatMap(\.outcome.jobs) }
         body = .reply(
           ChatReply(
-            message: message, blocks: blocks(of: message), thought: source.thoughts[message.id], runs: runs,
+            message: message, blocks: blocks(of: message), live: message.turn == lastTurn ? LiveBlock.blocks(blocks(of: message)) : [],
+            thought: source.thoughts[message.id], runs: runs,
             ends: facts.ends[message.turn] == message.id && !waits, last: message.turn == lastTurn,
             answerable: message.turn == lastTurn && !waits,
             versions: facts.versions[message.id], made: source.runs[message.turn]))
@@ -164,9 +167,9 @@ actor ThreadReader {
   }
 
   /// The words of a reply being written, reading again only its end.
-  func grow(_ text: String, turn: String) -> [MarkdownBlock] {
+  func grow(_ text: String, turn: String) -> [LiveBlock] {
     if turn != growingTurn { (growing, growingTurn) = (GrowingMarkdown(), turn) }
-    return growing.read(text)
+    return LiveBlock.blocks(growing.read(text))
   }
 
   private func blocks(of message: ChatMessage) -> [MarkdownBlock] {

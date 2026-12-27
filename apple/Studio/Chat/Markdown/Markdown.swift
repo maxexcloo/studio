@@ -12,6 +12,8 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     var header: [AttributedString]
     var rows: [[AttributedString]]
     var trailing: Set<Int>
+    /// How wide each column is.
+    var widths: [Double] = []
   }
 
   case text(AttributedString)
@@ -156,6 +158,12 @@ nonisolated enum Markdown {
         if case .tableCell(let column) = cell?.kind, cells.indices.contains(column) { cells[column] = line(leaves) }
       }
       if case .tableHeaderRow = kind?.kind { table.header = cells } else { table.rows.append(cells) }
+    }
+    let font = PlatformFont.preferredFont(forTextStyle: .callout)
+    let bold = TextLook.with(font, bold: true)
+    table.widths = columns.indices.map { at in
+      let widest = table.rows.map { TextLook.width($0[at], font: font) }.max() ?? 0
+      return min(max(TextLook.width(table.header.indices.contains(at) ? table.header[at] : AttributedString(), font: bold), widest) + 1, 280)
     }
     return .table(table)
   }

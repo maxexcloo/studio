@@ -5,7 +5,7 @@ import StudioKit
 /// A reply as it is written, apart from the messages before it so its words never touch their rows.
 @Observable
 final class StreamingReply {
-  fileprivate(set) var blocks: [MarkdownBlock] = []
+  fileprivate(set) var blocks: [LiveBlock] = []
   fileprivate(set) var thinking = ""
   /// How long it thought, once its words began.
   fileprivate(set) var seconds: Int?
