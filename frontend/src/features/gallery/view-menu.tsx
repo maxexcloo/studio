@@ -25,7 +25,7 @@ import { narrowed, openView, viewFilters } from "./filters";
 import { hasView, IMPORTED_VIEWS, VIEWS } from "./link";
 import { preloadReview } from "./review-preload";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
-import { choices, choose, clearFilters, setTransient, type Kind, type Scope } from "./state";
+import { choices, choose, setTransient, showAll, type Kind, type Scope } from "./state";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>
@@ -154,7 +154,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     checked: c().view === v && !c().saved,
     onSelect: () => {
       go(v);
-      if (v === "all") clearFilters(props.kind);
+      if (v === "all") showAll(props.kind);
     },
   });
   // How the list groups, then ratings/Dream/Review/Archived, then imported views.

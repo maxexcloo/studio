@@ -236,3 +236,44 @@ test("hidden-tab queries defer refetches until they become visible again", async
     vi.useRealTimers();
   }
 });
+
+test("a change during a hidden query's read is read once it shows, not lost as that read lands", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  let visible = true,
+    all = 1;
+  setQueryVisibility(() => visible);
+  try {
+    const key = keys.pageCounts("image");
+    const answers: (() => void)[] = [];
+    const fetchCounts = vi.fn(() => {
+      const now = { all };
+      return new Promise<typeof now>((resolve) => answers.push(() => resolve(now)));
+    });
+    client.setQueryData(key, { all: 0 });
+    const unsubscribe = new QueryObserver(client, {
+      queryFn: fetchCounts,
+      queryKey: key,
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    refreshSoon(client, key);
+    await vi.advanceTimersByTimeAsync(500);
+    visible = false;
+    all = 2;
+    refreshSoon(client, key);
+    await vi.advanceTimersByTimeAsync(500);
+    answers[0]!();
+    await vi.runAllTimersAsync();
+    // Hidden, it reads nothing more yet.
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+    visible = true;
+    refetchVisible(client);
+    answers[1]!();
+    await vi.runAllTimersAsync();
+    expect(client.getQueryData(key)).toEqual({ all: 2 });
+    unsubscribe();
+  } finally {
+    setQueryVisibility(() => true);
+    vi.useRealTimers();
+  }
+});
