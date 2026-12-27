@@ -802,6 +802,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	var item store.Media
 	var cardID int64
 	var b brief
+	var raw []byte
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var next *int64
@@ -817,15 +818,18 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 		if backfilled >= reviewBackfill {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
-		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid FROM dream_cards c
+		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid,p.options FROM dream_cards c
 			JOIN dream_projects p ON p.id=c.project_id JOIN dream_jobs d ON d.card_id=c.id AND d.active
 			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE `+unreviewed+` AND c.created_at>=?3 ORDER BY c.id DESC LIMIT 1`, account, now.UnixMilli(), oldest).
-			Scan(&cardID, &mediaID, &b.Description, &b.Styles, &b.Avoid)
+			Scan(&cardID, &mediaID, &b.Description, &b.Styles, &b.Avoid, &raw)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Wake for the earliest retry, or tomorrow's backfill.
 			return tx.QueryRowContext(ctx, `SELECT min(m.ai_due) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 				WHERE c.account_id=? AND m.ai_score IS NULL AND m.ai_attempts<? AND m.ai_due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next)
+		}
+		if err == nil {
+			b.cast, err = s.optionLines(ctx, tx, account, raw)
 		}
 		return err
 	})

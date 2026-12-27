@@ -1,4 +1,4 @@
-import type { DreamConstraints } from "../../api/types.gen";
+import type { DreamCast, DreamConstraints } from "../../api/types.gen";
 
 /** The shapes a project may keep to. */
 export const ASPECTS: Record<string, string> = {
@@ -13,8 +13,18 @@ export const RANGES = [
   ["steps", "Steps"],
 ] as const;
 
-/** How limits name models and LoRAs, by their IDs. */
-export type LimitNames = { model: (id: string) => string; lora: (id: string) => string };
+/** How a project names models, LoRAs and characters, by their IDs; a deleted character has no name. */
+export type LimitNames = {
+  model: (id: string) => string;
+  lora: (id: string) => string;
+  character: (id: number) => string | undefined;
+};
+
+/** Who a project casts, as short names: its characters, then the Taste cast. */
+export const castNames = (cast: DreamCast | undefined, names: LimitNames) => [
+  ...(cast?.characters ?? []).flatMap((id) => names.character(id) ?? []),
+  ...(cast?.taste ? ["Taste Cast"] : []),
+];
 
 /** The limits a project sets, as short badges: models, LoRAs, aspects, sizes, transparency, ranges. */
 export function limitBadges(c: DreamConstraints, names: LimitNames) {

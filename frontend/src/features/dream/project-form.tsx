@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 
 import type {
+  DreamCast,
   DreamConstraints,
   DreamProject,
   DreamProjectInput,
@@ -21,6 +22,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { BriefField } from "./brief-field";
+import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
 
 type Form = {
@@ -29,6 +31,7 @@ type Form = {
   styles: string;
   avoid: string;
   animationTheme: string;
+  cast: DreamCast;
   favoured: boolean;
   constraints: DreamConstraints;
   loras: string[];
@@ -39,6 +42,7 @@ const blank: Form = {
   styles: "",
   avoid: "",
   animationTheme: "",
+  cast: {},
   favoured: false,
   constraints: {},
   loras: [],
@@ -51,6 +55,7 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
         styles: p.brief.styles ?? "",
         avoid: p.brief.avoid ?? "",
         animationTheme: p.animationTheme ?? "",
+        cast: p.cast ?? {},
         favoured: !!p.favoured,
         constraints: p.constraints,
         loras: p.brief.loras ?? [],
@@ -147,6 +152,7 @@ export function ProjectForm(props: {
       enabled: p?.enabled ?? true,
       favoured: f.favoured,
       animationTheme: f.animationTheme || undefined,
+      cast: f.cast,
       brief: {
         description: f.description,
         styles: f.styles,
@@ -229,6 +235,7 @@ export function ProjectForm(props: {
           onChange={(animationTheme) => set({ animationTheme })}
           options={animate.options()}
         />
+        <ProjectCast value={form().cast} onChange={(cast) => set({ cast })} />
         <Group title="Generation Limits">
           <div class="py-3">
             <ProjectLimits

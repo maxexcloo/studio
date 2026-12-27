@@ -14,6 +14,7 @@ const FIELDS: Record<string, string> = {
   animationTheme: "Animate Template",
   archived: "Deleted",
   brief: "Creative Brief",
+  cast: "Cast",
   constraints: "Generation Limits",
   enabled: "Status",
   favoured: "Higher Priority",

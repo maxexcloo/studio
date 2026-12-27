@@ -1,5 +1,5 @@
 import type { DreamProject, DreamProjectInput } from "../../api/types.gen";
-import { limitBadges, type LimitNames } from "./limits";
+import { castNames, limitBadges, type LimitNames } from "./limits";
 
 type TextField = "description" | "avoid" | "styles" | "animationTheme";
 
@@ -40,6 +40,11 @@ export function fieldChanges(
       label: "Preferred LoRAs",
       before: (before?.brief.loras ?? []).map(names.lora).join(", "),
       after: (after.brief.loras ?? []).map(names.lora).join(", "),
+    },
+    {
+      label: "Cast",
+      before: castNames(before?.cast, names).join(", "),
+      after: castNames(after.cast, names).join(", "),
     },
     { label: "Status", before: turns(before), after: turns(after) },
     { label: "Generation Limits", before: limits(before), after: limits(after) },

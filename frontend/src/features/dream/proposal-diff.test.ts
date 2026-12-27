@@ -9,6 +9,11 @@ const project = {
   enabled: true,
   favoured: false,
 } as unknown as DreamProject;
+const names = {
+  model: (id: string) => id,
+  lora: (id: string) => id,
+  character: (id: number) => (id === 1 ? "Mara" : undefined),
+};
 
 describe("fieldChanges", () => {
   it("lists only the fields a suggestion changes, beyond the brief", () => {
@@ -17,11 +22,16 @@ describe("fieldChanges", () => {
       brief: { ...project.brief, avoid: "fog" },
       enabled: false,
     } as DreamProjectInput;
-    expect(fieldChanges(project, draft, { model: (id) => id, lora: (id) => id }, (t) => t)).toEqual(
-      [
-        { label: "Avoid", before: "", after: "fog" },
-        { label: "Status", before: "Enabled", after: "Disabled" },
-      ],
-    );
+    expect(fieldChanges(project, draft, names, (t) => t)).toEqual([
+      { label: "Avoid", before: "", after: "fog" },
+      { label: "Status", before: "Enabled", after: "Disabled" },
+    ]);
+  });
+
+  it("names who a suggestion casts, leaving out a deleted character", () => {
+    const draft = { ...project, cast: { characters: [1, 2], taste: true } } as DreamProjectInput;
+    expect(fieldChanges(project, draft, names, (t) => t)).toEqual([
+      { label: "Cast", before: "", after: "Mara, Taste Cast" },
+    ]);
   });
 });

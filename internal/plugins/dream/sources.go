@@ -246,7 +246,14 @@ func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p project, f sourc
 		at := func(name string, w float64) side {
 			return side{Label: name + " " + strconv.FormatFloat(w, 'f', -1, 64), Params: map[string]any{"loras": []lora{{Name: name, Weight: w}}}}
 		}
+		characters, err := store.CharactersByID(ctx, tx, account, p.Cast.Characters)
+		if err != nil {
+			return false, err
+		}
 		prompt := trimPrompt(p.Brief.Description)
+		if len(characters) > 0 {
+			prompt = trimPrompt(characters[0].Prompt(prompt))
+		}
 		tries = append(tries, withInputs(card{Format: "pair", Members: 2, Source: "comparison", Question: "Which LoRA strength?", Axis: "strength",
 			Subject: "strength:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt},
 			inputs{Sides: []side{at(f.Name, tryStrengths[0]), at(f.Name, tryStrengths[1])}}))

@@ -60,6 +60,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{"enum":["steps","cfg","seconds","count"]},
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
+"cast":{"type":"object","additionalProperties":false,"description":"Who the project's people are; leave out for anyone.","properties":{
+"characters":{"type":"array","items":{"type":"integer"},"description":"Saved characters to keep, by ID from characters."},
+"taste":{"type":"boolean","description":"Cast people from the user's Taste cast."}}},
 ` + localTasteField + `"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
@@ -133,7 +136,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "name":{"type":"string","description":"lora or model: its ID here; leave out for one not installed."},
 "picture":{"type":"string","description":"lora or model: an HTTPS link to its picture on its site."}},"required":["kind","site"]},
 "sourceId":{"type":"integer","description":"remove_source: the source, from sources."}`, `"action"`),
-			Description: "Create or edit a Dream project: its brief, limits, Animate template, " + projectSwitches + "; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
+			Description: "Create or edit a Dream project: its brief, limits, cast, Animate template, " + projectSwitches + "; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project; its results stay in the gallery, and edit_project undo brings it back. Only when the user asks."},
 	}

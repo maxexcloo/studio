@@ -150,6 +150,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	var mediaID, cardID int64
 	var prompt, described string
 	var b brief
+	var raw []byte
 	var needsReview bool
 	var next *int64
 	var waiting bool
@@ -168,9 +169,13 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			coalesce((SELECT p.description FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.styles FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.avoid FROM dream_projects p WHERE p.id=c.project_id),''),
+			coalesce((SELECT p.options FROM dream_projects p WHERE p.id=c.project_id),'{}'),
 			c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL)`+unchecked+
 			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
-			Scan(&mediaID, &cardID, &prompt, &described, &b.Description, &b.Styles, &b.Avoid, &needsReview)
+			Scan(&mediaID, &cardID, &prompt, &described, &b.Description, &b.Styles, &b.Avoid, &raw, &needsReview)
+		if err == nil && needsReview {
+			b.cast, err = s.optionLines(ctx, tx, account, raw)
+		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

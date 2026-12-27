@@ -56,6 +56,9 @@ type inputs struct {
 	Roles []string `json:"referenceRoles,omitempty"`
 	// Muted are the reference clips sent without their sound.
 	Muted []int64 `json:"mutedReferences,omitempty"`
+	// Characters are the saved characters a project's idea shows, whose pictures its jobs take as
+	// references where their model does.
+	Characters []int64 `json:"characters,omitempty"`
 	// look is a new image idea's drawn look, which later ideas balance against.
 	look
 	// Motion is a clip's plan, which later clips balance against.
@@ -512,6 +515,10 @@ func (b builder) finish(c *card) {
 		c.clip.avoided = softDislikes(b.steering)
 		if c.ProjectID != nil && c.clip.context == "" {
 			if p, err := b.project(c.ProjectID); err == nil && p != nil {
+				// A clip that opens on a picture keeps whoever it shows.
+				if c.clip.opening == 0 && c.Source == "project" {
+					p.Brief.cast, _ = b.s.castLines(b.ctx, b.tx, b.account.ID, p.Cast)
+				}
 				c.clip.context = strings.Join(append([]string{"Dream project (" + p.Name + "):"}, p.Brief.lines()...), "\n")
 			}
 		}

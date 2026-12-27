@@ -35,7 +35,7 @@ import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
-import { limitBadges } from "./limits";
+import { castNames, limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
@@ -121,6 +121,7 @@ function Body(props: { project: DreamProject }) {
       brief,
       constraints,
       animationTheme,
+      cast,
       enabled,
       favoured,
       localTaste,
@@ -134,6 +135,7 @@ function Body(props: { project: DreamProject }) {
         brief,
         constraints,
         animationTheme,
+        cast,
         enabled,
         favoured,
         localTaste,
@@ -151,6 +153,7 @@ function Body(props: { project: DreamProject }) {
       ["Preferred LoRAs", (p().brief.loras ?? []).map(names.lora).join(", ")],
       ["Animate Template", p().animationTheme && animate.label()],
     ].filter(([, v]) => v);
+  const cast = () => castNames(p().cast, names);
   const limits = () => limitBadges(p().constraints, names);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
   const items = () => results.data.flatMap(mediaOf);
@@ -218,6 +221,13 @@ function Body(props: { project: DreamProject }) {
           </For>
         </div>
       </Group>
+      <Show when={cast().length}>
+        <Group title="Cast">
+          <div class="flex flex-wrap gap-1.5 py-3">
+            <For each={cast()}>{(name) => <Chip size="sm">{name}</Chip>}</For>
+          </div>
+        </Group>
+      </Show>
       <Show when={limits().length}>
         <Group title="Generation Limits">
           <div class="flex flex-wrap gap-1.5 py-3">

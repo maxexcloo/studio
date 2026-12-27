@@ -3515,6 +3515,10 @@ export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; 
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; "total": number; };
 
+export type DreamCast = { "characters"?: Array<number>; "taste"?: boolean; };
+
+export type DreamCastInput = { "characters"?: Array<number> | null; "taste"?: boolean; };
+
 export type DreamChatAttachmentInput = { "projectId": number; };
 
 export type DreamCloseProject = { "archived": boolean; "id": number; "name": string; };
@@ -3563,19 +3567,19 @@ export type DreamPausedState = { "paused": boolean; };
 
 export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
+export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
 export type DreamProjectAction = { "action": string; "id": number; };
 
 export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "created"?: boolean; "fields": Array<string> | null; "undoable": boolean; "undone"?: boolean; "version": number; "why"?: string; };
 
-export type DreamProjectEditInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
+export type DreamProjectEditInput = { "animationTheme"?: string; "brief": DreamBriefInput; "cast"?: DreamCastInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
 
 export type DreamProjectHistory = { "changes": Array<DreamProjectChange> | null; };
 
-export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
+export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "cast"?: DreamCast; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
 
-export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
+export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "cast"?: DreamCastInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
 
 export type DreamProjectList = { "projects": Array<DreamProject> | null; };
 
