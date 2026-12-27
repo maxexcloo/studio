@@ -2657,6 +2657,14 @@ export interface StudioRoutes {
     response: PushDevice;
     transport: "json";
   };
+  "POST /api/plugins/push/subscriptions/app": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: PushAppSubscribeRequestInput;
+    response: PushDevice;
+    transport: "json";
+  };
   "POST /api/plugins/reddit/posts/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -4175,13 +4183,15 @@ export type PromptsCard = { "aspect": string; "prompt": string; "role": string; 
 
 export type PromptsCharacterCards = { "cards": Array<PromptsCard> | null; "guide"?: string; "keep": string; };
 
+export type PushAppSubscribeRequestInput = { "deviceId": string; "environment": string; "label": string; "token": string; };
+
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
 
 export type PushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
-export type PushDeviceList = { "devices": Array<PushDevice> | null; };
+export type PushDeviceList = { "app": boolean; "devices": Array<PushDevice> | null; };
 
 export type PushNotification = { "badge"?: number; "body": string; "tag"?: string; "thumbnailUrl"?: string; "title": string; "url": string; };
 

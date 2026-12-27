@@ -127,6 +127,8 @@ func routes() ([]route, error) {
 		}
 	}
 	configs["cloud"].Settings["url"], configs["reddit"].Settings["redlib-url"] = "http://localhost", "http://localhost"
+	// Apple's key must be a real one, and changes no route.
+	delete(configs["push"].Settings, "apns-key-env")
 	registered["library"] = library.Plugin{}
 	parts, err := plugin.Check(registered, configs, plugin.Services{})
 	if err != nil {

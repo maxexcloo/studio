@@ -267,6 +267,12 @@
 #   push:
 #     # Notifies browsers and phones when work finishes. (app)
 #     enabled: true
+#     # Environment variable holding the Apple push key (.p8) for the native app.
+#     apns-key-env: STUDIO_PUSH_APNS_KEY
+#     # The Apple push key's ID. (app)
+#     apns-key-id: ABC123DEFG
+#     # The Apple team the push key belongs to. (app)
+#     apns-team-id: DEF123GHIJ
 #   reddit:
 #     # Browses Reddit through Redlib and imports posts. (app)
 #     enabled: false

@@ -46,6 +46,9 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	if len(list.Devices) != 1 || len(list.Devices[0]) != 3 || list.Devices[0]["id"] != sub.DeviceID {
 		t.Fatalf("unexpected device list: %+v", list)
 	}
+	// Without Apple's key there is nothing for the native app to turn on.
+	native := `{"deviceId":"fixture-native","label":"iPhone","environment":"sandbox","token":"aa01"}`
+	apitest.Request(t, f, "POST", "/api/plugins/push/subscriptions/app", native, nil, 409).Body.Close()
 	// Another browser signing the rest out ends this one's notifications with its session.
 	other := f
 	jar, _ := cookiejar.New(nil)

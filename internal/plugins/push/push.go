@@ -13,6 +13,7 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -42,7 +43,9 @@ type pending struct {
 // Result reports a delivery; Expired means the provider confirmed the destination is gone.
 type Result struct {
 	Expired bool
-	Status  int
+	// Reason is why Apple refused it.
+	Reason string
+	Status int
 }
 
 type Sender func(context.Context, Subscription, Notification) (Result, error)
@@ -56,6 +59,15 @@ type Plugin struct{}
 func (Plugin) Description() string { return "Notifies browsers and phones when work finishes." }
 
 func (Plugin) On() bool { return true }
+
+// settings are Apple's, for the native app. Browsers need none.
+type settings struct {
+	KeyEnv string `yaml:"apns-key-env" doc:"Environment variable holding the Apple push key (.p8) for the native app." example:"STUDIO_PUSH_APNS_KEY"`
+	KeyID  string `yaml:"apns-key-id" doc:"The Apple push key's ID." example:"ABC123DEFG" app:"true"`
+	TeamID string `yaml:"apns-team-id" doc:"The Apple team the push key belongs to." example:"DEF123GHIJ" app:"true"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
 
 func (s *Service) notificationsTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
@@ -74,12 +86,25 @@ func (s *Service) notificationsTool(ctx context.Context, a store.Account, raw js
 	return prefs, s.records.setPreferences(ctx, a.ID, prefs)
 }
 
-func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	if len(settings) != 0 {
-		return plugin.Contribution{}, errors.New("Push has no plugin settings")
+func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := config.Decode(values, &cfg); err != nil {
+		return plugin.Contribution{}, err
 	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
 	s.singleUser = services.SingleUser
+	if cfg.KeyEnv != "" {
+		key, err := plugin.Env("apns-key-env", cfg.KeyEnv)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		if cfg.KeyID == "" || cfg.TeamID == "" {
+			return plugin.Contribution{}, errors.New("apns-key-env: also set apns-key-id and apns-team-id")
+		}
+		if s.apns, err = apnsTransport(cfg, key, client.Do, time.Now); err != nil {
+			return plugin.Contribution{}, fmt.Errorf("%s: %w", cfg.KeyEnv, err)
+		}
+	}
 	chatOn, dreamOn := services.Enabled("chat"), services.Enabled("dream")
 	props := []string{`"jobDone":{"type":"boolean"}`, `"jobFailed":{"type":"boolean"}`}
 	about := []string{"a job done or failed"}
@@ -109,6 +134,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "POST", Path: "/seen", Handler: plugin.Handle(s.seen)},
 			{Method: "GET", Path: "/subscriptions", Handler: plugin.Handle(s.devices)},
 			{Method: "POST", Path: "/subscriptions", Handler: plugin.HandleStatus(http.StatusCreated, s.subscribe)},
+			{Method: "POST", Path: "/subscriptions/app", Handler: plugin.HandleStatus(http.StatusCreated, s.subscribeApp)},
 			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: plugin.Handle(s.unsubscribe)},
 			{Method: "GET", Path: "/preferences", Handler: plugin.Handle(s.preferences)},
 			{Method: "PUT", Path: "/preferences", Handler: plugin.Handle(s.setPreferences)},
@@ -126,6 +152,8 @@ type Service struct {
 	connected  func(account int64) bool
 	singleUser bool
 	send       Sender
+	// apns sends to the native app; nil without Apple's key.
+	apns       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
 	dreamState map[int64]string
@@ -320,15 +348,23 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		if ctx.Err() != nil || s.connected(item.account) {
 			return
 		}
+		send := s.send
+		if device.Environment != "" {
+			send = s.apns
+		}
+		// An app registered before Apple's key was taken away waits for it to return.
+		if send == nil {
+			continue
+		}
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)
-		result, err := s.send(request, device, item.message)
+		result, err := send(request, device, item.message)
 		cancel()
 		if err == nil && result.Expired {
 			if err = s.records.expire(ctx, item.account, device); err != nil && ctx.Err() == nil {
 				slog.Warn("Studio could not remove an expired Push subscription")
 			}
 		} else if ctx.Err() == nil && (err != nil || result.Status < 200 || result.Status >= 300) {
-			slog.Warn("Studio Push delivery failed", "status", result.Status)
+			slog.Warn("Studio Push delivery failed", "status", result.Status, "reason", result.Reason)
 		}
 	}
 }

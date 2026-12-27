@@ -55,6 +55,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"ALTER TABLE media DROP COLUMN plays",
 		"ALTER TABLE media DROP COLUMN draft",
 		"ALTER TABLE media_verdicts DROP COLUMN teaches",
+		"ALTER TABLE push_subscriptions DROP COLUMN environment",
 		"DROP INDEX push_subscriptions_session",
 		"ALTER TABLE push_subscriptions DROP COLUMN session",
 		"ALTER TABLE sessions DROP COLUMN user_agent",

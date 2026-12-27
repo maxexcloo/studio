@@ -15,11 +15,13 @@ func (s *Service) key(w http.ResponseWriter, _ *http.Request, _ store.Account) {
 
 type deviceList struct {
 	Devices []Device `json:"devices"`
+	// App says the native app can register, which needs Apple's key.
+	App bool `json:"app"`
 }
 
 func (s *Service) devices(ctx context.Context, a store.Account, _ plugin.None) (deviceList, error) {
 	records, err := s.records.list(ctx, a.ID)
-	out := deviceList{make([]Device, 0, len(records))}
+	out := deviceList{Devices: make([]Device, 0, len(records)), App: s.apns != nil}
 	for _, record := range records {
 		out.Devices = append(out.Devices, record.Device)
 	}
@@ -31,6 +33,22 @@ func (s *Service) subscribe(ctx context.Context, a store.Account, in SubscribeRe
 	if err != nil {
 		return Device{}, err
 	}
+	return s.register(ctx, a, record)
+}
+
+// subscribeApp registers the native app, whose settings offer notifications only with Apple's key.
+func (s *Service) subscribeApp(ctx context.Context, a store.Account, in AppSubscribeRequest) (Device, error) {
+	if s.apns == nil {
+		return Device{}, plugin.Refuse(http.StatusConflict, "This Studio can't notify the app")
+	}
+	record, err := in.Record()
+	if err != nil {
+		return Device{}, err
+	}
+	return s.register(ctx, a, record)
+}
+
+func (s *Service) register(ctx context.Context, a store.Account, record Subscription) (Device, error) {
 	if !s.singleUser {
 		record.Session = plugin.Session(ctx)
 	}
