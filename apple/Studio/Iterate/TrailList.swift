@@ -104,6 +104,7 @@ struct TrailList: View {
     ForEach(trails) { trail in
       Button { press(trail) } label: { TrailRow(trail: trail, selected: selection.map { $0.contains(trail.id) }) }
         .buttonStyle(.plain)
+        .hovers()
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: beside ? 12 : 16, bottom: 6, trailing: 12))
         .listRowBackground(beside && selection == nil && trail.id == open ? AnyView(Rectangle().fill(.tint.opacity(0.14))) : nil)
@@ -191,7 +192,7 @@ struct TrailList: View {
         filter
       }
       .menuStyle(.button).frame(width: 32, height: 44)
-      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.frame(width: 36, height: 44)
+      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift]).help("New Session").frame(width: 36, height: 44)
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.borderless)
@@ -211,7 +212,9 @@ struct TrailList: View {
         sort
         filter
       }
-      ToolbarItem(placement: .primaryAction) { Button("New Session", systemImage: "plus") { go(Trail.fresh()) } }
+      ToolbarItem(placement: .primaryAction) {
+        Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift])
+      }
     }
   }
 
@@ -253,7 +256,7 @@ struct TrailList: View {
         if models.count > 1 || !model.isEmpty {
           Picker("Model", selection: $model) {
             Text("Any Model").tag("")
-            ForEach(models.map { ($0, session.catalogue.model($0)?.name ?? $0) }.sorted { $0.1 < $1.1 }, id: \.0) { Text($0.1).tag($0.0) }
+            ForEach(models.map { ($0, session.catalogue.model($0)?.name ?? "Unknown Model") }.sorted { $0.1 < $1.1 }, id: \.0) { Text($0.1).tag($0.0) }
           }
           .pickerStyle(.inline)
         }
@@ -286,12 +289,27 @@ struct TrailActions: View {
   let rename: () -> Void
   let delete: () -> Void
 
+  /// The parts in view beside the menu on a narrow screen, or the rest in it; every one by default.
+  enum Part { case first, rest }
+  var part: Part?
+
   private var link: URL { session.account.session.server.url.appending(path: "iterate/\(trail.id)") }
 
   var body: some View {
     Group {
-      Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await session.iterate.pin(trail) } }
-      Button("Rename…", systemImage: "pencil", action: rename)
+      if part != .rest {
+        Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await session.iterate.pin(trail) } }
+        Button("Rename…", systemImage: "pencil", action: rename)
+      }
+      if part != .first { others }
+    }
+    .disabled(trail.first == nil)
+    if part != .first {
+      Button("Delete", systemImage: "trash", role: .destructive, action: delete).disabled(session.iterate.writing(trail.id))
+    }
+  }
+
+  @ViewBuilder private var others: some View {
       Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
         router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
       }
@@ -303,22 +321,28 @@ struct TrailActions: View {
           NSPasteboard.general.setString(link.absoluteString, forType: .string)
         #endif
       }
-    }
-    .disabled(trail.first == nil)
-    Button("Delete", systemImage: "trash", role: .destructive, action: delete).disabled(session.iterate.writing(trail.id))
   }
 }
 
-/// A session's actions in its toolbar: each in view where there is room, else its rarer ones under one button.
+/// A session's actions in its toolbar: each in view where there is room, else Pin and Rename, with a new
+/// session and its rarer ones under one button.
 struct TrailMenu: View {
   let trail: TrailSummary
   let rename: () -> Void
   let delete: () -> Void
   let spread: Bool
+  let fresh: () -> Void
 
   var body: some View {
-    let actions = TrailActions(trail: trail, rename: rename, delete: delete)
-    if spread { actions } else { Menu("Iterate Actions", systemImage: "ellipsis") { actions } }
+    if spread {
+      TrailActions(trail: trail, rename: rename, delete: delete)
+    } else {
+      TrailActions(trail: trail, rename: rename, delete: delete, part: .first)
+      Menu("Iterate Actions", systemImage: "ellipsis") {
+        Section { Button("New Session", systemImage: "plus", action: fresh) }
+        TrailActions(trail: trail, rename: rename, delete: delete, part: .rest)
+      }
+    }
   }
 }
 

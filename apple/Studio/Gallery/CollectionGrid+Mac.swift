@@ -213,7 +213,7 @@
     }
   }
 
-  private final class GridView: NSCollectionView {
+  final class GridView: NSCollectionView {
     var selecting = false
     var clicked: (IndexPath, _ adding: Bool) -> Void = { _, _ in }
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
@@ -277,7 +277,7 @@
   }
 
   /// An item leaving the grid: its file for other apps, and itself for Studio's own screens.
-  private nonisolated final class DraggedItem: NSFilePromiseProvider, @unchecked Sendable {
+  nonisolated final class DraggedItem: NSFilePromiseProvider, @unchecked Sendable {
     private static let own = NSPasteboard.PasteboardType(UTType.studioItem.identifier)
     private var id = 0
     /// The provider holds its delegate weakly.
@@ -319,10 +319,10 @@
   }
 
   /// One item's tile, reused as the grid scrolls.
-  private final class TileItem: NSCollectionViewItem {
+  class TileItem: NSCollectionViewItem {
     static let id = NSUserInterfaceItemIdentifier("tile")
     private let loader = TilePicture()
-    private var tile: TileView { view as! TileView }
+    fileprivate var tile: TileView { view as! TileView }
 
     override func loadView() { view = TileView() }
 
