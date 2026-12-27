@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, isPhone, test, unique, viewer } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
 import { closeViewer, openResults, shown, tab, tile, viewerReady } from "./helpers";
 import { browser, civitaiPictures, pickFromMark } from "./helpers-browse";
 
@@ -123,5 +123,31 @@ test("Results arriving while away show at once in a gallery left at its top", as
   const [arrived] = (await generate(request, { prompt: `${prompt} later`, count: 4 })).results;
   await tab(page, "Images").click();
   await expect(tile(page, arrived!)).toBeInViewport();
+  expect(await offset()).toBe(0);
+});
+
+test("A reload comes back to the tile looked at, past the first page, and a new visit starts at the top", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("A place left"), count: 48 });
+  // Short pages, so the place lies several in.
+  await page.route(/\/api\/media\?/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("limit", "12");
+    return route.continue({ url: url.href });
+  });
+  await open(page, "/images");
+  const { offset, place } = await hold(page, 1500);
+  const before = await place();
+  await page.reload();
+  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
+  // Nor does it move once the page has settled.
+  await page.waitForTimeout(500);
+  expect(Math.abs((await place()) - before)).toBeLessThan(3);
+
+  await open(page, "/images");
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
+  await page.waitForTimeout(500);
   expect(await offset()).toBe(0);
 });
