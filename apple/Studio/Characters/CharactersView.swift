@@ -32,12 +32,16 @@ struct CharactersView: View {
 
   /// The characters as searched and sorted, worked out as either changes rather than while drawing.
   @State private var shown: [StoreCharacter] = []
-  /// How wide the screen is, which says how wide each card is without any of them being measured.
-  @State private var width = 0.0
+  #if os(macOS)
+    @AppStorage("appearance.accent") private var accent = "studio"
+  #else
+    /// How wide the screen is, which says how wide each card is without any of them being measured.
+    @State private var width = 0.0
 
-  private static let gap = 16.0
-  private var columns: Int { max(2, Int((width - Self.gap) / (164 + Self.gap))) }
-  private var side: Double { min(240, max(80, (width - Self.gap * Double(columns + 1)) / Double(columns))) }
+    private static let gap = 16.0
+    private var columns: Int { max(2, Int((width - Self.gap) / (164 + Self.gap))) }
+    private var side: Double { min(240, max(80, (width - Self.gap * Double(columns + 1)) / Double(columns))) }
+  #endif
 
   private struct Arranging: Equatable {
     let characters: [StoreCharacter]?
@@ -65,24 +69,7 @@ struct CharactersView: View {
 
   var body: some View {
     let chosen = chosen
-    ScrollView {
-      LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap, alignment: .top), count: columns), alignment: .leading, spacing: 20) {
-        ForEach(shown) { character in
-          let on = character.id == chosen?.id
-          Button { if on { edit(character) } else { picked = character.id } } label: {
-            CharacterCard(character: character, width: side, chosen: on)
-          }
-          .buttonStyle(.light)
-          .contextMenu { menu(character) }
-          .accessibilityAddTraits(on ? .isSelected : [])
-          .accessibilityHint(on ? "Edits the character." : "Chooses the character.")
-        }
-      }
-      .padding()
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .animation(.snappy, value: shown)
-    }
-    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    grid
     .safeAreaBar(edge: .bottom) {
       if let chosen {
         ActionBar {
@@ -122,6 +109,38 @@ struct CharactersView: View {
     } message: { _ in
       Text("Its pictures stay in your gallery.")
     }
+  }
+
+  private var grid: some View {
+    #if os(macOS)
+      CharacterGrid(characters: shown, chosen: chosen?.id, tint: StoreAccent(rawValue: accent).color, tap: tap) { menu($0) }
+        // Its last cards end above the bar, which the rest pass under.
+        .ignoresSafeArea(.container, edges: .bottom)
+    #else
+      ScrollView {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap, alignment: .top), count: columns), alignment: .leading, spacing: 20) {
+          ForEach(shown) { character in
+            let on = character.id == chosen?.id
+            Button { tap(character) } label: {
+              CharacterCard(character: character, width: side, chosen: on)
+            }
+            .buttonStyle(.light)
+            .contextMenu { menu(character) }
+            .accessibilityAddTraits(on ? .isSelected : [])
+            .accessibilityHint(on ? "Edits the character." : "Chooses the character.")
+          }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy, value: shown)
+      }
+      .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    #endif
+  }
+
+  /// The first tap chooses a character for the bar, and the next edits it.
+  private func tap(_ character: StoreCharacter) {
+    if character.id == chosen?.id { edit(character) } else { picked = character.id }
   }
 
   @ViewBuilder private func standIn(_ empty: Bool) -> some View {
@@ -226,25 +245,27 @@ struct CharactersView: View {
   }
 }
 
-private struct CharacterCard: View {
-  let character: StoreCharacter
-  let width: Double
-  let chosen: Bool
+#if os(iOS)
+  private struct CharacterCard: View {
+    let character: StoreCharacter
+    let width: Double
+    let chosen: Bool
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
-        .clipShape(.rect(cornerRadius: 16))
-        .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
-      Text(character.name)
-        .font(.headline)
-        .lineLimit(1)
-      Text(character.appearance)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(2)
+    var body: some View {
+      VStack(alignment: .leading, spacing: 4) {
+        Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
+          .clipShape(.rect(cornerRadius: 16))
+          .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
+        Text(character.name)
+          .font(.headline)
+          .lineLimit(1)
+        Text(character.appearance)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+      }
+      .contentShape(.rect)
+      .accessibilityElement(children: .combine)
     }
-    .contentShape(.rect)
-    .accessibilityElement(children: .combine)
   }
-}
+#endif
