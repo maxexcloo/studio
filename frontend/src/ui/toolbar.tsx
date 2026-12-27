@@ -16,20 +16,20 @@ export type ToolbarSlots = {
   select?: JSX.Element;
   /** The screen's own tools, such as Display or Duplicates. */
   tools?: JSX.Element;
-  /** Import or Upload, or the section's own actions as buttons. */
+  /** Import or Upload, or the section's own actions in `⋯`, directly left of the main button. */
   imports?: JSX.Element;
   /** New, or an action in words such as Delete All; last. */
   primary?: JSX.Element;
 };
 
-/** The right-hand controls: Zoom leads, then Sort, tools, imports, Select and the primary action. */
+/** The right-hand controls: Zoom leads, then Sort, Select, tools, imports (or their ⋯) and the primary action. */
 export const Actions = (props: ToolbarSlots) => (
   <>
     {props.zoom}
     {props.sort}
+    {props.select}
     {props.tools}
     {props.imports}
-    {props.select}
     {props.primary}
   </>
 );

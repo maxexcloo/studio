@@ -81,6 +81,7 @@ export default function Performance() {
       return {
         rows: rows.toSorted((a, b) => (sorting.descending ? -1 : 1) * byName(a, b)),
         sorted: "Name",
+        ascending: !sorting.descending,
         sortKey,
       };
     // Most runs first, and the shortest times; the other direction turns them over.
@@ -92,6 +93,7 @@ export default function Performance() {
           sign * ((value(a, label) ?? missing) - (value(b, label) ?? missing)) || byName(a, b),
       ),
       sorted: label,
+      ascending: sign > 0,
       sortKey,
     };
   };
@@ -237,6 +239,7 @@ export default function Performance() {
             <StatTable
               nameLabel="Model"
               sorted={averaged().sorted}
+              ascending={averaged().ascending}
               sortKey={averaged().sortKey}
               rows={averaged().rows}
             />
@@ -259,6 +262,7 @@ export default function Performance() {
             <StatTable
               nameLabel="Model"
               sorted={gateway().sorted}
+              ascending={gateway().ascending}
               sortKey={gateway().sortKey}
               rows={gateway().rows}
             />
@@ -269,6 +273,7 @@ export default function Performance() {
             <StatTable
               nameLabel="Model"
               sorted={fleet().sorted}
+              ascending={fleet().ascending}
               sortKey={fleet().sortKey}
               rows={fleet().rows}
             />

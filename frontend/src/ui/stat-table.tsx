@@ -49,12 +49,14 @@ export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
  * Records and their figures as a table: a header row naming each column over its unit, figures
  * right-aligned beneath. Columns no record has a value for are left out. A table too wide for its
  * card scrolls sideways within it, the names staying put. Where figures give their numbers, a
- * heading sorts by its column, largest first, and Name sorts A–Z.
+ * heading sorts by its column, largest first, and Name sorts A–Z; pressed again, it turns the order over.
  */
 export function StatTable(props: {
   rows: StatRow[];
   /** The column the rows arrive sorted by, `Name` (or `nameLabel`) for A–Z. */
   sorted?: string;
+  /** Whether that is smallest first, or A–Z; else Name is A–Z and figures largest first. */
+  ascending?: boolean;
   /** Changes when the caller re-sorts `rows`, clearing any local column sort. */
   sortKey?: string;
   /** Heading for the first column (defaults to `Name`). */
@@ -74,22 +76,41 @@ export function StatTable(props: {
   const unit = (label: string) =>
     props.rows.flatMap((r) => r.stats).find(([l, , , u]) => l === label && u)?.[3];
   const sortable = (label: string) => props.rows.some((r) => order(r, label) !== undefined);
-  const [chosen, setChosen] = createSignal<string>();
+  const [chosen, setChosen] = createSignal<{ label: string; ascending: boolean }>();
   createEffect(
     () => [props.sorted, props.sortKey] as const,
     () => setChosen(undefined),
   );
   const sort = () => {
-    const s = chosen() ?? props.sorted;
-    return s === "Name" ? firstColumn() : s;
+    const own = chosen();
+    if (own || !props.sorted) return own;
+    const label = props.sorted === "Name" ? firstColumn() : props.sorted;
+    return { label, ascending: props.ascending ?? label === firstColumn() };
+  };
+  const press = (label: string) => {
+    const now = sort();
+    setChosen({
+      label,
+      ascending: now?.label === label ? !now.ascending : label === firstColumn(),
+    });
+  };
+  const ariaSort = (label: string) => {
+    const now = sort();
+    return now?.label === label ? (now.ascending ? "ascending" : "descending") : undefined;
   };
   const rows = createMemo(() => {
     const by = chosen();
     if (!by) return props.rows;
-    if (by === firstColumn()) return [...props.rows].sort((a, b) => collate(a.name, b.name));
-    return [...props.rows].sort(
-      (a, b) => (order(b, by) ?? -Infinity) - (order(a, by) ?? -Infinity),
-    );
+    const sign = by.ascending ? 1 : -1;
+    if (by.label === firstColumn())
+      return [...props.rows].sort((a, b) => sign * collate(a.name, b.name));
+    // A row without the figure stays last either way.
+    return [...props.rows].sort((a, b) => {
+      const [x, y] = [order(a, by.label), order(b, by.label)];
+      return x === undefined || y === undefined
+        ? +(x === undefined) - +(y === undefined)
+        : sign * (x - y);
+    });
   });
   /** A column's heading, a button where the column sorts; the arrow sits in the gap between columns. */
   const heading = (label: string, numeric: boolean) => (
@@ -98,14 +119,14 @@ export function StatTable(props: {
         type="button"
         class={[
           "relative cursor-pointer touch-target rounded-sm outline-none focus-visible:status-focused",
-          sort() === label && "text-foreground",
+          ariaSort(label) && "text-foreground",
         ]}
-        onClick={() => setChosen(label)}
+        onClick={() => press(label)}
       >
         {label}
-        <Show when={sort() === label}>
+        <Show when={ariaSort(label)}>
           <Icon
-            of={numeric ? ArrowDown : ArrowUp}
+            of={ariaSort(label) === "ascending" ? ArrowUp : ArrowDown}
             class={["absolute top-0.5 size-3", numeric ? "right-full mr-0.5" : "left-full ml-0.5"]}
           />
         </Show>
@@ -119,17 +140,14 @@ export function StatTable(props: {
       <table class="w-full text-sm">
         <thead>
           <tr class="align-top text-xs text-muted">
-            <th
-              class={[sticky, "py-2 pl-4 font-normal"]}
-              aria-sort={sort() === firstColumn() ? "ascending" : undefined}
-            >
+            <th class={[sticky, "py-2 pl-4 font-normal"]} aria-sort={ariaSort(firstColumn())}>
               {heading(firstColumn(), false)}
             </th>
             <For each={columns()} keyed={(label) => label}>
               {(label) => (
                 <th
                   class="py-2 pl-4 text-right font-normal whitespace-nowrap last:pr-4"
-                  aria-sort={sort() === label() ? "descending" : undefined}
+                  aria-sort={ariaSort(label())}
                 >
                   {heading(label(), true)}
                   <Show when={unit(label())}>{(u) => <div class="opacity-70">{u()}</div>}</Show>

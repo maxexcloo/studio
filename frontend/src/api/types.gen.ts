@@ -1805,7 +1805,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: BenchmarkRunInput;
+    request: BenchmarkRequestInput;
     response: BenchmarkStatus;
     transport: "json";
   };
@@ -3347,7 +3347,7 @@ export type AgentMoveInput = { "from"?: string; "name": string; "to": string; };
 
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
-export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": StoreSuite; };
+export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"?: StoreSuite; };
 
 export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": Array<BenchmarkEntry> | null; };
 
