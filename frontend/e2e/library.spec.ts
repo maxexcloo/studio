@@ -326,7 +326,7 @@ test("A file opens the LoRA it holds @shared", async ({ page, request }) => {
     }),
   );
   await open(page, "/administration/files");
-  await expect(library(page).getByText(/^Harbour Anchor · /)).toBeVisible();
+  await expect(library(page).getByText("Harbour Anchor", { exact: true })).toBeVisible();
   await library(page).getByText(name, { exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
     "Harbour Anchor",
