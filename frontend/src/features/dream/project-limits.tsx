@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
@@ -8,12 +7,12 @@ import { useLibraryItems, useRecipes } from "../../queries/library";
 import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Chip, Chips } from "../../ui/chips";
+import { Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { type FamilyItem, familyGroups, ManyPicker } from "../../ui/many-picker";
+import { familyGroups } from "../../ui/many-picker";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { PickerChip } from "../../ui/picker-chip";
+import { NameChips, NamePicker } from "../../ui/name-picker";
 import { Reveal } from "../../ui/reveal";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
@@ -39,59 +38,6 @@ export function useLimitNames(): LimitNames {
 
 const pick = (all: Record<string, string>, labels: string[]) =>
   Object.keys(all).filter((k) => labels.includes(all[k]));
-
-/** Chosen names as removable chips, then what adds more. */
-function NameChips(props: {
-  label: string;
-  value: string[];
-  name: (v: string) => string;
-  onChange: (v: string[]) => void;
-  children: JSX.Element;
-}) {
-  return (
-    <Labelled label={props.label}>
-      <div class="flex flex-wrap items-center gap-2">
-        <For each={props.value}>
-          {(v) => (
-            <Chip
-              removeLabel={`Remove ${props.name(v)}`}
-              onRemove={() => props.onChange(props.value.filter((x) => x !== v))}
-            >
-              {props.name(v)}
-            </Chip>
-          )}
-        </For>
-        {props.children}
-      </div>
-    </Labelled>
-  );
-}
-
-/** Models, LoRAs or characters a project names: those chosen, and a searchable list that ticks them. */
-export const NamePicker = (props: {
-  label: string;
-  value: string[];
-  name: (v: string) => string;
-  groups: (q: string) => (readonly [string, FamilyItem[]])[];
-  onChange: (v: string[]) => void;
-}) => (
-  <NameChips label={props.label} value={props.value} name={props.name} onChange={props.onChange}>
-    <PickerChip label={props.label} tall text={props.value.length ? "Choose" : "Any"}>
-      {() => (
-        <ManyPicker
-          label={`Search ${props.label}`}
-          groups={props.groups}
-          id={(x) => x.id}
-          value={props.value}
-          onChange={props.onChange}
-          empty="No Matches"
-        >
-          {(x) => <span class="block truncate">{x().name}</span>}
-        </ManyPicker>
-      )}
-    </PickerChip>
-  </NameChips>
-);
 
 /** The request settings a project's cards keep to; nothing chosen allows any value. */
 export function ProjectLimits(props: {

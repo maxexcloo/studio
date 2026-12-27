@@ -109,7 +109,7 @@ const generateSchema = `"prompt":{"type":"string","description":"One finished, s
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference."},
-"characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches their pictures where the model takes references)."},
+"characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches any pictures they have where the model takes references)."},
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"Video reference roles in order; omit for a start frame."},
 "muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},

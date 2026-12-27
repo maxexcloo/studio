@@ -91,7 +91,7 @@ export function CharacterGrid(props: {
                 <Ring />
               </Show>
             </button>
-            <Show when={props.picked(c()) && props.pictures}>
+            <Show when={props.picked(c()) && props.pictures && picturesOf(c()).length}>
               <Menu
                 label={`${c().name} Pictures`}
                 trigger={(t) => (

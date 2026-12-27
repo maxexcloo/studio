@@ -2,55 +2,34 @@ import { Show } from "solid-js";
 
 import type { DreamCast } from "../../api/types.gen";
 import { useCharacters } from "../../queries/characters";
+import { ready } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
-import { familyGroups } from "../../ui/many-picker";
 import { SwitchRow } from "../../ui/switch";
-import { openCharacter } from "../characters/open";
-import { NamePicker } from "./project-limits";
+import { PeoplePicker } from "../characters/people-picker";
+import { noPictures } from "../composer/character-prompt";
 
-/** The people a project keeps: saved characters and the account's Taste cast; none chosen allows anyone. */
+/** The people a project keeps: saved characters, and those chosen in Taste; none chosen allows anyone. */
 export function ProjectCast(props: { value: DreamCast; onChange: (cast: DreamCast) => void }) {
   const me = useMe();
   const characters = useCharacters();
-  const all = () => characters.data ?? [];
-  // A character deleted since is left out, and goes with the next choice.
-  const chosen = () => all().filter((c) => props.value.characters?.includes(c.id));
-  const choose = (ids: number[]) => props.onChange({ ...props.value, characters: ids });
+  const chosen = () =>
+    (ready(characters) ?? []).filter((c) => props.value.characters?.includes(c.id));
   return (
     <Group title="Cast">
-      <div class="py-3">
-        <Show
-          when={all().length}
-          fallback={
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => openCharacter({ onSaved: (c) => choose([c.id]) })}
-            >
-              New Character…
-            </Button>
-          }
-        >
-          <NamePicker
-            label="Characters"
-            value={chosen().map((c) => String(c.id))}
-            name={(id) => all().find((c) => String(c.id) === id)?.name ?? ""}
-            groups={(q) =>
-              familyGroups(
-                all().map((c) => ({ id: String(c.id), name: c.name, family: "" })),
-                q,
-              )
-            }
-            onChange={(ids) => choose(ids.map(Number))}
-          />
+      <div class="space-y-2 py-3">
+        <PeoplePicker
+          value={props.value.characters ?? []}
+          onChange={(characters) => props.onChange({ ...props.value, characters })}
+        />
+        <Show when={noPictures(chosen())}>
+          {(note) => <p class="text-xs text-muted">{note()}</p>}
         </Show>
       </div>
       <Show when={hasPlugin(me, "taste")}>
         <SwitchRow
-          label="Taste Cast"
-          hint="Draws people from the cast in Taste."
+          label="Dream Characters"
+          hint="Also draws people from those chosen in Taste."
           checked={!!props.value.taste}
           onChange={(taste) => props.onChange({ ...props.value, taste })}
         />

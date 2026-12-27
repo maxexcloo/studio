@@ -4447,13 +4447,13 @@ export type TasteNoteEditInput = { "text": string; };
 
 export type TasteNoteFormInput = { "text": string; };
 
-export type TasteOwnerEditInput = { "areas"?: Array<string> | null; "cast"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
+export type TasteOwnerEditInput = { "areas"?: Array<string> | null; "characters"?: Array<number> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
 export type TastePattern = { "key": string; "kind": string; "phrase": string; };
 
-export type TastePreferenceEditInput = { "areas"?: Array<string> | null; "cast"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null; "characters"?: Array<number> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
-export type TastePreferences = { "areas": Array<string> | null; "cast"?: Array<string>; "dislikes": TasteSide; "likes": TasteSide; };
+export type TastePreferences = { "areas": Array<string> | null; "characters"?: Array<number>; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; "suggestions": Array<TasteSuggestion> | null; };
 

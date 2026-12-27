@@ -1,6 +1,7 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
   Drama,
+  Images,
   ListVideo,
   MessageSquare,
   Pencil,
@@ -34,12 +35,6 @@ import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import { setDrafting } from "../storyboard/open";
 import { openCharacter } from "./open";
-
-/** An appearance as Taste's cast keeps it: one line, cut at the end of a word. */
-const sketchOf = (appearance: string) => {
-  const line = appearance.trim().replace(/\s+/g, " ");
-  return line.length <= 200 ? line : line.slice(0, 201).replace(/[\s,;:-]+\S*$/, "");
-};
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -110,11 +105,11 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
   const navigate = useNavigate();
   const taste = useTaste(),
     saveTaste = useSaveTaste();
-  const cast = () => ready(taste)?.preferences.cast ?? [];
-  const inCast = () =>
-    cast().some((s) => s.toLowerCase() === sketchOf(c().appearance).toLowerCase());
+  const dreams = () => ready(taste)?.preferences.characters ?? [];
+  const inDreams = () => dreams().includes(c().id);
   const [confirming, setConfirming] = createSignal(false);
   const c = () => props.character;
+  const pictured = () => !!picturesOf(c()).length;
   return (
     <article class="flex gap-3 rounded-lg bg-(--card-surface) p-4">
       <button
@@ -130,12 +125,25 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
       <div class="min-w-0 flex-1">
         <h3 class="truncate text-base font-medium">{c().name}</h3>
         <p class="line-clamp-2 text-sm wrap-break-word text-muted">{c().appearance}</p>
+        <Show when={!pictured()}>
+          <p class="text-xs text-muted">No Pictures</p>
+        </Show>
       </div>
       <Menu
         label={`${c().name} Actions`}
         trigger={(t) => <MoreButton {...t} for={c().name} />}
         items={() => [
           { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+          ...(pictured()
+            ? []
+            : [
+                {
+                  label: "Make Pictures",
+                  description: "Keeps their face and build alike.",
+                  icon: <Icon of={Images} />,
+                  onSelect: () => openCharacter({ character: c(), step: "pictures" }),
+                },
+              ]),
           {
             label: "Use in Composer",
             description: ABOUT.inComposer,
@@ -160,11 +168,15 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
           ...(ready(taste) && hasPlugin(me, "dream")
             ? [
                 {
-                  label: "Add to Taste Cast",
-                  description: inCast() ? "Already in the cast." : "Dream draws people like them.",
+                  label: inDreams() ? "Remove From Dream Characters" : "Add to Dream Characters",
+                  description: inDreams() ? undefined : "Dream draws its people from them.",
                   icon: <Icon of={Drama} />,
-                  disabled: inCast(),
-                  onSelect: () => saveTaste.mutate({ cast: [...cast(), sketchOf(c().appearance)] }),
+                  onSelect: () =>
+                    saveTaste.mutate({
+                      characters: inDreams()
+                        ? dreams().filter((id) => id !== c().id)
+                        : [...dreams(), c().id],
+                    }),
                 },
               ]
             : []),

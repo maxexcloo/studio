@@ -20,10 +20,10 @@ export type LimitNames = {
   character: (id: number) => string | undefined;
 };
 
-/** Who a project casts, as short names: its characters, then the Taste cast. */
+/** Who a project casts, as short names: its characters, then those chosen in Taste. */
 export const castNames = (cast: DreamCast | undefined, names: LimitNames) => [
   ...(cast?.characters ?? []).flatMap((id) => names.character(id) ?? []),
-  ...(cast?.taste ? ["Taste Cast"] : []),
+  ...(cast?.taste ? ["Dream Characters"] : []),
 ];
 
 /** The limits a project sets, as short badges: recipes, models, LoRAs, aspects, sizes, transparency, ranges. */

@@ -7,6 +7,15 @@ const present = (...ids: (number | undefined)[]) => ids.filter((id): id is numbe
 export const picturesOf = (c: StoreCharacter) =>
   present(c.face, c.body, c.turnaround, c.angle, c.expressions, c.scene);
 
+/** Says which of the characters only their description can show, as they have no pictures yet. */
+export function noPictures(characters: StoreCharacter[]) {
+  const names = characters.filter((c) => !picturesOf(c).length).map((c) => c.name);
+  if (!names.length) return undefined;
+  return names.length === 1
+    ? `${names[0]} has no pictures yet, so only their description is used.`
+    : `${names.slice(0, -1).join(", ")} & ${names.at(-1)} have no pictures yet, so only their descriptions are used.`;
+}
+
 /** The two pictures picking a character attaches, as Studio's `Character.References` does. */
 export const referencesOf = (c: StoreCharacter) =>
   present(c.face, c.turnaround, c.body, c.angle).slice(0, 2);

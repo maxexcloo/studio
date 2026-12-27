@@ -5,6 +5,7 @@ import { ready } from "../../queries/client";
 import { Labelled } from "../../ui/group";
 import { familyGroups, ManyPicker } from "../../ui/many-picker";
 import { PickerChip } from "../../ui/picker-chip";
+import { noPictures } from "../composer/character-prompt";
 
 /** Which saved characters a storyboard or a shot shows; nothing while none are saved. */
 export function CastField(props: { value: number[]; onChange: (ids: number[]) => void }) {
@@ -45,6 +46,9 @@ export function CastField(props: { value: number[]; onChange: (ids: number[]) =>
             )}
           </PickerChip>
         </div>
+        <Show when={noPictures(chosen())}>
+          {(note) => <p class="text-xs text-muted">{note()}</p>}
+        </Show>
       </Labelled>
     </Show>
   );

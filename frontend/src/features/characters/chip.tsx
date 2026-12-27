@@ -10,7 +10,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { SearchField } from "../../ui/text-field";
-import { picturesOf } from "../composer/character-prompt";
+import { noPictures, picturesOf } from "../composer/character-prompt";
 import { CharacterGrid } from "../composer/reference-characters";
 import { openCharacter } from "./open";
 
@@ -97,7 +97,9 @@ export function CharactersChip(props: {
               <Icon of={Plus} />
             </Button>
           </div>
-          <Show when={props.note}>{(note) => <p class="text-xs text-muted">{note()}</p>}</Show>
+          <Show when={props.note ?? noPictures(kept())}>
+            {(note) => <p class="text-xs text-muted">{note()}</p>}
+          </Show>
           <CharacterGrid
             characters={listed()}
             q={q()}

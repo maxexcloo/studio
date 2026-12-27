@@ -39,8 +39,6 @@ export type Making = {
   /** Gathers the pictures made for it into one set. */
   run: string;
   onSaved?: (c: StoreCharacter) => void;
-  /** Writes the character and makes every picture as soon as the models are known. */
-  build?: boolean;
   /** Saved or cancelled, so the next opening starts afresh. */
   ended?: boolean;
 };
@@ -105,19 +103,14 @@ export function begin(from: From) {
   const c = from.character;
   const was = making();
   const same =
-    !!was &&
-    !was.ended &&
-    was.id === c?.id &&
-    (!from.source || was.source === from.source) &&
-    (!from.build || was.words === from.build);
+    !!was && !was.ended && was.id === c?.id && (!from.source || was.source === from.source);
   setMaking(
     same
-      ? { ...was, onSaved: from.onSaved }
+      ? { ...was, step: from.step ?? was.step, onSaved: from.onSaved }
       : {
           id: c?.id,
-          step: c ? "details" : from.build ? "pictures" : "start",
-          words: from.build ?? "",
-          build: !!from.build,
+          step: from.step ?? (c ? "details" : "start"),
+          words: "",
           source: from.source ?? 0,
           name: c?.name ?? "",
           appearance: c?.appearance ?? "",

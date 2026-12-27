@@ -1,5 +1,4 @@
 import { useNavigate } from "@solidjs/router";
-import { UserRoundPlus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
@@ -9,12 +8,9 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { EntryList } from "../../ui/entry-list";
 import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
-import { toast } from "../../ui/toast";
-import { openCharacter } from "../characters/open";
+import { PeoplePicker } from "../characters/people-picker";
 import { Asks } from "./asks";
 import { DreamRates, Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
@@ -69,32 +65,18 @@ export default function Taste() {
         </Show>
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Show when={hasPlugin(me, "dream")}>
-          <EntryList
-            title="Cast"
-            noun="Person"
-            empty="No People"
-            entries={prefs().cast ?? []}
-            onSave={(cast) => save.mutate({ cast })}
-            menu={(sketch) => [
-              {
-                label: "Build Character",
-                description: "Writes and pictures them.",
-                icon: <Icon of={UserRoundPlus} />,
-                onSelect: () =>
-                  openCharacter({
-                    build: sketch,
-                    onSaved: (c) =>
-                      void toast.success(`Created ${c.name}`, {
-                        action: {
-                          label: "Open",
-                          onClick: () =>
-                            navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
-                        },
-                      }),
-                  }),
-              },
-            ]}
-          />
+          <Group title="Dream Characters">
+            <div class="space-y-2 py-3">
+              <PeoplePicker
+                value={prefs().characters ?? []}
+                onChange={(characters) => save.mutate({ characters })}
+              />
+              <p class="text-xs text-muted">
+                Dream draws its people from these, and saves those it casts itself while there are
+                few.
+              </p>
+            </div>
+          </Group>
         </Show>
         <Show when={rates.isSuccess && rates.data}>{(r) => <DreamRates rates={r()} />}</Show>
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />

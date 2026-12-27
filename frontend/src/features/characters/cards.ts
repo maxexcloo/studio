@@ -128,7 +128,6 @@ export function useCards() {
     },
   );
   return {
-    ready: () => cards.isSuccess && !!usable().length,
     make,
     can,
     models: usable,
