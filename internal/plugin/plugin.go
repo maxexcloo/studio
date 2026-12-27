@@ -44,8 +44,8 @@ type Services struct {
 	DataDir string
 	// Connected reports whether an account has an open event stream.
 	Connected func(account int64) bool
-	// Disconnect closes an account's open event streams, forgetting its events when it was removed.
-	Disconnect func(account int64, removed bool)
+	// Disconnect closes an account's open event streams.
+	Disconnect func(account int64)
 	// Version is the build's version, "dev" for a local build.
 	Version string
 	// SingleUser reports whether Studio runs for one person with no sign-in or accounts.
@@ -413,13 +413,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.Publish = hub.Publish
 	services.Connected = hub.HasConnections
-	services.Disconnect = func(account int64, removed bool) {
-		if removed {
-			hub.DeleteAccount(account)
-		} else {
-			hub.DisconnectAccount(account)
-		}
-	}
+	services.Disconnect = hub.DisconnectAccount
 	ids, err := order(registered, configs)
 	if err != nil {
 		return nil, err

@@ -177,26 +177,32 @@ func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, lim
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", account).Scan(&account); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE id IN (SELECT id FROM media WHERE account_id=? LIMIT ?)
-			RETURNING id,path`, account, limit)
-		if err != nil {
-			return err
-		}
-		out, err = Collect(rows, func(rows *sql.Rows) (PurgedMedia, error) {
-			var m PurgedMedia
-			return m, rows.Scan(&m.ID, &m.Path)
-		})
-		if err != nil {
-			return err
-		}
-		for _, m := range out {
-			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", m.Path); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		out, err = purgeGallery(ctx, tx, account, limit)
+		return err
 	})
 	return out, err
+}
+
+func purgeGallery(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]PurgedMedia, error) {
+	rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE id IN (SELECT id FROM media WHERE account_id=? LIMIT ?)
+		RETURNING id,path`, account, limit)
+	if err != nil {
+		return nil, err
+	}
+	out, err := Collect(rows, func(rows *sql.Rows) (PurgedMedia, error) {
+		var m PurgedMedia
+		return m, rows.Scan(&m.ID, &m.Path)
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range out {
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", m.Path); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // UnmeasuredMedia lists media stored before Studio recorded sizes.

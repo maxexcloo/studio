@@ -62,6 +62,7 @@ const confirmations = (
   a: StoreAdminAccount,
   change: ReturnType<typeof useAdminChange>,
   items: number,
+  erased: string[],
 ) => ({
   gallery: {
     title: "Delete Gallery",
@@ -70,7 +71,10 @@ const confirmations = (
   },
   delete: {
     title: "Delete User",
-    body: `${a.name}'s account and gallery are permanently deleted.`,
+    body: `${a.name} is signed out for good and everything of theirs is permanently deleted:`,
+    list: erased,
+    after:
+      "What they added to the shared Library stays, and backups of Studio keep their copies. Studio can't undo this.",
     run: () => change.mutate({ op: "delete", id: a.id }),
   },
   disable: {
@@ -96,7 +100,29 @@ const confirmations = (
     run: () => change.mutate({ op: "taste", id: a.id }),
   },
 });
-type Confirmations = ReturnType<typeof confirmations>;
+type Confirmation = {
+  title: string;
+  body: string;
+  list?: string[];
+  after?: string;
+  run: () => void;
+};
+
+/** What deleting an account erases, naming only what this Studio has. */
+const erasedWith = (items: number, on: (plugin: string) => boolean) =>
+  [
+    items ? `Gallery and files (${count(items, "item")})` : "Gallery and files",
+    "Prompts, characters, collections and their own Library",
+    on("chat") && "Chats and the files in them",
+    on("taste") && "Taste",
+    on("dream") && "Dream projects and history",
+    on("compare") && "Comparisons",
+    on("shares") && "Share links",
+    on("civitai") && "Civitai key, bookmarks and lists",
+    on("reddit") && "Reddit feeds and bookmarks",
+    on("mcp") && "Connected agents and MCP servers, including those shared with everyone",
+    "Settings, queue and signed-in devices",
+  ].filter((line) => typeof line === "string");
 
 /** Users: everyone with an account, their group and role. */
 export default function Users() {
@@ -136,7 +162,14 @@ export default function Users() {
   const shown = createMemo((prev?: Dialog) => dialog() ?? prev);
   const confirmation = (d: Dialog) =>
     d.account &&
-    confirmations(d.account, change, items(d.account.id))[d.kind as keyof Confirmations];
+    (
+      confirmations(
+        d.account,
+        change,
+        items(d.account.id),
+        erasedWith(items(d.account.id), (plugin) => hasPlugin(me, plugin)),
+      ) as Record<string, Confirmation>
+    )[d.kind];
   return (
     <>
       <Toolbar
@@ -288,6 +321,14 @@ export default function Users() {
                   onConfirm={c().run}
                 >
                   <p>{c().body}</p>
+                  <Show when={c().list}>
+                    {(list) => (
+                      <ul class="my-2 list-disc space-y-0.5 pl-5">
+                        <For each={list()}>{(line) => <li>{line}</li>}</For>
+                      </ul>
+                    )}
+                  </Show>
+                  <Show when={c().after}>{(after) => <p>{after()}</p>}</Show>
                 </Confirm>
               )}
             </Match>
