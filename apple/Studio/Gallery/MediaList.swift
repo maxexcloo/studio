@@ -54,6 +54,12 @@ final class MediaList {
     await Task { await start() }.value
   }
 
+  /// Shows items already at hand until the list loads.
+  func seed(_ known: [StoreMedia]) {
+    guard !started, items.isEmpty else { return }
+    replace(ordered(known))
+  }
+
   private func start() async {
     listening = session.listen { [weak self] in self?.receive($0) }
     if query == GalleryQuery() {

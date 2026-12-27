@@ -83,6 +83,20 @@ extension Session {
     await submit(HttpapiJobFormInput(kind: "upscale", model: engine.id, parentId: item.id, request: request), saying: "Upscaling")
   }
 
+  /// Turns between an item's original and its latest upscale, or makes its first as last chosen.
+  func turnUpscale(of item: StoreMedia) async {
+    if item.upscaleId != nil { return await show(upscale: nil, of: item) }
+    await perform {
+      if let latest = try await send(API.getMediaUpscales(id: item.id)).max(by: { $0.id < $1.id }) {
+        await show(upscale: latest.id, of: item)
+      } else {
+        let engines = upscalers(for: item)
+        guard let engine = engines.first(where: { $0.id == catalogue.preferences?.upscaleEngine }) ?? engines.first else { return }
+        await upscale(item, with: engine, to: UpscaleSize(catalogue.preferences?.upscaleSize))
+      }
+    }
+  }
+
   /// Shows one of an item's upscales in its place, or its original.
   func show(upscale: Int?, of item: StoreMedia) async {
     await perform { tell(.mediaUpdated(try await send(API.putMediaUpscale(id: item.id, body: HttpapiUpscaleFormInput(upscaleId: upscale))))) }

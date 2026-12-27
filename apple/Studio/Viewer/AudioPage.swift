@@ -7,6 +7,10 @@ struct AudioPage: View {
   @Environment(Session.self) private var session
   let item: StoreMedia
   let showing: Bool
+  /// The room the bars take, which its words keep clear of.
+  var head = 0.0
+  var foot = 0.0
+  var keys: PageKeys?
   let tap: () -> Void
 
   @State private var player: AVPlayer?
@@ -67,13 +71,12 @@ struct AudioPage: View {
             }
         )
       }
-      .frame(height: 120)
+      .frame(minHeight: 40, maxHeight: 120)
       .accessibilityElement()
       .accessibilityLabel("Position")
       .accessibilityValue(clock(time) + " of " + clock(length))
       .accessibilityAdjustableAction { direction in
-        time = min(max(time + (direction == .increment ? 5 : -5), 0), length)
-        player?.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+        move(to: time + (direction == .increment ? 5 : -5))
       }
       HStack {
         Text(clock(time))
@@ -92,11 +95,16 @@ struct AudioPage: View {
         .contentTransition(.symbolEffect(.replace))
     }
     .padding(.horizontal, 24)
+    .padding(.top, head)
+    .padding(.bottom, foot)
     .frame(maxWidth: 640)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .contentShape(.rect)
     .onTapGesture(perform: tap)
-    .onChange(of: showing) { if !showing { pause() } }
+    .onChange(of: showing, initial: true) {
+      guard showing else { return pause() }
+      keys?.playing = .init(item: item.id) { playing ? pause() : play() } skip: { move(to: time + $0) }
+    }
     .onDisappear(perform: pause)
     .task(id: item.id) { wave = try? await session.send(API.getMediaWaveform(id: String(item.id))) }
     .task(id: playing) {
@@ -112,11 +120,17 @@ struct AudioPage: View {
     }
   }
 
+  private func move(to seconds: Double) {
+    time = min(max(seconds, 0), length)
+    player?.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+  }
+
   private func play() {
     if player == nil { player = session.player(for: item).map(AVPlayer.init(playerItem:)) }
     #if os(iOS)
       try? AVAudioSession.sharedInstance().setCategory(.playback)
     #endif
+    if time > 0 { player?.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }
     player?.play()
     playing = true
   }

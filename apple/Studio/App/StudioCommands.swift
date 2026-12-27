@@ -33,6 +33,7 @@ struct StudioCommands: Commands {
       Button("Go to Date…") { gallery?.date() }.disabled(gallery?.dated != true)
       Button("Refresh") { gallery?.refresh() }.disabled(gallery == nil)
       Divider()
+      Button("Thumbnails") { item?.thumbnails() }.disabled(item == nil)
       Button("Details") { item?.details() }.keyboardShortcut("i").disabled(item == nil)
       Divider()
     }
@@ -120,6 +121,7 @@ final class OpenedItem {
   private(set) var item: StoreMedia?
   /// What it acts on.
   @ObservationIgnored private(set) var current: StoreMedia?
+  @ObservationIgnored var thumbnails: () -> Void = {}
   @ObservationIgnored var details: () -> Void = {}
   @ObservationIgnored var delete: () -> Void = {}
   @ObservationIgnored private var settling: Task<Void, Never>?
