@@ -10,7 +10,6 @@ import { useMcpServers } from "../../queries/account";
 import {
   type ChatChange,
   createChat,
-  saveUnsent,
   sendMessage,
   titleFrom,
   updateChat,
@@ -20,6 +19,7 @@ import {
   useUpdateChat,
 } from "../../queries/chat";
 import { ready } from "../../queries/client";
+import { connection } from "../../queries/events";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -29,7 +29,7 @@ import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { CharactersChip } from "./characters-chip";
-import { askEdit, chatPrefs, draftPicked, saveChatPrefs, saveDraft } from "./current";
+import { askEdit, chatPrefs, draftPicked, saveChatPrefs } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
@@ -44,6 +44,7 @@ import {
 } from "./presets";
 import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
+import { keepUnsent, saveAllUnsent, saveUnsent } from "./unsent";
 
 export type Failure = { message: string; retry: () => void };
 
@@ -63,7 +64,8 @@ export function Composer(props: {
   const update = useUpdateChat();
   const fresh = () => props.id === "new";
   // Text stays local so typing never re-renders the thread. Each chat's unsent message is saved to
-  // the account; this browser's copy paints it at once and the account's replaces it until typing starts.
+  // the account; this browser's copy paints it at once and the account's replaces it until typing
+  // starts, unless this browser has text the account has yet to take.
   const [text, setText] = createSignal(
     () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
   );
@@ -73,15 +75,17 @@ export function Composer(props: {
   createEffect(
     () => (fresh() ? prefs.data?.chatDraft : props.conversation?.unsent),
     (unsent) => {
-      if (unsent !== undefined && typedIn !== props.id && !(fresh() && handover()?.text))
-        setText(unsent);
+      if (unsent === undefined || typedIn === props.id || chatPrefs.unsaved[props.id]) return;
+      if (!(fresh() && handover()?.text)) setText(unsent);
     },
   );
   const saveUnsentNow = (id: string, v: string) => {
-    saveDraft(id, v);
-    if (id === "new") savePrefs.mutate({ chatDraft: v });
-    else void saveUnsent(id, v).catch(() => {});
+    keepUnsent(id, v);
+    void saveUnsent(id);
   };
+  createEffect(connection, (now) => {
+    if (now === "live") saveAllUnsent();
+  });
   const { attachments, setAttachments, add, attach, uploading } = useAttachments(
     () => (fresh() && handover()) || { images: [] },
     readsImages,
@@ -100,6 +104,8 @@ export function Composer(props: {
     saveUnsentNow(saved.id, saved.text);
   };
   onCleanup(flushPending);
+  window.addEventListener("pagehide", flushPending);
+  onCleanup(() => window.removeEventListener("pagehide", flushPending));
   const replying = () => props.conversation?.status === "running";
 
   const type = (v: string) => {
@@ -196,9 +202,9 @@ export function Composer(props: {
     pending = undefined;
     setText("");
     setAttachments((l) => l.filter((a) => !items.includes(a)));
-    saveDraft(props.id, "");
+    keepUnsent(props.id, "");
     // Sending clears a chat's saved message; a new chat's is the account's to clear.
-    if (fresh()) savePrefs.mutate({ chatDraft: "" });
+    if (fresh()) void saveUnsent("new");
     const characters = freshCharacters();
     setHandover(undefined);
     saveChatPrefs({ model: model() });
@@ -231,6 +237,8 @@ export function Composer(props: {
         model: model(),
         steer: steer || undefined,
       });
+      // After any save still under way, whose text this message has just sent.
+      void saveUnsent(id);
     } catch (e) {
       // A failed send puts the text and attachments back, a refused kind marked with the reason.
       const refused = e instanceof StudioError && e.field;
