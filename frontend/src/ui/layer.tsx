@@ -148,10 +148,7 @@ export function Layer(props: LayerProps) {
               <NoticeSlot class="flex-1 px-2">
                 <Dialog.Title
                   as="div"
-                  class={[
-                    "flex shrink-0 items-center pr-2 pl-2 page-title",
-                    inApp && "md:sr-only",
-                  ]}
+                  class={["flex shrink-0 items-center pr-2 pl-2 page-title", inApp && "md:sr-only"]}
                 >
                   {props.title}
                 </Dialog.Title>
