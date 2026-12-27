@@ -43,6 +43,7 @@ struct ViewerView: View {
       #endif
       .task { await list.load() }
       .task(id: current) { await viewed() }
+      .onChange(of: current) { list.focus = current }
       .confirmationDialog("Delete Item", isPresented: $deleting, titleVisibility: .visible) {
         Button("Delete", role: .destructive) { remove() }
       } message: {
@@ -65,19 +66,11 @@ struct ViewerView: View {
   }
 
   private func pager(_ list: MediaList) -> some View {
-    ScrollView(.horizontal) {
-      LazyHStack(spacing: 0) {
-        ForEach(list.items) { item in
-          ViewerPage(item: item, showing: item.id == current) { withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() } }
-            .containerRelativeFrame([.horizontal, .vertical])
-            .onAppear { list.reached(item.id) }
-        }
-      }
-      .scrollTargetLayout()
+    Pager(list: list, current: $current) { item, showing in
+      ViewerPage(item: item, showing: showing) { withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() } }
+        .ignoresSafeArea()
+        .environment(session)
     }
-    .scrollIndicators(.hidden)
-    .scrollTargetBehavior(.paging)
-    .scrollPosition(id: $current)
     .accessibilityIdentifier("viewer")
   }
 
@@ -127,7 +120,7 @@ struct ViewerView: View {
 
   private func step(_ by: Int) -> KeyPress.Result {
     guard let current, let index = list.index(of: current), list.items.indices.contains(index + by) else { return .ignored }
-    withAnimation(.snappy(duration: 0.25)) { self.current = list.items[index + by].id }
+    self.current = list.items[index + by].id
     return .handled
   }
 

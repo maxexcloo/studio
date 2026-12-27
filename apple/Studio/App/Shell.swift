@@ -16,8 +16,8 @@ struct Shell: View {
       }
     }
     .tabViewStyle(.sidebarAdaptable)
-    .createAccessory()
-    .onStudioEvents(session.account.events) { session.receive($0) }
+    .createAccessory(shown: !router.full)
+    .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
         .environment(session)
@@ -38,7 +38,7 @@ private struct PlaceView: View {
 
   var body: some View {
     @Bindable var router = router
-    NavigationStack(path: $router.paths[place, default: []]) {
+    NavigationStack(path: $router[place]) {
       RouteView(route: place.root)
         .navigationDestination(for: Route.self) { RouteView(route: $0) }
     }
@@ -83,9 +83,9 @@ private struct SheetView: View {
 
 extension View {
   /// Create, above iPhone's tab bar and in the toolbar elsewhere.
-  fileprivate func createAccessory() -> some View {
+  fileprivate func createAccessory(shown: Bool) -> some View {
     #if os(iOS)
-      tabViewBottomAccessory { CreateBar() }
+      tabViewBottomAccessory(isEnabled: shown) { CreateBar() }
         .tabBarMinimizeBehavior(.onScrollDown)
     #else
       self

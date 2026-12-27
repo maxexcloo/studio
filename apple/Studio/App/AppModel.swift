@@ -22,17 +22,18 @@ final class AppModel {
   func start() async {
     guard case .starting = phase else { return }
     if let saved = try? await SessionStore().all().first {
-      open(StudioAccount(session: saved))
+      open(StudioAccount(saved))
     } else {
       phase = .signedOut(notice: nil)
     }
   }
 
   func signIn(to server: StudioServer, with credentials: Credentials) async throws {
-    let account = try await StudioAccount.signIn(to: server, with: credentials)
+    let saved = try await StudioClient(server: server).signIn(credentials)
+    try await SessionStore().save(saved)
     address = server.url.absoluteString
     UserDefaults.standard.set(address, forKey: "server")
-    open(account)
+    open(StudioAccount(saved))
   }
 
   /// Signs out here at once; Studio ends the session when it can be reached.
@@ -40,7 +41,7 @@ final class AppModel {
     guard let session else { return }
     session.stop()
     phase = .signedOut(notice: nil)
-    Task { try? await session.account.signOut() }
+    Task { try? await session.account.signOut(from: SessionStore()) }
   }
 
   private func open(_ account: StudioAccount) {
@@ -49,7 +50,7 @@ final class AppModel {
       guard let self, let session, self.session === session else { return }
       session.stop()
       phase = .signedOut(notice: "You were signed out. Sign in again to continue.")
-      Task { try? await account.signOut() }
+      Task { try? await account.signOut(from: SessionStore()) }
     }
     phase = .signedIn(session)
     session.start()

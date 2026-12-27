@@ -26,6 +26,17 @@ struct MediaGrid: View {
   }
 
   var body: some View {
+    // Measured around the scroll view, which is only as wide as what it holds.
+    GeometryReader { space in
+      ScrollViewReader { scroll in
+        grid
+          .onChange(of: space.size.width, initial: true) { width = space.size.width }
+          .onChange(of: list.focus) { if let focus = list.focus { scroll.scrollTo(focus) } }
+      }
+    }
+  }
+
+  private var grid: some View {
     ScrollView {
       if width > 0 {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns), spacing: gap) {
@@ -39,8 +50,8 @@ struct MediaGrid: View {
         }
       }
     }
+    .frame(maxWidth: .infinity)
     .accessibilityIdentifier("gallery")
-    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     .simultaneousGesture(pinch)
     .onDisappear { ahead?.cancel() }
   }

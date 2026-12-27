@@ -47,7 +47,7 @@ struct GalleryView: View {
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query) }
       .confirmationDialog(
-        deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence,
+        deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),
         titleVisibility: .visible, presenting: deleting
       ) { ids in
         Button("Delete", role: .destructive) {
@@ -240,7 +240,7 @@ private struct AccountMenu: View {
 
 extension Binding {
   /// Whether an optional holds something, for what presents it; dismissing empties it.
-  var presence: Binding<Bool> where Value: ExpressibleByNilLiteral & Equatable {
-    Binding<Bool> { wrappedValue != nil } set: { if !$0 { wrappedValue = nil } }
+  func presence<Wrapped>() -> Binding<Bool> where Value == Wrapped? {
+    Binding<Bool>(get: { wrappedValue != nil }, set: { if !$0 { wrappedValue = nil } })
   }
 }

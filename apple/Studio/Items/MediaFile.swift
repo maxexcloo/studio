@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// An item's file, fetched only once something takes it: a share, a drop or a download.
-struct MediaFile: Transferable, Sendable {
+nonisolated struct MediaFile: Transferable, Sendable {
   let id: Int
   let name: String
   let client: StudioClient
@@ -27,7 +27,7 @@ struct MediaFile: Transferable, Sendable {
   }
 
   /// The file in a folder of its own, under its name.
-  nonisolated func fetch() async throws -> URL {
+  func fetch() async throws -> URL {
     let file = try await client.download(API.getMediaFile(id: String(id), size: clean ? "clean" : nil))
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

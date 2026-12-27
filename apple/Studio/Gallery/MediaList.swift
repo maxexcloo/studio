@@ -20,6 +20,8 @@ final class MediaList {
   /// The items by the day they were made, where the list is in that order.
   private(set) var days: [Day] = []
   private(set) var state = State.loading
+  /// The item last shown full screen, which the list keeps in view to return to.
+  var focus: Int?
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var places: [Int: Int] = [:]
@@ -107,8 +109,6 @@ final class MediaList {
     case .mediaCreated(let item):
       if query.holds(item) == true, query.sort == .newest, places[item.id] == nil {
         replace([item] + items)
-      } else if let parent = item.parentId, places[parent] != nil, query.ids.isEmpty == false {
-        break
       }
     case .mediaUpdated(let item), .mediaMarked(let item), .mediaVerdict(let item):
       // A disliked item stays until the list is next read, so nothing moves under the finger.
@@ -163,7 +163,7 @@ final class MediaList {
   private static func day(of item: StoreMedia) -> Date { Calendar.current.startOfDay(for: item.made) }
 }
 
-extension StoreMedia: @retroactive Identifiable {
+nonisolated extension StoreMedia: @retroactive Identifiable {
   var made: Date { Date(timeIntervalSince1970: Double(createdAt) / 1000) }
 
   var liked: Bool { verdict == GalleryQuery.Rating.star.rawValue }
