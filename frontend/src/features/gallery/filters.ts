@@ -5,10 +5,10 @@ import { chatOf, comparisonOf, ofChats } from "./stack";
 import {
   choices,
   choose,
-  clearFilters,
   FACETS,
   narrowedWithEntry,
   setTransient,
+  showAll,
   SORTS,
   transient,
   viewIsOrigin,
@@ -181,8 +181,7 @@ const viewOf = (f: StoreGalleryFilterInput) => {
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
   setTransient(kind, {});
-  choose(kind, { view: "all" });
-  clearFilters(kind);
+  showAll(kind);
   choose(kind, {
     view: viewOf(f),
     saved: view.id,

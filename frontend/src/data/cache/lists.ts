@@ -122,6 +122,10 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   refreshAfter(client, key, fetching);
 }
 
+/** Marks a hidden page's query stale, for `refetchVisible` to read once it shows. */
+const markStale = (client: QueryClient, query: Query) =>
+  void client.invalidateQueries({ exact: true, queryKey: query.queryKey, refetchType: "none" });
+
 /**
  * Refetches `key` once `fetching` settles, however often it is asked to. The refetch starts after
  * the cache has told its readers the result landed: Solid Query holds a query's shown data while a
@@ -133,6 +137,8 @@ function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unkn
   const refresh = () =>
     void setTimeout(() => {
       const query = client.getQueryCache().find({ exact: true, queryKey: key });
+      // Hidden, it waits to be shown, stale again as the result that landed marked it fresh.
+      if (query && !queryVisible(query)) return markStale(client, query);
       if (!query || !refetchBeside(client, query))
         void client.invalidateQueries({ exact: true, queryKey: key });
     });
@@ -248,19 +254,15 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
         // Lists refetched beside their query and hidden-tab queries take no eager refetch of their own.
         const quiet = new Set<Query>();
         for (const query of client.getQueryCache().findAll(filters)) {
-          if (!queryVisible(query)) {
-            quiet.add(query);
-            void client.invalidateQueries({
-              exact: true,
-              queryKey: query.queryKey,
-              refetchType: "none",
-            });
-            continue;
-          }
           const fetching =
             beside.get(query.queryHash) ??
             (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);
           if (fetching) refreshAfter(client, query.queryKey, fetching);
+          if (!queryVisible(query)) {
+            quiet.add(query);
+            markStale(client, query);
+            continue;
+          }
           if (beside.has(query.queryHash) || (!fetching && refetchBeside(client, query)))
             quiet.add(query);
         }

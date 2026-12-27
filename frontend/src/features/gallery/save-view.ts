@@ -14,7 +14,7 @@ import {
   choose,
   filtersChanged,
   galleryPage,
-  narrowedWithEntry,
+  transient,
   viewIsRating,
   type Kind,
 } from "./state";
@@ -53,7 +53,10 @@ export function useSaveViewAs(kind: () => Kind) {
       .filter(Boolean)
       .join(" · ") || TABS[galleryPage(kind())].label;
   /** Whether a view can hold what shows: not Review's deck, nor one run's, chat's or link's items. */
-  const offered = () => c().view !== "review" && !narrowedWithEntry(kind());
+  const offered = () => {
+    const { set, ids, thread, similar } = transient(kind());
+    return c().view !== "review" && !(set || ids || thread || similar);
+  };
   return {
     offered,
     /** Whether anything is filtered, searched or sorted to save. */

@@ -27,12 +27,11 @@ import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import {
   choices,
-  choose,
-  clearFilters,
   filtersChanged,
   kindAt,
   narrowedWithEntry,
   setTransient,
+  showAll,
   transient,
 } from "../gallery/state";
 import { iteratePath } from "../iterate/shown";
@@ -104,9 +103,7 @@ export function TopBar() {
         filtersChanged(kind) > 0 ||
         narrowedWithEntry(kind)
       ) {
-        if (c.view !== "all") choose(kind, { view: "all" });
-        clearFilters(kind);
-        if (choices(kind).sort !== "newest") choose(kind, { sort: "newest" });
+        showAll(kind, { sort: "newest" });
         setTransient(kind, {});
         scrollToTop(p);
         return;
