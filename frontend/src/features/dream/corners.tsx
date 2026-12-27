@@ -62,11 +62,11 @@ export function Corners(props: {
                   corner(props.alone),
                   revealed(props.controls),
                   // Clips reserve room for video controls at the bottom right; images use the card's width.
-                  props.video ? "max-w-[calc(100%-11.5rem)]" : "max-w-[calc(100%-1.5rem)]",
+                  props.video ? "max-w-[calc(100%-14.5rem)]" : "max-w-[calc(100%-1.5rem)]",
                   "gap-1.5 px-4 text-sm",
                 ]}
               >
-                <span class="text-xs opacity-70">{s().axis}</span>
+                <span class="shrink-0 text-xs whitespace-nowrap opacity-70">{s().axis}</span>
                 <span class="min-w-0 truncate">{s().all[s().shown]?.label}</span>
                 <span class="shrink-0 text-xs whitespace-nowrap opacity-70 tabular-nums">
                   {s().shown + 1} of {s().all.length}

@@ -49,6 +49,9 @@ func (a API) pageCounts(ctx context.Context, account store.Account, in kindQuery
 		return store.GalleryCounts{}, plugin.ToolError{Message: "Choose image, video or audio"}
 	}
 	counts, err := a.DB.CountPages(ctx, account.ID, in.Kind)
+	if err == nil {
+		counts.Best, err = a.Gallery.RanksBest(ctx, account.ID)
+	}
 	return counts, itemError(err)
 }
 

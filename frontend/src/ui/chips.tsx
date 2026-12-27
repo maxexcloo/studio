@@ -48,7 +48,7 @@ export function Chip(props: {
   disabled?: boolean;
 }) {
   const cls = () => [
-    "inline-flex w-fit shrink-0 items-center gap-1 rounded-field bg-default px-2 text-xs leading-5 font-medium",
+    "inline-flex max-w-full min-w-0 w-fit shrink-0 items-center gap-1 overflow-hidden rounded-field bg-default px-2 text-xs leading-5 font-medium",
     TONES[props.tone ?? "default"],
     // A small chip sits inline in a line of text, so it adds no height.
     props.size !== "sm" && "py-0.5",
@@ -104,10 +104,10 @@ export function ToggleChip(props: {
       role={props.radio ? "radio" : undefined}
       aria-checked={props.radio ? on() : undefined}
       aria-pressed={props.radio ? undefined : on()}
-      class="max-w-full gap-1.5 aria-[checked=true]:bg-(--selected) aria-[pressed=true]:bg-(--selected)"
+      class="max-w-full gap-1.5 overflow-hidden aria-[checked=true]:bg-(--selected) aria-[pressed=true]:bg-(--selected)"
       onClick={() => props.onChange(!props.pressed)}
     >
-      {props.children}
+      <span class="min-w-0 truncate">{props.children}</span>
       <Show when={props.pressed}>
         <Icon of={Check} />
       </Show>

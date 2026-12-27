@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // fewTools is how many tools a step sends whole before non-core built-in or connected tools are
@@ -37,7 +38,7 @@ var findDefinition = radiance.ChatTool{Type: "function", Function: radiance.Tool
 
 // findTools offers the searchable tools whose names and descriptions share the most words with the
 // query, best first, marking them found.
-func findTools(tools map[string]plugin.Tool, raw string, found map[string]bool) any {
+func findTools(tools map[string]plugin.Tool, raw string, found *[]string) any {
 	var args struct{ Query string }
 	_ = json.Unmarshal([]byte(raw), &args)
 	words := strings.Fields(strings.ToLower(args.Query))
@@ -64,11 +65,28 @@ func findTools(tools map[string]plugin.Tool, raw string, found map[string]bool) 
 	slices.SortStableFunc(matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
 	listed := []map[string]string{}
 	for _, m := range matches[:min(len(matches), mostFound)] {
-		found[m.name] = true
+		*found = discovered(*found, m.name)
 		listed = append(listed, map[string]string{"name": m.name, "description": radiance.Truncate(tools[m.name].Description, 300)})
 	}
 	if len(listed) == 0 {
 		return map[string]string{"error": "No matching tool found; try other words"}
 	}
 	return map[string]any{"found": listed}
+}
+
+// discovered adds a tool's name to the found ones unless it is there.
+func discovered(found []string, name string) []string {
+	if slices.Contains(found, name) {
+		return found
+	}
+	return append(found, name)
+}
+
+// offeredTool is a tool as the model is offered it.
+func offeredTool(name string, tool plugin.Tool, a store.Account) radiance.ChatTool {
+	schema := tool.Schema(a.Role == store.Administrator)
+	if name == "generate" {
+		schema = chatSchema(schema)
+	}
+	return radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}}
 }

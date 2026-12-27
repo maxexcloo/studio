@@ -36,6 +36,8 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
+**Build Character** on a person in **Dream › Taste**'s cast writes their name and appearance and makes every card in one go, ready to check and **Create**; **Add to Taste Cast** on a character goes the other way, so Dream draws people like them.
+
 **Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
 
 The **Character Wizard** guides you through creating or updating a character in three steps:
@@ -73,7 +75,7 @@ The viewer's **Details** panel shows an item's full version family from original
 ## Decide Between Options
 
 - **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds, or several prompts against several models in one matrix. **Scout First** makes two images on each model, then waits: keep the models worth more, drop the rest and **Run Remaining**. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
-- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs. **Review Run** and **Review Chat**, in the menus of results, replies and chats, deal just that run or chat; **Mark Rest Viewed** there clears what is left once you have kept your favourites, **Undo** brings it back, and Back returns to where you were.
+- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs. **Review Run** and **Review Chat**, in the menus of results, replies and chats, deal just that run or chat; **Mark Rest Viewed** there clears what is left once you have kept your favourites, **Undo** brings it back, and Back returns to where you were. Sort by **Best First** to start with what looks most like your likes and least like your dislikes, with an occasional wildcard; nothing is hidden. It appears once an embedding model is set and you have liked and disliked at least ten items each.
 - **Differences:** toggle in the gallery's View menu to show a short label on each tile describing what sets it apart from the rest of its run.
 
 ## Ask for It in Chat

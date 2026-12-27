@@ -252,8 +252,12 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
-	case filter.Sort == "shuffle":
-		order, err := s.shuffleOrder(ctx, account, filter, clause, args)
+	case filter.Sort == "best", filter.Sort == "shuffle":
+		read := s.shuffleOrder
+		if filter.Sort == "best" {
+			read = s.bestOrder
+		}
+		order, err := read(ctx, account, filter, clause, args)
 		if err != nil || offset >= len(order) {
 			return []Media{}, err
 		}
@@ -354,6 +358,36 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 		return nil, err
 	}
 	s.shuffles.put(key, order)
+	return order, nil
+}
+
+// bestOrder is the best sort's order. With a seed it is kept as a shuffle's is, so rating an item
+// doesn't move the rest.
+func (s *Store) bestOrder(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any) ([]int64, error) {
+	key := shuffleKey(account, filter)
+	if filter.Seed != "" {
+		if order, ok := s.shuffles.get(key); ok {
+			return order, nil
+		}
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
+	if err != nil {
+		return nil, err
+	}
+	order, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	})
+	if err == nil && s.RankBest != nil {
+		order, err = s.RankBest(ctx, account, order)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if filter.Seed != "" {
+		s.shuffles.put(key, order)
+	}
 	return order, nil
 }
 

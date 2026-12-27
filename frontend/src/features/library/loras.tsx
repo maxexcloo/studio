@@ -18,6 +18,7 @@ import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { useCivitaiInstall } from "../../queries/civitai";
 import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../queries/library";
 import { KINDS, useFamilyName } from "../../queries/models";
@@ -363,13 +364,14 @@ export function Loras() {
           <Show when={installs()}>
             <Button
               variant="secondary"
+              label={desktop() ? undefined : "New LoRA"}
               onClick={() => {
                 setAdded((n) => n + 1);
                 setAdding(true);
               }}
             >
               <Icon of={Plus} />
-              New LoRA
+              <Show when={desktop()}>New LoRA</Show>
             </Button>
           </Show>
         }

@@ -76,6 +76,7 @@ export const queueState = (counts: object) => ({
   failed: 0,
   held: false,
   heldGroups: [],
+  heldModels: [],
   paused: false,
   queued: 0,
   running: 0,

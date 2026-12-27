@@ -213,7 +213,7 @@ function Body(props: { project: DreamProject }) {
         <div class="space-y-1 py-3">
           <For each={brief()}>
             {([label, value]) => (
-              <p class="text-sm">
+              <p class="text-sm wrap-break-word">
                 <span class="text-muted">{label}: </span>
                 {value}
               </p>

@@ -42,14 +42,19 @@ export function sideLabel(axis: string | undefined, label: string, name: (id: st
   return id ? `${lead} ${name(id)}` : label.split(" + ").map(name).join(" + ");
 }
 
-/** The Library names of any LoRAs `media` used, skipping unnamed raw IDs. */
+/** The Library names (with strength) of any LoRAs `media` used, skipping unnamed raw IDs. */
 export const mediaLoraNames = (
   media?: StoreMedia,
   loraTitle?: (id: string) => string | undefined,
 ) =>
   (media?.settings?.loras ?? [])
-    .map((l) => named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]))
-    .filter((name): name is string => !!name);
+    .map((l) => {
+      const name = named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]);
+      if (!name) return "";
+      const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
+      return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
+    })
+    .filter(Boolean);
 
 /** Consistent metadata line for a deck card: model, LoRAs, clip length, and when it was made. */
 export const mediaCaption = (

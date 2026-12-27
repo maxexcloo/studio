@@ -162,12 +162,17 @@ function Panel(
           >
             <div class="flex items-center gap-3">
               <NoticeSlot class="flex-1">
-                <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
+                <Dialog.Title class="min-w-0 flex-1 align-middle text-lg font-semibold wrap-break-word text-foreground">
                   {props.title}
                 </Dialog.Title>
                 {props.actions}
               </NoticeSlot>
-              <Button variant="ghost" label="Close" class="-mr-2" onClick={() => props.dismiss()}>
+              <Button
+                variant="ghost"
+                label="Close"
+                class="-mr-2 shrink-0"
+                onClick={() => props.dismiss()}
+              >
                 <Icon of={X} />
               </Button>
             </div>

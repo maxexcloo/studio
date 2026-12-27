@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { MessageSquare, Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
+import { Drama, MessageSquare, Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -10,7 +10,9 @@ import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useCharacters, useDeleteCharacter } from "../../queries/characters";
+import { ready } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { useSaveTaste, useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -22,6 +24,12 @@ import { picturesOf } from "../composer/character-prompt";
 import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import { openCharacter } from "./open";
+
+/** An appearance as Taste's cast keeps it: one line, cut at the end of a word. */
+const sketchOf = (appearance: string) => {
+  const line = appearance.trim().replace(/\s+/g, " ");
+  return line.length <= 200 ? line : line.slice(0, 201).replace(/[\s,;:-]+\S*$/, "");
+};
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -90,6 +98,11 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
   const me = useMe();
   const remove = useDeleteCharacter();
   const navigate = useNavigate();
+  const taste = useTaste(),
+    saveTaste = useSaveTaste();
+  const cast = () => ready(taste)?.preferences.cast ?? [];
+  const inCast = () =>
+    cast().some((s) => s.toLowerCase() === sketchOf(c().appearance).toLowerCase());
   const [confirming, setConfirming] = createSignal(false);
   const c = () => props.character;
   return (
@@ -106,7 +119,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
       </button>
       <div class="min-w-0 flex-1">
         <h3 class="truncate text-base font-medium">{c().name}</h3>
-        <p class="line-clamp-2 text-sm text-muted">{c().appearance}</p>
+        <p class="line-clamp-2 text-sm wrap-break-word text-muted">{c().appearance}</p>
       </div>
       <Menu
         label={`${c().name} Actions`}
@@ -122,6 +135,17 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
               navigate("/create");
             },
           },
+          ...(ready(taste) && hasPlugin(me, "dream")
+            ? [
+                {
+                  label: "Add to Taste Cast",
+                  description: inCast() ? "Already in the cast." : "Dream draws people like them.",
+                  icon: <Icon of={Drama} />,
+                  disabled: inCast(),
+                  onSelect: () => saveTaste.mutate({ cast: [...cast(), sketchOf(c().appearance)] }),
+                },
+              ]
+            : []),
           ...(hasPlugin(me, "chat")
             ? [
                 {

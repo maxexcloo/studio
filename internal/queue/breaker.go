@@ -139,6 +139,19 @@ func (q *Queue) announcePauses(ctx context.Context, tripped string) {
 	}
 }
 
+// refusedAsAsked reports a request the generator refused for how it was asked, which the rest of its
+// run on that model would likely meet too; a prompt refused for its content says nothing of theirs.
+func refusedAsAsked(err error) bool {
+	status, message := 0, ""
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		status, message = response.Status, response.Message
+	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
+		status, message = upstream.Status, upstream.Message+" "+upstream.Detail
+	}
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusTooManyRequests &&
+		!hasErr[Permanent](err) && !radiance.ContentError(status, message)
+}
+
 // breaks reports whether a run's failure counts against its model: not a cancel, a request the
 // person or Studio refused or one the generator rejected as asked. A load the machine was too
 // crowded for (`radiance.Crowded`) counts, as its tries are spent by then, and so does a run that

@@ -76,7 +76,7 @@ func TestChatSummarisesTrimmedTurns(t *testing.T) {
 		case strings.HasPrefix(system, titleInstruction):
 			return radiance.ChatMessage{Role: "assistant", Content: "Lighthouses"}, nil
 		default:
-			systems <- system
+			systems <- system + messages[len(messages)-1].Content
 			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
 		}
 	}, func(kind string, value any) {

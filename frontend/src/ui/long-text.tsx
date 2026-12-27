@@ -31,7 +31,7 @@ export function LongText(props: {
   );
   const folded = () => long() && !all();
   return (
-    <div>
+    <div class="min-w-0 flex-1">
       <div
         ref={el}
         class={[

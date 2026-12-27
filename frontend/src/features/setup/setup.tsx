@@ -98,7 +98,7 @@ export default function Setup() {
       routed
       preventScroll={false}
       onClose={() => void close()}
-      class="bottom-auto! h-(--visual-viewport-height) translate-y-(--vvtop)"
+      class="top-(--vvtop)! bottom-auto! h-(--visual-viewport-height)"
     >
       <Show when={!closing()}>
         <header class="shrink-0">

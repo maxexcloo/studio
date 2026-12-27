@@ -43,13 +43,18 @@ const since = (d: Exclude<DateRange, "">) =>
 
 const span = (l: Length): { min?: number; max?: number } => (l === "any" ? {} : LENGTHS[l]);
 
+const LOADED = Date.now();
+/** What a sort keeps its order by; Best First ranks afresh, with what has arrived, on each load. */
+const seedOf = (c: Choices) =>
+  c.sort === "shuffle" ? c.seed : c.sort === "best" ? `${c.seed}.${LOADED}` : undefined;
+
 /** The choices as list query parameters, as the data layer builds them. */
 export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
   const collection = c.view.startsWith("collection:") ? c.view.slice(11) : undefined;
   const f: MediaFilter = {
     kind,
     sort: c.sort,
-    seed: c.sort === "shuffle" ? c.seed : undefined,
+    seed: seedOf(c),
     q: c.view === "review" ? undefined : c.q.trim() || undefined,
     collection,
     review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,

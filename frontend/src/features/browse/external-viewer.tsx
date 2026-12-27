@@ -397,7 +397,7 @@ export function ExternalViewer(props: {
         }
         hideBar={!actions().length && !offer()}
         bar={
-          <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
+          <div role="toolbar" class="flex min-w-0 flex-wrap items-center justify-center gap-0.5">
             <For each={actions()} keyed={(a) => a.label}>
               {(a) => (
                 // A portrait tablet has no room for eight names.

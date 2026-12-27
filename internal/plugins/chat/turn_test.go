@@ -540,9 +540,9 @@ func TestChatFindsConnectedTools(t *testing.T) {
 	for i := range fewTools {
 		tools[fmt.Sprintf("home__sensor_%d", i)] = plugin.Tool{Description: "Read a sensor."}
 	}
-	found := map[string]bool{}
-	got, _ := json.Marshal(findTools(tools, `{"query":"turn on the light"}`, found))
-	if !found["home__light_on"] || len(found) != 1 || !strings.Contains(string(got), "home__light_on") {
+	var found []string
+	got, _ := json.Marshal(findTools(tools, `{"query":"turn on the light"}`, &found))
+	if !slices.Equal(found, []string{"home__light_on"}) || !strings.Contains(string(got), "home__light_on") {
 		t.Fatalf("found %v from %s", found, got)
 	}
 }

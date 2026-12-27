@@ -169,7 +169,7 @@ function Words(props: { post: RedditPost }) {
   return (
     <div class="flex size-full flex-col gap-2 p-3">
       <Icon of={props.post.link ? LinkIcon : Type} class="size-4 shrink-0 text-muted" />
-      <p class="line-clamp-5 text-sm font-medium">{props.post.title}</p>
+      <p class="line-clamp-5 text-sm font-medium wrap-break-word">{props.post.title}</p>
       <Show when={props.post.link}>
         <p class="truncate text-xs text-muted">{domain(props.post.link!)}</p>
       </Show>
@@ -402,7 +402,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         <div class="flex gap-3 px-4 pb-1 text-sm">
           <div class="min-w-0 flex-1 space-y-1">
             <Show when={excerpt()}>
-              <p class="line-clamp-4 text-muted">{excerpt()}</p>
+              <p class="line-clamp-4 wrap-break-word text-muted">{excerpt()}</p>
             </Show>
             <Show when={props.post.link}>
               <a

@@ -91,7 +91,7 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.setTitle || props.item.setNotes}>
         <div class="space-y-0.5 py-1.5 text-xs">
           <Show when={props.item.setTitle}>
-            <p class="font-medium text-foreground">{props.item.setTitle}</p>
+            <p class="font-medium wrap-break-word text-foreground">{props.item.setTitle}</p>
           </Show>
           <Show when={props.item.setNotes}>
             <LongText of={props.item.id} class="whitespace-pre-line text-muted">

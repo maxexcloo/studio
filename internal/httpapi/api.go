@@ -165,6 +165,7 @@ func (a API) Routes() []Route {
 		{Pattern: "POST /api/queue/groups/{group}/cancel", Handler: plugin.Handle(a.cancelGroup)},
 		{Pattern: "POST /api/queue/groups/{group}/cancel-waiting", Handler: plugin.Handle(a.cancelWaitingGroup)},
 		{Pattern: "POST /api/queue/groups/{group}/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailedGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/retry-held", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryHeld)},
 		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: plugin.Handle(a.clearFailedGroup)},
 		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: plugin.Handle(a.setGroupSpeed)},
 		{Pattern: "PUT /api/admin/queue", Handler: plugin.Handle(a.holdQueue)},

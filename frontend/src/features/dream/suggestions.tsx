@@ -9,6 +9,7 @@ import { ago } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
+import { desktop } from "../../lib/viewport";
 import {
   useClearInbox,
   useDecide,
@@ -120,9 +121,14 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
           </FilterPopup>
         }
         primary={
-          <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+          <Button
+            variant="secondary"
+            label={desktop() ? undefined : "Suggest Now"}
+            disabled={suggest.isPending}
+            onClick={() => suggest.mutate()}
+          >
             <Icon of={Sparkles} />
-            Suggest Now
+            <Show when={desktop()}>Suggest Now</Show>
           </Button>
         }
         tools={
@@ -131,6 +137,7 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
             <Button
               variant="secondary"
               size="sm"
+              label={desktop() ? undefined : "Clear Suggestions"}
               onClick={() =>
                 askText({
                   title: "Clear Suggestions",
@@ -142,7 +149,9 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
                 })
               }
             >
-              Clear Suggestions
+              <Show when={desktop()} fallback={<Icon of={X} />}>
+                Clear Suggestions
+              </Show>
             </Button>
           </Show>
         }
@@ -206,17 +215,17 @@ function Proposal(props: {
   return (
     <article class="max-w-3xl space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
-        <h3 class="text-base font-medium">{props.proposal.title}</h3>
-        <p class="text-xs text-muted">
+        <h3 class="text-base font-medium wrap-break-word">{props.proposal.title}</h3>
+        <p class="text-xs wrap-break-word text-muted">
           {project()?.name} · {ago(props.proposal.createdAt)}
         </p>
       </div>
-      <p class="text-sm text-muted">{props.proposal.why}</p>
+      <p class="text-sm wrap-break-word text-muted">{props.proposal.why}</p>
       <Show when={props.proposal.scope}>
-        <p class="text-sm">{props.proposal.scope}</p>
+        <p class="text-sm wrap-break-word">{props.proposal.scope}</p>
       </Show>
       <Show when={props.proposal.examples?.length}>
-        <ul class="list-disc space-y-0.5 pl-5 text-sm">
+        <ul class="list-disc space-y-0.5 pl-5 text-sm wrap-break-word">
           <For each={props.proposal.examples}>{(e) => <li>{e}</li>}</For>
         </ul>
       </Show>

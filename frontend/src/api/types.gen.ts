@@ -2665,6 +2665,14 @@ export interface StudioRoutes {
     response: Array<QueueRetryOutcome> | null;
     transport: "json";
   };
+  "POST /api/queue/groups/{group}/retry-held": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiHeldFormInput;
+    response: Array<QueueRetryOutcome> | null;
+    transport: "json";
+  };
   "POST /api/queue/retry-failed": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3751,6 +3759,8 @@ export type HttpapiGroupEditInput = { "allModels": boolean; "features": Record<s
 
 export type HttpapiHealth = { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; "radiance": HttpapiRadianceDiagnostic; };
 
+export type HttpapiHeldFormInput = { "switch": boolean; };
+
 export type HttpapiImportFormInput = { "url": string; };
 
 export type HttpapiJobCheck = { "problems": Array<HttpapiSubmitProblem> | null; };
@@ -4157,7 +4167,7 @@ export type StoreFacetValue = { "count": number; "label"?: string; "value": stri
 
 export type StoreFeature = { "description": string; "key": string; "label": string; "needs"?: string; };
 
-export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "civitai": number; "compared": number; "comparisons": number; "disliked": number; "dream": number; "imported": number; "liked": number; "reddit": number; "review": number; "runs": number; "uploads": number; };
+export type StoreGalleryCounts = { "all": number; "archived": number; "best": boolean; "chats": number; "civitai": number; "compared": number; "comparisons": number; "disliked": number; "dream": number; "imported": number; "liked": number; "reddit": number; "review": number; "runs": number; "uploads": number; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "comparisons": Array<StoreFacetValue> | null; "dates": Array<StoreFacetValue> | null; "families": Array<StoreFacetValue> | null; "hasVersions": boolean; "lengths": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "moreTags": boolean; "origins": Array<StoreFacetValue> | null; "ratings": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; "viewed": Array<StoreFacetValue> | null; };
 
@@ -4170,6 +4180,8 @@ export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": num
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
+
+export type StoreHeldModel = { "error": string; "group": number; "model": string; };
 
 export type StoreIDs = { "ids": Array<number> | null; };
 
@@ -4213,7 +4225,7 @@ export type StorePromptRemoved = { "id"?: string; };
 
 export type StoreProvider = "cloud" | "radiance";
 
-export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
+export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "heldModels": Array<StoreHeldModel> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 

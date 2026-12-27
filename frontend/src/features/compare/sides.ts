@@ -39,13 +39,14 @@ export function strengthOf(c: CompareComparison, mediaId: number | undefined) {
 
 /**
  * A LoRA strength's label, stored as "lora-id 0.8" (several joined by " + "), by the LoRA's Library
- * name: "Detail Tweaker · 0.8", or "Without" at 0. Any other label stays as it is.
+ * name with strength leading so narrow columns never cut the strength off: "0.8 · Detail Tweaker",
+ * or "Without" at 0. Any other label stays as it is.
  */
 function loraLabel(label: string, titleOf: (id: string) => string | undefined) {
   const parts = label.split(" + ").map(strengthOfLabel);
   if (!parts.every((p) => p && titleOf(p.name))) return label;
   const on = parts.filter((p) => p!.strength !== 0);
-  return on.length ? on.map((p) => `${titleOf(p!.name)} · ${p!.strength}`).join(" + ") : "Without";
+  return on.length ? on.map((p) => `${p!.strength} · ${titleOf(p!.name)}`).join(" + ") : "Without";
 }
 
 /**
@@ -97,12 +98,27 @@ export function sidesOf(
   const label = names(c, modelName, loraTitle);
   const shown = variants.flatMap((v) => v.media ?? []);
   const facts = shown.length > 1 ? contrast(shown).parts : [];
-  // What the side's label already names isn't said again.
-  const factsOf = (m: StoreMedia, label: string) =>
-    facts[shown.indexOf(m)]
-      ?.filter((p) => !label.split(" · ").includes(p.short))
-      .map((p) => p.text)
-      .join(" · ") || undefined;
+  // What the side's label already names isn't said again (including LoRA strength pairs where the
+  // label formats "0.8 · Name" and contrast formats "Name 0.8").
+  const factsOf = (m: StoreMedia, label: string) => {
+    const segments = label.split(" · ");
+    const lower = label.toLowerCase();
+    return (
+      facts[shown.indexOf(m)]
+        ?.filter((p) => {
+          if (segments.includes(p.short) || lower.includes(p.short.toLowerCase())) return false;
+          if (p.label === "LoRA") {
+            if (label === "Without" && p.value === "None") return false;
+            const match = /^(.+) (-?\d+(?:\.\d+)?)$/.exec(p.value);
+            if (match && lower.includes(match[1]!.toLowerCase()) && lower.includes(match[2]!))
+              return false;
+          }
+          return true;
+        })
+        .map((p) => p.text)
+        .join(" · ") || undefined
+    );
+  };
   return variants.flatMap((variant, i) => {
     const media = variant.media ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: label[i] }];

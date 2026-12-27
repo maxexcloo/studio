@@ -186,26 +186,28 @@ export function ViewerShell(props: {
             ref={trackBar("top")}
             class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
           >
-            <NoticeSlot class="min-w-0 flex-1 px-3">{props.heading}</NoticeSlot>
-            <Show when={props.position && props.position !== "1 / 1"}>
-              <span
-                role="status"
-                aria-label="Current Result"
-                class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-              >
-                {props.position}
-              </span>
-            </Show>
-            {/* A phone's tap on the media is its Full Screen. */}
-            <Show when={desktop()} fallback={props.phoneHeaderTools}>
-              <ActionButton
-                label="Full Screen"
-                keys={SHORTCUTS.Viewer.alone.keys}
-                onClick={() => props.onFullScreen()}
-              >
-                <Icon of={Maximize} />
-              </ActionButton>
-            </Show>
+            <NoticeSlot class="min-w-0 flex-1 px-3">
+              {props.heading}
+              <Show when={props.position && props.position !== "1 / 1"}>
+                <span
+                  role="status"
+                  aria-label="Current Result"
+                  class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+                >
+                  {props.position}
+                </span>
+              </Show>
+              {/* A phone's tap on the media is its Full Screen. */}
+              <Show when={desktop()} fallback={props.phoneHeaderTools}>
+                <ActionButton
+                  label="Full Screen"
+                  keys={SHORTCUTS.Viewer.alone.keys}
+                  onClick={() => props.onFullScreen()}
+                >
+                  <Icon of={Maximize} />
+                </ActionButton>
+              </Show>
+            </NoticeSlot>
             <Show when={props.onDetails}>
               {(openDetails) => (
                 <ActionButton

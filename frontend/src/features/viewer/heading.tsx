@@ -39,8 +39,13 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
   };
   const loras = () =>
     (it().settings.loras ?? [])
-      .map((l) => named(l.name, loraTitle(l.name), it().loraNames?.[l.name]))
-      .filter((name): name is string => !!name);
+      .map((l) => {
+        const name = named(l.name, loraTitle(l.name), it().loraNames?.[l.name]);
+        if (!name) return "";
+        const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
+        return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
+      })
+      .filter(Boolean);
   const time = () => `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`;
   const rest = () =>
     [
@@ -55,7 +60,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
       <span class="block truncate font-medium">
         {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
-      <span class="line-clamp-2 text-xs leading-tight opacity-60 tabular-nums">
+      <span class="line-clamp-2 text-xs leading-tight wrap-break-word opacity-60 tabular-nums">
         <Show when={model().id} fallback={rest()}>
           <NameOrId name={model().name} id={model().id} />
           {rest() ? ` · ${rest()}` : ""}

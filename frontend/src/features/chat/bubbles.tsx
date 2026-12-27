@@ -58,8 +58,14 @@ export function Failed(props: { error: string; onRetry: () => unknown }) {
   return (
     <div role="alert">
       <div class="flex items-center gap-2 text-sm">
-        <span class="min-w-0 flex-1 text-danger">{props.error.split("\n")[0]}</span>
-        <Button variant="secondary" size="sm" disabled={retrying()} onClick={retry}>
+        <span class="min-w-0 flex-1 wrap-break-word text-danger">{props.error.split("\n")[0]}</span>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="shrink-0"
+          disabled={retrying()}
+          onClick={retry}
+        >
           Retry
         </Button>
       </div>

@@ -4,6 +4,7 @@ import { createEffect, createSignal, flush, For, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import { saveCharacter, writeCharacter } from "../../queries/characters";
+import { useTextModel } from "../../queries/chat";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
 import { useCancel } from "../../queries/jobs";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -86,6 +87,7 @@ function Steps(props: {
   const m = () => props.making;
   const me = useMe(),
     writer = useAssistantModel(),
+    text = useTextModel(),
     cards = useCards(),
     cancel = useCancel(),
     upload = useUploadReferences();
@@ -220,6 +222,17 @@ function Steps(props: {
       })
       .finally(() => setWriting(false));
   };
+  // Without a text model the description itself is the appearance.
+  const building = () => {
+    if (!m().build || !cards.ready() || (hasPlugin(me, "chat") && text.isPending)) return undefined;
+    return writes() || m().appearance.trim() ? "make" : "describe";
+  };
+  createEffect(building, (next) => {
+    if (next === "describe") change({ appearance: m().words });
+    if (next !== "make") return;
+    change({ build: false });
+    generateAll();
+  });
   return (
     <>
       <Sheet

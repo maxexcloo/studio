@@ -14,36 +14,49 @@ type QueueState struct {
 	// Held is an administrator's hold on every account's waiting work.
 	Held       bool    `json:"held"`
 	HeldGroups []int64 `json:"heldGroups"`
-	Queued     int     `json:"queued"`
-	Running    int     `json:"running"`
-	Failed     int     `json:"failed"`
+	// HeldModels are the models whose waiting jobs in a run are held as they refused its first ones.
+	HeldModels []HeldModel `json:"heldModels"`
+	Queued     int         `json:"queued"`
+	Running    int         `json:"running"`
+	Failed     int         `json:"failed"`
 	// Done counts the finished jobs of each group that still has work waiting or running.
 	Done map[int64]int `json:"done"`
 }
 
-// HeldJobSQL matches a queued job held by an account pause, group pause, queue hold, or paused
-// Radiance service.
+// HeldModel is a run's model held after its first jobs failed alike, with their error.
+type HeldModel struct {
+	Group int64  `json:"group"`
+	Model string `json:"model"`
+	Error string `json:"error"`
+}
+
+// HeldJobSQL matches a queued job held by an account pause, group pause, held model, queue hold, or
+// paused Radiance service.
 const HeldJobSQL = `(EXISTS (SELECT 1 FROM queue_hold)
 	OR coalesce((SELECT paused FROM queue_controls WHERE account_id=jobs.account_id),0)
 	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id))
+	OR EXISTS (SELECT 1 FROM queue_model_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id) AND h.model=jobs.model)
 	OR jobs.provider='radiance' AND EXISTS (SELECT 1 FROM service_holds WHERE kind=jobs.kind))`
 
 const heldJob = HeldJobSQL
 
 func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, error) {
 	var state QueueState
-	var groups, done string
+	var groups, models, done string
 	err := s.read.QueryRowContext(ctx, `SELECT coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0),
 	  EXISTS (SELECT 1 FROM queue_hold),
 	  (SELECT json_group_array(group_id) FROM (SELECT group_id FROM queue_group_holds WHERE account_id=?1 ORDER BY group_id)),
+	  (SELECT json_group_array(json_object('group',h.group_id,'model',h.model,'error',h.error)) FROM queue_model_holds h WHERE h.account_id=?1
+	    AND EXISTS (SELECT 1 FROM jobs j WHERE j.account_id=?1 AND coalesce(j.group_id,j.id)=h.group_id AND j.model=h.model AND j.status='queued')),
 	  (SELECT json_group_object(CAST(g AS TEXT), n) FROM (SELECT g, (SELECT count(*) FROM jobs
 	    WHERE account_id=?1 AND coalesce(group_id,id)=g AND status='done') n FROM (SELECT DISTINCT coalesce(group_id,id) g
 	    FROM jobs WHERE account_id=?1 AND status IN ('queued','running','cancelling'))) WHERE n>0),
 	  coalesce(sum(status='queued'),0),coalesce(sum(status IN ('running','cancelling')),0),coalesce(sum(status='failed'),0)
 	  FROM jobs WHERE account_id=?1 AND archived_at IS NULL AND status IN ('queued','running','cancelling','failed')`, account).
-		Scan(&state.Paused, &state.Held, &groups, &done, &state.Queued, &state.Running, &state.Failed)
+		Scan(&state.Paused, &state.Held, &groups, &models, &done, &state.Queued, &state.Running, &state.Failed)
 	if err == nil {
-		err = errors.Join(json.Unmarshal([]byte(groups), &state.HeldGroups), json.Unmarshal([]byte(done), &state.Done))
+		err = errors.Join(json.Unmarshal([]byte(groups), &state.HeldGroups), json.Unmarshal([]byte(models), &state.HeldModels),
+			json.Unmarshal([]byte(done), &state.Done))
 	}
 	return state, err
 }
@@ -54,8 +67,9 @@ func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM queue_hold)
 		OR coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0)
 		OR EXISTS (SELECT 1 FROM queue_group_holds WHERE account_id=?1 AND group_id=?2)
+		OR EXISTS (SELECT 1 FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND model=?5)
 		OR ?3 AND EXISTS (SELECT 1 FROM service_holds WHERE kind=?4)`,
-		job.AccountID, job.GroupID, job.Provider == "" || job.Provider == ProviderRadiance, job.Kind).Scan(&held)
+		job.AccountID, job.GroupID, job.Provider == "" || job.Provider == ProviderRadiance, job.Kind, job.Model).Scan(&held)
 	return held, err
 }
 
@@ -102,7 +116,37 @@ func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) 
 	return err
 }
 
-// SetGroupPaused holds or releases one of the account's job groups, failing when the group has no jobs.
+// A run of manyJobs or more holds a model's waiting jobs once its first alikeFailures failed alike.
+const (
+	manyJobs      = 10
+	alikeFailures = 2
+)
+
+// HoldGroupModel holds the waiting jobs of a failed job's model in its run when the run is large and
+// that model has made nothing in it but the same error, reporting whether it did.
+func (s *Store) HoldGroupModel(ctx context.Context, job Job) (bool, error) {
+	result, err := s.write.ExecContext(ctx, `WITH run AS MATERIALIZED (SELECT model,status,error,retry_of,archived_at FROM jobs
+			WHERE account_id=?1 AND coalesce(group_id,id)=?2)
+		INSERT OR IGNORE INTO queue_model_holds SELECT ?1,?2,?3,?4
+		WHERE (SELECT count(*) FROM run WHERE retry_of IS NULL) >= ?5
+			AND (SELECT count(*) FROM run WHERE model=?3 AND status='failed' AND error=?4 AND archived_at IS NULL) >= ?6
+			AND NOT EXISTS (SELECT 1 FROM run WHERE model=?3 AND status='done')
+			AND EXISTS (SELECT 1 FROM run WHERE model=?3 AND status='queued')`, job.AccountID, job.GroupID, job.Model, job.Error, manyJobs, alikeFailures)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+// ReleaseGroupModels lets go of the waiting jobs of a run's held models, or of only model.
+func (s *Store) ReleaseGroupModels(ctx context.Context, account, group int64, model string) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND (?3='' OR model=?3)`, account, group, model)
+	return err
+}
+
+// SetGroupPaused holds or releases one of the account's job groups, failing when the group has no
+// jobs. Releasing it releases its held models too.
 func (s *Store) SetGroupPaused(ctx context.Context, account, group int64, paused bool) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		var exists bool
@@ -118,6 +162,9 @@ func (s *Store) SetGroupPaused(ctx context.Context, account, group int64, paused
 			query = `INSERT OR IGNORE INTO queue_group_holds VALUES (?,?)`
 		}
 		_, err := tx.ExecContext(ctx, query, account, group)
+		if err == nil && !paused {
+			_, err = tx.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=? AND group_id=?`, account, group)
+		}
 		return err
 	})
 }
@@ -353,12 +400,16 @@ func (s *Store) Unarchive(ctx context.Context, account, id int64) error {
 	return err
 }
 
-// ClearGroupHold drops a group's pause once none of its jobs waits or runs, so a later retry into
+// ClearGroupHold drops a group's pause and held models once none of its jobs waits or runs, so a later retry into
 // the group doesn't inherit it.
 func (s *Store) ClearGroupHold(ctx context.Context, account, group int64) error {
-	_, err := s.write.ExecContext(ctx, `DELETE FROM queue_group_holds WHERE account_id=?1 AND group_id=?2 AND NOT EXISTS (
-		SELECT 1 FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2 AND status IN ('queued','running','cancelling'))`, account, group)
-	return err
+	for _, table := range []string{"queue_group_holds", "queue_model_holds"} {
+		if _, err := s.write.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id=?1 AND group_id=?2 AND NOT EXISTS (
+			SELECT 1 FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2 AND status IN ('queued','running','cancelling'))`, account, group); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ArchiveFailed archives the account's failed jobs, or one group's when group is positive.

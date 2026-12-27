@@ -95,7 +95,11 @@ export function Toolbar(props: {
       sort={
         <SortMenu
           groups={SORTS.map((g) =>
-            g.filter((o) => o.value !== "starred" || c().view !== "review"),
+            g.filter((o) =>
+              o.value === "starred"
+                ? c().view !== "review"
+                : o.value !== "best" || (pages.isSuccess && pages.data.best),
+            ),
           ).filter((g) => g.length)}
           value={c().sort}
           onChange={(sort) => choose(props.kind, { sort })}
