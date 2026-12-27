@@ -345,6 +345,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/shares/links/{link}": {
+    params: { "link": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -1487,6 +1495,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<SharesChatLink> | null;
+    transport: "json";
+  };
+  "GET /api/plugins/shares/links": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesSharedLink> | null;
     transport: "json";
   };
   "GET /api/plugins/shares/media/{id}": {
@@ -3238,6 +3254,7 @@ export interface StudioEventMap {
   "shares.chat.changed": SharesChatChange;
   "shares.created": SharesLinkChange;
   "shares.revoked": SharesLinkChange;
+  "shares.run.changed": SharesRunChange;
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
   "taste.vectors": Record<string, never>;
@@ -3327,6 +3344,7 @@ export const STUDIO_EVENT_NAMES = [
   "shares.chat.changed",
   "shares.created",
   "shares.revoked",
+  "shares.run.changed",
   "taste.changed",
   "taste.refreshing",
   "taste.vectors",
@@ -4159,7 +4177,7 @@ export type RedditSubredditStanding = { "status": string; };
 
 export type SharesChatChange = { "chatId": string; };
 
-export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
+export type SharesChatLink = { "chatId": string; "createdAt": number; "id": string; "title": string; "url"?: string; };
 
 export type SharesLinkChange = { "id": string; "mediaId": number; };
 
@@ -4167,9 +4185,13 @@ export type SharesListed = { "createdAt": number; "id": string; "url"?: string; 
 
 export type SharesNewLink = { "createdAt": number; "id": string; "url": string; };
 
+export type SharesRunChange = { "id": string; };
+
 export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
 
 export type SharesSharedItem = { "height": number; "id": number; "kind": string; "width": number; };
+
+export type SharesSharedLink = { "chatId"?: string; "createdAt": number; "endsAt"?: number; "id": string; "kind": string; "media"?: Array<number>; "mediaKind"?: string; "title": string; "url"?: string; };
 
 export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "role": string; "text": string; };
 

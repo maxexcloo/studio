@@ -259,9 +259,10 @@ var reach = map[string]string{
 	"POST /api/plugins/reddit/posts/{id}/import":       "reddit_save",
 
 	"POST /api/plugins/shares/chats/{chat}":         "share",
-	"DELETE /api/plugins/shares/chats/{chat}":       "share",
+	"DELETE /api/plugins/shares/chats/{chat}":       "shared_links",
+	"DELETE /api/plugins/shares/links/{link}":       "shared_links",
 	"POST /api/plugins/shares/media/{id}":           "share",
-	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
+	"DELETE /api/plugins/shares/media/{id}/{share}": "shared_links",
 
 	"POST /api/plugins/taste/refresh":                "refresh_taste",
 	"POST /api/plugins/taste/prompts":                "no: the composer's prompt ideas; Chat and MCP results follow taste only when asked, so a client writes its own from the taste tool",

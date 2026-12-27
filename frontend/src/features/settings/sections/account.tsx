@@ -25,8 +25,9 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
+import { SharedLinks } from "./shared-links";
 
-/** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
+/** Account: what Studio offers this person, who is signed in and where, their gallery's export and what they have shared. */
 export default function Account() {
   const me = useMe();
   const deployment = useDeployment();
@@ -212,6 +213,9 @@ export default function Account() {
           </Button>
         </Row>
       </Group>
+      <Show when={hasPlugin(me, "shares")}>
+        <SharedLinks />
+      </Show>
       <Group title="Danger Zone">
         <Row
           label="Reset All Settings"

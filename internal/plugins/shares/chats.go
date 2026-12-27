@@ -25,6 +25,7 @@ const chatNotFound = "Chat not found"
 
 // chatLink is a shared chat's one link. URL is empty for a link Studio can't sign again.
 type chatLink struct {
+	ID        string `json:"id"`
 	ChatID    string `json:"chatId"`
 	Title     string `json:"title"`
 	CreatedAt int64  `json:"createdAt"`
@@ -45,7 +46,7 @@ func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]
 		all, err := store.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
 			var signed share
 			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt, &signed.hash)
-			link.URL = s.signed(signed)
+			link.ID, link.URL = signed.ID, s.signed(signed)
 			return link, err
 		})
 		if err != nil {
@@ -116,7 +117,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt, &kept.hash); err != nil {
 			return err
 		}
-		link.URL = s.signed(kept)
+		link.ID, link.URL = kept.ID, s.signed(kept)
 		if kept.ID == made.ID {
 			link.URL = s.url(token)
 		}
@@ -155,20 +156,6 @@ func (s *service) chatDeleted(account int64, payload any) {
 		}
 	})
 	s.mu.Unlock()
-}
-
-func (s *service) chatTool(ctx context.Context, a store.Account, action, chat string) (any, error) {
-	switch {
-	case action == "list":
-		return s.chats(ctx, a, plugin.None{})
-	case action == "create" && chat != "":
-		return s.shareChat(ctx, a, chatRef{chat})
-	case action == "revoke" && chat != "":
-		return s.revokeChat(ctx, a, chatRef{chat})
-	case action == "create" || action == "revoke":
-		return nil, plugin.ToolError{Message: "Give id or chat"}
-	}
-	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }
 
 // sharedChat is what a chat's page shows.

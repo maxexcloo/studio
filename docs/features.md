@@ -125,7 +125,7 @@ Open Civitai or Reddit directly from the Studio header menu (or swipe horizontal
 - **Finding Things:** search prompts, titles and notes; filter by model, **Family**, LoRA, tag, rating, size, date and more; switch between built-in **Imported** (keeping imported media separate from generated items) and **Disliked** views; let a vision model caption and tag items in the background; save any filter combination as a view.
 - **Grouping:** fold the gallery by run, chat or comparison (fanning out in place like a deck of cards), or gather items into collections.
 - **Bringing Things In:** upload files or whole folders, paste from the clipboard, import from a URL, or share into Studio from another app where supported.
-- **Taking Things Out:** create revocable public links for items or chats (the `shares` plugin), download a video or GIF, download a selection as a ZIP, or export your full non-disliked gallery from Settings › Account.
+- **Taking Things Out:** create public links for items or chats (the `shares` plugin), all listed with **Revoke** in Settings › Account, download a video or GIF, download a selection as a ZIP, or export your full non-disliked gallery from Settings › Account.
 - **Mobile & Keyboard:** install Studio to your home screen for a touch-first experience. On desktop, press `?` to view keyboard shortcuts.
 
 ## Use Studio From Other Apps
