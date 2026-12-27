@@ -308,8 +308,9 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 }
 
 // ResolveEdit validates a candidate configuration while editing key in-app, deferring cross-field
-// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir) so one
-// half can be saved before the other while still checking conflicts, bounds and types.
+// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir, or single
+// sign-on) so one half can be saved before the other, and other settings meanwhile, while still
+// checking conflicts, bounds and types. Resolve checks the rest before Studio restarts.
 func (f File) ResolveEdit(settings []Setting, stored map[string]json.RawMessage, key string) (Config, error) {
 	return f.resolve(settings, stored, key)
 }
@@ -464,7 +465,7 @@ func (c *Config) validate(editingKey string) error {
 	switch c.Auth.Mode {
 	case "single-user", "local":
 	case "oidc":
-		if !strings.HasPrefix(editingKey, "auth.") {
+		if editingKey == "" {
 			fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 				field{"auth.client-id", c.Auth.ClientID})
 		}
@@ -494,7 +495,7 @@ func (c *Config) validate(editingKey string) error {
 					fields = append(fields, field{"agent.lora-dir", a.LoRADir})
 				}
 			}
-		case editingKey == "" || !strings.HasPrefix(editingKey, "agent."):
+		case editingKey == "":
 			fields = append(fields, field{"agent.url", a.URL})
 		}
 	}
@@ -510,11 +511,11 @@ func (c *Config) validate(editingKey string) error {
 	if err == nil && c.Radiance.TextAPIKeyEnv != "" && editingKey != "radiance.text-api-key-env" {
 		c.Radiance.TextAPIKey, err = secret("radiance.text-api-key-env", c.Radiance.TextAPIKeyEnv)
 	}
-	if err == nil && c.Auth.Mode == "oidc" && !strings.HasPrefix(editingKey, "auth.") {
+	if err == nil && c.Auth.Mode == "oidc" && editingKey == "" {
 		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)
 	}
 	if a := c.Agent; err == nil && a != nil {
-		if a.URL != "" && !strings.HasPrefix(editingKey, "agent.") {
+		if a.URL != "" && editingKey == "" {
 			a.APIKey, err = secret("agent.api-key-env", a.APIKeyEnv)
 		}
 		if err == nil && a.HFTokenEnv != "" && editingKey != "agent.hf-token-env" {

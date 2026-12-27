@@ -119,6 +119,8 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	if me.Name != "beatrice" {
 		t.Errorf("renamed to %+v", me)
 	}
+	// The name she is shown by stays the one she signs in with.
+	apitest.Request(t, bea, "PATCH", "/api/me", `{"name":"Someone Else"}`, nil, 409).Body.Close()
 	apitest.Request(t, browser(), "POST", "/api/sign-in", `{"username":"bea","password":"bea's second one"}`, nil, 401).Body.Close()
 	apitest.Request(t, browser(), "POST", "/api/sign-in", `{"username":"beatrice","password":"bea's second one"}`, nil, 204).Body.Close()
 	// An administrator's rename moves the username she signs in with too.

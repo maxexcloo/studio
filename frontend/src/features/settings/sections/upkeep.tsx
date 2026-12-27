@@ -13,12 +13,13 @@ import {
   useUpdateStatus,
   useUpkeep,
 } from "../../../queries/admin";
-import { useDeployment } from "../../../queries/settings";
+import { useAppSettings, useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { TextLink } from "../../../ui/text-link";
+import { confirmRestart } from "../../shell/restart";
 import Metadata from "./metadata";
 import { Placed } from "./plugins";
 
@@ -60,6 +61,7 @@ const updateHint = (s?: UpdaterStatus) => {
 export default function Upkeep() {
   const navigate = useNavigate();
   const deployment = useDeployment();
+  const settings = useAppSettings();
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
   const restart = useRestart();
@@ -67,7 +69,6 @@ export default function Upkeep() {
   const updateStatus = useUpdateStatus(updatesOn);
   const checkUpdate = useCheckUpdate();
   const applyUpdate = useApplyUpdate();
-  const [restarting, setRestarting] = createSignal(false);
   const [updating, setUpdating] = createSignal(false);
   const trail = () => ({
     Server: () => (
@@ -91,7 +92,7 @@ export default function Upkeep() {
             size="sm"
             variant="secondary"
             pending={restart.isPending}
-            onClick={() => setRestarting(true)}
+            onClick={() => confirmRestart(settings.data, () => restart.mutate())}
           >
             Restart
           </Button>
@@ -229,15 +230,6 @@ export default function Upkeep() {
       </Show>
       <Placed section="upkeep" trail={trail()} />
       <Metadata />
-      <Confirm
-        open={restarting()}
-        onOpenChange={setRestarting}
-        title="Restart Studio"
-        action="Restart"
-        onConfirm={() => restart.mutate()}
-      >
-        Studio is back in a few seconds with the changed settings. Unfinished work then resumes.
-      </Confirm>
       <Confirm
         open={updating()}
         onOpenChange={setUpdating}
