@@ -12,10 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var characterInstruction = prompts.Lines(`Write a character: a person kept the same across many pictures, from the words given, the pictures of them, or both. Where they disagree the words win.`,
-	`"appearance" is one plain line of 30 to 70 words that starts every prompt they appear in, such as "a tall woman in her thirties with short silver hair, green eyes and a freckled nose, wearing a navy wool peacoat". Name in this order only what stays true in any picture: the age they look, build, skin, face, eyes, hair, any lasting marks, then their usual clothing and accessories. Leave out pose, expression, setting, light, camera and style. Be concrete, and fill in what the words and pictures leave open.`,
-	`State the age they look plainly, never older or younger than the words and pictures show.`,
-	`"name" is the name the words give, else a fitting invented first name. Never guess who a real person is.`,
+var characterInstruction = prompts.Lines(`Write a reusable character description from the words, pictures, or both (where they disagree, the words win).`,
+	`"appearance" is one concrete 30 to 70 word line naming lasting physical traits (apparent age, build, skin, facial features, eyes, hair, marks) and usual clothing/accessories; leave out pose, expression, setting, lighting, camera and style.`,
+	`State apparent age accurately as shown or described. "name" is the given name or a fitting invented first name; never identify real people.`,
 	prompts.Data("the words and any description of a picture"), prompts.JSON(`{"name": "<name>", "appearance": "<appearance>"}`))
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of

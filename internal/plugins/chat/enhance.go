@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -26,15 +27,13 @@ const tidyStyle = "improve:tidy"
 // Negative prompts follow the level, rewritten in the same reply as the prompt: Tidy only cleans
 // them up, any other style also extends them.
 const (
-	tidyNegative   = "Also tidy the negative prompt below: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing."
-	extendNegative = "Also extend the negative prompt below: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for."
-	negativeReply  = `Reply with JSON only: {"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}.`
-	// writtenNegative is Negative Prompt's add-on where none was typed, worded as Recreate's.
-	writtenNegative = "Also write a negative prompt: " + negativeTraits + ", never naming anything the prompt asks for."
+	tidyNegative    = "Also tidy the negative prompt below (comma-separated unwanted traits): fix spelling, write in English, deduplicate, and add nothing."
+	extendNegative  = "Also extend the negative prompt below: keep existing entries and add up to eight relevant traits to avoid, comma-separated in English (at most 50 words total), never naming anything the prompt asks for."
+	negativeReply   = `Reply with JSON only: {"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}.`
+	writtenNegative = "Also write a negative prompt: " + prompts.NegativeTraits + ", never naming anything the prompt asks for."
 )
 
-// negativeTraits is what a written negative prompt holds.
-const negativeTraits = "a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words"
+const negativeTraits = prompts.NegativeTraits
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
 // sides and a retry all send the same prompt.
