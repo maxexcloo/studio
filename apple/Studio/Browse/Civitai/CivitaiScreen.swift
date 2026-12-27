@@ -10,6 +10,9 @@ struct CivitaiScreen: View {
 
   @State private var query: CivitaiQuery
   @State private var search: String
+  @State private var searching = false
+  /// What the field last held that was acted on, so coming back to the screen changes nothing.
+  @State private var acted: String
   @State private var filtering = false
   @State private var selection: Set<Find.ID>?
 
@@ -24,6 +27,7 @@ struct CivitaiScreen: View {
     self.root = root
     _query = State(initialValue: query)
     _search = State(initialValue: query.search)
+    _acted = State(initialValue: query.search)
   }
 
   private var browse: BrowseStore { session.browse }
@@ -51,12 +55,14 @@ struct CivitaiScreen: View {
     .inlineTitle()
     .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
-    .searchable(text: $search, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
+    .searchable(text: $search, isPresented: $searching, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
     #endif
     .onSubmit(of: .search) { submit() }
     .task(id: search) {
+      guard search != acted else { return }
+      acted = search
       let wanted = search.trimmingCharacters(in: .whitespacesAndNewlines)
       guard wanted != query.search, !wanted.hasPrefix("http") else { return }
       // Civitai's own search waits for typing to rest; what Studio has read is searched at once.
@@ -82,7 +88,7 @@ struct CivitaiScreen: View {
   private func submit() {
     guard let link = CivitaiLink(search) else {
       query.search = search.trimmingCharacters(in: .whitespacesAndNewlines)
-      return
+      return closeSearch()
     }
     search = ""
     switch link {
@@ -103,6 +109,15 @@ struct CivitaiScreen: View {
     case .creator(let name): browse.open(.civitai(query.only(query.tab) { $0.creator = name }))
     case .tag(let name): browse.open(.civitai(query.only(.models) { $0.tag = name }))
     }
+  }
+
+  /// Closes the field on iPhone, where it covers the listing's tools; what it searched for shows above the tiles.
+  private func closeSearch() {
+    #if os(iOS)
+      guard !toolsInHeader else { return }
+      (acted, search) = ("", "")
+      searching = false
+    #endif
   }
 
   // MARK: Header
@@ -321,7 +336,7 @@ struct CivitaiScreen: View {
           Link(search.name, destination: url)
         }
       }
-      if let path = query.path {
+      if saved == nil, let path = query.path {
         Button("Save Search…", systemImage: "plus") { saveSearch(path) }
       }
     }

@@ -13,6 +13,9 @@ struct RedditScreen: View {
   @State private var search = ""
   @State private var everywhere = false
   @State private var found: [RedditSubredditInfo] = []
+  @State private var searching = false
+  /// What the field last held that was acted on, so coming back to the screen changes nothing.
+  @State private var acted: String
   @State private var filtering = false
   @State private var about = false
   @State private var selection: Set<Find.ID>?
@@ -21,7 +24,9 @@ struct RedditScreen: View {
     self.root = root
     opens = path
     _chosen = State(initialValue: query)
-    _search = State(initialValue: query.map { $0.liked ? $0.search : $0.listing.search } ?? "")
+    let search = query.map { $0.liked ? $0.search : $0.listing.search } ?? ""
+    _search = State(initialValue: search)
+    _acted = State(initialValue: search)
   }
 
   private var browse: BrowseStore { session.browse }
@@ -56,7 +61,7 @@ struct RedditScreen: View {
     .inlineTitle()
     .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
-    .searchable(text: $search, prompt: query.liked ? "Search Liked" : "Search or Paste a Link")
+    .searchable(text: $search, isPresented: $searching, prompt: query.liked ? "Search Liked" : "Search or Paste a Link")
     .searchSuggestions { if !query.liked { suggestions } }
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
@@ -86,6 +91,8 @@ struct RedditScreen: View {
   }
 
   private func typed() async {
+    guard search != acted else { return }
+    acted = search
     let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
     if query.liked {
       guard words != query.search, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
@@ -125,6 +132,7 @@ struct RedditScreen: View {
       next.kind = query.kind
       search = words
       chosen = next
+      closeSearch()
     case nil:
       guard !words.isEmpty else { return }
       search = words
@@ -132,7 +140,17 @@ struct RedditScreen: View {
         $0.listing.search = words
         $0.listing.everywhere = everywhere || !$0.listing.searchable
       }
+      closeSearch()
     }
+  }
+
+  /// Closes the field on iPhone, where it covers the listing's tools; what it searched for shows above the tiles.
+  private func closeSearch() {
+    #if os(iOS)
+      guard !toolsInHeader else { return }
+      (acted, search) = ("", "")
+      searching = false
+    #endif
   }
 
   // MARK: Searching

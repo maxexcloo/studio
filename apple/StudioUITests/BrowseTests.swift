@@ -295,6 +295,7 @@ final class BrowseTests: XCTestCase {
   func testSavedSearch() {
     open("Civitai")
     let name = "Saved \(Int(Date.now.timeIntervalSince1970))"
+    for _ in 0..<5 where app.buttons["Delete Search…"].exists { deleteSearch() }
     place("Saved Searches", "Save Search…")
     let field = app.alerts.textFields.firstMatch
     field.tap()
@@ -314,13 +315,17 @@ final class BrowseTests: XCTestCase {
     XCTAssert(app.buttons["\(name) Again"].exists)
     app.buttons["\(name) Again"].firstMatch.tap()
     pause()
+    deleteSearch()
+    place("Saved Searches")
+    XCTAssertFalse(app.buttons["\(name) Again"].exists)
+  }
+
+  private func deleteSearch() {
     app.buttons["Delete Search…"].firstMatch.tap()
     pause()
     keep("search-deleting")
     app.buttons["Delete"].firstMatch.tap()
     pause()
-    place("Saved Searches")
-    XCTAssertFalse(app.buttons["\(name) Again"].exists)
   }
 
   func testFeedsAndComments() {
@@ -332,9 +337,26 @@ final class BrowseTests: XCTestCase {
     app.buttons["Search"].firstMatch.tap()
     app.typeText("u/alice\n")
     pause(3)
-    place("Comments")
-    pause()
+    app.buttons["Comments"].firstMatch.tap()
+    pause(2)
     keep("user-comments")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    // Coming back from a post keeps the search.
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("r/pics\n")
+    pause(3)
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("ridge\n")
+    pause(3)
+    keep("place-search")
+    XCTAssert(app.buttons["Remove Search: ridge"].exists)
+    tiles.firstMatch.tap()
+    pause(2)
+    back()
+    pause(2)
+    keep("place-search-back")
+    XCTAssert(app.buttons["Remove Search: ridge"].exists)
   }
 
   /// The deck's end, where nothing read so far matches.
@@ -348,6 +370,11 @@ final class BrowseTests: XCTestCase {
     app.buttons["Review"].firstMatch.tap()
     XCTAssert(app.staticTexts["All Caught Up"].waitForExistence(timeout: 20))
     keep("review-end")
+    back()
+    pause(2)
+    keep("review-left")
+    app.buttons["Clear Search & Filters"].firstMatch.tap()
+    XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
   }
 
   // MARK: Helpers
@@ -378,6 +405,10 @@ final class BrowseTests: XCTestCase {
     }
     XCTAssert(browse.waitForExistence(timeout: 30))
     browse.tap()
+    // What was last searched for is still searched for.
+    let clear = app.buttons["Clear Search & Filters"].firstMatch
+    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { [tiles] _, _ in tiles.firstMatch.exists || clear.exists }, object: nil)], timeout: 30)
+    if clear.exists { clear.tap() }
     XCTAssert(tiles.firstMatch.waitForExistence(timeout: 30))
     pause(2)
   }

@@ -107,8 +107,7 @@ struct CommentRow<Extra: View>: View {
           if original { Text("OP").fontWeight(.bold).foregroundStyle(.tint) }
           Text(Date(timeIntervalSince1970: Double(created)), format: .relative(presentation: .named))
           if let score {
-            Label(score.count.formatted(.number.notation(.compactName)), systemImage: score.symbol)
-              .labelStyle(.titleAndIcon)
+            Text("\(Image(systemName: score.symbol)) \(score.count.formatted(.number.notation(.compactName)))")
               .accessibilityLabel("\(score.count) \(score.name)")
           }
         }
