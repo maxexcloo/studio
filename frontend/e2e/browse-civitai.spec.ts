@@ -26,7 +26,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   const model = await openModel(page);
   await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
-  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
+  await expect(model.getByRole("button", { name: /^Version v/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
   await expect(model.getByText(/Credit required/)).toBeVisible();
 });
@@ -60,7 +60,7 @@ test("A model's Details say where it came from before its version, and pin its v
   expect(await top("Origin")).toBeLessThan(await top("Version"));
   await expect(model.getByRole("heading", { name: /^(File|Stats)$/ })).toHaveCount(0);
   // Pinned at the foot, wherever the info is scrolled to.
-  const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
+  const version = (await model.getByRole("button", { name: /^Version v/ }).boundingBox())!;
   const panel = (await model.boundingBox())!;
   expect(version.y + version.height).toBeGreaterThan(panel.y + panel.height - 48);
   // Save and Like stay in the viewer's bar, not Details.
@@ -109,23 +109,23 @@ test("A model's other version takes the viewer's place, and one without pictures
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
   const model = await modelDetails(page);
   const place = page.getByRole("status", { name: "Current Result" });
-  await model.getByRole("button", { name: /^Version/ }).click();
+  await model.getByRole("button", { name: /^Version v/ }).click();
   // Beside the viewer the list opens inside it, so it is dark as the viewer is.
   if (!isPhone(page))
     await expect(page.locator('html [data-theme="dark"] [role="listbox"]')).toBeVisible();
   await page.getByRole("option", { name: /^v0\.9/ }).click();
   await expect(place).toHaveText("1 / 2");
-  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v0.9");
+  await expect(model.getByRole("button", { name: /^Version v/ })).toHaveText("v0.9");
   // A reload keeps the version chosen.
   await page.reload();
   await expect(place).toHaveText("1 / 2");
-  await expect((await modelDetails(page)).getByRole("button", { name: /^Version/ })).toHaveText(
+  await expect((await modelDetails(page)).getByRole("button", { name: /^Version v/ })).toHaveText(
     "v0.9",
   );
-  await model.getByRole("button", { name: /^Version/ }).click();
+  await model.getByRole("button", { name: /^Version v/ }).click();
   await page.getByRole("option", { name: /^v0\.1/ }).click();
   await expect(viewer(page)).toHaveCount(0);
-  await expect(sheet(page, "Ink Wash").getByRole("button", { name: /^Version/ })).toHaveText(
+  await expect(sheet(page, "Ink Wash").getByRole("button", { name: /^Version v/ })).toHaveText(
     "v0.1",
   );
 });

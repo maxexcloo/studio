@@ -299,7 +299,7 @@ test("A post opens in the viewer, and its details show the comments @shared", as
   const toggle = page.getByRole("button", { name: "Details", exact: true });
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   await expect(page.getByText("What a patient bird.")).toBeVisible();
-  await expect(page.getByText(/^u\/robin · /)).toBeVisible();
+  await expect(page.getByText(/^u\/robin\s*·/)).toBeVisible();
   // A post's link opens the configured Redlib.
   await expect(browser(page).locator("[data-post=heron1] a[data-card]")).toHaveAttribute(
     "href",
