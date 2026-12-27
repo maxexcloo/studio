@@ -386,11 +386,9 @@ extension RandomAccessCollection {
     @objc private func slid() {
       let change = offset - last
       last = offset
-      if live || NSApp.currentEvent?.type == .scrollWheel {
-        if change != 0 { column?.moved(by: change) }
-      } else {
-        column?.tile()
-      }
+      // It also tells of every line a reply grows by.
+      guard change != 0 else { return }
+      if live || NSApp.currentEvent?.type == .scrollWheel { column?.moved(by: change) } else { column?.tile() }
     }
 
     @objc private func began() { live = true }
