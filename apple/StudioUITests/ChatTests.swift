@@ -25,7 +25,8 @@ final class ChatTests: XCTestCase {
     pause()
     keep("chat-new")
     send("fixture:reply A **bold** start")
-    XCTAssert(app.staticTexts["A bold start"].firstMatch.waitForExistence(timeout: 10))
+    // A reply just written is a text view, whose words are its value.
+    XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'A bold start'")).firstMatch.waitForExistence(timeout: 10))
     pause()
     keep("chat-sent")
     send("fixture:hold Still writing")
