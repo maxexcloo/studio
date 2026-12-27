@@ -152,26 +152,174 @@ final class StudioTests: XCTestCase {
   func testMakingFromAnItem() {
     open()
     app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
-    for action in ["Edit", "Animate", "Recreate"] {
+    let words = app.textViews["Change"].exists ? app.textViews["Change"].firstMatch : app.descendants(matching: .any)["Change"].firstMatch
+    func change(_ action: String) {
       let button = app.buttons[action].firstMatch
       XCTAssert(button.waitForExistence(timeout: 5))
       button.tap()
-      pause(2)
-      keep("from-" + action.lowercased())
-      if action == "Edit" {
-        app.buttons["Paint Mask…"].firstMatch.tap()
-        pause(2)
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
-          .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
-        pause()
-        keep("mask")
-        app.buttons["Done"].firstMatch.tap()
-        pause()
-        keep("masked")
-      }
-      app.buttons["Close"].firstMatch.tap()
+      XCTAssert(app.buttons["Open in Create"].firstMatch.waitForExistence(timeout: 10), action)
+      pause(3)
+      keep("change-" + action.lowercased())
+    }
+    // Said in a person's own words, then read before it runs.
+    change("Edit")
+    words.tap()
+    words.typeText("make it snow")
+    keep("change-typed")
+    app.buttons["Edit"].allElementsBoundByIndex.last { $0.isHittable }!.tap()
+    pause(4)
+    keep("change-proposal")
+    let run = app.buttons["Run"].firstMatch
+    XCTAssert(run.waitForExistence(timeout: 20))
+    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: run)], timeout: 20)
+    run.tap()
+    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    // Words said here go with it to Create.
+    change("Animate")
+    app.swipeUp()
+    pause()
+    keep("change-animate-more")
+    app.buttons["Open in Create"].firstMatch.tap()
+    XCTAssert(app.navigationBars.buttons["Clear"].waitForExistence(timeout: 10))
+    pause()
+    keep("from-animate")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    change("Recreate")
+    app.swipeUp()
+    pause()
+    keep("change-recreate-more")
+    app.swipeDown()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run Again'")).firstMatch.tap()
+    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    pause(2)
+    // A mask is painted straight from Edit.
+    change("Edit")
+    let mask = app.buttons["Paint Mask…"].firstMatch
+    for _ in 0..<6 where !mask.isHittable { app.swipeUp() }
+    mask.tap()
+    XCTAssert(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+    pause(2)
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+      .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+    pause()
+    keep("mask")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    keep("masked")
+  }
+
+  /// Remakes a clip, joins several, and reads the look a few pictures share.
+  func testClipsAndMoodboard() {
+    open()
+    let tiles = app.collectionViews["gallery"].cells
+    func select(_ count: Int) {
+      app.buttons["Select"].firstMatch.tap()
+      for index in 0..<count { tiles.element(boundBy: index).tap() }
       pause()
     }
+    func act(_ name: String) {
+      let button = app.buttons[name].firstMatch
+      for _ in 0..<6 where !button.isHittable { app.buttons["Like"].firstMatch.swipeLeft() }
+      button.tap()
+    }
+    select(3)
+    keep("selection-images")
+    act("Recreate")
+    pause(3)
+    keep("change-several")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    let bar = app.otherElements["Selection Actions"].exists ? app.otherElements["Selection Actions"] : app.windows.firstMatch
+    let board = app.buttons["Moodboard"].firstMatch
+    for _ in 0..<8 where !board.isHittable {
+      bar.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.93)).press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.93)))
+    }
+    board.tap()
+    XCTAssert(app.buttons["Similar"].firstMatch.waitForExistence(timeout: 10))
+    pause(5)
+    keep("moodboard")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Done"].firstMatch.tap()
+    app.segmentedControls.buttons["Videos"].firstMatch.tap()
+    pause(2)
+    tiles.firstMatch.tap()
+    app.buttons["Edit"].firstMatch.tap()
+    pause(3)
+    keep("change-video")
+    let reverse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reverse'")).firstMatch
+    for _ in 0..<4 where !reverse.isHittable { app.swipeUp() }
+    reverse.tap()
+    XCTAssert(app.staticTexts["Making a New Version"].waitForExistence(timeout: 10))
+    pause(3)
+    keep("reversed")
+  }
+
+  /// Shares a picture from Photos into the gallery.
+  func testSharingIn() {
+    open()
+    let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+    photos.launch()
+    pause(3)
+    for name in ["Continue", "Not Now"] where photos.buttons[name].exists { photos.buttons[name].firstMatch.tap(); pause(2) }
+    photos.images.matching(NSPredicate(format: "label CONTAINS 'Photo'")).firstMatch.tap()
+    pause(2)
+    photos.buttons["Share"].firstMatch.tap()
+    pause(3)
+    keep("share-sheet", of: photos)
+    let studio = photos.cells["Studio"].firstMatch
+    if !studio.waitForExistence(timeout: 5) { photos.cells["More"].firstMatch.tap(); pause(2); keep("share-more", of: photos) }
+    photos.descendants(matching: .any)["Studio"].firstMatch.tap()
+    let add = photos.buttons["Add"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 15))
+    pause(2)
+    keep("share-studio", of: photos)
+    add.tap()
+    XCTAssert(add.waitForNonExistence(timeout: 30))
+  }
+
+  /// The run being made on the Lock Screen, and Studio's widgets.
+  func testOutsideTheApp() async throws {
+    open()
+    try await make("fixture:slow A lantern on the water")
+    pause(5)
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    XCUIDevice.shared.press(.home)
+    pause(3)
+    keep("island", of: home)
+    home.swipeLeft()
+    pause()
+    home.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+    pause()
+    if home.buttons["Edit"].exists { home.buttons["Edit"].firstMatch.tap(); pause() }
+    home.buttons["Add Widget"].firstMatch.tap()
+    pause(2)
+    let search = home.searchFields.firstMatch
+    XCTAssert(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Studio")
+    pause(2)
+    keep("widget-search", of: home)
+    home.cells.matching(NSPredicate(format: "label CONTAINS 'Studio'")).firstMatch.tap()
+    pause(4)
+    keep("widget-gallery", of: home)
+    home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch.tap()
+    pause(5)
+    keep("widget-home", of: home)
+    XCUIDevice.shared.press(.home)
+  }
+
+  /// What is kept to this device.
+  func testThisDevice() {
+    open()
+    app.buttons["Settings"].firstMatch.tap()
+    let row = app.buttons["This Device"].firstMatch
+    XCTAssert(row.waitForExistence(timeout: 5))
+    row.tap()
+    pause()
+    keep("this-device")
   }
 
   func testVideoAndAudio() {
@@ -233,8 +381,8 @@ final class StudioTests: XCTestCase {
   private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   /// Keeps a screenshot in the results, and in the folder `SHOTS` names.
-  private func keep(_ name: String) {
-    let shot = app.screenshot()
+  private func keep(_ name: String, of other: XCUIApplication? = nil) {
+    let shot = (other ?? app).screenshot()
     let attachment = XCTAttachment(screenshot: shot)
     attachment.name = name
     attachment.lifetime = .keepAlways
@@ -330,6 +478,276 @@ final class StudioTests: XCTestCase {
     XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 10))
     pause()
     keep("notification-opened")
+  }
+
+  /// Saves and applies a recipe and a stack of LoRAs, swaps an earlier draft back and runs again.
+  func testKeepingChoices() {
+    open()
+    create("A tram crossing a bridge")
+    app.descendants(matching: .any)["model"].firstMatch.tap()
+    app.buttons["Save as Recipe"].firstMatch.tap()
+    app.alerts.buttons["Save"].firstMatch.tap()
+    let recipe = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fixture' AND NOT label CONTAINS 'Ready'")).firstMatch
+    XCTAssert(app.staticTexts["Recipes"].waitForExistence(timeout: 5))
+    keep("recipe")
+    recipe.tap()
+    pause()
+    keep("recipe-applied")
+    reach("Add LoRA…").tap()
+    pause(2)
+    keep("loras")
+    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'"))
+    if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
+    app.buttons["Save Stack"].firstMatch.tap()
+    app.alerts.buttons["Save"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Stacks"].waitForExistence(timeout: 5))
+    keep("stack")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    keep("stack-added")
+    app.buttons["generate"].firstMatch.tap()
+    if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) { app.buttons["generate"].firstMatch.tap() }
+    pause(1)
+    keep("run-again")
+    if app.buttons["Run Again"].firstMatch.exists {
+      app.buttons["Run Again"].firstMatch.tap()
+      XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
+    }
+    if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
+    // Its words must differ from the draft's for the draft to be kept.
+    app.collectionViews["gallery"].cells.matching(NSPredicate(format: "NOT label CONTAINS[c] 'deterministic'")).firstMatch.tap()
+    app.buttons["Recreate"].firstMatch.tap()
+    pause(2)
+    app.buttons["Recent"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Earlier Drafts"].waitForExistence(timeout: 5))
+    keep("earlier")
+    app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'deterministic'")).firstMatch.tap()
+    pause()
+    keep("earlier-back")
+    XCTAssert((app.descendants(matching: .any)["prompt"].firstMatch.value as? String ?? "").contains("deterministic"))
+  }
+
+  /// Brings a reference in from Photos, then from Files.
+  func testBringingReferences() {
+    open()
+    create("A tram crossing a bridge")
+    // Going to a picker and back puts the keyboard away.
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.buttons["Add Image to Edit"].firstMatch.tap()
+    pause(2)
+    keep("reference")
+    app.staticTexts["Photos"].firstMatch.tap()
+    pause(4)
+    keep("reference-photos")
+    app.images.matching(NSPredicate(format: "identifier CONTAINS 'PXG'")).firstMatch.tap()
+    XCTAssert(app.buttons["Change Image to Edit"].firstMatch.waitForExistence(timeout: 15))
+    pause(2)
+    keep("reference-brought")
+    app.buttons["Change Image to Edit"].firstMatch.tap()
+    app.buttons["Files"].firstMatch.tap()
+    pause(4)
+    keep("reference-files")
+    app.buttons["Browse"].firstMatch.tap()
+    pause(2)
+    app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch.tap()
+    pause(4)
+    keep("reference-file-brought")
+    XCTAssert(app.buttons["generate"].firstMatch.isEnabled)
+  }
+
+  /// Makes a video, then speech.
+  func testMakingVideoAndAudio() {
+    open()
+    for kind in ["Video", "Audio"] {
+      create("fixture:wait A tram crosses a bridge", as: kind)
+      keep("create-" + kind.lowercased())
+      if kind == "Audio" {
+        let style = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Style' OR placeholderValue BEGINSWITH 'Genre'")).firstMatch
+        style.tap()
+        style.typeText("slow piano")
+      }
+      pause()
+      keep("create-" + kind.lowercased() + "-lower")
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      app.buttons["generate"].firstMatch.tap()
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
+      pause(3)
+      if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
+    }
+    keep("made-video-audio")
+  }
+
+  /// Drags a waiting run above another.
+  func testReordering() async throws {
+    open()
+    try await make("fixture:wait First")
+    for name in ["Second", "Third", "Fourth"] { try await make("fixture:wait \(name)") }
+    pause(2)
+    app.buttons["Activity"].firstMatch.tap()
+    let second = app.staticTexts["fixture:wait Second"].firstMatch
+    let fourth = app.staticTexts["fixture:wait Fourth"].firstMatch
+    XCTAssert(fourth.waitForExistence(timeout: 5))
+    XCTAssertLessThan(second.frame.minY, fourth.frame.minY)
+    keep("queue")
+    fourth.press(forDuration: 0.45, thenDragTo: second, withVelocity: .slow, thenHoldForDuration: 0.5)
+    pause(2)
+    keep("queue-moved")
+    XCTAssertLessThan(fourth.frame.minY, second.frame.minY)
+    app.buttons["Stop All"].firstMatch.tap()
+    app.buttons["Stop All Generations"].firstMatch.tap()
+    XCTAssert(second.waitForNonExistence(timeout: 10))
+  }
+
+  /// Keeps Create beside iPad's gallery through two runs, while an item opens and closes.
+  func testCreatePanel() {
+    open()
+    let gallery = app.collectionViews["gallery"]
+    create("A tram crossing a bridge")
+    keep("panel")
+    XCTAssert(gallery.cells.firstMatch.isHittable)
+    for _ in 0..<2 {
+      app.buttons["generate"].firstMatch.tap()
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
+      pause(3)
+    }
+    keep("panel-ran")
+    gallery.cells.element(boundBy: 1).tap()
+    pause(2)
+    keep("panel-viewer")
+    app.buttons["BackButton"].firstMatch.tap()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'xmark'} OR identifier == 'xmark'")).firstMatch.tap()
+    pause()
+    XCTAssertFalse(app.buttons["generate"].exists)
+    keep("panel-closed")
+  }
+
+  /// Create opens on its first tap, however soon after launch it comes.
+  func testCreateOpensAtOnce() {
+    open()
+    var lost: [Int] = []
+    for round in 0..<8 {
+      app.terminate()
+      app.launch()
+      XCTAssert(app.buttons["Create"].firstMatch.waitForExistence(timeout: 10))
+      if round % 2 == 1 { pause(1.5) }
+      app.buttons["Create"].firstMatch.tap()
+      if !app.descendants(matching: .any)["prompt"].firstMatch.waitForExistence(timeout: 4) { lost.append(round) }
+    }
+    XCTAssertEqual(lost, [])
+  }
+
+  /// Takes the draft to a comparison.
+  func testComparingFromCreate() {
+    open()
+    create("A tram crossing a bridge")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    reach("Compare…").tap()
+    pause(3)
+    keep("compare-from-create")
+    XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'tram' OR label CONTAINS 'tram'")).firstMatch.exists)
+  }
+
+  /// Reports a fault and runs the item again.
+  func testReporting() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 2).press(forDuration: 1)
+    app.buttons["Report…"].firstMatch.tap()
+    let hands = app.buttons["Hands"].firstMatch
+    XCTAssert(hands.waitForExistence(timeout: 5))
+    pause()
+    hands.tap()
+    keep("report")
+    app.buttons["Fix & Run Again"].firstMatch.tap()
+    XCTAssert(app.buttons["Reported. Running Again"].waitForExistence(timeout: 5))
+    keep("reported")
+  }
+
+  /// Create and the viewer at the largest text size, with every control still named and reachable.
+  func testLargeText() throws {
+    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    open()
+    keep("large-gallery")
+    create("A tram crossing a bridge")
+    keep("large-create")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.swipeUp()
+    pause()
+    keep("large-create-lower")
+    app.swipeUp()
+    pause()
+    keep("large-create-foot")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Activity"].firstMatch.tap()
+    pause()
+    keep("large-activity")
+    app.buttons["Close"].firstMatch.tap()
+    app.collectionViews["gallery"].cells.element(boundBy: 0).tap()
+    pause(2)
+    keep("large-viewer")
+  }
+
+  /// Runs the system's accessibility audit over the main screens.
+  func testAudit() throws {
+    open()
+    func audit(_ screen: String) {
+      do {
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .elementDetection, .trait]) { issue in
+          print("measured AUDIT \(screen): \(issue.compactDescription) — \(issue.element?.debugDescription.prefix(160) ?? "")".replacing("\n", with: " "))
+          return true
+        }
+      } catch { print("measured AUDIT \(screen) failed: \(error)") }
+    }
+    audit("gallery")
+    app.buttons["Create"].firstMatch.tap()
+    pause(2)
+    audit("create")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Activity"].firstMatch.tap()
+    pause(2)
+    audit("activity")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.collectionViews["gallery"].cells.element(boundBy: 0).tap()
+    pause(2)
+    audit("viewer")
+  }
+
+  /// Opens Create afresh with a prompt.
+  private func create(_ prompt: String, as kind: String = "Image") {
+    app.buttons["Create"].firstMatch.tap()
+    let field = app.descendants(matching: .any)["prompt"].firstMatch
+    XCTAssert(field.waitForExistence(timeout: 5))
+    app.segmentedControls.buttons[kind].firstMatch.tap()
+    if app.buttons["Clear"].firstMatch.isEnabled { app.buttons["Clear"].firstMatch.tap() }
+    field.tap()
+    field.typeText(prompt)
+    pause()
+  }
+
+  /// Scrolls the composer until a button shows.
+  private func reach(_ button: String) -> XCUIElement {
+    let found = app.buttons[button].firstMatch
+    for _ in 0..<4 where !found.isHittable { app.swipeUp() }
+    return found
   }
 
   private func make(_ prompt: String, run: String = UUID().uuidString) async throws {

@@ -7,7 +7,12 @@ import SwiftUI
 @Observable
 final class Session {
   @ObservationIgnored let account: StudioAccount
-  let router = Router()
+  /// The router of the window in front, which menus and actions open things in.
+  @ObservationIgnored var router = Router()
+  /// What the Mac's Create window works from, new each time something opens it.
+  var composing = (id: UUID(), start: ComposerStart.blank)
+  /// Opens an item in a window of its own, where the device has windows.
+  @ObservationIgnored var openWindow: ((Int) -> Void)?
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
   @ObservationIgnored private(set) lazy var browse = BrowseStore(session: self)
@@ -30,7 +35,9 @@ final class Session {
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
   /// What the person's last action began, shown for a moment over any screen.
-  var notice: String?
+  var notice: String? { didSet { noticed += 1 } }
+  /// Counts notices, as the same words can come twice.
+  private(set) var noticed = 0
 
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]

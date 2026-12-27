@@ -15,7 +15,9 @@ extension Route {
       if let id = second.flatMap(Int.init) {
         self = .item(ItemRoute(id: id))
       } else {
-        self = .gallery(GalleryQuery(kind: kind))
+        var asked = GalleryQuery(kind: kind)
+        asked.search = query.first { $0.name == "q" }?.value ?? ""
+        self = .gallery(asked)
       }
     case "dream": self = .dream
     case "dream-settings":

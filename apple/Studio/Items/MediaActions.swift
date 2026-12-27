@@ -27,6 +27,7 @@ extension Session {
         try await bulk("delete", ids)
       }
       tell(.galleryPurged(StoreIDs(ids: ids)))
+      await Spotlight.forget(ids)
     }
   }
 
@@ -76,18 +77,24 @@ struct ItemMenuRows {
 
   init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
     let router = session.router
-    func create(_ start: ComposerStart) { router.sheet = .composer(start) }
+    func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
     var making: [MenuRow] = []
     if item.kind != "audio" {
-      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { create(.animate(item.id)) })
-      making.append(.button("Edit…", "paintbrush") { create(.edit(item.id)) })
+      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { change(.animate) })
+      making.append(.button("Edit…", "paintbrush") { change(.edit) })
     }
     if item.kind == "image", !item.prompt.isEmpty {
       making.append(.button("Continue in Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) })
     }
-    making.append(.button("Recreate…", "arrow.clockwise") { create(.recreate(item.id)) })
+    making.append(.button("Recreate…", "arrow.clockwise") { change(.recreate) })
+    if !item.prompt.isEmpty {
+      making.append(.button("Run Again", "shuffle") { Changing(items: [item], mode: .recreate, session: session).again() })
+    }
     if session.canUpscale(item) {
       making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
+    }
+    if item.kind != "audio", session.offers(.chats) {
+      making.append(.button("Chat About This", "bubble.left") { router.open(.newChat(ChatStart(pictures: [item.id]))) })
     }
     self.making = making
     rating = [
@@ -96,7 +103,8 @@ struct ItemMenuRows {
         session.rate(item, .hide)
       },
     ]
-    organising = [
+    var organising: [MenuRow] = session.openWindow.map { open in [.button("Open in New Window", "macwindow.badge.plus") { open(item.id) }] } ?? []
+    organising += [
       .button("Add to Collection…", "folder.badge.plus") { router.sheet = .collections([item.id]) },
       .button("Similar", "square.on.square.dashed") {
         var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
@@ -104,10 +112,12 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
+    self.organising = organising
     var sharing = [
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
     ]
     if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
+    if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
     record = [
       .button("Report…", "flag") { router.sheet = .report(item.id) },

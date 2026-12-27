@@ -6,7 +6,10 @@ import StudioKit
 /// what turning one into a run needs.
 @Observable
 final class Composer {
-  var kind: GalleryQuery.Kind { didSet { if kind != oldValue { changed() } } }
+  var kind: GalleryQuery.Kind {
+    willSet { if newValue != kind { settleTyping() } }
+    didSet { if kind != oldValue { changed() } }
+  }
   private var drafts: [String: Draft]
   /// The last few drafts others took the place of, newest first, to swap back from Recent.
   private var shelf: [String: [Draft]]
@@ -47,12 +50,45 @@ final class Composer {
   }
 
   var draft: Draft {
-    get { drafts[kind.rawValue] ?? Draft() }
-    set {
-      guard newValue != draft else { return }
-      drafts[kind.rawValue] = newValue
-      changed()
+    get {
+      var draft = drafts[kind.rawValue] ?? Draft()
+      if let typed { draft.prompt = typed }
+      return draft
     }
+    set {
+      let same = newValue == draft
+      if newValue.prompt != draft.prompt { rewrites += 1 }
+      typed = nil
+      if drafts[kind.rawValue] ?? Draft() != newValue { drafts[kind.rawValue] = newValue }
+      if !same { changed() }
+    }
+  }
+
+  /// Counts prompts put in place other than by typing, which the field then shows.
+  private(set) var rewrites = 0
+  /// The prompt as typed. The draft holds it at once, but what is drawn from the draft waits for a pause,
+  /// as redrawing all of Create takes longer than a frame.
+  @ObservationIgnored private var typed: String?
+  @ObservationIgnored private var typing: Task<Void, Never>?
+
+  func type(_ prompt: String) {
+    guard prompt != draft.prompt else { return }
+    // Whether there are words at all decides what can be done, so that shows at once.
+    if prompt.isEmpty != draft.prompt.isEmpty { return draft.prompt = prompt }
+    typed = prompt
+    typing?.cancel()
+    typing = Task {
+      guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
+      settleTyping()
+    }
+  }
+
+  private func settleTyping() {
+    guard typed != nil else { return }
+    let whole = draft
+    typed = nil
+    drafts[kind.rawValue] = whole
+    changed()
   }
 
   private func changed() {
@@ -86,7 +122,10 @@ final class Composer {
     reviewed = nil
   }
 
-  func settle() { replaced = nil }
+  func settle() {
+    settleTyping()
+    replaced = nil
+  }
 
   /// Earlier drafts for this output.
   var earlier: [Draft] { shelf[kind.rawValue] ?? [] }
@@ -179,8 +218,10 @@ final class Composer {
     switch start {
     case .blank: return
     case .draft(let kind, let draft): replace(with: draft, in: kind, why: Self.taken)
-    case .animate(let id): await open(id) { try await self.animate($0) }
-    case .edit(let id): await open(id) { try await self.edit($0) }
+    case .animate(let id, let words): await open(id) { try await self.animate($0, saying: words) }
+    case .edit(let id, let words): await open(id) { try await self.edit($0, saying: words) }
+    case .mask(let id): await open(id) { try await self.edit($0, saying: "") }
+    case .loras(let id): await open(id) { self.takeLoras(of: $0) }
     case .recreate(let id): await open(id) { self.recreate($0) }
     case .reference(let id): await open(id) { self.refer(to: $0) }
     case .character(let character):
@@ -194,7 +235,7 @@ final class Composer {
     await session.perform { try await use(try await session.send(API.getMedia(id: id))) }
   }
 
-  private func animate(_ item: StoreMedia) async throws {
+  private func animate(_ item: StoreMedia, saying words: String) async throws {
     await ready()
     let list = catalogue.offered(.video)
     let chosen = catalogue.preferences?.videoModel ?? catalogue.work?.videoModel
@@ -213,14 +254,16 @@ final class Composer {
         ?? Catalogue.first(list.filter { $0.caps.startFrame == true })?.id ?? ""
       next.fill(ReferenceSlot(role: .start, index: 0, title: ""), with: item.shown.id)
     }
+    if !words.isEmpty { next.prompt = words }
     replace(with: next, in: .video, why: Self.taken)
   }
 
-  private func edit(_ item: StoreMedia) async throws {
+  private func edit(_ item: StoreMedia, saying words: String) async throws {
     await ready()
     var next = Draft()
     next.parent = item.id
     if item.kind == "video" {
+      next.prompt = words
       let list = catalogue.offered(.video).filter { ($0.caps.videoClips ?? 0) > 0 }
       next.model = (list.first { $0.id == item.model } ?? Catalogue.first(list))?.id ?? ""
       next.media = true
@@ -228,6 +271,7 @@ final class Composer {
       replace(with: next, in: .video, why: Self.taken)
       return
     }
+    next.prompt = words
     let editors = catalogue.offered(.image).filter { $0.caps.edit == true }
     let family = catalogue.model(item.model)?.family
     let editor =
@@ -249,6 +293,16 @@ final class Composer {
     // A new run, not the same picture again.
     next.seed = nil
     replace(with: next, in: kind, why: Self.taken)
+  }
+
+  /// Puts an item's LoRAs in the draft, which keeps the rest of its own.
+  private func takeLoras(of item: StoreMedia) {
+    kind = item.kind == "video" ? .video : .image
+    var next = draft
+    let taken = Draft(settings: item.settings, prompt: "", model: item.model, kind: kind).loras
+    next.loras = next.loras.filter { lora in !taken.contains { $0.name == lora.name } } + taken
+    if caps?.loras != true, let model = models.first(where: { $0.id == item.model }) { next.move(to: model) }
+    replace(with: next, why: "LoRAs added")
   }
 
   /// Adds an item to the first place the draft's model has for it.
