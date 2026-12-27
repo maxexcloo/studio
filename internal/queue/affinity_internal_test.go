@@ -363,6 +363,46 @@ func TestOverdueVideoGoesAheadOfWaitingImages(t *testing.T) {
 	}
 }
 
+// Every waiting job says what it waits for now, those a release passes by or a pause holds too, so
+// none names a model that has finished.
+func TestWaitingJobsNeverNameAFinishedModel(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.admit("warm", "")
+	f.next()
+	first, second := f.admit("cold", ""), f.admit("cold", "")
+	paused := f.admit("cool", "")
+	video := f.admitKind("video", "chill", "")
+	dream := f.admit("warm", "dream")
+	shows := func(when string, want map[int64]string) {
+		t.Helper()
+		for id, why := range want {
+			var got string
+			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+				job, err := f.q.db.Job(t.Context(), f.account.ID, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got = job.Waiting; got == why {
+					break
+				}
+			}
+			if got != why {
+				t.Errorf("%s, job %d shows %q, want %q", when, id, got, why)
+			}
+		}
+	}
+	const warm, cold = "Waiting for Warm to finish", "Waiting for Cold to finish"
+	shows("while Warm runs", map[int64]string{first.ID: warm, second.ID: warm, paused.ID: warm, video.ID: WaitingForImages, dream.ID: warm})
+	if _, err := f.q.PauseGroup(t.Context(), f.account.ID, paused.GroupID, true); err != nil {
+		t.Fatal(err)
+	}
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != first.ID {
+		t.Fatalf("job %d started, want %d", got, first.ID)
+	}
+	shows("once Cold runs", map[int64]string{first.ID: "", second.ID: cold, paused.ID: "", video.ID: WaitingForImages, dream.ID: WaitingForWork})
+}
+
 func TestOwnWorkLoadsWithoutWaitingForDream(t *testing.T) {
 	f := newAffinityFixture(t)
 	if dream := f.admit("warm", "dream"); f.next() != dream.ID {

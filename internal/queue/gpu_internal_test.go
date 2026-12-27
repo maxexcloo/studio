@@ -127,6 +127,44 @@ func TestPlaceLargeBatchNonPoolAndAnnotateBatch(t *testing.T) {
 	}
 }
 
+// Activity says a waiting job runs side by side exactly when the member it would run on does, here
+// the resident one-card member, as the two-card one takes longer to load than one image to make.
+func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.Account(ctx, "owner", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := db.CreateJobBatch(ctx, []store.Job{
+		{AccountID: a.ID, Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"gum"}`)},
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := &Queue{ctx: ctx, db: db, gpuUse: config.GPUAutomatic, view: &fleetView{
+		fleet: radiance.Fleet{Models: []radiance.FleetModel{
+			{ID: "krea-1card", TP: 1, State: "resident"},
+			{ID: "krea-fast", TP: 2, State: "cold", LoadSeconds: 60},
+		}},
+		cards: map[string]radiance.Model{"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1card", "krea-fast"}}},
+		at:    time.Now(),
+	}}
+	placed, side := q.place(jobs[0])
+	if placed.Member != "krea-1card" || !side {
+		t.Fatalf("one image runs on %q, side by side %v; want the resident one-card member", placed.Member, side)
+	}
+	q.Annotate(ctx, jobs)
+	if !jobs[0].SideBySide {
+		t.Fatal("Activity isn't told the image runs side by side")
+	}
+}
+
 func TestWatchHoldCancelsAndWaitsBeforeMutating(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

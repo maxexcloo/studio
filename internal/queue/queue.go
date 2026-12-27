@@ -369,103 +369,44 @@ func (q *Queue) Running() []int64 {
 // request it holds for a model together, so a second would make both finish late rather than the
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
 // Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
-// it starts after waits, as every model shares the GPUs. ahead are the jobs before it in this pass
+// it starts after waits, as every model shares the GPUs (waitsFor). A job left waiting shows why,
+// which launch returns without how long that may take. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
-func (q *Queue) launch(job store.Job, ahead ...int64) *run {
-	var ownWaits, imagesWait, turnWaits, side bool
-	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
+func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
+	waits := job.Status == "queued" && job.RadianceID == ""
+	var side bool
+	var others company
+	if waits && paced(job) {
 		job, side = q.place(job)
+		others = q.companyOf(job)
+		others.quiet = job.Background() && !others.own && q.quietHolds(job)
 		// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
 		q.mu.Lock()
 		holder := q.turn.model
 		held := holder != job.Model && q.hasTurn(holder)
 		q.mu.Unlock()
-		if held {
-			turnWaits = q.modelWaitsDB(holder, ownWork(job))
-		}
-		if job.Background() {
-			ownWaits = q.ownWorkWaitsDB() || q.quietHolds(job)
-		}
-		if job.Kind == "video" {
-			imagesWait = q.imagesWaitDB(job)
-		}
+		others.turn = held && q.modelWaitsDB(holder, ownWork(job))
 	}
 	q.mu.Lock()
 	if q.draining {
 		q.mu.Unlock()
-		return nil
+		return nil, ""
 	}
-	if _, paused := q.paused[job.Model]; paused && job.Status == "queued" && job.RadianceID == "" {
-		q.mu.Unlock()
-		q.showWait(job, PausedAfterFailures)
-		return nil
-	}
-	var expanded *expansion
-	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
-		if expanded = q.expansions[job.ID]; expanded == nil && q.expandHook != nil {
-			q.expandAhead(job)
+	if waits {
+		if h := q.waitsFor(job, others, ahead); h != nil {
 			q.mu.Unlock()
-			return nil
-		}
-		if expanded != nil {
-			select {
-			case <-expanded.done:
+			why := q.says(*h)
+			switch {
+			case h.soon:
+			case h.model != "" && h.model != job.Model && !h.loads:
+				q.showWait(job.ID, why+q.finishesIn(h.model))
 			default:
-				q.mu.Unlock()
-				return nil
+				q.showWait(job.ID, why)
 			}
-		}
-		for _, id := range ahead {
-			if earlier := q.expansions[id]; earlier != nil {
-				select {
-				case <-earlier.done:
-					q.mu.Unlock()
-					return nil
-				default:
-				}
-			}
-		}
-		if q.modelBusy(job) {
-			q.passed[job.Model] = true
-			q.mu.Unlock()
-			return nil
-		}
-		// A passed model whose run has since ended has a pass of its own coming for its next job;
-		// starting another model's now would come between them.
-		for model := range q.passed {
-			if !q.inFlight(model) {
-				q.mu.Unlock()
-				return nil
-			}
-		}
-		if imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits || q.textHolds > 0) {
-			q.mu.Unlock()
-			return nil
-		}
-		if turnWaits && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
-			holder := q.turn.model
-			q.mu.Unlock()
-			why := "Waiting for " + q.modelName(holder) + " to finish"
-			q.showWait(job, why+q.finishesIn(holder))
-			return nil
-		}
-		if waitModel, loading, after := q.waitsForLoad(job); waitModel != "" {
-			q.mu.Unlock()
-			why := "Waiting for " + q.modelName(waitModel) + " to finish"
-			if loading {
-				why = "Waiting for " + q.modelName(waitModel) + " to load"
-			}
-			if after != "" {
-				why += q.finishesIn(after)
-			}
-			q.showWait(job, why)
-			return nil
+			return nil, why
 		}
 	}
-	if job.Status == "queued" && job.RadianceID == "" && q.routeFull(job) {
-		q.mu.Unlock()
-		return nil
-	}
+	expanded := q.expansions[job.ID]
 	delete(q.expansions, job.ID)
 	ctx, cancel := context.WithCancel(q.ctx)
 	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, expansion: expanded,
@@ -506,7 +447,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		}
 		q.releaseNext()
 	})
-	return active
+	return active, ""
 }
 
 // expansion is a waiting job's request as its expand hooks rewrote it.
@@ -552,14 +493,21 @@ func (q *Queue) expandAhead(job store.Job) {
 func (q *Queue) expanding(id int64) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if e := q.expansions[id]; e != nil {
-		select {
-		case <-e.done:
-		default:
-			return true
-		}
+	return q.rewriting(id)
+}
+
+// rewriting is expanding with q.mu held.
+func (q *Queue) rewriting(id int64) bool {
+	e := q.expansions[id]
+	if e == nil {
+		return false
 	}
-	return false
+	select {
+	case <-e.done:
+		return false
+	default:
+		return true
+	}
 }
 
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
@@ -754,11 +702,16 @@ func (q *Queue) yieldDream() {
 // nearlyDone reports whether a running job's progress since it was sent says it ends within
 // dreamFinishing.
 func nearlyDone(job store.Job, sent time.Time) bool {
-	if job.Status != "running" || job.Progress <= 0 || sent.IsZero() {
-		return false
+	left, ok := remaining(job, sent)
+	return ok && job.Status == "running" && left < dreamFinishing
+}
+
+// remaining is how long a job sent at sent has left at its pace so far, false while that can't be told.
+func remaining(job store.Job, sent time.Time) (time.Duration, bool) {
+	if job.Progress <= 0 || sent.IsZero() {
+		return 0, false
 	}
-	left := time.Since(sent) * time.Duration(100-job.Progress) / time.Duration(job.Progress)
-	return left < dreamFinishing
+	return time.Since(sent) * time.Duration(100-job.Progress) / time.Duration(job.Progress), true
 }
 
 // routeFull reports whether a job's route has as many runs in flight as it takes, so the job waits
@@ -798,14 +751,6 @@ func (q *Queue) LimitRuns(limits RunLimits) {
 // paced reports whether a job is a Radiance image or video request, which runs one per model.
 func paced(job store.Job) bool {
 	return job.Route() == "image" || job.Route() == "video"
-}
-
-// modelBusy reports whether another request on job's Radiance model is in flight; q.mu is held.
-func (q *Queue) modelBusy(job store.Job) bool {
-	if !paced(job) {
-		return false
-	}
-	return q.inFlight(job.Model)
 }
 
 // inFlight reports whether a Radiance request on model is in flight; q.mu is held.

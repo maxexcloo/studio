@@ -46,10 +46,21 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	q.mu.Lock()
 	q.passed = map[string]bool{}
 	q.mu.Unlock()
-	busy := q.busyModels()
+	busy := map[string]string{}
+	for model := range q.busyModels() {
+		busy[model] = q.says(hold{model: model})
+	}
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
+	}
+	// A paused or held job isn't tried again, so what it last waited for could since have ended.
+	held, err := q.db.HeldWaiting(ctx, account)
+	if err != nil {
+		return err
+	}
+	for _, job := range held {
+		q.passOver(job, "")
 	}
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
@@ -60,20 +71,25 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		model string
 		dream bool
 	}
-	waiting := map[lane]bool{}
+	// waiting is why each lane's first job left waiting does, which its later ones show too.
+	waiting := map[lane]string{}
 	// rewriting are each lane's jobs passed over while their requests were being rewritten.
 	rewriting := map[lane][]int64{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if paced(job) && busy[job.Model] {
+		if why := busy[job.Model]; why != "" && paced(job) {
 			q.mu.Lock()
 			q.passed[job.Model] = true
 			q.mu.Unlock()
+			q.passOver(job, why)
 			continue
 		}
-		if paced(job) && waiting[lane{job.Model, job.Background()}] {
+		if why, waits := waiting[lane{job.Model, job.Background()}]; waits && paced(job) {
+			if why != "" {
+				q.passOver(job, why)
+			}
 			continue
 		}
 		q.creating.Lock()
@@ -96,12 +112,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
 			its := lane{current.Model, current.Background()}
-			active = q.launch(current, rewriting[its]...)
+			var why string
+			active, why = q.launch(current, rewriting[its]...)
 			if active == nil && paced(current) {
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else {
-					waiting[its] = true
+					waiting[its] = why
 				}
 			}
 		}

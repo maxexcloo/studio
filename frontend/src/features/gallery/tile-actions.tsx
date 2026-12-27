@@ -110,7 +110,8 @@ export function TileUpscale(props: { job: StoreJob }) {
     <>
       <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-on-media">
         <span class={PILL}>
-          {props.job.waiting || (PHASE[props.job.status] ?? "Upscaling") + percent()}
+          {(props.job.status !== "queued" && props.job.waiting) ||
+            (PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>
       </div>
       <span
