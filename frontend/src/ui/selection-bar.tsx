@@ -22,6 +22,8 @@ export function SelectionBar(props: {
   onAll?: () => void;
   total?: number;
   inline?: boolean;
+  /** One row across a phone: the count alone and no All, so the actions fit beside them. */
+  tight?: boolean;
   children?: JSX.Element;
 }) {
   const bar = (
@@ -29,7 +31,8 @@ export function SelectionBar(props: {
       role="toolbar"
       aria-label="Selection"
       class={[
-        "flex animate-rise flex-wrap items-center gap-1 nest-bar border-border",
+        "flex animate-rise items-center nest-bar border-border",
+        props.tight ? "gap-0.5" : "flex-wrap gap-1",
         props.inline
           ? "pointer-events-auto mx-auto w-fit max-w-full shrink-0 bg-overlay"
           : "pointer-events-auto fixed inset-x-(--dock-inset) bottom-(--dock-bottom) bg-overlay md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*(var(--content-inset)+var(--dock-inset)))] md:-translate-x-1/2",
@@ -47,9 +50,10 @@ export function SelectionBar(props: {
         aria-busy={props.busy ? "true" : undefined}
         class="shrink-0 px-1 text-sm font-medium tabular-nums"
       >
-        {props.count} Selected
+        {props.count}
+        <span class={props.tight ? "sr-only" : undefined}> Selected</span>
       </span>
-      <Show when={props.onAll}>
+      <Show when={!props.tight && props.onAll}>
         {(all) => (
           <Button
             variant="ghost"

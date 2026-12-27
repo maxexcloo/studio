@@ -147,6 +147,28 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
+test("A phone's selection bar holds the create actions on its one row", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page));
+  await page.setViewportSize({ width: 320, height: 640 });
+  const prompt = unique("A narrow shell");
+  const [first] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page);
+  const { height } = (await bar.boundingBox())!;
+  await tile(page, first!).click();
+  await expect(bar).toContainText("1 Selected");
+  for (const name of ["Animate", "Edit", "Recreate", "Upscale", "Like", "Dislike", "More"])
+    await expect(bar.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  expect((await bar.boundingBox())!.height).toBe(height);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Select All");
+  await expect(bar).toContainText("2 Selected");
+});
+
 test("A change of search empties the selection", async ({ page, request }) => {
   const prompt = unique("A selected reed");
   const ids = (await generate(request, { prompt, count: 2 })).results;

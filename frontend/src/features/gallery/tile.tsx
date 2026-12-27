@@ -262,11 +262,6 @@ export function Tile(props: {
             shown={props.show.badges}
             badges={
               <>
-                <Show when={!props.item.viewedAt}>
-                  <span class={ICON_PILL} title="Unviewed" aria-label="Unviewed">
-                    <Icon of={EyeOff} />
-                  </span>
-                </Show>
                 <Show when={props.item.duration}>
                   <span class={PILL}>{duration(props.item.duration)}</span>
                 </Show>
@@ -298,6 +293,11 @@ export function Tile(props: {
                       <Icon of={m()} />
                     </span>
                   )}
+                </Show>
+                <Show when={!props.item.viewedAt}>
+                  <span class={ICON_PILL} title="Unviewed" aria-label="Unviewed">
+                    <Icon of={EyeOff} />
+                  </span>
                 </Show>
               </>
             }
