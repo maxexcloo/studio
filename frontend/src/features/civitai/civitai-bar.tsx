@@ -253,39 +253,48 @@ export function ListingSort() {
   );
 }
 
-/** What is chosen in Filters, in its order, each removed at a tap; nothing when nothing is. */
+/** What is chosen in Search and Filters, in order, each removed at a tap; nothing when nothing is. */
 export function ActiveChips(props: { inline?: boolean }) {
   const chips = (): { label: string; off: () => void }[] => [
-    ...(isMedia() && view.prompted
-      ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
-      : []),
-    ...(view.hideOwned
-      ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }]
-      : []),
-    ...(installedOnly() ? [{ label: "Installed", off: () => setView({ installed: false }) }] : []),
-    ...(scoped() ? [] : view.bases).map((b) => ({
-      label: b,
-      off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
-    })),
-    ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
-    ...view.ratings.map((r) => ({
-      label: RATINGS[r]!,
-      off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
-    })),
-    ...(timed() ? view.lengths : []).map((l) => ({
-      label: LENGTHS[l]!,
-      off: () => setView({ lengths: view.lengths.filter((x) => x !== l) }),
-    })),
-    ...(isMedia()
-      ? view.mediaTag
-        ? [{ label: view.mediaTag.name, off: () => setView({ mediaTag: undefined }) }]
-        : []
+    ...(view.q ? [{ label: `Search: ${view.q}`, off: () => setView({ q: "" }) }] : []),
+    ...(view.saved
+      ? []
       : [
-          ...(view.tag ? [{ label: view.tag, off: () => setView({ tag: "" }) }] : []),
-          ...view.types.map((t) => ({
-            label: TYPES[t] ?? t,
-            off: () => setView({ types: view.types.filter((x) => x !== t) }),
+          ...(isMedia() && view.prompted
+            ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
+            : []),
+          ...(view.hideOwned
+            ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }]
+            : []),
+          ...(installedOnly()
+            ? [{ label: "Installed", off: () => setView({ installed: false }) }]
+            : []),
+          ...(scoped() ? [] : view.bases).map((b) => ({
+            label: b,
+            off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
           })),
+          ...(view.creator
+            ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }]
+            : []),
+          ...view.ratings.map((r) => ({
+            label: RATINGS[r]!,
+            off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
+          })),
+          ...(timed() ? view.lengths : []).map((l) => ({
+            label: LENGTHS[l]!,
+            off: () => setView({ lengths: view.lengths.filter((x) => x !== l) }),
+          })),
+          ...(isMedia()
+            ? view.mediaTag
+              ? [{ label: view.mediaTag.name, off: () => setView({ mediaTag: undefined }) }]
+              : []
+            : [
+                ...(view.tag ? [{ label: view.tag, off: () => setView({ tag: "" }) }] : []),
+                ...view.types.map((t) => ({
+                  label: TYPES[t] ?? t,
+                  off: () => setView({ types: view.types.filter((x) => x !== t) }),
+                })),
+              ]),
         ]),
   ];
   return (

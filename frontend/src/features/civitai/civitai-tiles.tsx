@@ -267,7 +267,7 @@ export const feedHeight = (e: { model: CivitaiModel } | { item: CivitaiItem }, w
     : scaled(FEED.head + FEED.foot + promptHeight(e.item.generation?.prompt)) +
       width / ratio(e.item);
 /** A picture near a feed's width, where Civitai's address says which size it gives. */
-const wider = (url: string) => url.replace("/original=true/", "/width=1200/");
+const wider = (url: string) => url.replace("/original=true/", "/width=1200,optimized=true/");
 
 /** An image or video's thumbnail, whole, and a still's larger picture over it once loaded. */
 export const Sample = (props: { thumbnail?: string; url?: string; still: boolean }) => (

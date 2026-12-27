@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 import { follow } from "../../lib/link";
@@ -23,6 +24,8 @@ export type LoraFact = {
   record?: string;
   /** Where its name leads; `stored` marks an ID nothing names any more. */
   how?: "stored" | FactLink;
+  /** Inline action shown on the row (e.g. Install for a missing Civitai LoRA). */
+  action?: JSX.Element;
 };
 
 /** What the Library says of a LoRA by its ID, which its file is named: its name, family, role, version, description and words. */
@@ -88,14 +91,17 @@ export function LoraSection(props: { title?: string; items: LoraFact[]; card?: b
                         )}
                       </Show>
                     </span>
-                    <Show when={l().strength !== undefined}>
-                      <span
-                        class="shrink-0 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted tabular-nums"
-                        title="Strength"
-                      >
-                        {l().strength}
-                      </span>
-                    </Show>
+                    <div class="flex shrink-0 items-center gap-1.5">
+                      <Show when={l().strength !== undefined}>
+                        <span
+                          class="rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted tabular-nums"
+                          title="Strength"
+                        >
+                          {l().strength}
+                        </span>
+                      </Show>
+                      {l().action}
+                    </div>
                   </div>
                   <Show when={about() || l().record}>
                     <div class="flex items-center justify-between gap-3 text-xs text-muted">

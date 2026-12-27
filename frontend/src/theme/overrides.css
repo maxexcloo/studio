@@ -118,6 +118,13 @@ html[data-scroll="layer"] .layer-header {
   padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0 100%;
+    pointer-events: none;
+    background: var(--surface-translucent);
+  }
 }
 html[data-scroll="page"] #root {
   height: auto;
@@ -152,6 +159,13 @@ html[data-scroll="page"] .shell-top {
   padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0 100%;
+    pointer-events: none;
+    background: var(--surface-translucent);
+  }
 }
 html[data-scroll="page"] .page-stack {
   display: flex;

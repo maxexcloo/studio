@@ -86,3 +86,40 @@ func TestRemoteThumbIsMadeOnceAndKept(t *testing.T) {
 		t.Fatalf("a failed thumbnail was not tried again: %d", w.Code)
 	}
 }
+
+func TestRemoteThumbFastPathStaticWebP(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, err := New(filepath.Join(dir, "studio"), db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer files.Close()
+	var transcoded atomic.Int64
+	files.remoteThumbnail = func(_ context.Context, input, output string) error {
+		transcoded.Add(1)
+		data, err := os.ReadFile(input)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(output, data, 0o600)
+	}
+	// Minimal static 800x600 VP8X WebP header (flags=0, width-1=799=0x031f, height-1=599=0x0257).
+	staticWebP := []byte{
+		'R', 'I', 'F', 'F', 22, 0, 0, 0, 'W', 'E', 'B', 'P',
+		'V', 'P', '8', 'X', 10, 0, 0, 0,
+		0x00, 0, 0, 0, 0x1f, 0x03, 0x00, 0x57, 0x02, 0x00,
+	}
+	w := httptest.NewRecorder()
+	files.RemoteThumb(w, httptest.NewRequest(http.MethodGet, "/thumb", nil), "https://example.test/civitai.webp", func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(string(staticWebP))), nil
+	})
+	if w.Code != 200 || transcoded.Load() != 0 || len(w.Body.Bytes()) != len(staticWebP) {
+		t.Fatalf("static webp fast path = %d transcoded=%d len=%d", w.Code, transcoded.Load(), len(w.Body.Bytes()))
+	}
+}

@@ -144,7 +144,6 @@ function Panel(
         )}
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:rounded-3xl",
-          { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
           { "pointer-events-none": props.exiting },
           props.wide ? "md:max-w-(--composer-width)" : "md:max-w-xl",
         ]}
