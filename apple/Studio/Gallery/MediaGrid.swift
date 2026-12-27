@@ -89,7 +89,10 @@ final class TilePicture {
     // A tile that only changed size keeps its picture until the sharper one comes.
     if !same { show(item.thumbhash.flatMap(Self.blur)) }
     loading = Task {
-      if let image = try? await images.image(request), !Task.isCancelled { show(image) }
+      if let image = try? await images.image(request), !Task.isCancelled {
+        show(image)
+        Meter.mark("first picture")
+      }
     }
   }
 

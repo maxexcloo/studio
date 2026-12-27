@@ -15,7 +15,7 @@ struct StudioApp: App {
   }
 
   var body: some Scene {
-    WindowGroup {
+    WindowGroup(id: "main") {
       RootView()
         .environment(app)
         .task {
@@ -28,11 +28,23 @@ struct StudioApp: App {
     #endif
     .commands { StudioCommands(app: app) }
 
+    // One item in a window of its own.
+    WindowGroup("Item", id: "item", for: Int.self) { $item in
+      SignedIn(app: app) { _ in
+        if let item { ItemWindow(route: ItemRoute(id: item)) }
+      }
+    }
+    #if os(macOS)
+      .defaultSize(width: 900, height: 760)
+      .defaultLaunchBehavior(.suppressed)
+      .commandsRemoved()
+    #endif
+
     #if os(macOS)
       // The Mac keeps Create and Activity beside the gallery rather than over it.
       Window("Create", id: "create") {
         SignedIn(app: app) { session in
-          ComposerView(start: session.router.composing.start).id(session.router.composing.id)
+          ComposerView(start: session.composing.start).id(session.composing.id)
         }
       }
       .defaultSize(width: 520, height: 760)
@@ -49,13 +61,13 @@ struct StudioApp: App {
   }
 }
 
-#if os(macOS)
-  /// A window of its own for the signed-in account.
-  private struct SignedIn<Content: View>: View {
-    let app: AppModel
-    @ViewBuilder let content: (Session) -> Content
+/// A window of its own for the signed-in account.
+private struct SignedIn<Content: View>: View {
+  let app: AppModel
+  @ViewBuilder let content: (Session) -> Content
 
-    var body: some View {
+  var body: some View {
+    Group {
       if let session = app.session {
         content(session)
           .environment(session)
@@ -65,13 +77,35 @@ struct StudioApp: App {
         ContentUnavailableView("Not Signed In", systemImage: "person.crop.circle")
       }
     }
+    .task { await app.start() }
+    .locks()
   }
-#endif
+}
+
+/// An item with its own place to go from, so what it opens stays in its window.
+private struct ItemWindow: View {
+  @Environment(Session.self) private var session
+  let route: ItemRoute
+  @State private var router = Router()
+
+  var body: some View {
+    @Bindable var router = router
+    NavigationStack(path: $router[.gallery]) {
+      RouteView(route: .item(route)).navigationDestination(for: Route.self) { RouteView(route: $0) }
+    }
+    .opensSheets(from: router)
+    .studioAppearance()
+  }
+}
 
 private struct RootView: View {
   @Environment(AppModel.self) private var app
 
   var body: some View {
+    phase.locks()
+  }
+
+  @ViewBuilder private var phase: some View {
     switch app.phase {
     case .starting:
       Color.clear
@@ -80,7 +114,6 @@ private struct RootView: View {
     case .signedIn(let session):
       Shell()
         .environment(session)
-        .environment(session.router)
         .id(ObjectIdentifier(session))
     }
   }

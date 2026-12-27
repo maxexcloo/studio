@@ -1,0 +1,3 @@
+#include "Extension.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = com.excloo.studio.share
+INFOPLIST_FILE = Config/Share.plist

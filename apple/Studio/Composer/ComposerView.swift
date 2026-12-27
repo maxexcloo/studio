@@ -84,6 +84,7 @@ struct ComposerView: View {
       guard !opened else { return }
       opened = true
       await composer.open(start)
+      if case .mask = start, let first = composer.draft.references.first { return sheet = .mask(first.item) }
       if composer.draft.prompt.isEmpty { writing = true }
     }
     .task { await session.catalogue.readModels() }
@@ -101,7 +102,7 @@ struct ComposerView: View {
 
   private var leads: Bool {
     switch start {
-    case .edit, .animate, .reference: !composer.slots.isEmpty
+    case .edit, .animate, .mask, .reference: !composer.slots.isEmpty
     default: false
     }
   }
@@ -148,7 +149,7 @@ private struct PromptSection: View {
 
   var body: some View {
     Section {
-      TextField(title, text: $composer.draft.prompt, prompt: Text(hint), axis: .vertical)
+      PromptField(composer: composer, title: title, hint: hint)
         .labelsHidden()
         .lineLimit(4...14)
         .focused(writing)
@@ -243,6 +244,21 @@ private struct PromptSection: View {
     case .video: "Describe a video…"
     case .audio: composer.caps?.audioKind == "music" ? "Write the words sung…" : "Write the words spoken…"
     }
+  }
+}
+
+/// Keeps its own words, so a letter typed redraws only the field.
+private struct PromptField: View {
+  let composer: Composer
+  let title: String
+  let hint: String
+  @State private var text = ""
+
+  var body: some View {
+    TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
+      .onChange(of: text) { composer.type(text) }
+      .onChange(of: composer.rewrites, initial: true) { text = composer.draft.prompt }
+      .onChange(of: composer.kind) { text = composer.draft.prompt }
   }
 }
 

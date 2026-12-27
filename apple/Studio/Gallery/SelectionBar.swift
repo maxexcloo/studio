@@ -22,9 +22,12 @@ struct SelectionBar: View {
     ActionBar {
       Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { rate(liked ? .neutral : .star) }
       Button("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") { rate(disliked ? .neutral : .hide) }
-      if list.query.kind == .image {
-        Button("Edit", systemImage: "paintbrush") { edit(items) }.disabled(!loaded || items.count > 8)
+      if list.query.kind != .audio {
+        Button("Edit", systemImage: "paintbrush") { router.sheet = .change(ids, .edit) }.disabled(ids.isEmpty)
+        Button(list.query.kind == .video ? "Extend" : "Animate", systemImage: "film") { router.sheet = .change(ids, .animate) }
+          .disabled(ids.isEmpty)
       }
+      Button("Recreate", systemImage: "arrow.clockwise") { router.sheet = .change(ids, .recreate) }.disabled(ids.isEmpty)
       let engines = items.first.map(session.upscalers) ?? []
       if list.query.kind != .audio, !engines.isEmpty {
         Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
@@ -42,6 +45,12 @@ struct SelectionBar: View {
         }
         .disabled(ids.isEmpty || ids.count > 100)
       }
+      if list.query.kind == .image, session.catalogue.writes {
+        Button("Moodboard", systemImage: "rectangle.3.group") { router.sheet = .moodboard(ids) }.disabled(!Moodboard.sizes.contains(ids.count))
+      }
+      if list.query.kind == .video {
+        Button("Join", systemImage: "film.stack") { router.sheet = .join(ids.reversed()) }.disabled(!(2...JoinClips.most).contains(ids.count))
+      }
       Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
       if let collection = list.query.view.collection {
         Button("Remove", systemImage: "folder.badge.minus") { remove(ids, from: collection) }.disabled(ids.isEmpty)
@@ -58,13 +67,6 @@ struct SelectionBar: View {
   private func rate(_ rating: GalleryQuery.Rating) {
     let ids = ids
     Task { await session.rate(ids, rating) }
-  }
-
-  private func edit(_ items: [StoreMedia]) {
-    var draft = Draft()
-    draft.references = items.enumerated().map { Draft.Reference(item: $1.id, role: .reference, index: $0) }
-    selection = nil
-    router.sheet = .composer(.draft(.image, draft))
   }
 
   private func upscale(_ items: [StoreMedia], with engine: QueueUpscaleEngine) {
