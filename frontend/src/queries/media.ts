@@ -159,6 +159,11 @@ export const useTimeline = (filter: () => MediaFilter, enabled: () => boolean = 
   useObserved(() => ({ ...timelineQuery(filter()), enabled: enabled() }));
 /** An item's original file name, size and timing, which only its own read carries. */
 export const useDetail = (id: () => number) => useQuery(() => queries.detail(id()));
+/** Reads what Details adds to an item ahead of its showing: its file, timing and versions. */
+export const warmDetails = (id: number) => {
+  void queryClient.prefetchQuery(queries.detail(id));
+  if (!cachedVersions(queryClient, id)) void queryClient.prefetchQuery(queries.versions(id));
+};
 export const fetchDetail = (id: number) => queryClient.fetchQuery(queries.detail(id));
 /** An item by ID: the cached copy, else read from Studio. */
 export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));

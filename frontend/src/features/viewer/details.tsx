@@ -38,10 +38,11 @@ import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { useUpscaleNames } from "./upscale";
 
-/** The item's details, once its versions first land, so nothing moves down when they do. */
+/** The item's details, once its versions and file first land, so nothing moves when they do. */
 export function Details(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
-  const settled = createMemo<boolean>((was) => !!was || !versions.isPending);
+  const detail = useDetail(() => props.item.id);
+  const settled = createMemo<boolean>((was) => !!was || (!versions.isPending && !detail.isPending));
   return (
     <Show when={settled()}>
       <Body item={props.item} />
