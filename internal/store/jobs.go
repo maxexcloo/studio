@@ -133,10 +133,11 @@ func SpeedOf(choice string) (speed string, ok bool) {
 
 // Reference is a gallery item a job sends and the role it plays: an image job's are
 // "reference"; a video's are "start", "end" or "reference" pictures, "video" or "audio" clips
-// and a "song".
+// and a "song". A muted "video" goes without its sound.
 type Reference struct {
-	ID   int64  `json:"id"`
-	Role string `json:"role"`
+	ID    int64  `json:"id"`
+	Role  string `json:"role"`
+	Muted bool   `json:"muted,omitempty"`
 }
 
 // Route is the key a job's provider plugin is registered under: the kind, prefixed by the
@@ -234,7 +235,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
-	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
+	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title"
@@ -413,8 +414,8 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 		return j, err
 	}
 	for i, ref := range j.References {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id, position, media_id, role) VALUES (?, ?, ?, ?)",
-			id, i, ref.ID, ref.Role); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id, position, media_id, role, muted) VALUES (?, ?, ?, ?, ?)",
+			id, i, ref.ID, ref.Role, ref.Muted); err != nil {
 			return j, err
 		}
 	}

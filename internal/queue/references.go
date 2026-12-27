@@ -269,8 +269,8 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 				}
 				continue
 			}
-			// A clip's soundtrack goes with it to a model that reads sounds.
-			if n, ok := strings.CutPrefix(fields[i], "ref_video_"); ok && sound && card.Capabilities.VideoMaxRefAudios > 0 {
+			// A clip's soundtrack goes with it to a model that reads sounds, unless it is muted.
+			if n, ok := strings.CutPrefix(fields[i], "ref_video_"); ok && sound && !ref.Muted && card.Capabilities.VideoMaxRefAudios > 0 {
 				params["ref_video_audio_"+n] = params[fields[i]]
 			}
 			params["task"] = json.RawMessage(`"ref2va"`)

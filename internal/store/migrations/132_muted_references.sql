@@ -1,0 +1,1 @@
+ALTER TABLE job_references ADD COLUMN muted INTEGER NOT NULL DEFAULT 0 CHECK (muted IN (0, 1));

@@ -210,6 +210,7 @@ export const clipReferences = (
   d: {
     pictures: number[];
     clips: number[];
+    muted: number[];
     sounds: number[];
     song: number[];
     videoMode: VideoMode;
@@ -219,7 +220,11 @@ export const clipReferences = (
   const { pictures, clips, sounds, song } = clipSlots(caps, d.videoMode);
   return [
     ...d.pictures.slice(0, pictures.length).map((id) => ({ id, role: "reference" })),
-    ...d.clips.slice(0, clips.length).map((id) => ({ id, role: "video" })),
+    ...d.clips.slice(0, clips.length).map((id) => ({
+      id,
+      role: "video",
+      muted: d.muted.includes(id) || undefined,
+    })),
     ...d.sounds.slice(0, sounds.length).map((id) => ({ id, role: "audio" })),
     ...d.song.slice(0, song.length).map((id) => ({ id, role: "song" })),
   ];

@@ -178,6 +178,28 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
 		t.Fatalf("the result should record its clip and sound in order: %+v %v", result.Settings.References, err)
 	}
+
+	// Muted, the clip goes alone, and the result records it so.
+	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"video","muted":true}]}}`,
+		radiancefake.FramesVideoModel, clip.ID), nil, 202))
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
+		}
+		return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
+	})
+	fields, parts = rec.sent("/v1/videos")
+	if len(parts) != 1 || string(parts["ref_video_1"]) != "clip fixture soundtrack" || string(fields["task"]) != `"ref2va"` {
+		t.Fatalf("a muted clip reached Radiance as file parts %v and fields %v", parts, fields)
+	}
+	if done, err = f.DB.Job(t.Context(), 1, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	result, err = f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video", Muted: true}}) {
+		t.Fatalf("the result should record its muted clip: %+v %v", result.Settings.References, err)
+	}
 }
 
 func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
