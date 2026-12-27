@@ -56,6 +56,8 @@ export type ExternalAction = {
   run: () => unknown;
   /** Its choices, which a press opens in place of `run`, as the main viewer's create menus. */
   items?: () => MenuItem[];
+  /** A press runs it though it has choices, which then open with a hold or a right click. */
+  direct?: boolean;
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;

@@ -25,25 +25,28 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { toast } from "../../ui/toast";
 import { ModelSelect } from "../settings/model-select";
-import { refsOf, useInstalls } from "./civitai-actions";
+import { cloning, refsOf, setCloning, useInstalls } from "./civitai-actions";
 import type { Mine } from "./civitai-mine";
 import { cloneLoras, cloneRequest, recast, type CloneLora } from "./clone-plan";
 
 type CloneProps = { item: CivitaiItem; mine: Mine };
 
+/** The sheet `setCloning` opens, over whatever asked for it. */
+export const CloneHost = (props: { mine: Mine }) => (
+  <Show when={cloning()} keyed>
+    {(item) => <CloneSheet item={item} mine={props.mine} onClose={() => setCloning(undefined)} />}
+  </Show>
+);
+
 /** Clone: makes an item again here in one go, showing first what stands in for its model and LoRAs. */
-export function Clone(props: CloneProps) {
-  const [open, setOpen] = createSignal(false);
+export function Clone(props: { item: CivitaiItem }) {
   return (
     <>
       <Waiting id={props.item.id} />
-      <Button variant="secondary" class="w-full" onClick={() => setOpen(true)}>
+      <Button variant="secondary" class="w-full" onClick={() => setCloning(props.item)}>
         <Icon of={CopyPlus} />
         Clone…
       </Button>
-      <Show when={open()}>
-        <CloneSheet {...props} onClose={() => setOpen(false)} />
-      </Show>
     </>
   );
 }

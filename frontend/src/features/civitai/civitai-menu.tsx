@@ -66,7 +66,9 @@ export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[
     ...useOf(item, handoff, wanted),
     items: () => handoff.menu(item, wanted),
   });
-  return [make("edit"), make("recreate"), ...(item.kind !== "video" ? [make("animate")] : [])];
+  // With a LoRA missing, a press opens Clone.
+  const recreate = { ...make("recreate"), direct: handoff.lacks(item) };
+  return [make("edit"), recreate, ...(item.kind !== "video" ? [make("animate")] : [])];
 }
 
 /** Importing an image or video, or all those it came with (its post or a model's samples), or showing what was imported. */
