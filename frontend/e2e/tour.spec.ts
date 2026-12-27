@@ -55,6 +55,7 @@ const at = async (
   await open(page, path);
   await expect(landmark(page).first()).toBeVisible();
 };
+const ferry = (page: Page) => page.getByText("The Last Ferry");
 const gallery = (page: Page, path = "/images") =>
   at(page, path, (p) => p.locator(`a[data-id]${shown}`));
 const viewer = async (page: Page, path: string) => {
@@ -372,6 +373,9 @@ const SCREENS: Screen[] = [
         p.getByRole("heading", { name: "Tour Harbours" }),
       ),
   ],
+
+  ["storyboards", (c) => at(c.page, "/storyboard", ferry)],
+  ["storyboard", (c) => at(c.page, `/storyboard/${c.tour.storyboard}`, ferry)],
 
   // Browse
   ["browse-civitai", (c) => openSource(c.page, "Civitai")],

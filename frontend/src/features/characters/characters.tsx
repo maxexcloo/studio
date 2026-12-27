@@ -1,5 +1,14 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Drama, MessageSquare, Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
+import {
+  Drama,
+  ListVideo,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash2,
+  UserRound,
+  WandSparkles,
+} from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -23,6 +32,7 @@ import { Toolbar } from "../../ui/toolbar";
 import { picturesOf } from "../composer/character-prompt";
 import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
+import { setDrafting } from "../storyboard/open";
 import { openCharacter } from "./open";
 
 /** An appearance as Taste's cast keeps it: one line, cut at the end of a word. */
@@ -41,7 +51,7 @@ const [sorting, setSorting] = persisted("characters-sort", {
   descending: false,
 });
 
-/** The account's saved characters, which References adds with their appearance. */
+/** The account's saved characters, which the composer's Characters chip adds. */
 export function Characters() {
   const characters = useCharacters();
   // A character a chat saved opens here on them.
@@ -135,6 +145,18 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
               navigate("/create");
             },
           },
+          ...(hasPlugin(me, "storyboard")
+            ? [
+                {
+                  label: "New Storyboard…",
+                  icon: <Icon of={ListVideo} />,
+                  onSelect: () => {
+                    setDrafting({ characters: [c().id] });
+                    navigate("/storyboard");
+                  },
+                },
+              ]
+            : []),
           ...(ready(taste) && hasPlugin(me, "dream")
             ? [
                 {

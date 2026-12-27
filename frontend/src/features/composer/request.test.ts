@@ -30,6 +30,7 @@ const draft: Draft = {
     { name: "off", strength: 1, enabled: false },
   ],
   references: [11, 12, 13],
+  characters: [],
   pictures: [],
   clips: [],
   muted: [],

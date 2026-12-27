@@ -1,4 +1,5 @@
 import {
+  Copy,
   ImageOff,
   KeyRound,
   Pencil,
@@ -14,6 +15,7 @@ import {
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
+import { copy } from "../../../lib/clipboard";
 import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { matches } from "../../../lib/search";
@@ -26,24 +28,24 @@ import { Empty } from "../../../ui/empty";
 import { Group, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
+import { type Stat, Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
-/** The gallery's size and the last 30 days' work, for a line under the name. */
-const usage = (o?: StoreOwnerStats) =>
+const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);
+/** The gallery's size and the last 30 days' work. */
+const usage = (o?: StoreOwnerStats): Stat[] =>
   o
     ? [
-        o.images && count(o.images, "Image"),
-        o.videos && count(o.videos, "Video"),
-        o.bytes && bytes(o.bytes),
-        o.recent.images + o.recent.videos && `${o.recent.images + o.recent.videos} in 30 days`,
-        o.recent.cloudJobs && count(o.recent.cloudJobs, "Cloud Job"),
-        o.recent.gpuMilliseconds && `${long(o.recent.gpuMilliseconds)} GPU`,
+        ["Images", number(o.images)],
+        ["Videos", number(o.videos)],
+        ["Storage", o.bytes ? bytes(o.bytes) : undefined],
+        ["Last 30 Days", number(o.recent.images + o.recent.videos)],
+        ["Cloud Jobs", number(o.recent.cloudJobs)],
+        ["GPU Time", o.recent.gpuMilliseconds ? long(o.recent.gpuMilliseconds) : undefined],
       ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
+    : [];
 
 type Sort = "group" | "name" | "recent" | "storage";
 const SORTS: SortChoice<Sort>[][] = [
@@ -112,6 +114,14 @@ export default function Users() {
     icon: <Icon of={Settings} />,
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
+  // Long and rarely read, so it is copied from here rather than shown on the row.
+  const copyIdentity = (a: StoreAdminAccount) => ({
+    label: "Copy Sign-In ID",
+    description: "What sign-in knows them by.",
+    icon: <Icon of={Copy} />,
+    divider: true,
+    onSelect: () => void copy(a.identity),
+  });
   const [q, setQ] = createSignal("");
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
@@ -166,20 +176,13 @@ export default function Users() {
           {(a) => (
             <RecordRow
               name={a.name}
-              flags={[a.disabled && "Disabled"]}
+              flags={[access(a), a.disabled && "Disabled"]}
               lead={<span class="avatar">{a.name.slice(0, 1)}</span>}
-              meta={
-                <>
-                  {a.identity} · {access(a)}
-                  <Show when={usage(stats(a.id))}>
-                    {(line) => <span class="block truncate">{line()}</span>}
-                  </Show>
-                </>
-              }
+              facts={<Stats layout="row" stats={usage(stats(a.id))} />}
               menu={
                 // Studio refuses changes to your own account here; You holds those.
                 a.id === me.data?.id
-                  ? [settings(a)]
+                  ? [settings(a), copyIdentity(a)]
                   : [
                       {
                         label: "Group",
@@ -212,6 +215,7 @@ export default function Users() {
                           ]
                         : []),
                       settings(a),
+                      copyIdentity(a),
                       {
                         label: a.disabled ? "Enable" : "Disable",
                         description: a.disabled

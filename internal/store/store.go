@@ -26,7 +26,10 @@ var migrations, _ = fs.Sub(embedded, "migrations")
 
 type Store struct {
 	read, write *sql.DB
-	shuffles    *recent[[]int64]
+	path        string
+	// copied is whether this start has copied the database before its first migration.
+	copied   bool
+	shuffles *recent[[]int64]
 	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
 	RankBest func(ctx context.Context, account int64, ids []int64) ([]int64, error)
 	facets   *recent[revised[GalleryFacets]]
@@ -71,7 +74,7 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 		return nil, err
 	}
 	query := url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}
-	return open(ctx, driver, sqliteFileURI(path, query))
+	return open(ctx, driver, path, sqliteFileURI(path, query))
 }
 
 // sqliteFileURI builds a SQLite file: URI from an absolute Unix, Windows drive, or UNC path.
@@ -98,7 +101,7 @@ func sqliteFileURI(path string, query url.Values) string {
 	return u.String()
 }
 
-func open(ctx context.Context, driver, dsn string) (*Store, error) {
+func open(ctx context.Context, driver, path, dsn string) (*Store, error) {
 	write, err := sql.Open(driver, dsn)
 	if err != nil {
 		return nil, err
@@ -111,7 +114,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(12)
 	read.SetMaxIdleConns(12)
-	s := &Store{read: read, write: write, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
+	s := &Store{read: read, write: write, path: path, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
 		samples: make(chan ModelSample, 256)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
@@ -138,13 +141,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err := s.write.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
 		return err
 	}
-	return s.migrating(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-			scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
-			return err
-		}
-		return applyMigrations(ctx, tx, "", migrations)
-	})
+	if _, err := s.write.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
+		return err
+	}
+	return s.MigratePlugin(ctx, "", migrations)
 }
 
 // migrating runs migrations in one transaction with foreign keys off, so a migration can

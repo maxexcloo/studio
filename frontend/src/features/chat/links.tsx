@@ -14,6 +14,7 @@ export function Links(props: { name: string; result?: string }) {
     toolLinks(props.name, props.result).filter(
       (l) =>
         (!l.href.startsWith("/compare/") || hasPlugin(me, "compare")) &&
+        (!l.href.startsWith("/storyboard/") || hasPlugin(me, "storyboard")) &&
         (!l.href.startsWith("/dream-settings/taste") || hasPlugin(me, "taste")) &&
         (!l.href.startsWith("/dream-settings/") ||
           l.href.startsWith("/dream-settings/taste") ||

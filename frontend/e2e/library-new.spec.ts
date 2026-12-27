@@ -93,10 +93,11 @@ test("New Model searches Hugging Face and installs the file picked from a reposi
   await page.getByRole("button", { name: "New Model", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Model" });
   await dialog.getByRole("textbox", { name: "Link or Search", exact: true }).fill("harbour");
-  await expect(
-    dialog.getByText("org/base · apache-2.0 · 1.2K Downloads", { exact: true }),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: /someone\/harbour/ }).click();
+  const repo = dialog.getByRole("button", { name: /someone\/harbour/ });
+  await expect(repo).toContainText(
+    /Base Model\s*org\/base\s*Licence\s*apache-2\.0\s*Downloads\s*1\.2K/,
+  );
+  await repo.click();
   // What can't be installed says why, before anything downloads.
   await expect(dialog.getByRole("button", { name: /harbour\.ckpt/ })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: /harbour-f32\.gguf.*Too big/ })).toBeDisabled();

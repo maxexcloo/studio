@@ -1,5 +1,5 @@
 import { Ellipsis, UserRound } from "lucide";
-import { For, Show } from "solid-js";
+import { flush, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
@@ -10,23 +10,30 @@ import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, ROUND } from "../../ui/tile-corners";
 import { ROLES } from "../characters/making";
-import { picturesOf, referencesOf, withCharacter } from "./character-prompt";
-import { addReference, draft, switchKind, updateDraft } from "./draft";
+import { joined, parted, picturesOf } from "./character-prompt";
+import { composer, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
 
-/** Use in Composer: the image draft takes the character's references and starts with its appearance. */
-export function composeWith(c: StoreCharacter) {
-  switchKind("image");
-  for (const id of referencesOf(c)) addReference(id);
-  updateDraft({ prompt: withCharacter(c, draft().prompt) });
+/** The draft's list a character's pictures join: a video's reference pictures, never its frames. */
+export const pictureField = () => (composer.kind === "video" ? "pictures" : "references");
+
+/**
+ * Puts a character in the draft or takes it out. Its pictures join even where the model takes none,
+ * waiting unsent for one that does.
+ */
+export function pickCharacter(c: StoreCharacter, add: boolean) {
+  const { prompt, characters } = draft(),
+    field = pictureField();
+  const next = (add ? joined : parted)({ prompt, characters, pictures: draft()[field] }, c);
+  updateDraft({ prompt: next.prompt, characters: next.characters, [field]: next.pictures });
 }
 
-/** Adds a character's references and appearance to the draft as it stands, its pictures as `field`. */
-export const addCharacter = (c: StoreCharacter, field: "references" | "pictures") =>
-  updateDraft({
-    [field]: [...new Set([...draft()[field], ...referencesOf(c)])],
-    prompt: withCharacter(c, draft().prompt),
-  });
+/** Use in Composer: the character joins the image draft. */
+export function composeWith(c: StoreCharacter) {
+  switchKind("image");
+  flush();
+  pickCharacter(c, true);
+}
 
 /** The account's characters as tiles: a tap adds one, or takes it back once added. */
 export function CharacterGrid(props: {
@@ -37,7 +44,7 @@ export function CharacterGrid(props: {
   /** No more can be picked. */
   most?: boolean;
   /** Where each picture is chosen too: those in the slots, whether they take no more, and adding one or taking it back. */
-  pictures?: { refs: number[]; full: boolean; onPick: (id: number) => void };
+  pictures?: { refs: number[]; full: boolean; onPick: (c: StoreCharacter, id: number) => void };
 }) {
   const shown = () => props.characters.filter((c) => matches(`${c.name} ${c.appearance}`, props.q));
   return (
@@ -110,7 +117,7 @@ export function CharacterGrid(props: {
                       toggle: true,
                       checked,
                       disabled: props.pictures!.full && !checked,
-                      onSelect: () => props.pictures!.onPick(id),
+                      onSelect: () => props.pictures!.onPick(c(), id),
                     };
                   })
                 }

@@ -1,7 +1,8 @@
 import { Plus, UserRound } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { type ComponentProps, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreCharacter } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useCharacters } from "../../queries/characters";
 import { ready } from "../../queries/client";
@@ -9,17 +10,23 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { SearchField } from "../../ui/text-field";
-import { openCharacter } from "../characters/open";
 import { picturesOf } from "../composer/character-prompt";
 import { CharacterGrid } from "../composer/reference-characters";
+import { openCharacter } from "./open";
 
-/** As many as a chat keeps, one for each reference an image model usually takes. */
+/** As many as a chat or a draft keeps, one for each reference an image model usually takes. */
 export const MOST_CHARACTERS = 4;
 
-/** The saved characters a chat keeps in everything it generates, by face with their names, or their count on phones. */
+/** The saved characters a chat keeps in everything it generates, or a draft holds, by face with their names, or their count on phones. */
 export function CharactersChip(props: {
   characters: number[];
-  onCharacters: (ids: number[]) => void;
+  /** The characters now kept, and the one just added or taken out. */
+  onCharacters: (ids: number[], c: StoreCharacter, add: boolean) => void;
+  /** Named and sized as the composer's other chips. */
+  composer?: boolean;
+  /** One line on how they are used. */
+  note?: string;
+  pictures?: ComponentProps<typeof CharacterGrid>["pictures"];
 }) {
   const saved = useCharacters();
   const listed = () => ready(saved) ?? [];
@@ -30,12 +37,14 @@ export function CharactersChip(props: {
   return (
     <PickerChip
       label="Characters"
-      size="md"
+      size={props.composer ? "sm" : "md"}
       panel
       shrink
       active={!!kept().length}
       text={
-        desktop() && kept().length ? (
+        props.composer ? (
+          `Characters${kept().length ? ` · ${kept().length}` : ""}`
+        ) : desktop() && kept().length ? (
           <span class="block max-w-28 truncate">
             {kept()
               .map((c) => c.name)
@@ -79,23 +88,25 @@ export function CharactersChip(props: {
               label="New Character"
               onClick={() => {
                 close();
-                // One made from here joins the chat it was made for, while there is room.
+                // One made from here joins what it was made for, while there is room.
                 openCharacter({
-                  onSaved: (c) => !full() && props.onCharacters([...ids(), c.id]),
+                  onSaved: (c) => !full() && props.onCharacters([...ids(), c.id], c, true),
                 });
               }}
             >
               <Icon of={Plus} />
             </Button>
           </div>
+          <Show when={props.note}>{(note) => <p class="text-xs text-muted">{note()}</p>}</Show>
           <CharacterGrid
             characters={listed()}
             q={q()}
             picked={(c) => ids().includes(c.id)}
             most={full()}
             onPick={(c, add) =>
-              props.onCharacters(add ? [...ids(), c.id] : ids().filter((id) => id !== c.id))
+              props.onCharacters(add ? [...ids(), c.id] : ids().filter((id) => id !== c.id), c, add)
             }
+            pictures={props.pictures}
           />
         </div>
       )}

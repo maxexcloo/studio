@@ -56,6 +56,7 @@ export const JOBS: Record<string, string> = {
   recreate: "Recreate",
   rewrite: "Enhance",
   "run-name": "Run Name",
+  storyboard: "Storyboard",
   style: "Style",
   suggest: "Suggest",
   summary: "Summary",
@@ -133,12 +134,8 @@ export const benchmarkResult = (b: StoreBenchmark): Stat[] => [
 ];
 
 /** What a media test measured: the load it caused, its run and the size of what it made. */
-export const benchmarkRun = (r: BenchmarkEntry) =>
-  [
-    ["Load", r.loadSeconds && elapsed(r.loadSeconds * 1000)],
-    ["Run", r.seconds && elapsed(r.seconds * 1000)],
-    ["Size", r.bytes && bytes(r.bytes)],
-  ]
-    .filter(([, value]) => value)
-    .map(([label, value]) => `${label} ${value}`)
-    .join(" · ");
+export const benchmarkRun = (r: BenchmarkEntry): Stat[] => [
+  ["Load", r.loadSeconds ? elapsed(r.loadSeconds * 1000) : undefined],
+  ["Run", r.seconds ? elapsed(r.seconds * 1000) : undefined],
+  ["Size", r.bytes ? bytes(r.bytes) : undefined],
+];

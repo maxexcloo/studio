@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -408,20 +407,12 @@ func (t *taskGroup) names() []string {
 	return slices.Sorted(maps.Keys(t.running))
 }
 
-// resolveStored resolves the file together with any settings already stored in SQLite.
+// resolveStored resolves the file together with any settings already stored in SQLite, without
+// migrating it, as Studio may be running.
 func resolveStored(ctx context.Context, settings *httpapi.Settings, dataDir string) (config.Config, error) {
-	var stored map[string]json.RawMessage
-	path := filepath.Join(dataDir, "studio.sqlite")
-	if _, err := os.Stat(path); err == nil {
-		db, err := store.Open(ctx, path)
-		if err != nil {
-			return config.Config{}, err
-		}
-		stored, err = db.Settings(ctx)
-		db.Close()
-		if err != nil {
-			return config.Config{}, err
-		}
+	stored, err := store.StoredSettings(ctx, filepath.Join(dataDir, "studio.sqlite"))
+	if err != nil {
+		return config.Config{}, err
 	}
 	return settings.File.Resolve(settings.List, stored)
 }

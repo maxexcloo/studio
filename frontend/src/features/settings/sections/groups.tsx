@@ -25,6 +25,7 @@ import { Icon } from "../../../ui/icon";
 import { ManyPicker } from "../../../ui/many-picker";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Reveal } from "../../../ui/reveal";
+import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Toolbar } from "../../../ui/toolbar";
@@ -71,9 +72,16 @@ export default function Groups() {
             <RecordRow
               name={g.name}
               flags={[admin.data?.defaultGroup === g.id && "Default"]}
-              meta={`${count(people(g.id), "person", "people")} · ${
-                g.allModels ? "All models" : count(g.models?.length ?? 0, "model")
-              } · ${count(offered().filter((f) => g.features?.[f.key]).length, "feature")}`}
+              facts={
+                <Stats
+                  layout="row"
+                  stats={[
+                    ["People", String(people(g.id))],
+                    ["Models", g.allModels ? "All" : String(g.models?.length ?? 0)],
+                    ["Features", String(offered().filter((f) => g.features?.[f.key]).length)],
+                  ]}
+                />
+              }
               onOpen={() => setEditing(g)}
               menu={[
                 { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => setEditing(g) },

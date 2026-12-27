@@ -353,6 +353,22 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/storyboard/storyboards/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/plugins/storyboard/storyboards/{id}/shots/{shot}": {
+    params: { "id": string; "shot": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
   "DELETE /api/plugins/taste/asks/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1497,6 +1513,22 @@ export interface StudioRoutes {
     response: Array<SharesListed> | null;
     transport: "json";
   };
+  "GET /api/plugins/storyboard/storyboards": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoryboardSummary> | null;
+    transport: "json";
+  };
+  "GET /api/plugins/storyboard/storyboards/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
   "GET /api/plugins/taste/accounts/{id}/profile": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1759,6 +1791,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: CompareTitleFormInput;
     response: void;
+    transport: "json";
+  };
+  "PATCH /api/plugins/storyboard/storyboards/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardEditFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
+  "PATCH /api/plugins/storyboard/storyboards/{id}/shots/{shot}": {
+    params: { "id": string; "shot": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardShotFormInput;
+    response: StoryboardStoryboard;
     transport: "json";
   };
   "PATCH /api/plugins/taste/accounts/{id}/profile": {
@@ -2601,6 +2649,30 @@ export interface StudioRoutes {
     response: SharesNewLink;
     transport: "json";
   };
+  "POST /api/plugins/storyboard/storyboards": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardCreateFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
+  "POST /api/plugins/storyboard/storyboards/{id}/shots": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardShotsFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
+  "POST /api/plugins/storyboard/storyboards/{id}/write": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardWriteFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
   "POST /api/plugins/taste/accounts/{id}/reset": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3121,6 +3193,14 @@ export interface StudioRoutes {
     response: PluginHiddenList;
     transport: "json";
   };
+  "PUT /api/plugins/storyboard/storyboards/{id}/order": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardOrderFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
   "PUT /api/plugins/taste/suggestions/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3238,6 +3318,7 @@ export interface StudioEventMap {
   "shares.chat.changed": SharesChatChange;
   "shares.created": SharesLinkChange;
   "shares.revoked": SharesLinkChange;
+  "storyboard.changed": StoryboardChange;
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
   "taste.vectors": Record<string, never>;
@@ -3327,6 +3408,7 @@ export const STUDIO_EVENT_NAMES = [
   "shares.chat.changed",
   "shares.created",
   "shares.revoked",
+  "storyboard.changed",
   "taste.changed",
   "taste.refreshing",
   "taste.vectors",
@@ -3647,7 +3729,7 @@ export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Ar
 
 export type DreamDeleted = { "deleted": number; };
 
-export type DreamDismissed = { "dismissed": number; };
+export type DreamDismissed = { "dismissed": number; "ids": Array<number> | null; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
@@ -3701,7 +3783,7 @@ export type DreamProjectList = { "projects": Array<DreamProject> | null; };
 
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 
-export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
+export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "goesAt"?: number; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamProposalChange = { "cleared"?: number; "id"?: number; "status"?: string; };
 
@@ -4328,6 +4410,30 @@ export type StoreWorkDefaults = { "imageCount": number; "imageModel": string; "t
 export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
+
+export type StoryboardChange = { "id": number; };
+
+export type StoryboardCreateFormInput = { "brief"?: string; "characters"?: Array<number> | null; "shots"?: Array<StoryboardShotInputInput> | null; "title"?: string; };
+
+export type StoryboardEditFormInput = { "brief"?: string | null; "characters"?: Array<number> | null; "title"?: string | null; };
+
+export type StoryboardOrderFormInput = { "shots": Array<number> | null; };
+
+export type StoryboardPerson = { "id": number; "name": string; };
+
+export type StoryboardShot = { "camera": string; "characters": Array<StoryboardPerson> | null; "id": number; "prompt": string; "seconds": number; };
+
+export type StoryboardShotFormInput = { "camera"?: string | null; "characters"?: Array<number> | null; "prompt"?: string | null; "seconds"?: number | null; };
+
+export type StoryboardShotInputInput = { "camera"?: string; "characters"?: Array<number> | null; "prompt": string; "seconds"?: number; };
+
+export type StoryboardShotsFormInput = { "shots": Array<StoryboardShotInputInput> | null; };
+
+export type StoryboardStoryboard = { "brief": string; "characters": Array<StoryboardPerson> | null; "createdAt": number; "id": number; "shots": Array<StoryboardShot> | null; "title": string; "updatedAt": number; "writing": boolean; };
+
+export type StoryboardSummary = { "brief": string; "id": number; "seconds": number; "shots": number; "title": string; "updatedAt": number; };
+
+export type StoryboardWriteFormInput = { "count"?: number; "replace"?: boolean; };
 
 export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; "suggested"?: boolean; };
 

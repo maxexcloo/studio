@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/disk"
 )
 
 // Source is a host files may come from, with the token sent only to it.
@@ -363,11 +365,11 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	disks := map[uint64]int{}
 	for _, directory := range slices.Sorted(maps.Keys(directories)) {
 		for _, f := range s.folders[directory] {
-			if free, total, disk, ok := usage(f.path); ok {
-				i, seen := disks[disk]
+			if free, total, id, ok := disk.Usage(f.path); ok {
+				i, seen := disks[id]
 				if !seen {
 					i = len(listing.Disks)
-					disks[disk] = i
+					disks[id] = i
 					listing.Disks = append(listing.Disks, Disk{Free: free, Total: total})
 				}
 				d := &listing.Disks[i]

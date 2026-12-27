@@ -234,6 +234,16 @@ export const clipReferences = (
   ];
 };
 
+/** The draft's pictures the model takes: an image's references, or a video's frames and reference pictures. */
+export const sentPictures = (
+  d: { references: number[]; pictures: number[]; videoMode: VideoMode },
+  caps: QueueCapabilities,
+) =>
+  [
+    ...d.references.slice(0, slots(caps, d.videoMode).length),
+    ...d.pictures.slice(0, clipSlots(caps, d.videoMode).pictures.length),
+  ].filter(Boolean);
+
 /** The role Studio's request names for a slot. */
 export const roleOf = (slot: string) =>
   slot.startsWith("Start") ? "start" : slot.startsWith("End") ? "end" : "reference";

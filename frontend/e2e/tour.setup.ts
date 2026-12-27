@@ -47,6 +47,17 @@ setup("Seed the tour", async ({ request, seeded }) => {
   const compared = await request.post("/api/plugins/compare/comparisons", {
     data: { title: "Tour Harbours", mediaIds: seeded.media.slice(0, 2) },
   });
+  const storyboard = await request.post("/api/plugins/storyboard/storyboards", {
+    data: {
+      title: "The Last Ferry",
+      brief: "A ferry leaves the harbour at dawn, and the town wakes behind it.",
+      shots: [
+        { prompt: "A ferry waits at a stone pier before sunrise", camera: "Wide, still" },
+        { prompt: "The ramp lifts as gulls scatter", camera: "Slow push in", seconds: 4 },
+        { prompt: "The harbour shrinks behind the wake", camera: "From the stern", seconds: 8 },
+      ],
+    },
+  });
   await request.put(`/api/media/${seeded.media[0]}/verdict`, { data: { verdict: "star" } });
   const chat = await chatRuns(request, "Tour Lighthouses", [
     "A headland beacon in silhouette against a violet dusk",
@@ -62,6 +73,7 @@ setup("Seed the tour", async ({ request, seeded }) => {
     comparison: ((await compared.json()) as { id: number }).id,
     image: made["A white lighthouse with a red lantern room at dusk"]!,
     lastMedia: latest.items?.[0]?.id ?? Math.max(...Object.values(made), video!, audio!),
+    storyboard: ((await storyboard.json()) as { id: number }).id,
     video: video!,
   };
   // A screen that has gone leaves no screenshot behind.

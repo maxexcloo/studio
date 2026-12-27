@@ -1,6 +1,7 @@
 import type { LibraryEntry } from "../../api/types.gen";
 import { shortDate } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
+import type { Stat } from "../../ui/stat-table";
 
 /** The fields Library's record kinds keep in `data`; each kind uses its own. */
 export type RecordData = {
@@ -50,8 +51,11 @@ export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as Recor
 export const loraLine = (l: { description?: string; triggers?: string[] }) =>
   recordLine(l.description, l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");
 
-/** A saved record's version and last save, as its row ends: "v3 · Updated 6 Dec". */
-export const savedLine = (e?: Pick<LibraryEntry, "savedAt" | "version">) =>
+/** A saved record's version and last save, as its row's facts end. */
+export const savedFacts = (e?: Pick<LibraryEntry, "savedAt" | "version">): Stat[] =>
   e?.savedAt
-    ? `v${e.version} · Updated\u00a0${shortDate(new Date(e.savedAt)).replaceAll(" ", "\u00a0")}`
-    : "";
+    ? [
+        ["Version", String(e.version)],
+        ["Updated", shortDate(new Date(e.savedAt))],
+      ]
+    : [];

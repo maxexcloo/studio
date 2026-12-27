@@ -11,6 +11,7 @@ import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
 import type { MediaModel } from "../../queries/models";
 import { toast } from "../../ui/toast";
+import type { DraftCharacter } from "./character-prompt";
 import {
   aspectOf as nearestAspect,
   dimensions,
@@ -67,6 +68,8 @@ export type Draft = {
   speed?: string;
   loras: Lora[];
   references: number[];
+  /** The characters picked, with what each added. */
+  characters: DraftCharacter[];
   /** Reference pictures for a video draft (separate from Start/End frames). */
   pictures: number[];
   /** Gallery videos a video draft takes as reference clips and as sounds, and audio as its song. */
@@ -106,6 +109,7 @@ const fresh = (kind: Kind): Draft => ({
   transparent: false,
   loras: [],
   references: [],
+  characters: [],
   pictures: [],
   clips: [],
   muted: [],

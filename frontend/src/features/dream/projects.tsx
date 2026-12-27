@@ -239,7 +239,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
       <Show when={p().coverIds?.length}>
         <Thumbs ids={p().coverIds!} />
       </Show>
-      <Stats stats={projectStats(p())} />
+      <Stats layout="row" stats={projectStats(p())} />
       <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
       <Confirm
         open={confirming()}

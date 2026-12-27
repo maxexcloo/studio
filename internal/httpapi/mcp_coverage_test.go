@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
+	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -263,6 +264,15 @@ var reach = map[string]string{
 	"POST /api/plugins/shares/media/{id}":           "share",
 	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
 
+	"POST /api/plugins/storyboard/storyboards":                     "storyboard",
+	"PATCH /api/plugins/storyboard/storyboards/{id}":               "storyboard",
+	"DELETE /api/plugins/storyboard/storyboards/{id}":              "delete_storyboard",
+	"POST /api/plugins/storyboard/storyboards/{id}/write":          "storyboard",
+	"PUT /api/plugins/storyboard/storyboards/{id}/order":           "storyboard",
+	"POST /api/plugins/storyboard/storyboards/{id}/shots":          "storyboard",
+	"PATCH /api/plugins/storyboard/storyboards/{id}/shots/{shot}":  "storyboard",
+	"DELETE /api/plugins/storyboard/storyboards/{id}/shots/{shot}": "delete_storyboard",
+
 	"POST /api/plugins/taste/refresh":                "refresh_taste",
 	"POST /api/plugins/taste/prompts":                "no: the composer's prompt ideas; Chat and MCP results follow taste only when asked, so a client writes its own from the taste tool",
 	"PATCH /api/plugins/taste/profile":               "edit_taste",
@@ -300,9 +310,9 @@ func TestEveryChangeHasATool(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
-			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
+			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "push": {Enabled: true},
+			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "storyboard": {Enabled: true}, "push": {Enabled: true},
 			"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}}},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},

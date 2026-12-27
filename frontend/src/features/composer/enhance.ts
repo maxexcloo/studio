@@ -94,7 +94,9 @@ export const writes = (level: string, addOns: string[]) =>
  * wrote, in their fields, with Undo; the next Generate sends them as shown. True when it wrote
  * one, so nothing should run yet.
  */
-export function useEnhanceReview(model: () => { id: string; negative: boolean } | undefined) {
+export function useEnhanceReview(
+  model: () => { id: string; negative: boolean; pictures: number[] } | undefined,
+) {
   const enhance = useEnhance(),
     writer = useAssistantModel();
   return async () => {
@@ -118,7 +120,7 @@ export function useEnhanceReview(model: () => { id: string; negative: boolean } 
             loras: draft()
               .loras.filter((l) => l.enabled)
               .map((l) => l.name),
-            referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
+            referenceIds: model()?.pictures,
           },
           signal,
         ),

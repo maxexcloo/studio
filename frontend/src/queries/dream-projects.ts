@@ -7,8 +7,8 @@ import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
-import { ready } from "./client";
-import { useTaste } from "./taste";
+import { ready, reportError } from "./client";
+import { decideSuggestion, undoSuggestion, useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -90,11 +90,35 @@ export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
   }));
-export const useClearInbox = () =>
-  useMutation(() => ({
-    mutationFn: (reason?: string) =>
-      api.request("POST /api/plugins/dream/inbox/clear", { body: { reason } }),
+const undoDecision = (id: number) =>
+  api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } });
+
+/** Waits for every change and reports the first that failed, so the rest still count. */
+const settle = async <T>(changes: Promise<T>[]) => {
+  const settled = await Promise.allSettled(changes);
+  const failed = settled.find((r) => r.status === "rejected");
+  if (failed) reportError(failed.reason);
+  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+};
+/** Declines every waiting suggestion, Dream's and Taste's; `onSuccess` hears how many and what brings them back. */
+export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => void) => void) => {
+  const taste = useTaste();
+  return useMutation(() => ({
+    mutationFn: async () => {
+      const tidyUps = ready(taste)?.suggestions ?? [];
+      const { ids } = await api.request("POST /api/plugins/dream/inbox/clear", { body: {} });
+      const refused = await settle(
+        tidyUps.map((s) => decideSuggestion({ id: s.id, action: "refuse" })),
+      );
+      return { ids: ids ?? [], refused: refused.map((s) => s.id) };
+    },
+    onSuccess: ({ ids, refused }) =>
+      onSuccess(
+        ids.length + refused.length,
+        () => void settle<unknown>([...ids.map(undoDecision), ...refused.map(undoSuggestion)]),
+      ),
   }));
+};
 /** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
 export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
@@ -115,13 +139,7 @@ export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
         body: { action, reason, draft },
       }),
   }));
-export const useUndoDecision = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
-        params: { id: String(id) },
-      }),
-  }));
+export const useUndoDecision = () => useMutation(() => ({ mutationFn: undoDecision }));
 
 export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
   useInfiniteQuery(() => dreamViews.past(kind(), choice()));

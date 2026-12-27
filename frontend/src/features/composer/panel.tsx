@@ -19,6 +19,7 @@ import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
+import { DraftCharactersChip } from "./characters-chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
@@ -37,7 +38,7 @@ import { ClearUndoButton } from "./undo";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio
- * (the output switch on desktop, Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
+ * (the output switch on desktop, Model, mode inputs such as LoRAs, References, Characters, Mask, Size & Aspect or Voice, then Count or
  * Length, then AI Tools, Settings, Seed and Compare), with panel chips icon-only on desktop and
  * value chips always labelled.
  */
@@ -189,7 +190,7 @@ function Expanded(props: PanelProps) {
     </Show>
   );
 
-  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one wrapping row.
+  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one row, wrapping only where the composer is narrow.
   const split = () => desktop() && !iterating();
 
   return (
@@ -198,7 +199,7 @@ function Expanded(props: PanelProps) {
       class={[
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "@container": split(), "px-1": !props.flush, hidden: !props.shown },
+        { "@container": desktop(), "px-1": !props.flush, hidden: !props.shown },
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
@@ -229,7 +230,7 @@ function Expanded(props: PanelProps) {
         data-rides
         class={[
           "flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
-          { "@min-[52rem]:flex-nowrap": split() },
+          { "@min-[52rem]:flex-nowrap": desktop() },
         ]}
       >
         <Show when={desktop()}>{output()}</Show>
@@ -240,8 +241,8 @@ function Expanded(props: PanelProps) {
           class={[
             "flex min-w-0 flex-wrap items-center pointer-coarse:gap-y-3",
             iterating() ? "flex-1 gap-1" : "gap-1.5",
-            split() &&
-              "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap",
+            desktop() && "@min-[52rem]:flex-nowrap",
+            split() && "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto",
           ]}
         >
           <CompactChips value={desktop}>
@@ -251,12 +252,13 @@ function Expanded(props: PanelProps) {
                 <WriterChip />
               </div>
             </Show>
-            <ModelChip shrink={split()} />
+            <ModelChip shrink={desktop()} />
             <NextFrame when={props.flush}>
               <Show when={caps()?.loras && me.data?.access.features?.loras !== false}>
                 <LorasChip />
               </Show>
               <ReferencesChip />
+              <DraftCharactersChip />
               <MaskChip />
               <Show when={composer.kind !== "audio"}>
                 <SizeChip />

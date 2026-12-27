@@ -126,7 +126,7 @@ function ReviewStrip() {
           model: writer,
           generationModel: modelId,
           prompt,
-          ...untrack(draftContext),
+          ...untrack(() => draftContext(current()?.caps)),
         },
         ac.signal,
       )
@@ -221,7 +221,11 @@ function ReviewStrip() {
     const wasPreviewed = previewed();
     const model = current();
     const mode =
-      model?.caps.kind === "video" ? undefined : draft().references.length ? "edit" : "recreate";
+      model?.caps.kind === "video"
+        ? undefined
+        : draftContext(model?.caps).referenceIds.length
+          ? "edit"
+          : "recreate";
     setBusy("Changing Prompt…");
     try {
       const out = await stoppable((signal) =>
@@ -231,7 +235,7 @@ function ReviewStrip() {
             model: writer,
             generationModel: model?.id,
             prompt: draft().prompt,
-            ...draftContext(),
+            ...draftContext(model?.caps),
             change: step.request,
             ...(mode && { mode }),
           },

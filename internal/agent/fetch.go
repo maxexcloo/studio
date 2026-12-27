@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/disk"
 )
 
 var transport = &http.Transport{
@@ -262,7 +264,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	if total > s.cfg.MaxBytes {
 		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
 	}
-	if free, _, _, ok := usage(d.folder.path); ok && total-offset > free {
+	if free, _, _, ok := disk.Usage(d.folder.path); ok && total-offset > free {
 		return fmt.Errorf("not enough space: needs %.1f GB, %.1f GB free",
 			float64(total-offset)/gb, float64(free)/gb)
 	}

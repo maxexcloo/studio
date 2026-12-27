@@ -16,7 +16,7 @@ import { useCurrent } from "./submit";
 
 /**
  * The draft's references the model takes, under the prompt, numbered within each kind; those past
- * its slots are flagged. A click previews one, paging through its kind, and its X removes
+ * its slots are flagged, but for a character's, which wait unseen for a model that takes more. A click previews one, paging through its kind, and its X removes
  * it; a tap offers View and Remove. Dragging one (held first, on a touch screen) reorders its kind.
  */
 export function ReferenceStrip() {
@@ -46,7 +46,11 @@ export function ReferenceStrip() {
             const refs = () => draft()[field()];
             const roles = () => rolesOf(field());
             const set = (list: number[]) => updateDraft({ [field()]: list });
-            const entries = () => refs().flatMap((id, at) => (id ? [{ id, at }] : []));
+            const waits = (id: number) => draft().characters.some((c) => c.pictures.includes(id));
+            const entries = () =>
+              refs().flatMap((id, at) =>
+                id && (at < roles().length || !waits(id)) ? [{ id, at }] : [],
+              );
             const view = (id: number) => setPreview({ id, ids: entries().map((e) => e.id) });
             const name = (at: number) =>
               `${roles()[at] ?? FIELDS[field()].label}${at < roles().length ? "" : " (Over the Limit)"}`;

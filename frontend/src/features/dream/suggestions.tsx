@@ -5,12 +5,12 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
-import { ago } from "../../lib/format";
+import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import {
-  useClearInbox,
+  useClearSuggestions,
   useDecide,
   useProjects,
   useProposals,
@@ -24,6 +24,7 @@ import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
+import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { ThumbStrip } from "../viewer/thumb-strip";
@@ -48,13 +49,15 @@ const [sorting, setSorting] = persisted("library-suggestions-sort", {
 /**
  * Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence;
  * `?for=` keeps to one project's. `others` are suggestions of other parts, such as Taste's
- * tidy-ups, listed first while no project is picked; `otherCount` counts them.
+ * tidy-ups, listed last while no project is picked; `otherCount` counts them.
  */
 export function Suggestions(props: { others?: JSX.Element; otherCount?: number }) {
   const proposals = useProposals();
   const suggest = useSuggest();
   const undo = useUndoDecision();
-  const clear = useClearInbox();
+  const clear = useClearSuggestions((cleared, restore) =>
+    undoable(`Cleared ${count(cleared, "suggestion")}`, restore),
+  );
   const [q, setQ] = kept("suggestions:q", "");
   const [editing, setEditing] = createSignal<Editing>();
   const projects = useProjects();
@@ -126,24 +129,19 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
           </Button>
         }
         tools={
-          <Show when={proposals.data.length && !only()}>
-            {/* A bulk action on the list, in words as Delete All and Withdraw Failed are. */}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                askText({
-                  title: "Clear Suggestions",
-                  label: "Reason",
-                  action: "Clear",
-                  placeholder: "Reason (Optional)",
-                  optional: true,
-                  run: (reason) => clear.mutate(reason || undefined),
-                })
-              }
-            >
-              Clear Suggestions
-            </Button>
+          <Show when={(proposals.data.length || props.otherCount) && !only()}>
+            <Menu
+              label="Suggestions Actions"
+              trigger={(t) => <MoreButton {...t} />}
+              items={[
+                {
+                  label: "Clear Suggestions",
+                  icon: <Icon of={X} />,
+                  disabled: clear.isPending,
+                  onSelect: () => clear.mutate(),
+                },
+              ]}
+            />
           </Show>
         }
         after={
@@ -158,7 +156,6 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
       <Show when={proposals.data.length || props.otherCount}>
         <p class="text-sm text-muted">Nothing changes until you accept it.</p>
       </Show>
-      <Show when={!only()}>{props.others}</Show>
       <For
         each={shown()}
         keyed={(p) => p.id}
@@ -174,6 +171,7 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
       >
         {(p) => <Proposal proposal={p()} undo={(id) => undo.mutate(id)} edit={setEditing} />}
       </For>
+      <Show when={!only()}>{props.others}</Show>
       <ProjectForm
         project={editing()?.draft}
         accept={(draft) => editing()?.accept(draft)}
@@ -182,6 +180,17 @@ export function Suggestions(props: { others?: JSX.Element; otherCount?: number }
     </div>
   );
 }
+
+const KINDS: Record<string, string> = {
+  merge: "Merge",
+  project: "New Project",
+  restore: "Restore",
+};
+/** How long a suggestion in its last two days still waits. */
+const goes = (at = Infinity) => {
+  const days = Math.max(1, Math.ceil((at - Date.now()) / 86_400_000));
+  return days <= 2 ? `Goes in ${count(days, "Day")}` : "";
+};
 
 function Proposal(props: {
   proposal: DreamProposal;
@@ -208,7 +217,13 @@ function Proposal(props: {
       <div>
         <h3 class="text-base font-medium wrap-break-word">{props.proposal.title}</h3>
         <p class="text-xs wrap-break-word text-muted">
-          {project()?.name} · {ago(props.proposal.createdAt)}
+          {[
+            KINDS[props.proposal.kind] ?? project()?.name,
+            ago(props.proposal.createdAt),
+            goes(props.proposal.goesAt),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
       <p class="text-sm wrap-break-word text-muted">{props.proposal.why}</p>
@@ -237,7 +252,10 @@ function Proposal(props: {
             <div>
               <p class="text-xs text-muted">{c.label}</p>
               <p>
-                <Words before={c.before} after={c.after} />
+                {/* Without a project to change, the brief is all new and reads plain. */}
+                <Show when={project()} fallback={c.after}>
+                  <Words before={c.before} after={c.after} />
+                </Show>
               </p>
             </div>
           )}

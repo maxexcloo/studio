@@ -6,14 +6,14 @@ type TextField = "description" | "avoid" | "styles" | "animationTheme";
 /** One field a suggestion changes: its label and its text before and after. */
 type FieldChange = { label: string; before: string; after: string };
 
-const turns = (p?: Pick<DreamProjectInput, "enabled" | "favoured">) =>
-  !p ? "" : !p.enabled ? "Disabled" : p.favoured ? "Higher Priority" : "Enabled";
+const turns = (p: Pick<DreamProjectInput, "enabled" | "favoured">) =>
+  !p.enabled ? "Disabled" : p.favoured ? "Higher Priority" : "Enabled";
 
 /** Reads a text field of a project or a draft. */
 const textOf = (p: DreamProjectInput | DreamProject | undefined, field: TextField) =>
   (field === "animationTheme" ? p?.animationTheme : p?.brief[field]) ?? "";
 
-/** What a suggestion changes against the project as it stands, or everything for a new project. */
+/** What a suggestion changes against the project as it stands, or a new project's own brief and limits. */
 export function fieldChanges(
   before: DreamProject | undefined,
   after: DreamProjectInput,
@@ -46,7 +46,7 @@ export function fieldChanges(
       before: castNames(before?.cast, names).join(", "),
       after: castNames(after.cast, names).join(", "),
     },
-    { label: "Status", before: turns(before), after: turns(after) },
+    ...(before ? [{ label: "Status", before: turns(before), after: turns(after) }] : []),
     { label: "Generation Limits", before: limits(before), after: limits(after) },
   ].filter((c) => c.before !== c.after);
 }

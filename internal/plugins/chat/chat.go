@@ -141,6 +141,7 @@ var errToolRounds = errors.New("Chat reached its tool-round limit")
 var errBlank = errors.New("The model sent an empty reply — try again or switch models")
 var errImages = errors.New("Choose up to 8 of your own images")
 var errBlind = errors.New("This text model cannot read images")
+var errNoMessage = errors.New("This chat has no message to answer")
 var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
 var errRunning = errors.New("A reply is already running in this conversation")
@@ -156,7 +157,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin},
+		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.shots},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
 		Tasks:   tasks,
 		Routes: []plugin.Route{
@@ -317,7 +318,7 @@ func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
 // answer is an error as a route answers it: Chat's own with their statuses, others as Studio's.
 func answer(err error) error {
 	switch {
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, errNoMessage), errors.Is(err, library.ErrTemplate):
 		return plugin.InputError(err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		return queue.FieldError{Field: "images", Err: err}
