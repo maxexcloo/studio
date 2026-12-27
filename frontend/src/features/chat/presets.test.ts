@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { ChatModel } from "../../queries/chat";
-import { activePreset, offeredPresets, setupOf } from "./presets";
+import { activePreset, mergePresets, offeredPresets, setupOf, withPreset } from "./presets";
 
 const model = (id: string, more: Partial<ChatModel> = {}): ChatModel => ({
   id,
@@ -44,4 +44,29 @@ it("matches a chat to a preset until any part of its setup changes", () => {
     { servers: ["a"] },
   ])
     expect(activePreset([preset], { ...setup, ...change })).toBeUndefined();
+});
+
+it("lists everyone's presets with the account's own, whose names win", () => {
+  const own = [{ name: "helper", model: "one" }];
+  const everyones = [
+    { name: "Helper", model: "two" },
+    { name: "Writer", model: "two" },
+  ];
+  expect(mergePresets(own, everyones)).toEqual([own[0], { ...everyones[1], everyone: true }]);
+  expect(mergePresets(undefined, undefined)).toEqual([]);
+});
+
+it("saves a preset in place of the one it was or shares a name with", () => {
+  const own = [
+    { name: "Helper", model: "one" },
+    { name: "Writer", model: "one" },
+  ];
+  expect(withPreset(own, { name: "helper", model: "two" })).toEqual([
+    own[1],
+    { name: "helper", model: "two" },
+  ]);
+  expect(withPreset(own, { name: "Editor", model: "one" }, "Writer")).toEqual([
+    own[0],
+    { name: "Editor", model: "one" },
+  ]);
 });

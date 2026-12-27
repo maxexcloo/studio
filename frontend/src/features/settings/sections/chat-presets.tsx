@@ -1,0 +1,208 @@
+import { Pencil, Trash2 } from "lucide";
+import { createSignal, Show } from "solid-js";
+
+import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
+import { sortedBy } from "../../../lib/sort";
+import {
+  useChatModels,
+  useDeleteSharedPreset,
+  useSaveSharedPreset,
+  useSharedPresets,
+} from "../../../queries/chat";
+import { ready } from "../../../queries/client";
+import { usePreferences, useSavePreferences } from "../../../queries/settings";
+import { Button } from "../../../ui/button";
+import { confirmAction, taken } from "../../../ui/dialogs";
+import { Group, Preview, RecordRow } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
+import { Row } from "../../../ui/row";
+import { Select } from "../../../ui/select";
+import { TextArea } from "../../../ui/text-field";
+import { PresetForm } from "../../chat/preset-form";
+import { mergePresets, type Preset, withPreset } from "../../chat/presets";
+import { ModelSelect } from "../model-select";
+import { useChatModelLists } from "./config-choices";
+
+const LEVELS = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
+const THINKING = [{ value: "", label: "Default" }, { value: "off", label: "Off" }, ...LEVELS];
+/** Medium is a chat's Variety until it is changed, which is saved as none. */
+const VARIETY = LEVELS.map((l) => (l.value === "medium" ? { ...l, value: "" } : l));
+
+/** Settings › Chat's presets: the account's own to change, and everyone's, which it only uses. */
+export function OwnPresets() {
+  const preferences = usePreferences();
+  const save = useSavePreferences();
+  const everyones = useSharedPresets();
+  const own = () => preferences.data?.chatPresets ?? [];
+  const all = () => mergePresets(own(), ready(everyones));
+  return (
+    <Show when={all().length}>
+      <Presets
+        presets={all()}
+        names={own()}
+        onSave={(preset, saved) => save.mutate({ chatPresets: withPreset(own(), preset, saved) })}
+        onDelete={(name) =>
+          void save.mutate({ chatPresets: own().filter((p) => p.name !== name) }).catch(() => {})
+        }
+      />
+    </Show>
+  );
+}
+
+/** Administration › Assistant's presets, which every account's chats may start from. */
+export function EveryonesPresets() {
+  const presets = useSharedPresets();
+  const save = useSaveSharedPreset();
+  const remove = useDeleteSharedPreset();
+  const list = () => ready(presets) ?? [];
+  return (
+    <Presets
+      creates
+      presets={list()}
+      names={list()}
+      onSave={(preset, saved) => save.mutate({ preset, saved })}
+      onDelete={(name) =>
+        confirmAction({
+          title: "Delete Preset",
+          action: "Delete",
+          body: `Nobody can pick ${name} any more. Chats set up with it stay as they are.`,
+          danger: true,
+          run: () => void remove.mutate(name).catch(() => {}),
+        })
+      }
+    />
+  );
+}
+
+function Presets(props: {
+  presets: Preset[];
+  /** Those a preset saved here shares its names with. */
+  names: StoreChatPreset[];
+  creates?: boolean;
+  onSave: (preset: StoreChatPreset, saved?: string) => Promise<unknown>;
+  onDelete: (name: string) => void;
+}) {
+  const models = useChatModels();
+  const [editing, setEditing] = createSignal<StoreChatPreset>();
+  const [open, setOpen] = createSignal(false);
+  const [opened, setOpened] = createSignal(0);
+  const edit = (preset?: StoreChatPreset) => {
+    setEditing(preset);
+    setOpened((n) => n + 1);
+    setOpen(true);
+  };
+  return (
+    <>
+      <Group title="Chat Presets">
+        <Preview
+          items={sortedBy(props.presets, (p) => p.name)}
+          empty="No Presets"
+          action={
+            props.creates ? (
+              <Button size="sm" variant="secondary" onClick={() => edit()}>
+                New Preset
+              </Button>
+            ) : undefined
+          }
+        >
+          {(preset) => (
+            <RecordRow
+              name={preset.name}
+              flags={[preset.everyone && "Everyone", preset.uncensored && "Uncensored"]}
+              meta={ready(models)?.find((m) => m.id === preset.model)?.name}
+              menu={
+                preset.everyone
+                  ? undefined
+                  : [
+                      {
+                        label: "Edit",
+                        icon: <Icon of={Pencil} />,
+                        onSelect: () => edit(preset),
+                      },
+                      {
+                        label: "Delete",
+                        icon: <Icon of={Trash2} />,
+                        danger: true,
+                        divider: true,
+                        onSelect: () => props.onDelete(preset.name),
+                      },
+                    ]
+              }
+            />
+          )}
+        </Preview>
+      </Group>
+      {/* Each opening starts afresh; it stays mounted while closing. */}
+      <Show when={opened()} keyed>
+        {(_run) => (
+          <PresetForm
+            title={editing() ? "Edit Preset" : "New Preset"}
+            preset={editing() ?? { name: "", model: "" }}
+            refuse={(name) => taken(props.names, editing()?.name)(name)}
+            open={open()}
+            onDone={() => setOpen(false)}
+            onSave={(preset) => props.onSave(preset, editing()?.name)}
+          >
+            {(preset, set) => <SetupFields preset={preset} onChange={set} />}
+          </PresetForm>
+        )}
+      </Show>
+    </>
+  );
+}
+
+/** What a preset sets up in a chat, but its MCP servers, which are saved from a chat. */
+function SetupFields(props: {
+  preset: StoreChatPreset;
+  onChange: (patch: Partial<StoreChatPreset>) => void;
+}) {
+  const lists = useChatModelLists();
+  const models = useChatModels();
+  return (
+    <>
+      <TextArea
+        label="Instructions"
+        rows={4}
+        maxLength={MAX_CHAT_INSTRUCTIONS}
+        value={props.preset.instructions ?? ""}
+        onChange={(instructions) => props.onChange({ instructions })}
+        class="max-h-64"
+      />
+      <Group>
+        <Row label="Model" stack>
+          <ModelSelect
+            label="Model"
+            models={[...lists.local(), ...lists.cloud()]}
+            value={props.preset.model || undefined}
+            unset="Choose…"
+            onChange={(model) => props.onChange({ model: model ?? "" })}
+          />
+        </Row>
+        <Show when={ready(models)?.find((m) => m.id === props.preset.model)?.reasoning}>
+          <Row label="Thinking" stack>
+            <Select
+              hideLabel
+              label="Thinking"
+              value={props.preset.thinking ?? ""}
+              options={THINKING}
+              onChange={(thinking) => props.onChange({ thinking })}
+            />
+          </Row>
+        </Show>
+        <Row label="Variety" stack>
+          <Select
+            hideLabel
+            label="Variety"
+            value={props.preset.variety ?? ""}
+            options={VARIETY}
+            onChange={(variety) => props.onChange({ variety })}
+          />
+        </Row>
+      </Group>
+    </>
+  );
+}

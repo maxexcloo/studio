@@ -2,8 +2,16 @@ import { Show } from "solid-js";
 
 import type { StoreWorkDefaults } from "../../../api/types.gen";
 import { useSaveWorkDefaults } from "../../../queries/admin";
-import { usePreferences, useSavePreferences, useStudioDefaults } from "../../../queries/settings";
+import {
+  hasPlugin,
+  useDeployment,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+  useStudioDefaults,
+} from "../../../queries/settings";
 import { Group } from "../../../ui/group";
+import { EveryonesPresets } from "./chat-presets";
 import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
 
@@ -22,9 +30,18 @@ export default function Models() {
   );
 }
 
-/** Administration › Assistant: the text and vision models that write and look for Studio itself. */
+/** Administration › Assistant: the text and vision models that write and look for Studio itself, and the presets everyone's chats may start from. */
 export function Assistant() {
-  return <Placed section="assistant" groupOf={() => ""} />;
+  const me = useMe();
+  const deployment = useDeployment();
+  const offers = () => hasPlugin(me, "chat") && deployment.isSuccess && !deployment.data.singleUser;
+  return (
+    <Placed
+      section="assistant"
+      groupOf={() => ""}
+      own={offers() ? { "Chat Presets": () => <EveryonesPresets /> } : undefined}
+    />
+  );
 }
 
 /** Administration › Dream: how Dream makes cards for everyone, while it runs. */

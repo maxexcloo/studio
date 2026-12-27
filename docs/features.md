@@ -82,7 +82,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 - **Tool Calls:** inspect what each tool call ran, edit its arguments or open it in the composer to run again.
 - **Steer:** send a message while a reply is streaming to redirect it immediately or queue it for the next turn.
 - **Versions & Forking:** edit a message or regenerate a reply (even on a different model) while keeping both versions, or fork a chat to explore another branch.
-- **Memory & Instructions:** Chat remembers preferences you ask it to keep across conversations. Each chat can also carry standing instructions and a variety level. **Save as Preset…** in its settings keeps its model, thinking, instructions, variety and MCP servers under a name to pick from the model picker.
+- **Memory & Instructions:** Chat remembers preferences you ask it to keep across conversations. Each chat can also carry standing instructions and a variety level. **Save as Preset…** in its settings keeps its model, thinking, instructions, variety and MCP servers under a name to pick from the model picker. Administrators can offer a preset to everyone and manage those in Administration › Assistant; a preset marked uncensored shows only to accounts allowed uncensored models.
 - **Projects:** attach a chat to a Dream project so its replies follow that project's brief.
 - **Outside MCP Tools:** with the `mcp` plugin enabled, add external Streamable HTTP MCP servers in **Settings › Chat**, choose which tools each server exposes, tick defaults for new chats, and (as an administrator) offer shared servers to everyone. Chat asks for your approval before calling any outside tool that may modify data unless you always allow that tool.
 

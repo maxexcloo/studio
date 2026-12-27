@@ -4,7 +4,13 @@ import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tan
 import { createStore } from "solid-js";
 
 import { api } from "../api/client";
-import type { ChatConversation, ChatMessage, JSONValue, StudioRequest } from "../api/types.gen";
+import type {
+  ChatConversation,
+  ChatMessage,
+  JSONValue,
+  StoreChatPreset,
+  StudioRequest,
+} from "../api/types.gen";
 import {
   chatKeys,
   type ChatView,
@@ -137,6 +143,22 @@ export const useChatTools = shared(() =>
     () => queryClient,
   ),
 );
+/** The presets administrators offer to everyone, of those the account may use. */
+export const useSharedPresets = () =>
+  useQuery(() => ({ ...chatQueries.presets(), select: (list) => list ?? [] }));
+/** Offers a preset to everyone, in place of the one saved under `saved` or its own name. */
+export const useSaveSharedPreset = () =>
+  useMutation(() => ({
+    mutationFn: (v: { preset: StoreChatPreset; saved?: string }) =>
+      api.request("PUT /api/plugins/chat/presets", { query: { name: v.saved }, body: v.preset }),
+    onSuccess: (list) => queryClient.setQueryData(chatKeys.presets, list),
+  }));
+export const useDeleteSharedPreset = () =>
+  useMutation(() => ({
+    mutationFn: (name: string) =>
+      api.request("DELETE /api/plugins/chat/presets", { query: { name } }),
+    onSuccess: (list) => queryClient.setQueryData(chatKeys.presets, list),
+  }));
 /** Text and reasoning streaming in for each conversation's running turn. */
 export const useDrafts = () => useQuery(() => chatQueries.drafts());
 /** Text and reasoning streaming in for one conversation alone, so other chats' deltas never wake it. */

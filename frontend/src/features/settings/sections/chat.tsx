@@ -1,15 +1,12 @@
-import { Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS } from "../../../api/types.gen";
-import { sortedBy } from "../../../lib/sort";
-import { useChatModels } from "../../../queries/chat";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
+import { Group } from "../../../ui/group";
 import { Row, RowValue } from "../../../ui/row";
+import { OwnPresets } from "./chat-presets";
 import { Servers } from "./mcp-servers";
 
 /** Chat: its saved presets, what every chat starts with and remembers, and the outside MCP servers chats may call. */
@@ -17,36 +14,9 @@ export default function Chat() {
   const me = useMe();
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
-  const models = useChatModels();
-  const modelName = (id: string) =>
-    models.isSuccess ? models.data.find((m) => m.id === id)?.name : undefined;
   return (
     <>
-      <Show when={preferences.data?.chatPresets?.length}>
-        <Group title="Chat Presets">
-          <Preview items={sortedBy(preferences.data?.chatPresets, (p) => p.name)}>
-            {(preset) => (
-              <RecordRow
-                name={preset.name}
-                meta={modelName(preset.model)}
-                menu={[
-                  {
-                    label: "Delete",
-                    icon: <Icon of={Trash2} />,
-                    danger: true,
-                    onSelect: () =>
-                      savePreferences.mutate({
-                        chatPresets: (preferences.data?.chatPresets ?? []).filter(
-                          (p) => p.name !== preset.name,
-                        ),
-                      }),
-                  },
-                ]}
-              />
-            )}
-          </Preview>
-        </Group>
-      </Show>
+      <OwnPresets />
       <Group title="New Chats">
         <Row
           label="Instructions"

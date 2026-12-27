@@ -104,6 +104,7 @@ var (
 	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
 	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
 	nextStepsReady      = events.Of[nextStepsWritten]("chat.next-steps")
+	presetsChanged      = events.Of[struct{}]("chat.presets.changed")
 	recreationReady     = events.Of[recreation]("chat.recreation")
 	replyStreamed       = events.Of[streamedText]("chat.delta")
 	thinkingStreamed    = events.Of[streamedText]("chat.thinking")
@@ -187,6 +188,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
 			{Method: "POST", Path: "/files", Handler: plugin.Raw[fileUpload, File]("json", s.upload)},
 			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.file)},
+			{Method: "GET", Path: "/presets", Handler: handle(200, s.sharedPresets)},
+			{Method: "PUT", Path: "/presets", Handler: handle(200, s.savePreset)},
+			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.deletePreset)},
 			{Method: "GET", Path: "/tools", Handler: handle(200, s.listTools)},
 		},
 	}, nil
