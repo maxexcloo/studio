@@ -53,6 +53,10 @@ final class ChatThread {
   @ObservationIgnored private var grown = false
   /// The words of the reply shown last have a saved message on its way to take their place.
   @ObservationIgnored private var settling = false
+  @ObservationIgnored private var settled: Int?
+  /// The view the reply is being written in, and those finished replies keep. Below zero, clear of message IDs.
+  @ObservationIgnored private var writing: Int?
+  @ObservationIgnored private var places: [Int: Int] = [:]
   @ObservationIgnored private var loading: Task<Void, Never>?
   /// What came while the messages were being read, to go over them again.
   @ObservationIgnored private var missed: [StudioEvent]?
@@ -185,14 +189,19 @@ final class ChatThread {
           ThreadReader.Source(
             messages: messages, running: running, contextFrom: conversation?.contextFrom, runs: runs, thoughts: thoughts, names: names))
         for job in reading.jobs { _ = store.work.job(job) }
-        if rows != reading.rows { rows = reading.rows }
         if queued != reading.queued { queued = reading.queued }
         // The saved message takes the place of the words streamed for it in the same frame.
         if settles {
           settling = false
-          clearReply()
+          if let writing, let settled { places[settled] = writing }
+          (writing, settled) = (nil, nil)
           if !draft.text.isEmpty || !draft.thinking.isEmpty { grow() }
         }
+        var next = reading.rows
+        for at in next.indices { if let place = places[next[at].id] { next[at].place = place } }
+        if let writing { next.append(.writing(writing)) }
+        if rows != next { rows = next }
+        if settles { clearReply() }
         if state != .ready { state = .ready }
         markRead()
       }
@@ -221,6 +230,13 @@ final class ChatThread {
         if reply.blocks != blocks { reply.blocks = blocks }
         if reply.thinking != draft.thinking { reply.thinking = draft.thinking }
         if !draft.text.isEmpty, !draft.thinking.isEmpty, reply.seconds == nil { reply.seconds = Self.seconds(since: draft.began) }
+        if writing == nil, !reply.isEmpty {
+          let place = min(places.values.min() ?? 0, 0) - 1
+          writing = place
+          rows.append(.writing(place))
+        }
+        // As often as words are read smoothly; each pass lays the end of the chat out again.
+        try? await Task.sleep(for: .milliseconds(50))
       }
       streaming = nil
     }
@@ -307,6 +323,7 @@ final class ChatThread {
       if !draft.thinking.isEmpty {
         thoughts[message.id] = ChatReply.Thought(text: draft.thinking, seconds: reply.seconds ?? Self.seconds(since: draft.began))
       }
+      settled = message.id
       endDraft()
     }
     if let at = messages.firstIndex(where: { $0.id == message.id }) { messages[at] = message } else { messages.append(message) }

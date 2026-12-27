@@ -5,16 +5,26 @@ import StudioKit
 nonisolated struct ChatRow: Identifiable, Equatable, Sendable {
   enum Body: Equatable, Sendable {
     case said(ChatMessage)
-    case reply(ChatReply)
+    /// None while it is being written, when its words are the thread's own.
+    case reply(ChatReply?)
   }
 
   let id: Int
+  /// Which view it has: its own, or the one its words were written in, so finishing builds nothing again.
+  var place: Int
   let body: Body
   /// The first message the model still sees, when earlier ones fell outside its context.
   let startsContext: Bool
   fileprivate(set) var stamp = 0
 
-  static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.stamp == b.stamp }
+  static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.place == b.place && a.stamp == b.stamp }
+
+  fileprivate init(id: Int, body: Body, startsContext: Bool) {
+    (self.id, place, self.body, self.startsContext) = (id, id, body, startsContext)
+  }
+
+  /// The reply being written.
+  static func writing(_ place: Int) -> Self { Self(id: place, body: .reply(nil), startsContext: false) }
 
   fileprivate func same(as other: Self) -> Bool { body == other.body && startsContext == other.startsContext }
 }

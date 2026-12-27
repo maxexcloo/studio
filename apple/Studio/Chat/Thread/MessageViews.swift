@@ -220,20 +220,26 @@ private struct VersionSteps: View {
 }
 
 private struct ReplyView: View {
-  let reply: ChatReply
+  @Environment(\.chatThread) private var thread
+  let reply: ChatReply?
 
   var body: some View {
+    let writing = reply == nil ? thread?.reply : nil
+    let thinking = reply?.thought?.text ?? writing?.thinking ?? ""
+    let blocks = reply?.blocks ?? writing?.blocks ?? []
     VStack(alignment: .leading, spacing: 10) {
-      if let thought = reply.thought { ThoughtView(text: thought.text, seconds: thought.seconds) }
-      if !reply.blocks.isEmpty {
-        MarkdownView(blocks: reply.blocks)
+      if !thinking.isEmpty { ThoughtView(text: thinking, seconds: reply?.thought?.seconds ?? writing?.seconds) }
+      if !blocks.isEmpty {
+        MarkdownView(blocks: blocks)
           #if os(macOS)
             .textSelection(.enabled)
           #endif
       }
-      ForEach(reply.runs) { CallRunView(run: $0, answerable: reply.answerable) }
-      if reply.message.stats?.stopped == true { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
-      if reply.ends { ReplyFooter(reply: reply) }
+      if let reply {
+        ForEach(reply.runs) { CallRunView(run: $0, answerable: reply.answerable) }
+        if reply.message.stats?.stopped == true { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
+        if reply.ends { ReplyFooter(reply: reply) }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
