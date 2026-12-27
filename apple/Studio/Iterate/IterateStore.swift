@@ -24,8 +24,12 @@ final class IterateStore {
   @ObservationIgnored private(set) var pending: [PendingStep] = [] { didSet { list() } }
   /// The sessions' jobs, by ID. Progress is `live`'s, so it never redraws a session.
   @ObservationIgnored private(set) var jobs: [Int: StoreJob] = [:] { didSet { list() } }
-  /// The settings of the next step.
-  var draft = Draft()
+  /// The next step's prompt, references, LoRAs and settings, held as the composer holds a draft.
+  @ObservationIgnored let next: Composer
+  var draft: Draft {
+    get { next.draft }
+    set { next.draft = newValue }
+  }
   var mode = Mode.change
   /// Why the last step came to nothing.
   var failure: String?
@@ -46,6 +50,7 @@ final class IterateStore {
   init(session: Session) {
     self.session = session
     live = LiveJobs(session: session)
+    next = Composer(session: session, keeps: false)
     _ = session.listen { [weak self] in self?.receive($0) }
   }
 
@@ -147,8 +152,17 @@ final class IterateStore {
 
   /// Puts a step's prompt in the field to rewrite.
   func edit(_ prompt: String) {
-    draft.prompt = prompt
+    var written = draft
+    written.prompt = prompt
+    // A change being typed can be put back; an edit or something to vary goes with its mode.
+    if mode == .change, !draft.prompt.isEmpty { next.replace(with: written, why: "Draft replaced") } else { draft = written }
     mode = .editing
+  }
+
+  /// Puts back the change a prompt to edit took the place of.
+  func undo() {
+    next.undo()
+    mode = .change
   }
 
   /// Has the field ask what to vary in a prompt.
@@ -160,6 +174,7 @@ final class IterateStore {
   /// Drops the prompt being edited or varied, so the field takes a change again.
   func cancelMode() {
     guard mode != .change else { return }
+    next.settle()
     draft.prompt = ""
     mode = .change
   }
@@ -201,6 +216,7 @@ final class IterateStore {
         key: key, trail: trail, writing: writing, prompt: varying ?? typed, change: title, count: varying == nil ? count : variants,
         ratio: sides.map { Double($0.w) / Double($0.h) } ?? 1, varied: varying != nil), at: 0)
     draft.prompt = ""
+    next.settle()
     self.mode = .change
     failure = nil
 
@@ -269,6 +285,8 @@ final class IterateStore {
 
   private func drop(_ key: Int) { pending.removeAll { $0.key == key } }
 
+  func drop(_ step: Step) { if step.id.hasPrefix("sent:"), let key = Int(step.id.dropFirst(5)) { drop(key) } }
+
   // MARK: Organising
 
   func pin(_ trail: TrailSummary) async {
@@ -306,7 +324,7 @@ final class IterateStore {
       let saved = await stop(Array(stopping.values))
       let ids = Set(step.items.map(\.id) + saved)
       if !ids.isEmpty { await session.delete(ids.sorted()) }
-      if step.id.hasPrefix("sent:"), let key = Int(step.id.dropFirst(5)) { drop(key) }
+      drop(step)
       for job in stopping.keys { jobs[job] = nil }
     }
     refresh()

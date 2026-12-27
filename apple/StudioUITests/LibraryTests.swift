@@ -87,7 +87,8 @@ final class LibraryTests: XCTestCase {
     app.swipeDown()
     tap("Characters")
     XCTAssert(app.staticTexts["Mara"].firstMatch.waitForExistence(timeout: 10))
-    app.staticTexts["Mara"].firstMatch.tap()
+    choose("Mara")
+    tap("Edit")
     tap("Pictures")
     tap("Choose Face")
     pause()
@@ -110,6 +111,126 @@ final class LibraryTests: XCTestCase {
     tap("Compare · 5")
     pause()
     keep("strengths-after")
+  }
+
+  /// A character's picture from Photos and from Files, and what the bar does with a character.
+  func testCharacterWork() {
+    open("Library")
+    tap("Characters")
+    tap("New Character")
+    pause()
+    for way in ["From Photos…", "From Files…"] {
+      tap("Upload Picture")
+      tap(way)
+      pause(3)
+      keep(way == "From Photos…" ? "upload-photos" : "upload-files")
+      if way == "From Photos…" {
+        app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch.tap()
+      } else {
+        let file = app.cells.matching(NSPredicate(format: "label CONTAINS 'walk'")).firstMatch
+        if !file.exists { last("Browse").tap() }
+        let here = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
+        if !file.waitForExistence(timeout: 3), here.exists { here.tap() }
+        XCTAssert(file.waitForExistence(timeout: 5))
+        file.tap()
+      }
+      let gone = app.buttons["Remove Picture"].firstMatch
+      XCTAssert(gone.waitForExistence(timeout: 15), way)
+      keep(way == "From Photos…" ? "uploaded-photo" : "uploaded-file")
+      gone.tap()
+    }
+    app.buttons["Cancel"].firstMatch.tap()
+    pause()
+    choose("Mara")
+    tap("Storyboard")
+    pause(2)
+    keep("character-storyboard")
+    XCTAssertFalse(app.navigationBars["Characters"].exists)
+    back()
+    choose("Otis")
+    tap("Taste Cast")
+    XCTAssert(app.buttons["In Taste Cast"].waitForExistence(timeout: 5))
+    choose("June")
+    confirm("Delete") {
+      app.buttons["Delete"].firstMatch.tap()
+      pause()
+      keep("character-delete")
+    }
+    pause(2)
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'June'")).firstMatch.exists)
+  }
+
+  /// A collection and a stack deleted, the stack brought back, and an item's link made and revoked.
+  func testDeleting() {
+    open("Library")
+    tap("Edit")
+    let before = app.buttons.matching(identifier: "Delete…").count
+    app.buttons.matching(identifier: "Delete…").element(boundBy: 1).tap()
+    pause()
+    last("Delete").tap()
+    pause(2)
+    XCTAssertEqual(app.buttons.matching(identifier: "Delete…").count, before - 1)
+    app.swipeDown()
+    tap("Stacks")
+    XCTAssert(app.staticTexts["Painted"].firstMatch.waitForExistence(timeout: 5))
+    last("Delete").tap()
+    let undo = app.buttons["Undo"].firstMatch
+    XCTAssert(undo.waitForExistence(timeout: 4))
+    keep("stack-deleted")
+    undo.tap()
+    pause()
+    XCTAssert(app.staticTexts["Painted"].firstMatch.exists)
+    open("Gallery")
+    app.collectionViews["gallery"].cells.element(boundBy: 2).tap()
+    tap("More")
+    tap("Share Links")
+    tap("New Link")
+    let revoke = app.buttons["Revoke…"].firstMatch
+    XCTAssert(revoke.waitForExistence(timeout: 10))
+    keep("item-links")
+    tap("Copy")
+    revoke.tap()
+    tap("Revoke Link")
+    pause(2)
+    XCTAssertFalse(app.buttons["Revoke…"].exists)
+  }
+
+  /// Apple's own check of names, touch areas and text sizes on each screen.
+  func testAccessibility() throws {
+    continueAfterFailure = true
+    func check(_ name: String) throws {
+      pause(2)
+      try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection, .textClipped]) { issue in
+        print("LS \(name): \(issue.compactDescription) — \(issue.element?.label ?? "?") \(issue.element?.frame ?? .zero)")
+        return true
+      }
+    }
+    open("Library")
+    try check("library")
+    for list in ["Models", "LoRAs", "Stacks", "Share Links"] {
+      tap(list)
+      try check(list)
+      if list == "LoRAs" {
+        app.staticTexts["Analogue Film"].firstMatch.tap()
+        try check("LoRA")
+        back()
+      }
+      back()
+    }
+    tap("Characters")
+    try check("characters")
+    tap("New Character")
+    try check("wizard start")
+    tap("Pictures")
+    try check("wizard pictures")
+    tap("Cancel")
+    open("Settings")
+    try check("settings")
+    for page in ["Appearance", "Models", "Stats"] {
+      app.collectionViews.buttons[page].firstMatch.tap()
+      try check(page)
+      back()
+    }
   }
 
   /// A LoRA and a character each open the composer holding them.
@@ -154,8 +275,23 @@ final class LibraryTests: XCTestCase {
       app.collectionViews.buttons[page].firstMatch.tap()
       pause()
       keep("settings-\(page.lowercased())")
+      if page == "Appearance" {
+        // The main buttons follow a chosen accent.
+        tap("Orange")
+        pause(2)
+        keep("accent-orange-buttons")
+        app.buttons["Create"].firstMatch.tap()
+        pause()
+        keep("accent-orange")
+        app.launch()
+        openSettings()
+        app.collectionViews.buttons[page].firstMatch.tap()
+        tap("Studio")
+        pause()
+      }
       back()
     }
+    app.swipeDown()
     app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.tap()
     pause()
     keep("settings-account")
@@ -190,14 +326,7 @@ final class LibraryTests: XCTestCase {
     openSettings()
     keep("account-\(username)-settings")
     tap("MCP")
-    tap("New Token…")
-    let label = app.alerts.textFields.firstMatch
-    XCTAssert(label.waitForExistence(timeout: 5))
-    label.typeText("Walk")
-    app.alerts.buttons["Create Token"].firstMatch.tap()
-    XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
-    keep("account-\(username)-token")
-    tap("Done")
+    createToken("account-\(username)-token")
     pause()
     keep("account-\(username)-mcp")
     back()
@@ -232,6 +361,55 @@ final class LibraryTests: XCTestCase {
     pause()
     keep("account-\(username)-refused")
     XCTAssert(current.exists, "A wrong password keeps the person signed in")
+  }
+
+  /// A token rotated and revoked, another device signed out, the gallery exported and the password changed.
+  func testAccountWork() throws {
+    guard let password = ProcessInfo.processInfo.environment["PASSWORD"] else { throw XCTSkip("No account given") }
+    open("Settings")
+    tap("MCP")
+    createToken("token-new")
+    pause()
+    keep("tokens")
+    let tokens = app.buttons.matching(identifier: "Revoke…").count
+    tap("Rotate…")
+    tap("Rotate")
+    XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
+    tap("Done")
+    pause()
+    tap("Revoke…")
+    tap("Revoke")
+    pause(2)
+    XCTAssertEqual(app.buttons.matching(identifier: "Revoke…").count, tokens - 1)
+    back()
+    app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.tap()
+    pause(2)
+    app.swipeUp()
+    let out = app.buttons.matching(identifier: "Sign Out")
+    let devices = out.count
+    XCTAssertGreaterThan(devices, 1)
+    keep("devices")
+    confirm("Sign Out") { out.element(boundBy: 1).tap() }
+    pause(2)
+    XCTAssertEqual(out.count, devices - 1)
+    tap("Change…")
+    for (field, words) in [
+      ("Current Password", password), ("At least 8 characters", password + "x"), ("Confirm New Password", password + "x"),
+    ] {
+      let box = app.secureTextFields[field].firstMatch
+      XCTAssert(box.waitForExistence(timeout: 5))
+      box.tap()
+      box.typeText(words)
+    }
+    tap("Save")
+    pause(2)
+    XCTAssertFalse(app.secureTextFields["Current Password"].exists)
+    app.swipeUp()
+    tap("Export Gallery")
+    pause(4)
+    keep("export")
+    let save = app.buttons.matching(NSPredicate(format: "label IN {'Move', 'Save', 'Export'}")).firstMatch
+    XCTAssert(save.waitForExistence(timeout: 10))
   }
 
   func testShares() {
@@ -285,6 +463,7 @@ final class LibraryTests: XCTestCase {
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
     if server.exists {
       connect(server)
+      signIn()
       XCTAssert(gallery.waitForExistence(timeout: 20))
     }
     if place == "Settings" { return openSettings() }
@@ -292,6 +471,18 @@ final class LibraryTests: XCTestCase {
     XCTAssert(tab.waitForExistence(timeout: 5))
     tab.tap()
     pause()
+  }
+
+  /// Signs in where the server asks for a password.
+  private func signIn() {
+    let given = ProcessInfo.processInfo.environment
+    let name = app.textFields["Username"].firstMatch
+    guard let password = given["PASSWORD"], let username = given["USERNAME"], name.waitForExistence(timeout: 6) else { return }
+    name.tap()
+    name.typeText(username)
+    let secret = app.secureTextFields["Password"].firstMatch
+    secret.tap()
+    secret.typeText(password + "\n")
   }
 
   private func connect(_ server: XCUIElement) {
@@ -324,6 +515,17 @@ final class LibraryTests: XCTestCase {
     button.tap()
   }
 
+  private func createToken(_ shot: String) {
+    tap("New Token…")
+    let label = app.alerts.textFields.firstMatch
+    XCTAssert(label.waitForExistence(timeout: 5))
+    label.typeText("Walk")
+    app.alerts.buttons["Create Token"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
+    keep(shot)
+    tap("Done")
+  }
+
   private func back() {
     let button = app.navigationBars.buttons.firstMatch
     XCTAssert(button.waitForExistence(timeout: 5), "Back")
@@ -331,7 +533,30 @@ final class LibraryTests: XCTestCase {
     pause()
   }
 
-  private func pause() { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: 1) }
+  private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
+
+  /// The last button of a name, such as a dialog's over the one that asked it.
+  private func last(_ label: String) -> XCUIElement {
+    let all = app.buttons.matching(identifier: label)
+    return all.element(boundBy: max(0, all.count - 1))
+  }
+
+  /// Presses a dialog's own button, which wasn't there before `asking` opened it.
+  private func confirm(_ label: String, asking: () -> Void) {
+    let all = app.buttons.matching(identifier: label)
+    let before = all.allElementsBoundByIndex.map(\.frame)
+    asking()
+    pause()
+    (all.allElementsBoundByIndex.first { !before.contains($0.frame) } ?? last(label)).tap()
+  }
+
+  /// Chooses a character for the bar, unless it already is.
+  private func choose(_ name: String) {
+    let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    XCTAssert(card.waitForExistence(timeout: 10))
+    if !card.isSelected { card.tap() }
+    pause()
+  }
 
   private func keep(_ name: String) {
     guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }

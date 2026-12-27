@@ -14,6 +14,19 @@ struct ClientTests {
     #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Studio/") == true)
   }
 
+  @Test func keepsTheTokenToItsOwnServer() {
+    let client = StudioClient(server: StudioServer("https://studio.example:8443")!, token: "secret")
+    func token(_ address: String) -> String? {
+      client.urlRequest(StudioRequest<Data>("GET", address: address)).value(forHTTPHeaderField: "Authorization")
+    }
+    #expect(token("/api/media/1/thumb") == "Bearer secret")
+    #expect(token("https://STUDIO.example:8443/api/media/1/thumb") == "Bearer secret")
+    for elsewhere in [
+      "https://image.example/1.jpeg", "http://studio.example:8443/1", "https://studio.example/1", "//image.example/1",
+      "https://studio.example.evil.example:8443/1",
+    ] { #expect(token(elsewhere) == nil, "\(elsewhere)") }
+  }
+
   @Test func ridesOutARestartOnlyWhereItIsSafe() async throws {
     let restarting = Stub { _, before in before == 0 ? .reply(502, "Bad Gateway", type: "text/html") : .reply(200, "null") }
     #expect(try await restarting.client.send(API.getChatPresets()).isEmpty)
@@ -48,6 +61,27 @@ struct ClientTests {
 
   @Test(arguments: ["", "ftp://studio.example", "https://"]) func refusesOtherAddresses(typed: String) {
     #expect(StudioServer(typed) == nil)
+  }
+
+  @Test(arguments: [
+    ("https://studio.example/files", true), ("https://STUDIO.example:443/", true), ("https://studio.example:8443/", false),
+    ("http://studio.example/", false), ("https://studio.example.net/", false), ("https://studio.example@other.example/", false),
+    ("blob:https://studio.example/1", false),
+  ]) func knowsItsOwnPages(address: String, own: Bool) {
+    #expect(StudioServer("studio.example")!.owns(URL(string: address)!) == own)
+  }
+
+  @Test func keepsTheSessionToItself() async throws {
+    let cookie = try #require(StudioClient(server: StudioServer("https://studio.example")!, token: "secret").cookie)
+    #expect(cookie.isHTTPOnly && cookie.isSecure && cookie.domain == "studio.example" && cookie.value == "secret")
+
+    let stub = Stub { _, _ in .data(Data("file".utf8)) }
+    let page = stub.server.url.appending(path: "file")
+    #expect(try await String(contentsOf: stub.client.download(from: page).file, encoding: .utf8) == "file")
+    var elsewhere = URLComponents(url: page, resolvingAgainstBaseURL: false)!
+    elsewhere.port = 8443
+    await #expect(throws: StudioError.self) { try await stub.client.download(from: elsewhere.url!) }
+    #expect(stub.count == 1)
   }
 
   @Test func readsHowSingleSignOnEnded() throws {

@@ -43,9 +43,14 @@ final class Composer {
     var shelf: [String: [Draft]] = [:]
   }
 
-  init(session: Session) {
+  /// Whether its drafts stay on this device. Iterate's next step doesn't.
+  @ObservationIgnored private let keeps: Bool
+
+  init(session: Session, keeps: Bool = true) {
     self.session = session
-    let kept = (try? Data(contentsOf: Self.place)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
+    self.keeps = keeps
+    let data = keeps ? try? Data(contentsOf: Self.place) : nil
+    let kept = data.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
     drafts = kept.drafts
     shelf = kept.shelf
     kind = .image
@@ -95,6 +100,7 @@ final class Composer {
 
   private func changed() {
     failure = nil
+    guard keeps else { return }
     saving?.cancel()
     saving = Task {
       guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }

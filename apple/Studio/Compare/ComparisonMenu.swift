@@ -49,9 +49,6 @@ struct RunAgain: View {
   @Environment(Router.self) private var router
 
   let model: ComparisonModel
-  /// Each in view where there is room, else under one button.
-  let spread: Bool
-
   private var video: Bool { model.kind == .video }
 
   /// The models that can run and aren't here yet, by family.
@@ -63,20 +60,15 @@ struct RunAgain: View {
   }
 
   var body: some View {
-    if spread {
-      Menu("Add Variant", systemImage: "plus") { variants }.help("Add Variant")
-      runs
-    } else {
-      Menu("Run Again", systemImage: "plus") {
-        Section { runs }
-        Section("Add Variant") { variants }
-      }
-    }
+    Menu("Add Variant", systemImage: "plus") { variants }.help("Add Variant")
+    runs
   }
 
   @ViewBuilder private var runs: some View {
-    Button("Compare Again", systemImage: "arrow.clockwise") { Task { await again() } }.help("Runs it again as a new one.")
-    Button("Compare with Changes…", systemImage: "slider.horizontal.3") { Task { await change() } }.help("Sets it up again to change.")
+    Button("Compare Again", systemImage: "arrow.clockwise") { Task { await again() } }.keyboardShortcut("r").help("Compare Again")
+    Button { Task { await change() } } label: { Label("With Changes…", systemImage: "slider.horizontal.3") }
+      .accessibilityLabel("Compare with Changes")
+      .help("Compare with Changes")
   }
 
   @ViewBuilder private var variants: some View {
@@ -100,4 +92,28 @@ struct RunAgain: View {
       router.sheet = .composer(.draft(.video, Draft(run)))
     }
   }
+}
+
+/// The same in a row under a narrow screen's title, by name where the names fit.
+struct RunAgainRow: View {
+  let model: ComparisonModel
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      row.labelStyle(.titleAndIcon)
+      row.labelStyle(.titleOnly)
+      row.labelStyle(.iconOnly)
+    }
+    .font(.footnote)
+    .lineLimit(1)
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .menuStyle(.button)
+    .tint(.primary)
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 4)
+  }
+
+  private var row: some View { HStack(spacing: 6) { RunAgain(model: model) }.fixedSize() }
 }

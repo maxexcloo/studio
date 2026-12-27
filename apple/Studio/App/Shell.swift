@@ -29,6 +29,12 @@ struct Shell: View {
         let comparison = defaults.integer(forKey: "meter-comparison")
         if comparison > 0 { router.open(.comparison(comparison)) }
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+        // `-meter-library loras` or `-meter-library characters`.
+        switch defaults.string(forKey: "meter-library") {
+        case "loras": router.open(.libraryList(.loras))
+        case "characters": router.open(.characters)
+        default: break
+        }
         if defaults.string(forKey: "meter-deck") != nil { router.place = .dream }
         if defaults.bool(forKey: "meter-taste") { router.open(.taste) }
       }
@@ -263,7 +269,7 @@ struct RouteView: View {
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
     case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)
-    case .browse, .civitai, .reddit: BrowseRoutes(route: route)
+    case .browse, .civitai, .reddit, .find: BrowseRoutes(route: route)
     case .library, .libraryList, .libraryItem: LibraryRoutes(route: route)
     case .shares, .itemLinks: SharesRoutes(route: route)
     case .iterate, .trail: IterateRoutes(route: route)

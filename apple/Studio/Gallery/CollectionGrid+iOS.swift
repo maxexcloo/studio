@@ -314,7 +314,7 @@
   }
 
   /// One picture's tile, reused as the grid scrolls.
-  private final class TileCell: UICollectionViewCell {
+  class TileCell: UICollectionViewCell {
     private let picture = UIImageView()
     private let loader = TilePicture()
     private lazy var mark = badge(UIImageView())

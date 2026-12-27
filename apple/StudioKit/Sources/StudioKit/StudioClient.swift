@@ -76,10 +76,11 @@ public final class StudioClient: Sendable {
 
   /// The session as the cookie Studio's own pages and AVFoundation sign in with.
   public var cookie: HTTPCookie? {
-    guard let token, let host = server.url.host() else { return nil }
-    var properties: [HTTPCookiePropertyKey: Any] = [.name: "studio_session", .value: token, .domain: host, .path: "/"]
-    if server.url.scheme == "https" { properties[.secure] = "TRUE" }
-    return HTTPCookie(properties: properties)
+    guard let token else { return nil }
+    // Read as Studio sends it, since a cookie made from properties can't be kept from a page's scripts.
+    let secure = server.url.scheme == "https" ? "; Secure" : ""
+    let header = "studio_session=\(token); Path=/; HttpOnly; SameSite=Lax\(secure)"
+    return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: server.url).first
   }
 
   public func urlRequest<Response>(_ request: StudioRequest<Response>) -> URLRequest {
@@ -87,7 +88,8 @@ public final class StudioClient: Sendable {
     result.httpMethod = request.method
     // A write may convert an upload or start a model before it answers.
     result.timeoutInterval = request.method == "GET" ? 60 : 300
-    if let token { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    // A picture elsewhere, such as Civitai's own, never learns the session.
+    if let token, let url = result.url, server.owns(url) { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     return result
   }
 
@@ -114,7 +116,7 @@ public final class StudioClient: Sendable {
       upload = form
       prepared.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
     }
-    let transfer = Transfer(progress: progress)
+    let transfer = Transfer(progress: progress, roams: prepared.url.map { !server.owns($0) } ?? false)
     let data = try await answered(prepared) { [session, prepared, upload] in
       if let upload { return try await session.upload(for: prepared, fromFile: upload, delegate: transfer) }
       return try await session.data(for: prepared, delegate: transfer)
@@ -128,10 +130,21 @@ public final class StudioClient: Sendable {
 
   /// Saves a file too large to hold in memory, such as a video, to a temporary file that is the caller's to move.
   @concurrent public func download(_ request: StudioRequest<Data>) async throws -> URL {
-    let prepared = urlRequest(request)
-    return try await answered(prepared) { [session] in
+    try await saved(urlRequest(request)).file
+  }
+
+  /// Saves what one of Studio's own pages links to, with the name Studio gives it.
+  @concurrent public func download(from page: URL) async throws -> (file: URL, name: String?) {
+    guard server.owns(page) else { throw StudioError.unreachable }
+    var request = URLRequest(url: page)
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    return try await saved(request)
+  }
+
+  private func saved(_ prepared: URLRequest) async throws -> (file: URL, name: String?) {
+    try await answered(prepared) { [session] in
       let (file, response) = try await session.download(for: prepared, delegate: Transfer())
-      if (response as? HTTPURLResponse)?.statusCode == 200 { return (file, response) }
+      if (response as? HTTPURLResponse)?.statusCode == 200 { return ((file, response.suggestedFilename), response) }
       defer { try? FileManager.default.removeItem(at: file) }
       throw try Refusal(data: Data(contentsOf: file), response: response)
     }
@@ -193,9 +206,12 @@ public final class StudioClient: Sendable {
 /// Reports an upload's progress and keeps the token from following a redirect to another server.
 private final class Transfer: NSObject, URLSessionTaskDelegate {
   private let progress: (@Sendable (Double) -> Void)?
+  /// Whether the request carries no token, so it may follow a site to its picture host.
+  private let roams: Bool
 
-  init(progress: (@Sendable (Double) -> Void)? = nil) {
+  init(progress: (@Sendable (Double) -> Void)? = nil, roams: Bool = false) {
     self.progress = progress
+    self.roams = roams
   }
 
   func urlSession(
@@ -209,7 +225,7 @@ private final class Transfer: NSObject, URLSessionTaskDelegate {
     _: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest
   ) async -> URLRequest? {
     let from = task.originalRequest?.url, to = request.url
-    return from?.scheme == to?.scheme && from?.host() == to?.host() && from?.port == to?.port ? request : nil
+    return roams && to?.scheme == "https" || from?.scheme == to?.scheme && from?.host() == to?.host() && from?.port == to?.port ? request : nil
   }
 }
 

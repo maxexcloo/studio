@@ -6,8 +6,10 @@ import StudioKit
 /// current from then on.
 @Observable
 final class Library {
-  private(set) var models: [LibraryRow] = []
-  private(set) var loras: [LibraryRow] = []
+  private(set) var models: [LibraryRow] = [] { didSet { revision += 1 } }
+  private(set) var loras: [LibraryRow] = [] { didSet { revision += 1 } }
+  /// Goes up as the rows or ratings change, which says so without comparing them.
+  private(set) var revision = 0
   private var named: [LibraryRow.Group: [String: LibraryRow]] = [:]
   /// The LoRAs liked together again and again.
   private(set) var liked: [LibraryLikedStack] = []
@@ -15,7 +17,7 @@ final class Library {
   /// The newest item in each collection, by its ID.
   private(set) var covers: [String: StoreMedia] = [:]
   /// The LoRAs liked (true) and disliked in Taste.
-  private(set) var ratings: [String: Bool] = [:]
+  private(set) var ratings: [String: Bool] = [:] { didSet { revision += 1 } }
   private(set) var loaded = false
   private(set) var problem: String?
 
