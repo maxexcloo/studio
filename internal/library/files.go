@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -325,39 +326,108 @@ func (l library) download(ctx context.Context, request agent.Request) (agent.Dow
 	return d, err
 }
 
+// followWait is how long Studio waits before following again a download whose stream dropped,
+// doubling up to followMost while studio-agent stays away.
+const (
+	followWait = time.Second
+	followMost = time.Minute
+)
+
+// follow puts a download to use as it finishes, asking again whenever the connection drops until
+// the download ends, studio-agent no longer knows it or Studio stops.
 func (l library) follow(id string) {
-	err := l.Agent.Follow(l.Context, id, func(d agent.Download) {
-		if d.State == agent.Done && d.Directory == "loras" {
-			if err := l.replaceLora(l.Context, d.Name); err != nil {
-				slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
-			}
-			l.recordNewLora(l.Context, d.Name)
+	if _, already := l.following.LoadOrStore(id, true); already {
+		return
+	}
+	defer l.following.Delete(id)
+	for wait := followWait; ; {
+		heard := false
+		err := l.Agent.Follow(l.Context, id, func(d agent.Download) {
+			heard = true
+			l.advance(d)
+		})
+		if err == nil || l.Context.Err() != nil {
+			return
 		}
-		if d.State == agent.Copied {
-			l.settleMove(d)
+		if refusal, ok := errors.AsType[*agent.Error](err); ok && refusal.Status == http.StatusNotFound {
+			slog.Warn("studio-agent no longer knows a download Studio was following", "id", id)
+			return
 		}
-		if d.State == agent.Done && d.Directory == modelKind && d.From == "" {
-			l.joinRadiance(l.Context, d.Name, d.Path)
+		if heard {
+			wait = followWait
 		}
-		l.announce(l.Context, d)
-	})
-	if err != nil && l.Context.Err() == nil {
-		slog.Warn("Studio stopped following a download", "id", id, "error", err)
+		slog.Warn("Studio lost sight of a download and will look again", "id", id, "wait", wait, "error", err)
+		if !l.pause(wait) {
+			return
+		}
+		wait = min(2*wait, followMost)
 	}
 }
 
-// followRunning picks up downloads that were running when Studio started.
+// pause waits, reporting false once Studio stops.
+func (l library) pause(wait time.Duration) bool {
+	select {
+	case <-time.After(wait):
+		return true
+	case <-l.Context.Done():
+		return false
+	}
+}
+
+// advance acts on where a download has got to. A dropped stream can repeat a state, so each step
+// does nothing where it is already done.
+func (l library) advance(d agent.Download) {
+	if d.State == agent.Done && d.Directory == "loras" {
+		if err := l.replaceLora(l.Context, d.Name); err != nil {
+			slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
+		}
+		l.recordNewLora(l.Context, d.Name)
+	}
+	if d.State == agent.Copied {
+		l.settleMove(d)
+	}
+	l.announce(l.Context, d)
+	// Radiance may be busy for minutes, long after the file landed.
+	if d.State == agent.Done && d.Directory == modelKind && d.From == "" {
+		l.joinRadiance(l.Context, d.Name, d.Path)
+	}
+}
+
+// followRunning picks up, when Studio starts, the downloads still running and those that finished
+// without Studio putting them to use.
 func (l library) followRunning(ctx context.Context) {
 	listing, err := l.Agent.List(ctx)
-	if err != nil {
-		slog.Warn("Studio could not list studio-agent's downloads", "error", err)
-		return
+	for wait := followWait; err != nil; wait = min(2*wait, followMost) {
+		if ctx.Err() == nil {
+			slog.Warn("Studio could not list studio-agent's downloads and will ask again", "wait", wait, "error", err)
+		}
+		if !l.pause(wait) {
+			return
+		}
+		listing, err = l.Agent.List(ctx)
 	}
 	for _, d := range listing.Downloads {
-		if d.Active() {
+		if d.Active() || d.State == agent.Done && d.From == "" && !l.everRecorded(ctx, d) {
 			l.goTask(func() { l.follow(d.ID) })
 		}
 	}
+}
+
+// everRecorded reports whether what a download brought has had a Library record, even one since
+// deleted: a model or LoRA a person removed doesn't come back when Studio starts.
+func (l library) everRecorded(ctx context.Context, d agent.Download) bool {
+	id := strings.TrimSuffix(d.Name, ".safetensors")
+	if d.Directory == modelKind {
+		id = fleetModelID(d.Name)
+	}
+	var recorded bool
+	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM library_item_versions WHERE owner_id=0 AND kind=? AND id=?)", d.Directory, id).Scan(&recorded)
+	})
+	if err != nil {
+		slog.Warn("Studio could not look for a finished download's Library record", "file", d.Name, "error", err)
+	}
+	return recorded || err != nil
 }
 
 func (l library) announce(ctx context.Context, d agent.Download) {

@@ -55,8 +55,10 @@ func (f oneFails) fleet(context.Context) (radiance.Fleet, map[string]radiance.Mo
 		m.Metadata.Name, m.Metadata.FamilyName, m.Capabilities.Image = name, family, true
 		return m
 	}
-	// "another" sorts first, so only its family keeps it from being chosen.
-	cards := map[string]radiance.Model{"first": card("first", "First", "gum"), "another": card("another", "Another", "wattle"),
+	// "another" sorts first, so only its family keeps it from being chosen. Only "first" edits.
+	first := card("first", "First", "gum")
+	first.Capabilities.ImageEdit = true
+	cards := map[string]radiance.Model{"first": first, "another": card("another", "Another", "wattle"),
 		"sibling": card("sibling", "Sibling", "gum")}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -257,5 +259,63 @@ func TestAJobMovingToAnotherModelTakesASizeThatModelMakes(t *testing.T) {
 		if got, _ := json.Marshal(params); string(got) != c.want {
 			t.Errorf("%s moved as %s, want %s", c.give, got, c.want)
 		}
+	}
+}
+
+// Switching a held run moves the jobs another model can make, and the rest wait on, still held.
+func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t, 400)
+	ctx, db := t.Context(), f.q.db
+	for id, raw := range map[string]string{"first": `{"image_generation":true,"image_edit":true}`, "another": `{"image_generation":true}`, "sibling": `{"image_generation":true}`} {
+		if err := db.SaveModelCapabilities(ctx, map[string]json.RawMessage{id: json.RawMessage(raw)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	picture := store.Media{AccountID: f.account.ID, Kind: "image", MIME: "image/png", Width: 64, Height: 64, Path: "p.png"}
+	if _, err := db.IngestMedia(ctx, "fixture", &picture); err != nil {
+		t.Fatal(err)
+	}
+	jobs := make([]store.Job, 12)
+	for i := range jobs {
+		jobs[i] = store.Job{Kind: "image", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)}
+		if i >= 8 {
+			jobs[i].References = []store.Reference{{ID: picture.ID, Role: "reference"}}
+		}
+	}
+	if err := f.q.AdmitBatch(ctx, f.account, jobs, nil); err != nil {
+		t.Fatal(err)
+	}
+	group := jobs[0].GroupID
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		state, err := db.QueueState(ctx, f.account.ID)
+		if err != nil || time.Now().After(deadline) {
+			t.Fatalf("never held: %+v %v", state, err)
+		}
+		if len(state.HeldModels) == 1 && state.Running == 0 {
+			break
+		}
+	}
+	outcomes, err := f.q.RetryHeld(ctx, f.account, group, true)
+	if err != nil || len(outcomes) != len(jobs) {
+		t.Fatalf("switched %+v: %v", outcomes, err)
+	}
+	for i, outcome := range outcomes {
+		if edits := slices.ContainsFunc(jobs[8:], func(j store.Job) bool { return j.ID == outcome.ID }); (outcome.Job == nil) != edits {
+			t.Errorf("outcome %d: %+v, an edit %v", i, outcome, edits)
+		}
+	}
+	for _, job := range jobs[8:] {
+		if got, err := db.Job(ctx, f.account.ID, job.ID); err != nil || got.Status != "queued" {
+			t.Errorf("edit %d is %s, want still queued: %v", job.ID, got.Status, err)
+		}
+	}
+	state, err := db.QueueState(ctx, f.account.ID)
+	if err != nil || len(state.HeldModels) != 1 || state.HeldModels[0].Model != "first" {
+		t.Errorf("the edits are no longer held: %+v %v", state.HeldModels, err)
+	}
+	// Nothing more can move, and asking again changes nothing.
+	if _, err := f.q.RetryHeld(ctx, f.account, group, true); !Refusal(err) {
+		t.Errorf("switched what no other model can make: %v", err)
 	}
 }

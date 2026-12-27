@@ -13,7 +13,6 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
-import { failure } from "../activity/model";
 import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
@@ -109,7 +108,7 @@ export function Side(props: {
               >
                 <span class="text-on-media">
                   {status() === "failed"
-                    ? failure(v())
+                    ? v().error
                     : status() === "cancelled"
                       ? "Stopped"
                       : "Cleared From Activity"}

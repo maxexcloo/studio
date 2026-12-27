@@ -1193,6 +1193,7 @@ public enum StudioEvent: Equatable, Sendable {
   case chatConversationChanged(ChatConversation)
   case chatConversationDeleted(StoreRemoved)
   case chatDelta(ChatStreamedText)
+  case chatDraftDropped(ChatDroppedDraft)
   case chatMessage(ChatThreadMessage)
   case chatMessagesDeleted(ChatDeletedMessages)
   case chatMessagesRemoved(ChatRemovedAfter)
@@ -1285,6 +1286,7 @@ public enum StudioEvent: Equatable, Sendable {
     case "chat.conversation.changed": self = .chatConversationChanged(try Wire.decode(ChatConversation.self, from: data))
     case "chat.conversation.deleted": self = .chatConversationDeleted(try Wire.decode(StoreRemoved.self, from: data))
     case "chat.delta": self = .chatDelta(try Wire.decode(ChatStreamedText.self, from: data))
+    case "chat.draft.dropped": self = .chatDraftDropped(try Wire.decode(ChatDroppedDraft.self, from: data))
     case "chat.message": self = .chatMessage(try Wire.decode(ChatThreadMessage.self, from: data))
     case "chat.messages.deleted": self = .chatMessagesDeleted(try Wire.decode(ChatDeletedMessages.self, from: data))
     case "chat.messages.removed": self = .chatMessagesRemoved(try Wire.decode(ChatRemovedAfter.self, from: data))
@@ -1675,6 +1677,10 @@ public struct ChatDraft: Codable, Equatable, Sendable {
   public var text: String
   public var thinking: String
   public var turn: String
+}
+
+public struct ChatDroppedDraft: Codable, Equatable, Sendable {
+  public var conversationId: String
 }
 
 public struct ChatEditInputInput: Codable, Equatable, Sendable {
@@ -5386,6 +5392,7 @@ public struct StoreAccess: Codable, Equatable, Sendable {
   public var allModels: Bool
   public var features: [String: Bool]
   public var models: [String]
+  public var off: [String]
 }
 
 public struct StoreAccessChange: Codable, Equatable, Sendable {
@@ -5410,6 +5417,7 @@ public struct StoreAccountJob: Codable, Equatable, Sendable {
   public var detail: String?
   public var enhanceSkipped: Bool?
   public var error: String?
+  public var errorCode: String?
   public var fallback: String?
   public var groupId: Int
   public var id: Int
@@ -5865,6 +5873,7 @@ public struct StoreJob: Codable, Equatable, Sendable {
   public var createdAt: Int
   public var enhanceSkipped: Bool?
   public var error: String?
+  public var errorCode: String?
   public var fallback: String?
   public var groupId: Int
   public var id: Int

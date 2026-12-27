@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,6 +49,14 @@ func chain(hooks []Prepare) Prepare {
 }
 
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		return job, err
+	}
+	// Before the rewrite, which would send it to a text model, and after it, as it may add to it.
+	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
+		return job, err
+	}
 	if q.expandHook == nil {
 		return job, nil
 	}
@@ -55,11 +64,10 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err != nil {
 		return job, err
 	}
-	params := map[string]json.RawMessage{}
-	if err := json.Unmarshal(job.Request, &params); err != nil {
+	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
 	}
-	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
+	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
 		return job, err
 	}
 	job.Request, err = json.Marshal(params)
@@ -85,7 +93,11 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchImages := batchImageCount(jobs)
+	batch := jobs
+	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
+		batch = whole
+	}
+	batchImages := batchImageCount(batch)
 	for i, job := range jobs {
 		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
@@ -316,6 +328,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
 		}
 	}
+	if err := q.checkWords(ctx, a.ID, job, params); err != nil {
+		return job, err
+	}
 	body, err := json.Marshal(params)
 	if err != nil {
 		return job, err
@@ -325,6 +340,36 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		job.Action = "upscale"
 	}
 	return job, nil
+}
+
+// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt and
+// an audio job's instructions (a song's style or how a voice sounds), the prompt and caption of what
+// it is made straight from, and the message that asked for it.
+func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	var prompt, instructions string
+	_ = json.Unmarshal(params["prompt"], &prompt)
+	_ = json.Unmarshal(params["instructions"], &instructions)
+	asked, _ := ctx.Value(askedKey{}).([]string)
+	texts := append([]string{prompt, instructions}, asked...)
+	var sources []int64
+	// A picture made again or varied from its words alone isn't made from its parent.
+	if job.ParentID != nil && (job.Kind == "upscale" || job.Action == "animate" || job.Action == "edit" || job.Action == "extend") {
+		sources = append(sources, *job.ParentID)
+	}
+	for _, ref := range job.References {
+		sources = append(sources, ref.ID)
+	}
+	items, err := q.db.MediaByID(ctx, account, sources)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		texts = append(texts, item.Prompt, item.Caption)
+	}
+	if safety.Refused(texts...) {
+		return FieldError{"request.prompt", safety.ErrRefused}
+	}
+	return nil
 }
 
 func hasAdapter(raw json.RawMessage) bool {
@@ -345,6 +390,14 @@ type FieldError struct {
 
 func (e FieldError) Error() string { return e.Err.Error() }
 func (e FieldError) Unwrap() error { return e.Err }
+
+type batchKey struct{}
+
+// WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
+// holds for later, so that they draft alike.
+func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
+	return context.WithValue(ctx, batchKey{}, jobs)
+}
 
 type originKey struct{}
 
@@ -369,4 +422,12 @@ func From(ctx context.Context) store.Origin {
 func Run(ctx context.Context) string {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)
 	return from.run
+}
+
+type askedKey struct{}
+
+// WithAsked gives the jobs queued under ctx the words they were asked for with, such as the chat
+// message, which checkWords reads beside their prompts.
+func WithAsked(ctx context.Context, words ...string) context.Context {
+	return context.WithValue(ctx, askedKey{}, words)
 }

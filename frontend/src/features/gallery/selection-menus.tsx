@@ -15,6 +15,7 @@ import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
 import { JOIN_MOST, openJoin } from "./dialogs";
+import { keptSeed } from "./recreate-menu";
 import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
@@ -213,7 +214,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           ...runAgain,
           split: true,
           disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m)),
+          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
           items: runAgain.items.map((i) =>
             i.label === "Choose…" ? { ...i, ...chooseModels("Run", models) } : row(i),
           ),
@@ -223,7 +224,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           description: ABOUT.runAgain,
           icon: iconOf("Run Again"),
           disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m)),
+          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
         },
   ];
 };

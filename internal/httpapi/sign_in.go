@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -51,6 +53,21 @@ func (a API) token(w http.ResponseWriter, r *http.Request) {
 	if plugin.Respond(w, signInError(err), "") {
 		plugin.JSON(w, http.StatusOK, appToken{token})
 	}
+}
+
+type returnTo struct {
+	To string `json:"-" query:"to"`
+}
+
+// returnTo sends the browser back to a page of the app. The service worker answers every page itself,
+// so this is how a browser meets the login of a proxy in front of Studio.
+func (a API) returnTo(w http.ResponseWriter, r *http.Request) {
+	to, err := url.Parse(r.URL.Query().Get("to"))
+	if err != nil || to.IsAbs() || to.Host != "" || !strings.HasPrefix(to.Path, "/") || strings.HasPrefix(to.Path, "//") || strings.Contains(to.Path, `\`) {
+		to = &url.URL{Path: "/"}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, to.RequestURI(), http.StatusSeeOther)
 }
 
 type credentials struct {

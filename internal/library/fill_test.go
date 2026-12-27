@@ -39,6 +39,31 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 			t.Errorf("modern %s: %q, want %q", header, got, want)
 		}
 	}
+	for _, c := range []struct {
+		header map[string]string
+		takes  []string
+		want   string
+	}{
+		{map[string]string{"modelspec.architecture": "krea2"}, []string{"Krea 2"}, "Krea 2"},
+		{map[string]string{"modelspec.architecture": "wan2.5"}, []string{"Wan 2.5"}, "Wan 2.5"},
+		{map[string]string{"modelspec.architecture": "ltx2.3"}, []string{"LTX-2", "LTX-2.3"}, "LTX-2.3"},
+		{map[string]string{"modelspec.architecture": "ltx2.3"}, []string{"LTX-2.3"}, "LTX-2.3"},
+		{map[string]string{"modelspec.architecture": "qwen_image_2.1"}, []string{"Qwen 2.1", "Qwen-Image"}, "Qwen 2.1"},
+		{map[string]string{"modelspec.architecture": "flux2-klein-9b"}, []string{"Flux 2", "Flux 2 Klein 9B"}, "Flux 2 Klein 9B"},
+		{map[string]string{"ss_base_model_version": "flux1"}, []string{"Flux.1 D"}, "Flux.1 D"},
+		{map[string]string{"ss_base_model_version": "flux1", "modelspec.architecture": "flux-1-schnell/lora"}, []string{"Flux.1 D"}, ""},
+		{map[string]string{"ss_base_model_version": "qwen_image", "ss_sd_model_name": "Qwen/Qwen-Image-2.1"}, []string{"Qwen 2.1", "Qwen-Image"}, "Qwen 2.1"},
+		{map[string]string{"ss_base_model_version": "sdxl_base_v1-0", "ss_sd_model_name": "ponyDiffusionV6XL.safetensors"}, []string{"Pony", "SDXL 1.0"}, "Pony"},
+		{map[string]string{"ss_base_model_version": "sdxl_base_v1-0", "ss_sd_model_name": "ponyDiffusionV6XL.safetensors"}, []string{"SDXL 1.0"}, ""},
+	} {
+		takes := map[string]string{}
+		for _, base := range c.takes {
+			takes[base] = "family"
+		}
+		if got := headerBase(c.header, takes); got != c.want {
+			t.Errorf("%v on %v: %q, want %q", c.header, c.takes, got, c.want)
+		}
+	}
 	if base, fam := matchBase("ZImageTurbo", modern); base != "Z-Image" || fam != "z_image" {
 		t.Errorf("matchBase(ZImageTurbo) = %q, %q; want Z-Image, z_image", base, fam)
 	}

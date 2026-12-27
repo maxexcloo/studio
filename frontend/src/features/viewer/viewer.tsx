@@ -16,6 +16,7 @@ import { useOpenComposer } from "../composer/over";
 import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { useItemChoices } from "../gallery/item-jobs";
+import { keptSeed } from "../gallery/recreate-menu";
 import { followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
 import { openShortcuts } from "../shell/sheets";
@@ -384,7 +385,7 @@ export default function Viewer() {
         const m = item();
         if (m?.prompt)
           actions
-            .rerun(m, { label: "Run Again" }, (model) => actions.again(m, {}, model))
+            .rerun(m, { label: "Run Again" }, (model) => actions.again(m, keptSeed(m), model))
             .onSelect?.();
       },
     },

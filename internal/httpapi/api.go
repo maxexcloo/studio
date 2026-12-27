@@ -56,7 +56,7 @@ type API struct {
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
-		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork),
+		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork), DeleteAccount: untyped(a.deleteAccount),
 		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
@@ -91,6 +91,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
 		{Pattern: "GET /api/auth/login", Handler: plugin.Public[appChallenge, plugin.None]("redirect", a.Auth.Login), open: true},
 		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
+		{Pattern: "GET /api/auth/return", Handler: plugin.Public[returnTo, plugin.None]("redirect", a.returnTo), open: true},
 		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
 		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
 		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
@@ -374,7 +375,8 @@ func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 		default:
 			a.Background.Touch()
 			account := session.Account.ID
-			next(w, r.WithContext(radiance.WithLoading(context.WithValue(r.Context(), sessionKey{}, session), func(model string) {
+			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
+			next(w, r.WithContext(radiance.WithLoading(ctx, func(model string) {
 				store.ModelLoads.Publish(a.Events.Publish, account, store.ModelLoading{Model: model})
 			})))
 		}
@@ -476,6 +478,12 @@ func (a API) updateMe(ctx context.Context, account store.Account, in displayName
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > store.MaxAccountName {
 		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
+	}
+	// Someone who signs in with a password is shown by the name they sign in with.
+	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
+		return store.Account{}, itemError(err)
+	} else if password {
+		return store.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
 	}
 	account, err := a.DB.RenameAccount(ctx, account.ID, name)
 	if err != nil {

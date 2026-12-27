@@ -55,9 +55,15 @@ export const useRemoveFleetModel = () =>
 export const useFleetConfig = (open: () => boolean) => {
   const me = useMe();
   const deployment = useDeployment();
-  return useQuery(() =>
-    gated(libraryQueries.fleetConfig(), open() && isAdmin(me) && !!ready(deployment)?.agent, null),
-  );
+  // Always read afresh, as saving over an old copy is refused.
+  return useQuery(() => ({
+    ...gated(
+      libraryQueries.fleetConfig(),
+      open() && isAdmin(me) && !!ready(deployment)?.agent,
+      null,
+    ),
+    staleTime: 0,
+  }));
 };
 /** Validates, writes and reloads `radiance.yaml`; a refusal leaves it as it was. */
 export const useSaveFleetConfig = () =>

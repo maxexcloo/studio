@@ -21,6 +21,9 @@ type Subscription struct {
 	Endpoint string `json:"-"`
 	Auth     string `json:"-"`
 	P256DH   string `json:"-"`
+	// Session is the token hash of the session that turned it on, which takes it along when it ends;
+	// empty in single-user mode.
+	Session string `json:"-"`
 }
 
 type Preferences struct {
@@ -56,13 +59,13 @@ func (r records) save(ctx context.Context, account int64, sub Subscription) (Dev
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at)
-		  VALUES (?,?,?,?,?,?,?)
+		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at,session)
+		  VALUES (?,?,?,?,?,?,?,nullif(?,''))
 		  ON CONFLICT(account_id,device_id) DO UPDATE SET label=excluded.label,endpoint=excluded.endpoint,
-		    auth=excluded.auth,p256dh=excluded.p256dh,
+		    auth=excluded.auth,p256dh=excluded.p256dh,session=excluded.session,
 		    subscribed_at=CASE WHEN endpoint=excluded.endpoint AND auth=excluded.auth AND p256dh=excluded.p256dh THEN subscribed_at
 		      ELSE max(subscribed_at+1,excluded.subscribed_at) END RETURNING subscribed_at`,
-			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli()).Scan(&device.SubscribedAt)
+			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli(), sub.Session).Scan(&device.SubscribedAt)
 	})
 	return device, err
 }

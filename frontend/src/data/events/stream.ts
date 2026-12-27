@@ -4,6 +4,7 @@
 // changed since. The stream closes while the app is hidden or offline (Studio then delivers Push
 // instead) and reopens at once when it returns; a refused stream backs off exponentially with
 // jitter, one timer at a time.
+import { fromProxy } from "../../api/client.ts";
 import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
 type StreamState =
@@ -12,7 +13,8 @@ type StreamState =
   | { status: "offline" }
   | { status: "open" }
   | { status: "paused" }
-  | { status: "signed-out" }
+  /** `proxy` when a sign-in proxy's session ended rather than Studio's. */
+  | { proxy: boolean; status: "signed-out" }
   | { retryAt: number; status: "waiting" };
 
 /** Whether the app can hold a stream open, and a way to hear when that changes. */
@@ -42,7 +44,7 @@ type StreamOptions = {
   fetch: typeof fetch;
   lifecycle: Lifecycle;
   receive: (event: StudioEvent) => void;
-  /** Answers 401 once the session has ended, the one refusal that stops retrying. */
+  /** Answers 401, or a proxy's redirect, once the session has ended, which alone stops retrying. */
   session: string;
   url: string;
 };
@@ -84,9 +86,10 @@ export function openStream({ fetch, lifecycle, receive, session, url }: StreamOp
     const delay = retryDelay(attempt++);
     set({ retryAt: Date.now() + delay, status: "waiting" });
     // EventSource hides why a stream was refused; an ended session says so here.
-    const response = await fetch(session).catch(() => undefined);
+    const response = await fetch(session, { redirect: "manual" }).catch(() => undefined);
     if (source || state.status !== "waiting") return;
-    if (response?.status === 401) set({ status: "signed-out" });
+    const proxy = !!response && fromProxy(response);
+    if (proxy || response?.status === 401) set({ proxy, status: "signed-out" });
     else retry = setTimeout(connect, delay);
   }
 

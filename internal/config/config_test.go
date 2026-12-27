@@ -205,6 +205,11 @@ func TestResolveEditAllowsPartialAgentSetupWhileRejectingConflicts(t *testing.T)
 	if _, err := f.ResolveEdit(settings, half, "agent.model-dir"); err != nil {
 		t.Errorf("ResolveEdit rejected partial agent.model-dir: %v", err)
 	}
+	// Another setting saves meanwhile, as it does while single sign-on is half filled in.
+	half["auth.mode"] = json.RawMessage(`"oidc"`)
+	if _, err := f.ResolveEdit(settings, half, "models.vision"); err != nil {
+		t.Errorf("ResolveEdit rejected another setting: %v", err)
+	}
 	conflict := map[string]json.RawMessage{
 		"agent.url":       json.RawMessage(`"http://agent:8790"`),
 		"agent.model-dir": json.RawMessage(`"/models"`),
@@ -461,5 +466,28 @@ func TestZeroConfigSQLitePersistsStartupSettingsAndEnvDataDir(t *testing.T) {
 	if c.Server.Host != "0.0.0.0" || c.Server.Port != 9191 || c.Auth.Mode != "local" ||
 		c.Benchmarks.BetterBench != "http://bench:9000" || c.DataDir != "/custom/data" {
 		t.Errorf("unexpected resolved config: %+v", c)
+	}
+}
+
+// The words file is found beside studio.yaml, and one that can't be read fails as studio.yaml does.
+func TestWordsFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "studio.yaml")
+	if err := os.WriteFile(path, []byte("safety: {words-file: words.yaml}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Resolve(config.Settings(nil), nil); err == nil {
+		t.Fatal("a missing words file was accepted")
+	}
+	words := filepath.Join(dir, "words.yaml")
+	if err := os.WriteFile(words, []byte("add: {sexual: [placeholder]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := file.Resolve(config.Settings(nil), nil); err != nil || c.Safety.WordsFile != words {
+		t.Fatalf("words file = %q, %v", c.Safety.WordsFile, err)
 	}
 }

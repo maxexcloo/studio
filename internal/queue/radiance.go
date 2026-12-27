@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"maps"
 	"math"
 	"net/http"
@@ -199,7 +198,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
 	}
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), true)()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), previews > 0)()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -266,7 +265,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		}
 		saved += completed
 		if err == nil && completed != size {
-			return fmt.Errorf("Radiance image stream ended after %d of %d images", saved, n)
+			return Reason{Text: fmt.Sprintf("The generator stopped after %d of %d images", saved, n)}
 		}
 		if err != nil {
 			return err
@@ -575,7 +574,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				return claimErr
 			}
 			if !again {
-				return fmt.Errorf("Radiance lost this video again after Studio sent it once more: %w", err)
+				return Reason{"The generator lost this video twice — try again", err}
 			}
 			if id, err = submit(); err != nil {
 				return err
@@ -595,15 +594,11 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				if err != nil {
 					return err
 				}
-				// A download that drops fetches the same video again; once saved, Radiance's copy goes.
-				body, err := client.VideoContent(ctx, id)
+				// A download that drops fetches the same video again; once kept, Radiance's copy goes.
+				err = reporter.SaveFrom(ctx, saved, func() (io.ReadCloser, error) { return client.VideoContent(ctx, id) })
 				if err == nil {
-					if err = reporter.Save(ctx, media.Input{Record: saved, Body: body}); err == nil {
-						if err := client.CancelVideo(ctx, id); err != nil {
-							slog.Warn("delete a saved video from Radiance", "video", id, "error", err)
-						}
-						return nil
-					}
+					reporter.Kept(func(ctx context.Context) error { return client.CancelVideo(ctx, id) })
+					return nil
 				}
 				if !radiance.Temporary(err) {
 					return err

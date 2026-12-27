@@ -17,7 +17,7 @@ vi.stubGlobal("localStorage", {
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { cloneLoras, cloneRequest } = await import("./clone-plan");
+const { cloneLoras, cloneRequest, recast } = await import("./clone-plan");
 
 const used = (ref: string, type: string, name: string, libraryId?: string) =>
   ({
@@ -89,4 +89,19 @@ test("a clone keeps steps and guidance only on the model that made it, and takes
     references: [{ id: 4, role: "reference" }],
   });
   expect(other).not.toHaveProperty("steps");
+});
+
+test("a character takes the subject's place in the prompt, or the clone doesn't start", async () => {
+  const mara = { id: 1, name: "Mara", appearance: "a tall woman" };
+  const asked: { change: string; prompt: string }[] = [];
+  let patch: object = { prompt: "a tall woman wading" };
+  vi.stubGlobal("fetch", (_: string, init: RequestInit) => {
+    asked.push(JSON.parse(init.body as string));
+    return Promise.resolve(Response.json({ patch }));
+  });
+  expect(await recast(mara, "a heron wading", "moss", "writer")).toBe("a tall woman wading");
+  expect(asked[0]?.prompt).toBe("a heron wading");
+  expect(asked[0]?.change).toContain("a tall woman");
+  patch = {};
+  await expect(recast(mara, "a heron wading", "moss", "writer")).rejects.toThrow("Mara");
 });

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -91,14 +92,16 @@ type resumeForm struct {
 	Models []string `json:"models"`
 }
 
-type heldVariant struct {
+type matrixVariant struct {
 	position int
+	held     bool
 	job      store.Job
 }
 
 // resume queues what a scout round held for the models chosen and drops the rest of it.
 func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (submission, error) {
-	var kept []heldVariant
+	var kept []matrixVariant
+	var whole []store.Job
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var source *int64
 		var held int
@@ -109,17 +112,17 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 		if held == 0 {
 			return plugin.ConflictError("Nothing is waiting in this comparison")
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT position,kind,provider,model,request FROM comparison_variants
-			WHERE comparison_id=? AND held ORDER BY position`, in.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT position,held,kind,provider,model,request FROM comparison_variants
+			WHERE comparison_id=? ORDER BY position`, in.ID)
 		if err != nil {
 			return err
 		}
-		all, err := store.Collect(rows, func(rows *sql.Rows) (heldVariant, error) {
-			var v heldVariant
+		all, err := store.Collect(rows, func(rows *sql.Rows) (matrixVariant, error) {
+			var v matrixVariant
 			var kind, model string
 			var provider store.Provider
 			var request []byte
-			if err := rows.Scan(&v.position, &kind, &provider, &model, &request); err != nil {
+			if err := rows.Scan(&v.position, &v.held, &kind, &provider, &model, &request); err != nil {
 				return v, err
 			}
 			var asked store.JobInput
@@ -131,7 +134,8 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 			return v, nil
 		})
 		for _, v := range all {
-			if slices.Contains(in.Models, v.job.Model) {
+			whole = append(whole, v.job)
+			if v.held && slices.Contains(in.Models, v.job.Model) {
 				kept = append(kept, v)
 			}
 		}
@@ -169,7 +173,7 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 		for i, v := range kept {
 			jobs[i] = v.job
 		}
-		err = s.Queue.AdmitBatch(ctx, a, jobs, settle)
+		err = s.Queue.AdmitBatch(queue.WithBatch(ctx, whole), a, jobs, settle)
 	}
 	if err == nil {
 		s.changed(a.ID, in.ID, "variants")

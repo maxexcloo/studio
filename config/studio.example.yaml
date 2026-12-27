@@ -159,6 +159,11 @@
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
 #   adapter-paths: {example-adapter: /models/loras/example.safetensors}
 
+# # The check that refuses sexual work plainly naming someone under 18; nothing turns it off.
+# safety:
+#   # Optional file changing the check's words, relative to this one; see docs/setup.md.
+#   words-file: safety.yaml
+
 # # How standalone binaries check for and install new releases; ignored in containers.
 # updates:
 #   # Whether standalone binaries check for or install new releases automatically. (app)

@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -736,6 +737,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
+	asked, err := withhold(records)
+	if err != nil {
+		return nil, err
+	}
 	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
 	if err != nil {
 		return nil, err
@@ -820,6 +825,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank, continued := false, false, false, false
+	// streamed is whether the reply under way has shown any text or reasoning.
+	streamed := false
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
 	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
 		if len(records[i].Calls) > 0 {
@@ -846,6 +853,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return nil, err
 		}
 		for _, m := range steered {
+			if asked = m.Content; safety.Refused(asked) {
+				return nil, safety.ErrRefused
+			}
 			if model.Capabilities.ImageInput {
 				if m.ChatMessage.Images, err = s.ImageURLs(ctx, account, m.Images); err != nil {
 					return nil, err
@@ -999,6 +1009,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var written strings.Builder
 		var begun atomic.Bool
 		for attempt := 0; ; attempt++ {
+			// What the last attempt streamed leaves the open thread as this one starts.
+			if streamed {
+				draftDropped.Publish(s.Publish, account, droppedDraft{c.ID})
+			}
 			deltas := batchDeltas(func(text string) {
 				s.stream(account, c, replyStreamed, text)
 			})
@@ -1017,11 +1031,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-			asked := ctx
+			replying := ctx
 			if c.Thinking != "" && model.Capabilities.Reasoning {
-				asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+				replying = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 			}
-			asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+			replying = radiance.WithMaxTokens(radiance.WithThinking(replying, func(text string) {
 				reasoned = true
 				piece()
 				thinking.add(text)
@@ -1049,18 +1063,19 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						}
 					}
 				})
-				reply, err = s.chat(asked, c.Model, history, offered, write)
+				reply, err = s.chat(replying, c.Model, history, offered, write)
 				close(done)
 				slow.Wait()
 				s.wait(account, c.ID, "")
 			} else {
-				reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
+				reply, err = s.localReply(replying, account, c, open, held, history, offered, write, &begun)
 				open = open || err == nil
 			}
 			thinking.close()
 			deltas.close()
 			// Dropped before the reply is saved, so a thread never reads it beside its saved message.
 			s.mu.Lock()
+			streamed = s.drafts[c.ID] != nil
 			delete(s.drafts, c.ID)
 			s.mu.Unlock()
 			stats = &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
@@ -1238,7 +1253,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result = map[string]string{"error": errScenes.Error()}
 				} else if unwritten != nil {
 					result = map[string]string{"error": unwritten.Error()}
-				} else if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
+				} else if result, err = s.callTool(ctx, a, c, asked, name, tool, args); err != nil {
 					return nil, err
 				}
 			}
@@ -1393,4 +1408,22 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
+}
+
+// withhold is the person's latest message, or safety.ErrRefused when Studio refuses it; earlier
+// ones it refused are kept from the model.
+func withhold(records []Message) (asked string, err error) {
+	refused := false
+	for i, m := range records {
+		if m.Role != "user" {
+			continue
+		}
+		if asked, refused = m.Content, safety.Refused(m.Content); refused {
+			records[i].Content = "(Studio refused this message.)"
+		}
+	}
+	if refused {
+		return "", safety.ErrRefused
+	}
+	return asked, nil
 }

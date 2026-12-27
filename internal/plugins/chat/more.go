@@ -1,9 +1,11 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -74,19 +76,30 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts already made, as data: " + string(data)
 	}
-	variations, err := writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
-		return validateMorePrompts(item.Prompt, earlier, reply.Prompts, input.Count)
+	// The second reply adds to what the first got right, and two that fall short run what they have.
+	var offered, variations []string
+	_, err = writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
+		offered = append(offered, reply.Prompts...)
+		var problem string
+		if variations, problem = freshVariations(item.Prompt, earlier, offered, input.Count); len(variations) == input.Count {
+			return ""
+		}
+		return problem
 	})
+	if errors.Is(err, radiance.ErrUnusable) {
+		if len(variations) == 0 {
+			variations = leastAlike(item.Prompt, earlier, offered)
+		}
+		if len(variations) > 0 {
+			err = nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	jobs := []store.Job{}
-	for _, prompt := range variations.Prompts {
-		prompt = strings.TrimSpace(prompt)
-		if prompt == "" || len(jobs) == input.Count {
-			continue
-		}
-		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
+	for _, prompt := range variations {
+		job, err := s.Queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
 		if err != nil {
 			return nil, err
 		}
@@ -94,9 +107,6 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 			job.SetID = item.SetID
 		}
 		jobs = append(jobs, job)
-	}
-	if len(jobs) == 0 {
-		return nil, errReply
 	}
 	return jobs, s.Queue.AdmitBatch(ctx, a, jobs, nil)
 }
@@ -144,38 +154,60 @@ func (s *service) earlierMorePrompts(ctx context.Context, account int64, item st
 	return earlier, nil
 }
 
-// validateMorePrompts rejects empty replies, near-copies of the source or earlier variations, and
-// pairs of variations that stay too close to one another.
-func validateMorePrompts(source string, earlier, raw []string, count int) string {
-	clean := make([]string, 0, len(raw))
-	for _, p := range raw {
-		if p = strings.TrimSpace(p); p != "" {
-			clean = append(clean, p)
-			if count > 0 && len(clean) == count {
-				break
+// fewNewWords is how many content words a variation must bring to a source it mostly repeats, as a
+// long description of its subject may be all it keeps.
+const fewNewWords = 6
+
+// freshVariations are the first count prompts that are no near-copy of the source, an earlier
+// variation or one another, and why another was left out. Variations compare by what they change,
+// so ones that share their subject's description aren't taken for copies.
+func freshVariations(source string, earlier, offered []string, count int) (kept []string, problem string) {
+	for _, p := range offered {
+		if p = strings.TrimSpace(p); p == "" || len(kept) == count {
+			continue
+		}
+		// One that only rearranges the source's words changes none to compare by, so it compares whole.
+		known := source
+		if prompts.Added(p, source) == 0 {
+			known = ""
+		}
+		alike := func(limit float64) func(string) bool {
+			return func(other string) bool {
+				return strings.EqualFold(p, strings.TrimSpace(other)) || prompts.Overlap(p, other, known) >= limit
 			}
 		}
-	}
-	if len(clean) == 0 {
-		return `Your reply held no "prompts".`
-	}
-	src := strings.TrimSpace(source)
-	for _, p := range clean {
-		if strings.EqualFold(p, src) || prompts.Overlap(p, src, "") >= 0.72 {
-			return "One of your prompts stays too close to the source prompt; reimagine the setting, pose, framing and lighting more boldly."
-		}
-		for _, old := range earlier {
-			if strings.EqualFold(p, strings.TrimSpace(old)) || prompts.Overlap(p, old, "") >= 0.75 {
-				return "One of your prompts repeats an earlier variation; write a fresh direction instead."
-			}
+		switch {
+		case prompts.Overlap(p, source, "") >= 0.72 && prompts.Added(p, source) < fewNewWords || strings.EqualFold(p, strings.TrimSpace(source)):
+			problem = "One of your prompts stays too close to the source prompt; reimagine the setting, pose, framing and lighting more boldly."
+		case slices.ContainsFunc(earlier, alike(0.75)):
+			problem = "One of your prompts repeats an earlier variation; write a fresh direction instead."
+		case slices.ContainsFunc(kept, alike(0.55)):
+			problem = "Two of your variations are too alike; give each a genuinely different setting, pose, framing and lighting."
+		default:
+			kept = append(kept, p)
 		}
 	}
-	for i := range clean {
-		for j := i + 1; j < len(clean); j++ {
-			if strings.EqualFold(clean[i], clean[j]) || prompts.Overlap(clean[i], clean[j], "") >= 0.55 {
-				return "Two of your variations are too alike; give each a genuinely different setting, pose, framing and lighting."
-			}
+	if len(kept) == 0 {
+		problem = cmp.Or(problem, `Your reply held no "prompts".`)
+	}
+	return kept, problem
+}
+
+// leastAlike is the offered prompt furthest from the source, if any is neither it nor an earlier one.
+func leastAlike(source string, earlier, offered []string) []string {
+	best, least := "", 0.0
+	for _, p := range offered {
+		p = strings.TrimSpace(p)
+		same := func(other string) bool { return strings.EqualFold(p, strings.TrimSpace(other)) }
+		if p == "" || same(source) || slices.ContainsFunc(earlier, same) {
+			continue
+		}
+		if alike := prompts.Overlap(p, source, ""); best == "" || alike < least {
+			best, least = p, alike
 		}
 	}
-	return ""
+	if best == "" {
+		return nil
+	}
+	return []string{best}
 }

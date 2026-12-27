@@ -363,6 +363,7 @@ export const settled = (kind: Kind, p: StoreSettings): Draft => ({
   instructions: p.instructions,
   voice: p.voice,
   quality: p.quality,
+  transparent: p.background === "transparent",
   seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
   guideFrame: p.guideFrame,
   loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),

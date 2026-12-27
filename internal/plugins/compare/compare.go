@@ -12,7 +12,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -99,13 +98,4 @@ var comparisonChanged = events.Of[change]("compare.changed")
 
 func (s *service) changed(account, id int64, action string) {
 	comparisonChanged.Publish(s.Publish, account, change{ID: id, Action: action})
-}
-
-func (s *service) providerFor(kind, model string) store.Provider {
-	if s.Cloud != nil && s.Cloud.Generation != nil {
-		if c, ok := s.Cloud.Generation(model); ok && c.Kind == kind {
-			return store.ProviderCloud
-		}
-	}
-	return queue.ReusedProvider(kind, model)
 }

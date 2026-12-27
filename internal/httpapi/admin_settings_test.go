@@ -279,6 +279,58 @@ func TestWritableStudioYAMLAndTestRadianceAndRenameMe(t *testing.T) {
 	}
 }
 
+func TestStudioRestartsOnlyWithSettingsItStartsWith(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "studio.yaml")
+	if err := os.WriteFile(path, []byte("server: { port: 8787 }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := openStore(t)
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	restarted := make(chan struct{})
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil),
+		Restart: func() { close(restarted) }}
+	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}.Handler())
+	defer server.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
+	put := func(key, value string, status int) {
+		t.Helper()
+		apitest.Request(t, f, "PUT", "/api/admin/settings/"+key, `{"value":`+value+`}`, nil, status).Body.Close()
+	}
+
+	for _, address := range []string{"studio.example.org", "ftp://studio.example.org", "https://studio.example.org/studio", "https://studio.example.org?a=b", "https://ada@studio.example.org"} {
+		put("server.public-url", `"`+address+`"`, 400)
+	}
+	put("server.public-url", `"HTTPS://Studio.Example.org:443/"`, 200)
+	if raw, err := os.ReadFile(path); err != nil || !strings.Contains(string(raw), "https://studio.example.org") || strings.Contains(string(raw), ":443") {
+		t.Errorf("saved address: %s, %v", raw, err)
+	}
+
+	// Half of single sign-on holds a restart, not other settings.
+	put("auth.mode", `"oidc"`, 200)
+	put("models.vision", `"vision"`, 200)
+	refused := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "POST", "/api/admin/restart", "", nil, 409))
+	if !strings.Contains(refused.Error, "auth.issuer is required") {
+		t.Errorf("restart refused with %q", refused.Error)
+	}
+	put("auth.mode", `"single-user"`, 200)
+	// Nor does a plugin whose key is unset, which waits for it.
+	settings.Check = func(config.Config, string) error { return &plugin.EnvError{} }
+	apitest.Request(t, f, "POST", "/api/admin/restart", "", nil, 202).Body.Close()
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Studio did not restart")
+	}
+}
+
 func contains(s, sub string) bool {
 	return len(sub) == 0 || (len(s) >= len(sub) && indexString(s, sub) >= 0)
 }

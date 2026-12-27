@@ -192,6 +192,11 @@ onEvent("chat.delta", ({ conversationId }) =>
       r.secs = Math.max(1, Math.round((Date.now() - r.started) / 1000));
   }),
 );
+onEvent("chat.draft.dropped", ({ conversationId }) =>
+  setTiming((t) => {
+    delete t[conversationId];
+  }),
+);
 onEvent("chat.message", ({ conversationId, message }) => {
   const thinking = queryClient.getQueryData<Drafts>(chatKeys.drafts)?.[conversationId]?.thinking;
   setTiming((t) => {

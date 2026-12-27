@@ -1,5 +1,14 @@
 import { expect, test } from "./fixtures";
-import { chatWithReply, createChat, messageBox, openChat } from "./helpers-chat";
+import {
+  answered,
+  chatWithReply,
+  createChat,
+  log,
+  messageBox,
+  newChat,
+  openChat,
+  say,
+} from "./helpers-chat";
 
 test("A chat's unsent message follows the account to another browser @shared", async ({
   page,
@@ -62,4 +71,54 @@ test("Text the account couldn't take outlives a reload and is sent again @shared
   await expect
     .poll(async () => (await (await request.get(path)).json()).conversation.unsent)
     .toBe("Older and newer");
+});
+
+test("A message that fails after moving to another chat waits in its own @shared", async ({
+  page,
+  request,
+}) => {
+  const first = await chatWithReply(request, "Fails", "One");
+  const second = await chatWithReply(request, "Moved To", "Two");
+  const go = async (chat: { title: string }) => {
+    const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+    await chats.getByRole("link", { name: new RegExp(`^${chat.title} `) }).click();
+    await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
+  };
+  let fail = () => {};
+  const moved = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(`**/api/plugins/chat/conversations/${first.id}/messages`, async (route) => {
+    await moved;
+    await route.fulfill({ status: 400, json: { error: "Refused for now" } });
+  });
+  await openChat(page, first);
+  const sending = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith(`/conversations/${first.id}/messages`),
+  );
+  await say(page, "Meant for the first");
+  await sending;
+  await go(second);
+  await messageBox(page).fill("Meant for the second");
+  fail();
+  await expect(page.getByText(/Refused for now/).first()).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Meant for the second");
+  await expect(log(page).getByText(/Refused for now/)).toBeHidden();
+  await go(first);
+  await expect(messageBox(page)).toHaveValue("Meant for the first");
+});
+
+test("A second New Chat starts without the first one's settings @shared", async ({ page }) => {
+  await newChat(page);
+  const settings = page.getByRole("button", { name: "Chat Settings", exact: true });
+  const variety = page.getByRole("group", { name: "Variety", exact: true });
+  await settings.click();
+  await variety.getByRole("button", { name: /^High/ }).click();
+  await say(page, "fixture:reply Set up.");
+  await answered(page, "Set up.");
+  await settings.click();
+  await expect(variety.getByRole("button", { name: /^High/, pressed: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New Chat", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await settings.click();
+  await expect(variety.getByRole("button", { name: /^Medium/, pressed: true })).toBeVisible();
 });

@@ -11,6 +11,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/maxexcloo/studio/internal/safety"
 )
 
 // Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
@@ -36,6 +39,7 @@ type Config struct {
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, templates and guides."`
+	Safety     Safety            `yaml:"safety" doc:"The check that refuses sexual work plainly naming someone under 18; nothing turns it off."`
 	Updates    Updates           `yaml:"updates" doc:"How standalone binaries check for and install new releases; ignored in containers."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the rest once enabled."`
 }
@@ -137,6 +141,10 @@ type Benchmarks struct {
 
 type Library struct {
 	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
+type Safety struct {
+	WordsFile string `yaml:"words-file" doc:"Optional file changing the check's words, relative to this one; see docs/setup.md." example:"safety.yaml"`
 }
 
 type Updates struct {
@@ -308,8 +316,9 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 }
 
 // ResolveEdit validates a candidate configuration while editing key in-app, deferring cross-field
-// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir) so one
-// half can be saved before the other while still checking conflicts, bounds and types.
+// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir, or single
+// sign-on) so one half can be saved before the other, and other settings meanwhile, while still
+// checking conflicts, bounds and types. Resolve checks the rest before Studio restarts.
 func (f File) ResolveEdit(settings []Setting, stored map[string]json.RawMessage, key string) (Config, error) {
 	return f.resolve(settings, stored, key)
 }
@@ -345,6 +354,10 @@ func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, edi
 	}
 	if err := checkBounds(settings, tree); err != nil {
 		return c, err
+	}
+	// Beside studio.yaml, wherever Studio starts.
+	if words := c.Safety.WordsFile; words != "" && f.Path() != "" && !filepath.IsAbs(words) {
+		c.Safety.WordsFile = filepath.Join(filepath.Dir(f.Path()), words)
 	}
 	return c, c.validate(editingKey)
 }
@@ -459,12 +472,15 @@ func (c *Config) validate(editingKey string) error {
 	if c.Server.PublicURL == "" {
 		c.Server.PublicURL = "http://localhost:" + strconv.Itoa(c.Server.Port)
 	}
+	if _, err := safety.Read(c.Safety.WordsFile); err != nil {
+		return fmt.Errorf("safety.words-file: %w", err)
+	}
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
 	case "single-user", "local":
 	case "oidc":
-		if !strings.HasPrefix(editingKey, "auth.") {
+		if editingKey == "" {
 			fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 				field{"auth.client-id", c.Auth.ClientID})
 		}
@@ -494,7 +510,7 @@ func (c *Config) validate(editingKey string) error {
 					fields = append(fields, field{"agent.lora-dir", a.LoRADir})
 				}
 			}
-		case editingKey == "" || !strings.HasPrefix(editingKey, "agent."):
+		case editingKey == "":
 			fields = append(fields, field{"agent.url", a.URL})
 		}
 	}
@@ -510,11 +526,11 @@ func (c *Config) validate(editingKey string) error {
 	if err == nil && c.Radiance.TextAPIKeyEnv != "" && editingKey != "radiance.text-api-key-env" {
 		c.Radiance.TextAPIKey, err = secret("radiance.text-api-key-env", c.Radiance.TextAPIKeyEnv)
 	}
-	if err == nil && c.Auth.Mode == "oidc" && !strings.HasPrefix(editingKey, "auth.") {
+	if err == nil && c.Auth.Mode == "oidc" && editingKey == "" {
 		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)
 	}
 	if a := c.Agent; err == nil && a != nil {
-		if a.URL != "" && !strings.HasPrefix(editingKey, "agent.") {
+		if a.URL != "" && editingKey == "" {
 			a.APIKey, err = secret("agent.api-key-env", a.APIKeyEnv)
 		}
 		if err == nil && a.HFTokenEnv != "" && editingKey != "agent.hf-token-env" {

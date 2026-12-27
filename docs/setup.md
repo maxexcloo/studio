@@ -14,6 +14,7 @@ Step-by-step installation, deployment, upgrades, backups and integrations for St
 - [Reverse Proxy & HTTPS](#reverse-proxy--https)
 - [studio-agent](#studio-agent)
 - [Use From Other Apps](#use-from-other-apps)
+- [Words Studio Refuses](#words-studio-refuses)
 - [Upgrades & Backups](#upgrades--backups)
 - [Local Development](#local-development)
 
@@ -162,6 +163,7 @@ Studio does not terminate TLS itself. Whenever Studio is reached from another co
 
 - **Server-Sent Events (SSE):** Studio streams live generation progress, chat replies and UI updates over `GET /api/events` (with `X-Accel-Buffering: no` and `Cache-Control: no-store, no-transform`, sending heartbeats every 15 seconds). Ensure your proxy does not buffer SSE responses and does not drop long-lived streams on a short idle read timeout. WebSockets are not required.
 - **Upload Size Limits:** Studio accepts files up to 128 MiB each (up to 512 MiB for multi-file imports, and 32 MiB for generation requests). Raise your proxy's maximum request body size accordingly (for example, `client_max_body_size 512m;` in Nginx) so video and folder imports do not fail with HTTP 413.
+- **Sign-In Proxies:** a proxy that asks for its own sign-in (Cloudflare Access, oauth2-proxy) can sit in front of Studio. When its session ends, Studio takes the browser through `GET /api/auth/return`, which must reach the proxy's login like any other address, and back to the page it was on.
 - **Health Endpoints:** `GET /api/ping` returns HTTP 200 while the server is up; `GET /api/ready` returns HTTP 200 when Studio's data folder is writable (and HTTP 503 otherwise).
 
 ## studio-agent
@@ -215,6 +217,21 @@ Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
   The two `X-Studio-*` headers are optional for any client: they group each conversation's outputs as their own run in the gallery (up to 128 letters, digits, dots, dashes or underscores). Without them, a client's runs group under its token.
 
 - **Open WebUI:** open **Admin Settings › External Tools**, add a server of type **MCP (Streamable HTTP)** with URL `<public-url>/mcp`, Auth set to **Bearer**, and paste your token.
+
+## Words Studio Refuses
+
+Studio refuses sexual work that plainly names someone under 18 ([Safety](features.md#safety)). Its words are in [`internal/safety/words.yaml`](../internal/safety/words.yaml), which also explains how an entry is written. To change them on your server, name a file with `safety.words-file` in `studio.yaml`; a relative path starts from `studio.yaml`'s folder. Your changes join the defaults, so new defaults still arrive with updates:
+
+```yaml
+add:
+  sexual: [another-term, "sha256:0123456789abcdef"] # Plain or hashed
+  exceptions: [school of fish, baby <animal>]
+  groups: { animal: [otter] }
+remove:
+  sexual: [example-term]
+```
+
+Both parts take `sexual`, `under-18`, `ages`, `unless-adult`, `exceptions` and `groups`. Restart Studio after an edit. A file Studio can't read stops it starting, as does one that leaves nothing in `sexual`, `under-18` or `ages`; `--check` reports either.
 
 ## Upgrades & Backups
 

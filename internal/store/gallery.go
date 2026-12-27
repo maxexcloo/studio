@@ -821,7 +821,8 @@ func namedSet(ctx context.Context, db interface {
 }
 
 // IsBulkImage reports whether media was made by a bulk image run (a batch of more than one image
-// job, or a single image job that asked for more than one image).
+// job, or a single image job that asked for more than one image). A comparison's jobs are one run,
+// though a scouted one queues them in two.
 func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages int) (bool, error) {
 	if minImages <= 0 {
 		return false, nil
@@ -833,10 +834,19 @@ func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages in
 		  AND (
 			coalesce(json_extract(j.request, '$.n'), 1) >= ?3
 			OR (SELECT coalesce(sum(coalesce(json_extract(j2.request, '$.n'), 1)), 0)
-				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.group_id = j.group_id AND j2.kind = 'image') >= ?3
+				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.kind = 'image'
+				  AND (j2.group_id = j.group_id OR j.origin = 'compare' AND j2.set_id = j.set_id)) >= ?3
 		  )
 	)`, id, account, minImages).Scan(&bulk)
 	return bulk, err
+}
+
+// MaskedImage reports whether an image was made by an edit within a painted mask.
+func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
+	var masked bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
+	return masked, err
 }
 
 // HasDraftUpgrade reports whether an image already has a queued, running or finished upgrade of
