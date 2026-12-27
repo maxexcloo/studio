@@ -62,7 +62,7 @@ enum Route: Hashable {
   case comparisons, comparison(Int)
   case storyboards, storyboard(Int)
   case characters
-  case settings, settingsPage(SettingsPage)
+  case settings, notifications, settingsPage(SettingsPage)
   case web(WebPage)
 
   /// The plugin the route needs, so nothing offers it while that plugin is off.
@@ -78,7 +78,7 @@ enum Route: Hashable {
     case .storyboards, .storyboard: "storyboard"
     case .shares, .itemLinks: "shares"
     case .settingsPage(let page): page.plugin
-    case .gallery, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .web: nil
+    case .gallery, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
     // Taste's tidy-ups show there too, with or without Dream.
     case .dreamSuggestions: nil
     }

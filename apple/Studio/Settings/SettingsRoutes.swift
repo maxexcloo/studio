@@ -12,7 +12,6 @@ struct SettingsRoutes: View {
       case .connections: ConnectionSettings()
       case .mcp: McpSettings()
       case .models: ModelSettings()
-      case .notifications: NotificationSettings()
       case .stats: StatsView()
       }
     } else {

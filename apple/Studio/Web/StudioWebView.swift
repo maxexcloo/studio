@@ -73,6 +73,7 @@ struct StudioWebView: View {
     case nil, "images": return .gallery(GalleryQuery())
     case "videos": return .gallery(GalleryQuery(kind: .video))
     case "audio": return .gallery(GalleryQuery(kind: .audio))
+    case "settings" where parts.count > 1 && parts[1] == "notifications": return .notifications
     case "settings": return parts.count > 1 ? SettingsPage(rawValue: parts[1]).map(Route.settingsPage) ?? .settings : .settings
     case "chat": return .chats
     case "dream": return .dream

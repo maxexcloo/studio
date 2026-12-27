@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The parts of an account's own Settings.
 enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
-  case account, appearance, chat, connections, mcp, models, notifications, stats
+  case account, appearance, chat, connections, mcp, models, stats
 
   var id: Self { self }
 
@@ -15,7 +15,6 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     case .connections: "Connections"
     case .mcp: "MCP"
     case .models: "Models"
-    case .notifications: "Notifications"
     case .stats: "Stats"
     }
   }
@@ -28,7 +27,6 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     case .connections: "cable.connector"
     case .mcp: "powerplug"
     case .models: "cube"
-    case .notifications: "bell.badge"
     case .stats: "chart.xyaxis.line"
     }
   }
@@ -38,7 +36,6 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     case .chat: "chat"
     case .connections: "civitai"
     case .mcp: "mcp"
-    case .notifications: "push"
     case .account, .appearance, .models, .stats: nil
     }
   }

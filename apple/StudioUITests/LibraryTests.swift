@@ -132,7 +132,7 @@ final class LibraryTests: XCTestCase {
   func testSettings() {
     open("Settings")
     keep("settings")
-    for page in ["Appearance", "Models", "Notifications", "Stats"] {
+    for page in ["Appearance", "Models", "Stats"] {
       tap(page)
       pause()
       keep("settings-\(page.lowercased())")

@@ -60,6 +60,7 @@ struct SettingsView: View {
       .map { (title: $0.title, symbol: $0.symbol, route: Route.settingsPage($0)) }
     rows.append(("Characters", "person.crop.rectangle.stack", .characters))
     rows.append(("Share Links", "link", .shares))
+    if session.notifications.offered { rows.append(("Notifications", "bell.badge", .notifications)) }
     rows.append(("Dream", "moon.stars", .dreamSettings))
     rows.append(("Prompt Rules", "checklist", .promptRules))
     rows.append(("Taste", "heart.text.square", .taste))

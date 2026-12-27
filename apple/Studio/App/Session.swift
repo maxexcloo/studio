@@ -16,6 +16,8 @@ final class Session {
   @ObservationIgnored private(set) lazy var composer = Composer(session: self)
   @ObservationIgnored private(set) lazy var queue = Queue(session: self)
 
+  @ObservationIgnored private(set) lazy var notifications = Notifications(session: self)
+
   private(set) var me: HttpapiMe?
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.
@@ -114,6 +116,7 @@ final class Session {
       self.me = me
       UserDefaults.standard.set(try? JSONEncoder().encode(me), forKey: "me")
       if !places.contains(router.place) { router.place = .gallery }
+      await notifications.refresh()
     }
   }
 

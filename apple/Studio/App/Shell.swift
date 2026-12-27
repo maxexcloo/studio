@@ -5,6 +5,7 @@ import SwiftUI
 struct Shell: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.scenePhase) private var phase
 
   /// The Mac's Create and Activity have windows, so they never show as sheets.
   private var sheet: Binding<Sheet?> {
@@ -27,6 +28,8 @@ struct Shell: View {
     .tabViewStyle(.sidebarAdaptable)
     .createAccessory(shown: !router.full)
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
+    .onOpenURL { session.follow($0) }
+    .onChange(of: phase, initial: true) { if phase == .active { session.notifications.seen() } }
     .sheet(item: sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
@@ -129,6 +132,7 @@ struct RouteView: View {
     case .comparisons, .comparison: CompareRoutes(route: route)
     case .storyboards, .storyboard: StoryboardRoutes(route: route)
     case .characters: CharacterRoutes(route: route)
+    case .notifications: NotificationSettings()
     case .settings, .settingsPage: SettingsRoutes(route: route)
     case .web(let page): StudioWebView(page: page)
     }
