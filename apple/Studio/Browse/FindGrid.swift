@@ -761,7 +761,7 @@ struct FindCollection {
       switch (event.specialKey, event.charactersIgnoringModifiers) {
       case (.carriageReturn, _), (.enter, _), (_, " "): tap(marked)
       case (_, "f"): act(.like, on: items[marked])
-      case (_, "x"): act(.dislike, on: items[marked])
+      case (_, "d"): act(.dislike, on: items[marked])
       default: return false
       }
       return true

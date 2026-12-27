@@ -33,9 +33,9 @@ struct ChatListView: View {
     #endif
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
-    .navigationTitle("Chat")
-    // Beside a chat its buttons leave no room for a title.
-    .toolbar(removing: beside ? .title : nil)
+    .navigationTitle(selection.map { $0.isEmpty ? "Select Chats" : "\($0.count) Selected" } ?? "Chat")
+    // Beside a chat its buttons leave no room for a title, but while choosing.
+    .toolbar(removing: beside && selection == nil ? .title : nil)
     .searchable(text: $search, placement: placement, prompt: "Search Chats")
     .searchFocused($searching)
     .refreshable { await list.reload() }

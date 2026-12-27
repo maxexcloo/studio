@@ -5,6 +5,8 @@ import SwiftUI
 struct CharactersView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  /// The character a link names, which opens once they have loaded.
+  @State var opening: Int?
   @AppStorage("characters.sort") private var sort = Sort.name
 
   enum Sort: String, CaseIterable, Identifiable {
@@ -102,7 +104,7 @@ struct CharactersView: View {
       }
       ToolbarItem(placement: .primaryAction) {
         Button("New Character", systemImage: "plus") { router.sheet = .character(CharacterStart()) }
-          .keyboardShortcut("n", modifiers: [.command, .shift])
+          .keyboardShortcut("n", modifiers: [.command, .option])
       }
     }
     .task { await load() }
@@ -196,6 +198,13 @@ struct CharactersView: View {
       async let taste = session.has(plugin: "taste") ? (try? await session.send(API.getTasteProfile()))?.preferences.cast : nil
       let list = try await session.send(API.getCharacters())
       (characters, failure) = (list, nil)
+      if let opening {
+        self.opening = nil
+        if let character = list.first(where: { $0.id == opening }) {
+          picked = character.id
+          edit(character)
+        }
+      }
       cast = await taste
     } catch is CancellationError {
     } catch {

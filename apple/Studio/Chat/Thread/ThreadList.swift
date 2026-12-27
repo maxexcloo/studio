@@ -30,9 +30,19 @@ struct ThreadList {
         }
         .environment(session).environment(router).environment(store).environment(sheets)
         .environment(\.chatThread, thread).environment(\.messageWidth, width)
+        .environment(\.openURL, OpenURLAction(handler: follow))
         .environment(\.chatOpener, opener).environment(\.chatsBeside, beside).environment(\.zoomSpace, space))
     }
     column.update(thread.rows, width: width, insets: insets)
+  }
+
+  /// Opens a link to one of Studio's own pages in the app, and any other in the browser.
+  private func follow(_ link: URL) -> OpenURLAction.Result {
+    if let route = session.route(within: link) {
+      router.open(route)
+      return .handled
+    }
+    return link.host() == nil ? .systemAction(URL(string: link.relativeString, relativeTo: session.account.client.server.url)?.absoluteURL ?? link) : .systemAction
   }
 
   private func make() -> ThreadColumn { ThreadColumn(scroll: scroll) }
@@ -70,7 +80,18 @@ final class ThreadScroll {
   fileprivate(set) var away = false
   /// The message to light.
   var flash: Int?
+  /// The first message to be read is above what shows.
+  fileprivate(set) var above = false
   @ObservationIgnored fileprivate weak var column: ThreadColumn?
+  /// The first message to be read, which the thread looks for as it moves until it has shown.
+  @ObservationIgnored fileprivate var awaited: (message: Int, waited: Bool, seen: () -> Void)?
+
+  /// Tells once a message has shown. One that came while the thread followed its end was seen as it came,
+  /// unless it `waited` from before the chat was opened.
+  func watch(_ message: Int?, waited: Bool, seen: @escaping () -> Void) {
+    awaited = message.map { ($0, waited, seen) }
+    column?.tile()
+  }
 
   func follow() { column?.follow() }
   func show(_ place: Int, centred: Bool = false) { column?.show(place, centred: centred) }
@@ -293,6 +314,17 @@ final class ThreadColumn: NSObject {
     }
     let away = left > view.room / 2
     if scroll.away != away { scroll.away = away }
+    look()
+  }
+
+  /// Notes whether the first message to be read shows, and which way it is.
+  private func look() {
+    guard let awaited = scroll.awaited, let row = rows.first(where: { $0.row.map { $0.id >= awaited.message } ?? false }) else { return }
+    let above = row.y < view.offset + top
+    if scroll.above != above { scroll.above = above }
+    guard (following && !awaited.waited) || (!above && row.y < view.offset + view.room - bottom) else { return }
+    scroll.awaited = nil
+    DispatchQueue.main.async { awaited.seen() }
   }
 
   /// The first message within reach still to be measured: on screen first, then the nearest to it.

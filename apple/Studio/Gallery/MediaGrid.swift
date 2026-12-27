@@ -9,6 +9,7 @@ struct MediaGrid: View {
   @Environment(\.zoomSpace) private var zoom
   @AppStorage("grid.columns") private var chosen = 0
   @AppStorage("grid.whole") private var whole = false
+  @AppStorage("grid.feed") private var feed = false
 
   let list: MediaList
   @Binding var selection: Set<Int>?
@@ -17,6 +18,7 @@ struct MediaGrid: View {
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
 
+  private var actions: Bool { session.catalogue.preferences?.tileActions != .never }
   private var captions: Bool { session.catalogue.preferences?.tileCaptions != .never }
   private var differences: Bool { session.catalogue.preferences?.tileDifferences == .always }
   private var compact: Bool { session.catalogue.preferences?.compactDays == true }
@@ -26,12 +28,13 @@ struct MediaGrid: View {
       ZStack(alignment: .topLeading) {
         CollectionGrid(
           sections: sections,
-          list: list, session: session, columns: GridOptions.columns(chosen, width: space.size.width),
+          list: list, session: session, columns: feed ? 1 : GridOptions.columns(chosen, width: space.size.width),
           insets: space.safeAreaInsets,
-          look: TileLook(notes: list.notes, badges: session.catalogue.preferences?.tileBadges != .never, whole: whole,
-            unviewed: session.catalogue.preferences?.tileBadges != .never),
-          selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
+          look: look, feed: feed ? Feed(row: rows) : nil,
+          selection: $selection, resize: { if !feed { chosen = $0 } }, place: { place = $0 },
           open: { router.open(list.query.whole(of: $0) ?? .item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
+          // A feed sizes its rows itself, so it is a grid of its own.
+          .id(feed)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
@@ -43,16 +46,30 @@ struct MediaGrid: View {
       }
       .ignoresSafeArea()
     }
-    .task(id: Noted(titles: captions ? list.items.map(\.title) : nil, differences: differences, days: compact, items: list.items.count, first: list.items.first?.id)) {
+    .task(id: Noted(captions: captions, differences: differences, days: compact, revision: list.revision)) {
       await list.annotate(captions: captions, differences: differences, days: compact)
     }
   }
 
   private struct Noted: Equatable {
-    let titles: [String]?
-    let differences, days: Bool
-    let items: Int
-    let first: Int?
+    let captions, differences, days: Bool
+    let revision: Int
+  }
+
+  private var look: TileLook {
+    let badges = session.catalogue.preferences?.tileBadges != .never
+    return TileLook(notes: list.notes, badges: badges, whole: whole && !feed, unviewed: badges, thumbs: actions && !feed)
+  }
+
+  private var rows: ((StoreMedia) -> AnyView)? { actions ? { row($0) } : nil }
+
+  /// Feed's row under each picture, in this window.
+  private func row(_ item: StoreMedia) -> AnyView {
+    AnyView(
+      ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .share, .collect])
+        .padding(.horizontal, 8)
+        .environment(session)
+        .environment(router))
   }
 
   private var sections: [GridSection] {
@@ -66,6 +83,28 @@ struct MediaGrid: View {
   private func menu(_ item: StoreMedia) -> [MenuGroup] {
     ItemMenuRows(item: item, session: session, among: list.query, delete: { delete(item.id) })
       .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
+  }
+}
+
+/// The gallery as one column of whole pictures, each with a row of actions under it.
+struct Feed {
+  static let widest = 640.0
+  static let gap = 20.0
+
+  /// The row, unless View's Actions are off.
+  let row: ((StoreMedia) -> AnyView)?
+
+  var foot: Double { row == nil ? 0 : 64 }
+
+  /// What its rows' heights follow besides their width.
+  struct Shape: Equatable {
+    let room, foot: Double
+  }
+
+  /// How tall an item is in a column `width` wide, no taller than fits on screen at once.
+  func height(of item: StoreMedia, width: Double, within room: Double) -> Double {
+    let picture = item.kind == "audio" ? 120 : min(width / item.ratio, max(320, room - foot))
+    return picture.rounded() + foot
   }
 }
 
@@ -96,9 +135,9 @@ final class TilePicture {
 
   private static let blurs = NSCache<NSString, CGImage>()
 
-  func load(_ item: StoreMedia, pixels: Double, from images: ImagePipeline, show: @escaping (CGImage?) -> Void) {
+  func load(_ item: StoreMedia, pixels: Double, large: Bool = false, from images: ImagePipeline, show: @escaping (CGImage?) -> Void) {
     let id = item.shown.id
-    let request = ImageRequest(media: id, .thumb, pixels: CGSize(width: pixels, height: pixels))
+    let request = Self.request(item, pixels: pixels, large: large)
     guard shown?.request != request else { return }
     let same = shown?.id == id
     loading?.cancel()
@@ -117,6 +156,12 @@ final class TilePicture {
   func clear() {
     loading?.cancel()
     shown = nil
+  }
+
+  /// A tile's picture, or the larger one Feed shows.
+  static func request(_ item: StoreMedia, pixels: Double, large: Bool) -> ImageRequest {
+    ImageRequest(
+      media: item.shown.id, !large ? .thumb : item.kind == "video" ? .poster : .display, pixels: CGSize(width: pixels, height: pixels))
   }
 
   private static func blur(_ hash: String) -> CGImage? {
@@ -147,6 +192,7 @@ extension StoreMedia {
 struct GridOptions: View {
   @AppStorage("grid.columns") private var chosen = 0
   @AppStorage("grid.whole") private var whole = false
+  @AppStorage("grid.feed") private var feed = false
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(Session.self) private var session
   /// The gallery's own list, whose days, runs and upscales have choices too.
@@ -154,14 +200,24 @@ struct GridOptions: View {
 
   var body: some View {
     let preferences = session.catalogue.preferences
-    ControlGroup {
-      Button("Larger Tiles", systemImage: "plus.magnifyingglass") { step(-1) }
-      Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { step(1) }
+    if query != nil {
+      Picker("Layout", selection: $feed) {
+        Label("Grid", systemImage: "square.grid.3x3").tag(false)
+        Label("Feed", systemImage: "rectangle.grid.1x2").tag(true)
+      }
+      .pickerStyle(.inline)
+    }
+    if !feeds {
+      ControlGroup {
+        Button("Larger Tiles", systemImage: "plus.magnifyingglass") { step(-1) }
+        Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { step(1) }
+      }
     }
     Section {
-      Toggle("Whole Pictures", isOn: $whole)
+      if !feeds { Toggle("Whole Pictures", isOn: $whole) }
       if query != nil {
         Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
+        if shows { Toggle("Actions", isOn: Binding { preferences?.tileActions != .never } set: { save(StorePreferencesInput(tileActions: $0 ? .always : .never)) }) }
       }
       Toggle("Badges", isOn: Binding { preferences?.tileBadges != .never } set: { save(StorePreferencesInput(tileBadges: $0 ? .always : .never)) })
       if query?.wrappedValue.kind != .audio {
@@ -174,6 +230,18 @@ struct GridOptions: View {
         if query.wrappedValue.kind == .image { Toggle("Upscales as Items", isOn: query.upscales) }
       }
     }
+  }
+
+  /// Only the gallery's own list has Feed.
+  private var feeds: Bool { feed && query != nil }
+
+  /// Whether tiles have actions to show: in Feed, and under the pointer on the Mac.
+  private var shows: Bool {
+    #if os(macOS)
+      true
+    #else
+      feed
+    #endif
   }
 
   private func save(_ change: StorePreferencesInput) { session.catalogue.save(change) }

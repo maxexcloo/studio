@@ -16,6 +16,7 @@ struct MessageBox: View {
   @State private var sheet: Sheet?
   @State private var picksPhotos = false
   @State private var picksFiles = false
+  @State private var shoots = false
   @State private var photos: [PhotosPickerItem] = []
 
   enum Sheet: Identifiable {
@@ -44,7 +45,13 @@ struct MessageBox: View {
       .padding(10)
       .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
-    .disabled(thread.kept)
+    .disabled(thread.kept || thread.state == .missing)
+    .pasteDestination(for: ChatPaste.self) { box.attach(files: $0.map(\.file)) }
+    #if os(iOS)
+      .fullScreenCover(isPresented: $shoots) {
+        Camera(type: .image) { shot in Task { await session.perform { await box.attach(try shot.get().url) } } }.ignoresSafeArea()
+      }
+    #endif
     .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
     .onChange(of: photos) {
       box.attach(photos: photos)
@@ -74,9 +81,13 @@ struct MessageBox: View {
       Menu("Attach Files", systemImage: "plus") {
         if thread.model?.images == true {
           Button("Photos", systemImage: "photo.on.rectangle") { picksPhotos = true }
+          #if os(iOS)
+            if Camera.here { Button("Camera", systemImage: "camera") { shoots = true } }
+          #endif
           Button("Studio Gallery", systemImage: "square.grid.2x2") { sheet = .gallery }
         }
         Button("Files", systemImage: "folder") { picksFiles = true }
+        Button("Paste", systemImage: "doc.on.clipboard") { box.paste() }
       }
       .controlIcon()
       Menu("Chat Settings", systemImage: "slider.horizontal.3") { settings }

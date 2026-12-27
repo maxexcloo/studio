@@ -45,15 +45,37 @@ extension Session {
     await perform { try await bulk(rating.rawValue, ids) }
   }
 
+  /// Rates items together, with Undo giving each the rating it had.
+  func rate(together items: [StoreMedia], _ rating: GalleryQuery.Rating) async {
+    let before = Dictionary(grouping: items) { GalleryQuery.Rating(rawValue: $0.verdict) ?? .neutral }.mapValues { $0.map(\.id) }
+    guard await perform({ try await bulk(rating.rawValue, items.map(\.id)) }) else { return }
+    let done = switch rating {
+    case .star: "Liked"
+    case .hide: "Disliked"
+    case .neutral: "Unrated"
+    }
+    say(items.count == 1 ? "1 Item \(done)" : "\(items.count.formatted()) Items \(done)") { [self] in
+      Task { for (rating, ids) in before { await rate(ids, rating) } }
+    }
+  }
+
   func collect(_ ids: [Int], in collection: String) async {
     await perform {
-      _ = try await send(
-        API.postGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids)))
+      // Studio takes a hundred at a time.
+      for start in stride(from: 0, to: ids.count, by: 100) {
+        _ = try await send(
+          API.postGalleryCollectionsMedia(
+            collection: collection, body: HttpapiCollectionMediaFormInput(ids: Array(ids[start..<min(start + 100, ids.count)]))))
+      }
     }
   }
 
   private func bulk(_ action: String, _ ids: [Int]) async throws {
-    let results = try await send(API.postMediaBulk(body: HttpapiBulkFormInput(action: action, ids: ids)))
+    var results: [HttpapiBulkResult] = []
+    for start in stride(from: 0, to: ids.count, by: 100) {
+      results += try await send(
+        API.postMediaBulk(body: HttpapiBulkFormInput(action: action, ids: Array(ids[start..<min(start + 100, ids.count)]))))
+    }
     let failed = results.compactMap(\.error)
     if let first = failed.first {
       problem = failed.count == 1 ? first : "\(failed.count) items couldn't be changed. \(first)"
@@ -126,15 +148,17 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
-    if among?.view == .chats, item.kind != "audio", item.hidden != true, case .gallery(let chat)? = among?.whole(of: item) {
-      organising.append(.button("Review Chat", "rectangle.stack") {
-        router.open(.review(GalleryQuery(kind: chat.kind, view: chat.view)))
-      })
-    } else if let run = item.setId, item.kind != "audio", item.hidden != true {
+    if among?.view != .chats, let run = item.setId, item.kind != "audio", item.hidden != true {
       organising.append(.button("Review Run", "rectangle.stack") {
         var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
         query.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
         router.open(.review(query))
+      })
+    }
+    if item.origin == "chat", let chat = item.originRef, item.kind != "audio", item.hidden != true, session.has(plugin: "chat") {
+      organising.append(.button("Review Chat", "bubble.left.and.text.bubble.right") {
+        let kind = GalleryQuery.Kind(rawValue: item.kind) ?? .image
+        router.open(.review(GalleryQuery(kind: kind, view: .source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat"))))
       })
     }
     if item.kind == "image" {
@@ -174,6 +198,8 @@ struct ItemMenu<Opening: View, Making: View>: View {
 
   let item: StoreMedia
   var delete: () -> Void
+  /// The titles of rows the screen leaves out.
+  var without: Set<String> = []
   /// The screen's own rows, such as Select and Iterate's Continue From Here.
   @ViewBuilder var opening: Opening
   @ViewBuilder var making: Making
@@ -182,11 +208,15 @@ struct ItemMenu<Opening: View, Making: View>: View {
     let rows = ItemMenuRows(item: item, session: session, delete: delete)
     Section { opening }
     Section {
-      MenuRows(rows: rows.making)
+      MenuRows(rows: kept(rows.making))
       making
     }
-    MenuGroups(groups: Array(rows.groups.dropFirst()))
+    MenuGroups(groups: rows.groups.dropFirst().map { MenuGroup(rows: kept($0.rows)) })
   }
+}
+
+extension ItemMenu {
+  private func kept(_ rows: [MenuRow]) -> [MenuRow] { without.isEmpty ? rows : rows.filter { !without.contains($0.title) } }
 }
 
 extension ItemMenu where Opening == EmptyView, Making == EmptyView {

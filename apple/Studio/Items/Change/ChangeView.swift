@@ -336,6 +336,7 @@ private struct RunSection: View {
   @State private var recipes: [LibraryRecipe] = []
   @State private var keepsSeed = Changing.keepsSeed
   @State private var variations = Changing.variations
+  @State private var choosing: Choosing?
 
   var body: some View {
     if changing.describes {
@@ -394,6 +395,13 @@ private struct RunSection: View {
             .onChange(of: variations) { Changing.variations = variations }
         }
       }
+      .sheet(item: $choosing) { choosing in
+        ModelChooser(changing: changing, choosing: choosing) { models in
+          choosing.run(models)
+          done()
+        }
+        .environment(session)
+      }
       .task {
         guard let list = try? await session.send(API.getLibraryRecipes()) else { return }
         recipes = list.items.filter { $0.kind == changing.kind }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -403,11 +411,11 @@ private struct RunSection: View {
 
   /// Runs on the item's own model, with the others beside it.
   private func split(
-    _ title: String, _ symbol: String, detail: String, runs: Bool, _ run: @escaping (MediaModel?) -> Void
+    _ title: String, _ symbol: String, detail: String, runs: Bool, _ run: @escaping ([MediaModel?]) -> Void
   ) -> some View {
     HStack {
       Button {
-        run(nil)
+        run([nil])
         done()
       } label: {
         Label {
@@ -425,9 +433,10 @@ private struct RunSection: View {
       .disabled(!runs)
       if !changing.others.isEmpty {
         Menu("Model…") {
+          Button("Choose Several…", systemImage: "checklist") { choosing = Choosing(title: title, ownRuns: runs, run: run) }
           ForEach(changing.others) { model in
             Button {
-              run(model)
+              run([model])
               done()
             } label: {
               Text(model.name)
@@ -452,6 +461,64 @@ private struct RunSection: View {
 
   private func write(_ kind: GalleryQuery.Kind, referring: Bool) {
     Task { if let start = await changing.describe(as: kind, referring: referring) { open(start) } }
+  }
+}
+
+/// A run to make on several models at once.
+private struct Choosing: Identifiable {
+  let id = UUID()
+  let title: String
+  /// Whether the item's own model can run it.
+  let ownRuns: Bool
+  let run: ([MediaModel?]) -> Void
+}
+
+/// Ticks the models a run is made on, the item's own first.
+private struct ModelChooser: View {
+  @Environment(\.dismiss) private var dismiss
+  let changing: Changing
+  let choosing: Choosing
+  let run: ([MediaModel?]) -> Void
+
+  @State private var own = false
+  @State private var chosen: Set<String> = []
+
+  var body: some View {
+    let models = changing.others
+    let picked = models.filter { chosen.contains($0.id) }
+    let count = picked.count + (own ? 1 : 0)
+    NavigationStack {
+      Form {
+        if choosing.ownRuns { Section { Toggle("Original Model", isOn: $own) } }
+        ForEach(Dictionary(grouping: models, by: \.family).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }, id: \.key) { family in
+          Section(family.key) {
+            ForEach(family.value) { model in
+              Toggle(model.name, isOn: Binding { chosen.contains(model.id) } set: { on in
+                if on { chosen.insert(model.id) } else { chosen.remove(model.id) }
+              })
+            }
+          }
+        }
+      }
+      .formStyle(.grouped)
+      .navigationTitle(choosing.title)
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(count > 1 ? "Run on \(count)" : "Run") {
+            dismiss()
+            run((own ? [nil] : []) + picked)
+          }
+          .disabled(count == 0)
+        }
+      }
+    }
+    #if os(macOS)
+      .frame(width: 380, height: 460)
+    #endif
   }
 }
 

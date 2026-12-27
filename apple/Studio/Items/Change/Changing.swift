@@ -458,8 +458,10 @@ final class Changing {
   }
 
   /// Runs each item once more as it was made, on its own model or another.
-  func again(on model: MediaModel? = nil) {
-    let jobs = items.filter { !$0.prompt.isEmpty }.compactMap { againJob($0, on: model, count: count, keepsSeed: Self.keepsSeed) }
+  func again(on models: [MediaModel?] = [nil]) {
+    let jobs = models.flatMap { model in
+      items.filter { !$0.prompt.isEmpty }.compactMap { againJob($0, on: model, count: count, keepsSeed: Self.keepsSeed) }
+    }
     Task { await submit(jobs) }
   }
 
@@ -477,16 +479,18 @@ final class Changing {
   }
 
   /// Writes variations of each item's prompt and runs them.
-  func more(on model: MediaModel? = nil) {
+  func more(on models: [MediaModel?] = [nil]) {
     session.notice = "Writing Variations"
     Task {
-      for item in items where !item.prompt.isEmpty {
-        await session.perform {
-          var body = ChatMoreInputInput(id: item.id, model: writer)
-          body.count = Self.variations
-          body.generationModel = model?.id
-          let jobs = try await session.send(API.postChatMore(body: body))
-          session.notice = jobs.count == 1 ? "Making a Variation" : "Making \(jobs.count) Variations"
+      for model in models {
+        for item in items where !item.prompt.isEmpty {
+          await session.perform {
+            var body = ChatMoreInputInput(id: item.id, model: writer)
+            body.count = Self.variations
+            body.generationModel = model?.id
+            let jobs = try await session.send(API.postChatMore(body: body))
+            session.notice = jobs.count == 1 ? "Making a Variation" : "Making \(jobs.count) Variations"
+          }
         }
       }
     }

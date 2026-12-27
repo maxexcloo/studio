@@ -58,8 +58,8 @@ nonisolated struct CallOutcome: Equatable, Sendable {
 /// Something of Studio's a call's result names, to open.
 nonisolated struct CallLink: Equatable, Sendable, Identifiable {
   enum Place: Hashable, Sendable {
-    case comparison(Int), storyboard(Int), project(Int), characters, collection(id: String, name: String)
-    case civitai(Int), reddit(path: String), chatSettings, taste, dream
+    case comparison(Int), storyboard(Int), project(Int), character(Int), collection(id: String, name: String)
+    case civitai(Int), reddit(path: String), chatSettings, taste, dream, suggestions
   }
 
   let label: String
@@ -85,8 +85,8 @@ nonisolated struct CallLink: Equatable, Sendable, Identifiable {
     case "project", "edit_project":
       return each("projects") { $1["name"].string.isEmpty ? nil : CallLink(label: $1["name"].string, place: .project($0)) }
     case "characters":
-      guard value["id"].int != nil, !value["name"].string.isEmpty else { return [] }
-      return [CallLink(label: value["name"].string, place: .characters)]
+      guard let id = value["id"].int, !value["name"].string.isEmpty else { return [] }
+      return [CallLink(label: value["name"].string, place: .character(id))]
     case "gallery":
       let (id, name) = (value["id"].string, value["name"].string)
       guard !id.isEmpty, !name.isEmpty, value["count"].number != nil else { return [] }
@@ -105,7 +105,7 @@ nonisolated struct CallLink: Equatable, Sendable, Identifiable {
     case "chat_presets": return [CallLink(label: "Chat Settings", place: .chatSettings)]
     case "taste", "edit_taste", "tidy_taste": return [CallLink(label: "Taste", place: .taste)]
     case "dream":
-      if value["proposals"].isList { return [CallLink(label: "Suggestions", place: .dream)] }
+      if value["proposals"].isList { return [CallLink(label: "Suggestions", place: .suggestions)] }
       return value["cards"].isList || value["image"].isRecord || value["video"].isRecord ? [CallLink(label: "Open Dream", place: .dream)] : []
     default: return []
     }

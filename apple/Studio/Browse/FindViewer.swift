@@ -126,7 +126,7 @@ struct FindViewer: View {
         covered: details,
         keys: [
           .leftArrow: { step(-1) }, .rightArrow: { step(1) }, .escape: { dismiss() }, "i": { details.toggle() },
-          "f": { if let leaf { browse.toggleLike([leaf.find]) } }, "x": { if let leaf { browse.toggleHidden([leaf.find]) } },
+          "f": { if let leaf { browse.toggleLike([leaf.find]) } }, "d": { if let leaf { browse.toggleHidden([leaf.find]) } },
         ]))
     // Details would cover what a menu opens over the viewer.
     .onChange(of: browse.sheet?.id) { if browse.sheet != nil, sizeClass == .compact { details = false } }

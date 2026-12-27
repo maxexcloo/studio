@@ -6,6 +6,7 @@ struct SettingsView: View {
   @Environment(AppModel.self) private var app
   @Environment(Session.self) private var session
   @AppStorage("singleUser") private var singleUser = false
+  @State private var keyboard = Keyboard.attached
 
   var body: some View {
     Form {
@@ -50,13 +51,14 @@ struct SettingsView: View {
     }
     .formStyle(.grouped)
     .navigationTitle("Settings")
+    .onReceive(Keyboard.changes) { _ in keyboard = Keyboard.attached }
     .task {
       if let deployment = try? await session.send(API.getSettingsDeployment()) { singleUser = deployment.singleUser }
     }
   }
 
   private var rows: [(title: String, symbol: String, route: Route)] {
-    var rows = SettingsPage.allCases.filter { $0 != .account && $0 != .stats }
+    var rows = SettingsPage.allCases.filter { $0 != .account && $0 != .stats && ($0 != .shortcuts || keyboard) }
       .map { (title: $0.title, symbol: $0.symbol, route: Route.settingsPage($0)) }
     rows.append(("Characters", "person.crop.rectangle.stack", .characters))
     rows.append(("Share Links", "link", .shares))

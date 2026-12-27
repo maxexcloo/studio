@@ -18,9 +18,15 @@ struct JobRow: View {
         JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 3) {
           Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(1)
-          if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+          if entry.starts != nil || (entry.failed && job.retryAt != nil) {
+            TimelineView(.periodic(from: .now, by: 1)) { caption($0.date) }
+          } else {
+            caption(.now)
+          }
           if entry.live { JobProgress(entry: entry) }
           if let failure = entry.failure { Text(failure).font(.caption).foregroundStyle(.red) }
+          JobRemarks(job: job).font(.caption)
+          if entry.failed { FlowLayout(spacing: 8) { Recovery(job: job) }.buttonStyle(.bordered).controlSize(.small) }
         }
         Spacer(minLength: 0)
         action.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -66,14 +72,24 @@ struct JobRow: View {
     if let last = section.runs.last?.jobs.last, last.id != entry.id { session.queue.move([entry.id], after: [last.id]) }
   }
 
-  private var detail: String {
-    let held = session.queue.state.map { state in
-      state.heldGroups.contains(job.groupId) || state.heldModels.contains { $0.group == job.groupId && $0.model == job.model }
-    }
+  @ViewBuilder private func caption(_ now: Date) -> some View {
+    let detail = detail(at: now)
+    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(3) }
+  }
+
+  private func detail(at now: Date) -> String {
+    let model = session.catalogue.model(job.model)
     var parts: [String] = []
-    if entry.queued, let waiting = job.waiting, !waiting.isEmpty { parts.append(waiting) } else if run == nil { parts.append(model) }
-    if entry.queued, held == true { parts.append("Paused") }
-    if entry.failed, let again = job.retryAt { parts.append(Date(milliseconds: again) > .now ? "Retrying Soon" : "Retrying…") }
+    if entry.queued, let waiting = job.waiting, !waiting.isEmpty {
+      parts.append(waiting)
+    } else if entry.queued, model?.status == .loading {
+      parts.append("Loading Model")
+    } else if run == nil {
+      parts.append(model?.name ?? "")
+    }
+    if let due = entry.due(at: now) { parts.append(due) }
+    if run == nil, let speed = job.speedName(twoWays: model?.twoWays == true) { parts.append(speed) }
+    if entry.queued, session.queue.holds(job) { parts.append("Paused") }
     if entry.queued, let usual = session.queue.times[job.model] { parts.append("Usually \(about(usual / 1000).lowercasedFirst)") }
     if run == nil { parts.append(job.asker) }
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
@@ -84,17 +100,49 @@ extension String {
   fileprivate var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
 
-/// A job's picture as it forms, else a symbol of what it makes.
-struct JobPicture: View {
-  let entry: QueuedJob
-  var place = 0
+/// What Studio changed about a job by itself.
+private struct JobRemarks: View {
+  let job: StoreJob
 
   var body: some View {
-    if let image = entry.pictures[place] ?? entry.pictures.values.first {
+    if let fallback = job.fallback, !fallback.isEmpty { Text(fallback).foregroundStyle(.secondary) }
+    if job.enhanceSkipped == true { Text("Enhance failed, so the prompt ran as written.").foregroundStyle(.secondary) }
+  }
+}
+
+/// Other ways to make what failed, where the reason leaves one.
+private struct Recovery: View {
+  @Environment(Session.self) private var session
+  let job: StoreJob
+
+  var body: some View {
+    if job.retryable {
+      if job.outOfMemory, job.requestSummary?.size != nil {
+        Button("Retry Smaller", systemImage: "arrow.down.right.and.arrow.up.left") { session.queue.retrySmaller(job.id) }
+          .labelStyle(.titleAndIcon)
+      }
+      if job.provider == .cloud, job.kind == "video", session.catalogue.offered(.video).contains(where: { !$0.cloud }) {
+        Button("Make With Local Video", systemImage: "film") { session.queue.makeLocally(job.id) }.labelStyle(.titleAndIcon)
+      }
+    }
+  }
+}
+
+/// A job's picture as it forms, its place in line while it waits, else a symbol of what it makes.
+struct JobPicture: View {
+  let entry: QueuedJob
+
+  var body: some View {
+    if let image = entry.pictures[0] ?? entry.pictures.values.first {
       Color.clear.overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }.clipped()
     } else {
       Rectangle().fill(.quaternary).overlay {
-        Image(systemName: symbol).foregroundStyle(entry.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+        if entry.queued, let place = entry.place {
+          Text(place, format: .number).font(.headline).monospacedDigit().minimumScaleFactor(0.5).foregroundStyle(.secondary).padding(4)
+            .accessibilityLabel("Number \(place) in Line")
+        } else {
+          Image(systemName: symbol).foregroundStyle(entry.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+        }
       }
     }
   }
@@ -153,7 +201,7 @@ private struct JobMenu: View {
       Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
-      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+      Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
     }
     if entry.queued {
       let held = session.queue.state?.heldGroups.contains(job.groupId) == true
@@ -258,9 +306,14 @@ struct JobView: View {
         Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(.red)
       } else {
         Label(job.waiting ?? "Waiting", systemImage: "clock")
+        if let place = entry.place { Text("Number \(place) in Line").foregroundStyle(.secondary) }
       }
-      if let fallback = job.fallback, !fallback.isEmpty { Text(fallback).foregroundStyle(.secondary) }
-      if job.enhanceSkipped == true { Text("Enhance failed, so the prompt ran as written.").foregroundStyle(.secondary) }
+      if here, entry.starts != nil || job.retryAt != nil {
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+          if let due = entry.due(at: time.date) { Text(due).foregroundStyle(.secondary).monospacedDigit() }
+        }
+      }
+      JobRemarks(job: job)
     }
     if here { Section { actions(entry) } }
     Section("Sent") {
@@ -287,19 +340,18 @@ struct JobView: View {
     if entry.failed {
       if job.retryable {
         Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(id) }
-        if job.outOfMemory, job.requestSummary?.size != nil {
-          Button("Retry Smaller", systemImage: "arrow.down.right.and.arrow.up.left") { session.queue.retrySmaller(id) }
-        }
-        if job.provider == .cloud, job.kind == "video", session.catalogue.offered(.video).contains(where: { !$0.cloud }) {
-          Button("Make With Local Video", systemImage: "film") { session.queue.makeLocally(id) }
-        }
+        Recovery(job: job)
       }
     }
     if let kind = GalleryQuery.Kind(rawValue: job.kind) {
       Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
-      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+      Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
+    }
+    if entry.queued {
+      let held = session.queue.state?.heldGroups.contains(job.groupId) == true
+      Button(held ? "Resume" : "Pause", systemImage: held ? "play.fill" : "pause.fill") { session.queue.pause(group: job.groupId, !held) }
     }
     SpeedMenu(job: job)
     if entry.failed {

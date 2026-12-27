@@ -36,6 +36,12 @@ struct Shell: View {
       }
     }
     .tabViewStyle(.sidebarAdaptable)
+    .tabViewSidebarBottomBar { AccountMenu().labelStyle(.titleAndIcon).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
+    .task(id: session.offline) {
+      // A connection lost for a moment, as when the app returns, says nothing.
+      guard session.offline, phase == .active, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+      session.notice = "You're Offline"
+    }
     .onChange(of: narrow) {
       // A window made narrow has no sidebar, so what was open there carries on in Gallery.
       guard narrow, Place.making.contains(router.place) else { return }
@@ -139,6 +145,12 @@ private struct OpensSheets: ViewModifier {
     .overlay(alignment: .top) { NoticeBanner() }
     .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
+    // Studio's own addresses, as a chat writes them, open here rather than in a browser.
+    .environment(\.openURL, OpenURLAction { url in
+      guard let route = session.route(within: url) else { return .systemAction }
+      router.leave(for: route)
+      return .handled
+    })
     // Menus and actions open things in the window in front.
     #if os(macOS)
       .background { FrontWindow { session.router = router } }
@@ -235,7 +247,7 @@ private struct OpensSheets: ViewModifier {
   }
 #endif
 
-/// What just began, for a moment, opening Activity.
+/// What just began, for a moment, opening Activity; or what was just done, with Undo beside it.
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -243,17 +255,34 @@ struct NoticeBanner: View {
   var body: some View {
     ZStack {
       if let notice = session.notice {
-        Button(notice, systemImage: "sparkles") {
-          session.notice = nil
-          router.sheet = .activity
+        Group {
+          if let undo = session.undo {
+            HStack(spacing: 14) {
+              Text(notice).lineLimit(2)
+              Button("Undo") {
+                session.notice = nil
+                undo()
+              }
+              .buttonStyle(.borderless)
+              .fontWeight(.semibold)
+              .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular, in: .capsule)
+          } else {
+            Button(notice, systemImage: "sparkles") {
+              session.notice = nil
+              router.sheet = .activity
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .accessibilityHint("Opens Activity")
+          }
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .accessibilityHint("Opens Activity")
         .transition(.move(edge: .top).combined(with: .opacity))
         .task(id: session.noticed) {
           AccessibilityNotification.Announcement(notice).post()
-          guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+          guard (try? await Task.sleep(for: .seconds(session.undo == nil ? 2.5 : 8))) != nil else { return }
           session.notice = nil
         }
       }
@@ -283,7 +312,16 @@ private struct PlaceView: View {
 struct RouteView: View {
   let route: Route
 
+  // A link can put another page of the same kind in a page's place, which takes a state of its own. A
+  // new chat becomes its own address without starting again, so Chat minds that itself.
   var body: some View {
+    switch route {
+    case .chats, .chat, .newChat: ChatRoutes(route: route)
+    default: screen.id(route)
+    }
+  }
+
+  @ViewBuilder private var screen: some View {
     switch route {
     case .gallery, .review, .item: GalleryRoutes(route: route)
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
@@ -295,7 +333,7 @@ struct RouteView: View {
     case .iterate, .trail: IterateRoutes(route: route)
     case .comparisons, .comparison: CompareRoutes(route: route)
     case .storyboards, .storyboard: StoryboardRoutes(route: route)
-    case .characters: CharacterRoutes(route: route)
+    case .characters, .character: CharacterRoutes(route: route)
     case .notifications: NotificationSettings()
     case .settings, .settingsPage: SettingsRoutes(route: route)
     case .web(let page): StudioWebView(page: page)

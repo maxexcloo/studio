@@ -30,14 +30,14 @@ struct NotificationSettings: View {
         if let events = notifications.events {
           Section("Events") {
             if session.has(plugin: "chat") {
-              event("Chat Reply Ready", "While Studio is in the background.", events.chatReply) { $0.chatReply = $1 }
+              event("Chat Reply Ready", "While Studio is in the background.", events.chatReply, usual: events.defaults.chatReply) { $0.chatReply = $1 }
             }
             if session.has(plugin: "dream") {
-              event("Dream Limit Reached", "When Dream reaches today's limit.", events.dreamQuota) { $0.dreamQuota = $1 }
-              event("Dream Paused", "When Dream waits for your review.", events.dreamPaused) { $0.dreamPaused = $1 }
+              event("Dream Limit Reached", "When Dream reaches today's limit.", events.dreamQuota, usual: events.defaults.dreamQuota) { $0.dreamQuota = $1 }
+              event("Dream Paused", "When Dream waits for your review.", events.dreamPaused, usual: events.defaults.dreamPaused) { $0.dreamPaused = $1 }
             }
-            event("Failed", "After retries, or a model pauses.", events.jobFailed) { $0.jobFailed = $1 }
-            event("Finished", "While Studio is in the background.", events.jobDone) { $0.jobDone = $1 }
+            event("Failed", "After retries, or a model pauses.", events.jobFailed, usual: events.defaults.jobFailed) { $0.jobFailed = $1 }
+            event("Finished", "While Studio is in the background.", events.jobDone, usual: events.defaults.jobDone) { $0.jobDone = $1 }
           }
         }
       } else {
@@ -55,12 +55,13 @@ struct NotificationSettings: View {
   }
 
   private func event(
-    _ title: String, _ hint: String, _ on: Bool, set: @escaping (inout PushPreferencesInput, Bool) -> Void
+    _ title: String, _ hint: String, _ on: Bool, usual: Bool, set: @escaping (inout PushPreferencesInput, Bool) -> Void
   ) -> some View {
     Toggle(isOn: Binding { on } set: { on in Task { await session.notifications.choose { set(&$0, on) } } }) {
       Text(title)
       Text(hint)
     }
+    .usesDefault(changed: on != usual) { Task { await session.notifications.choose { set(&$0, usual) } } }
   }
 
   private func openSettings() {

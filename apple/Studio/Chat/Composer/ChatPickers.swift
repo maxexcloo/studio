@@ -142,7 +142,13 @@ struct GalleryAttachments: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Menu("View", systemImage: "line.3.horizontal.decrease") { options }.badge((query.view == .all ? 0 : 1) + (query.rating == nil ? 0 : 1))
+        }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+      .onChange(of: query.sort) { if query.sort == .shuffle { query.seed = Int.random(in: 1..<1_000_000) } }
       .task(id: query) { await session.list(query).load() }
       .task(id: search) {
         guard search != query.search, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
@@ -153,6 +159,22 @@ struct GalleryAttachments: View {
       .frame(width: 640, height: 560)
     #endif
     .onAppear { added = Set(box.attachments.compactMap(\.source)) }
+  }
+
+  @ViewBuilder private var options: some View {
+    // Best First is for looking through results, not finding one to use.
+    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: $query.sort) {
+      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best }) { Text($0.title) }
+    }
+    .pickerStyle(.menu)
+    Section {
+      Picker("Rating", systemImage: "hand.thumbsup", selection: $query.rating) {
+        Text("Any").tag(GalleryQuery.Rating?.none)
+        ForEach(GalleryQuery.Rating.allCases) { Text($0.title).tag(GalleryQuery.Rating?.some($0)) }
+      }
+      .pickerStyle(.menu)
+      Toggle("Uploads", systemImage: "square.and.arrow.down", isOn: Binding { query.view == .uploads } set: { query.view = $0 ? .uploads : .all })
+    }
   }
 
   private func toggle(_ item: StoreMedia) {

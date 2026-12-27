@@ -119,20 +119,28 @@ private struct ThreadView: View {
 /// What shows while the thread has no messages.
 private struct Placeholder: View {
   @Environment(ChatStore.self) private var store
+  @Environment(\.chatOpener) private var open
   let thread: ChatThread
 
   var body: some View {
     switch thread.state {
     case .loading where thread.empty: ProgressView("Loading Chat")
     case .failed(let message): LoadFailure(message: message) { await thread.load() }
-    case .missing: ContentUnavailableView("Chat Not Found", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+    case .missing:
+      ContentUnavailableView {
+        Label("Chat Not Found", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+      } actions: {
+        Button("New Chat") { open?(.newChat(ChatStart())) }.buttonStyle(.bordered)
+      }
     default:
-      if let problem = store.modelProblem, thread.empty {
-        LoadFailure(message: problem) { await store.readModels() }
-      } else if store.modelsRead, store.models.isEmpty {
-        ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
-      } else if thread.empty, !thread.running {
-        ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
+      if thread.empty {
+        if let problem = store.modelProblem {
+          LoadFailure(message: problem) { await store.readModels() }
+        } else if store.modelsRead, store.models.isEmpty {
+          ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
+        } else if !thread.running {
+          ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
+        }
       }
     }
   }
@@ -144,16 +152,20 @@ private struct NewestPill: View {
   let scroll: ThreadScroll
 
   var body: some View {
-    if scroll.away {
-      if let unread = thread.unread {
-        Button("\(unread.count) New", systemImage: "arrow.down") {
+    // A stack, as nothing in a group would watch for what comes.
+    ZStack {
+      if let unread = thread.unread, unread.waited || scroll.away {
+        Button("\(unread.count) New", systemImage: scroll.above ? "arrow.up" : "arrow.down") {
           if let place = thread.place(of: unread.first) { scroll.show(place) }
           thread.dismissUnread()
         }
-        .buttonStyle(.glass)
-      } else {
-        Button("Newest", systemImage: "arrow.down") { scroll.follow() }.buttonStyle(.glass)
+      } else if scroll.away {
+        Button("Newest", systemImage: "arrow.down") { scroll.follow() }
       }
+    }
+    .buttonStyle(.glass)
+    .onChange(of: thread.unread?.first, initial: true) {
+      scroll.watch(thread.unread?.first, waited: thread.unread?.waited == true) { thread.dismissUnread() }
     }
   }
 }
@@ -191,6 +203,7 @@ private struct NameReader: View {
 
 /// What follows the messages: a sign that a reply is coming, messages queued behind it, and a failure.
 struct ThreadTail: View {
+  @Environment(ChatStore.self) private var store
   let thread: ChatThread
 
   var body: some View {
@@ -208,6 +221,14 @@ struct ThreadTail: View {
     }
     if let failure = thread.box.failure {
       FailedReply(error: failure.message) { await thread.box.send(steering: failure.steered) }
+    }
+    // Why nothing can be sent, which an empty chat says in place of its messages.
+    if !thread.empty, !thread.kept {
+      if let problem = store.modelProblem {
+        FailedReply(error: problem) { await store.readModels() }
+      } else if store.modelsRead, store.models.isEmpty {
+        Text("No Text Models").font(.subheadline).foregroundStyle(.secondary)
+      }
     }
   }
 }
@@ -236,6 +257,7 @@ private struct ThreadBar: ViewModifier {
           }
           if !beside, !thread.isNew {
             Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
+              .keyboardShortcut("o", modifiers: [.command, .shift])
           }
         }
       }
