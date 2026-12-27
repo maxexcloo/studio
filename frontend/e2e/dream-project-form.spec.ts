@@ -56,7 +56,7 @@ test("A chat starts a project from its menu, with its brief written from the cha
   });
   await openChat(page, { id, title });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await pick(page, "Project");
+  await pick(page, "Dream Project");
   await page.getByRole("menuitem", { name: "New Project…", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project", exact: true });
   await expect(form.getByRole("textbox")).toHaveValue("Harbours after rain");
