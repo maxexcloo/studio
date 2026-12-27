@@ -125,7 +125,7 @@ struct ChatListView: View {
       }
     } else {
       ToolbarItemGroup(placement: extras) {
-        Button("Chat Settings", systemImage: "gear") { settings = true }
+        Button("Settings", systemImage: "gear") { settings = true }
         Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.chats.isEmpty)
       }
       ToolbarItemGroup(placement: .primaryAction) {

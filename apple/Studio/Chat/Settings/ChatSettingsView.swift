@@ -183,7 +183,7 @@ struct PresetForm: View {
     NavigationStack {
       Form {
         Section {
-          TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper")).accessibilityLabel("Name")
+          NamedField(name: "Name") { TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper")) }
         } footer: {
           if taken { Text("A preset already has this name.").foregroundStyle(.red) } else if !hint.isEmpty { Text(hint) }
         }
@@ -251,6 +251,16 @@ extension Binding {
   }
 }
 
+/// A field with its name in view beside it, as an iPhone's form shows only the example text.
+private struct NamedField<Field: View>: View {
+  let name: String
+  @ViewBuilder let field: Field
+
+  var body: some View {
+    LabeledContent(name) { field.labelsHidden().multilineTextAlignment(.trailing).accessibilityLabel(name) }
+  }
+}
+
 private struct ServerForm: View {
   @Environment(ChatStore.self) private var store
   @Environment(\.dismiss) private var dismiss
@@ -268,13 +278,17 @@ private struct ServerForm: View {
   var body: some View {
     NavigationStack {
       Form {
-        TextField("Name", text: $name, prompt: Text("Home Assistant"))
-        TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/mcp"))
-          .autocorrectionDisabled()
-          #if os(iOS)
-            .textInputAutocapitalization(.never).keyboardType(.URL)
-          #endif
-        SecureField("Token", text: $token, prompt: Text(server?.kept == true ? "Unchanged" : "Optional"))
+        NamedField(name: "Name") { TextField("Name", text: $name, prompt: Text("Home Assistant")) }
+        NamedField(name: "Address") {
+          TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/mcp"))
+            .autocorrectionDisabled()
+            #if os(iOS)
+              .textInputAutocapitalization(.never).keyboardType(.URL)
+            #endif
+        }
+        NamedField(name: "Token") {
+          SecureField("Token", text: $token, prompt: Text(server?.kept == true ? "Unchanged" : "Optional"))
+        }
       }
       .formStyle(.grouped)
       .navigationTitle(server == nil ? "New Server" : "Edit Server")
