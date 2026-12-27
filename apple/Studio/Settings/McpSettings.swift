@@ -29,13 +29,11 @@ struct McpSettings: View {
       return try await session.send(API.getMcpTokens())
     } content: { tokens in
       Section {
-        LabeledContent {
-          Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(endpoint) }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-        } label: {
+        VStack(alignment: .leading, spacing: 8) {
           Text(endpoint).font(.callout.monospaced()).textSelection(.enabled)
+          RowActions { Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(endpoint) } }
         }
+        .padding(.vertical, 4)
       } header: {
         Text("Endpoint")
       } footer: {
@@ -77,14 +75,16 @@ struct McpSettings: View {
   }
 
   private func row(_ token: McpToken) -> some View {
-    LabeledContent {
-      HStack(spacing: 14) { actions(token) }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-    } label: {
-      Text(token.label)
-      Text("Created \(Date(studio: token.createdAt).formatted(date: .abbreviated, time: .shortened))")
+    VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(token.label)
+        Text("Created \(Date(studio: token.createdAt).formatted(date: .abbreviated, time: .shortened))")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      RowActions { actions(token) }
     }
+    .padding(.vertical, 4)
     .contextMenu { actions(token) }
   }
 

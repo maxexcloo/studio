@@ -61,6 +61,7 @@ struct SideCell: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
+      .hovers()
       .opensViewer(media.id, in: space)
       .accessibilityLabel(selected ? "Open \(side.label)" : "Select \(side.label)")
       .accessibilityAddTraits(selected ? [.isImage, .isSelected] : .isImage)
@@ -87,6 +88,15 @@ struct SideCell: View {
 
 extension View {
   fileprivate func frame(size: CGSize) -> some View { frame(width: size.width, height: size.height) }
+
+  /// Lights up under an iPad's pointer.
+  func hovers() -> some View {
+    #if os(iOS)
+      hoverEffect(.highlight)
+    #else
+      self
+    #endif
+  }
 }
 
 /// A side still to come: how far along it is, or why it isn't coming and Retry.
@@ -104,6 +114,13 @@ private struct SideProgress: View {
     }
   }
 
+  /// Why it failed, in Studio's own words.
+  private func reason(_ error: String?) -> String {
+    var variant = side.variant
+    variant.error = error
+    return variant.reason
+  }
+
   @ViewBuilder private func status(_ status: String, progress: Int, error: String?, preview: CGImage?) -> some View {
     ZStack {
       if let preview {
@@ -112,7 +129,7 @@ private struct SideProgress: View {
       VStack(spacing: 10) {
         switch status {
         case "failed", "cancelled", "cleared":
-          Text(status == "failed" ? error.flatMap { $0.isEmpty ? nil : $0 } ?? "Failed" : status == "cancelled" ? "Stopped" : "Cleared From Activity")
+          Text(status == "failed" ? reason(error) : status == "cancelled" ? "Stopped" : "Cleared From Activity")
             .lineLimit(4)
           if !model.archived {
             AsyncButton(action: { await model.retry(side) }) { Label("Retry", systemImage: "arrow.counterclockwise") }

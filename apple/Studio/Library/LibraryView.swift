@@ -130,7 +130,8 @@ struct LibraryView: View {
             .contextMenu { changes(collection) }
             if editing {
               HStack { changes(collection).frame(maxWidth: .infinity, minHeight: 36) }
-                .labelStyle(.iconOnly)
+                .labelStyle(.titleOnly)
+                .font(.subheadline)
                 .buttonStyle(.borderless)
             }
           }
