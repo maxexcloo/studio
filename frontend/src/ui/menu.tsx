@@ -66,7 +66,7 @@ export const PANEL =
   "popover flex flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain";
 /** A menu's width at most; a `wide` menu's rows have room for two lines that would otherwise cut short. */
 export const WIDTH = "max-w-[min(100%,24rem,calc(100svw-2rem))]";
-const WIDE = "max-w-[min(100%,40rem,calc(100svw-2rem))]";
+const WIDE = "min-w-[min(22rem,calc(100svw-2rem))] max-w-[min(100%,44rem,calc(100svw-2rem))]";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
@@ -179,7 +179,7 @@ const over = (trigger: HTMLElement | undefined) => {
 };
 
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
-export function Items(props: { items: MenuItem[]; side?: Side }) {
+export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean }) {
   const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
   // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
   // being written) would move its trigger from under the pointer, which closes it.
@@ -243,9 +243,18 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
             </Show>
             <span class={item().logo ? "sr-only" : "min-w-0 flex-1"}>
               {/* Kobalte names the row by its label alone, describing it by the line below. */}
-              <DropdownMenu.ItemLabel class="block truncate">{item().label}</DropdownMenu.ItemLabel>
+              <DropdownMenu.ItemLabel
+                class={props.wide ? "line-clamp-2 leading-snug" : "block truncate"}
+              >
+                {item().label}
+              </DropdownMenu.ItemLabel>
               <Show when={item().description}>
-                <DropdownMenu.ItemDescription class="block truncate text-xs text-muted">
+                <DropdownMenu.ItemDescription
+                  class={[
+                    "text-xs text-muted",
+                    props.wide ? "line-clamp-2 leading-snug" : "block truncate",
+                  ]}
+                >
                   {item().description}
                 </DropdownMenu.ItemDescription>
               </Show>
@@ -407,7 +416,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                           </button>
                           <DropdownMenu.Separator class="my-1 border-separator" />
                         </Show>
-                        <Items items={sub()} side={side()} />
+                        <Items items={sub()} side={side()} wide={props.wide} />
                       </div>
                     </DropdownMenu.SubContent>
                   </DropdownMenu.Portal>
@@ -575,7 +584,7 @@ export function Menu(props: {
                     <div class="px-2 pt-2 pb-1.5">{props.header}</div>
                     <DropdownMenu.Separator class="my-1 border-separator" />
                   </Show>
-                  <Items items={resolved()} />
+                  <Items items={resolved()} wide={props.wide} />
                 </div>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>

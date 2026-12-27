@@ -119,9 +119,9 @@ export function DeckFilters() {
   const familyName = useFamilyName();
   const modelName = useModelName();
   const loraTitle = useLoraTitles();
-  const named = (ids: string[]) =>
+  const named = (ids: string[], fallback?: Record<string, string> | null) =>
     ids
-      .map((id) => ({ value: id, label: modelName(id) }))
+      .map((id) => ({ value: id, label: modelName(id) || fallback?.[id] || "" }))
       .filter((o) => o.label)
       .sort((a, b) => a.label.localeCompare(b.label));
   const facetList = (): FilterFacet[] => {
@@ -140,18 +140,25 @@ export function DeckFilters() {
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (aspect) => savePrefs({ aspect }),
       });
-    // Names wait for the model lists, so no ID shows meanwhile; a failed cloud read still shows local models.
+    // Server facets carry display names too, so models and families stay named even when unloaded.
     const modelsReady = models.isSuccess && (cloud.isSuccess || cloud.isError);
-    const families = modelsReady ? keep(f?.families ?? [], prefs.family) : [];
-    if (families.length > 1 || prefs.family)
-      list.push({
-        title: "Family",
-        value: prefs.family,
-        options: families
-          .map((id) => ({ value: id, label: familyName(id) }))
-          .sort((a, b) => familyOrder(a.label, b.label)),
-        onChange: (family) => savePrefs({ family }),
-      });
+    const families = keep(f?.families ?? [], prefs.family);
+    if (families.length > 1 || prefs.family) {
+      const options = families
+        .map((id) => ({
+          value: id,
+          label: f?.familyNames?.[id] || (modelsReady ? familyName(id) : ""),
+        }))
+        .filter((o) => o.label)
+        .sort((a, b) => familyOrder(a.label, b.label));
+      if (options.length > 1 || prefs.family)
+        list.push({
+          title: "Family",
+          value: prefs.family,
+          options,
+          onChange: (family) => savePrefs({ family }),
+        });
+    }
     const formats = keep(f?.formats ?? [], prefs.format);
     if (formats.length > 1 || prefs.format)
       list.push({
@@ -198,15 +205,17 @@ export function DeckFilters() {
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (source) => savePrefs({ source }),
       });
-    // Names wait for the model lists, so no ID shows meanwhile.
-    const modelIds = modelsReady ? keep(f?.models ?? [], prefs.model) : [];
-    if (modelIds.length > 1 || prefs.model)
-      list.push({
-        title: "Model",
-        value: prefs.model,
-        options: named(modelIds),
-        onChange: (model) => savePrefs({ model }),
-      });
+    const modelIds = keep(f?.models ?? [], prefs.model);
+    if (modelIds.length > 1 || prefs.model) {
+      const options = named(modelIds, f?.modelNames);
+      if (options.length > 1 || prefs.model)
+        list.push({
+          title: "Model",
+          value: prefs.model,
+          options,
+          onChange: (model) => savePrefs({ model }),
+        });
+    }
     const projectIds = keep((f?.projects ?? []).map(String), prefs.project);
     const projectName = (id: string) =>
       (projects.isSuccess ? projects.data : []).find((p) => String(p.id) === id)?.name;
@@ -220,6 +229,18 @@ export function DeckFilters() {
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (project) => savePrefs({ project }),
       });
+    if ((f?.setAside ?? 0) > 0 || prefs.status)
+      list.push({
+        title: "Status",
+        value: prefs.status,
+        required: true,
+        scale: true,
+        options: [
+          { value: "", label: "Ready" },
+          { value: "discarded", label: "Set Aside" },
+        ],
+        onChange: (status) => savePrefs({ status: status as DeckView["status"] }),
+      });
     return list;
   };
   const active = () => activeFilters(prefs);
@@ -229,6 +250,7 @@ export function DeckFilters() {
         active={active()}
         onReset={() =>
           savePrefs({
+            status: "",
             aspect: "",
             family: "",
             format: "",

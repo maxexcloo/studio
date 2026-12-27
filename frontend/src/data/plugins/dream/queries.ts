@@ -8,6 +8,7 @@ export type DreamKind = "image" | "video";
 /** What the deck shows: a kind or both (`""`), its filters (`""` for any) and its order. */
 export type DeckView = {
   kind: DreamKind | "";
+  status: "" | "discarded";
   aspect: string;
   family: string;
   format: string;
@@ -50,6 +51,7 @@ export const likeRateMinimum = 10;
 export const dreamQueries = {
   cards: ({
     kind,
+    status,
     aspect,
     family,
     format,
@@ -67,6 +69,7 @@ export const dreamQueries = {
         api.request("GET /api/plugins/dream/cards", {
           query: {
             kind,
+            status: status || undefined,
             aspect,
             family,
             format,
@@ -82,6 +85,7 @@ export const dreamQueries = {
       queryKey: [
         ...dreamKeys.cards,
         kind,
+        status,
         aspect,
         family,
         format,

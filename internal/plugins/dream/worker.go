@@ -458,12 +458,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.reconcile(ctx, id); err != nil {
 		return err
 	}
-	if err := s.screen(ctx, id); err != nil {
-		return err
-	}
-	if err := s.holdTwins(ctx, id); err != nil {
-		return err
-	}
 	if err := s.tryLanded(ctx, id); err != nil {
 		return err
 	}

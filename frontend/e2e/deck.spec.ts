@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
 import { action } from "./helpers";
 import { showCard } from "./helpers-dream";
 
@@ -394,4 +394,84 @@ test("A failed suggestions request stays in the card's Animate menu", async ({ p
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Chat record not found" })).toBeHidden();
   await expect(page.getByText("Couldn't load Dream.")).toBeHidden();
+});
+
+test("Toggling Original swaps metadata, disables Accept and toggles original rating @shared", async ({
+  page,
+  request,
+}) => {
+  const [parentId, childId] = await Promise.all([
+    upload(request, `${unique("Original")}.png`, [30, 60, 120]),
+    upload(request, `${unique("Edited")}.png`, [120, 60, 30]),
+  ]);
+  const parent = {
+    ...(await (await request.get(`/api/media/${parentId}`)).json()),
+    model: "original-model",
+    modelName: "Original Model",
+    title: "Original Lighthouse",
+    verdict: "neutral",
+  };
+  const child = {
+    ...(await (await request.get(`/api/media/${childId}`)).json()),
+    model: "fixture-image",
+    modelName: "Fixture Image",
+    parentId,
+    title: "Edited Lighthouse",
+  };
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({
+      json: {
+        cards: [
+          {
+            choices: null,
+            createdAt: 1,
+            format: "single",
+            id: 9201,
+            inputs: {},
+            jobs: [{ id: 1, model: "fixture-image", modelName: "Fixture Image", media: [child] }],
+            kind: "image",
+            members: 1,
+            parent,
+            prompt: "Edited Lighthouse",
+            provider: "radiance",
+            reason: "Editing an image you liked",
+            source: "change",
+            status: "ready",
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+  let cardJudged = false;
+  await page.route("**/api/plugins/dream/cards/*/verdict", (route) => {
+    cardJudged = true;
+    return route.fulfill({ json: {} });
+  });
+  const verdicts: string[] = [];
+  await page.route(`**/api/media/${parentId}/verdict`, (route) => {
+    verdicts.push((route.request().postDataJSON() as { verdict: string }).verdict);
+    return route.fulfill({ json: {} });
+  });
+
+  await open(page, "/dream");
+  const details = page.getByRole("button", { name: "Details" }).first();
+  await expect(details).toContainText("Edited Lighthouse");
+  await expect(details).toContainText("Fixture Image");
+  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  await expect(accept).toBeEnabled();
+
+  await page.getByRole("button", { name: "Current", exact: true }).click();
+  await expect(details).toContainText("Original Lighthouse");
+  await expect(details).toContainText("Original Model");
+  await expect(accept).toBeDisabled();
+
+  // Like and Dislike toggle the original item's own verdict without judging the Dream card.
+  const like = page.getByRole("button", { name: "Like", exact: true });
+  await like.click();
+  await expect.poll(() => verdicts).toEqual(["star"]);
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await like.click();
+  await expect.poll(() => verdicts).toEqual(["star", "neutral"]);
+  expect(cardJudged).toBe(false);
 });

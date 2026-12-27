@@ -243,7 +243,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/plugins/dream/discarded": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "all"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamDeleted;
@@ -1179,7 +1179,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1251,7 +1251,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -3511,7 +3511,7 @@ export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"
 
 export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
-export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
+export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "modelName"?: string; "progress": number; "status": string; };
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; "total": number; };
 
@@ -3527,7 +3527,7 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
 
 export type DreamDeleted = { "deleted": number; };
 

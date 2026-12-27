@@ -5,6 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useDismiss } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst } from "../../lib/taps";
+import { useRating } from "../../queries/media";
 import { DeckKeys } from "../../ui/deck-keys";
 import type { Fling } from "../../ui/deck-release";
 import { DEPTH, Stack, type Role, type StackControl } from "../../ui/deck-stack";
@@ -33,6 +34,9 @@ export type DeckCard = {
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;
+  /** The original item's heading and metadata line while Original is toggled on. */
+  parentTitle?: string;
+  parentCaption?: string;
   /** Why Dream made it, for its mix badge; Review's items have none. */
   source?: string;
   /** A comparison's sides, for its switch. */
@@ -42,6 +46,7 @@ export type DeckCard = {
 type DeckDetails = (p: {
   card: DeckCard;
   media?: StoreMedia;
+  original?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReport: () => void;
@@ -85,6 +90,7 @@ export function Deck(props: {
   control?: (c: { accept: () => void }) => void;
 }) {
   const openViewer = useOpenViewer();
+  const rating = useRating();
   const card = () => props.cards[0];
   const [liked, setLiked] = createSignal(false);
   const [bare, setBare] = createSignal(false);
@@ -93,6 +99,23 @@ export function Deck(props: {
   const media = () => card()?.media;
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
+  const [parentVerdicts, setParentVerdicts] = createSignal<Record<number, string>>({});
+  const liveParent = () => {
+    const p = parent();
+    if (!p) return undefined;
+    const v = parentVerdicts()[p.id];
+    return v !== undefined ? { ...p, verdict: v } : p;
+  };
+  const showingOriginal = () => original() && !!liveParent();
+  const shownMedia = () => (showingOriginal() ? liveParent() : media());
+  const toggleParent = (action: "star" | "hide") => {
+    const p = liveParent();
+    if (!p || rating.held(p)) return;
+    const next = p.verdict === action ? "neutral" : action;
+    setParentVerdicts((all) => ({ ...all, [p.id]: next }));
+    if (action === "star") rating.star(p);
+    else rating.hide(p);
+  };
 
   // Full Screen lasts from card to card until it is left.
   useDismiss(
@@ -116,6 +139,14 @@ export function Deck(props: {
       return;
     }
     dropTap();
+    if (showingOriginal()) {
+      const p = liveParent()!;
+      if (rating.held(p)) return;
+      const on = p.verdict !== "star";
+      toggleParent("star");
+      burst(e.clientX, e.clientY, on);
+      return;
+    }
     const on = !liked();
     setLiked(on);
     burst(e.clientX, e.clientY, on);
@@ -129,17 +160,17 @@ export function Deck(props: {
   };
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
-    if (!c) return;
+    if (!c || showingOriginal()) return;
     if (props.hold) return stack?.settle();
     const judged = { liked: liked(), reason };
     stack?.fly(FLINGS[action]);
     reset();
     props.onJudge(c, action, judged);
   };
-  onSettled(() => void props.control?.({ accept: () => judge("accept") }));
+  onSettled(() => void props.control?.({ accept: () => !showingOriginal() && judge("accept") }));
   /** A picture zooms in the viewer, which opens over the deck. */
   const zoom = () => {
-    const m = media();
+    const m = shownMedia();
     if (m?.kind === "image") openViewer(m);
   };
   /** Two fingers spreading on the card zoom it. */
@@ -222,9 +253,9 @@ export function Deck(props: {
     });
   };
   const report = () => {
-    const m = media();
+    const m = shownMedia();
     if (!m) return;
-    setLiked(false);
+    if (!showingOriginal()) setLiked(false);
     openReport(m);
   };
 
@@ -248,13 +279,14 @@ export function Deck(props: {
     const loaded = createMemo<boolean>(
       (was) => props.active && (!!was || (!moving() && (top() || (role() === "next" && rested())))),
     );
+    const asOriginal = () => top() && original() && !!c().parent;
     return (
       <CardFace
         playing={playing()}
         loaded={loaded()}
         priority={top() ? "high" : "low"}
-        title={c().title}
-        caption={c().caption}
+        title={asOriginal() ? (c().parentTitle ?? c().title) : c().title}
+        caption={asOriginal() ? (c().parentCaption ?? "") : c().caption}
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
@@ -270,6 +302,7 @@ export function Deck(props: {
                 "absolute inset-0 bg-surface",
                 top() && original() ? "pointer-events-auto" : "pointer-events-none opacity-0",
               ]}
+              onClick={(e) => tapImage(e)}
             >
               <Still media={p()} priority="low" />
               <Show when={p().kind !== "image" && loaded()}>
@@ -283,12 +316,13 @@ export function Deck(props: {
             </div>
           )}
         </Show>
-        <Show when={controls() && c().source}>
+        <Show when={controls() && !asOriginal() && c().source}>
           {(source) => <MixBadge source={source()} onOpen={() => setDetails(true)} />}
         </Show>
         <Show when={top()}>
           <Corners
             sides={c().sides}
+            video={c().media?.kind === "video"}
             original={
               parent() ? { on: original(), toggle: () => setOriginal((o) => !o) } : undefined
             }
@@ -320,6 +354,7 @@ export function Deck(props: {
           cards={props.cards}
           control={(c) => (stack = c)}
           onRested={setRested}
+          locked={showingOriginal()}
           stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", down: "Liked." }}
           bar={() => bar}
           // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.
@@ -338,7 +373,10 @@ export function Deck(props: {
                 return card()!;
               },
               get media() {
-                return media();
+                return shownMedia();
+              },
+              get original() {
+                return showingOriginal();
               },
               get open() {
                 return details();
@@ -367,30 +405,36 @@ export function Deck(props: {
         <DeckBar
           active={props.active}
           review={props.review}
-          disabled={!card() || !!props.hold}
-          mediaId={media()?.id}
-          menus={media() ? props.menus?.(media()!) : undefined}
-          liked={liked()}
+          original={showingOriginal()}
+          disabled={
+            !card() ||
+            (showingOriginal() ? !!liveParent() && rating.held(liveParent()!) : !!props.hold)
+          }
+          acceptDisabled={showingOriginal()}
+          mediaId={shownMedia()?.id}
+          menus={shownMedia() ? props.menus?.(shownMedia()!) : undefined}
+          liked={showingOriginal() ? liveParent()?.verdict === "star" : liked()}
+          disliked={showingOriginal() ? liveParent()?.verdict === "hide" : false}
           canUndo={props.canUndo}
           onUndo={props.onUndo}
-          dislike={(r) => judge("dislike", r)}
-          like={() => judge("like")}
-          accept={() => judge("accept")}
+          dislike={(r) => (showingOriginal() ? toggleParent("hide") : judge("dislike", r))}
+          like={() => (showingOriginal() ? toggleParent("star") : judge("like"))}
+          accept={() => !showingOriginal() && judge("accept")}
           report={report}
         />
       </div>
       <Show when={props.active}>
         <DeckKeys
-          accept={() => judge("accept")}
-          like={() => judge("like")}
-          dislike={() => judge("dislike")}
+          accept={() => !showingOriginal() && judge("accept")}
+          like={() => (showingOriginal() ? toggleParent("star") : judge("like"))}
+          dislike={() => (showingOriginal() ? toggleParent("hide") : judge("dislike"))}
           undo={props.onUndo}
           canUpscale={() => {
-            const m = media();
+            const m = shownMedia();
             return !!m && !!props.menus?.(m)?.upscaleNow;
           }}
           upscale={() => {
-            const m = media();
+            const m = shownMedia();
             if (m) props.menus?.(m)?.upscaleNow?.();
           }}
           review={props.review}
@@ -398,7 +442,7 @@ export function Deck(props: {
           chrome={() => setBare((b) => !b)}
           details={props.details ? () => setDetails(true) : undefined}
           side={side}
-          canZoom={() => media()?.kind === "image"}
+          canZoom={() => shownMedia()?.kind === "image"}
           zoom={zoom}
         />
       </Show>

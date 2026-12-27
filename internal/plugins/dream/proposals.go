@@ -949,3 +949,23 @@ func pairs(ctx context.Context, tx *sql.Tx, query string, args ...any) (ids []in
 	}
 	return ids, lines, rows.Err()
 }
+
+// likeness is how alike a set of images' least alike pair looks, by cosine similarity of their unit
+// vectors; ok is false until every image has one.
+func likeness(ids []int64, vectors map[int64][]float32) (float64, bool) {
+	least := math.Inf(1)
+	for i, a := range ids {
+		for _, b := range ids[i+1:] {
+			x, y := vectors[a], vectors[b]
+			if x == nil || y == nil || len(x) != len(y) {
+				return 0, false
+			}
+			var dot float64
+			for k := range x {
+				dot += float64(x[k]) * float64(y[k])
+			}
+			least = min(least, dot)
+		}
+	}
+	return least, len(ids) >= 2
+}

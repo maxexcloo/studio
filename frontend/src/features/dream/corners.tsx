@@ -30,6 +30,7 @@ export type Sides = {
 export function Corners(props: {
   sides?: Sides;
   original?: { on: boolean; toggle: () => void };
+  video?: boolean;
   alone: boolean;
   controls: boolean;
   toggleAlone: () => void;
@@ -60,8 +61,9 @@ export function Corners(props: {
                   MEDIA_CONTROL,
                   corner(props.alone),
                   revealed(props.controls),
-                  // Clear of a clip's controls at the bottom right.
-                  "max-w-[calc(100%-13.25rem)] gap-1.5 px-4 text-sm",
+                  // Clips reserve room for video controls at the bottom right; images use the card's width.
+                  props.video ? "max-w-[calc(100%-11.5rem)]" : "max-w-[calc(100%-1.5rem)]",
+                  "gap-1.5 px-4 text-sm",
                 ]}
               >
                 <span class="text-xs opacity-70">{s().axis}</span>

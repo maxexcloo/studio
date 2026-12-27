@@ -96,6 +96,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
 "action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
+"status":{"enum":["discarded"],"description":"cards: results Dream set aside itself, still discarded until you judge them."},
 "source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
@@ -107,7 +108,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "account":{"type":"integer","description":"pause and resume: an administrator's hold on another account's Dream, by its ID from accounts."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
 		"delete_discards": {Title: "Delete Dream Discards", Mutates: true, Destructive: true, MCPOnly: true, Call: s.dreamTool("delete_discards"),
-			InputSchema: plugin.Schema("", ""), Description: "Delete every result the user passed on in Dream, and its files, for good. Only when the user asks."},
+			InputSchema: plugin.Schema(`"includeUnreviewed":{"type":"boolean","description":"Also delete results Dream set aside that have not been reviewed yet."}`, ""),
+			Description: "Delete reviewed results passed on in Dream, and their files, for good. Unreviewed results Dream set aside stay unless includeUnreviewed is true. Only when the user asks."},
 		"dream_variations": {Title: "Dream Variations", Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
@@ -145,25 +147,27 @@ func (s *service) dreamTool(actions ...string) func(context.Context, store.Accou
 
 func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
-		Action   string                     `json:"action"`
-		Kind     string                     `json:"kind"`
-		Source   string                     `json:"source"`
-		Model    string                     `json:"model"`
-		Project  int64                      `json:"project"`
-		Sort     string                     `json:"sort"`
-		Cursor   string                     `json:"cursor"`
-		Card     int64                      `json:"card"`
-		Winner   int64                      `json:"winner"`
-		Ratings  map[int64]float64          `json:"ratings"`
-		Notes    string                     `json:"notes"`
-		Proposal int64                      `json:"proposal"`
-		Media    int64                      `json:"media"`
-		Count    int                        `json:"count"`
-		Reason   string                     `json:"reason"`
-		Settings map[string]json.RawMessage `json:"settings"`
-		Draft    *projectInput              `json:"draft"`
-		Alloc    allocation                 `json:"allocation"`
-		Account  int64                      `json:"account"`
+		Action            string                     `json:"action"`
+		Kind              string                     `json:"kind"`
+		Status            string                     `json:"status"`
+		Source            string                     `json:"source"`
+		Model             string                     `json:"model"`
+		Project           int64                      `json:"project"`
+		Sort              string                     `json:"sort"`
+		Cursor            string                     `json:"cursor"`
+		Card              int64                      `json:"card"`
+		Winner            int64                      `json:"winner"`
+		Ratings           map[int64]float64          `json:"ratings"`
+		Notes             string                     `json:"notes"`
+		Proposal          int64                      `json:"proposal"`
+		Media             int64                      `json:"media"`
+		Count             int                        `json:"count"`
+		Reason            string                     `json:"reason"`
+		IncludeUnreviewed bool                       `json:"includeUnreviewed"`
+		Settings          map[string]json.RawMessage `json:"settings"`
+		Draft             *projectInput              `json:"draft"`
+		Alloc             allocation                 `json:"allocation"`
+		Account           int64                      `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -179,7 +183,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "status":
 		return guard(s.state)(ctx, a, plugin.None{})
 	case "cards":
-		query := cardQuery{Kind: args.Kind, Source: args.Source, Model: args.Model, Sort: args.Sort}
+		query := cardQuery{Kind: args.Kind, Status: args.Status, Source: args.Source, Model: args.Model, Sort: args.Sort}
 		if args.Project != 0 {
 			query.Project = strconv.FormatInt(args.Project, 10)
 		}
@@ -224,7 +228,11 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "keep_discard":
 		return guard(s.acceptDiscard)(ctx, a, named{args.Media})
 	case "delete_discards":
-		return guard(s.deleteDiscards)(ctx, a, plugin.None{})
+		var q deleteDiscardsQuery
+		if args.IncludeUnreviewed {
+			q.All = "true"
+		}
+		return guard(s.deleteDiscards)(ctx, a, q)
 	case "accept", "dismiss":
 		return guard(s.decideProposal)(ctx, a, proposalForm{proposal, args.Action, args.Reason, args.Draft})
 	}

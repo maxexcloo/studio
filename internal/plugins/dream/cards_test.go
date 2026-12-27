@@ -553,3 +553,77 @@ func TestProjectResultsRequiresID(t *testing.T) {
 		t.Fatal("project results without an id succeeded")
 	}
 }
+
+func TestCardsSetAsideFilterAndModelNames(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	if err := db.ReplaceLibraryNames(ctx, []store.LibraryName{
+		{Kind: "model", Alias: "flux-2-klein", ID: "flux-2-klein", Name: "Flux 2 Klein"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	proposals := newScheduler()
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil },
+		scheduler: newScheduler(), proposals: &proposals}
+	var readyID, setAsideID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		readyID = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
+		setAsideID = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
+		for _, id := range []int64{readyID, setAsideID} {
+			if _, err := tx.Exec("UPDATE dream_cards SET format='single',members=1,source='explore' WHERE id=?", id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("UPDATE jobs SET model='flux-2-klein' WHERE id IN (SELECT job_id FROM dream_jobs WHERE card_id=?)", id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("UPDATE media SET model='flux-2-klein' WHERE job_id IN (SELECT job_id FROM dream_jobs WHERE card_id=?)", id); err != nil {
+				return err
+			}
+		}
+		if _, err := s.decide(ctx, tx, a.ID, setAsideID, feedback{Action: "dislike", Reason: "glitch"}); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE dream_cards SET decided_by='dream' WHERE id=?", setAsideID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(query string) cardPage {
+		t.Helper()
+		w := httptest.NewRecorder()
+		plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
+		}
+		var p cardPage
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ready := fetch("")
+	if ready.Total != 1 || len(ready.Cards) != 1 || ready.Cards[0].ID != readyID {
+		t.Fatalf("default deck should hold only ready cards: %+v", ready)
+	}
+	if ready.Facets == nil || ready.Facets.SetAside != 1 || ready.Facets.ModelNames["flux-2-klein"] != "Flux 2 Klein" {
+		t.Fatalf("facets should report setAside and model display names: %+v", ready.Facets)
+	}
+	if ready.Cards[0].Jobs[0].ModelName != "Flux 2 Klein" {
+		t.Fatalf("job modelName should resolve display name: %+v", ready.Cards[0].Jobs[0])
+	}
+	held := fetch("status=discarded")
+	if held.Total != 1 || len(held.Cards) != 1 || held.Cards[0].ID != setAsideID {
+		t.Fatalf("status=discarded should hold Dream-set-aside cards: %+v", held)
+	}
+	// Judging a set-aside card confirms the verdict under the user and removes it from setAside.
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := s.decide(ctx, tx, a.ID, setAsideID, feedback{Action: "keep"})
+		return err
+	}); err != nil {
+		t.Fatalf("judging a set-aside card failed: %v", err)
+	}
+	if after := fetch("status=discarded"); after.Total != 0 || after.Facets.SetAside != 0 {
+		t.Fatalf("judged set-aside card should leave the set-aside queue: %+v", after)
+	}
+}

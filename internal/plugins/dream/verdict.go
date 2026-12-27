@@ -140,15 +140,16 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 // cardRow is what a decision reads about its card.
 type cardRow struct {
 	card
-	teaches bool
+	decidedBy string
+	teaches   bool
 }
 
 func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, error) {
 	var c cardRow
-	err := tx.QueryRowContext(ctx, `SELECT c.status,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
+	err := tx.QueryRowContext(ctx, `SELECT c.status,c.decided_by,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
 		coalesce((SELECT p.local_taste FROM dream_projects p WHERE p.id=c.project_id),0)=0
 		FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).
-		Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
+		Scan(&c.Status, &c.decidedBy, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
 	c.ID = id
 	return c, err
 }
@@ -179,7 +180,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if err != nil {
 		return out, err
 	}
-	if c.Status != "ready" {
+	if c.Status != "ready" && !(c.Status == "decided" && c.decidedBy == "dream") {
 		return out, errConflict
 	}
 	// While Dream's taste is off, its verdicts stay out of the account's taste.
@@ -245,7 +246,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if reason == "" && (vote.Action == "dislike" || vote.Action == "neither") {
 		reason = "skip"
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=?,undone_at=NULL WHERE id=?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=?,decided_by='you',undone_at=NULL WHERE id=?`,
 		vote.Action, rating, now, reason, id); err != nil {
 		return out, err
 	}
@@ -715,15 +716,25 @@ type deleted struct {
 	Deleted int `json:"deleted"`
 }
 
-// deleteDiscards removes every passed result and its files for good and tells each card's views its
-// results went. Their rows stay, hidden, so what Dream and Taste learnt from the passes lasts.
-func (s *service) deleteDiscards(ctx context.Context, a store.Account, _ plugin.None) (deleted, error) {
+type deleteDiscardsQuery struct {
+	All string `json:"-" query:"all"`
+}
+
+// deleteDiscards removes passed results and their files for good and tells each card's views its
+// results went. Results Dream set aside itself stay until reviewed (viewed or decided by the user),
+// unless all=true is asked. Their rows stay, hidden, so what Dream and Taste learnt lasts.
+func (s *service) deleteDiscards(ctx context.Context, a store.Account, in deleteDiscardsQuery) (deleted, error) {
+	includeAll := in.All == "true" || in.All == "1"
 	var ids []int64
 	cards := map[int64][]int64{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		reviewed := ""
+		if !includeAll {
+			reviewed = " AND (c.decided_by='you' OR m.viewed_at IS NOT NULL)"
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT c.id,m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
 			JOIN media m ON m.id=dm.media_id WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice='pass'
-			AND c.status='decided' AND m.hidden AND m.deleted_at IS NULL ORDER BY m.id`, a.ID)
+			AND c.status='decided' AND m.hidden AND m.deleted_at IS NULL`+reviewed+` ORDER BY m.id`, a.ID)
 		if err != nil {
 			return err
 		}
