@@ -213,6 +213,22 @@ function Docked() {
   // What the page shown makes, a gallery's kind or Iterate's images, which the composer makes too;
   // Audio only once a model's card says it makes audio. Each kind keeps its own draft.
   const models = useMediaModels();
+  // A phone's page that loads on the composer, as a reload does, opens it once its controls can show,
+  // or after a second, so it rises whole rather than changing height as they come.
+  const landed = untrack(() => open() && !desktop());
+  const [loaded, setLoaded] = createSignal(false);
+  const [late, setLate] = createSignal(false);
+  if (landed) {
+    void Panel.preload().then(
+      () => setLoaded(true),
+      () => setLate(true),
+    );
+    const timer = setTimeout(() => setLate(true), 1000);
+    onCleanup(() => clearTimeout(timer));
+  }
+  const ready = createMemo<boolean>(
+    (was) => !!was || !landed || late() || (loaded() && models.settled()),
+  );
   const gallery = () => {
     const kind = iterating() ? "image" : kindAt(`/${page()}`);
     return kind === "audio" && !models.list("audio").length ? undefined : kind;
@@ -507,7 +523,7 @@ function Docked() {
       </div>
       <Show when={!desktop()}>
         <ComposerDrawer
-          open={showing()}
+          open={showing() && ready()}
           panel={Panel}
           onClose={() => close(false)}
           onSwitchKind={onSwitchKind}

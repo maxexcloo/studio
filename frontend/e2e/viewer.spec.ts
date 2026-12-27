@@ -4,6 +4,7 @@ import {
   closeViewer,
   drag,
   matching,
+  openResults,
   pick,
   searchFor,
   searchGallery,
@@ -397,4 +398,31 @@ test("Edit in Composer opens over the viewer, and Escape, Back and Generate retu
   await composer.getByRole("button", { name: "Edit Image", exact: true }).click();
   expect((await sent).postDataJSON().request.prompt).toBe("at night");
   await back();
+});
+
+test("Stepping to the next item finds its details read, once the viewer has rested @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A row of beach huts");
+  const { results } = await generate(request, { prompt, count: 3 });
+  const [, middle, next] = results.toSorted((a, b) => b - a);
+  const paths = [`/api/media/${next}`, `/api/media/${next}/versions`];
+  await openResults(page, prompt, 3);
+  const read = Promise.all(
+    paths.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path)),
+  );
+  await tile(page, middle!).click();
+  await viewerReady(page);
+  for (const response of await read) await response.finished();
+  // Anything it still had to ask for would never come.
+  await page.route(
+    (url) => paths.includes(url.pathname),
+    () => {},
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(new RegExp(`/images/${next}$`));
+  const details = page.getByRole("complementary", { name: "Details", exact: true });
+  await expect(details.getByText("Origin", { exact: true }).first()).toBeVisible();
+  await expect(details.getByText("File Size", { exact: true })).toBeVisible();
 });
