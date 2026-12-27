@@ -191,6 +191,18 @@ func Overlap(a, b, base string) float64 {
 	return float64(shared) / float64(len(x)+len(y)-shared)
 }
 
+// Added is how many content words text has that base doesn't.
+func Added(text, base string) int {
+	words, known := contentWords(text), contentWords(base)
+	n := 0
+	for w := range words {
+		if !known[w] {
+			n++
+		}
+	}
+	return n
+}
+
 var commonWords = map[string]bool{
 	"a": true, "an": true, "the": true, "and": true, "or": true, "in": true, "on": true, "at": true,
 	"to": true, "of": true, "with": true, "for": true, "from": true, "by": true, "as": true, "is": true,
