@@ -134,7 +134,7 @@ struct ProjectForm: View {
         Button("New Character…") { building = true }
           .sheet(isPresented: $building) { CharacterWizard(start: CharacterStart()).readableSheet().environment(session).environment(router) }
       } else {
-        ChoiceRow(
+        ChoicesRow(
           title: "Characters", choices: all.map { ChoiceList.Choice(id: String($0.id), name: $0.name) },
           chosen: Binding { (form.cast?.characters ?? []).map(String.init) } set: { ids in
             var cast = form.cast ?? DreamCastInput()
@@ -263,17 +263,17 @@ private struct ProjectLimits: View {
         }
       }
       if !recipes.isEmpty || limits.recipes?.isEmpty == false {
-        ChoiceRow(
+        ChoicesRow(
           title: "Recipes",
           choices: recipes.filter { $0.kind != "audio" }.map {
             ChoiceList.Choice(id: $0.name, name: $0.gone == nil ? $0.name : "\($0.name) (Unavailable)", group: $0.kind == "video" ? "Video" : "Image")
           }, chosen: list(\.recipes)) { $0 }
       }
-      ChoiceRow(title: "Models", choices: dream.modelChoices(keeping: limits.models ?? []), chosen: list(\.models)) { dream.model($0) }
+      ChoicesRow(title: "Models", choices: dream.modelChoices(keeping: limits.models ?? []), chosen: list(\.models)) { dream.model($0) }
       sizes("Image Resolutions", video: false, sizeList(\.image))
       sizes("Video Resolutions", video: true, sizeList(\.video))
       if session.me?.access.features["loras"] != false {
-        ChoiceRow(
+        ChoicesRow(
           title: "Preferred LoRAs", choices: dream.loraChoices(keeping: form.brief.loras ?? []),
           chosen: Binding { form.brief.loras ?? [] } set: { form.brief.loras = $0 }) { dream.lora($0) }
         Toggle(isOn: Binding { limits.noLoras != true } set: { on in
@@ -284,7 +284,7 @@ private struct ProjectLimits: View {
           Text("Turn off to use none.")
         }
         if limits.noLoras != true {
-          ChoiceRow(title: "Allowed LoRAs", choices: dream.loraChoices(keeping: limits.loras ?? []), chosen: list(\.loras)) { dream.lora($0) }
+          ChoicesRow(title: "Allowed LoRAs", choices: dream.loraChoices(keeping: limits.loras ?? []), chosen: list(\.loras)) { dream.lora($0) }
         }
       }
       Picker("Transparency", selection: $form.constraints.transparent) {

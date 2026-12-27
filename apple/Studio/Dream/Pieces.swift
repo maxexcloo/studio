@@ -270,7 +270,7 @@ struct ChoiceList: View {
 }
 
 /// A row naming what is chosen, which opens the list to choose from.
-struct ChoiceRow: View {
+struct ChoicesRow: View {
   let title: String
   let choices: [ChoiceList.Choice]
   @Binding var chosen: [String]
