@@ -191,10 +191,11 @@ struct TrailList: View {
         sort
         filter
       }
-      .menuStyle(.button).frame(width: 32, height: 44)
-      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift]).help("New Session").frame(width: 36, height: 44)
+      .menuStyle(.button)
+      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift]).help("New Session")
     }
-    .labelStyle(.iconOnly)
+    .labelStyle(HeaderIcon())
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .buttonStyle(.borderless)
     .menuIndicator(.hidden)
     .padding(.horizontal, 12)
@@ -278,6 +279,13 @@ private struct Standing: ViewModifier {
 
   func body(content: Content) -> some View {
     if alone { content.navigationTitle("Iterate").searchable(text: $search, prompt: "Search Iterate") } else { content }
+  }
+}
+
+/// A symbol with room to tap beside the others over the list.
+private struct HeaderIcon: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.icon.frame(width: 34, height: 44).contentShape(.rect)
   }
 }
 

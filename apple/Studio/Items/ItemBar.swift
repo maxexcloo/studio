@@ -128,7 +128,7 @@ private struct BarLabelStyle: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(spacing: 3) {
       configuration.icon.font(.system(size: 19)).frame(height: 22)
-      configuration.title.font(.caption2).lineLimit(1)
+      configuration.title.font(.caption2).lineLimit(1).padding(.horizontal, 3)
     }
     .frame(minWidth: 58, minHeight: 52)
     .contentShape(.rect)

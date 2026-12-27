@@ -163,6 +163,7 @@ struct CompareView: View {
       } else {
         Picker("Layout", selection: $layout) { ForEach(Layout.allCases) { Text($0.title) } }
           .pickerStyle(.segmented)
+          .fixedSize()
       }
     }
     if model.comparison != nil, !model.archived, sizeClass != .compact {
