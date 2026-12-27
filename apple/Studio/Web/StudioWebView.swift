@@ -20,7 +20,7 @@ struct StudioWebView: View {
         ProgressView()
       }
     }
-    .navigationTitle(page == .administration ? "Administration" : "Set Up Studio")
+    .navigationTitle(page == .setup ? "Set Up Studio" : "Administration")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(.hidden, for: .tabBar)

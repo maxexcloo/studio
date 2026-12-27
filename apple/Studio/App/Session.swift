@@ -15,6 +15,7 @@ final class Session {
   @ObservationIgnored private(set) lazy var chat = ChatStore(session: self)
 
   @ObservationIgnored private(set) lazy var composer = Composer(session: self)
+  @ObservationIgnored private(set) lazy var queue = Queue(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false
@@ -54,12 +55,15 @@ final class Session {
     refreshAccount()
     catalogue.start()
     if has(plugin: "chat") { chat.start() }
+    queue.start()
+    queue.refresh()
   }
 
   func stop() {
     refreshing?.cancel()
     catalogue.stop()
     chat.stop()
+    queue.stop()
     listeners = [:]
     UserDefaults.standard.removeObject(forKey: "me")
   }
@@ -134,6 +138,8 @@ final class Session {
     switch update {
     case .opened:
       offline = false
+      // What changed while the events were lost comes from reading the queue again.
+      queue.refresh()
     case .lost:
       offline = true
     case .event(let event):

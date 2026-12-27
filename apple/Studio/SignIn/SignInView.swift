@@ -57,7 +57,7 @@ struct SignInView: View {
           }
           .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .prominent(glass: false)
         .controlSize(.large)
         .disabled(busy || !ready)
         .listRowBackground(Color.clear)
