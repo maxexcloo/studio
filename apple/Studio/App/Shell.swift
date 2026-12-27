@@ -269,7 +269,7 @@ struct RouteView: View {
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
     case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)
-    case .browse, .civitai, .reddit: BrowseRoutes(route: route)
+    case .browse, .civitai, .reddit, .find: BrowseRoutes(route: route)
     case .library, .libraryList, .libraryItem: LibraryRoutes(route: route)
     case .shares, .itemLinks: SharesRoutes(route: route)
     case .iterate, .trail: IterateRoutes(route: route)

@@ -29,6 +29,7 @@ final class Router {
     if immersed { return true }
     return switch self[place].last {
     case .item, .chat, .newChat, .characters, .comparison, .trail: true
+    case .find(let find): find.full
     default: false
     }
   }

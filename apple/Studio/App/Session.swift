@@ -15,6 +15,7 @@ final class Session {
   @ObservationIgnored var openWindow: ((Int) -> Void)?
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
+  @ObservationIgnored private(set) lazy var browse = BrowseStore(session: self)
 
   /// Dream's deck, projects and Taste, shared by their screens.
   @ObservationIgnored private(set) lazy var dream = Dream(session: self)
