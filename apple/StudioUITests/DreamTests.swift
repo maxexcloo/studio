@@ -220,6 +220,23 @@ final class DreamTests: XCTestCase {
     back()
   }
 
+  /// Deletes the fixture's discarded pictures for good, so run it last.
+  func testDeletingDiscards() throws {
+    guard ProcessInfo.processInfo.environment["DELETING"] != nil else { throw XCTSkip("It uses the fixture up") }
+    open()
+    pill("Discards")
+    app.buttons["Delete All…"].firstMatch.tap()
+    pause()
+    keep("delete-discards")
+    let unseen = app.switches.firstMatch
+    if unseen.exists { unseen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+    app.buttons["Delete"].firstMatch.tap()
+    pause(2)
+    keep("discards-deleted")
+    XCTAssertFalse(app.buttons["Select"].firstMatch.isEnabled)
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+  }
+
   func testDecidingSuggestions() {
     open()
     pill("Suggestions")
