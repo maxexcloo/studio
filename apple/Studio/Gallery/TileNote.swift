@@ -9,6 +9,8 @@ struct TileLook {
   let whole: Bool
   /// Marks what hasn't been opened.
   var unviewed = false
+  /// Offers Like and Dislike under the pointer.
+  var thumbs = false
 }
 
 /// What a tile says over its picture: its title, the settings that set it apart from its run, and the day it begins.

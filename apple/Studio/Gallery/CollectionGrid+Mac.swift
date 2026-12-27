@@ -10,6 +10,7 @@
     let columns: Int
     let insets: EdgeInsets
     let look: TileLook
+    let feed: Feed?
     @Binding var selection: Set<Int>?
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
@@ -17,11 +18,18 @@
     let menu: (StoreMedia) -> [MenuGroup]
     let delete: (Int) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator { feed == nil ? Coordinator(self) : FeedCoordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.make() }
     func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.update(to: self) }
 
-    final class Coordinator: NSObject, NSCollectionViewDelegateFlowLayout, NSCollectionViewPrefetching {
+    /// Feed's rows are each as tall as their picture. The grid's tiles are one size, which spares it asking for each.
+    final class FeedCoordinator: Coordinator {
+      @objc(collectionView:layout:sizeForItemAtIndexPath:) func collectionView(
+        _ view: NSCollectionView, layout: NSCollectionViewLayout, sizeForItemAt path: IndexPath
+      ) -> NSSize { size(at: path) }
+    }
+
+    class Coordinator: NSObject, NSCollectionViewDelegateFlowLayout, NSCollectionViewPrefetching {
       var grid: CollectionGrid
       private let scroll = NSScrollView()
       private let view = GridView()
@@ -72,6 +80,7 @@
         source.supplementaryViewProvider = { [weak self] view, kind, path in
           let heading = view.makeSupplementaryView(ofKind: kind, withIdentifier: Heading.id, for: path) as? Heading
           heading?.title.stringValue = self?.headings[path.section]?.title ?? ""
+          heading?.margin = self.map { Double($0.layout.sectionInset.left) } ?? 0
           return heading
         }
         scroll.contentView = UprightClip()
@@ -87,7 +96,7 @@
 
       private func fill(_ tile: TileItem, with id: Int) {
         guard let item = grid.list.item(id) else { return }
-        tile.show(item, pixels: pixels, session: grid.session, selecting: grid.selection != nil, look: grid.look)
+        tile.show(item, pixels: pixels, session: grid.session, selecting: grid.selection != nil, look: grid.look, feed: grid.feed)
       }
 
       func update(to grid: CollectionGrid) {
@@ -112,6 +121,16 @@
         }
       }
 
+      private var shape: Feed.Shape?
+
+      /// The height a feed's picture has to fit in.
+      private var room: Double { scroll.bounds.height - scroll.contentInsets.top - scroll.contentInsets.bottom }
+
+      fileprivate func size(at path: IndexPath) -> NSSize {
+        guard let feed = grid.feed, let item = source.itemIdentifier(for: path).flatMap(grid.list.item) else { return layout.itemSize }
+        return NSSize(width: side, height: feed.height(of: item, width: side, within: room))
+      }
+
       private func resize() {
         let width = scroll.bounds.width - scroll.contentInsets.left - scroll.contentInsets.right
         guard width > 0 else {
@@ -122,10 +141,19 @@
           }
           return
         }
-        guard width != self.width || grid.columns != columns else { return }
+        let shape = grid.feed.map { Feed.Shape(room: room, foot: $0.foot) }
+        guard width != self.width || grid.columns != columns || shape != self.shape else { return }
+        self.shape = shape
         (self.width, columns) = (width, grid.columns)
         let scale = view.window?.backingScaleFactor ?? 2
-        let side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
+        var side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
+        if grid.feed != nil {
+          side = min(side, Feed.widest)
+          layout.minimumLineSpacing = Feed.gap
+          let margin = ((width - side) / 2).rounded(.down)
+          layout.sectionInset = NSEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
+          for case let heading as Heading in view.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader) { heading.margin = margin }
+        }
         layout.itemSize = CGSize(width: side, height: side)
         layout.invalidateLayout()
         refill()
@@ -242,8 +270,7 @@
       func collectionView(_ view: NSCollectionView, prefetchItemsAt paths: [IndexPath]) {
         let items = paths.compactMap(source.itemIdentifier).compactMap(grid.list.item)
         guard let first = items.first else { return }
-        let size = CGSize(width: pixels, height: pixels)
-        let requests = items.map { ImageRequest(media: $0.shown.id, .thumb, pixels: size) }
+        let requests = items.map { TilePicture.request($0, pixels: pixels, large: grid.feed != nil) }
         let images = grid.session.account.images
         ahead[first.id] = Task { [weak self] in
           await images.prefetch(requests)
@@ -378,6 +405,8 @@
   private final class Heading: NSView, NSCollectionViewElement {
     static let id = NSUserInterfaceItemIdentifier("heading")
     let title = NSTextField(labelWithString: "")
+    /// How far in the pictures under it begin.
+    var margin = 0.0 { didSet { if margin != oldValue { needsLayout = true } } }
 
     override init(frame: NSRect) {
       super.init(frame: frame)
@@ -391,7 +420,7 @@
     override func layout() {
       super.layout()
       title.sizeToFit()
-      title.frame.origin = CGPoint(x: 12, y: 8)
+      title.frame.origin = CGPoint(x: 12 + margin, y: 8)
     }
   }
 
@@ -406,6 +435,7 @@
     override func prepareForReuse() {
       super.prepareForReuse()
       loader.clear()
+      tile.rates = nil
     }
 
     override var isSelected: Bool { didSet {
@@ -414,7 +444,7 @@
         tile.marked = isSelected
       } }
 
-    func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool, look: TileLook) {
+    func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool, look: TileLook, feed: Feed? = nil) {
       let note = look.notes[item.id]
       tile.picture.contentsGravity = look.whole ? .resizeAspect : .resizeAspectFill
       tile.picture.isOpaque = !look.whole
@@ -422,15 +452,17 @@
       if item.kind == "audio" {
         loader.clear()
         tile.picture.contents = nil
-        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: pixels / tile.scale), note: note, badges: look.badges, unviewed: look.unviewed), session)
+        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: feed == nil ? pixels / tile.scale : 120), note: note, badges: look.badges, unviewed: look.unviewed), session)
         tile.mark(nil, nil, nil, nil, nil, unviewed: false)
       } else {
         tile.host(nil, session)
-        loader.load(item, pixels: pixels, from: session.account.images) { [tile] image in tile.set(image) }
+        loader.load(item, pixels: pixels, large: feed != nil, from: session.account.images) { [tile] image in tile.set(image) }
         tile.mark(
           !look.badges ? nil : item.liked ? "hand.thumbsup.fill" : item.disliked ? "hand.thumbsdown.fill" : nil,
           look.badges ? item.length : nil, look.badges ? item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil } : nil, note?.foot, note?.day, unviewed: look.unviewed && item.viewedAt == nil)
       }
+      tile.show(row: feed?.row?(item), height: feed?.foot ?? 0)
+      tile.rates = look.thumbs && !selecting ? (item.liked, item.disliked, { session.rate(item, $0) }) : nil
       tile.select(selecting ? isSelected : nil)
       tile.marked = isSelected
       tile.setAccessibilityLabel(item.label)
@@ -465,6 +497,49 @@
     private var badges: [String: NSView] = [:]
     private var shade: CALayer?
     private var tick: NSImageView?
+    /// Feed's actions, under the picture.
+    private var row: NSHostingView<AnyView>?
+    private var foot = 0.0
+    /// Whether it is liked and disliked, and what rates it from under the pointer.
+    var rates: (liked: Bool, disliked: Bool, rate: (GalleryQuery.Rating) -> Void)? {
+      didSet {
+        if rates == nil { Thumbs.shared.leave(self) } else if Thumbs.shared.superview == self { Thumbs.shared.show(rates) }
+      }
+    }
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+      super.updateTrackingAreas()
+      guard tracking == nil else { return }
+      let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+      addTrackingArea(area)
+      tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+      guard rates != nil else { return }
+      addSubview(Thumbs.shared)
+      Thumbs.shared.show(rates)
+      needsLayout = true
+    }
+
+    override func mouseExited(with event: NSEvent) { Thumbs.shared.leave(self) }
+
+    func show(row next: AnyView?, height: Double) {
+      foot = height
+      if let next {
+        if let row {
+          row.rootView = next
+        } else {
+          let made = NSHostingView(rootView: next)
+          made.sizingOptions = []
+          addSubview(made)
+          row = made
+        }
+      }
+      row?.isHidden = next == nil || selecting
+      needsLayout = true
+    }
 
     init() {
       super.init(frame: .zero)
@@ -573,6 +648,12 @@
 
     override func layout() {
       super.layout()
+      var bounds = bounds
+      row?.frame = CGRect(x: 0, y: bounds.maxY - foot, width: bounds.width, height: foot)
+      bounds.size.height -= foot
+      if Thumbs.shared.superview == self {
+        Thumbs.shared.setFrameOrigin(CGPoint(x: (bounds.width - Thumbs.shared.frame.width) / 2, y: bounds.maxY - Thumbs.shared.frame.height - 6))
+      }
       picture.frame = bounds
       shade?.frame = bounds
       ring?.frame = bounds
@@ -603,5 +684,50 @@
         badges["rating"]?.setFrameOrigin(CGPoint(x: edge, y: note.frame.minY - size("rating").height - 3))
       }
     }
+  }
+
+  /// Like and Dislike over the tile under the pointer. One pair moves from tile to tile, as making buttons for each takes too long.
+  private final class Thumbs: NSView {
+    static let shared = Thumbs()
+    private let like = NSButton()
+    private let dislike = NSButton()
+    private var rate: (GalleryQuery.Rating) -> Void = { _ in }
+
+    init() {
+      super.init(frame: CGRect(x: 0, y: 0, width: 72, height: 30))
+      wantsLayer = true
+      layer?.backgroundColor = NSColor.black.withAlphaComponent(0.5).cgColor
+      layer?.cornerRadius = 15
+      for (index, button) in [like, dislike].enumerated() {
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.symbolConfiguration = NSImage.SymbolConfiguration(textStyle: .body)
+        button.frame = CGRect(x: 4 + Double(index) * 32, y: 0, width: 32, height: 30)
+        button.target = self
+        addSubview(button)
+      }
+      like.action = #selector(liked)
+      dislike.action = #selector(disliked)
+    }
+
+    required init?(coder: NSCoder) { fatalError("made in code") }
+
+    func show(_ rates: (liked: Bool, disliked: Bool, rate: (GalleryQuery.Rating) -> Void)?) {
+      guard let rates else { return }
+      rate = rates.rate
+      draw(like, "hand.thumbsup", rates.liked ? "Undo Like" : "Like", on: rates.liked, .systemGreen)
+      draw(dislike, "hand.thumbsdown", rates.disliked ? "Undo Dislike" : "Dislike", on: rates.disliked, .systemRed)
+    }
+
+    func leave(_ tile: NSView) { if superview == tile { removeFromSuperview() } }
+
+    private func draw(_ button: NSButton, _ symbol: String, _ title: String, on: Bool, _ colour: NSColor) {
+      button.image = NSImage(systemSymbolName: on ? symbol + ".fill" : symbol, accessibilityDescription: title)
+      button.contentTintColor = on ? colour : .white
+      button.toolTip = title
+    }
+
+    @objc private func liked() { rate(.star) }
+    @objc private func disliked() { rate(.hide) }
   }
 #endif

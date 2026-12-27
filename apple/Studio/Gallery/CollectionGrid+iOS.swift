@@ -9,6 +9,7 @@
     let columns: Int
     let insets: EdgeInsets
     let look: TileLook
+    let feed: Feed?
     @Binding var selection: Set<Int>?
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
@@ -16,7 +17,7 @@
     let menu: (StoreMedia) -> [MenuGroup]
     let delete: (Int) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator { feed == nil ? Coordinator(self) : FeedCoordinator(self) }
     func makeUIView(context: Context) -> UICollectionView { context.coordinator.make() }
 
     func updateUIView(_ view: UICollectionView, context: Context) {
@@ -24,7 +25,14 @@
       context.coordinator.update(to: self)
     }
 
-    final class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
+    /// Feed's rows are each as tall as their picture. The grid's tiles are one size, which spares it asking for each.
+    final class FeedCoordinator: Coordinator {
+      @objc(collectionView:layout:sizeForItemAtIndexPath:) func collectionView(
+        _ view: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt path: IndexPath
+      ) -> CGSize { size(at: path) }
+    }
+
+    class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
       var grid: CollectionGrid
       var refresh: RefreshAction?
       private var view: UICollectionView!
@@ -63,7 +71,9 @@
             : view.dequeueConfiguredReusableCell(using: picture, for: path, item: id)
         }
         let heading = UICollectionView.SupplementaryRegistration<Heading>(elementKind: UICollectionView.elementKindSectionHeader) {
-          [weak self] heading, _, path in heading.title.text = self?.headings[path.section]?.title
+          [weak self] heading, _, path in
+          heading.title.text = self?.headings[path.section]?.title
+          heading.margin = self.map { Double($0.layout.sectionInset.left) } ?? 0
         }
         source.supplementaryViewProvider = { view, _, path in view.dequeueConfiguredReusableSupplementary(using: heading, for: path) }
         return view
@@ -75,14 +85,20 @@
       private func fill(_ cell: UICollectionViewCell, with id: Int) {
         guard let item = grid.list.item(id) else { return }
         if let cell = cell as? TileCell {
-          cell.show(item, pixels: pixels, images: grid.session.account.images, look: grid.look)
+          cell.show(item, pixels: pixels, images: grid.session.account.images, look: grid.look, large: grid.feed != nil)
+          if let feed = grid.feed { cell.show(row: feed.row?(item), height: feed.foot) }
         } else {
-          let size = CGSize(width: side, height: side)
+          let foot = grid.feed?.foot ?? 0
+          let size = CGSize(width: side, height: grid.feed.map { $0.height(of: item, width: side, within: room) - foot } ?? side)
+          let row = grid.feed?.row?(item)
           let session = grid.session
           let look = grid.look
           cell.configurationUpdateHandler = { cell, state in
             cell.contentConfiguration = UIHostingConfiguration {
-              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges, unviewed: look.unviewed).environment(session)
+              VStack(spacing: 0) {
+                MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges, unviewed: look.unviewed).environment(session)
+                if let row { row.frame(height: foot).disabled(state.isEditing) }
+              }
             }
             .margins(.all, 0)
           }
@@ -111,6 +127,15 @@
 
       private var width = 0.0
       private var columns = 0
+      private var shape: Feed.Shape?
+
+      /// The height a feed's picture has to fit in.
+      private var room: Double { view.bounds.height - view.contentInset.top - view.contentInset.bottom }
+
+      fileprivate func size(at path: IndexPath) -> CGSize {
+        guard let feed = grid.feed, let item = source.itemIdentifier(for: path).flatMap(grid.list.item) else { return layout.itemSize }
+        return CGSize(width: side, height: feed.height(of: item, width: side, within: room))
+      }
 
       private func resize() {
         let width = view.bounds.width - view.contentInset.left - view.contentInset.right
@@ -122,13 +147,23 @@
           }
           return
         }
-        guard width != self.width || grid.columns != columns else { return }
+        let shape = grid.feed.map { Feed.Shape(room: room, foot: $0.foot) }
+        guard width != self.width || grid.columns != columns || shape != self.shape else { return }
+        self.shape = shape
         let animated = self.width == width
         (self.width, columns) = (width, grid.columns)
         let scale = view.traitCollection.displayScale
-        let side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
+        var side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
+        if grid.feed != nil {
+          side = min(side, Feed.widest)
+          layout.minimumLineSpacing = Feed.gap
+          let margin = ((width - side) / 2).rounded(.down)
+          layout.sectionInset = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
+          for case let heading as Heading in view.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader) { heading.margin = margin }
+        }
         let apply = { [self] in
           layout.itemSize = CGSize(width: side, height: side)
+          if grid.feed != nil { layout.invalidateLayout() }
           view.layoutIfNeeded()
         }
         if animated, !UIAccessibility.isReduceMotionEnabled {
@@ -187,7 +222,9 @@
       private func mark(_ path: IndexPath) {
         guard let id = source.itemIdentifier(for: path), let frame = layout.layoutAttributesForItem(at: path)?.frame else { return }
         let place = grid.place
-        let at = view.convert(frame, to: view.superview)
+        var picture = frame
+        picture.size.height -= grid.feed?.foot ?? 0
+        let at = view.convert(picture, to: view.superview)
         DispatchQueue.main.async { place((id, at)) }
       }
 
@@ -279,8 +316,7 @@
       func collectionView(_ view: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
         let items = paths.compactMap(source.itemIdentifier).compactMap(grid.list.item)
         guard let first = items.first else { return }
-        let size = CGSize(width: pixels, height: pixels)
-        let requests = items.map { ImageRequest(media: $0.shown.id, .thumb, pixels: size) }
+        let requests = items.map { TilePicture.request($0, pixels: pixels, large: grid.feed != nil) }
         let images = grid.session.account.images
         ahead[first.id] = Task { [weak self] in
           await images.prefetch(requests)
@@ -296,6 +332,8 @@
 
   private final class Heading: UICollectionReusableView {
     let title = UILabel()
+    /// How far in the pictures under it begin.
+    var margin = 0.0 { didSet { if margin != oldValue { setNeedsLayout() } } }
 
     override init(frame: CGRect) {
       super.init(frame: frame)
@@ -309,7 +347,7 @@
 
     override func layoutSubviews() {
       super.layoutSubviews()
-      title.frame = bounds.inset(by: UIEdgeInsets(top: 8, left: 12, bottom: 0, right: 12))
+      title.frame = bounds.inset(by: UIEdgeInsets(top: 8, left: 12 + margin, bottom: 0, right: 12 + margin))
     }
   }
 
@@ -343,10 +381,37 @@
       loader.clear()
     }
 
-    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline, look: TileLook) {
+    /// Feed's actions, under the picture.
+    private var row: (UIView & UIContentView)?
+    private var foot = 0.0
+
+    func show(row next: AnyView?, height: Double) {
+      foot = height
+      if let next {
+        let content = UIHostingConfiguration { next.frame(height: height) }.margins(.all, 0)
+        if let row {
+          row.configuration = content
+        } else {
+          let made = content.makeContentView()
+          contentView.addSubview(made)
+          row = made
+        }
+      }
+      row?.isHidden = next == nil
+      // The picture and its buttons are each reached on their own.
+      isAccessibilityElement = next == nil
+      picture.isAccessibilityElement = next != nil
+      picture.accessibilityLabel = accessibilityLabel
+      picture.accessibilityValue = accessibilityValue
+      picture.accessibilityTraits = accessibilityTraits
+      accessibilityElements = next == nil ? nil : [picture, row].compactMap { $0 }
+      setNeedsLayout()
+    }
+
+    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline, look: TileLook, large: Bool = false) {
       picture.contentMode = look.whole ? .scaleAspectFit : .scaleAspectFill
       picture.backgroundColor = look.whole ? .clear : .quaternarySystemFill
-      loader.load(item, pixels: pixels, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
+      loader.load(item, pixels: pixels, large: large, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
       let rated = look.badges && (item.liked || item.disliked)
       if rated {
         mark.image = item.liked ? Self.liked : Self.disliked
@@ -438,12 +503,19 @@
       }
       picture.alpha = state.isHighlighted && !state.isEditing ? 0.8 : 1
       accessibilityTraits = state.isEditing && state.isSelected ? [.image, .button, .selected] : [.image, .button]
+      if let row {
+        row.isUserInteractionEnabled = !state.isEditing
+        row.alpha = state.isEditing ? 0.4 : 1
+        picture.accessibilityTraits = accessibilityTraits
+      }
     }
     private var selecting = false
 
     override func layoutSubviews() {
       super.layoutSubviews()
-      let bounds = contentView.bounds
+      var bounds = contentView.bounds
+      row?.frame = CGRect(x: 0, y: bounds.maxY - foot, width: bounds.width, height: foot)
+      bounds.size.height -= foot
       picture.frame = bounds
       let edge = 6.0
       if made {

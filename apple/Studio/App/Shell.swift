@@ -247,7 +247,7 @@ private struct OpensSheets: ViewModifier {
   }
 #endif
 
-/// What just began, for a moment, opening Activity.
+/// What just began, for a moment, opening Activity; or what was just done, with Undo beside it.
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -255,17 +255,34 @@ struct NoticeBanner: View {
   var body: some View {
     ZStack {
       if let notice = session.notice {
-        Button(notice, systemImage: "sparkles") {
-          session.notice = nil
-          router.sheet = .activity
+        Group {
+          if let undo = session.undo {
+            HStack(spacing: 14) {
+              Text(notice).lineLimit(2)
+              Button("Undo") {
+                session.notice = nil
+                undo()
+              }
+              .buttonStyle(.borderless)
+              .fontWeight(.semibold)
+              .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular, in: .capsule)
+          } else {
+            Button(notice, systemImage: "sparkles") {
+              session.notice = nil
+              router.sheet = .activity
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .accessibilityHint("Opens Activity")
+          }
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .accessibilityHint("Opens Activity")
         .transition(.move(edge: .top).combined(with: .opacity))
         .task(id: session.noticed) {
           AccessibilityNotification.Announcement(notice).post()
-          guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+          guard (try? await Task.sleep(for: .seconds(session.undo == nil ? 2.5 : 8))) != nil else { return }
           session.notice = nil
         }
       }

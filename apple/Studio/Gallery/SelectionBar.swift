@@ -79,7 +79,15 @@ struct SelectionBar: View {
 
   private func rate(_ rating: GalleryQuery.Rating) {
     let ids = ids
-    Task { await session.rate(ids, rating) }
+    Task {
+      // Undo needs the ratings the items had, which reading thousands for would hold up.
+      let missing = ids.count { list.item($0) == nil }
+      if missing <= 500, let items = try? await read(ids), items.count == ids.count {
+        await session.rate(together: items, rating)
+      } else {
+        await session.rate(ids, rating)
+      }
+    }
   }
 
   /// The items chosen, asking Studio for those the list hasn't loaded.
@@ -125,11 +133,22 @@ struct SelectionBar: View {
 
   private func remove(_ ids: [Int], from collection: String) {
     Task {
-      await session.perform {
-        _ = try await session.send(
-          API.deleteGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids)))
+      let removed = await session.perform {
+        for start in stride(from: 0, to: ids.count, by: 100) {
+          _ = try await session.send(
+            API.deleteGalleryCollectionsMedia(
+              collection: collection, body: HttpapiCollectionMediaFormInput(ids: Array(ids[start..<min(start + 100, ids.count)]))))
+        }
         list.remove(Set(ids))
         selection = []
+      }
+      guard removed else { return }
+      let (session, list) = (session, list)
+      session.say("Removed From Collection") {
+        Task {
+          await session.collect(ids, in: collection)
+          await list.reload()
+        }
       }
     }
   }
