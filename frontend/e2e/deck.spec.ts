@@ -344,6 +344,16 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
     name: isPhone(page) ? "Discards" : "Dream",
     exact: true,
   });
+  // On desktop the toolbar shares Close's row, so no empty row sits over the tiles.
+  if (!isPhone(page)) {
+    const close = (await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox())!;
+    const more = (await sheet
+      .getByRole("button", { name: "More", exact: true })
+      .first()
+      .boundingBox())!;
+    expect(Math.abs(more.y + more.height / 2 - close.y - close.height / 2)).toBeLessThan(3);
+    expect(more.x + more.width).toBeLessThanOrEqual(close.x);
+  }
   await sheet.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveText("AllImagesVideos");
   await page.keyboard.press("Escape");
@@ -375,8 +385,16 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const bar = page.getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Dislike", exact: true })).toBeHidden();
+  // Nor does its key flip the dislike, which any request before the menu's opening would show.
+  let rated = false;
+  await page.route(`**/api/media/${results[0]}/verdict`, (route) => {
+    rated = true;
+    return route.continue();
+  });
+  await page.keyboard.press("d");
   await bar.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Dislike", exact: true })).toHaveCount(0);
+  expect(rated).toBe(false);
   await expect(page.getByRole("menuitem", { name: "Undo Dislike", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Add to Collection", exact: true })).toHaveCount(
     0,

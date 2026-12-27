@@ -62,7 +62,9 @@ export function Side(props: {
           </div>
           <Show when={props.side.facts}>
             {(facts) => (
-              <span class="line-clamp-1 block text-[11px] font-normal text-muted">{facts()}</span>
+              <span class="line-clamp-2 text-[11px] font-normal wrap-anywhere text-muted">
+                {facts()}
+              </span>
             )}
           </Show>
         </div>
