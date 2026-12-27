@@ -79,7 +79,7 @@ enum Route: Hashable {
   case iterate, trail(String)
   case comparisons, comparison(Int)
   case storyboards, storyboard(Int)
-  case characters
+  case characters, character(Int)
   case settings, notifications, settingsPage(SettingsPage)
   case web(WebPage)
 
@@ -98,7 +98,7 @@ enum Route: Hashable {
     case .shares, .itemLinks: "shares"
     case .settingsPage(let page): page.plugin
     case .gallery(let query), .review(let query): query.view.plugin
-    case .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
+    case .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .character, .settings, .notifications, .web: nil
     // Taste's tidy-ups show there too, with or without Dream.
     case .dreamSuggestions: nil
     }
@@ -111,7 +111,7 @@ enum Route: Hashable {
     case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: .dream
     case .chats, .chat, .newChat: .chat
     case .browse, .civitai, .reddit, .find: .browse
-    case .library, .libraryList, .libraryItem, .characters, .shares: .library
+    case .library, .libraryList, .libraryItem, .characters, .character, .shares: .library
     default: .gallery
     }
   }

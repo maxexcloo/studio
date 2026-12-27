@@ -49,6 +49,7 @@ struct ModelSettings: View {
         Section("Text") {
           Picker(selection: chosen(mine?.textModel) { StorePreferencesInput(textModel: $0) }) {
             Text(unset(studio?.textModel, text.map(\.automatic), name: { id in texts.first { $0.id == id }?.name ?? id })).tag("")
+            if let gone { Text(catalogue.model(gone)?.name ?? gone).tag(gone) }
             ForEach(texts, id: \.id) { Text($0.name).tag($0.id) }
           } label: {
             Text("Text Model")
@@ -80,6 +81,9 @@ struct ModelSettings: View {
     }
     .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
+
+  /// The model chosen, where Studio no longer lists it.
+  private var gone: String? { mine?.textModel.flatMap { id in id.isEmpty || texts.contains { $0.id == id } ? nil : id } }
 
   private func chosen(_ value: String?, _ change: @escaping (String) -> StorePreferencesInput) -> Binding<String> {
     Binding { value ?? "" } set: { catalogue.save(change($0)) }

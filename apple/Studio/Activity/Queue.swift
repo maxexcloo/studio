@@ -17,6 +17,9 @@ final class QueuedJob: Identifiable {
   private(set) var title = ""
   /// Why it failed, in one plain sentence.
   private(set) var failure: String?
+  /// Its place in Studio's line, counting from 1, and about when it starts.
+  fileprivate(set) var place: Int?
+  fileprivate(set) var starts: Date?
 
   /// Its latest moves, from which its pace comes.
   @ObservationIgnored private var marks: [(at: Date, progress: Int)] = []
@@ -35,6 +38,14 @@ final class QueuedJob: Identifiable {
   var queued: Bool { job.status == "queued" }
   var failed: Bool { job.status == "failed" }
   var began: Date? { job.startedAt.map(Date.init(milliseconds:)) }
+
+  /// When it starts, or tries again, counted down.
+  func due(at now: Date) -> String? {
+    func clock(_ date: Date) -> String { Duration.seconds(date.timeIntervalSince(now)).formatted(.time(pattern: .minuteSecond)) }
+    if failed, let again = job.retryAt.map(Date.init(milliseconds:)) { return again > now ? "Retrying in \(clock(again))" : "Retrying…" }
+    if queued, let starts, starts > now { return "Starts in ~\(clock(starts))" }
+    return nil
+  }
 
   private func read() {
     title = job.shortTitle
@@ -73,6 +84,8 @@ final class Queue {
   /// Files coming onto Radiance's disks, which administrators see.
   private(set) var downloads: [LibraryTitledDownload] = []
   private(set) var services: [HttpapiServiceDiagnostic] = []
+  /// How new images share the GPUs, which administrators see.
+  private(set) var gpuUse: PluginAppSetting?
   /// Each model's usual run time in milliseconds.
   private(set) var times: [String: Double] = [:]
   /// The running job oldest at work, whose progress shows wherever the person is.
@@ -103,6 +116,13 @@ final class Queue {
   var isEmpty: Bool { sections.isEmpty && downloads.isEmpty }
   var paused: Bool { state?.paused == true || state?.held == true }
 
+  /// The share done of the files coming down, while any are.
+  var received: Double? {
+    let coming = downloads.filter { $0.state == "downloading" && ($0.total ?? 0) > 0 }
+    let total = coming.reduce(0) { $0 + ($1.total ?? 0) }
+    return total > 0 ? Double(coming.reduce(0) { $0 + $1.received }) / Double(total) : nil
+  }
+
   // MARK: Reading
 
   /// Reads the whole queue, as when Studio's events begin or were missed.
@@ -132,7 +152,10 @@ final class Queue {
       } catch {
         if !Task.isCancelled { problem = error.localizedDescription }
       }
-      if let times = try? await session.send(API.getModelsTimes()) { self.times = times }
+      if let times = try? await session.send(API.getModelsTimes()) {
+        self.times = times
+        lineUp()
+      }
       if session.administrator, let list = try? await session.send(API.getLibraryDownloads()) { downloads = list.downloads }
     }
   }
@@ -141,12 +164,20 @@ final class Queue {
     if let list = try? await session.send(API.getServicesStatus()) { services = list }
   }
 
+  func readGPUUse() async {
+    if let all = try? await session.send(API.getAdminSettings()) { gpuUse = all.first { $0.key == Self.gpuUseKey } }
+  }
+
+  private static let gpuUseKey = "radiance.gpu-use"
+
   private func receive(_ event: StudioEvent) {
     switch event {
     case .jobQueued(let job), .jobFailed(let job), .jobCancelling(let job), .jobFallback(let job), .jobProgress(let job),
       .jobDone(let job), .jobCancelled(let job):
       if take(job) { arrange() }
-    case .jobStep(let step): jobs[step.id]?.move(to: step.progress, phase: step.phase)
+    case .jobStep(let step):
+      jobs[step.id]?.move(to: step.progress, phase: step.phase)
+      if waiting > 0, linedUp.timeIntervalSinceNow < -5 { lineUp() }
     case .jobPartial(let partial): show(partial)
     case .queueMoved(let moved):
       moved.forEach { take($0) }
@@ -157,9 +188,16 @@ final class Queue {
       if drifted { again() }
     case .queueCleared, .reset: again()
     case .libraryDownload(let download):
+      if let before = downloads.first(where: { $0.id == download.id }), before.underWay { tell(download) }
       if let at = downloads.firstIndex(where: { $0.id == download.id }) { downloads[at] = download } else { downloads.insert(download, at: 0) }
     default: break
     }
+  }
+
+  /// Says a file that was on its way has come, or hasn't.
+  private func tell(_ file: LibraryTitledDownload) {
+    if file.state == "done" { session.notice = "\(file.shownTitle) \(file.from == nil ? "is ready" : "moved")" }
+    if file.state == "failed" { session.notice = "\(file.shownTitle) didn't \(file.from == nil ? "download" : "move")" }
   }
 
   /// Takes a job's news unless later news came first. Returns whether the list changes shape.
@@ -219,7 +257,42 @@ final class Queue {
       let counts = (jobs.values.count { $0.queued }, jobs.values.count { $0.failed && !$0.job.stale })
       if waiting != counts.0 { waiting = counts.0 }
       if failures != counts.1 { failures = counts.1 }
+      lineUp()
     }
+  }
+
+  @ObservationIgnored private var linedUp = Date.distantPast
+
+  /// Works out each waiting job's place and about when it starts. Local and cloud work each keep a line, and work
+  /// that is held lets the rest past.
+  private func lineUp() {
+    let now = Date.now
+    linedUp = now
+    func usual(_ job: StoreJob) -> Double {
+      times[job.model].map { $0 / 1000 } ?? (job.kind == "video" ? 90 : job.kind == "audio" ? 30 : 20)
+    }
+    var ahead: [Bool: Double] = [:]
+    for entry in jobs.values where entry.live {
+      let left = entry.left(at: now, usually: usual(entry.job) * 1000) ?? (entry.began == nil ? usual(entry.job) : 0)
+      let cloud = entry.job.provider == .cloud
+      ahead[cloud] = min(ahead[cloud] ?? left, left)
+    }
+    for (index, entry) in jobs.values.filter(\.queued).sorted(by: { $0.job.precedes($1.job) }).enumerated() {
+      let cloud = entry.job.provider == .cloud
+      let wait = ahead[cloud] ?? 0
+      let held = holds(entry.job)
+      let starts = paused || held || wait < 1 ? nil : now.addingTimeInterval(wait)
+      if entry.place != index + 1 { entry.place = index + 1 }
+      // A second or two either way isn't worth drawing the row again.
+      if (starts == nil) != (entry.starts == nil) || abs(starts?.timeIntervalSince(entry.starts ?? now) ?? 0) > 3 { entry.starts = starts }
+      if !held { ahead[cloud] = wait + usual(entry.job) }
+    }
+  }
+
+  /// Whether a job's run is paused, or its model is held there after failing.
+  func holds(_ job: StoreJob) -> Bool {
+    guard let state else { return false }
+    return state.heldGroups.contains(job.groupId) || state.heldModels.contains { $0.group == job.groupId && $0.model == job.model }
   }
 
   // MARK: Pictures so far
@@ -284,6 +357,17 @@ final class Queue {
   func retryHeld(group: Int, switching: Bool) {
     act {
       self.report(try await self.session.send(API.postQueueGroupsRetryHeld(group: group, body: HttpapiHeldFormInput(switch: switching))))
+    }
+  }
+  func use(gpu use: String) {
+    let before = gpuUse
+    gpuUse?.value = .string(use)
+    Task {
+      let saved = await session.perform {
+        let all = try await session.send(API.putAdminSettings(key: Self.gpuUseKey, body: PluginSettingChangeInput(value: .string(use))))
+        gpuUse = all.first { $0.key == Self.gpuUseKey }
+      }
+      if !saved { gpuUse = before }
     }
   }
   func speed(group: Int, _ speed: String) {

@@ -76,6 +76,7 @@ struct Upload: Identifiable, Equatable {
   let file: URL
   var sending = false
   var problem: String?
+  fileprivate var work: Task<[HttpapiUploadResult], Error>?
 
   var name: String { file.deletingPathExtension().lastPathComponent }
 }
@@ -110,7 +111,8 @@ extension Session {
         last = try await upload(file)
         sent += 1
       } catch {
-        failed.append(uploads.first { $0.id == file.id } ?? file)
+        // One stopped as it went has left the list.
+        if let kept = uploads.first(where: { $0.id == file.id }) { failed.append(kept) }
       }
     }
     if failed.isEmpty, sent > 0 { notice = sent == 1 ? "Imported" : "Imported \(sent) Files" }
@@ -118,6 +120,12 @@ extension Session {
       problem = failed.count == 1 ? "\(first.name): \(first.problem ?? "")" : "\(failed.count) files couldn't be imported. They are in Activity to try again."
     }
     if let last { brought = last }
+  }
+
+  func stop(_ file: Upload) {
+    let work = uploads.first { $0.id == file.id }?.work
+    uploads.removeAll { $0.id == file.id }
+    work?.cancel()
   }
 
   /// Sends one again that failed.
@@ -134,9 +142,10 @@ extension Session {
     func set(_ change: (inout Upload) -> Void) {
       if let index = uploads.firstIndex(where: { $0.id == file.id }) { change(&uploads[index]) }
     }
-    set { ($0.sending, $0.problem) = (true, nil) }
+    let work = Task { try await send(API.postMediaImport(files: [UploadFile(file.file)])) }
+    set { ($0.sending, $0.problem, $0.work) = (true, nil, work) }
     do {
-      let result = try await send(API.postMediaImport(files: [UploadFile(file.file)])).first
+      let result = try await work.value.first
       guard let media = result?.media else { throw Refusal(result?.error ?? "It couldn't be imported.") }
       uploads.removeAll { $0.id == file.id }
       return media

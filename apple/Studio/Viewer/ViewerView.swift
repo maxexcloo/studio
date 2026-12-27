@@ -121,7 +121,7 @@ struct ViewerView: View {
       .onKeyPress(.leftArrow) { step(-1) }
       .onKeyPress(.rightArrow) { step(1) }
       .onKeyPress("f") { rate(.star) }
-      .onKeyPress("x") { rate(.hide) }
+      .onKeyPress("d") { rate(.hide) }
       .onKeyPress("a") { act(.accept) { session.dream.accept([$0.id]) } }
       .onKeyPress("c") {
         withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }

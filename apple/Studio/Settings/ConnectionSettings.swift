@@ -8,6 +8,7 @@ struct ConnectionSettings: View {
   @State private var status: CivitaiSyncStatus?
   @State private var connecting = false
   @State private var leaving = false
+  @State private var checking = false
   @State private var key = ""
 
   var body: some View {
@@ -25,10 +26,16 @@ struct ConnectionSettings: View {
           Button("Sync Now") { sync() }.disabled(status.syncing)
           Button("Disconnect…", role: .destructive) { leaving = true }
         } else {
-          Button("Connect…") {
+          Button {
             key = ""
             connecting = true
+          } label: {
+            HStack {
+              Text(checking ? "Connecting…" : "Connect…")
+              if checking { ProgressView().controlSize(.small) }
+            }
           }
+          .disabled(checking)
         }
       }
     }
@@ -45,7 +52,11 @@ struct ConnectionSettings: View {
       Button("Connect") {
         let given = key.trimmed
         key = ""
-        Task { await session.perform { status = try await session.send(API.putCivitaiSync(body: CivitaiKeyFormInput(key: given))) } }
+        checking = true
+        Task {
+          await session.perform { status = try await session.send(API.putCivitaiSync(body: CivitaiKeyFormInput(key: given))) }
+          checking = false
+        }
       }
       .disabled(key.trimmed.isEmpty)
     } message: {

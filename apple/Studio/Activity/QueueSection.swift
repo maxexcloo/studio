@@ -151,6 +151,14 @@ nonisolated extension StoreJob {
     return [Self.origins[origin] ?? origin, originDetail ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
+  /// How local work under way or waiting shares the GPUs, where its model runs both ways.
+  func speedName(twoWays: Bool) -> String? {
+    guard status == "running" || status == "queued", provider != .cloud else { return nil }
+    if speed == "full-speed" { return "Full Speed" }
+    if speed == "side-by-side" || sideBySide == true { return "Side by Side" }
+    return twoWays ? "Full Speed" : nil
+  }
+
   var actionName: String? {
     switch action {
     case "animate": "Animate"
@@ -169,6 +177,12 @@ nonisolated extension StoreJob {
 nonisolated protocol Failing {
   var kind: String { get }
   var error: String? { get }
+}
+
+/// Why a model is held in a run.
+nonisolated struct HeldReason: Failing {
+  let kind: String
+  let error: String?
 }
 
 nonisolated extension StoreJob: Failing {}
@@ -231,4 +245,9 @@ nonisolated extension StoreJob {
     if action == "upscale" { return .upscale }
     return kind == "video" ? .video : kind == "audio" ? .audio : .image
   }
+}
+
+nonisolated extension LibraryTitledDownload {
+  var underWay: Bool { ["queued", "downloading", "copied", "checking"].contains(state) }
+  var shownTitle: String { title.flatMap { $0.isEmpty ? nil : $0 } ?? (name as NSString).deletingPathExtension }
 }

@@ -51,6 +51,11 @@ struct StudioCommands: Commands {
           .keyboardShortcut("0")
       }
     }
+    CommandGroup(replacing: .help) {
+      Button("Keyboard Shortcuts") { app.session?.router.follow(.settingsPage(.shortcuts)) }
+        .keyboardShortcut("?")
+        .disabled(app.session == nil)
+    }
     // What the item's own menu holds, with keys for the actions used most.
     CommandMenu("Item") {
       if let session = app.session, let item {
