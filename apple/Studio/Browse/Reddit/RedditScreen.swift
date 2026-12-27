@@ -188,6 +188,7 @@ struct RedditScreen: View {
           .frame(maxWidth: 560)
           .padding(.horizontal, 12)
       }
+      if hasOwn { PlaceActions { own } }
       if query.source == .listing, !query.listing.search.isEmpty {
         HStack(spacing: 8) {
           FilterChip(label: "Search: \(query.listing.search)") {
@@ -269,10 +270,8 @@ struct RedditScreen: View {
   // MARK: Toolbar
 
   @ToolbarContentBuilder private func toolbar(_ list: FindList) -> some ToolbarContent {
-    if let selection {
-      ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItem(placement: .principal) { Text(selection.isEmpty ? "Select Posts" : "\(selection.count) Selected").font(.headline) }
-      ToolbarItemGroup(placement: .primaryAction) { FindSelectionActions(list: list, selection: $selection) }
+    if selection != nil {
+      FindSelectionBar(list: list, selection: $selection)
     } else {
       ToolbarItem(placement: .principal) {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
@@ -280,13 +279,13 @@ struct RedditScreen: View {
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(reddit.choices.filters)
         Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts }
+        if query.kind != .posts, !query.liked {
+          Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
+        }
         Menu("View", systemImage: "ellipsis") {
-          if query.kind != .posts, !query.liked {
-            Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
-          }
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }
-          own
+          goTo
         }
         .accessibilityIdentifier("view-menu")
       }
@@ -388,6 +387,25 @@ struct RedditScreen: View {
   }
 
   /// What the place itself can have done.
+  private var hasOwn: Bool {
+    if case .liked(let name?) = query.source { return name != RedditStore.liked }
+    guard query.source == .listing, query.listing.search.isEmpty else { return false }
+    return member != nil || feed != nil || query.listing.place.contains("+")
+  }
+
+  /// Where Reddit opens, and the place on Reddit itself.
+  @ViewBuilder private var goTo: some View {
+    if query.source == .listing, query.listing.search.isEmpty {
+      let place = query.listing.place
+      Section {
+        if hasOwn {
+          Toggle("Open First", systemImage: "house", isOn: Binding { reddit.choices.home == place } set: { reddit.choices.home = $0 ? place : "" })
+        }
+        if let url = reddit.url(place.isEmpty ? "/" : place) { Link(destination: url) { Label("Open on Reddit", systemImage: "arrow.up.right.square") } }
+      }
+    }
+  }
+
   @ViewBuilder private var own: some View {
     if case .liked(let name?) = query.source, name != RedditStore.liked {
       Section {
@@ -425,17 +443,13 @@ struct RedditScreen: View {
             browse.sheet = .feed(FeedStart(subreddits: place.dropFirst(3).split(separator: "+").map(String.init)))
           }
         }
-        if member != nil || feed != nil || place.contains("+") {
-          Toggle("Open First", systemImage: "house", isOn: Binding { reddit.choices.home == place } set: { reddit.choices.home = $0 ? place : "" })
-        }
-        if let url = reddit.url(place.isEmpty ? "/" : place) { Link(destination: url) { Label("Open on Reddit", systemImage: "arrow.up.right.square") } }
       }
       if let feed {
-        Button("Delete Feed…", systemImage: "trash", role: .destructive) {
-          browse.confirming = Confirmation(title: "Delete Feed", message: "“\(feed.name)” is removed from your feeds.", action: "Delete") {
-            reddit.save(reddit.feedInputs.filter { $0.id != feed.id })
-            go("")
-          }
+        Button("Delete Feed", systemImage: "trash", role: .destructive) {
+          let before = reddit.feedInputs
+          reddit.save(before.filter { $0.id != feed.id })
+          go("")
+          browse.notice = Notice(text: "Deleted \(feed.name)", action: ("Undo", { reddit.save(before) }))
         }
       }
     }

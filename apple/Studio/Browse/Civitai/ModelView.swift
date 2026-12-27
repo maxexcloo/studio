@@ -9,6 +9,7 @@ struct ModelView: View {
 
   @State private var asked: Int?
   @State private var model: CivitaiModel?
+  @State private var about: AttributedString?
   @State private var failure: String?
 
   init(id: Int, version: Int?) {
@@ -51,6 +52,8 @@ struct ModelView: View {
           let liked = browse.liked(find)
           Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
             .tint(liked ? .green : nil)
+          Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
+          Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
           Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }
         }
       }
@@ -61,7 +64,9 @@ struct ModelView: View {
 
   private func load() async {
     do {
-      model = try await civitai.model(id)
+      let found = try await civitai.model(id)
+      if let text = found.description, !text.isEmpty { about = await PlainHTML.all(markdown: [text]).first }
+      model = found
       failure = nil
     } catch is CancellationError {
     } catch {
@@ -108,7 +113,7 @@ struct ModelView: View {
         }
       }
       if let version { Section("Version") { VersionRows(model: model, version: version, asked: $asked) } }
-      if let text = model.description, !text.isEmpty { Section("About") { LongText(text: PlainHTML.markdown(text)) } }
+      if let about { Section("About") { LongText(text: about) } }
       if let version, !version.trainedWords.isEmpty {
         Section("Trigger Words") {
           ForEach(version.trainedWords, id: \.self) { word in
@@ -147,6 +152,7 @@ struct ModelView: View {
       if let version { facts(model, version) }
       CivitaiComments(kind: "model", id: model.id)
     }
+    .contentMargins(.top, 8, for: .scrollContent)
   }
 
   /// What runs it here, or that nothing does.

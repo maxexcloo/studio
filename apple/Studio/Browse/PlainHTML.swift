@@ -3,8 +3,12 @@ import SwiftUI
 
 /// Reddit's small HTML and Civitai's Markdown as text SwiftUI shows, without a web view.
 nonisolated enum PlainHTML {
-  /// Its words alone, for a tile.
-  static func text(_ html: String) -> String { String(attributed(html).characters.prefix(400)) }
+  /// Its first words alone, for a tile.
+  @concurrent static func excerpt(_ html: String) async -> String { String(attributed(html).characters.prefix(400)) }
+
+  /// Many at once, such as a post's comments.
+  @concurrent static func all(_ html: [String]) async -> [AttributedString] { html.map(attributed) }
+  @concurrent static func all(markdown: [String]) async -> [AttributedString] { markdown.map(PlainHTML.markdown) }
 
   /// Paragraphs, lists, quotes, links and emphasis; anything else shows as its words.
   static func attributed(_ html: String) -> AttributedString {

@@ -228,16 +228,17 @@ struct CivitaiComments: View {
   let kind: String
   let id: Int
 
-  @State private var comments: [CivitaiComment] = []
+  @State private var comments: [(comment: CivitaiComment, text: AttributedString)] = []
   @State private var next: String?
   @State private var failed = false
 
   var body: some View {
     Section {
-      ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
+      ForEach(Array(comments.enumerated()), id: \.offset) { _, item in
+        let comment = item.comment
         CommentRow(
           author: comment.author, created: comment.created, depth: comment.depth,
-          score: comment.likes.flatMap { $0 > 0 ? ($0, "hand.thumbsup", "Likes") : nil }, text: PlainHTML.markdown(comment.body)
+          score: comment.likes.flatMap { $0 > 0 ? ($0, "hand.thumbsup", "Likes") : nil }, text: item.text
         ) {}
       }
       if failed {
@@ -257,7 +258,8 @@ struct CivitaiComments: View {
   private func read() async {
     do {
       let page = try await session.send(API.getCivitaiComments(cursor: next, id: String(id), kind: kind))
-      comments += page.items
+      let texts = await PlainHTML.all(markdown: page.items.map(\.body))
+      comments += zip(page.items, texts).map { ($0, $1) }
       next = page.cursor.flatMap { $0.isEmpty ? nil : $0 }
       failed = false
     } catch is CancellationError {

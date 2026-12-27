@@ -137,8 +137,8 @@ struct FindTile: View, Equatable {
   private var words: some View {
     VStack(alignment: .leading, spacing: 6) {
       if headed { Text(find.title).font(.subheadline.weight(.semibold)).lineLimit(4) }
-      if case .post(let post) = find, let text = post.text {
-        Text(PlainHTML.text(text)).font(.caption).foregroundStyle(.secondary)
+      if case .post(let post) = find, let text = session.browse.excerpt(post) {
+        Text(text).font(.caption).foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
       if headed { Text(find.byline).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }

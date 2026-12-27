@@ -31,6 +31,7 @@ final class BrowseStore {
   private(set) var busy: Set<Find.ID> = []
 
   @ObservationIgnored private var shapes: [String: Double] = [:]
+  @ObservationIgnored private var excerpts: [String: String] = [:]
   @ObservationIgnored private var lists: [FindQuery: FindList] = [:]
   @ObservationIgnored private var recent: [FindQuery] = []
   @ObservationIgnored private var started: Set<Site> = []
@@ -89,8 +90,12 @@ final class BrowseStore {
   /// A picture's width over height, a portrait's until it is known.
   func ratio(_ picture: FindPicture) -> Double { picture.ratio ?? shapes[picture.thumbnail] ?? 0.8 }
 
+  /// The first words of a post without a picture, read before its tile shows.
+  func excerpt(_ post: RedditPost) -> String? { excerpts[post.id] }
+
   /// Learns the shape of a find's first picture where its site doesn't say, giving up after a while.
   func measure(_ find: Find) async {
+    if case .post(let post) = find, post.media.isEmpty, let text = post.text { excerpts[post.id] = await PlainHTML.excerpt(text) }
     guard let picture = find.pictures.first, picture.ratio == nil, shapes[picture.thumbnail] == nil else { return }
     let images = session.account.images
     let request = ImageRequest(address: picture.thumbnail, pixels: CGSize(width: 256, height: 256))

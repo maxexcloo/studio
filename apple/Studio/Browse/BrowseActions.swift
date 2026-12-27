@@ -445,6 +445,9 @@ struct FindSource: View {
         }))
       }
     }
-    if let page = browse.page(find) { Link(destination: page) { Label("Open on \(find.site.title)", systemImage: "arrow.up.right.square") } }
+    if let page = browse.page(find) {
+      Link(destination: page) { Label("Open on \(find.site.title)", systemImage: "arrow.up.right.square") }
+      ShareLink(item: page)
+    }
   }
 }

@@ -78,6 +78,9 @@ struct PostDetails: View {
   @State private var made: MediaAIMetadata?
   @State private var order = Order.best
   @State private var failed = false
+  /// The post's words and its comments', read into text away from the screen.
+  @State private var words: AttributedString?
+  @State private var texts: [AttributedString] = []
 
   private var browse: BrowseStore { session.browse }
   private var full: RedditPost? { page?.post }
@@ -95,7 +98,7 @@ struct PostDetails: View {
           }
         }
       }
-      if let text = post.text ?? full?.text, !text.isEmpty { LongText(text: PlainHTML.attributed(text), lines: 16) }
+      if let words { LongText(text: words, lines: 16) }
       if let link = post.link, let url = URL(string: link) { Link(link, destination: url).lineLimit(3) }
     }
     .environment(\.openURL, OpenURLAction(handler: follow))
@@ -160,10 +163,11 @@ struct PostDetails: View {
     Section {
       if let page {
         if page.comments.isEmpty { Text("No Comments").foregroundStyle(.secondary) }
-        ForEach(Array(page.comments.enumerated()), id: \.offset) { _, comment in
+        ForEach(Array(zip(page.comments, texts).enumerated()), id: \.offset) { _, item in
+          let comment = item.0
           CommentRow(
             author: "u/\(comment.author)", created: comment.created, depth: comment.depth,
-            score: comment.score.map { ($0, "arrow.up", "Score") }, original: comment.op == true, text: PlainHTML.attributed(comment.body)
+            score: comment.score.map { ($0, "arrow.up", "Score") }, original: comment.op == true, text: item.1
           ) {
             if let made = comment.metadata, made.prompt?.isEmpty == false {
               Button("Use Prompt", systemImage: "text.quote") { browse.usePrompt(made) }.buttonStyle(.bordered).controlSize(.small)
@@ -190,7 +194,11 @@ struct PostDetails: View {
   private func read() async {
     failed = false
     do {
-      page = try await browse.reddit.page(post.id, in: post.subreddit, sort: order == .best ? nil : order.rawValue)
+      if words == nil, let text = post.text { words = await PlainHTML.all([text]).first }
+      let read = try await browse.reddit.page(post.id, in: post.subreddit, sort: order == .best ? nil : order.rawValue)
+      if words == nil, let text = read.post?.text, !text.isEmpty { words = await PlainHTML.all([text]).first }
+      texts = await PlainHTML.all(read.comments.map(\.body))
+      page = read
     } catch is CancellationError {
     } catch {
       failed = page == nil
@@ -223,7 +231,7 @@ struct UserComments: View {
   @Environment(\.dismiss) private var dismiss
   let name: String
 
-  @State private var comments: [RedditComment] = []
+  @State private var comments: [(comment: RedditComment, text: AttributedString)] = []
   @State private var next: String?
   @State private var read = false
   @State private var failure: String?
@@ -231,7 +239,8 @@ struct UserComments: View {
   var body: some View {
     NavigationStack {
       List {
-        ForEach(Array(comments.enumerated()), id: \.offset) { index, comment in
+        ForEach(Array(comments.enumerated()), id: \.offset) { index, item in
+          let comment = item.comment
           VStack(alignment: .leading, spacing: 4) {
             if let post = comment.post {
               Button(post.title) {
@@ -243,7 +252,7 @@ struct UserComments: View {
             }
             CommentRow(
               author: comment.post.map { "r/\($0.subreddit)" } ?? "", created: comment.created, depth: 0,
-              score: comment.score.map { ($0, "arrow.up", "Score") }, text: PlainHTML.attributed(comment.body)
+              score: comment.score.map { ($0, "arrow.up", "Score") }, text: item.text
             ) {}
           }
           .onAppear { if index == comments.count - 1, next != nil { Task { await load() } } }
@@ -273,7 +282,8 @@ struct UserComments: View {
   private func load() async {
     do {
       let page = try await session.send(API.getRedditUsersComments(name: name, after: next))
-      comments += page.items
+      let texts = await PlainHTML.all(page.items.map(\.body))
+      comments += zip(page.items, texts).map { ($0, $1) }
       next = page.next.flatMap { $0.isEmpty ? nil : $0 }
       (read, failure) = (true, nil)
     } catch is CancellationError {

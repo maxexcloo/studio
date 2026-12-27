@@ -109,7 +109,28 @@ extension View {
 }
 
 /// What a selection can have done to it.
-struct FindSelectionActions: View {
+struct FindSelectionBar: ToolbarContent {
+  let list: FindList
+  @Binding var selection: Set<Find.ID>?
+
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .cancellationAction) { Button("Done") { selection = nil } }
+    ToolbarItem(placement: .principal) {
+      Text(selection?.isEmpty != false ? "Select Items" : "\(selection?.count ?? 0) Selected").font(.headline)
+    }
+    ToolbarItem(placement: .primaryAction) {
+      let shown = Set(list.items.map(\.id))
+      Button(selection == shown ? "Select None" : "Select All") { selection = selection == shown ? [] : shown }
+    }
+    #if os(iOS)
+      ToolbarItemGroup(placement: .bottomBar) { FindSelectionActions(list: list, selection: $selection) }
+    #else
+      ToolbarItemGroup(placement: .primaryAction) { FindSelectionActions(list: list, selection: $selection) }
+    #endif
+  }
+}
+
+private struct FindSelectionActions: View {
   @Environment(Session.self) private var session
   let list: FindList
   @Binding var selection: Set<Find.ID>?
@@ -129,8 +150,6 @@ struct FindSelectionActions: View {
       if session.has(plugin: "dream") { ProjectMenu(finds: finds) }
     }
     .disabled(finds.isEmpty)
-    let shown = Set(list.items.map(\.id))
-    Button(selection == shown ? "Select None" : "Select All", systemImage: "checklist") { selection = selection == shown ? [] : shown }
   }
 
   /// Leaves what didn't import selected, for another try.
@@ -146,6 +165,24 @@ struct FindSelectionActions: View {
     }
     let failed = await browse.importEach(things.filter { browse.imported($0.find, $0.index) == nil })
     selection = failed.isEmpty ? nil : Set(failed.map(\.find.id))
+  }
+}
+
+/// A place's own actions, in view above its tiles.
+struct PlaceActions<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) { content }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.bordered)
+        .menuStyle(.button)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+    }
+    .scrollIndicators(.hidden)
   }
 }
 

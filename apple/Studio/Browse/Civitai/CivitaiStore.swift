@@ -30,6 +30,9 @@ final class CivitaiStore {
   private(set) var agent = false
   private(set) var downloads: [AgentDownload] = []
   private(set) var ready = false
+  /// The Civitai models this Studio has.
+  private(set) var owned: Set<Int> = []
+  @ObservationIgnored private var suited: [String: [HttpapiModelEntry]] = [:]
 
   @ObservationIgnored private var samples: [Int: [CivitaiItem]] = [:]
   @ObservationIgnored private var posts: [Int: [CivitaiItem]] = [:]
@@ -79,6 +82,8 @@ final class CivitaiStore {
     } while after != nil
     loras = all
     if let list = try? await models { self.models = list.data }
+    suited = [:]
+    owned = Set(all.filter { $0.installed == true }.compactMap { Self.page($0.source?.url) } + self.models.compactMap { Self.page($0.civitai) })
     ready = true
     settleBases()
   }
@@ -428,9 +433,13 @@ final class CivitaiStore {
 
   private static func page(_ url: String?) -> Int? { url?.firstMatch(of: /\/models\/(\d+)/).flatMap { Int($0.1) } }
 
-  /// Studio's models that run a LoRA made for a base model.
+  /// Studio's models that run a LoRA made for a base model, worked out once for each base.
   func takers(_ base: String) -> [HttpapiModelEntry] {
-    models.filter { model in model.loraBases.contains { CivitaiBase.suits(base, $0) } }
+    let models = models
+    if let known = suited[base] { return known }
+    let found = models.filter { model in model.loraBases.contains { CivitaiBase.suits(base, $0) } }
+    suited[base] = found
+    return found
   }
 
   /// Whether a LoRA for one of these bases runs here; nothing for what isn't a LoRA.
@@ -448,11 +457,7 @@ final class CivitaiStore {
   /// The installed LoRA that came from a Civitai model's page, whichever version it is.
   func installed(_ model: Int) -> LibraryEntry? { loras.first { $0.installed == true && Self.page($0.source?.url) == model } }
 
-  /// The Civitai models this Studio has.
-  var owned: Set<Int> {
-    Set(loras.filter { $0.installed == true }.compactMap { Self.page($0.source?.url) } + models.compactMap { Self.page($0.civitai) })
-  }
-  func has(_ model: Int) -> Bool { installed(model) != nil || serving(model) != nil }
+  func has(_ model: Int) -> Bool { owned.contains(model) }
 
   /// The version a model opens on: the newest this Studio runs, else the newest anyone may download.
   func version(of model: CivitaiModel, asked: Int?) -> CivitaiModelVersion? {

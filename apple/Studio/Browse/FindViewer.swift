@@ -74,7 +74,16 @@ struct FindViewer: View {
     }
     .background(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black))
     .ignoresSafeArea()
-    .overlay(alignment: .bottom) { if chrome, !details { caption } }
+    .overlay(alignment: .bottom) {
+      if chrome, !details {
+        VStack(spacing: 10) {
+          caption
+          if sizeClass == .compact, let leaf { bar(leaf) }
+        }
+        .padding(.bottom, 8)
+        .transition(.opacity)
+      }
+    }
     .overlay { if leaf == nil { placeholder(list) } }
     .navigationTitle(leaf?.find.title ?? "")
     .navigationSubtitle(subtitle)
@@ -94,7 +103,7 @@ struct FindViewer: View {
     }
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar, .bottomBar)
+      .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar)
       .toolbarVisibility(.hidden, for: .tabBar)
       .statusBarHidden(!chrome)
     #endif
@@ -142,7 +151,9 @@ struct FindViewer: View {
   private var subtitle: String {
     guard let leaf else { return "" }
     let count = leaf.find.pictures.count
-    return ([leaf.find.byline] + (count > 1 ? ["\(leaf.index + 1) of \(count)"] : [])).filter { !$0.isEmpty }.joined(separator: " · ")
+    // An image's title names who made it.
+    let from = if case .media(let item) = leaf.find { item.baseModel ?? "" } else { leaf.find.byline }
+    return ([from] + (count > 1 ? ["\(leaf.index + 1) of \(count)"] : [])).filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
   @ViewBuilder private var caption: some View {
@@ -154,7 +165,6 @@ struct FindViewer: View {
         .padding(.vertical, 10)
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
         .padding(.horizontal, 20)
-        .padding(.bottom, 70)
     }
   }
 
@@ -170,41 +180,48 @@ struct FindViewer: View {
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let leaf {
-      let find = leaf.find
-      let liked = browse.liked(find)
-      ToolbarItemGroup(placement: bar) {
-        if let id = browse.imported(find, leaf.index) {
-          Button("Show in Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
-        } else {
-          AsyncButton { await browse.importOne(find, leaf.index) } label: { Label("Import", systemImage: "square.and.arrow.down") }
-        }
-        spacer
-        Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
-        spacer
-        Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
-          .tint(liked ? .green : nil)
-        Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
-        spacer
-        Button("Details", systemImage: "info.circle") { details.toggle() }
-      }
+      if sizeClass != .compact { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
       ToolbarItem(placement: .primaryAction) {
-        Menu("More", systemImage: "ellipsis") { FindMenu(find: find, index: leaf.index) }.accessibilityIdentifier("find-more")
+        Menu("More", systemImage: "ellipsis") { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
       }
     }
   }
 
-  private var bar: ToolbarItemPlacement {
-    #if os(iOS)
-      .bottomBar
-    #else
-      .primaryAction
-    #endif
+  /// Everything done often, all in reach of a thumb on iPhone.
+  @ViewBuilder private func bar(_ leaf: FindLeaf) -> some View {
+    HStack(spacing: 0) {
+      actions(leaf)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(.rect)
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.plain)
+    .font(.title3)
+    .padding(.horizontal, 6)
+    .frame(maxWidth: 480)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .padding(.horizontal, 16)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
-  @ViewBuilder private var spacer: some View {
-    #if os(iOS)
-      Spacer()
-    #endif
+  @ViewBuilder private func actions(_ leaf: FindLeaf) -> some View {
+    let find = leaf.find
+    let liked = browse.liked(find)
+    Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+      .foregroundStyle(liked ? AnyShapeStyle(.green) : AnyShapeStyle(.primary))
+      .sensoryFeedback(.selection, trigger: liked)
+    Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
+    if let id = browse.imported(find, leaf.index) {
+      Button("Show in Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
+    } else {
+      AsyncButton { await browse.importOne(find, leaf.index) } label: { Label("Import", systemImage: "square.and.arrow.down") }
+    }
+    if !leaf.picture.video {
+      Button("Animate…", systemImage: "film") { Task { await browse.animate(find, leaf.index) } }
+    }
+    Button("Edit…", systemImage: "paintbrush") { Task { await browse.edit(find, leaf.index) } }
+    Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
+    Button("Details", systemImage: "info.circle") { details.toggle() }
   }
 
   private func step(_ by: Int) -> KeyPress.Result {

@@ -137,7 +137,7 @@ struct FeedEditor: View {
           guard let name = left.next() else { return }
           group.addTask {
             guard let answer = try? await session.send(API.getRedditSubredditsStatus(name: name)) else { return (name, "Not Checked") }
-            return (name, answer.status == "ok" || answer.status == "available" ? "Available" : answer.status.capitalized)
+            return (name, answer.status == "unknown" ? "Not Checked" : answer.status.capitalized)
           }
         }
         for _ in 0..<2 { start() }

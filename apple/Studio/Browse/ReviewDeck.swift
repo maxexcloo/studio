@@ -201,7 +201,10 @@ struct ReviewDeck: View {
   }
 
   private func actions(_ find: Find) -> some View {
-    HStack(spacing: 28) {
+    HStack(spacing: 14) {
+      button("Edit…", "paintbrush", .primary) { Task { await browse.edit(find) } }
+      button("Recreate…", "arrow.clockwise", .primary) { Task { await browse.recreate(find) } }
+      Divider().frame(height: 28)
       button("Dislike", "hand.thumbsdown", .red) { judge(find, .dislike) }
       button("Like", "hand.thumbsup", .green) { judge(find, .like) }
       button("Skip", "arrow.right", .orange) { judge(find, .skip) }

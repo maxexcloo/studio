@@ -105,6 +105,7 @@ struct CivitaiScreen: View {
           .frame(maxWidth: 480)
           .padding(.horizontal, 12)
       }
+      if hasOwn { PlaceActions { own } }
       let chips = chips
       if !chips.isEmpty {
         ScrollView(.horizontal) {
@@ -198,10 +199,8 @@ struct CivitaiScreen: View {
   // MARK: Toolbar
 
   @ToolbarContentBuilder private func toolbar(_ list: FindList) -> some ToolbarContent {
-    if let selection {
-      ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItem(placement: .principal) { Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline) }
-      ToolbarItemGroup(placement: .primaryAction) { FindSelectionActions(list: list, selection: $selection) }
+    if selection != nil {
+      FindSelectionBar(list: list, selection: $selection)
     } else {
       ToolbarItem(placement: .principal) {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
@@ -211,13 +210,12 @@ struct CivitaiScreen: View {
           Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(query.filters)
         }
         if !isIDs { Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts } }
+        if query.media, !query.liked {
+          Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
+        }
         Menu("View", systemImage: "ellipsis") {
-          if query.media, !query.liked {
-            Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
-          }
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }
-          Section { own }
         }
       }
     }
@@ -285,11 +283,7 @@ struct CivitaiScreen: View {
         }
       }
       if let path = query.path {
-        Button("Save Search…", systemImage: "plus") {
-          browse.naming = NameRequest(title: "Save Search", action: "Save", initial: query.name, taken: civitai.searches.map(\.name)) {
-            await civitai.save(search: path, named: $0)
-          }
-        }
+        Button("Save Search…", systemImage: "plus") { saveSearch(path) }
       }
     }
     Button("Hidden", systemImage: "eye.slash") { browse.sheet = .hidden(.civitai) }
@@ -305,6 +299,17 @@ struct CivitaiScreen: View {
   }
 
   /// What the listing itself can have done: a creator's, a collection's or a saved search's.
+  private var hasOwn: Bool {
+    if case .liked(_?) = query.source { return true }
+    return !query.creator.isEmpty || query.listed && (query.filters > 0 || !query.search.isEmpty)
+  }
+
+  private func saveSearch(_ path: String) {
+    browse.naming = NameRequest(title: "Save Search", action: "Save", initial: query.name, taken: civitai.searches.map(\.name)) {
+      await civitai.save(search: path, named: $0)
+    }
+  }
+
   @ViewBuilder private var own: some View {
     if !query.creator.isEmpty {
       let follows = civitai.follows(query.creator)
@@ -338,6 +343,8 @@ struct CivitaiScreen: View {
           title: "Delete Search", message: "“\(search.name)” is deleted; the listing stays as it is.", action: "Delete"
         ) { await civitai.delete(search) }
       }
+    } else if let path = query.path, query.filters > 0 || !query.search.isEmpty {
+      Button("Save Search…", systemImage: "bookmark") { saveSearch(path) }
     }
   }
 }
