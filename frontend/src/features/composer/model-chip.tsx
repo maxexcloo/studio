@@ -3,6 +3,7 @@ import { PickerChip } from "../../ui/picker-chip";
 import { chooseModel } from "./draft";
 import { Dot, ModelList } from "./model-list";
 import { modelLabel } from "./profile";
+import { Recipes } from "./recipes";
 import { useCurrent } from "./submit";
 
 /** The Model chip: the draft's model. */
@@ -26,6 +27,7 @@ export function ModelChip(props: { shrink?: boolean } = {}) {
         <ModelList
           list={list()}
           current={current()?.id}
+          beside={<Recipes onDone={close} />}
           onPick={(p) => {
             chooseModel(p);
             close();

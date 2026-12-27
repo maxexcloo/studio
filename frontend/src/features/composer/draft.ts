@@ -4,7 +4,7 @@ import { createSignal, createStore, snapshot } from "solid-js";
 
 import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
-import type { ChatRecreation, StoreMedia, StoreSettings } from "../../api/types.gen";
+import type { ChatRecreation, StoreMedia, StoreRecipe, StoreSettings } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
 import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
@@ -274,7 +274,9 @@ export function swapDraft(d: Draft) {
  * Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings,
  * but a chosen size keeps its shape at the model's usual resolution.
  */
-export function chooseModel(p: MediaModel) {
+export const chooseModel = (p: MediaModel) => updateDraft(onModel(p));
+
+function onModel(p: MediaModel) {
   const [w = 0, h = 0] = draft().size.split("x").map(Number);
   const own = ownSize(p.caps);
   const d =
@@ -285,7 +287,7 @@ export function chooseModel(p: MediaModel) {
           p.caps,
         )
       : undefined;
-  updateDraft({
+  return {
     model: p.id,
     steps: undefined,
     guidance: undefined,
@@ -299,6 +301,41 @@ export function chooseModel(p: MediaModel) {
     resolution: undefined,
     sound: undefined,
     mask: p.caps.inpaint ? draft().mask : "",
+  } satisfies Partial<Draft>;
+}
+
+/**
+ * Runs a recipe's model, LoRAs and settings in the draft, keeping its prompt, negative prompt,
+ * references, seed and count; a recipe without a size keeps the draft's shape.
+ */
+export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: MediaModel) {
+  const s = r.settings,
+    [w = 0, h = 0] = (s.size ?? "").split("x").map(Number);
+  const patch: Partial<Draft> = {
+    ...onModel(p),
+    steps: s.steps,
+    guidance: s.guidance,
+    sampler: s.sampler,
+    rebalance: s.rebalance as Draft["rebalance"],
+    strength: s.strength,
+    ...(w && h && { size: s.size, aspect: nearestAspect(w, h) }),
+    seconds: s.seconds ?? 0,
+    ...(s.quality && { quality: s.quality }),
+    resolution: s.resolution,
+    sound: s.sound,
+    voice: s.voice,
+    transparent: s.background === "transparent",
+    loras: (s.loras ?? []).map((l) => ({ ...l, enabled: true })),
+  };
+  const kind = composer.kind,
+    before = snapshot(draft());
+  updateDraft(patch);
+  undoable("Recipe applied", () => {
+    setComposer((c) => {
+      for (const key of Object.keys(patch))
+        Object.assign(c[kind], { [key]: before[key as keyof Draft] });
+    });
+    touch();
   });
 }
 

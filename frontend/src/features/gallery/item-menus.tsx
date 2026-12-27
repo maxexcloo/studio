@@ -8,6 +8,7 @@ import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
+import { useMediaModels } from "../../queries/models";
 import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
@@ -28,6 +29,7 @@ import {
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
 import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
+import { useSaveAsRecipe } from "../composer/recipes";
 import { newTrailPath } from "../iterate/shown";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
@@ -70,6 +72,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     clipEditor = useClipEditor(),
     recreating = useRecreateSettings(),
     enhance = useEnhance(),
+    models = useMediaModels(),
+    saveAsRecipe = useSaveAsRecipe(),
     templates = useTemplates("change");
   const more = useMoreLikeThis();
   const findSimilar = useFindSimilar();
@@ -289,6 +293,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     // An item's menus list this as a row of its own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
       ...reviewRow(m),
+      {
+        id: "recipe",
+        ...saveAsRecipe({ kind: m.kind, model: m.model, settings: m.settings }),
+        disabled: !models.loaded(m.kind as Kind).some((x) => x.id === m.model),
+      },
       {
         id: "discover-similar",
         label: "Similar",

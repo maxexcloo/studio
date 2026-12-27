@@ -8,6 +8,7 @@ import type {
   StoreJob,
   StoreJobInputInput,
   StoreMedia,
+  StoreRecipe,
   StudioRequest,
 } from "../../api/types.gen";
 import { canRun } from "../../data/models";
@@ -230,6 +231,26 @@ export function useItemJobs(options: Options) {
         ...extra,
       }),
     });
+  /** Runs an item's prompt again on a recipe, with its references where the recipe's model takes them. */
+  const withRecipe = (m: StoreMedia, r: Pick<StoreRecipe, "model" | "settings">) => {
+    const takes =
+      m.kind !== "image" || !!models.loaded("image").find((x) => x.id === r.model)?.caps.edit;
+    return run({
+      kind: m.kind,
+      model: r.model,
+      provider: provider(r.model),
+      parentId: m.id,
+      action: "recreate",
+      request: plain({
+        ...r.settings,
+        prompt: m.prompt,
+        negative: m.settings.negative,
+        instructions: m.settings.instructions,
+        references: takes ? m.settings.references : undefined,
+        count: m.kind === "audio" ? undefined : choices.count(m),
+      }),
+    });
+  };
   const edit = (m: StoreMedia, prompt: string) =>
     run({
       kind: "image",
@@ -357,6 +378,7 @@ export function useItemJobs(options: Options) {
     motion,
     motionPrompt,
     upscale,
+    withRecipe,
     writing,
   };
 }

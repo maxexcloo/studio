@@ -42,6 +42,8 @@ export function GroupedPicker<T>(props: {
   loadingLabel?: string;
   /** Shown when nothing matches. */
   empty: string;
+  /** What sits beside the search, such as the model picker's Recipes. */
+  beside?: JSX.Element;
   /** What ends a group's heading, such as its Select All. */
   action?: (group: readonly [string, T[]]) => JSX.Element;
   children: (item: () => T) => JSX.Element;
@@ -50,7 +52,10 @@ export function GroupedPicker<T>(props: {
   const groups = createMemo(() => props.groups(q()));
   return (
     <div class="flex flex-1 flex-col" {...pickerKeys}>
-      <SearchField label={props.label} value={q()} onChange={setQ} />
+      <div class="flex items-center gap-2">
+        <SearchField label={props.label} value={q()} onChange={setQ} class="min-w-0 flex-1" />
+        {props.beside}
+      </div>
       <Show
         when={!props.loading}
         fallback={<LoadingState compact class="flex-1" label={props.loadingLabel ?? "Loading"} />}

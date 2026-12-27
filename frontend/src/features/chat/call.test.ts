@@ -41,6 +41,16 @@ describe("withInputs", () => {
     });
   });
 
+  it("puts a model picked in place of a call's recipe", () => {
+    const json = JSON.stringify({ prompt: "A heron", recipe: "Ink", recipe_closest: true });
+    const before = callInputs("generate", json)!;
+    expect(before).toMatchObject({ recipe: "Ink", model: "" });
+    expect(withInputs("generate", json, before, { ...before, model: "b" })).toEqual({
+      prompt: "A heron",
+      models: ["b"],
+    });
+  });
+
   it("names no model once Default is chosen", () => {
     const json = JSON.stringify({ prompt: "A heron", models: ["a"] });
     const before = callInputs("generate", json)!;

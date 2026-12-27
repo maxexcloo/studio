@@ -1,4 +1,4 @@
-import { Blend, Film, Hash, Image, Layers, PenLine, Repeat2, Shuffle } from "lucide";
+import { Blend, Film, Hash, Image, Layers, NotebookText, PenLine, Repeat2, Shuffle } from "lucide";
 import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
@@ -8,6 +8,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, choice, group } from "../../ui/menu-items";
+import { useRecipeRows } from "../composer/recipes";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
@@ -72,7 +73,7 @@ export function useRecreateSettings() {
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (More Like This, and Run Again with Same
- * Seed, each on any model) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
+ * Seed, each on any model, and Run With Recipe) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
  * in Composer).
  */
 export function useRecreateMenu(ctx: {
@@ -89,9 +90,10 @@ export function useRecreateMenu(ctx: {
   /** Whether R and P are bound where the menu shows, as in the viewer. */
   keys?: boolean;
 }) {
-  const { again, rerun } = ctx.jobs;
+  const { again, rerun, withRecipe } = ctx.jobs;
   const me = useMe(),
     recreating = useRecreateSettings(),
+    recipes = useRecipeRows(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -130,10 +132,21 @@ export function useRecreateMenu(ctx: {
       disabled: !m.prompt,
       hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
     };
+    const saved = m.prompt ? recipes(m.kind, (r) => void withRecipe(m, r)) : [];
+    const recipeRow: MenuItem[] = saved.length
+      ? [
+          {
+            label: "Run With Recipe",
+            description: ABOUT.runWithRecipe,
+            icon: icon(NotebookText),
+            items: saved,
+          },
+        ]
+      : [];
     const runs: MenuItem[] =
       // A clip records no seed to run again with.
       m.kind === "audio"
-        ? [rerun(m, againRow, (model) => again(m, {}, model), true)]
+        ? [rerun(m, againRow, (model) => again(m, {}, model), true), ...recipeRow]
         : [
             ...(ctx.moreLikeThis ? [ctx.moreLikeThis(m)] : []),
             // oxlint-disable-next-line solid/reactivity -- runs from the menu's row
@@ -147,6 +160,7 @@ export function useRecreateMenu(ctx: {
                 onSelect: () => setSameSeed((on) => !on),
               },
             ]),
+            ...recipeRow,
           ];
     const aiRows: MenuItem[] = !m.prompt.trim()
       ? byLabel([

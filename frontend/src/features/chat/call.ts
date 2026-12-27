@@ -8,6 +8,8 @@ export type CallInputs = {
   kind: "image" | "video";
   prompts: string[];
   model: string;
+  /** The saved recipe it runs, whose model it takes. */
+  recipe: string;
   /** Zero where the tool takes no count or the call gave none. */
   count: number;
   aspect: string;
@@ -110,6 +112,7 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
         ? (list(a.models)[0] ?? (text(a.model) || list(a.model)[0]))
         : a[f.model ?? ""],
     ),
+    recipe: text(a.recipe),
     count: f.count && typeof a.count === "number" ? a.count : 0,
     aspect: text(a.aspect),
     loras,
@@ -138,6 +141,9 @@ export function withInputs(
   }
   if (before.model !== after.model) {
     if (name === "generate") delete a.model;
+    // A model picked takes the recipe's place.
+    delete a.recipe;
+    delete a.recipe_closest;
     // Default names no model, so the tool picks its own.
     if (!after.model) delete a[f.model!];
     else a[f.model!] = name === "generate" ? [after.model] : after.model;

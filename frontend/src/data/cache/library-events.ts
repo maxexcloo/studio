@@ -46,6 +46,7 @@ const handlers: {
     if (payload.kind === "models") invalidate(client, { queryKey: keys.models });
   },
   "media.deleted": used,
+  "recipes.changed": (_payload, client) => invalidate(client, { queryKey: libraryKeys.recipes }),
 };
 
 /** Library's cache updates for an account event. */
