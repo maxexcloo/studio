@@ -22,6 +22,7 @@ struct TrailView: View {
   @State private var places: [(id: Int, frame: CGRect)] = []
   @State private var deletingStep: Step?
   @State private var deletingItem: StoreMedia?
+  @State private var spot = CGRect.zero
   @State private var deleting = false
   @State private var renaming = false
   @State private var sent = 0
@@ -44,6 +45,7 @@ struct TrailView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+        asking
       }
       .ignoresSafeArea()
     }
@@ -101,16 +103,24 @@ struct TrailView: View {
     } message: {
       Text("Delete every picture in this iterate? This can't be undone.")
     }
-    .confirmationDialog("Delete Step", isPresented: $deletingStep.presence(), titleVisibility: .visible, presenting: deletingStep) { step in
-      Button("Delete", role: .destructive) { Task { await store.delete(step) } }
-    } message: { step in
-      Text("\(step.items.isEmpty ? "" : "Delete this step's \(count(step.items.count, "item").lowercased())? ")This can't be undone.")
-    }
-    .confirmationDialog("Delete Item", isPresented: $deletingItem.presence(), titleVisibility: .visible, presenting: deletingItem) { item in
-      Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
-    } message: { _ in
-      Text("This can't be undone.")
-    }
+  }
+
+  /// Asks before deleting, beside what goes.
+  private var asking: some View {
+    Color.clear
+      .frame(width: spot.width, height: spot.height)
+      .confirmationDialog("Delete Step", isPresented: $deletingStep.presence(), titleVisibility: .visible, presenting: deletingStep) { step in
+        Button("Delete", role: .destructive) { Task { await store.delete(step) } }
+      } message: { step in
+        Text("\(step.items.isEmpty ? "" : "Delete this step's \(count(step.items.count, "item").lowercased())? ")This can't be undone.")
+      }
+      .confirmationDialog("Delete Item", isPresented: $deletingItem.presence(), titleVisibility: .visible, presenting: deletingItem) { item in
+        Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
+      } message: { _ in
+        Text("This can't be undone.")
+      }
+      .offset(x: spot.minX, y: spot.minY)
+      .allowsHitTesting(false)
   }
 
   @ViewBuilder private func placeholder(_ steps: [Step]) -> some View {
@@ -132,8 +142,8 @@ struct TrailView: View {
       sources: Dictionary(steps.compactMap { $0.source.flatMap(store.trail).map { ($0.id, $0.name) } }) { first, _ in first },
       jump: jump, away: $away, place: { places = $0 },
       does: StepDoes(
-        open: open, next: next, animate: { router.sheet = .composer(.animate($0.id)) }, from: go, delete: { deletingStep = $0 },
-        deleteItem: { deletingItem = $0 }, older: { model?.reachedStart() }))
+        open: open, next: next, animate: { router.sheet = .composer(.animate($0.id)) }, from: go, delete: { (deletingStep, spot) = ($0, $1) },
+        deleteItem: { (deletingItem, spot) = ($0, $1) }, older: { model?.reachedStart() }))
   }
 
   private func next(_ next: StepNext, _ picture: StoreMedia?, _ prompt: String) {

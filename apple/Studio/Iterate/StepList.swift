@@ -7,8 +7,9 @@ struct StepDoes {
   let next: (StepNext, StoreMedia?, _ prompt: String) -> Void
   let animate: (StoreMedia) -> Void
   let from: (String) -> Void
-  let delete: (Step) -> Void
-  let deleteItem: (StoreMedia) -> Void
+  /// Deleting asks first, beside what goes.
+  let delete: (Step, CGRect) -> Void
+  let deleteItem: (StoreMedia, CGRect) -> Void
   /// Asked for older steps as the start comes near.
   let older: () -> Void
 }
@@ -101,7 +102,9 @@ final class StepListCoordinator: NSObject {
     actions.show(nexts(step), deletes: !step.isSeed) { [weak self] in
       self?.list.does.next($0, step.picture, step.prompt)
     } delete: { [weak self] in
-      self?.list.does.delete(step)
+      guard let self else { return }
+      let row = spot(part)
+      list.does.delete(step, CGRect(x: row.maxX - StepActions.bin, y: row.minY, width: StepActions.bin, height: StepButton.height))
     }
   }
 
@@ -124,7 +127,11 @@ final class StepListCoordinator: NSObject {
       own.append(.button("Edit Prompt", "pencil") { does.next(.edit, item, item.prompt) })
       if list.varies { own.append(.button("Vary", "shuffle") { does.next(.vary, item, item.prompt) }) }
     }
-    return ItemMenuRows(item: item, session: list.session) { does.deleteItem(item) }.groups(opening: own)
+    return ItemMenuRows(item: item, session: list.session) { [weak self] in
+      guard let self else { return }
+      let part = layout.now.parts.first { if case .picture(_, item.id) = $0 { true } else { false } }
+      does.deleteItem(item, part.map(spot) ?? .zero)
+    }.groups(opening: own)
   }
 
   func size(at path: IndexPath) -> CGSize { layout.now.frames.indices.contains(path.item) ? layout.now.frames[path.item].size : .zero }
@@ -222,6 +229,10 @@ final class StepListCoordinator: NSObject {
   /// The height that puts the newest step at the end.
   var newest: Double { max(0, layout.now.height - window) }
 
+  private func onScreen(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: edge, dy: start - top) }
+
+  private func spot(_ part: StepPart) -> CGRect { layout.now.parts.firstIndex(of: part).map { onScreen(layout.now.frames[$0]) } ?? .zero }
+
   /// Keeps where every picture in view is, for the viewer to open out of and close into.
   func mark() {
     var places: [(id: Int, frame: CGRect)] = []
@@ -229,7 +240,7 @@ final class StepListCoordinator: NSObject {
       let frame = layout.now.frames[at]
       if frame.minY > top + window { break }
       if case .picture(_, let id) = layout.now.parts[at] {
-        places.append((id, frame.offsetBy(dx: edge, dy: start - top)))
+        places.append((id, onScreen(frame)))
       }
     }
     let place = list.place

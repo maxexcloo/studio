@@ -301,7 +301,7 @@ final class StepActions: PlatformView {
   private var deletes = false
 
   private static let gap = 8.0
-  private static let bin = 44.0
+  static let bin = 44.0
 
   static func arrange(_ nexts: [StepNext], width: Double, deletes: Bool) -> (titles: [String], frames: [CGRect], height: Double) {
     let room = width - (deletes ? bin + gap : 0)

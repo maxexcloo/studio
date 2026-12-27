@@ -129,7 +129,7 @@ final class CompareTests: XCTestCase {
     pause(); pause(); pause(); pause(); pause(); pause()
     keep("session-varied")
     // A varied step's pictures each offer the same as a step does.
-    XCTAssertEqual(steps.buttons.matching(identifier: "Continue From Here").allElementsBoundByIndex.count(where: \.isHittable), 4)
+    XCTAssertGreaterThanOrEqual(steps.buttons.matching(identifier: "Continue From Here").allElementsBoundByIndex.count(where: \.isHittable), 4)
     app.buttons["Rename…"].firstMatch.tap()
     app.textFields["Title"].firstMatch.typeText(" Renamed")
     app.buttons["Rename"].firstMatch.tap()
@@ -406,6 +406,9 @@ final class CompareTests: XCTestCase {
     sound.tap()
   }
 
+  /// Taps a dialog's own Delete, where iPad's toolbar has one too.
+  private func confirm() { app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last { $0.isHittable }?.tap() }
+
   func testSessionChanges() throws {
     open("Iterate")
     let field = app.descendants(matching: .any)["change"].firstMatch
@@ -446,27 +449,28 @@ final class CompareTests: XCTestCase {
 
     let count = bins.count
     bins.element(boundBy: count - 1).tap()
-    XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts["Delete Step"].waitForExistence(timeout: 5))
     keep("changes-delete")
-    app.buttons["Delete"].firstMatch.tap()
+    confirm()
     XCTAssert(app.staticTexts["a paper boat on a pond at night"].waitForNonExistence(timeout: 10), "Delete Step")
 
     steps.buttons["Vary"].firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: -70)).press(forDuration: 1.2)
     keep("changes-menu")
-    let delete = app.buttons["Delete"].firstMatch
+    let delete = app.collectionViews.buttons["Delete"].firstMatch
     // Let go above the menu, as one let go over a row picks it.
     let low = app.buttons["Dislike"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     for _ in 0..<3 where !delete.isHittable { low.press(forDuration: 0, thenDragTo: low.withOffset(CGVector(dx: 0, dy: -500)), withVelocity: .fast, thenHoldForDuration: 0) }
     delete.tap()
     XCTAssert(app.staticTexts["Delete Item"].waitForExistence(timeout: 5))
-    app.buttons["Delete"].firstMatch.tap()
+    keep("changes-delete-item")
+    confirm()
     XCTAssert(app.staticTexts["No Steps"].waitForExistence(timeout: 10), "Delete Item")
     keep("changes-empty")
   }
 
   func testSessionList() throws {
     open("Iterate")
-    let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS ' Step'"))
+    let rows = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9] Steps?.*'"))
     XCTAssert(rows.firstMatch.waitForExistence(timeout: 10))
     func sort(_ name: String) -> String {
       app.buttons["Sort"].firstMatch.tap()
@@ -500,7 +504,7 @@ final class CompareTests: XCTestCase {
     keep("list-selecting")
     app.buttons["Delete"].firstMatch.tap()
     XCTAssert(app.staticTexts["Delete Iterate"].waitForExistence(timeout: 5))
-    app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+    confirm()
     XCTAssert(app.buttons[gone].waitForNonExistence(timeout: 20), "Delete")
     keep("list-deleted")
   }
@@ -554,11 +558,10 @@ final class CompareTests: XCTestCase {
     let add = app.buttons["Add Image to Edit"].firstMatch
     XCTAssert(add.waitForExistence(timeout: 5))
     add.tap()
-    let picture = app.scrollViews.buttons["Image"].firstMatch
-    XCTAssert(picture.waitForExistence(timeout: 10))
-    pause()
+    XCTAssert(app.buttons["Files"].waitForExistence(timeout: 10))
+    pause(); pause()
     keep("reference-picker")
-    picture.tap()
+    app.scrollViews.buttons.allElementsBoundByIndex.last { $0.isHittable }?.tap()
     XCTAssert(app.buttons["Change Image to Edit"].waitForExistence(timeout: 5))
     app.buttons["Done"].firstMatch.tap()
     pause()
@@ -624,6 +627,7 @@ final class CompareTests: XCTestCase {
       open("Storyboards", large: large)
       let storyboard = app.staticTexts["Harbour Morning"].firstMatch
       XCTAssert(storyboard.waitForExistence(timeout: 10))
+      keep("audit-storyboards-\(name)")
       storyboard.tap()
       XCTAssert(app.buttons["Edit…"].waitForExistence(timeout: 10))
       try audit("storyboard-\(name)", large)

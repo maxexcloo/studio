@@ -285,6 +285,8 @@ final class IterateStore {
 
   private func drop(_ key: Int) { pending.removeAll { $0.key == key } }
 
+  func drop(_ step: Step) { if step.id.hasPrefix("sent:"), let key = Int(step.id.dropFirst(5)) { drop(key) } }
+
   // MARK: Organising
 
   func pin(_ trail: TrailSummary) async {
@@ -322,7 +324,7 @@ final class IterateStore {
       let saved = await stop(Array(stopping.values))
       let ids = Set(step.items.map(\.id) + saved)
       if !ids.isEmpty { await session.delete(ids.sorted()) }
-      if step.id.hasPrefix("sent:"), let key = Int(step.id.dropFirst(5)) { drop(key) }
+      drop(step)
       for job in stopping.keys { jobs[job] = nil }
     }
     refresh()
