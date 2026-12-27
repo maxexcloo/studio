@@ -65,7 +65,7 @@ test("Viewer header, bars and Details hold unbroken titles, URLs, filenames and 
       "lora-4": "Natural Skin Micro-Texture & Candid Motion Balance",
     },
     settings: {
-      ...((item.settings as Record<string, unknown>) ?? {}),
+      ...(item.settings as Record<string, unknown> | undefined),
       negative: `lowres, blurry, ${UNBROKEN_URL}`,
       loras: [
         { name: "lora-1", strength: 0.75 },
@@ -254,7 +254,7 @@ test("Dream video comparison side-picker stays clear of video controls and Dream
 
   await open(page, "/dream");
   const kindBtn = page.getByRole("button", { name: /^(Images|Videos)/ });
-  if (/^Images/.test((await kindBtn.textContent()) ?? "")) {
+  if (((await kindBtn.textContent()) ?? "").startsWith("Images")) {
     await kindBtn.click();
     await page.getByRole("menuitemradio", { name: /^Videos/ }).click();
   }
