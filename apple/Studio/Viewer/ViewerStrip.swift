@@ -12,9 +12,14 @@ struct ViewerStrip: View {
   let pick: (Int, GalleryQuery) -> Void
 
   @AppStorage("viewer.strip.source") private var chosen = Source.results
-  @State private var run: [StoreMedia] = []
+  @State private var readRun: [StoreMedia] = []
   /// Oldest first, as Studio lists them.
-  @State private var versions: [StoreMedia] = []
+  @State private var readVersions: [StoreMedia] = []
+
+  /// What was read, only while it holds the item in view, as the last item's stays until this one's comes.
+  private var run: [StoreMedia] { holding(readRun) }
+  private var versions: [StoreMedia] { holding(readVersions) }
+  private func holding(_ items: [StoreMedia]) -> [StoreMedia] { items.contains { $0.id == item.id } ? items : [] }
 
   static let side = 48.0
   /// The room it takes under an item, with the space around it.
@@ -55,13 +60,28 @@ struct ViewerStrip: View {
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Thumbnails")
     .task(id: Family(item: item.id, set: item.setId)) { await read() }
-    .onStudioEvent { event in
-      guard case .mediaCreated(let made) = event else { return }
-      if let set = made.setId, run.first?.setId == set, !run.contains(where: { $0.id == made.id }) { run.insert(made, at: 0) }
-      if let parent = made.parentId, versions.contains(where: { $0.id == parent }), !versions.contains(where: { $0.id == made.id }) {
-        versions.append(made)
+    .onStudioEvent(follow)
+  }
+
+  private func follow(_ event: StudioEvent) {
+    switch event {
+    case .mediaCreated(let made):
+      if let set = made.setId, readRun.first?.setId == set, !readRun.contains(where: { $0.id == made.id }) { readRun.insert(made, at: 0) }
+      if let parent = made.parentId, readVersions.contains(where: { $0.id == parent }), !readVersions.contains(where: { $0.id == made.id }) {
+        readVersions.append(made)
       }
+    case .mediaUpdated(let changed), .mediaMarked(let changed), .mediaVerdict(let changed):
+      if let at = readRun.firstIndex(where: { $0.id == changed.id }) { readRun[at] = changed }
+      if let at = readVersions.firstIndex(where: { $0.id == changed.id }) { readVersions[at] = changed }
+    case .mediaDeleted(let gone): drop([gone.id])
+    case .galleryPurged(let gone): drop(Set(gone.ids))
+    default: break
     }
+  }
+
+  private func drop(_ ids: Set<Int>) {
+    readRun.removeAll { ids.contains($0.id) }
+    readVersions.removeAll { ids.contains($0.id) }
   }
 
   private var comparison: Int? { session.has(plugin: "compare") ? item.comparisonId : nil }
@@ -109,9 +129,9 @@ struct ViewerStrip: View {
     if !versions.contains(where: { $0.id == item.id }) {
       let found = (try? await session.send(API.getMediaVersions(id: item.id))) ?? [item]
       guard !Task.isCancelled else { return }
-      versions = found
+      readVersions = found
     }
-    guard let set = item.setId else { return run = [] }
+    guard let set = item.setId else { return readRun = [] }
     guard !run.contains(where: { $0.id == item.id }) else { return }
     var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
     query.view = .run(id: set, name: "")
@@ -122,7 +142,7 @@ struct ViewerStrip: View {
       found += page.items
       cursor = page.nextCursor
     } while cursor?.isEmpty == false
-    run = found
+    readRun = found
   }
 }
 
