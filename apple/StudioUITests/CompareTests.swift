@@ -542,6 +542,60 @@ final class CompareTests: XCTestCase {
     XCTAssert(app.buttons["New Storyboard"].waitForExistence(timeout: 10), "Delete Storyboard")
   }
 
+  /// A step that works from a picture, on a composer's draft taken into Compare, and the keys an iPad's keyboard gives.
+  func testReferencesAndKeys() throws {
+    open("Iterate")
+    app.typeKey("n", modifierFlags: [.command, .shift])
+    let field = app.descendants(matching: .any)["change"].firstMatch
+    XCTAssert(field.waitForExistence(timeout: 5), "New Session by key")
+    app.buttons["References, LoRAs & Settings"].firstMatch.tap()
+    let add = app.buttons["Add Image to Edit"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 5))
+    add.tap()
+    let picture = app.scrollViews.buttons["Image"].firstMatch
+    XCTAssert(picture.waitForExistence(timeout: 10))
+    pause()
+    keep("reference-picker")
+    picture.tap()
+    XCTAssert(app.buttons["Change Image to Edit"].waitForExistence(timeout: 5))
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    XCTAssertEqual(app.buttons["References, LoRAs & Settings"].firstMatch.value as? String, "1 Reference")
+    field.tap()
+    let words = "a kite over dunes \(Int.random(in: 1000...9999))"
+    field.typeText(words)
+    keep("reference-ready")
+    app.buttons["Generate"].firstMatch.tap()
+    let steps = app.collectionViews["steps"]
+    XCTAssert(steps.buttons["Edit Prompt"].firstMatch.waitForExistence(timeout: 20))
+    keep("reference-made")
+    let made = try send("GET", "media?limit=1&kind=image")["items"] as? [[String: Any]]
+    let settings = made?.first?["settings"] as? [String: Any]
+    XCTAssertEqual((settings?["references"] as? [Any])?.count, 1, "Reference sent")
+
+    open("Compare")
+    let first = app.scrollViews["comparisons"].buttons.firstMatch
+    XCTAssert(first.waitForExistence(timeout: 10))
+    app.typeKey("n", modifierFlags: [.command, .shift])
+    XCTAssert(app.buttons["vary"].firstMatch.waitForExistence(timeout: 5), "New Comparison by key")
+    app.buttons["Cancel"].firstMatch.tap()
+    pause()
+    first.tap()
+    XCTAssert(app.buttons["Pick Winner"].waitForExistence(timeout: 10))
+    app.typeKey("1", modifierFlags: [])
+    XCTAssert(app.buttons["Clear Winner"].waitForExistence(timeout: 5), "Pick by key")
+    app.typeKey("0", modifierFlags: [])
+    XCTAssert(app.buttons["Pick Winner"].waitForExistence(timeout: 5), "Clear by key")
+    app.buttons["Split"].firstMatch.tap()
+    let split = app.descendants(matching: .any)["split"].firstMatch
+    XCTAssert(split.waitForExistence(timeout: 5))
+    let before = split.value as? String
+    app.typeKey(.leftArrow, modifierFlags: .shift)
+    pause()
+    XCTAssertNotEqual(split.value as? String, before, "Divider by key")
+    app.buttons["Grid"].firstMatch.tap()
+  }
+
   /// Each screen at the largest text, and what the system's own audit says of it at the usual size.
   func testAccessibility() throws {
     for large in [false, true] {
