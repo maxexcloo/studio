@@ -85,9 +85,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchBulk := batchBulkImages(jobs)
+	batchImages := batchImageCount(jobs)
 	for i, job := range jobs {
-		prepared, err := q.checked(ctx, a, job, batchBulk)
+		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
 			return err
 		}
@@ -171,8 +171,8 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 }
 
 // checked prepares a job for a provider Studio has.
-func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, batchBulk bool) (store.Job, error) {
-	prepared, err := q.prepare(ctx, a, job, batchBulk)
+func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
+	prepared, err := q.prepare(ctx, a, job, batchImages)
 	if err != nil {
 		return job, err
 	}
@@ -211,7 +211,7 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 	return q.prepare(ctx, a, job, false)
 }
 
-func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, batchBulk bool) (store.Job, error) {
+func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, FieldError{"model", err}
@@ -287,7 +287,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
 		}
-		if err := q.applyDraftSize(ctx, a, job, params, batchBulk); err != nil {
+		if err := q.applyDraftSize(ctx, a, job, params, batchImages); err != nil {
 			return job, err
 		}
 		if err := q.fitSize(ctx, job, params); err != nil {

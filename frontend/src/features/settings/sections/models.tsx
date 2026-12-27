@@ -17,50 +17,73 @@ import { EveryonesPresets } from "./chat-presets";
 import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
 
-const DRAFT_MODES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
-  { value: "off", label: "Off", description: "Bulk runs use full size." },
-  {
-    value: "upscale",
-    label: "Upscale Liked",
-    description: "1K drafts, upscale when liked.",
-  },
-  {
-    value: "remake",
-    label: "Native Remake",
-    description: "1K drafts, remake at full size.",
-  },
+const DRAFT_MINS: Array<{ value: string; label: string; description: string }> = [
+  { value: "0", label: "Off", description: "Runs use full size." },
+  { value: "10", label: "10 Images", description: "Draft 10+ image runs at ~1K." },
+  { value: "20", label: "20 Images", description: "Draft 20+ image runs at ~1K." },
+  { value: "40", label: "40 Images", description: "Draft 40+ image runs at ~1K." },
+  { value: "80", label: "80 Images", description: "Draft 80+ image runs at ~1K." },
+];
+
+const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
+  { value: "upscale", label: "Upscale Liked", description: "Upscale drafts when liked." },
+  { value: "remake", label: "Native Remake", description: "Remake drafts at full size." },
 ];
 
 /** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
 export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
-  const draftMode = (): StoreDraftMode => preferences.data?.draftBulkImages ?? "off";
+  const draftMin = () => preferences.data?.draftBulkMin ?? 0;
+  const draftUpgrade = (): StoreDraftMode =>
+    preferences.data?.draftBulkImages === "remake" ? "remake" : "upscale";
   return (
     <Group>
       <DefaultRows
         account
         value={preferences.data ?? {}}
         onChange={(patch) => savePreferences.mutate(patch)}
-      />
-      <Row
-        label="Draft Bulk Images"
-        hint="Runs multi-image batches at ~1K and upgrades the ones you like."
-        stack
-        onDefault={
-          draftMode() !== "off"
-            ? () => savePreferences.mutate({ draftBulkImages: "off" })
-            : undefined
+        afterImages={
+          <>
+            <Row
+              label="Images Bulk Draft"
+              hint="Runs batches of at least this many images at ~1K and upgrades the ones you like."
+              stack
+              onDefault={
+                draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined
+              }
+            >
+              <Select
+                hideLabel
+                label="Images Bulk Draft"
+                value={String(draftMin())}
+                options={DRAFT_MINS}
+                onChange={(v) => savePreferences.mutate({ draftBulkMin: Number(v) })}
+              />
+            </Row>
+            <Show when={draftMin() > 0}>
+              <Row
+                label="Images Bulk Draft Upgrade"
+                hint="How a liked bulk draft is upgraded to higher resolution."
+                stack
+                onDefault={
+                  draftUpgrade() !== "upscale"
+                    ? () => savePreferences.mutate({ draftBulkImages: "upscale" })
+                    : undefined
+                }
+              >
+                <Select
+                  hideLabel
+                  label="Images Bulk Draft Upgrade"
+                  value={draftUpgrade()}
+                  options={DRAFT_UPGRADES}
+                  onChange={(v) => savePreferences.mutate({ draftBulkImages: v as StoreDraftMode })}
+                />
+              </Row>
+            </Show>
+          </>
         }
-      >
-        <Select
-          hideLabel
-          label="Draft Bulk Images"
-          value={draftMode()}
-          options={DRAFT_MODES}
-          onChange={(v) => savePreferences.mutate({ draftBulkImages: v as StoreDraftMode })}
-        />
-      </Row>
+      />
     </Group>
   );
 }

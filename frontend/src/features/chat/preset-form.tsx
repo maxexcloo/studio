@@ -17,7 +17,7 @@ export function PresetForm(props: {
   /** Lets an administrator offer it to everyone rather than keep it. */
   offers?: boolean;
   /** Why a name can't be used. */
-  refuse?: (name: string) => string | undefined;
+  refuse?: (name: string, everyone?: boolean) => string | undefined;
   open: boolean;
   onDone: () => void;
   onSave: (preset: StoreChatPreset, everyone: boolean) => Promise<unknown>;
@@ -38,7 +38,7 @@ export function PresetForm(props: {
   const offers = () =>
     !!props.offers && isAdmin(me) && deployment.isSuccess && !deployment.data.singleUser;
   const mayUncensor = () => !!me.data?.access.features?.uncensoredModels;
-  const refused = () => props.refuse?.(preset.name.trim());
+  const refused = () => props.refuse?.(preset.name.trim(), everyone());
   const form = createUniqueId();
   const save = async (e: SubmitEvent) => {
     e.preventDefault();

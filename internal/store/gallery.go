@@ -797,16 +797,20 @@ func namedSet(ctx context.Context, db interface {
 
 // IsBulkImage reports whether media was made by a bulk image run (a batch of more than one image
 // job, or a single image job that asked for more than one image).
-func (s *Store) IsBulkImage(ctx context.Context, account, id int64) (bool, error) {
+func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages int) (bool, error) {
+	if minImages <= 0 {
+		return false, nil
+	}
 	var bulk bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.id = ?1 AND m.account_id = ?2 AND j.kind = 'image'
 		  AND (
-			coalesce(json_extract(j.request, '$.n'), 1) > 1
-			OR (SELECT count(*) FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.group_id = j.group_id AND j2.kind = 'image') > 1
+			coalesce(json_extract(j.request, '$.n'), 1) >= ?3
+			OR (SELECT coalesce(sum(coalesce(json_extract(j2.request, '$.n'), 1)), 0)
+				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.group_id = j.group_id AND j2.kind = 'image') >= ?3
 		  )
-	)`, id, account).Scan(&bulk)
+	)`, id, account, minImages).Scan(&bulk)
 	return bulk, err
 }
 

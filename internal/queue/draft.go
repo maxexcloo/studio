@@ -18,9 +18,9 @@ const (
 	remakeFallbackPixels = 2_100_000
 )
 
-// batchBulkImages reports whether jobs is a bulk image batch: more than one image job admitted
-// together, excluding a comparison whose variants deliberately vary size.
-func batchBulkImages(jobs []store.Job) bool {
+// batchImageCount returns the total number of images admitted together in jobs, excluding a
+// comparison whose variants deliberately vary size.
+func batchImageCount(jobs []store.Job) int {
 	images := 0
 	allCompare := true
 	sizes := map[string]bool{}
@@ -28,37 +28,43 @@ func batchBulkImages(jobs []store.Job) bool {
 		if job.Route() != "image" {
 			continue
 		}
-		images++
+		var req struct {
+			N    int    `json:"n"`
+			Size string `json:"size"`
+		}
+		_ = json.Unmarshal(job.Request, &req)
+		images += max(1, req.N)
 		if job.Origin != "compare" {
 			allCompare = false
 			continue
 		}
-		var req struct {
-			Size string `json:"size"`
-		}
-		if json.Unmarshal(job.Request, &req) == nil && req.Size != "" {
+		if req.Size != "" {
 			sizes[req.Size] = true
 		}
 	}
-	if images <= 1 {
-		return false
+	if allCompare && len(sizes) > 1 {
+		return 0
 	}
-	return !(allCompare && len(sizes) > 1)
+	return images
 }
 
-// applyDraftSize scales a bulk image job down to ~1K when the account has Draft Bulk Images turned on.
-func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage, batchBulk bool) error {
+// applyDraftSize scales a bulk image job down to ~1K when the batch meets the account's Images Bulk Draft threshold.
+func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage, batchImages int) error {
 	if job.Route() != "image" || job.Action == "upscale" {
+		return nil
+	}
+	prefs, err := q.db.Preferences(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	minImages, _ := prefs.DraftThreshold()
+	if minImages <= 0 {
 		return nil
 	}
 	var count int
 	_ = json.Unmarshal(params["n"], &count)
-	if !batchBulk && count <= 1 {
+	if max(batchImages, count) < minImages {
 		return nil
-	}
-	prefs, err := q.db.Preferences(ctx, a.ID)
-	if err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages == store.DraftModeOff {
-		return err
 	}
 	if job.Provider == store.ProviderCloud {
 		var res string
@@ -95,13 +101,16 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job store.J
 }
 
 // PromoteLiked queues a higher-res upgrade (upscale or native remake) for a liked ~1K draft image
-// from a bulk run when the account has Draft Bulk Images turned on.
+// from a bulk run when the account has Images Bulk Draft turned on.
 func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, mediaID int64) error {
 	prefs, err := q.db.Preferences(ctx, a.ID)
-	if err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages == store.DraftModeOff {
+	if err != nil {
 		return err
 	}
-	mode := *prefs.DraftBulkImages
+	minImages, mode := prefs.DraftThreshold()
+	if minImages <= 0 {
+		return nil
+	}
 	item, err := q.db.Media(ctx, a.ID, mediaID)
 	if err != nil || item.Kind != "image" || item.Hidden || item.Action == "upscale" {
 		return nil
@@ -109,7 +118,7 @@ func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, mediaID int64
 	if item.Width <= 0 || item.Height <= 0 || item.Width*item.Height > draftThreshold {
 		return nil
 	}
-	bulk, err := q.db.IsBulkImage(ctx, a.ID, mediaID)
+	bulk, err := q.db.IsBulkImage(ctx, a.ID, mediaID, minImages)
 	if err != nil || !bulk {
 		return err
 	}
