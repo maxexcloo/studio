@@ -120,6 +120,7 @@ const erasedWith = (items: number, on: (plugin: string) => boolean) =>
     on("dream") && "Dream projects and history",
     on("compare") && "Comparisons",
     on("shares") && "Share links",
+    on("storyboard") && "Storyboards",
     on("civitai") && "Civitai key, bookmarks and lists",
     on("reddit") && "Reddit feeds and bookmarks",
     on("mcp") && "Connected agents and MCP servers, including those shared with everyone",
