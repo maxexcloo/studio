@@ -30,8 +30,14 @@ type LayerProps = {
   covered?: boolean;
   /** A bar under the header, such as a phone's notice. */
   notice?: JSX.Element;
+  /** What it shows starts on the header's row on a wide screen (`HEADER_ROW`), its toolbar left of Close. */
+  level?: boolean;
   children: JSX.Element;
 };
+
+/** Lifts a part of a `level` layer that starts with its toolbar onto the header's row. */
+export const HEADER_ROW =
+  "lg:-mt-12 lg:rounded-tr-xl lg:[--toolbar-end:--spacing(12)] lg:[--toolbar-height:--spacing(12)]";
 
 /**
  * Settings' and Administration's frame: a large modal on desktop and a full-screen layer on phones, over
@@ -127,7 +133,12 @@ export function Layer(props: LayerProps) {
             class="layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
             <header
-              class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4"
+              class={[
+                "layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4",
+                // Over the toolbar beneath, whose presses it lets through.
+                props.level &&
+                  "lg:pointer-events-none lg:relative lg:z-(--layer-dock) lg:[&_button]:pointer-events-auto",
+              ]}
               ref={tapToTop(scroller)}
             >
               <NoticeSlot class="flex-1 px-2">

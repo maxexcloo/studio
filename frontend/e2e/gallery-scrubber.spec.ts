@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, open, test } from "./fixtures";
+import { expect, isPhone, open, test } from "./fixtures";
+import { shown } from "./helpers";
 
 // Forty days of fifteen items, newest first, each day between 11:00 and 19:00 in Sydney.
 const DAYS = 40;
@@ -214,4 +215,23 @@ test("End scrolls the gallery before anything in it is clicked @shared", async (
   await expect(first).toBeInViewport();
   await page.keyboard.press("End");
   await expect(first).not.toBeInViewport();
+});
+
+test("On a phone only the scrubber's thumb takes a finger, not the tiles under its track", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A desktop's track takes clicks");
+  await serve(page);
+  await open(page, "/images");
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const track = (await scrubber.boundingBox())!;
+  const thumb = (await scrubber.locator("div").boundingBox())!;
+  const under = (y: number) =>
+    page.evaluate(
+      ([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[role=slider]"),
+      [track.x + 4, y],
+    );
+  expect(await under(thumb.y + thumb.height / 2)).toBe(true);
+  expect(await under(track.y + track.height / 2)).toBe(false);
 });

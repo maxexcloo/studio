@@ -10,7 +10,7 @@ import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { Layer, NavItem, SectionMenu } from "../../ui/layer";
+import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { browsing } from "../browse/open";
 import { beneath, setLayerTitle } from "../shell/pages";
@@ -113,6 +113,7 @@ export function Sections(props: {
       place={() => current()?.id ?? ""}
       covered={!!browsing()}
       notice={props.notice}
+      level={current()?.wide || current()?.toolbar}
     >
       <Guard what={props.name}>
         <Loading
@@ -162,6 +163,7 @@ export function Sections(props: {
                   class={[
                     "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
                     !s().wide && "pt-4 md:pt-0",
+                    (s().wide || s().toolbar) && HEADER_ROW,
                     current()?.id === s().id ? "flex" : "hidden",
                   ]}
                 >
