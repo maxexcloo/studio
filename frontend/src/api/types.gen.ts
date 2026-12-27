@@ -4345,7 +4345,7 @@ export type StoreChatReadInput = { "at": number; "message": number; };
 
 export type StoreCleared = { "cleared": number; };
 
-export type StoreCollection = { "count": number; "id": string; "name": string; };
+export type StoreCollection = { "count": number; "id": string; "kinds": Record<string, number> | null; "name": string; };
 
 export type StoreColourScheme = "auto" | "black" | "dark" | "light";
 

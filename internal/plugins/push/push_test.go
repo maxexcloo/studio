@@ -144,7 +144,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	empty()
 	publish("job.failed", job)
 	flush()
-	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation Failed" || sent[1].URL != "/images" {
+	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation Failed" || sent[1].URL != "/images?job=20" {
 		t.Fatalf("bad failure notification: %+v", sent)
 	}
 	if sent[0].Badge != 1 || sent[1].Badge != 2 {

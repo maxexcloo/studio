@@ -32,6 +32,9 @@ describe("toolLinks", () => {
     expect(toolLinks("gallery", '{"id":"QX7","name":"Gums","count":3}')).toEqual([
       { label: "Gums", href: "/images?view=collection:QX7" },
     ]);
+    expect(
+      toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
+    ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
   it("opens Taste and Dream from their tool calls", () => {
@@ -149,18 +152,20 @@ describe("toolInfo", () => {
       "taste",
       "{}",
       JSON.stringify({
-        likes: {
-          text: "warm harbour light",
-          refs: [
-            { kind: "models", id: "flux-2" },
-            { kind: "words", id: "film grain", always: true },
-          ],
+        preferences: {
+          likes: {
+            text: "warm harbour light",
+            refs: [
+              { kind: "models", id: "flux-2" },
+              { kind: "words", id: "film grain", always: true },
+            ],
+          },
+          dislikes: {
+            text: "",
+            refs: [{ kind: "loras", id: "glow", never: true }],
+          },
+          areas: ["dream", "chats"],
         },
-        dislikes: {
-          text: "",
-          refs: [{ kind: "loras", id: "glow", never: true }],
-        },
-        areas: ["dream", "chats"],
       }),
       resolve,
     );

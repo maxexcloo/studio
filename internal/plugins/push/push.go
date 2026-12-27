@@ -201,9 +201,9 @@ func (s *Service) job(account int64, kind string, value any) {
 	case "audio":
 		gallery = "/audio"
 	}
-	msg := Notification{Title: "Generation Failed", Body: "Open Studio to check this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
+	msg := Notification{Title: "Generation Failed", Body: "Open Studio to check this job.", URL: fmt.Sprintf("%s?job=%d", gallery, job.ID), Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
-		msg.Title, msg.Body = "Generation Finished", "Your generation is ready in Studio."
+		msg.Title, msg.Body, msg.URL = "Generation Finished", "Your generation is ready in Studio.", gallery
 		if len(job.ResultIDs) > 0 {
 			msg.URL = fmt.Sprintf("%s/%d", gallery, job.ResultIDs[0])
 			if job.Kind != "audio" {

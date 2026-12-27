@@ -1,5 +1,5 @@
-import { expect, generate, open, test, unique } from "./fixtures";
-import { pick, viewerReady } from "./helpers";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { pick, viewButton, viewerReady } from "./helpers";
 import { chatWithReply, openChat } from "./helpers-chat";
 
 test("A chat that made only clips shows them on Videos @shared", async ({ page, request }) => {
@@ -114,4 +114,138 @@ test("Details' LoRA leads administrators alone to its Library record @shared", a
   await viewerReady(page);
   await expect(details.getByText("Harbour Ink")).toBeVisible();
   await expect(details.getByRole("link", { name: "Library Record", exact: true })).toHaveCount(0);
+});
+
+test("A failure notice's address shows that job in Activity @shared", async ({ page, request }) => {
+  const { id } = await generate(request, { prompt: "fixture:fail" }, "failed");
+  await open(page, `/images?job=${id}`);
+  const activity = page.getByRole("dialog", { name: /^Activity/ });
+  await expect(activity.locator(`[data-activity-job="${id}"]`)).toBeInViewport();
+  await expect(page).toHaveURL(/\/images$/);
+  await request.delete(`/api/jobs/${id}`);
+});
+
+test("A job of its own in Activity opens the chat that asked for it @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Lone Job", "Making it.");
+  await page.route(/\/api\/events(\?|$)/, () => {});
+  await page.route("**/api/jobs?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            action: "",
+            createdAt: 1,
+            groupId: 1,
+            id: 1,
+            kind: "image",
+            updatedAt: 1,
+            model: "fixture-image",
+            origin: "chat",
+            originRef: chat.id,
+            progress: 0,
+            originDetail: chat.title,
+            prompt: "A pier",
+            title: "A pier",
+            results: null,
+            provider: "radiance",
+            requestSummary: {},
+            retryable: true,
+            status: "queued",
+          },
+        ],
+      },
+    }),
+  );
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: /^Activity/ })
+    .getByRole("link", { name: `Chat · ${chat.title}`, exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${chat.id}`));
+});
+
+test("Details names the project an item was made for, and opens a saved page inside Studio @shared", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const [id] = (await generate(request, { prompt: unique("A lighthouse") })).results;
+  let origin = { origin: "dream", originRef: "7", originDetail: "Coast" };
+  await page.route(/\/api\/events/, () => {});
+  await page.route(/\/api\/media[?/]/, async (route) => {
+    const response = await route.fetch();
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    const json = await response.json();
+    for (const m of json.items ?? [json]) if (m.id === id) Object.assign(m, origin);
+    await route.fulfill({ response, json });
+  });
+  const mine = `/images/${id}?from=/chat&ids=${id}`;
+  await open(page, mine);
+  await viewerReady(page);
+  const details = page.getByLabel("Details", { exact: true }).last();
+  await expect(details.getByRole("link", { name: "Dream · Coast", exact: true })).toHaveAttribute(
+    "href",
+    "/dream-settings/projects?project=7",
+  );
+
+  origin = {
+    origin: "civitai",
+    originRef: "https://civitai.com/images/1",
+    originDetail: "painter",
+  };
+  await open(page, mine);
+  await viewerReady(page);
+  await details.getByRole("link", { name: "Civitai", exact: true }).click();
+  const browse = page.getByRole("dialog", { name: "Browse", exact: true });
+  await expect(browse).toBeVisible();
+  // An iPhone keeps no history of its own to step back through.
+  if (isPhone(page) && browserName === "webkit") return;
+  await page.goBack();
+  await expect(browse).toBeHidden();
+  await viewerReady(page);
+});
+
+test("Each gallery counts a collection's own kind and leaves out one without any @shared", async ({
+  page,
+}) => {
+  const collection = (id: string, name: string, kinds: Record<string, number>) => ({
+    id,
+    name,
+    kinds,
+    count: Object.values(kinds).reduce((a, b) => a + b, 0),
+  });
+  await page.route("**/api/gallery/collections", (route) =>
+    route.fulfill({
+      json: [
+        collection("a", "Coast", { image: 2, video: 3 }),
+        collection("b", "Only Clips", { video: 12 }),
+        collection("c", "Nothing Yet", {}),
+      ],
+    }),
+  );
+  const row = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
+  await open(page, "/images");
+  await viewButton(page).click();
+  await expect(row("Coast")).toHaveText(/2$/);
+  await expect(row("Nothing Yet")).toHaveText(/0$/);
+  await expect(row("Only Clips")).toHaveCount(0);
+  await open(page, "/videos");
+  await viewButton(page, "Videos").click();
+  await expect(row("Coast")).toHaveText(/3$/);
+  await expect(row("Only Clips")).toHaveText(/12$/);
+});
+
+test("A finished download's Review opens its model, once @shared", async ({ page }) => {
+  await open(page, "/administration/models?model=fixture-image");
+  const editor = page.getByRole("dialog", { name: /Model$/ });
+  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Fixture Image",
+  );
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(page).not.toHaveURL(/model=/);
 });

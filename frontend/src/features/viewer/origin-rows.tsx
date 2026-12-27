@@ -46,11 +46,16 @@ export function OriginRows(props: { item: StoreMedia }) {
               target={t().href.startsWith("/") ? undefined : "_blank"}
               rel="noreferrer"
               title={t().label}
+              // oxlint-disable-next-line solid/reactivity -- a click calls it
+              onClick={(e: MouseEvent) => t().open && follow(e, t().open!)}
             >
               {/* A trail's steps are the composer's, made on Iterate. */}
               {originName(
                 props.item.originRef?.startsWith("trail:") ? "iterate" : props.item.origin,
               )}
+              {props.item.origin === "dream" && props.item.originDetail
+                ? ` · ${props.item.originDetail}`
+                : ""}
             </DetailLink>
           )}
         </Show>
