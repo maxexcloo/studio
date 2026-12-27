@@ -1,0 +1,176 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+
+/// A picture at the size it shows at.
+public struct ImageRequest: Hashable, Sendable {
+  public enum Variant: Sendable {
+    case thumb
+    /// The copy Studio sizes for a screen.
+    case display
+    case file
+    /// A video's first frame.
+    case poster
+  }
+
+  let address: String
+  let pixels: CGSize
+  let fill: Bool
+
+  /// `pixels` is the space it shows in, which it covers, or fits inside unless `fill`.
+  public init(_ source: StudioRequest<Data>, pixels: CGSize, fill: Bool = true) {
+    address = source.address
+    // Close sizes share a copy, so resizing a window doesn't decode everything at every step.
+    func step(_ length: CGFloat) -> CGFloat { max(1, (length / 64).rounded(.up)) * 64 }
+    self.pixels = CGSize(width: step(pixels.width), height: step(pixels.height))
+    self.fill = fill
+  }
+
+  public init(media id: Int, _ variant: Variant, pixels: CGSize, fill: Bool = true) {
+    let id = String(id)
+    let source =
+      switch variant {
+      case .thumb: API.getMediaThumb(id: id)
+      case .display: API.getMediaFile(id: id, size: "display")
+      case .file: API.getMediaFile(id: id)
+      case .poster: API.getMediaFrame(id: id, at: "0")
+      }
+    self.init(source, pixels: pixels, fill: fill)
+  }
+}
+
+/// Loads pictures sized for the screen, off the main actor, keeping them in memory and on disk.
+public final class ImagePipeline: Sendable {
+  private let client: StudioClient
+  private let files: FileStore
+  private let memory: MemoryCache
+  private let downloads = InFlight<String, Data>()
+  private let images = InFlight<ImageRequest, CGImage>()
+
+  init(client: StudioClient, directory: URL, memoryLimit: Int = 192 << 20, diskLimit: Int = 512 << 20) {
+    self.client = client
+    files = FileStore(directory: directory.appending(path: "images", directoryHint: .isDirectory), limit: diskLimit)
+    memory = MemoryCache(limit: memoryLimit)
+  }
+
+  /// A picture already in memory, at once.
+  public func cached(_ request: ImageRequest) -> CGImage? { memory[request] }
+
+  /// A picture, asked for once however many wait for it. It stops loading when every one of them is cancelled.
+  public func image(_ request: ImageRequest) async throws -> CGImage {
+    if let image = memory[request] { return image }
+    return try await images.value(for: request) { [client, files, memory, downloads] in
+      let name = fileName(request.address)
+      let data: Data
+      if let kept = files.read(name) {
+        data = kept
+      } else {
+        data = try await downloads.value(for: request.address) {
+          let data = try await client.send(StudioRequest<Data>("GET", address: request.address))
+          await files.write(data, to: name)
+          return data
+        }
+      }
+      try Task.checkCancellation()
+      guard let image = downsample(data, to: request.pixels, fill: request.fill) else {
+        await files.remove(name)
+        throw StudioError.unreadable("\(request.address) isn't a picture")
+      }
+      memory[request] = image
+      return image
+    }
+  }
+
+  /// Loads pictures about to show, four at a time. Cancel its task once they no longer are.
+  public func prefetch(_ requests: [ImageRequest]) async {
+    await withTaskGroup(of: Void.self) { group in
+      for (index, request) in requests.filter({ memory[$0] == nil }).enumerated() {
+        if index >= 4 { await group.next() }
+        guard group.addTaskUnlessCancelled(priority: .utility, operation: { _ = try? await self.image(request) }) else { return }
+      }
+    }
+  }
+
+  func close() async {
+    memory.removeAll()
+    await files.close()
+  }
+}
+
+/// Decodes a picture no larger than it shows, and never larger than it is.
+func downsample(_ data: Data, to pixels: CGSize, fill: Bool) -> CGImage? {
+  guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    var width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+    var height = properties[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0
+  else { return nil }
+  // Orientations from 5 lie on their side.
+  if let orientation = properties[kCGImagePropertyOrientation] as? Int, orientation >= 5 { swap(&width, &height) }
+  let scales = (pixels.width / width, pixels.height / height)
+  let scale = min(1, fill ? max(scales.0, scales.1) : min(scales.0, scales.1))
+  let options: [CFString: Any] = [
+    kCGImageSourceCreateThumbnailFromImageAlways: true,
+    kCGImageSourceCreateThumbnailWithTransform: true,
+    kCGImageSourceShouldCacheImmediately: true,
+    kCGImageSourceThumbnailMaxPixelSize: (max(width, height) * scale).rounded(.up),
+  ]
+  return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+}
+
+/// Decoded pictures. NSCache is safe from any thread and gives memory back when the system runs short.
+private final class MemoryCache: @unchecked Sendable {
+  private final class Key: NSObject {
+    let request: ImageRequest
+    init(_ request: ImageRequest) { self.request = request }
+    override var hash: Int { request.hashValue }
+    override func isEqual(_ other: Any?) -> Bool { (other as? Key)?.request == request }
+  }
+
+  private let cache = NSCache<Key, CGImage>()
+
+  init(limit: Int) { cache.totalCostLimit = limit }
+
+  subscript(request: ImageRequest) -> CGImage? {
+    get { cache.object(forKey: Key(request)) }
+    set { if let newValue { cache.setObject(newValue, forKey: Key(request), cost: newValue.bytesPerRow * newValue.height) } }
+  }
+
+  func removeAll() { cache.removeAllObjects() }
+}
+
+/// Work shared by everyone waiting for the same thing, cancelled once none of them are.
+private actor InFlight<Key: Hashable & Sendable, Value: Sendable> {
+  private struct Work {
+    let id = UUID()
+    let task: Task<Value, any Error>
+    var waiting = 1
+  }
+
+  private var work: [Key: Work] = [:]
+
+  func value(for key: Key, _ make: @escaping @Sendable () async throws -> Value) async throws -> Value {
+    try Task.checkCancellation()
+    let current: Work
+    if let joined = work[key] {
+      work[key]!.waiting += 1
+      current = joined
+    } else {
+      current = Work(task: Task.detached(priority: Task.currentPriority, operation: make))
+      work[key] = current
+    }
+    defer { if work[key]?.id == current.id { work[key] = nil } }
+    let value = try await withTaskCancellationHandler {
+      try await current.task.value
+    } onCancel: {
+      Task { await self.leave(key, current.id) }
+    }
+    try Task.checkCancellation()
+    return value
+  }
+
+  private func leave(_ key: Key, _ id: UUID) {
+    guard work[key]?.id == id else { return }
+    work[key]!.waiting -= 1
+    if work[key]!.waiting == 0 { work.removeValue(forKey: key)?.task.cancel() }
+  }
+}
