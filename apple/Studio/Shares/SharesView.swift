@@ -73,7 +73,7 @@ struct SharesView: View {
     }
     .padding(.vertical, 4)
     .contextMenu { actions(link) }
-    .swipeActions { Button("Revoke…", systemImage: "link.badge.minus") { revoking = link }.tint(.red) }
+    .swipeActions { Button("Revoke…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
   }
 
   @ViewBuilder private func actions(_ link: SharesChatLink) -> some View {
@@ -83,7 +83,7 @@ struct SharesView: View {
     }
     AsyncButton { await update(link) } label: { Label("Update", systemImage: "arrow.clockwise") }
       .accessibilityHint("Adds what came since.")
-    Button("Revoke…", systemImage: "link.badge.minus", role: .destructive) { revoking = link }
+    Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
   }
 
   private func load() async {
@@ -134,11 +134,11 @@ struct ItemLinksView: View {
               Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
               ShareLink(item: url)
             }
-            Button("Revoke…", systemImage: "link.badge.minus", role: .destructive) { revoking = link }
+            Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
           }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
-          .swipeActions { Button("Revoke…", systemImage: "link.badge.minus") { revoking = link }.tint(.red) }
+          .swipeActions { Button("Revoke…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
         }
         AsyncButton { await make() } label: { Label("New Link", systemImage: "plus") }
       } footer: {

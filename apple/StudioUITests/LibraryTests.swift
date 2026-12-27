@@ -141,6 +141,38 @@ final class LibraryTests: XCTestCase {
     keep("account-\(username)-sessions")
   }
 
+  func testShares() {
+    open("Library")
+    tap("Share Links")
+    let revoke = app.buttons["Revoke…"].firstMatch
+    XCTAssert(revoke.waitForExistence(timeout: 10))
+    keep("shares")
+    let before = app.buttons.matching(identifier: "Revoke…").count
+    tap("Update")
+    pause()
+    revoke.tap()
+    tap("Revoke Link")
+    pause()
+    XCTAssertEqual(app.buttons.matching(identifier: "Revoke…").count, before - 1)
+    keep("shares-after")
+  }
+
+  /// Scrolls the long lists, which a build with MEASURE counts the frames of.
+  func testScrolling() {
+    open("Library")
+    tap("LoRAs")
+    pause()
+    for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+    for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+    pause()
+    back()
+    tap("Characters")
+    pause()
+    for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+    for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+    pause()
+  }
+
   func testAdministration() {
     open("Settings")
     app.swipeUp()

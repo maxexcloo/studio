@@ -180,10 +180,21 @@ final class WebPageController {
     if let cookie = client.cookie {
       await configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
     }
+    configuration.userContentController.addUserScript(
+      WKUserScript(source: Self.naming, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     let delegate = Delegate()
     page = WebKit.WebPage(configuration: configuration, navigationDecider: delegate, dialogPresenter: delegate)
     delegate.controller = self
   }
+
+  /// Remembers what a page's download links call their files, which a navigation doesn't say.
+  private static let naming = """
+    window.studioDownloads = {};
+    const keep = (link) => { if (link?.download) window.studioDownloads[link.href] = link.download; };
+    addEventListener("click", (event) => keep(event.target.closest?.("a[download]")), true);
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { keep(this); return click.call(this); };
+    """
 
   func load() {
     failure = nil
@@ -295,7 +306,9 @@ final class WebPageController {
   private func download(_ url: URL, named name: String?) async {
     do {
       let file: URL
-      var suggested = name
+      let given = try? await page.callJavaScript(
+        "return window.studioDownloads?.[url] ?? null", arguments: ["url": url.absoluteString]) as? String
+      var suggested = name ?? given
       if url.scheme == "blob" {
         // Made by the page and only readable in it.
         let read = """
