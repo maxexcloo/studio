@@ -192,7 +192,19 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+	if err := q.letGo(ctx, a.ID, id); err != nil {
+		return store.Job{}, err
+	}
 	return q.retry(ctx, a, id, 0, false)
+}
+
+// letGo releases a job's model in its run, as running one of its jobs again tries that model again.
+func (q *Queue) letGo(ctx context.Context, account, id int64) error {
+	job, err := q.db.Job(ctx, account, id)
+	if err == nil {
+		err = q.db.ReleaseGroupModels(ctx, account, job.GroupID, job.Model)
+	}
+	return err
 }
 
 // retry runs a finished job again on its model, or on the closest working one when switches is set
@@ -227,6 +239,9 @@ func again(old store.Job) store.Job {
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
 // memory for, and archives the original. Admitting it rounds the size to the model's multiple.
 func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+	if err := q.letGo(ctx, a.ID, id); err != nil {
+		return store.Job{}, err
+	}
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		var params map[string]json.RawMessage
 		var size string
@@ -320,22 +335,88 @@ func Refusal(err error) bool {
 func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]RetryOutcome, error) {
 	outcomes := make([]RetryOutcome, 0, len(ids))
 	for _, id := range ids {
-		outcome := RetryOutcome{ID: id}
 		job, err := q.Retry(ctx, a, id)
-		switch {
-		case err == nil:
-			outcome.Job = &job
-		case errors.Is(err, sql.ErrNoRows):
-			outcome.Error = "Job not found"
-		case Refusal(err):
-			outcome.Error = err.Error()
-		default:
-			slog.Error("retry job", "job", id, "error", err)
-			outcome.Error = "Studio could not retry this job"
-		}
-		outcomes = append(outcomes, outcome)
+		outcomes = append(outcomes, retried(id, job, err))
 	}
 	return outcomes, nil
+}
+
+func retried(id int64, job store.Job, err error) RetryOutcome {
+	outcome := RetryOutcome{ID: id}
+	switch {
+	case err == nil:
+		outcome.Job = &job
+	case errors.Is(err, sql.ErrNoRows):
+		outcome.Error = "Job not found"
+	case Refusal(err):
+		outcome.Error = err.Error()
+	default:
+		slog.Error("retry job", "job", id, "error", err)
+		outcome.Error = "Studio could not retry this job"
+	}
+	return outcome
+}
+
+// RetryHeld runs a run's held models again: their failed jobs and then those waiting, on the same
+// model, or all on the closest working one when switches is set.
+func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, switches bool) ([]RetryOutcome, error) {
+	state, err := q.db.QueueState(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := q.db.GroupJobs(ctx, a.ID, group, "failed", "queued")
+	if err != nil {
+		return nil, err
+	}
+	jobs = slices.DeleteFunc(jobs, func(j store.Job) bool {
+		return !slices.ContainsFunc(state.HeldModels, func(h store.HeldModel) bool { return h.Group == group && h.Model == j.Model }) ||
+			j.Status == "failed" && !j.Retryable
+	})
+	if len(jobs) == 0 {
+		return nil, fmt.Errorf("%w: nothing in this run is held", ErrJobState)
+	}
+	if !switches {
+		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {
+			return nil, err
+		}
+	}
+	checked := map[string]bool{}
+	outcomes := []RetryOutcome{}
+	for _, job := range jobs {
+		if !switches {
+			if job.Status == "failed" {
+				fresh, err := q.Retry(ctx, a, job.ID)
+				outcomes = append(outcomes, retried(job.ID, fresh, err))
+			}
+			continue
+		}
+		// A waiting job is stopped to switch, so one no model can take keeps waiting instead.
+		if !checked[job.Model] {
+			if _, ok := q.Closest(ctx, a, again(job)); !ok {
+				return outcomes, fmt.Errorf("%w: no other model can make this", ErrJobState)
+			}
+			checked[job.Model] = true
+		}
+		if job.Status == "queued" {
+			// One already at its provider runs on.
+			if q.Sent(job.ID) {
+				continue
+			}
+			if _, err := q.cancel(ctx, a.ID, job.ID, true); err != nil {
+				outcomes = append(outcomes, retried(job.ID, job, err))
+				continue
+			}
+		}
+		fresh, err := q.retry(ctx, a, job.ID, 0, true)
+		outcomes = append(outcomes, retried(job.ID, fresh, err))
+	}
+	if switches {
+		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {
+			return outcomes, err
+		}
+	}
+	_, err = q.release(ctx, a.ID)
+	return outcomes, err
 }
 
 // RetryFailed retries the account's failed jobs that can run again, or one group's when group is positive.

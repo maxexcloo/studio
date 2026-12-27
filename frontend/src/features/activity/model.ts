@@ -215,6 +215,11 @@ export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
   return out;
 }
 
+/** Whether a waiting job's run is paused, or its model held there after refusing its first jobs. */
+export const isHeld = (job: StoreJob, state?: StoreQueueState) =>
+  !!state?.heldGroups?.includes(job.groupId) ||
+  !!state?.heldModels?.some((h) => h.group === job.groupId && h.model === job.model);
+
 /** Whether a running job has taken over twice its model's usual time here. */
 export const slow = (job: StoreJob, at: number, typical?: number) =>
   !!typical && !!job.startedAt && at - job.startedAt > 2 * typical;
@@ -245,16 +250,15 @@ function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) 
 
 /**
  * Estimated wait in seconds until each queued job starts, counting down with `at` by provider
- * queue order (local Radiance jobs vs cloud jobs). Paused groups are skipped when estimating
+ * queue order (local Radiance jobs vs cloud jobs). Held jobs are skipped when estimating the
  * wait for jobs behind them.
  */
 export function waitSeconds(
   jobs: StoreJob[],
   times: Record<string, number> | undefined,
   at: number,
-  heldGroups: readonly number[] = [],
+  held: (job: StoreJob) => boolean = () => false,
 ) {
-  const held = new Set(heldGroups);
   const active = new Map<string, number>();
   for (const j of jobs) {
     if (j.status !== "running" && j.status !== "cancelling") continue;
@@ -270,7 +274,7 @@ export function waitSeconds(
     const lane = j.provider === "cloud" ? "cloud" : "local";
     const ms = ahead.get(lane) ?? 0;
     out.set(j.id, Math.max(0, Math.round(ms / 1000)));
-    if (!held.has(j.groupId)) ahead.set(lane, ms + typicalMs(j, times));
+    if (!held(j)) ahead.set(lane, ms + typicalMs(j, times));
   }
   return out;
 }

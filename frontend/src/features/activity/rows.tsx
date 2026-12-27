@@ -15,7 +15,7 @@ import {
 } from "lucide";
 import { For, Show } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreHeldModel, StoreJob } from "../../api/types.gen";
 import { duration, elapsed } from "../../lib/format";
 import {
   useCancel,
@@ -53,9 +53,10 @@ import {
 import { Sent } from "./sent";
 import { speedLabel, useSpeedItem } from "./speed";
 
-/** Shared context for rows: which runs are paused, places in line and wait estimates. */
+/** Shared context for rows: which runs are paused and which models are held in one, places in line and wait estimates. */
 export type RowContext = {
   held: number[];
+  heldModels: StoreHeldModel[];
   line: Map<number, number>;
   wait: Map<number, number>;
   paused: boolean;
@@ -137,6 +138,9 @@ export function JobRow(props: {
   const navigate = useNavigate();
   const job = () => props.job;
   const held = () => props.ctx.held.includes(job().groupId);
+  // Its model is held in this run, which the run's heading says why.
+  const stuck = () =>
+    props.ctx.heldModels.some((h) => h.group === job().groupId && h.model === job().model);
   const queued = () => job().status === "queued";
   const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
@@ -158,7 +162,7 @@ export function JobRow(props: {
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
   const waitIn = () => {
-    if (!queued() || held() || props.ctx.paused) return undefined;
+    if (!queued() || held() || stuck() || props.ctx.paused) return undefined;
     const secs = props.ctx.wait.get(job().id);
     return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
   };
@@ -177,7 +181,7 @@ export function JobRow(props: {
       reason(),
       waitIn(),
       !props.run && gpuMode(),
-      queued() && held() && "Paused",
+      queued() && (held() || stuck()) && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       ...(usual() ? [] : asker()),
     ]);

@@ -17,7 +17,7 @@ func (s services) queueActions() []string {
 	if s.enabled("cloud") {
 		actions = append(actions, "run_locally")
 	}
-	return append(actions, "retry_failed", "clear_failed", "move", "speed", "pause_all", "resume_all")
+	return append(actions, "retry_failed", "retry_held", "switch_held", "clear_failed", "move", "speed", "pause_all", "resume_all")
 }
 
 func (s services) queueTools() map[string]plugin.Tool {
@@ -34,10 +34,10 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
+"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's held models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
 "speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
-"group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed needs one."},
+"group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
 			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, move a waiting job, or set a group's speed."},
@@ -155,6 +155,11 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		return s.Queue.RetrySmaller(ctx, a, args.IDs[0])
 	case "retry_failed":
 		return s.Queue.RetryFailed(ctx, a, args.Group)
+	case "retry_held", "switch_held":
+		if args.Group == 0 {
+			return nil, invalid("give " + args.Action + " a group")
+		}
+		return s.Queue.RetryHeld(ctx, a, args.Group, args.Action == "switch_held")
 	case "clear_failed":
 		n, err := s.Store.ArchiveFailed(ctx, a.ID, args.Group)
 		if err == nil {

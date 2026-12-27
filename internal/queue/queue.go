@@ -1079,6 +1079,13 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 		active.mu.Lock()
 		active.job.RetryAt = failed.RetryAt
 		active.mu.Unlock()
+	} else if refusedAsAsked(cause) && failed.Retryable {
+		held, err := q.db.HoldGroupModel(context.WithoutCancel(q.ctx), failed)
+		if err != nil {
+			slog.Warn("hold a run's model after its first jobs failed alike", "job", failed.ID, "error", err)
+		} else if held {
+			_, _ = q.publishState(context.WithoutCancel(q.ctx), failed.AccountID)
+		}
 	}
 	store.JobFailed.Publish(q.hub.Publish, failed.AccountID, failed)
 	return nil
