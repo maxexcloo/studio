@@ -491,7 +491,7 @@ export interface StudioRoutes {
   };
   "GET /api/admin/connections/health": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "id"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiConnectionsHealth;

@@ -41,6 +41,17 @@ type cloud struct {
 	embedders func(context.Context) ([]radiance.Model, error)
 }
 
+// grokMediaHosts are xAI's CDN hosts for Grok image and video results, allowed automatically
+// whenever Grok is configured or a Grok model runs.
+var grokMediaHosts = []string{"imagine-public.x.ai", "vidgen.x.ai"}
+
+func (c *cloud) mediaHosts(model string) []string {
+	if !isGrokModel(model) && c.grok == nil {
+		return c.hosts
+	}
+	return append(slices.Clone(c.hosts), grokMediaHosts...)
+}
+
 func (c *cloud) downloadClient() *remote.Client {
 	if c.download != nil {
 		return c.download

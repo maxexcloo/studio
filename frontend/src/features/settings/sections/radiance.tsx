@@ -1,4 +1,4 @@
-import { Activity, ExternalLink, RefreshCw } from "lucide";
+import { Activity, ExternalLink, FileCode, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type {
@@ -8,15 +8,20 @@ import type {
 import { long } from "../../../lib/format";
 import { collate } from "../../../lib/sort";
 import { useRadianceHistory } from "../../../queries/admin";
+import { noop } from "../../../queries/client";
+import { useFleet, useReloadRadiance } from "../../../queries/fleet";
 import { useModelNameOrId } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Empty, LoadingState } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { Menu, MoreButton } from "../../../ui/menu";
 import { Meter } from "../../../ui/progress";
 import { ShowMenu } from "../../../ui/show-menu";
 import { type Stat, StatTable, Stats } from "../../../ui/stat-table";
+import { toast } from "../../../ui/toast";
 import { Toolbar } from "../../../ui/toolbar";
+import { RadianceConfigDialog } from "../../library/radiance-config";
 import { gib } from "./measures";
 
 const WINDOWS = [
@@ -63,6 +68,10 @@ export default function Radiance() {
   const [windowSeconds, setWindowSeconds] = createSignal("300");
   const history = useRadianceHistory(() => Number(windowSeconds()));
   const modelName = useModelNameOrId();
+  const fleet = useFleet();
+  const reloadRadiance = useReloadRadiance();
+  const [editingConfig, setEditingConfig] = createSignal(false);
+  const [configRun, setConfigRun] = createSignal(0);
 
   const live = () => history.data?.live;
   const cards = () => live()?.cards ?? [];
@@ -164,6 +173,35 @@ export default function Radiance() {
             <Icon of={RefreshCw} />
           </Button>
         }
+        imports={
+          <Show when={fleet()?.version}>
+            <Menu
+              label="More"
+              placement="bottom-end"
+              items={[
+                {
+                  label: "Edit radiance.yaml…",
+                  icon: <Icon of={FileCode} />,
+                  onSelect: () => {
+                    setConfigRun((n) => n + 1);
+                    setEditingConfig(true);
+                  },
+                },
+                {
+                  label: "Reload Radiance",
+                  description: "Re-reads radiance.yaml now.",
+                  icon: <Icon of={RefreshCw} />,
+                  disabled: reloadRadiance.isPending,
+                  onSelect: () =>
+                    void reloadRadiance
+                      .mutate()
+                      .then(() => void toast.success("Radiance reloaded."), noop),
+                },
+              ]}
+              trigger={(p) => <MoreButton {...p} />}
+            />
+          </Show>
+        }
         primary={
           <Button
             as="a"
@@ -235,6 +273,11 @@ export default function Radiance() {
             </div>
           </Show>
         </Show>
+      </Show>
+      <Show when={configRun()} keyed>
+        {(_run) => (
+          <RadianceConfigDialog open={editingConfig()} onClose={() => setEditingConfig(false)} />
+        )}
       </Show>
     </>
   );

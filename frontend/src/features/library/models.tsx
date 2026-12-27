@@ -13,7 +13,6 @@ import {
   Play,
   Plus,
   PowerOff,
-  RefreshCw,
   SlidersHorizontal,
   Trash2,
   WandSparkles,
@@ -25,8 +24,7 @@ import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
-import { noop } from "../../queries/client";
-import { useFleet, useReloadRadiance, useRemoveFleetModel } from "../../queries/fleet";
+import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
@@ -40,7 +38,6 @@ import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu } from "../../ui/sort-menu";
-import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
@@ -70,7 +67,6 @@ import {
   type ModelSort,
 } from "./model-view";
 import { savedLine } from "./parts";
-import { RadianceConfigDialog } from "./radiance-config";
 import { reviewMark, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeTitle } from "./type-groups";
@@ -119,9 +115,6 @@ export function Models() {
   const installs = useInstalls();
   const act = useRadianceAction();
   const fleet = useFleet();
-  const reloadRadiance = useReloadRadiance();
-  const [editingConfig, setEditingConfig] = createSignal(false);
-  const [configRun, setConfigRun] = createSignal(0);
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
   // Each dialog keeps what it showed while it closes.
@@ -341,29 +334,6 @@ export function Models() {
                 onSelect: () => location.assign("/api/library/export/models"),
               },
               ...importRecord(),
-              ...(fleet()?.version
-                ? [
-                    {
-                      label: "Edit radiance.yaml…",
-                      icon: <Icon of={FileCode} />,
-                      divider: true,
-                      onSelect: () => {
-                        setConfigRun((n) => n + 1);
-                        setEditingConfig(true);
-                      },
-                    },
-                    {
-                      label: "Reload Radiance",
-                      description: "Re-reads radiance.yaml now.",
-                      icon: <Icon of={RefreshCw} />,
-                      disabled: reloadRadiance.isPending,
-                      onSelect: () =>
-                        void reloadRadiance
-                          .mutate()
-                          .then(() => void toast.success("Radiance reloaded."), noop),
-                    },
-                  ]
-                : []),
             ]}
             trigger={(p) => <MoreButton {...p} />}
           />
@@ -469,11 +439,6 @@ export function Models() {
       {/* Each opening starts afresh; it stays mounted while closing. */}
       <Show when={added()} keyed>
         {(_run) => <AddFile kind="model" open={adding()} onClose={() => setAdding(false)} />}
-      </Show>
-      <Show when={configRun()} keyed>
-        {(_run) => (
-          <RadianceConfigDialog open={editingConfig()} onClose={() => setEditingConfig(false)} />
-        )}
       </Show>
     </>
   );
