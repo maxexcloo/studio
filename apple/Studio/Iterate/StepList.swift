@@ -51,6 +51,7 @@ final class StepListCoordinator: NSObject {
   var seeking = false
   /// Set while it moves the steps itself, which isn't the reader scrolling.
   private var arranging = false
+  private var ahead: Task<Void, Never>?
 
   #if os(iOS)
     var view: UICollectionView!
@@ -58,6 +59,8 @@ final class StepListCoordinator: NSObject {
   #else
     let scroll = NSScrollView()
     let view = GridView()
+    /// Whether a scroll is under way.
+    var moving = false
     var source: NSCollectionViewDiffableDataSource<Int, StepPart>!
   #endif
 
@@ -157,6 +160,14 @@ final class StepListCoordinator: NSObject {
     let same = next.parts == layout.next.parts
     layout.next = next
     arranging = true
+    var goal: Double?
+    if following, !held {
+      if !seeking { goal = max(0, next.height - window) }
+    } else if !animated, let anchor, let at = next.parts.firstIndex(of: anchor.0) {
+      goal = resized && anchor.1 > 0 ? next.frames[at].minY : next.frames[at].minY - anchor.1
+    }
+    // Set out from where it will be, so cells are made for there alone and not first for where it was.
+    if !same, let goal { move(to: goal) }
     if same {
       relay(animated: animated)
     } else {
@@ -164,14 +175,10 @@ final class StepListCoordinator: NSObject {
       snapshot.appendSections([0])
       snapshot.appendItems(next.parts)
       source.apply(snapshot, animatingDifferences: false)
-      relay(animated: false)
+      settleLayout()
     }
     refill()
-    if following, !held {
-      if !seeking { toNewest() }
-    } else if !animated, let anchor, let at = next.parts.firstIndex(of: anchor.0) {
-      top = resized && anchor.1 > 0 ? next.frames[at].minY : next.frames[at].minY - anchor.1
-    }
+    if let goal { top = goal }
     arranging = false
     scrolled()
   }
@@ -191,7 +198,19 @@ final class StepListCoordinator: NSObject {
       // SwiftUI may be updating as this is called.
       DispatchQueue.main.async { [weak self] in self?.list.away = away }
     }
-    if top < window, !shown.isEmpty { list.does.older() }
+    guard !shown.isEmpty else { return }
+    if top < window * 2 { list.does.older() } else { readAhead() }
+  }
+
+  /// Older steps come while nothing moves, well ahead of being reached, as adding them takes more than a frame.
+  private func readAhead() {
+    guard top < window * 10, ahead == nil else { return }
+    ahead = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(150))
+      guard let self else { return }
+      ahead = nil
+      if moving { readAhead() } else { list.does.older() }
+    }
   }
 
   private func toNewest() {

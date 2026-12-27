@@ -96,6 +96,8 @@ struct MatrixGrid<Cell: View>: View {
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(.regularMaterial)
+    // It stays over the pictures, so it leaves them room.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Scout Round")
   }

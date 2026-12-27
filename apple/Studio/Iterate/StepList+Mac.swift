@@ -48,10 +48,14 @@
       let centre = NotificationCenter.default
       centre.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
       centre.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: scroll)
+      centre.addObserver(self, selector: #selector(began), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+      centre.addObserver(self, selector: #selector(ended), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
       return scroll
     }
 
     @objc private func moved() { scrolled() }
+    @objc private func began() { moving = true }
+    @objc private func ended() { moving = false }
     @objc private func resized() { arrange() }
 
     private func fill(_ cell: NSCollectionViewItem, with part: StepPart, at path: IndexPath) {
@@ -81,12 +85,14 @@
     var top: Double {
       get { scroll.contentView.bounds.minY + scroll.contentInsets.top }
       set {
-        let next = min(newValue, max(0, layout.now.height - window)) - scroll.contentInsets.top
-        guard abs(scroll.contentView.bounds.minY - next) > 0.1 else { return }
-        scroll.contentView.setBoundsOrigin(CGPoint(x: -edge, y: next))
+        let next = min(newValue, max(0, layout.now.height - window))
+        guard abs(top - next) > 0.1 else { return }
+        move(to: next)
         scroll.reflectScrolledClipView(scroll.contentView)
       }
     }
+
+    func move(to top: Double) { scroll.contentView.setBoundsOrigin(CGPoint(x: -edge, y: top - start)) }
 
     func inset(_ edges: EdgeInsets) -> Bool {
       let insets = NSEdgeInsets(top: edges.top, left: edges.leading, bottom: edges.bottom, right: edges.trailing)
@@ -103,6 +109,8 @@
         view.layoutSubtreeIfNeeded()
       }
     }
+
+    func settleLayout() { view.layoutSubtreeIfNeeded() }
 
     func refill() {
       for path in view.indexPathsForVisibleItems() {

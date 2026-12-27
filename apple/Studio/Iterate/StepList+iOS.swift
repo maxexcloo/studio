@@ -75,16 +75,19 @@
     var edge: Double { view.contentInset.left }
     /// Whether a finger holds the steps, which then stay under it.
     var held: Bool { view.isTracking }
+    var moving: Bool { view.isTracking || view.isDecelerating }
     /// The height of the steps in view between the bars.
     var window: Double { view.bounds.height - view.contentInset.top - view.contentInset.bottom }
     /// How far down the steps the top of the window is.
     var top: Double {
       get { view.contentOffset.y + view.contentInset.top }
       set {
-        let next = min(newValue, max(0, layout.now.height - window)) - view.contentInset.top
-        if abs(view.contentOffset.y - next) > 0.1 { view.contentOffset.y = next }
+        let next = min(newValue, max(0, layout.now.height - window))
+        if abs(top - next) > 0.1 { move(to: next) }
       }
     }
+
+    func move(to top: Double) { view.contentOffset.y = top - start }
 
     func inset(_ edges: EdgeInsets) -> Bool {
       let insets = UIEdgeInsets(top: edges.top, left: edges.leading, bottom: edges.bottom, right: edges.trailing)
@@ -102,6 +105,8 @@
         view.layoutIfNeeded()
       }
     }
+
+    func settleLayout() { view.layoutIfNeeded() }
 
     func refill() {
       for path in view.indexPathsForVisibleItems {
@@ -205,7 +210,7 @@
   private final class StepTile: TileCell {
     private lazy var animate: UIButton = {
       var look = UIButton.Configuration.plain()
-      look.image = UIImage(systemName: "film", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote, scale: .large))
+      look.image = UIImage(systemName: "film", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
       look.baseForegroundColor = .white
       let button = UIButton(configuration: look, primaryAction: UIAction { [unowned self] _ in animated() })
       button.isPointerInteractionEnabled = true

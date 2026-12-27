@@ -21,6 +21,7 @@ struct CompareView: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.dynamicTypeSize) private var type
   @ScaledMetric(relativeTo: .caption) private var label = 34.0
   @AppStorage("compare.layout") private var layout = Layout.grid
   @AppStorage("compare.muted") private var muted = false
@@ -130,7 +131,7 @@ struct CompareView: View {
   private func grid(_ size: CGSize) -> some View {
     let gap = 12.0
     let box = CGSize(width: size.width - 24, height: size.height - 16)
-    let fit = fitted(model.sides.count, in: box, ratio: model.ratio, gap: gap, label: label + 4)
+    let fit = fitted(model.sides.count, in: box, ratio: model.ratio, gap: gap, label: label + 4, least: type.isAccessibilitySize ? 300 : 150)
     return ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.fixed(fit.width), spacing: gap), count: fit.columns), spacing: gap) {
         ForEach(model.sides) { cell($0, width: fit.width) }
@@ -171,7 +172,7 @@ struct CompareView: View {
       if model.comparison != nil {
         Menu("Comparison", systemImage: "ellipsis") {
           ComparisonMenu(model: model, first: done.first?.media, save: winning(model.comparison?.winnerId).map { won in { saving = won } },
-            rename: { name = model.comparison?.title ?? ""; naming = true }, close: { dismiss() })
+            rename: { name = model.comparison?.title == "Comparison" ? "" : model.comparison?.title ?? ""; naming = true }, close: { dismiss() })
         }
       }
     }

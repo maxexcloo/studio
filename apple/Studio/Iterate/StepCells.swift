@@ -426,7 +426,9 @@ final class StepNexts: PlatformView {
       look.image = symbol.isEmpty ? nil : UIImage(systemName: symbol)
       look.imagePadding = 4
       look.titleLineBreakMode = .byTruncatingTail
-      look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
+      // A symbol alone keeps to its cell; one beside a title grows with it.
+      let most = title.isEmpty && !symbol.isEmpty || bare ? 26.0 : 60
+      look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: min(StepWords.small().pointSize, most))
       look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
         var next = $0
         next.font = StepWords.small()
@@ -555,7 +557,7 @@ final class StepNexts: PlatformView {
       NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: sheet)
       effectiveAppearance.performAsCurrentDrawingAppearance { [bounds, bare, over, down, title, symbol] in
         if !bare || over {
-          (down ? NSColor.secondarySystemFill : over ? .tertiarySystemFill : .quaternarySystemFill).setFill()
+          (down ? NSColor.systemFill : over ? .secondarySystemFill : .tertiarySystemFill).setFill()
           let high = min(bounds.height, Self.height)
           let shape = CGRect(x: 0, y: (bounds.height - high) / 2, width: bounds.width, height: high)
           NSBezierPath(roundedRect: shape, xRadius: high / 2, yRadius: high / 2).fill()

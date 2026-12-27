@@ -6,6 +6,8 @@ struct ComparisonsView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 
+  @Environment(\.dynamicTypeSize) private var type
+
   @State private var kind = GalleryQuery.Kind.image
   @State private var width = 0.0
   /// The archived ones in place of those in use, read as they are asked for.
@@ -16,7 +18,7 @@ struct ComparisonsView: View {
 
   private let gap = 12.0
   private var list: MediaList { session.list(GalleryQuery(kind: kind, view: .comparisons)) }
-  private var columns: Int { max(2, Int(width / 200)) }
+  private var columns: Int { type.isAccessibilitySize ? max(1, Int(width / 340)) : max(2, Int(width / 200)) }
   private var side: Double { ((width - 32 - gap * Double(columns - 1)) / Double(columns)).rounded(.down) }
 
   var body: some View {
@@ -135,10 +137,10 @@ struct ComparisonsView: View {
       }
       .clipShape(.rect(cornerRadius: 10))
       VStack(alignment: .leading, spacing: 1) {
-        Text(name).fontWeight(.medium).lineLimit(1)
+        Text(name).fontWeight(.medium).lineLimit(type.isAccessibilitySize ? 3 : 1)
         Text("\(count(many, "Item")) · \(made.formatted(.relative(presentation: .named)))")
           .foregroundStyle(.secondary)
-          .lineLimit(1)
+          .lineLimit(type.isAccessibilitySize ? 2 : 1)
       }
       .font(.footnote)
     }

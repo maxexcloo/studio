@@ -347,6 +347,7 @@ struct TrailMenu: View {
 }
 
 private struct TrailRow: View {
+  @Environment(\.dynamicTypeSize) private var type
   let trail: TrailSummary
   let selected: Bool?
 
@@ -359,11 +360,11 @@ private struct TrailRow: View {
       }
       cover.frame(width: 84, height: 56).clipShape(.rect(cornerRadius: 8))
       VStack(alignment: .leading, spacing: 2) {
-        Text(trail.name).lineLimit(1)
+        Text(trail.name).lineLimit(type.isAccessibilitySize ? 3 : 1)
         Text("\(trail.making ? "Generating…" : count(trail.steps, "Step")) · \(trail.ago)")
           .font(.footnote)
           .foregroundStyle(.secondary)
-          .lineLimit(1)
+          .lineLimit(type.isAccessibilitySize ? 2 : 1)
       }
       Spacer(minLength: 0)
     }
