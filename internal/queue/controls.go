@@ -392,7 +392,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 		}
 		// A waiting job is stopped to switch, so one no model can take keeps waiting instead.
 		if !checked[job.Model] {
-			if _, ok := q.Closest(ctx, a, again(job)); !ok {
+			if _, ok := q.Closest(ctx, a, again(job), nil); !ok {
 				return outcomes, fmt.Errorf("%w: no other model can make this", ErrJobState)
 			}
 			checked[job.Model] = true
