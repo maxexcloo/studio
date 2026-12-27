@@ -256,7 +256,7 @@ export default function Workers() {
                       <div class="flex flex-col items-end gap-1">
                         <span>
                           {cards.data!.length > 1 && `Card ${c().card} · `}
-                          {gib(used() / 2 ** 30)} / {gib(total() / 2 ** 30)} ({pct()}%)
+                          {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
                           <Show when={cue()}>
                             {(label) => (
                               <span class={tone() === "danger" ? " text-danger" : " text-warning"}>

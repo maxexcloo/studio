@@ -1,7 +1,6 @@
 import { ChartColumn, RefreshCw } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useUsage } from "../../../queries/admin";
@@ -28,6 +27,17 @@ const SORTS: SortChoice<Sort>[][] = [
 
 /** A count, or nothing for none. */
 const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);
+
+/** The unit a column of times shares, by its longest: hours, minutes or seconds. */
+const unitOf = (ms: number) =>
+  ms >= 7_200_000
+    ? { ms: 3_600_000, name: "h" }
+    : ms >= 120_000
+      ? { ms: 60_000, name: "min" }
+      : { ms: 1000, name: "s" };
+/** A time to a tenth of its unit, or nothing where that is zero. */
+const amount = (n: number) =>
+  n < 0.05 ? undefined : n.toLocaleString("en-AU", { maximumFractionDigits: 1 });
 
 const [sorting, setSorting] = persisted("settings-usage-sort", {
   by: "results" as Sort,
@@ -89,6 +99,7 @@ export default function Usage() {
     }[sorting.by]();
     return sorting.descending ? sorted.reverse() : sorted;
   });
+  const unit = createMemo(() => unitOf(Math.max(0, ...rows().map((r) => r.ms))));
   const origins = createMemo(() => {
     const by = new Map<string, { outputs: number; failed: number }>();
     for (const u of usage.data ?? []) {
@@ -207,10 +218,14 @@ export default function Usage() {
               flag: KINDS[r.kind] ?? r.kind,
               stats: [
                 ["Results", number(r.outputs)],
-                ["Liked", r.starred ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
+                [
+                  "Liked",
+                  r.starred ? String(Math.round((r.starred / r.marked) * 100)) : undefined,
+                  undefined,
+                  "%",
+                ],
                 ["Failed", number(r.failed)],
-                // Under half a second rounds to nothing.
-                ["GPU Time", r.ms >= 500 ? long(r.ms) : undefined],
+                ["GPU Time", amount(r.ms / unit().ms), undefined, unit().name],
               ],
             }))}
           />

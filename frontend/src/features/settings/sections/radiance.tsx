@@ -90,26 +90,11 @@ export default function Radiance() {
     return [
       ["Version", f.version || undefined],
       ["Uptime", f.uptimeSeconds ? long(f.uptimeSeconds * 1000) : undefined],
-      [
-        "Models",
-        list.length
-          ? [
-              `${loaded} of ${list.length} Loaded`,
-              parked ? `${parked} Parked` : "",
-              failed ? `${failed} Failed` : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : undefined,
-      ],
-      [
-        "Active",
-        active || waiting
-          ? [active ? `${active} Running` : "", waiting ? `${waiting} Waiting` : ""]
-              .filter(Boolean)
-              .join(" · ")
-          : undefined,
-      ],
+      ["Models Loaded", list.length ? `${loaded} of ${list.length}` : undefined],
+      ["Models Parked", fmtInt(parked)],
+      ["Models Failed", fmtInt(failed)],
+      ["Requests Running", fmtInt(active)],
+      ["Requests Waiting", fmtInt(waiting)],
       [
         "Model VRAM",
         modelVram > 0
@@ -298,7 +283,7 @@ function AcceleratorCard(props: {
     if (card.vramBytes) {
       return (
         <>
-          {gib(usedBytes() / GiB)} / {gib(card.vramBytes / GiB)} ({usedPct()}%)
+          {gib(usedBytes() / GiB)} of {gib(card.vramBytes / GiB)}
           <Show when={cue()}>
             {(label) => (
               <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
@@ -386,7 +371,7 @@ function AcceleratorCard(props: {
       list.push({
         key: "sclk",
         label: "Clock",
-        value: `${Math.round(card.sclkMhz)} MHz`,
+        value: `${Math.round(card.sclkMhz).toLocaleString("en-AU")} MHz`,
         series: col("sclk"),
       });
     }
