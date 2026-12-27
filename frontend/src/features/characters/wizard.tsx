@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/solid-query";
-import { Sparkles } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { Dices, Sparkles } from "lucide";
+import { createEffect, createSignal, flush, For, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import { saveCharacter, writeCharacter } from "../../queries/characters";
@@ -18,6 +18,7 @@ import { toast } from "../../ui/toast";
 import { WrittenArea } from "../../ui/written-area";
 import { referenceFailed } from "../composer/draft";
 import { ReferencePreview } from "../composer/reference-preview";
+import { ModelSelect } from "../settings/model-select";
 import { useCards } from "./cards";
 import {
   begin,
@@ -33,6 +34,7 @@ import {
 import type { From } from "./open";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
+import { randomPerson } from "./traits";
 
 const STEPS: { value: Step; label: string }[] = [
   { value: "start", label: "Start" },
@@ -187,14 +189,12 @@ function Steps(props: {
       else toast.error(image?.error || "Couldn't add the picture.");
     }, referenceFailed);
 
-  const missing = () =>
-    ROLES.filter(({ role }) => !m().pictures[role] && !cards.running(role) && cards.can(role));
   const generateAll = () => {
     const now = m();
     if (!now.source && !now.words.trim()) return;
     const runCards = () => {
       change({ step: "pictures" });
-      for (const { role } of missing()) cards.make(role);
+      cards.makeAll();
     };
     if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start()))) {
       runCards();
@@ -210,8 +210,9 @@ function Steps(props: {
         if (appearance && !still.appearance) {
           wrote = appearance;
           change({ appearance });
+          flush();
         }
-        for (const { role } of missing()) cards.make(role);
+        cards.makeAll();
       })
       .catch((e: Error) => {
         from = "";
@@ -236,14 +237,16 @@ function Steps(props: {
                     Generate Prompt & Images
                   </Button>
                 </Show>
-                <Show when={last() && missing().length}>
+                <Show when={last() && cards.missing().length}>
                   <Button
                     variant="secondary"
-                    title={missing().length === 1 ? `Make ${missing()[0]!.label}` : undefined}
-                    onClick={() => missing().forEach(({ role }) => cards.make(role))}
+                    title={
+                      cards.missing().length === 1 ? `Make ${cards.missing()[0]!.label}` : undefined
+                    }
+                    onClick={cards.makeAll}
                   >
                     <Icon of={Sparkles} />
-                    {missing().length === 1 ? "Make" : "Make All"}
+                    {cards.missing().length === 1 ? "Make" : "Make All"}
                   </Button>
                 </Show>
               </>
@@ -273,6 +276,18 @@ function Steps(props: {
       >
         <div class="min-h-96 space-y-4">
           <Segmented label="Step" class="w-full" value={step()} onChange={go} options={steps()} />
+          <Show when={step() !== "details"}>
+            <div class="flex items-center justify-between gap-3">
+              <span class="label">Model</span>
+              <ModelSelect
+                label="Model"
+                models={cards.models()}
+                value={m().model}
+                unset="Automatic"
+                onChange={(model) => change({ model: model ?? "" })}
+              />
+            </div>
+          </Show>
           <Show when={step() === "start"}>
             <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
               <PictureTile
@@ -283,14 +298,28 @@ function Steps(props: {
                 onUpload={(file) => send("source", file)}
                 onRemove={() => put("source", 0)}
               />
-              <TextArea
-                label="Description"
-                value={m().words}
-                onChange={(words) => change({ words })}
-                rows={6}
-                maxLength={2000}
-                placeholder="a retired sailor with a silver beard"
-              />
+              <div class="space-y-2">
+                <TextArea
+                  label="Description"
+                  value={m().words}
+                  onChange={(words) => change({ words })}
+                  rows={6}
+                  maxLength={2000}
+                  placeholder="a retired sailor with a silver beard"
+                />
+                {/* A picture already says who they are. */}
+                <Show when={!m().source}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    title="Replaces the description with a new person."
+                    onClick={() => change({ words: randomPerson(m().words) })}
+                  >
+                    <Icon of={Dices} />
+                    Randomise
+                  </Button>
+                </Show>
+              </div>
             </div>
           </Show>
           <Show when={step() === "details"}>
@@ -335,6 +364,8 @@ function Steps(props: {
                     label={r().label}
                     id={m().pictures[r().role] ?? 0}
                     running={cards.running(r().role)}
+                    waiting={m().queue.includes(r().role)}
+                    sheet={r().role === "turnaround" || r().role === "expressions"}
                     job={cards.jobOf(r().role)}
                     onOpen={() => setPreview(m().pictures[r().role]!)}
                     onChoose={() => setChoosing(r().role)}

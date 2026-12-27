@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/h3"
 )
 
 var (
@@ -22,28 +25,31 @@ type Character struct {
 	Face  int64 `json:"face,omitempty"`
 	Body  int64 `json:"body,omitempty"`
 	Scene int64 `json:"scene,omitempty"`
-	// A three-quarter view, and a sheet of expressions.
+	// A three-quarter view, a sheet of expressions, and one of the front, side and back.
 	Angle       int64 `json:"angle,omitempty"`
 	Expressions int64 `json:"expressions,omitempty"`
+	Turnaround  int64 `json:"turnaround,omitempty"`
 }
 
-// Pictures are the character's pictures in the order a model's slots take them, the ones that hold
-// a person best first.
-func (c Character) Pictures() []int64 {
-	var ids []int64
-	for _, id := range []int64{c.Face, c.Body, c.Angle, c.Scene, c.Expressions} {
-		if id != 0 {
-			ids = append(ids, id)
-		}
-	}
-	return ids
+func present(ids ...int64) []int64 {
+	return slices.DeleteFunc(ids, func(id int64) bool { return id == 0 })
 }
 
-// Prompt starts the prompt with the character's appearance, once.
+// References are the two pictures that hold a person best, as picking the character attaches them.
+// The scene and expressions join only when asked for: they bring a street or a grid with them.
+func (c Character) References() []int64 {
+	ids := present(c.Face, c.Turnaround, c.Body, c.Angle)
+	return ids[:min(len(ids), 2)]
+}
+
+// Prompt starts the prompt with the character's appearance, once: in an H3 prompt, its description.
 func (c Character) Prompt(prompt string) string {
 	appearance := strings.TrimSpace(c.Appearance)
 	if appearance == "" || strings.HasPrefix(prompt, appearance) {
 		return prompt
+	}
+	if led, ok := h3.Lead(prompt, appearance); ok {
+		return led
 	}
 	return strings.TrimSpace(appearance + "\n\n" + prompt)
 }
@@ -54,11 +60,12 @@ const characterColumns = `c.id,c.name,c.appearance,
 	coalesce((SELECT id FROM media WHERE id=c.body AND deleted_at IS NULL),0),
 	coalesce((SELECT id FROM media WHERE id=c.scene AND deleted_at IS NULL),0),
 	coalesce((SELECT id FROM media WHERE id=c.angle AND deleted_at IS NULL),0),
-	coalesce((SELECT id FROM media WHERE id=c.expressions AND deleted_at IS NULL),0)`
+	coalesce((SELECT id FROM media WHERE id=c.expressions AND deleted_at IS NULL),0),
+	coalesce((SELECT id FROM media WHERE id=c.turnaround AND deleted_at IS NULL),0)`
 
 func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 	var c Character
-	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene, &c.Angle, &c.Expressions)
+	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene, &c.Angle, &c.Expressions, &c.Turnaround)
 	return c, err
 }
 
@@ -86,7 +93,7 @@ func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (
 		if taken {
 			return ErrCharacterName
 		}
-		pictures := c.Pictures()
+		pictures := present(c.Face, c.Body, c.Scene, c.Angle, c.Expressions, c.Turnaround)
 		if len(pictures) > 0 {
 			var mine int
 			query := "SELECT count(*) FROM media WHERE account_id=? AND kind='image' AND deleted_at IS NULL AND id IN (?" + strings.Repeat(",?", len(pictures)-1) + ")"
@@ -109,11 +116,11 @@ func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (
 		}
 		var err error
 		if c.ID == 0 {
-			err = tx.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene,angle,expressions) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
-				account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions)).Scan(&c.ID)
+			err = tx.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene,angle,expressions,turnaround) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
+				account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround)).Scan(&c.ID)
 		} else {
-			err = tx.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=?,angle=?,expressions=? WHERE account_id=? AND id=? RETURNING id",
-				c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), account, c.ID).Scan(&c.ID)
+			err = tx.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=?,angle=?,expressions=?,turnaround=? WHERE account_id=? AND id=? RETURNING id",
+				c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround), account, c.ID).Scan(&c.ID)
 		}
 		if err != nil {
 			return err

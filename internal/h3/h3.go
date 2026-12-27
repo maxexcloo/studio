@@ -19,3 +19,23 @@ var format = regexp.MustCompile(`(?m)^(integrated_multimodal_description|overall
 func Descriptive(prompt string) string {
 	return format.ReplaceAllString(strings.ReplaceAll(prompt, FirstFrame, ""), " ")
 }
+
+// opening is an H3 prompt up to where its description's own words start.
+var opening = regexp.MustCompile(`(?m)^integrated_multimodal_description:(?:\s*\[Shot 1\])?`)
+
+// Lead opens an H3 prompt's description with words as one sentence, once, leaving every section
+// where it was. It reports false for a prompt that isn't H3's.
+func Lead(prompt, words string) (string, bool) {
+	at := opening.FindStringIndex(prompt)
+	if at == nil {
+		return prompt, false
+	}
+	sentence := " " + strings.Join(strings.Fields(words), " ")
+	if !strings.ContainsAny(sentence[len(sentence)-1:], ".!?") {
+		sentence += "."
+	}
+	if strings.Contains(prompt, sentence) {
+		return prompt, true
+	}
+	return prompt[:at[1]] + sentence + prompt[at[1]:], true
+}

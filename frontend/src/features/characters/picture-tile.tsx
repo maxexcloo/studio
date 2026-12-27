@@ -28,6 +28,10 @@ export function PictureTile(props: {
   /** The picture's ID, 0 for none. */
   id: number;
   running?: boolean;
+  /** It is made once the pictures it is made from are. */
+  waiting?: boolean;
+  /** Shows a landscape sheet whole rather than filling the tile. */
+  sheet?: boolean;
   job?: StoreJob;
   onOpen: () => void;
   onChoose: () => void;
@@ -118,7 +122,10 @@ export function PictureTile(props: {
                   src={thumbUrl({ id: id() })}
                   alt=""
                   decoding="async"
-                  class="absolute inset-0 size-full object-cover"
+                  class={[
+                    "absolute inset-0 size-full",
+                    props.sheet ? "object-contain" : "object-cover",
+                  ]}
                 />
               )}
             </Show>
@@ -130,7 +137,7 @@ export function PictureTile(props: {
       />
       <p class="mt-1 truncate text-center text-xs text-muted">
         {props.label}
-        {props.job?.status === "failed" ? " · Failed" : ""}
+        {props.waiting ? " · Waiting" : props.job?.status === "failed" ? " · Failed" : ""}
       </p>
       <input
         ref={input}

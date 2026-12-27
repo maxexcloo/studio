@@ -24,6 +24,13 @@ import { Segmented } from "../../ui/segmented";
 import { Stepper } from "../../ui/stepper";
 import { openCharacter } from "../characters/open";
 import {
+  hasAppearance,
+  picturesOf,
+  referencesOf,
+  withCharacter,
+  withoutCharacter,
+} from "./character-prompt";
+import {
   addItemReference,
   composer,
   draft,
@@ -34,14 +41,7 @@ import {
 } from "./draft";
 import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "./profile";
-import {
-  addCharacter,
-  CharacterGrid,
-  hasAppearance,
-  picturesOf,
-  withCharacter,
-  withoutCharacter,
-} from "./reference-characters";
+import { addCharacter, CharacterGrid } from "./reference-characters";
 import {
   fresh,
   listOf,
@@ -260,7 +260,7 @@ function Picker(props: {
     }
     settle();
   };
-  // A character adds its pictures to the free slots and starts the prompt with its appearance;
+  // A character adds its references to the free slots and starts the prompt with its appearance;
   // taken back, it takes both away again.
   const characterPicked = (c: StoreCharacter) =>
     c.appearance.trim()
@@ -274,13 +274,15 @@ function Picker(props: {
         if (list.includes(id)) list = withoutAt(list, roles(), list.indexOf(id));
       return updateDraft({ [field()]: list, prompt: withoutCharacter(c, draft().prompt) });
     }
-    const added = picturesOf(c)
+    const added = referencesOf(c)
       .filter((id) => !refs().includes(id))
       .slice(0, Math.max(0, roles().length - filled()));
     updateDraft({ [field()]: [...refs(), ...added], prompt: withCharacter(c, draft().prompt) });
     flush();
     settle();
   };
+  const togglePicture = (id: number) =>
+    set(refs().includes(id) ? withoutAt(refs(), roles(), refs().indexOf(id)) : [...refs(), id]);
   // The files the last upload refused, each with why.
   const [refused, setRefused] = createSignal<HttpapiUploadResult[]>([]);
   // Uploads go to the tab shown, into the slot being replaced or the next free ones; files dropped
@@ -392,6 +394,9 @@ function Picker(props: {
                 q={typed()}
                 picked={characterPicked}
                 onPick={pickCharacter}
+                refs={refs()}
+                full={filled() >= roles().length}
+                onPicture={togglePicture}
               />
             </Show>
           </>

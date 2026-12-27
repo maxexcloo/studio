@@ -120,7 +120,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	}
 	var cards prompts.CharacterCards
 	call("characters", `{"action":"cards"}`, &cards)
-	if len(cards.Cards) == 0 || cards.Aspect == "" {
+	if len(cards.Cards) == 0 || cards.Cards[0].Aspect == "" {
 		t.Fatalf("cards: %+v", cards)
 	}
 	call("characters", `{"action":"save","name":"Ada","new_name":"Ida"}`, &saved)

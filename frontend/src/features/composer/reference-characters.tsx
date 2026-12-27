@@ -1,4 +1,4 @@
-import { UserRound } from "lucide";
+import { Ellipsis, UserRound } from "lucide";
 import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -6,51 +6,25 @@ import type { StoreCharacter } from "../../api/types.gen";
 import { matches } from "../../lib/search";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL } from "../../ui/tile-corners";
+import { PILL, ROUND } from "../../ui/tile-corners";
+import { ROLES } from "../characters/making";
+import { picturesOf, referencesOf, withCharacter } from "./character-prompt";
 import { addReference, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
 
-/** A character's pictures in the order a model's slots take them, as Studio's `Character.Pictures` does. */
-export const picturesOf = (c: StoreCharacter) =>
-  [c.face, c.body, c.angle, c.scene, c.expressions].filter((id): id is number => !!id);
-
-/** Whether the character's appearance is in the prompt as its own block. */
-export function hasAppearance(c: StoreCharacter, prompt: string) {
-  const appearance = c.appearance.trim();
-  if (!appearance) return false;
-  const escaped = appearance.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|\\n{2,})${escaped}(?:\\n{2,}|$)`).test(prompt.trim());
-}
-
-/** The prompt starting with the character's appearance, once, as Studio's `Character.Prompt` does. */
-export function withCharacter(c: StoreCharacter, prompt: string) {
-  const appearance = c.appearance.trim();
-  return !appearance || hasAppearance(c, prompt) ? prompt : `${appearance}\n\n${prompt}`.trim();
-}
-
-/** The prompt without the character's appearance block, wherever it sits. */
-export function withoutCharacter(c: StoreCharacter, prompt: string) {
-  const appearance = c.appearance.trim();
-  if (!appearance) return prompt;
-  const escaped = appearance.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return prompt
-    .trim()
-    .replace(new RegExp(`(?:^|\\n{2,})${escaped}(?=\\n{2,}|$)`), "")
-    .replace(/^\n+/, "");
-}
-
-/** Use in Composer: the image draft takes the character's pictures and starts with its appearance. */
+/** Use in Composer: the image draft takes the character's references and starts with its appearance. */
 export function composeWith(c: StoreCharacter) {
   switchKind("image");
-  for (const id of picturesOf(c)) addReference(id);
+  for (const id of referencesOf(c)) addReference(id);
   updateDraft({ prompt: withCharacter(c, draft().prompt) });
 }
 
-/** Adds a character's pictures and appearance to the draft as it stands, its pictures as `field`. */
+/** Adds a character's references and appearance to the draft as it stands, its pictures as `field`. */
 export const addCharacter = (c: StoreCharacter, field: "references" | "pictures") =>
   updateDraft({
-    [field]: [...new Set([...draft()[field], ...picturesOf(c)])],
+    [field]: [...new Set([...draft()[field], ...referencesOf(c)])],
     prompt: withCharacter(c, draft().prompt),
   });
 
@@ -60,6 +34,11 @@ export function CharacterGrid(props: {
   q: string;
   picked: (c: StoreCharacter) => boolean;
   onPick: (c: StoreCharacter, add: boolean) => void;
+  /** The slots' pictures, and whether they take no more. */
+  refs: number[];
+  full: boolean;
+  /** Adds one picture of a character, or takes it back. */
+  onPicture: (id: number) => void;
 }) {
   const shown = () => props.characters.filter((c) => matches(`${c.name} ${c.appearance}`, props.q));
   return (
@@ -105,6 +84,38 @@ export function CharacterGrid(props: {
                 <Ring />
               </Show>
             </button>
+            <Show when={props.picked(c())}>
+              <Menu
+                label={`${c().name} Pictures`}
+                trigger={(t) => (
+                  <button
+                    {...t}
+                    type="button"
+                    aria-label={`More for ${c().name}`}
+                    title={`More for ${c().name}`}
+                    class="absolute top-0 right-0 z-1 grid cursor-pointer justify-items-end p-(--tile-inset) outline-none pointer-coarse:size-11 [&:focus-visible>span]:status-focused-field"
+                  >
+                    <span class={ROUND}>
+                      <Icon of={Ellipsis} />
+                    </span>
+                  </button>
+                )}
+                items={() =>
+                  ROLES.flatMap(({ role, label }) => {
+                    const id = c()[role];
+                    if (!id) return [];
+                    const checked = props.refs.includes(id);
+                    return {
+                      label,
+                      toggle: true,
+                      checked,
+                      disabled: props.full && !checked,
+                      onSelect: () => props.onPicture(id),
+                    };
+                  })
+                }
+              />
+            </Show>
             <span
               class={`pointer-events-none absolute right-(--tile-inset) bottom-(--tile-inset) left-(--tile-inset) w-fit max-w-[calc(100%-2*var(--tile-inset))] ${PILL}`}
             >
