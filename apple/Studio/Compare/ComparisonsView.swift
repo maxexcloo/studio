@@ -8,6 +8,11 @@ struct ComparisonsView: View {
 
   @State private var kind = GalleryQuery.Kind.image
   @State private var width = 0.0
+  /// The archived ones in place of those in use, read as they are asked for.
+  @State private var archived = false
+  @State private var archive: [CompareComparison]?
+  @State private var cursor: String?
+  @State private var problem: String?
 
   private let gap = 12.0
   private var list: MediaList { session.list(GalleryQuery(kind: kind, view: .comparisons)) }
@@ -21,7 +26,15 @@ struct ComparisonsView: View {
       grid(list).onChange(of: space.size.width, initial: true) { width = space.size.width }
     }
     .overlay {
-      if list.items.isEmpty {
+      if archived {
+        if let problem, archive == nil {
+          LoadFailure(message: problem) { await readArchive() }
+        } else if archive == nil {
+          ProgressView()
+        } else if kept.isEmpty, cursor == nil {
+          ContentUnavailableView("Nothing Archived", systemImage: "archivebox")
+        }
+      } else if list.items.isEmpty {
         switch list.state {
         case .loading: ProgressView()
         case .failed(let message): LoadFailure(message: message) { await list.reload() }
@@ -45,25 +58,57 @@ struct ComparisonsView: View {
       .padding(.horizontal)
       .padding(.vertical, 6)
     }
-    .navigationTitle("Comparisons")
+    .navigationTitle(archived ? "Archived Comparisons" : "Comparisons")
     .toolbar {
-      ToolbarItem(placement: .primaryAction) { Button("New Comparison…", systemImage: "plus", action: create) }
+      ToolbarItem(placement: .primaryAction) {
+        Toggle("Archived", systemImage: archived ? "archivebox.fill" : "archivebox", isOn: $archived).help("Archived")
+      }
+      ToolbarItem(placement: .primaryAction) { Button("New Comparison…", systemImage: "plus", action: create).keyboardShortcut("n", modifiers: [.command, .shift]) }
     }
     .task(id: kind) {
       // Kept from an earlier visit, it may lack comparisons made since.
       if list.state == .ready { await list.reload() } else { await list.load() }
     }
-    .refreshable { await list.reload() }
+    .task(id: archived) { if archived { await readArchive() } }
+    .onStudioEvent { event in
+      if archived, case .compareChanged = event { Task { await readArchive() } }
+    }
+    .refreshable { if archived { await readArchive() } else { await list.reload() } }
+  }
+
+  /// The archived ones of the kind shown.
+  private var kept: [CompareComparison] {
+    (archive ?? []).filter { ($0.variants.first?.kind == "video") == (kind == .video) }
+  }
+
+  private func readArchive(more: Bool = false) async {
+    do {
+      let page = try await session.send(API.getCompareArchive(cursor: more ? cursor : nil))
+      let known = Set(more ? (archive ?? []).map(\.id) : [])
+      archive = (more ? archive ?? [] : []) + page.comparisons.filter { !known.contains($0.id) }
+      cursor = page.nextCursor.isEmpty ? nil : page.nextCursor
+      problem = nil
+    } catch is CancellationError {
+    } catch { problem = error.localizedDescription }
   }
 
   private func grid(_ list: MediaList) -> some View {
     ScrollView {
       if width > 0 {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns), spacing: 20) {
-          ForEach(list.items) { item in
-            Button { item.comparisonId.map { router.open(.comparison($0)) } } label: { cell(item) }
-              .buttonStyle(.plain)
+          if archived {
+            ForEach(kept, id: \.id) { comparison in
+              Button { router.open(.comparison(comparison.id)) } label: { cell(comparison) }.buttonStyle(.plain).hovers()
+            }
+            if cursor != nil { ProgressView().task(id: cursor) { await readArchive(more: true) } }
+          } else {
+            ForEach(list.items) { item in
+              Button { item.comparisonId.map { router.open(.comparison($0)) } } label: {
+                cell(item, named: item.label, of: item.stack ?? 1, made: item.made)
+              }
+              .buttonStyle(.plain).hovers()
               .onAppear { list.reached(item.id) }
+            }
           }
         }
         .padding(.vertical, 12)
@@ -73,13 +118,25 @@ struct ComparisonsView: View {
     .accessibilityIdentifier("comparisons")
   }
 
-  private func cell(_ item: StoreMedia) -> some View {
+  private func cell(_ comparison: CompareComparison) -> some View {
+    let results = comparison.variants.flatMap(\.media)
+    let name = [comparison.title == "Comparison" ? "" : comparison.title, comparison.prompt, "Comparison"].first { !$0.isEmpty } ?? ""
+    return cell(results.last, named: name, of: results.count, made: Date(milliseconds: comparison.createdAt))
+  }
+
+  private func cell(_ item: StoreMedia?, named name: String, of many: Int, made: Date) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      MediaImage(id: item.shown.id, hash: item.thumbhash, size: CGSize(width: side, height: side))
-        .clipShape(.rect(cornerRadius: 10))
+      Group {
+        if let item {
+          MediaImage(id: item.shown.id, hash: item.thumbhash, size: CGSize(width: side, height: side))
+        } else {
+          Rectangle().fill(.quaternary).frame(width: side, height: side)
+        }
+      }
+      .clipShape(.rect(cornerRadius: 10))
       VStack(alignment: .leading, spacing: 1) {
-        Text(item.label).fontWeight(.medium).lineLimit(1)
-        Text("\(count(item.stack ?? 1, "Item")) · \(item.made.formatted(.relative(presentation: .named)))")
+        Text(name).fontWeight(.medium).lineLimit(1)
+        Text("\(count(many, "Item")) · \(made.formatted(.relative(presentation: .named)))")
           .foregroundStyle(.secondary)
           .lineLimit(1)
       }

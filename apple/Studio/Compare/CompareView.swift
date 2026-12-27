@@ -61,6 +61,9 @@ struct CompareView: View {
       #endif
       .toolbar { toolbar }
       .overlay(alignment: .bottom) { offer }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if sizeClass == .compact, model.comparison != nil, !model.archived { RunAgainRow(model: model) }
+      }
       .safeAreaBar(edge: .bottom) {
         // Its room is kept while the selected side is still being made, so the sides never shift.
         bar.frame(maxWidth: .infinity, minHeight: 60)
@@ -161,8 +164,8 @@ struct CompareView: View {
           .pickerStyle(.segmented)
       }
     }
-    if model.comparison != nil, !model.archived {
-      ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model, spread: sizeClass != .compact) }
+    if model.comparison != nil, !model.archived, sizeClass != .compact {
+      ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model) }
     }
     ToolbarItem(placement: .primaryAction) {
       if model.comparison != nil {

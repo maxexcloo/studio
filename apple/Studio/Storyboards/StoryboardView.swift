@@ -108,7 +108,7 @@ struct StoryboardView: View {
         } else {
           ForEach(Array(storyboard.shots.enumerated()), id: \.element.id) { at, shot in row(shot, at: at) }
             .onMove { move(storyboard, $0, $1) }
-          Button("New Shot", systemImage: "plus") { editing = .new }
+          Button("New Shot", systemImage: "plus") { editing = .new }.keyboardShortcut("n", modifiers: [.command, .shift])
         }
       } header: {
         Text("Shots")
