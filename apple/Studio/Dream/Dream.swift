@@ -6,13 +6,13 @@ import StudioKit
 @Observable
 final class Dream {
   /// The ready cards Studio counts, and when it was asked.
-  struct Count {
+  struct Count: Equatable {
     var counts: DreamDeckCounts
     var asked: ContinuousClock.Instant
   }
 
   /// The models Studio groups together, by the name they show.
-  struct Family: Identifiable {
+  struct Family: Identifiable, Equatable {
     let id: String
     let name: String
     let kind: String
@@ -47,24 +47,27 @@ final class Dream {
 
   init(session: Session) {
     self.session = session
-    func read<Value, Answer>(_ request: StudioRequest<Answer>, _ value: @escaping (Answer) -> Value) -> Remote<Value> {
-      Remote { [weak session] in
+    func read<Value, Answer>(
+      after pause: Duration = .milliseconds(300), _ request: StudioRequest<Answer>, _ value: @escaping (Answer) -> Value
+    ) -> Remote<Value> where Value: Equatable {
+      Remote(after: pause) { [weak session] in
         guard let session else { throw CancellationError() }
         return value(try await session.send(request))
       }
     }
-    state = read(API.getDreamState()) { $0 }
-    // Read once a run of verdicts pauses, as the tab's count is slow to draw under a moving card.
-    count = Remote(after: .seconds(1)) { [weak session] in
+    // Each verdict changes these, so they are read once a run of them pauses rather than redrawn under a moving card.
+    let judged = Duration.seconds(1)
+    state = read(after: judged, API.getDreamState()) { $0 }
+    morning = read(after: judged, API.getDreamMorning()) { $0 }
+    projects = read(after: judged, API.getDreamProjects(), \.projects)
+    taste = read(after: judged, API.getTasteProfile()) { $0 }
+    count = Remote(after: judged) { [weak session] in
       guard let session else { throw CancellationError() }
       let asked = ContinuousClock.now
       return Count(counts: try await session.send(API.getDreamCount()), asked: asked)
     }
-    morning = read(API.getDreamMorning()) { $0 }
     inbox = read(API.getDreamInbox(status: "pending"), \.proposals)
-    projects = read(API.getDreamProjects(), \.projects)
     rates = read(API.getDreamLikeRates()) { $0 }
-    taste = read(API.getTasteProfile()) { $0 }
     characters = read(API.getCharacters()) { $0 }
     familyNames = read(API.getModels()) { answer in
       var seen: Set<String> = []
@@ -100,7 +103,7 @@ final class Dream {
   // MARK: Changing things
 
   /// Shows a change at once, and puts back what was there if Studio refuses it.
-  func change<Value>(
+  func change<Value: Equatable>(
     _ remote: Remote<Value>, _ edit: (inout Value) -> Void, sending: @escaping (Session) async throws -> Void
   ) {
     guard let before = remote.value else { return }

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Something Studio holds, read when a screen first follows it and again when Studio says it changed.
 @Observable
-final class Remote<Value> {
+final class Remote<Value: Equatable> {
   private(set) var value: Value?
   private(set) var failure: String?
 
@@ -65,7 +65,8 @@ final class Remote<Value> {
       do {
         let value = try await read()
         guard !Task.isCancelled else { return stale = true }
-        self.value = value
+        // The same answer again redraws nothing.
+        if value != self.value { self.value = value }
         failure = nil
         arrived()
       } catch {
@@ -77,11 +78,11 @@ final class Remote<Value> {
 }
 
 extension View {
-  func follows<Value>(_ remote: Remote<Value>) -> some View { task { await remote.follow() } }
+  func follows<Value: Equatable>(_ remote: Remote<Value>) -> some View { task { await remote.follow() } }
 }
 
 /// A screen of something Studio holds: a wait, what went wrong, or its content.
-struct RemoteView<Value, Content: View>: View {
+struct RemoteView<Value: Equatable, Content: View>: View {
   let remote: Remote<Value>
   @ViewBuilder let content: (Value) -> Content
 

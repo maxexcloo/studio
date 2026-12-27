@@ -202,7 +202,7 @@ final class DreamTests: XCTestCase {
     grid.tap()
     let accept = app.buttons["Accept"].firstMatch
     XCTAssert(accept.waitForExistence(timeout: 5))
-    pause()
+    pause(3)
     keep("discard-viewer")
     accept.tap()
     XCTAssert(accept.waitForNonExistence(timeout: 3))

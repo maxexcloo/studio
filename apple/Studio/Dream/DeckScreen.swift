@@ -103,6 +103,9 @@ struct DeckScreen: View {
     .task { if dream.tastes { await dream.taste.follow() } }
     .task(id: ahead) { await prepare() }
     .task(id: playing) { play() }
+    #if MEASURE && os(macOS)
+      .task { await DeckMeter.run(deck, motion) { judge($0) } }
+    #endif
     .onChange(of: top?.id) { original = false }
     .onChange(of: full) { router.immersed = full }
     .onAppear {

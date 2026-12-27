@@ -19,12 +19,14 @@ struct Shell: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     #if MEASURE
-      // `-meter-comparison 3` or `-meter-trail <session>` opens the screen to measure.
+      // `-meter-comparison 3`, `-meter-trail <session>`, `-meter-deck image` or `-meter-taste YES` opens the screen to measure.
       .task {
         let defaults = UserDefaults.standard
         let comparison = defaults.integer(forKey: "meter-comparison")
         if comparison > 0 { router.open(.comparison(comparison)) }
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+        if defaults.string(forKey: "meter-deck") != nil { router.place = .dream }
+        if defaults.bool(forKey: "meter-taste") { router.open(.taste) }
       }
     #endif
     .createAccessory(shown: !router.full)
