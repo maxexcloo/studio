@@ -9,6 +9,7 @@ struct GalleryView: View {
 
   @State private var query: GalleryQuery
   @State private var search = ""
+  @State private var searching = false
   @State private var changes = 0
   @State private var counts: StoreGalleryCounts?
   @State private var collections: [StoreCollection] = []
@@ -62,7 +63,7 @@ struct GalleryView: View {
       #if os(macOS)
         .toolbar(removing: root ? .title : nil)
       #endif
-      .searchable(text: $search, prompt: "Search \(query.kind.title)")
+      .searchable(text: $search, isPresented: $searching, prompt: "Search \(query.kind.title)")
       #if os(iOS)
         .searchToolbarBehavior(.minimize)
       #endif
@@ -97,6 +98,12 @@ struct GalleryView: View {
         Button("Cancel", role: .cancel) {}
         Button("Delete", role: .destructive) { discard(what) }
       } message: { Text($0.says) }
+      .focusedSceneValue(
+        \.gallery,
+        OpenedGallery(
+          search: { searching = true }, filter: { filtering = true }, date: query.byDay ? { dating = true } : nil,
+          select: { selection = selection == nil ? [] : nil }, refresh: { Task { await list.reload() } })
+      )
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .sheet(isPresented: $dating) { DatePlaces(query: $query).readableSheet() }

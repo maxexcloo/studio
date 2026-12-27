@@ -83,6 +83,7 @@ struct AudioPage: View {
       .font(.footnote.monospacedDigit())
       .foregroundStyle(.secondary)
       Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { playing ? pause() : play() }
+        .keyboardShortcut(showing ? KeyboardShortcut(.space, modifiers: []) : nil)
         .labelStyle(.iconOnly)
         .font(.title)
         .frame(width: 44, height: 44)

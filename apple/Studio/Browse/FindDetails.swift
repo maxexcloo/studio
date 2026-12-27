@@ -14,6 +14,7 @@ struct FindDetails: View {
       case .model(let model): Section { Text(model.name).font(.headline) }
       }
     }
+    .scrollDismissesKeyboard(.immediately)
     #if os(iOS)
       .listStyle(.insetGrouped)
     #endif

@@ -1,6 +1,6 @@
 import XCTest
 
-/// Uses Browse against a Studio whose Civitai and Reddit are stand-ins.
+/// Uses Browse against a Studio whose Civitai and Reddit are stand-ins, as `Scripts/fixture-browse.sh` runs.
 @MainActor
 final class BrowseTests: XCTestCase {
   private let app = XCUIApplication()
@@ -382,7 +382,240 @@ final class BrowseTests: XCTestCase {
     XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
   }
 
+  /// Every kind of Civitai link opens what it names, and a creator can be followed from there.
+  func testPastedLinks() {
+    open("Civitai")
+    for (link, name) in [
+      ("models/102?modelVersionId=1021", "paste-version-of-model"), ("api/download/models/1021", "paste-version"), ("images/1007", "paste-image"),
+      ("tag/landscape", "paste-tag"), ("user/marlow", "paste-creator"),
+    ] {
+      search("https://civitai.com/\(link)")
+      keep(name)
+      if name != "paste-creator" { back() }
+      pause(2)
+    }
+    XCTAssert(app.staticTexts["4 models"].exists, "Nothing says how many models marlow has")
+    // Followed or not by a run before.
+    let follow = app.buttons["Follow marlow"].firstMatch, unfollow = app.buttons["Unfollow marlow"].firstMatch
+    if unfollow.exists { unfollow.tap() }
+    XCTAssert(follow.waitForExistence(timeout: 5))
+    follow.tap()
+    XCTAssert(unfollow.waitForExistence(timeout: 5))
+    place("Following")
+    XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
+    keep("following")
+  }
+
+  /// A LoRA installs to its end, then a newer version replaces it.
+  func testInstall() {
+    let model = ProcessInfo.processInfo.environment["MODEL"] ?? "102"
+    open("Civitai")
+    search("https://civitai.com/models/\(model)?modelVersionId=\(model)1")
+    app.buttons["Install"].firstMatch.tap()
+    pause(0.5)
+    keep("install-started")
+    let own = app.buttons["Show in Library"].firstMatch
+    XCTAssert(own.waitForExistence(timeout: 60), "It never installed")
+    keep("installed")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch.tap()
+    pause()
+    keep("versions")
+    app.buttons.matching(NSPredicate(format: "label CONTAINS 'v2'")).firstMatch.tap()
+    pause()
+    if !app.buttons["Update"].exists { back() }
+    keep("update-offered")
+    app.buttons["Update"].firstMatch.tap()
+    XCTAssert(own.waitForExistence(timeout: 60), "It never updated")
+    keep("updated")
+    own.tap()
+    pause(2)
+    keep("installed-in-library")
+  }
+
+  /// A collection is made, renamed, holds a note on what is in it, and is deleted.
+  func testCollection() {
+    open("Civitai")
+    app.segmentedControls.buttons["Images"].tap()
+    XCTAssert(tiles.element(boundBy: 2).waitForExistence(timeout: 20))
+    let name = "Kept \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+    menu(2, "Like", "New Collection…")
+    answer(name, "Create")
+    pause(2)
+    place("Collections", name)
+    pause()
+    app.buttons["Rename Collection…"].firstMatch.tap()
+    answer(name + " Again", "Rename")
+    pause()
+    keep("collection-renamed")
+    tiles.firstMatch.tap()
+    pause(2)
+    app.buttons["Details"].firstMatch.tap()
+    let note = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Note'")).firstMatch
+    for _ in 0..<6 where !(note.exists && note.isHittable) { scrollDetails() }
+    note.tap()
+    note.typeText("For \(name)")
+    keep("collection-note")
+    for _ in 0..<4 { scrollDetails() }
+    XCTAssert(app.staticTexts["Comments"].waitForExistence(timeout: 5), "No comments")
+    keep("civitai-comments")
+    closeDetails()
+    back()
+    pause()
+    app.buttons["Delete Collection…"].firstMatch.tap()
+    pause()
+    app.buttons["Delete"].firstMatch.tap()
+    pause()
+    place("Collections")
+    keep("collection-deleted")
+    XCTAssertFalse(app.buttons[name + " Again"].exists)
+  }
+
+  /// All of a post imports at once, and hiding leaves the rest where it was.
+  func testImportAll() {
+    open("Reddit")
+    app.segmentedControls.buttons["Media"].tap()
+    pause(2)
+    app.swipeUp()
+    pause(2)
+    let several = tiles.allElementsBoundByIndex.first { $0.isHittable && "\($0.value ?? "")".contains("pictures") }
+    keep("before-import")
+    (several ?? tiles.element(boundBy: 4)).press(forDuration: 1)
+    let all = app.buttons["Import All"].firstMatch
+    XCTAssert(all.waitForExistence(timeout: 5))
+    all.tap()
+    pause(4)
+    keep("imported-all")
+    let shown = tiles.allElementsBoundByIndex.filter(\.isHittable)
+    let (first, last) = (shown[1], shown[shown.count - 1])
+    let (kept, at) = (first.label, first.frame.minY)
+    last.press(forDuration: 1)
+    app.buttons["Dislike"].firstMatch.tap()
+    pause()
+    app.buttons["Hide This"].firstMatch.tap()
+    pause(2)
+    keep("hidden-in-place")
+    XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'find' AND label == %@", kept)).firstMatch.frame.minY, at, accuracy: 2)
+  }
+
+  /// A feed comes in as text, changes and goes, and a place is followed.
+  func testFeedText() {
+    open("Reddit")
+    let name = "Text \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+    place("Import & Export…")
+    let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Name: a+b+c'")).firstMatch
+    field.tap()
+    field.typeText("\(name): pics+analog")
+    app.buttons["Import"].firstMatch.tap()
+    pause(2)
+    keep("feed-imported")
+    place(name)
+    pause(2)
+    app.buttons["Edit Feed…"].firstMatch.tap()
+    pause()
+    keep("feed-editing")
+    app.cells.containing(NSPredicate(format: "label CONTAINS 'analog'")).firstMatch.swipeLeft()
+    app.buttons["Remove"].firstMatch.tap()
+    app.buttons["Save"].firstMatch.tap()
+    pause(2)
+    keep("feed-edited")
+    XCTAssert(app.buttons["Edit Feed…"].exists, "It left the feed")
+    for _ in 0..<4 where app.buttons["Delete Feed"].firstMatch.frame.maxX > app.frame.maxX { app.buttons["Edit Feed…"].firstMatch.swipeLeft() }
+    app.buttons["Delete Feed"].firstMatch.tap()
+    pause()
+    keep("feed-deleted")
+    XCTAssert(app.buttons["Undo"].exists)
+    search("r/pics")
+    let follow = app.buttons["Follow"].firstMatch, unfollow = app.buttons["Unfollow"].firstMatch
+    if unfollow.exists { unfollow.tap() }
+    follow.tap()
+    XCTAssert(unfollow.waitForExistence(timeout: 5))
+    unfollow.tap()
+    XCTAssert(follow.waitForExistence(timeout: 5))
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("ridge")
+    pause(2)
+    app.buttons["“ridge” in All of Reddit"].firstMatch.tap()
+    pause(3)
+    keep("all-of-reddit")
+    XCTAssert(tiles.firstMatch.exists)
+  }
+
+  /// The viewer and the deck work from a keyboard.
+  func testKeys() {
+    open("Civitai")
+    app.segmentedControls.buttons["Images"].tap()
+    pause(2)
+    tiles.firstMatch.tap()
+    pause(3)
+    for (key, name) in [(XCUIKeyboardKey.rightArrow, "keys-next"), (.init(rawValue: "i"), "keys-details"), (.init(rawValue: "i"), "keys-details-closed"), (.escape, "keys-left")] {
+      app.typeKey(key, modifierFlags: [])
+      pause(2)
+      keep(name)
+    }
+    XCTAssert(app.segmentedControls.buttons["Images"].isHittable, "Escape didn't go back")
+    app.buttons["Review"].firstMatch.tap()
+    pause(3)
+    keep("keys-deck")
+    for (key, name) in [(XCUIKeyboardKey.rightArrow, "keys-skipped"), (.init(rawValue: "f"), "keys-liked"), (.init(rawValue: "z"), "keys-undone")] {
+      app.typeKey(key, modifierFlags: [])
+      pause(1.5)
+      keep(name)
+    }
+  }
+
+  #if os(iOS)
+    /// What Apple's own audit finds on each screen, kept to read rather than failing on.
+    func testAudit() throws {
+      var found: [String] = []
+      func audit(_ screen: String) throws {
+        try app.performAccessibilityAudit { issue in
+          found.append("\(screen): \(issue.compactDescription) | \(issue.element?.debugDescription.split(separator: "\n").first ?? "")")
+          return true
+        }
+      }
+      open("Civitai")
+      try audit("models")
+      tiles.firstMatch.tap()
+      pause(2)
+      try audit("model")
+      back()
+      app.segmentedControls.buttons["Images"].tap()
+      pause(2)
+      try audit("images")
+      app.buttons["Review"].firstMatch.tap()
+      pause(3)
+      try audit("review")
+      back()
+      pause()
+      tiles.firstMatch.tap()
+      pause(2)
+      try audit("viewer")
+      app.buttons["Details"].firstMatch.tap()
+      pause(2)
+      try audit("details")
+      open("Reddit")
+      app.segmentedControls.buttons["Posts"].tap()
+      pause(2)
+      try audit("cards")
+      tiles.firstMatch.tap()
+      pause(2)
+      try audit("post")
+      let report = XCTAttachment(string: found.joined(separator: "\n"))
+      report.lifetime = .keepAlways
+      add(report)
+      if let folder = ProcessInfo.processInfo.environment["SHOTS"] {
+        try found.joined(separator: "\n").write(to: URL(filePath: folder).appending(path: "audit.txt"), atomically: true, encoding: .utf8)
+      }
+    }
+  #endif
+
   // MARK: Helpers
+
+  private func search(_ text: String) {
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText(text + "\n")
+    pause(3)
+  }
 
   /// Chooses something in the menu of places.
   private func place(_ names: String...) {
@@ -391,7 +624,6 @@ final class BrowseTests: XCTestCase {
       pause()
     }
   }
-
 
   private func open(_ site: String) {
     app.launchArguments = ["-browse.site", site.lowercased()]
@@ -419,6 +651,12 @@ final class BrowseTests: XCTestCase {
   }
 
   /// Beside the picture where there is room, else over its lower half.
+  /// Details sit beside the picture on iPad and over it on iPhone.
+  private func scrollDetails() {
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.4)))
+  }
+
   private func closeDetails() {
     let button = app.buttons["Details"].firstMatch
     if button.exists, button.isHittable { return button.tap() }

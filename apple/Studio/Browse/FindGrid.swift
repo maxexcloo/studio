@@ -9,6 +9,7 @@ struct FindGrid<Header: View, Footer: View>: View {
   @Environment(\.scenePhase) private var phase
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.dynamicTypeSize) private var type
   @AppStorage("browse.arrangement") private var arrangement = FindArrangement.masonry
   @AppStorage("browse.columns") private var chosen = 0
   @AppStorage("browse.captions") private var captions = true
@@ -30,7 +31,7 @@ struct FindGrid<Header: View, Footer: View>: View {
     GeometryReader { whole in
       ZStack(alignment: .topLeading) {
         FindCollection(
-          list: list, session: session, insets: whole.safeAreaInsets, shape: shape, look: .init(badges: badges, captions: captions),
+          list: list, session: session, insets: whole.safeAreaInsets, shape: shape, look: .init(badges: badges, captions: captions, type: type),
           plays: clips && showing && phase == .active && !still, selection: $selection, header: hosted(header), footer: hosted(footer),
           resize: { chosen = $0 }, place: { place = $0 })
         if let place {
@@ -196,7 +197,7 @@ struct FindCollection {
           #else
             let made = NSHostingView(rootView: content)
             made.sizingOptions = []
-      made.safeAreaRegions = []
+            made.safeAreaRegions = []
             made.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
             view.addSubview(made)
           #endif
@@ -679,6 +680,12 @@ struct FindCollection {
           tap(path.item)
         }
       }
+      view.chosen = { [weak self] in self?.tap($0.item) }
+      view.pressed = { [weak self] in self?.press($0) ?? false }
+      view.all = { [weak self] in
+        guard let self else { return }
+        grid.selection = Set(items.map(\.id))
+      }
       view.asked = { [weak self] path in self.map { MenuGroup.menu($0.menu($0.items[path.item])) { _ in } } }
       view.pinched = { [weak self] by in
         guard let self, shape.arrangement != .feed else { return }
@@ -733,7 +740,52 @@ struct FindCollection {
       }
     }
 
+    /// The arrow keys mark a find, and others act on it: open, like or dislike it. Escape ends a selection.
+    private func press(_ event: NSEvent) -> Bool {
+      guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+      if event.keyCode == 53 {
+        guard grid.selection != nil else { return false }
+        grid.selection = nil
+        return true
+      }
+      guard grid.selection == nil else { return false }
+      let marked = view.selectionIndexPaths.first.map(\.item).flatMap { items.indices.contains($0) ? $0 : nil }
+      if let key = event.specialKey, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(key) {
+        guard let next = marked.map({ beside($0, key) }) ?? layout.indices(in: seen).first else { return true }
+        view.selectionIndexPaths = [IndexPath(item: next, section: 0)]
+        let frame = layout.frame(next)
+        if frame.minY < seen.minY { go(to: frame.minY) } else if frame.maxY > seen.maxY { go(to: min(frame.minY, frame.maxY - seen.height)) }
+        return true
+      }
+      guard let marked else { return false }
+      switch (event.specialKey, event.charactersIgnoringModifiers) {
+      case (.carriageReturn, _), (.enter, _), (_, " "): tap(marked)
+      case (_, "f"): act(.like, on: items[marked])
+      case (_, "x"): act(.dislike, on: items[marked])
+      default: return false
+      }
+      return true
+    }
+
+    /// The nearest find an arrow points at. The system's own arrows change column among tiles of mixed heights.
+    private func beside(_ index: Int, _ key: NSEvent.SpecialKey) -> Int {
+      let frame = layout.frame(index)
+      let near = items.indices.filter { other in
+        let next = layout.frame(other)
+        return switch key {
+        case .upArrow: next.maxY <= frame.minY && next.minX < frame.maxX && next.maxX > frame.minX
+        case .downArrow: next.minY >= frame.maxY && next.minX < frame.maxX && next.maxX > frame.minX
+        case .leftArrow: next.maxX <= frame.minX && next.minY < frame.maxY && next.maxY > frame.minY
+        default: next.minX >= frame.maxX && next.minY < frame.maxY && next.maxY > frame.minY
+        }
+      }
+      func far(_ other: Int) -> Double { hypot(layout.frame(other).midX - frame.midX, layout.frame(other).midY - frame.midY) }
+      return near.min { far($0) < far($1) } ?? index
+    }
+
     private func choose() {
+      // Without a selection, what is chosen is the arrow keys' mark.
+      guard grid.selection != nil || view.selecting else { return }
       view.selecting = grid.selection != nil
       let wanted = grid.selection ?? []
       let paths = wanted.isEmpty ? [] : Set(items.indices.filter { wanted.contains(items[$0].id) }.map { IndexPath(item: $0, section: 0) })
@@ -785,7 +837,7 @@ struct FindCollection {
     var turn = 0
 
     override func loadView() {
-      view = NSView()
+      view = Pressed()
       view.wantsLayer = true
     }
 
@@ -795,6 +847,15 @@ struct FindCollection {
       shown?.clear()
     }
 
+    override var isSelected: Bool {
+      didSet {
+        let marked = isSelected && (collectionView as? GridView)?.selecting == false
+        view.layer?.borderWidth = marked ? 4 : 0
+        view.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        view.layer?.cornerRadius = (shown as? NSView)?.layer?.cornerRadius ?? 0
+      }
+    }
+
     func say(_ label: String, _ value: String, selected: Bool) {
       view.setAccessibilityElement(true)
       view.setAccessibilityRole(.button)
@@ -802,6 +863,23 @@ struct FindCollection {
       view.setAccessibilityLabel(label)
       view.setAccessibilityValue(value)
       view.setAccessibilitySelected(selected)
+    }
+
+    private final class Pressed: NSView {
+      override func accessibilityPerformPress() -> Bool { pressFind() }
+    }
+  }
+
+  extension NSView {
+    /// Opens or chooses the find this is part of, as a click on it does.
+    func pressFind() -> Bool {
+      var above = superview
+      while let view = above, !(view is GridView) { above = view.superview }
+      guard let grid = above as? GridView,
+        let path = grid.indexPathForItem(at: grid.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self))
+      else { return false }
+      grid.chosen(path)
+      return true
     }
   }
 #endif

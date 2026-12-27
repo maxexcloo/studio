@@ -6,6 +6,8 @@ struct StudioCommands: Commands {
   let app: AppModel
   @Environment(\.openWindow) private var openWindow
   @FocusedValue(\.item) private var item
+  @FocusedValue(\.gallery) private var gallery
+  @AppStorage("grid.columns") private var columns = 0
 
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
@@ -19,6 +21,20 @@ struct StudioCommands: Commands {
       Button("Settings…") { app.session?.router.follow(.settings) }
         .keyboardShortcut(",")
         .disabled(app.session == nil)
+    }
+    CommandGroup(after: .textEditing) {
+      Button("Search Gallery") { gallery?.search() }.keyboardShortcut("f").disabled(gallery == nil)
+      Button("Select Items") { gallery?.select() }.disabled(gallery == nil)
+    }
+    CommandGroup(before: .toolbar) {
+      Button("Larger Tiles") { step(-1) }.keyboardShortcut("+").disabled(gallery == nil)
+      Button("Smaller Tiles") { step(1) }.keyboardShortcut("-").disabled(gallery == nil)
+      Button("Filters…") { gallery?.filter() }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(gallery == nil)
+      Button("Go to Date…") { gallery?.date?() }.disabled(gallery?.date == nil)
+      Button("Refresh") { gallery?.refresh() }.disabled(gallery == nil)
+      Divider()
+      Button("Details") { item?.details() }.keyboardShortcut("i").disabled(item == nil)
+      Divider()
     }
     CommandMenu("Go") {
       if let session = app.session {
@@ -44,6 +60,10 @@ struct StudioCommands: Commands {
       }
     }
   }
+}
+
+extension StudioCommands {
+  fileprivate func step(_ by: Int) { columns = GridOptions.clamp((columns == 0 ? 6 : columns) + by) }
 }
 
 private struct ItemCommands: View {
@@ -81,9 +101,20 @@ private struct ItemCommands: View {
 /// The item a window shows, which the Item menu acts on.
 struct OpenedItem {
   let item: StoreMedia
+  let details: () -> Void
   let delete: () -> Void
 }
 
+/// The gallery a window shows, which the Edit and View menus act on.
+struct OpenedGallery {
+  let search: () -> Void
+  let filter: () -> Void
+  let date: (() -> Void)?
+  let select: () -> Void
+  let refresh: () -> Void
+}
+
 extension FocusedValues {
+  @Entry var gallery: OpenedGallery?
   @Entry var item: OpenedItem?
 }

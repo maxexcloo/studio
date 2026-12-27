@@ -178,17 +178,18 @@ final class FindCardView: NativeView, FindShowing {
   private func say(_ find: Find, _ marks: FindMarks, _ pictured: Bool, selected: Bool) {
     let numbers = [find.comments.map { "\($0) comments" }, find.likes.map { "\($0) \(find.site == .reddit ? "points" : "likes")" }].compactMap(\.self)
     let value = ([marks.value(of: find)] + numbers).filter { !$0.isEmpty }.joined(separator: ", ")
+    let label = [find.label, pictured ? nil : text].compactMap(\.self).joined(separator: ", ")
     for (part, on) in [(tile, pictured), (title, !pictured)] as [(NativeView, Bool)] {
       #if os(iOS)
         part.isAccessibilityElement = on
         part.accessibilityIdentifier = on ? "find" : nil
-        (part.accessibilityLabel, part.accessibilityValue) = ([find.label, pictured ? nil : text].compactMap(\.self).joined(separator: ", "), value)
+        (part.accessibilityLabel, part.accessibilityValue) = (label, value)
         part.accessibilityTraits = selected ? [.button, .selected] : .button
       #else
         part.setAccessibilityElement(on)
         part.setAccessibilityRole(.button)
         part.setAccessibilityIdentifier(on ? "find" : "")
-        part.setAccessibilityLabel(find.label)
+        part.setAccessibilityLabel(label)
         part.setAccessibilityValue(value)
         part.setAccessibilitySelected(selected)
       #endif
