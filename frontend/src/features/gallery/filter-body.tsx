@@ -175,9 +175,10 @@ export function FilterBody(props: { kind: Kind }) {
       <Guard compact what="the other filters">
         <facets.Failure />
       </Guard>
+      {/* The fade at its foot sits in the panel's own padding, adding no height. */}
       <div
         aria-hidden="true"
-        class="pointer-events-none sticky -bottom-4 -mx-4 h-6 bg-linear-to-t from-overlay to-transparent"
+        class="pointer-events-none sticky -bottom-4 -mx-4 -my-4 h-6 bg-linear-to-t from-overlay to-transparent"
       />
     </Show>
   );
