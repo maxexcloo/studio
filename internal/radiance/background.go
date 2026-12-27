@@ -540,12 +540,24 @@ func (b *Background) NextOpen() time.Time {
 	return b.window.Next(b.now())
 }
 
-// LastClose is when the window last closed, or the last midnight while it is always open.
-func (b *Background) LastClose() time.Time {
-	if b == nil {
-		return Window{}.lastClose(time.Now())
+// LastClose is when the night's work last ended: of the window and dream, Dream's own hours, the close
+// with the longer wait until the other opens, which is the later where they overlap. Hours that never
+// close don't count, and with neither set it is the last midnight.
+func (b *Background) LastClose(dream Window) time.Time {
+	var window Window
+	now := time.Now()
+	if b != nil {
+		window, now = b.window, b.now()
 	}
-	return b.window.lastClose(b.now())
+	closed, dreamClosed := window.lastClose(now), dream.lastClose(now)
+	if dream.From == dream.To {
+		return closed
+	}
+	// Next is the zero time while the other is still open, which makes the wait negative.
+	if window.From == window.To || window.Next(dreamClosed).Sub(dreamClosed) > dream.Next(closed).Sub(closed) {
+		return dreamClosed
+	}
+	return closed
 }
 
 // InWindow reports whether a window is set and open.

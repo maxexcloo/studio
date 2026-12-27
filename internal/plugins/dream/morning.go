@@ -65,10 +65,10 @@ type builtMorning struct {
 }
 
 // morning answers the latest summary's picks still to judge, first building a new one from existing
-// records once the background window has closed since it was built.
+// records once Upkeep's and Dream's hours have both closed since it was built.
 func (s *service) morning(ctx context.Context, a store.Account, _ plugin.None) (morning, error) {
 	out := morning{Cards: []card{}, Learnt: []lesson{}, Unliked: []unlikedModel{}}
-	now, closed := time.Now(), s.Background.LastClose().UnixMilli()
+	now, closed := time.Now(), s.Background.LastClose(s.hours).UnixMilli()
 	var built builtMorning
 	var off bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {

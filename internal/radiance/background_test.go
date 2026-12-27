@@ -458,6 +458,33 @@ func TestWindowLastClose(t *testing.T) {
 	}
 }
 
+// The night ends once both Upkeep's and Dream's hours have, whichever closes last.
+func TestLastCloseWaitsForUpkeepAndDream(t *testing.T) {
+	t.Parallel()
+	hours := func(from, to int) Window {
+		return Window{From: time.Duration(from) * time.Hour, To: time.Duration(to) * time.Hour, Location: time.UTC}
+	}
+	for _, test := range []struct {
+		upkeep, dream      Window
+		now, day, wantHour int
+	}{
+		{hours(1, 7), hours(0, 0), 8, 5, 7},
+		{hours(0, 0), hours(22, 9), 10, 5, 9},
+		// Dream goes on past Upkeep, so the night before is the last to have ended.
+		{hours(1, 7), hours(22, 9), 8, 4, 9},
+		{hours(1, 7), hours(22, 9), 10, 5, 9},
+		{hours(1, 7), hours(22, 5), 6, 4, 7},
+		{hours(1, 7), hours(20, 23), 0, 4, 7},
+		{hours(1, 7), hours(20, 23), 8, 5, 7},
+	} {
+		b := NewBackground(nil, test.upkeep, 60)
+		b.now = func() time.Time { return time.Date(2026, 3, 5, test.now, 0, 0, 0, time.UTC) }
+		if got, want := b.LastClose(test.dream), time.Date(2026, 3, test.day, test.wantHour, 0, 0, 0, time.UTC); !got.Equal(want) {
+			t.Errorf("Upkeep %v and Dream %v at %d: closed %v, want %v", test.upkeep, test.dream, test.now, got, want)
+		}
+	}
+}
+
 // Inside Upkeep's hours a request Dream's runs keep out holds Dream, goes on in order with what else
 // waits, and gives Dream the fleet back once nothing does. Outside them it never holds Dream.
 func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
