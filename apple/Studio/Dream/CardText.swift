@@ -190,8 +190,6 @@ extension Dream {
 }
 
 nonisolated extension Date {
-  init(milliseconds: Int) { self.init(timeIntervalSince1970: Double(milliseconds) / 1000) }
-
   /// "3h", for lists.
   var ago: String {
     timeIntervalSinceNow > -60 ? "now" : formatted(.relative(presentation: .numeric, unitsStyle: .narrow))
