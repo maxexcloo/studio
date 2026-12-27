@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
 	"time"
 )
 
@@ -57,7 +59,25 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 
 // Settings reads every stored runtime setting as JSON by key.
 func (s *Store) Settings(ctx context.Context) (map[string]json.RawMessage, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT key,value FROM studio_settings")
+	return readSettings(ctx, s.read)
+}
+
+// StoredSettings reads the settings in the database at path as it stands, without migrating it.
+// A path with no database has none.
+func StoredSettings(ctx context.Context, path string) (map[string]json.RawMessage, error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	db, err := openUnmigrated(path)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	return readSettings(ctx, db)
+}
+
+func readSettings(ctx context.Context, db querier) (map[string]json.RawMessage, error) {
+	rows, err := db.QueryContext(ctx, "SELECT key,value FROM studio_settings")
 	if err != nil {
 		return nil, err
 	}
