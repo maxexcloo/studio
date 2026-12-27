@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, lazy, Loading, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop, inApp } from "../../lib/viewport";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Editor } from "../library/editor";
 import { Sections } from "./layer";
@@ -24,9 +24,9 @@ export default function Administration() {
         base="/administration"
         sections={ADMINISTRATION}
         first="models"
-        // A phone's layer covers the shell's own, and what needs a restart or reload changes here.
+        // A phone's layer covers the shell's own, which the native app leaves out, and what needs a restart or reload changes here.
         notice={
-          <Show when={!desktop()}>
+          <Show when={inApp || !desktop()}>
             <Loading fallback={null}>
               <RestartBanner />
             </Loading>
