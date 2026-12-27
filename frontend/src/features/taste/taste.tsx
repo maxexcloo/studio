@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
@@ -19,6 +20,7 @@ import { TastePreferences } from "./preferences";
 /** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
 export default function Taste() {
   const taste = useTaste();
+  const navigate = useNavigate();
   const save = useSaveTaste();
   const action = useTasteAction();
   const me = useMe();
@@ -45,6 +47,22 @@ export default function Taste() {
   return (
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
+        <Show when={taste.data!.suggestions?.length}>
+          {(n) => (
+            <Group>
+              <Row label="Suggestions" hint={`${count(n(), "change")} to your lists to review.`}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Review Suggestions"
+                  onClick={() => navigate("/dream-settings/suggestions")}
+                >
+                  Review
+                </Button>
+              </Row>
+            </Group>
+          )}
+        </Show>
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Show when={hasPlugin(me, "dream")}>
           <EntryList

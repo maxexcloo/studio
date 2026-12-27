@@ -11,8 +11,8 @@ import { byName } from "../../lib/sort";
 import {
   useDeleteProject,
   useProjects,
-  useProposals,
   useSaveProject,
+  useSuggestionCount,
 } from "../../queries/dream-projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -51,7 +51,7 @@ const [sorting, setSorting] = persisted("library-projects-sort", {
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
-  const proposals = useProposals();
+  const suggestions = useSuggestionCount();
   const navigate = useNavigate();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
@@ -106,7 +106,7 @@ export function Projects() {
           </FilterPopup>
         }
         tools={
-          <Show when={(proposals.data ?? []).length}>
+          <Show when={suggestions()}>
             {(n) => (
               <Button
                 variant="ghost"

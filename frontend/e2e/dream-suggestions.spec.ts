@@ -1,4 +1,4 @@
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, isPhone, open, test, unique, upload } from "./fixtures";
 
 // Suggestions come from a route: Dream makes none against the fake Radiance.
 test.use({ serviceWorkers: "block" });
@@ -157,4 +157,83 @@ test("A new project's suggestion shows what it fixes and the pictures it holds @
     card.getByText("Fixed: harbours at night; open: boats, weather and people"),
   ).toBeVisible();
   await expect(card.getByRole("listitem")).toHaveCount(5);
+});
+
+test("Taste's waiting suggestions show on Dream and Taste until each is decided", async ({
+  page,
+  request,
+}) => {
+  const suggestion = (id: number, title: string, word: string) => ({
+    change: { dislikes: {}, likes: { remove: [{ id: word, kind: "words" }] } },
+    createdAt: 1,
+    id,
+    kind: "duplicate",
+    preview: 0,
+    status: "pending",
+    title,
+    why: "Another entry already covers it.",
+  });
+  const all = [
+    suggestion(9601, "Remove “sea mist”", "sea mist"),
+    suggestion(9602, "Remove “old pier”", "old pier"),
+  ];
+  const decided = new Map<number, string>();
+  await page.route("**/api/plugins/dream/inbox?*", (route) =>
+    route.fulfill({ json: { proposals: [] } }),
+  );
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    const suggestions = all.filter((s) => !decided.has(s.id));
+    await route.fulfill({ response, json: { ...(await response.json()), suggestions } });
+  });
+  // A real note's change stands in for the event a decision publishes.
+  const changed = async () => {
+    const notes = "/api/plugins/taste/notes";
+    const note = await request.post(notes, { data: { text: unique("Harbour light") } });
+    expect(note.ok()).toBe(true);
+    expect((await request.delete(`${notes}/${(await note.json()).id}`)).ok()).toBe(true);
+  };
+  await page.route("**/api/plugins/taste/suggestions/*", async (route) => {
+    const id = Number(route.request().url().split("/").at(-1));
+    if (route.request().method() === "DELETE") decided.delete(id);
+    else decided.set(id, route.request().postDataJSON().action);
+    const status = { accept: "accepted", refuse: "refused" }[decided.get(id) ?? ""] ?? "pending";
+    await route.fulfill({ json: { ...all.find((s) => s.id === id), status } });
+    await changed();
+  });
+
+  await open(page, "/dream");
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await expect(more).toHaveText("2");
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: /^Suggestions/ })).toContainText("2");
+  await page.getByRole("menuitem", { name: "Taste", exact: true }).click();
+
+  const layer = page.getByRole("dialog", { name: isPhone(page) ? "Taste" : "Dream", exact: true });
+  await expect(layer.getByText("2 changes to your lists to review.")).toBeVisible();
+  await layer.getByRole("button", { name: "Review Suggestions", exact: true }).click();
+  await expect(page).toHaveURL(/\/dream-settings\/suggestions$/);
+
+  const cards = page.getByRole("article");
+  const first = cards.filter({ hasText: "sea mist" });
+  await first.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(cards).toHaveCount(1);
+  expect(decided.get(9601)).toBe("accept");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(cards).toHaveCount(2);
+  await first.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(cards).toHaveCount(1);
+  await cards.getByRole("button", { name: "Decline", exact: true }).click();
+  await expect(cards).toHaveCount(0);
+  expect(decided.get(9602)).toBe("refuse");
+  await expect(page.getByText("No Suggestions", { exact: true })).toBeVisible();
+
+  // Back returns to Taste, whose row has gone, as has the count on Dream.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dream-settings\/taste$/);
+  await expect(page.getByRole("button", { name: "New Note", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review Suggestions", exact: true })).toBeHidden();
+  await open(page, "/dream");
+  await expect(more).toBeVisible();
+  await expect(more).toHaveText("");
 });
