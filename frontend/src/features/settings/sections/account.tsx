@@ -114,11 +114,11 @@ export default function Account() {
         <SwitchRow
           label="Recent Prompts"
           hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
-          checked={preferences.data?.promptHistory ?? true}
+          checked={preferences.data?.promptHistory ?? false}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
           onDefault={
-            preferences.data?.promptHistory === false
-              ? () => save.mutate({ promptHistory: true })
+            preferences.data?.promptHistory
+              ? () => save.mutate({ promptHistory: false })
               : undefined
           }
         />

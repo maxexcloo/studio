@@ -263,7 +263,16 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if !strings.Contains(string(done.Data), fmt.Sprintf(`"id":%d`, retry.ID)) {
 		t.Fatalf("wrong job completed: %s", done.Data)
 	}
+	// Recent Prompts is off by default, so jobs submitted before turning it on are not recorded.
 	history := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
+	if len(history) != 0 {
+		t.Fatalf("prompt history recorded while off by default: %+v", history)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture held"}}`,
+		radiancefake.ImageModel), nil, 202).Body.Close()
+	apitest.EventOf(t, events, "prompt.changed")
+	history = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 || history[0].Prompt != "fixture held" {
 		t.Fatalf("wrong prompt history: %+v", history)
 	}

@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/solid-query";
 import { Cpu, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import type { PluginAppSetting } from "../../api/types.gen";
 import { settingsQueries } from "../../data/core";
 import { GPU_USES } from "../../lib/speed";
 import {
@@ -25,7 +24,6 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
 import { pauseAll } from "./about";
 import { createReorder, MoveButtons, type MoveActions } from "./drag";
 import { RunGroup } from "./group";
@@ -64,7 +62,10 @@ export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState(),
     downloads = useDownloads(),
-    times = useModelTimes();
+    times = useModelTimes(),
+    retry = useRetryFailed(),
+    clear = useClearFailed();
+  const failedJobs = () => (jobs.data ?? []).filter((j) => j.status === "failed");
   // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
   const [shown, setShown] = createSignal(0);
   const ready = () => shown() > 0;
@@ -249,7 +250,44 @@ export default function QueuePanel(props: { close: () => void }) {
             <For each={sections()} keyed={(s) => s.section}>
               {(s) => (
                 <div role="listitem">
-                  <Group title={s().section} note={s().jobs}>
+                  <Group
+                    title={s().section}
+                    note={s().jobs}
+                    action={
+                      s().section === "Failed" ? (
+                        <>
+                          <Show when={failedJobs().some((j) => j.retryable)}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              class="gap-1 px-1.5 text-xs"
+                              onClick={() => retry.mutate(undefined)}
+                            >
+                              <Icon of={RotateCw} class="size-3.5" />
+                              Retry Failed
+                            </Button>
+                          </Show>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            class="gap-1 px-1.5 text-xs"
+                            onClick={() =>
+                              confirmAction({
+                                title: "Clear Failed",
+                                action: "Clear Failed",
+                                body: "Removes every failed generation from Activity. This can't be undone.",
+                                danger: true,
+                                run: () => clear.mutate(undefined),
+                              })
+                            }
+                          >
+                            <Icon of={X} class="size-3.5" />
+                            Clear Failed
+                          </Button>
+                        </>
+                      ) : undefined
+                    }
+                  >
                     <For each={s().buckets} keyed={(b) => b.bucket}>
                       {(bucket) => {
                         const showHead = () => s().buckets.length > 1 || bucket().dream;
@@ -310,7 +348,7 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** Compact GPU Use indicator and switcher shown beside the Activity title for administrators. */
+/** Compact GPU Use indicator and switcher shown beside the queue menu for administrators. */
 export function GpuUseBadge() {
   const me = useMe();
   const gpuUse = useQuery(() => ({
@@ -337,7 +375,7 @@ export function GpuUseBadge() {
       {(info) => (
         <Menu
           label="GPU Use"
-          placement="bottom-start"
+          placement="bottom-end"
           items={() =>
             GPU_USES.map((o) => ({
               label: o.label,
@@ -366,35 +404,14 @@ export function GpuUseBadge() {
   );
 }
 
-/** The whole queue's actions in one menu: Pause or Resume, GPU Use for an administrator, Retry Failed, Clear Failed and Stop All. */
+/** The whole queue's actions in one menu: Pause or Resume and Stop All. */
 export function Actions() {
   const state = useQueueState(),
     jobs = useQueueJobs(),
     me = useMe();
-  const gpuUse = useQuery(() => ({
-    ...settingsQueries.configuration(),
-    enabled: isAdmin(me),
-    select: (list) => list?.find((s) => s.key === "radiance.gpu-use"),
-  }));
-  const save = useSaveSetting();
-  // Set by an environment variable or read-only studio.yaml, it shows but can't change here.
-  const gpuItem = (s: PluginAppSetting) =>
-    choice(
-      "GPU Use",
-      <Icon of={Cpu} />,
-      GPU_USES.map((o) => ({
-        ...o,
-        disabled: s.source === "env" || (s.source === "file" && !s.writable),
-      })),
-      String(s.value || s.default),
-      (value) => save.mutate({ key: s.key, value }),
-    );
   const pause = usePauseQueue(),
-    retry = useRetryFailed(),
-    clear = useClearFailed(),
     stop = useStopAll();
   const [confirming, setConfirming] = createSignal(false);
-  const failed = () => (jobs.data ?? []).filter((j) => j.status === "failed");
   // Stop All stops what is waiting or running, Dream's included, and everyone's for an administrator.
   const stoppable = () =>
     isAdmin(me) || (jobs.data ?? []).some((j) => j.status === "queued" || j.status === "running");
@@ -409,27 +426,6 @@ export function Actions() {
             description: pauseAll(state.data?.paused),
             icon: <Icon of={state.data?.paused ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate(!state.data?.paused),
-          },
-          ...(gpuUse.data ? [gpuItem(gpuUse.data)] : []),
-          {
-            label: "Clear Failed",
-            icon: <Icon of={X} />,
-            divider: true,
-            disabled: !failed().length,
-            onSelect: () =>
-              confirmAction({
-                title: "Clear Failed",
-                action: "Clear Failed",
-                body: "Removes every failed generation from Activity. This can't be undone.",
-                danger: true,
-                run: () => clear.mutate(undefined),
-              }),
-          },
-          {
-            label: "Retry Failed",
-            icon: <Icon of={RotateCw} />,
-            disabled: !failed().some((j) => j.retryable),
-            onSelect: () => retry.mutate(undefined),
           },
           {
             label: "Stop All",

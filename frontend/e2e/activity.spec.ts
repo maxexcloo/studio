@@ -32,8 +32,10 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
+  await expect(queue.getByRole("button", { name: "Clear Failed", exact: true })).toBeVisible();
   await queue.getByRole("button", { name: "More", exact: true }).click();
-  await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Clear Failed", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^GPU Use/ })).toHaveCount(0);
 });
 
 test("Clearing a failed job takes it out of the queue @shared", async ({ request }) => {

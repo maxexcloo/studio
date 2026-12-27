@@ -66,13 +66,18 @@ test("items side by side are named by what differs, never by what they share", (
   expect(contrast(seeds).names).toEqual(["Seed 1", "Seed 2"]);
 });
 
-test("edits of one picture show the words each prompt adds, and side by side every difference", () => {
+test("edits of one picture omit prompt and seed in the gallery, while side by side keeps every difference", () => {
   const edits = [
     media(1, { prompt: "a fjord, dusk", parentId: 9, settings: { seed: 1, steps: 8 } }),
     media(2, { prompt: "a fjord, dusk, red boat", parentId: 9, settings: { seed: 2, steps: 4 } }),
   ];
   const cells = edits.map((item) => ({ type: "media" as const, item }));
-  expect(lineOf(differences(cells).get(2)!.parts)).toBe("red boat · 4 Steps · Seed 2");
+  expect(lineOf(differences(cells).get(2)!.parts)).toBe("4 Steps");
+  const promptAndSeedOnly = [
+    media(3, { prompt: "a fjord, dusk", parentId: 10, settings: { seed: 1 } }),
+    media(4, { prompt: "a fjord, dusk, red boat", parentId: 10, settings: { seed: 2 } }),
+  ].map((item) => ({ type: "media" as const, item }));
+  expect(differences(promptAndSeedOnly).size).toBe(0);
   const { labels, names, parts } = contrast(edits);
   expect(labels).toEqual(["Prompt", "Steps", "Seed"]);
   expect(names).toEqual(["8 Steps", "red boat · 4 Steps"]);
