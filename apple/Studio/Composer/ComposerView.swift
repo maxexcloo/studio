@@ -20,21 +20,25 @@ struct ComposerView: View {
   var body: some View {
     @Bindable var composer = composer
     NavigationStack {
-      Form {
-        // What an edit or a video works from leads its prompt, so both show above the keyboard.
-        if leads { ReferenceSection(composer: composer, sheet: $sheet) }
-        PromptSection(composer: composer, sheet: $sheet, writing: $writing) { changing = true }
-        if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
-        if composer.kind == .audio { VoiceSection(composer: composer) }
-        ModelSection(composer: composer, sheet: $sheet)
-        if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
-        if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
+      ScrollViewReader { scroll in
+        Form {
+          // What an edit or a video works from leads its prompt, so both show above the keyboard.
+          if leads { ReferenceSection(composer: composer, sheet: $sheet) }
+          PromptSection(composer: composer, sheet: $sheet, writing: $writing) { changing = true }
+          if !leads, !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
+          if composer.kind == .audio { VoiceSection(composer: composer) }
+          ModelSection(composer: composer, sheet: $sheet)
+          if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
+          if composer.kind != .audio || composer.model?.cloud == false { SettingsSection(composer: composer) }
+        }
+        .formStyle(.grouped)
+        .dropDestination(for: Brought.self) { brought, _ in _ = composer.take(brought) }
+        .pasteDestination(for: Brought.self) { _ = composer.take($0) }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
+        // A prompt being rewritten comes back into view, so it can be read before it runs.
+        .onChange(of: composer.busy) { if composer.busy != nil { withAnimation { scroll.scrollTo("prompt", anchor: .center) } } }
       }
-      .formStyle(.grouped)
-      .dropDestination(for: Brought.self) { brought, _ in composer.take(brought) }
-      .pasteDestination(for: Brought.self) { _ = composer.take($0) }
-      .scrollDismissesKeyboard(.interactively)
-      .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -149,6 +153,7 @@ private struct PromptSection: View {
         .lineLimit(4...14)
         .focused(writing)
         .accessibilityIdentifier("prompt")
+        .id("prompt")
       if let busy = composer.busy {
         HStack {
           ProgressView().controlSize(.small)
@@ -593,7 +598,8 @@ private struct LoraRow: View {
       if lora.enabled, fits {
         HStack {
           if let words = info?.slider { Text(words.negative).font(.caption).foregroundStyle(.secondary) }
-          Slider(value: $lora.strength, in: range, step: 0.05) { Text("Strength") }
+          // Rounded here, as a step this fine draws a crowd of ticks.
+          Slider(value: Binding { lora.strength } set: { lora.strength = ($0 * 20).rounded() / 20 }, in: range) { Text("Strength") }
             .labelsHidden()
           if let words = info?.slider { Text(words.positive).font(.caption).foregroundStyle(.secondary) }
           Text(lora.strength, format: .number.precision(.fractionLength(2))).font(.callout).monospacedDigit()

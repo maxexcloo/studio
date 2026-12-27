@@ -347,6 +347,7 @@ final class StudioTests: XCTestCase {
     keep("recipe-applied")
     reach("Add LoRA…").tap()
     pause(2)
+    keep("loras")
     let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'"))
     if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
     app.buttons["Save Stack"].firstMatch.tap()
@@ -358,7 +359,7 @@ final class StudioTests: XCTestCase {
     keep("stack-added")
     app.buttons["generate"].firstMatch.tap()
     if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) { app.buttons["generate"].firstMatch.tap() }
-    pause(3)
+    pause(1)
     keep("run-again")
     if app.buttons["Run Again"].firstMatch.exists {
       app.buttons["Run Again"].firstMatch.tap()
@@ -371,22 +372,25 @@ final class StudioTests: XCTestCase {
     app.buttons["Recent"].firstMatch.tap()
     XCTAssert(app.staticTexts["Earlier Drafts"].waitForExistence(timeout: 5))
     keep("earlier")
-    app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'tram'")).firstMatch.tap()
+    app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'deterministic'")).firstMatch.tap()
     pause()
     keep("earlier-back")
-    XCTAssert((app.descendants(matching: .any)["prompt"].firstMatch.value as? String ?? "").contains("tram"))
+    XCTAssert((app.descendants(matching: .any)["prompt"].firstMatch.value as? String ?? "").contains("deterministic"))
   }
 
   /// Brings a reference in from Photos, then from Files.
   func testBringingReferences() {
     open()
     create("A tram crossing a bridge")
-    app.swipeUp()
+    // Going to a picker and back puts the keyboard away.
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
     pause()
     app.buttons["Add Image to Edit"].firstMatch.tap()
     pause(2)
     keep("reference")
-    app.buttons["Photos"].firstMatch.tap()
+    app.staticTexts["Photos"].firstMatch.tap()
     pause(4)
     keep("reference-photos")
     app.images.matching(NSPredicate(format: "identifier CONTAINS 'PXG'")).firstMatch.tap()
@@ -397,6 +401,12 @@ final class StudioTests: XCTestCase {
     app.buttons["Files"].firstMatch.tap()
     pause(4)
     keep("reference-files")
+    app.buttons["Browse"].firstMatch.tap()
+    pause(2)
+    app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch.tap()
+    pause(4)
+    keep("reference-file-brought")
+    XCTAssert(app.buttons["generate"].firstMatch.isEnabled)
   }
 
   /// Makes a video, then speech.

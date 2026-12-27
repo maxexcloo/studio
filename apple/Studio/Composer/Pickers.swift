@@ -201,7 +201,7 @@ struct RecentPrompts: View {
           }
         }
       }
-      Section(earlier.isEmpty ? "" : "Recent Prompts") {
+      Section(earlier.isEmpty || prompts?.isEmpty != false ? "" : "Recent Prompts") {
         ForEach(prompts ?? [], id: \.id) { record in
           Button { use(record) } label: {
             HStack(alignment: .firstTextBaseline) {
