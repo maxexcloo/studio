@@ -127,7 +127,8 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
-    await expect(queue.getByText(/2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
+    await expect(queue.getByText(/2 Images · Fixture Image$/)).toBeVisible();
+    await expect(queue.getByText(/^0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
     // Jobs without a place in line yet run oldest first.
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
@@ -168,9 +169,8 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     // A run's heading names it (without repeating Dream under the Dream bucket) and its rows read what each makes.
-    await expect(
-      queue.getByText(/^Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
-    ).toBeVisible();
+    await expect(queue.getByText(/^Harbour · 2 Images · Fixture Image$/)).toBeVisible();
+    await expect(queue.getByText(/^0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
     // A job of its own says who asked for it on its detail line.
