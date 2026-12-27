@@ -21,13 +21,14 @@ import { setWantedJob, stale, summary, UNHEALTHY } from "./status";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
+const GpuUseBadge = lazy(() => import("./panel").then((m) => ({ default: m.GpuUseBadge })));
 const DownloadNotices = lazy(() =>
   import("./transfers").then((m) => ({ default: m.DownloadNotices })),
 );
 const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })));
 /** Reads Activity's parts ahead, so its first open mounts in the press rather than a task later. */
 export const preloadActivity = () =>
-  [QueuePanel, Actions, Health].forEach((part) => void part.preload());
+  [QueuePanel, Actions, GpuUseBadge, Health].forEach((part) => void part.preload());
 
 /** The Activity button: a ring of the progress around it, an orange dot while otherwise busy, a red count once something fails, and health when idle. */
 function Glyph() {
@@ -146,6 +147,13 @@ export function Activity(props: { class: string }) {
   return (
     <Popup
       title="Activity"
+      titleAside={
+        <Loading fallback={null}>
+          <Errored fallback={null}>
+            <GpuUseBadge />
+          </Errored>
+        </Loading>
+      }
       reopens
       actions={
         <Loading fallback={null}>

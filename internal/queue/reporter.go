@@ -36,6 +36,16 @@ func (r *Reporter) started() error {
 	return r.queue.update(r.run, job, store.JobProgress)
 }
 
+// Started marks a startsOnEvent job as running once its provider accepts the stream, even when no
+// intermediate preview events are requested.
+func (r *Reporter) Started() error {
+	r.run.hear()
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	r.run.held = false
+	return r.started()
+}
+
 // Loading tells the account's screens that Radiance is loading the model its job waits on.
 func (r *Reporter) Loading(model string) {
 	r.run.mu.Lock()

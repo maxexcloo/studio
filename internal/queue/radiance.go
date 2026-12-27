@@ -196,6 +196,9 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		reporter.Loading(loading)
 		_ = reporter.hold("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
 	})
+	if previews == 0 {
+		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
+	}
 	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), true)()
 	first := time.Now()
 	refusals := 0

@@ -22,6 +22,14 @@ type Image struct {
 	Served string `json:"model"`
 }
 
+type startedKey struct{}
+
+// WithStarted has image streaming calls made with ctx call fn as soon as Radiance accepts the
+// request (HTTP 200 stream headers), so jobs without partial previews still report as running.
+func WithStarted(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, startedKey{}, fn)
+}
+
 // Images streams an image request's events to receive. Radiance answers once the request is in
 // its model's queue, which can wait for a LoRA slot, so the call waits as long as ctx allows.
 func (c *Client) Images(ctx context.Context, path string, request []byte, receive func(Image) error) error {
@@ -30,6 +38,9 @@ func (c *Client) Images(ctx context.Context, path string, request []byte, receiv
 		return err
 	}
 	defer body.Close()
+	if started, _ := ctx.Value(startedKey{}).(func()); started != nil {
+		started()
+	}
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 16<<10), 64<<20)
 	var data strings.Builder

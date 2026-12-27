@@ -28,6 +28,8 @@ import { chatAtList, shown as shownChat } from "../chat/current";
 import {
   choices,
   choose,
+  clearFilters,
+  filtersChanged,
   kindAt,
   narrowedWithEntry,
   setTransient,
@@ -39,6 +41,7 @@ import {
   indicator,
   page,
   type Page,
+  resets,
   scrollers,
   scrollToTop,
   setLeaving,
@@ -94,12 +97,24 @@ export function TopBar() {
     if (kind) {
       const c = choices(kind);
       const t = transient(kind);
-      if (c.view !== "all" || narrowedWithEntry(kind)) {
-        choose(kind, { view: "all" });
+      if (
+        c.view !== "all" ||
+        c.sort !== "newest" ||
+        c.q !== "" ||
+        filtersChanged(kind) > 0 ||
+        narrowedWithEntry(kind)
+      ) {
+        if (c.view !== "all") choose(kind, { view: "all" });
+        clearFilters(kind);
+        if (choices(kind).sort !== "newest") choose(kind, { sort: "newest" });
         setTransient(kind, {});
+        scrollToTop(p);
         return;
       }
       if (t.jump) setTransient(kind, {});
+    } else if (resets.get(p)?.()) {
+      scrollToTop(p);
+      return;
     }
     scrollToTop(p);
   };

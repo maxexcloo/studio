@@ -100,14 +100,18 @@ export function Scrubber(props: {
     const at = props.days.indexOf(d);
     setActive(at);
     announce(at);
+    if (thumb && track) {
+      const y = starts()[at] * Math.max(0, track.clientHeight - thumb.offsetHeight);
+      thumb.style.transform = `translateY(${y}px)`;
+    }
     props.jump(d.period);
   };
-  // A desktop click jumps to its day, as a scrollbar track's does; a tap on a touch screen does
-  // nothing, and only a drag along it jumps.
+  // A desktop click jumps to its day, as a scrollbar track's does; a touch drag moves immediately
+  // along the visible thumb rail without firing on an accidental edge tap.
   let from: number | undefined;
   const move = (e: PointerEvent) => {
     if (from === undefined || !track.hasPointerCapture(e.pointerId)) return;
-    if (active() === undefined && Math.abs(e.clientY - from) < 8) return;
+    if (active() === undefined && Math.abs(e.clientY - from) < 6) return;
     const i = dayAt(e.clientY);
     if (i !== active()) go(i);
   };
@@ -156,16 +160,19 @@ export function Scrubber(props: {
         <For each={props.days} keyed={(d) => d.period}>
           {(d, i) => (
             <span
-              class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted pointer-coarse:hidden"
+              class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted"
               style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d().items / max()) * 12}px` }}
             />
           )}
         </For>
-        <div
-          ref={thumb}
-          class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground pointer-coarse:hidden"
-        />
       </Show>
+      <div
+        ref={thumb}
+        class={[
+          "absolute top-0 right-1 h-10 w-1.5 rounded-full transition-colors md:right-0.5 md:w-1",
+          active() !== undefined ? "bg-foreground" : "bg-foreground/45 group-hover:bg-foreground",
+        ]}
+      />
       <Show when={active() !== undefined && props.days[active()!]}>
         {(d) => (
           <span
