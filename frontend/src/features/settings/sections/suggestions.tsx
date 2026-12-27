@@ -5,7 +5,7 @@ import { Empty } from "../../../ui/empty";
 import { Suggestions as DreamSuggestions } from "../../dream/suggestions";
 import { TasteSuggestions, useTasteSuggestions } from "../../taste/suggestions";
 
-/** Suggestions: Taste's tidy-ups of its own lists, then Dream's for projects; with Dream off, Taste's alone. */
+/** Suggestions: Dream's for projects, then Taste's tidy-ups of its own lists; with Dream off, Taste's alone. */
 export default function Suggestions() {
   const me = useMe();
   const taste = useTasteSuggestions();

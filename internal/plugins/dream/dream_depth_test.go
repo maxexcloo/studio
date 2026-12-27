@@ -498,9 +498,9 @@ func TestDreamInboxDecisions(t *testing.T) {
 	if named.Name != "Night Reef" {
 		t.Fatalf("accept should apply the person's edits: %+v", named)
 	}
-	dreamProposal(t, f, `{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}`)
-	if cleared := apitest.ReadJSON[struct{ Dismissed int }](t, apitest.Request(t, f, "POST", dreamAPI+"/inbox/clear", `{"reason":"Later"}`, nil, 200)); cleared.Dismissed != 1 {
-		t.Fatalf("Clear should dismiss the pending proposal: %+v", cleared)
+	dunes := dreamProposal(t, f, `{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}`)
+	if cleared := apitest.ReadJSON[struct{ IDs []int64 }](t, apitest.Request(t, f, "POST", dreamAPI+"/inbox/clear", `{"reason":"Later"}`, nil, 200)); len(cleared.IDs) != 1 || cleared.IDs[0] != dunes {
+		t.Fatalf("Clear should name the pending proposal it dismissed: %+v", cleared)
 	}
 }
 

@@ -29,6 +29,8 @@ type proposal struct {
 	Reason    string       `json:"reason,omitempty"`
 	CreatedAt int64        `json:"createdAt"`
 	AppliedID *int64       `json:"appliedId,omitempty"`
+	// GoesAt is when a waiting suggestion counts as declined, unanswered.
+	GoesAt int64 `json:"goesAt,omitempty"`
 	// Examples are pictures a new project's brief holds, and Scope says what it fixes and leaves open.
 	Examples []string `json:"examples,omitempty"`
 	Scope    string   `json:"scope,omitempty"`
@@ -92,7 +94,13 @@ func (s *service) inbox(ctx context.Context, a store.Account, in inboxQuery) (pr
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) { return scanProposal(rows) })
+		list, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) {
+			p, err := scanProposal(rows)
+			if p.Status == "pending" {
+				p.GoesAt = p.CreatedAt + staleAfter.Milliseconds()
+			}
+			return p, err
+		})
 		return err
 	})
 	return proposalList{list}, err
@@ -218,7 +226,9 @@ type inboxReason struct {
 }
 
 type dismissed struct {
-	Dismissed int64 `json:"dismissed"`
+	Dismissed int `json:"dismissed"`
+	// IDs are the suggestions dismissed, each of which can be undone.
+	IDs []int64 `json:"ids"`
 }
 
 // clearInbox dismisses every pending proposal, snoozing each.
@@ -226,19 +236,20 @@ func (s *service) clearInbox(ctx context.Context, a store.Account, in inboxReaso
 	if !validReason(in.Reason) {
 		return dismissed{}, plugin.ToolError{Message: "Say why in at most 200 characters"}
 	}
-	var n int64
+	ids := []int64{}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, `UPDATE dream_proposals SET status='dismissed',reason=?,decided_at=? WHERE account_id=? AND status='pending'`,
-			strings.TrimSpace(in.Reason), time.Now().UnixMilli(), a.ID)
-		if err == nil {
-			n, err = result.RowsAffected()
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_proposals SET status='dismissed',reason=?,decided_at=?
+			WHERE account_id=? AND status='pending' RETURNING id`, strings.TrimSpace(in.Reason), time.Now().UnixMilli(), a.ID)
+		if err != nil {
+			return err
 		}
+		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	})
 	if err == nil {
-		proposalChanged.Publish(s.Publish, a.ID, proposalChange{Cleared: n})
+		proposalChanged.Publish(s.Publish, a.ID, proposalChange{Cleared: int64(len(ids))})
 	}
-	return dismissed{n}, err
+	return dismissed{len(ids), ids}, err
 }
 
 func (s *service) undoProposal(ctx context.Context, a store.Account, in named) (proposal, error) {

@@ -157,6 +157,8 @@ test("A new project's suggestion shows what it fixes and the pictures it holds @
     card.getByText("Fixed: harbours at night; open: boats, weather and people"),
   ).toBeVisible();
   await expect(card.getByRole("listitem")).toHaveCount(5);
+  await expect(card.getByText(/^New Project · /)).toBeVisible();
+  await expect(card.getByText("Status", { exact: true })).toHaveCount(0);
 });
 
 test("Taste's waiting suggestions show on Dream and Taste until each is decided", async ({
@@ -236,4 +238,78 @@ test("Taste's waiting suggestions show on Dream and Taste until each is decided"
   await open(page, "/dream");
   await expect(more).toBeVisible();
   await expect(more).toHaveText("");
+});
+
+test("Clear Suggestions clears Dream's and Taste's, and Undo brings both back @shared", async ({
+  page,
+}) => {
+  const proposal = {
+    createdAt: Date.now() - 6 * 86_400_000,
+    draft: {
+      brief: { description: "Harbours after dark" },
+      constraints: {},
+      enabled: true,
+      name: "Harbour Nights",
+    },
+    evidence: [],
+    goesAt: Date.now() + 86_000_000,
+    id: 9701,
+    kind: "project",
+    status: "pending",
+    title: "Harbour Nights",
+  };
+  const tidyUp = {
+    change: { dislikes: {}, likes: { remove: [{ id: "sea mist", kind: "words" }] } },
+    createdAt: 1,
+    id: 9702,
+    kind: "duplicate",
+    preview: 0,
+    status: "pending",
+    title: "Remove “sea mist”",
+    why: "Another entry already covers it.",
+  };
+  await page.route("**/api/plugins/dream/inbox?*", (route) =>
+    route.fulfill({ json: { proposals: [proposal] } }),
+  );
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), suggestions: [tidyUp] } });
+  });
+  await page.route("**/api/plugins/dream/inbox/clear", (route) =>
+    route.fulfill({ json: { dismissed: 1, ids: [proposal.id] } }),
+  );
+  await page.route("**/api/plugins/dream/inbox/9701/decision", (route) =>
+    route.fulfill({ json: proposal }),
+  );
+  await page.route("**/api/plugins/taste/suggestions/9702", (route) =>
+    route.fulfill({ json: tidyUp }),
+  );
+  await open(page, "/dream-settings/suggestions");
+  const cards = page.getByRole("article");
+  await expect(cards.first()).toContainText("Goes in 1 Day");
+  await expect(cards.last()).toContainText("Only tidies the list.");
+
+  const layer = page.getByRole("dialog", {
+    name: isPhone(page) ? "Suggestions" : "Dream",
+    exact: true,
+  });
+  const more = layer.getByRole("button", { name: "More", exact: true });
+  const [menu, suggest] = await Promise.all([
+    more.boundingBox(),
+    layer.getByRole("button", { name: "Suggest Now", exact: true }).boundingBox(),
+  ]);
+  expect(suggest!.y).toBeLessThan(menu!.y + menu!.height);
+
+  const sent = (method: string, path: string) =>
+    page.waitForRequest((r) => r.method() === method && r.url().endsWith(path));
+  const cleared = [sent("POST", "/inbox/clear"), sent("PUT", "/taste/suggestions/9702")];
+  await more.click();
+  await page.getByRole("menuitem", { name: "Clear Suggestions", exact: true }).click();
+  await Promise.all(cleared);
+  const undone = [
+    sent("DELETE", "/inbox/9701/decision"),
+    sent("DELETE", "/taste/suggestions/9702"),
+  ];
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await Promise.all(undone);
 });

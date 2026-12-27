@@ -134,22 +134,20 @@ export const useConfirmAvoid = () => {
   };
 };
 
+export const decideSuggestion = (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
+  api.request("PUT /api/plugins/taste/suggestions/{id}", {
+    params: { id: String(d.id) },
+    body: { action: d.action, phrase: d.phrase },
+  });
+export const undoSuggestion = (id: number) =>
+  api.request("DELETE /api/plugins/taste/suggestions/{id}", { params: { id: String(id) } });
+
 /** Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups; taste.changed rereads the profile. */
 export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) =>
   useMutation(() => ({
     onSuccess,
-    mutationFn: (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
-      api.request("PUT /api/plugins/taste/suggestions/{id}", {
-        params: { id: String(d.id) },
-        body: { action: d.action, phrase: d.phrase },
-      }),
+    mutationFn: decideSuggestion,
   }));
 
 /** Takes back an accepted or refused tidy-up, which waits again. */
-export const useUndoSuggestion = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/taste/suggestions/{id}", {
-        params: { id: String(id) },
-      }),
-  }));
+export const useUndoSuggestion = () => useMutation(() => ({ mutationFn: undoSuggestion }));

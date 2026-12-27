@@ -28,6 +28,12 @@ describe("fieldChanges", () => {
     ]);
   });
 
+  it("leaves out the status of a new project", () => {
+    expect(fieldChanges(undefined, project as DreamProjectInput, names, (t) => t)).toEqual([
+      { label: "Brief", before: "", after: "A lighthouse at dusk" },
+    ]);
+  });
+
   it("names who a suggestion casts, leaving out a deleted character", () => {
     const draft = { ...project, cast: { characters: [1, 2], taste: true } } as DreamProjectInput;
     expect(fieldChanges(project, draft, names, (t) => t)).toEqual([
