@@ -9,7 +9,7 @@ struct ReviewDeck: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
 
-  @State private var deck = Deck()
+  @State private var deck = FindDeck()
   @State private var bare = false
   @State private var details = false
 
@@ -173,7 +173,7 @@ struct ReviewDeck: View {
 
 /// What a deck has dealt and will. Each part of the screen reads only what it shows, so a card leaving
 /// redraws the cards and their heading, not the bars around them.
-@Observable private final class Deck {
+@Observable private final class FindDeck {
   private(set) var cards: [Find] = []
   /// The top card, with what its page adds.
   private(set) var top: Find?
@@ -196,7 +196,7 @@ struct ReviewDeck: View {
       + list.items.lazy.filter { !$0.pictures.isEmpty && !self.ids.contains($0.id) && !back.contains($0.id) && !browse.liked($0) }.prefix(20)
     if next.map(\.id) != cards.map(\.id) { cards = next }
     if top?.id != next.first?.id { top = next.first }
-    func set(_ key: ReferenceWritableKeyPath<Deck, Bool>, _ value: Bool) { if self[keyPath: key] != value { self[keyPath: key] = value } }
+    func set(_ key: ReferenceWritableKeyPath<FindDeck, Bool>, _ value: Bool) { if self[keyPath: key] != value { self[keyPath: key] = value } }
     set(\.deals, !next.isEmpty)
     set(\.still, next.first?.pictures.first?.video == false)
     set(\.undoable, !past.isEmpty)
@@ -228,7 +228,7 @@ struct ReviewDeck: View {
 }
 
 private struct DeckHeading: View {
-  let deck: Deck
+  let deck: FindDeck
   let open: () -> Void
 
   var body: some View {
@@ -253,7 +253,7 @@ private struct DeckHeading: View {
 
 private struct DeckMenu: View {
   @Environment(Session.self) private var session
-  let deck: Deck
+  let deck: FindDeck
 
   var body: some View {
     if let find = deck.settled {
@@ -267,7 +267,7 @@ private struct DeckMenu: View {
 /// Readies the next cards, and reads the prompt the one on top shares, which teaches Taste.
 private struct DeckAhead: View {
   @Environment(Session.self) private var session
-  let deck: Deck
+  let deck: FindDeck
 
   var body: some View { Color.clear.task(id: deck.top?.id) { await deal() } }
 
@@ -286,7 +286,7 @@ private struct DeckAhead: View {
 private struct DeckCards: View {
   @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var still
-  let deck: Deck
+  let deck: FindDeck
   let size: CGSize
   let bare: Bool
   let playing: Bool
