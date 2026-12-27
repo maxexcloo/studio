@@ -4,7 +4,6 @@ import { createSignal, merge, Show, untrack } from "solid-js";
 
 import { attached } from "../lib/ref";
 import { desktop } from "../lib/viewport";
-import { fluidBox } from "../theme/motion";
 import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
@@ -107,7 +106,7 @@ export function Popup(props: PopupProps) {
           >
             {/* This frame sizes and clips rather than the popover, which holds the popups opened from inside it. */}
             <div
-              ref={[hold(), fluidBox()]}
+              ref={hold()}
               class={[
                 "flex flex-col overflow-clip rounded-[inherit]",
                 // Over the composer it is never wider than it.

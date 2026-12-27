@@ -89,6 +89,15 @@ export function trackKeyboard() {
     setKeyboard(vv.height < full * 0.75);
   };
   const onScroll = () => {
+    // Follow the visual viewport without a frame's lag while the keyboard is open.
+    if (innerHeight - vv.height > 40) {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      sync();
+      return;
+    }
     frame ||= requestAnimationFrame(sync);
   };
   vv.addEventListener("resize", sync, { passive: true });

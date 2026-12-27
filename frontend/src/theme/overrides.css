@@ -215,7 +215,10 @@ html[data-scroll="page"] .page-view[data-peek] {
     height: auto;
   }
 }
-.composer-dock {
+html[data-scroll="page"] .page-view[data-peek]:has([data-anchored]) > .h-full {
+  height: 100%;
+}
+.composer-dock:not([data-anchored]) {
   transition:
     opacity var(--duration-base) var(--ease-out),
     transform var(--duration-base) var(--ease-out),
@@ -232,7 +235,7 @@ html[data-scroll="page"] .page-view[data-peek] {
     transform var(--duration-base) var(--ease-out),
     visibility 0s linear var(--duration-base);
 }
-html[data-scroll="page"] .composer-dock {
+html[data-scroll="page"] .composer-dock:not([data-anchored]) {
   position: fixed;
   bottom: var(--kb);
 }
@@ -255,11 +258,11 @@ html[data-scroll="page"] .composer-dock {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  html[data-scroll] & {
+  html[data-scroll] &:not([data-anchored]) {
     overflow: visible;
   }
   /* Heights don't resolve in a page that grows with the window, so a pane and the part that fills it grow instead. */
-  html[data-scroll="page"] & {
+  html[data-scroll="page"] &:not([data-anchored]) {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
