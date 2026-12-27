@@ -63,6 +63,8 @@ final class StudioTests: XCTestCase {
     } else {
       // iPad keeps the field open, with only its text to clear.
       app.buttons["Clear text"].firstMatch.tap()
+      pause()
+      app.buttons["Hide keyboard"].firstMatch.tap()
     }
     pause()
 

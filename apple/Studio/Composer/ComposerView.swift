@@ -116,7 +116,15 @@ struct ComposerView: View {
     #endif
   }
 
-  @ViewBuilder private func destination(_ sheet: ComposerSheet) -> some View {
+  private func destination(_ sheet: ComposerSheet) -> some View { ComposerDestination(composer: composer, sheet: sheet) }
+}
+
+/// The composer's own pages, for it and for an Iterate step's settings.
+private struct ComposerDestination: View {
+  let composer: Composer
+  let sheet: ComposerSheet
+
+  var body: some View {
     switch sheet {
     case .model: ModelPicker(composer: composer)
     case .recent(let negative): RecentPrompts(composer: composer, negative: negative)
@@ -126,6 +134,47 @@ struct ComposerView: View {
     case .characters: CharacterChooser(composer: composer)
     case .suggestions: SuggestionPicker(composer: composer)
     }
+  }
+}
+
+/// What an Iterate step works from and its settings, with the composer's own controls.
+struct StepSettings: View {
+  @Environment(\.dismiss) private var dismiss
+  @Bindable var composer: Composer
+  @State private var sheet: ComposerSheet?
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if !composer.slots.isEmpty { ReferenceSection(composer: composer, sheet: $sheet) }
+        if composer.caps?.loras == true, composer.model?.cloud == false { LoraSection(composer: composer, sheet: $sheet) }
+        ModelSection(composer: composer, sheet: $sheet)
+        if composer.caps?.negative == true {
+          Section("Negative Prompt") {
+            TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
+              .labelsHidden()
+              .lineLimit(1...5)
+          }
+        }
+        SettingsSection(composer: composer)
+      }
+      .formStyle(.grouped)
+      .scrollDismissesKeyboard(.interactively)
+      .navigationTitle("Step Settings")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .navigationDestination(item: $sheet) { sheet in
+        ComposerDestination(composer: composer, sheet: sheet)
+          #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+          #endif
+      }
+    }
+    #if os(macOS)
+      .frame(minWidth: 460, minHeight: 520)
+    #endif
   }
 }
 

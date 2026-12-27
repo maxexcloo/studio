@@ -1201,6 +1201,14 @@ export interface StudioRoutes {
     response: CloudCreditReport;
     transport: "json";
   };
+  "GET /api/plugins/compare/archive": {
+    params: Record<string, never>;
+    query: { "cursor"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: ComparePage;
+    transport: "json";
+  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3674,6 +3682,8 @@ export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "i
 export type CompareMatrix = { "base": CompareVariantInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
 
 export type CompareMatrixInput = { "base": CompareVariantInputInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
+
+export type ComparePage = { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
 
 export type ComparePickFormInput = { "mediaId"?: number | null; };
 
