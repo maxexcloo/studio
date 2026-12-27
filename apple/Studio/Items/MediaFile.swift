@@ -75,6 +75,34 @@ extension Session {
     save(files: [MediaFile(gif: item, client: account.client)])
   }
 
+  /// Downloads archives of several items, to share from iPhone and iPad and to a place chosen first on the Mac.
+  func download(archives: [StudioRequest<Data>]) async {
+    let names = archives.indices.map { $0 == 0 ? "Studio Export.zip" : "Studio Export \($0 + 1).zip" }
+    #if os(macOS)
+      guard let to = destination(for: names) else { return }
+    #endif
+    notice = "Making ZIP…"
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let made = await perform {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      for (archive, name) in zip(archives, names) {
+        try FileManager.default.moveItem(at: try await account.client.download(archive), to: folder.appending(path: name))
+      }
+      #if os(macOS)
+        for name in names {
+          let place = names.count == 1 ? to : to.appending(path: name)
+          if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
+          try FileManager.default.moveItem(at: folder.appending(path: name), to: place)
+        }
+        try? FileManager.default.removeItem(at: folder)
+        notice = "Downloaded"
+      #else
+        openShareSheet(for: names.map { folder.appending(path: $0) }) { try? FileManager.default.removeItem(at: folder) }
+      #endif
+    }
+    if !made { try? FileManager.default.removeItem(at: folder) }
+  }
+
   private func save(files: [MediaFile]) {
     guard !files.isEmpty else { return }
     Task {

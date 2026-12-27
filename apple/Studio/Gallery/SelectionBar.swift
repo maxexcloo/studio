@@ -8,6 +8,7 @@ struct SelectionBar: View {
   let list: MediaList
   @Binding var selection: Set<Int>?
   let delete: ([Int]) -> Void
+  @State private var zipping = false
 
   private var ids: [Int] { (selection ?? []).sorted(by: >) }
   private var items: [StoreMedia] { ids.compactMap(list.item) }
@@ -73,6 +74,8 @@ struct SelectionBar: View {
       if items.isEmpty || items.contains(where: session.canSave) {
         Button("Save", systemImage: "square.and.arrow.down") { save(ids) }.disabled(ids.isEmpty)
       }
+      Button("ZIP", systemImage: "doc.zipper") { zip(ids) }.disabled(ids.count < 2 || zipping)
+        .accessibilityLabel("Download as ZIP").help("Download as ZIP")
       Button("Delete", systemImage: "trash", role: .destructive) { delete(ids) }.disabled(ids.isEmpty)
     }
   }
@@ -99,6 +102,14 @@ struct SelectionBar: View {
       for item in try await session.send(API.getMedia(id: some, limit: "100")).items { found[item.id] = item }
     }
     return ids.compactMap { found[$0] }
+  }
+
+  private func zip(_ ids: [Int]) {
+    zipping = true
+    Task {
+      await session.download(archives: await list.archives(of: ids))
+      zipping = false
+    }
   }
 
   private func save(_ ids: [Int]) {

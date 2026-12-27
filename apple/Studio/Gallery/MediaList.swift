@@ -139,6 +139,27 @@ final class MediaList {
     return Set(page.ids)
   }
 
+  /// The archives that hold these items, each upscaled where it has been, as Studio takes a selection: up to a
+  /// hundred by ID, or everything the list matches less a few. Any other selection takes one for each hundred.
+  func archives(of ids: [Int]) async -> [StudioRequest<Data>] {
+    let most = 100
+    if ids.count > most, query.ids.isEmpty, query.similar.isEmpty {
+      let (all, chosen) = (await everything(), Set(ids))
+      let except = all.subtracting(chosen)
+      let listing = query.page(after: nil, limit: Self.page).address.split(separator: "?", maxSplits: 1).last.map(String.init)
+      if chosen.isSubset(of: all), except.count <= most {
+        return [
+          API.getGalleryExport(
+            except: except.isEmpty ? nil : except.map(String.init).joined(separator: ","), query: listing, upTo: all.max().map(String.init),
+            upscaled: "true")
+        ]
+      }
+    }
+    return stride(from: 0, to: ids.count, by: most).map { start in
+      API.getGalleryExport(ids: ids[start..<min(start + most, ids.count)].map(String.init).joined(separator: ","), upscaled: "true")
+    }
+  }
+
   /// Works out what each tile says besides its picture, away from the main thread.
   func annotate(captions: Bool, differences: Bool, days: Bool) async {
     let days = days && query.byDay
