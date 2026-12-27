@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, test, upload } from "./fixtures";
 import {
   browser,
   civitaiPictures,
@@ -39,9 +39,16 @@ test("Recreate opens Clone for a picture whose LoRA isn't installed, without ope
 
 test("Recreate in Composer says which LoRAs it left out and offers Clone @shared", async ({
   page,
+  request,
 }) => {
   test.skip(isPhone(page), "A right-click opens the menu");
   await civitaiPictures(page);
+  // Studio's server can't reach the pictures the page is given, so an upload stands for the import.
+  const id = await upload(request, "civitai-recreate.png", [60, 120, 90]);
+  const imported = await (await request.get(`/api/media/${id}`)).json();
+  await page.route("**/api/plugins/civitai/media/*/import", (route) =>
+    route.fulfill({ json: imported }),
+  );
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await picture(page).click({ button: "right" });
