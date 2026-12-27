@@ -26,7 +26,11 @@ ENABLE_HARDENED_RUNTIME = YES
 ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES
 ENABLE_USER_SELECTED_FILES = readwrite
 
-// Apple allows these only to a signed app, so until there is a team they are for the simulator alone.
+// Apple allows these only to a signed app, so without a team they are for the simulator alone:
+// Scripts/testflight.sh sets SIGNED to YES.
+SIGNED_ENTITLEMENTS_YES = Config/App.entitlements
+SIGNED_ENTITLEMENTS_YES[sdk=macosx*] = Config/Mac.entitlements
+CODE_SIGN_ENTITLEMENTS = $(SIGNED_ENTITLEMENTS_$(SIGNED))
 CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/App.entitlements
 
 GENERATE_INFOPLIST_FILE = YES
