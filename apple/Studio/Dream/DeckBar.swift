@@ -5,7 +5,6 @@ import SwiftUI
 struct DeckBar: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @Environment(\.horizontalSizeClass) private var sizeClass
 
   let motion: StackMotion
   let entry: DeckEntry?
@@ -21,38 +20,28 @@ struct DeckBar: View {
   private var idle: Bool { entry == nil || (held && original == nil) }
 
   var body: some View {
-    GlassEffectContainer(spacing: 14) {
-      HStack(spacing: 14) {
-        if let item, item.kind != "audio" {
-          if sizeClass == .compact {
-            Menu("Create", systemImage: "wand.and.sparkles") { making(item) }
-              .buttonStyle(BarButton())
-          } else {
-            HStack(spacing: 4) { making(item) }
-              .labelStyle(.titleAndIcon)
-              .buttonStyle(.glass)
-              .controlSize(.large)
+    VStack(spacing: 10) {
+      DeckTools(entry: entry, item: item, original: original != nil, create: create)
+      GlassEffectContainer(spacing: 16) {
+        HStack(spacing: 16) {
+          Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+            .buttonStyle(BarButton())
+            .disabled(!session.dream.deck.canUndo)
+            .help("Undo (Z)")
+          Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
+            original == nil ? judge(.like, nil) : rate(.star)
           }
-          Spacer(minLength: 0).frame(maxWidth: 28)
+          .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
+          .disabled(idle)
+          .help("Like (F)")
+          dislike
+          Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
+            .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
+            .disabled(idle || original != nil)
+            .help("Accept (A)")
         }
-        Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-          .buttonStyle(BarButton())
-          .disabled(!session.dream.deck.canUndo)
-          .help("Undo (Z)")
-        Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
-          original == nil ? judge(.like, nil) : rate(.star)
-        }
-        .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
-        .disabled(idle)
-        .help("Like (F)")
-        dislike
-        Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
-          .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
-          .disabled(idle || original != nil)
-          .help("Accept (A)")
       }
     }
-    .padding(.horizontal, 16)
     .accessibilityElement(children: .contain)
   }
 
@@ -83,11 +72,43 @@ struct DeckBar: View {
     .accessibilityHint("Hold to say why")
     .help("Dislike (D)")
   }
+}
 
-  @ViewBuilder private func making(_ item: StoreMedia) -> some View {
-    Button(item.kind == "video" ? "Extend…" : "Animate…", systemImage: "film") { create(.animate(item.id)) }
-    Button("Edit…", systemImage: "paintbrush") { create(.edit(item.id)) }
-    Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
+/// What can be made of the result, and asked of Dream about it, in one row that scrolls where it must.
+private struct DeckTools: View {
+  @Environment(Session.self) private var session
+  let entry: DeckEntry?
+  let item: StoreMedia?
+  let original: Bool
+  let create: (ComposerStart) -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      row
+      ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
+    }
+    .frame(minHeight: 34)
+    .opacity(item == nil ? 0 : 1)
+    .disabled(item == nil)
+    .accessibilityHidden(item == nil)
+  }
+
+  private var row: some View {
+    HStack(spacing: 8) {
+      Button(item?.kind == "video" ? "Extend" : "Animate", systemImage: "film") { if let item { create(.animate(item.id)) } }
+      Button("Edit", systemImage: "paintbrush") { if let item { create(.edit(item.id)) } }
+      Button("Recreate", systemImage: "arrow.clockwise") { if let item { create(.recreate(item.id)) } }
+      if let entry, let item, !original {
+        SteerButton(card: entry.card, item: item, title: "Steer Toward This").id(item.id)
+        if item.kind == "image" { VariationsButton(card: entry.card, item: item).id(-item.id) }
+      }
+    }
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .font(.subheadline)
+    .tint(.primary)
+    .fixedSize()
+    .padding(.horizontal, 12)
   }
 }
 
@@ -122,54 +143,32 @@ private struct PullLight: View {
   }
 }
 
-/// Dream's title menu, filters and everything else it holds.
+/// Dream's kinds, order, filters and settings. Everything else it holds is in the strip beneath.
 struct DeckToolbar: ToolbarContent {
-  @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let dream: Dream
   @Binding var over: DeckScreen.Over?
 
   var body: some ToolbarContent {
-    ToolbarItem(placement: .principal) { KindMenu(deck: dream.deck) }
-    ToolbarItemGroup(placement: .primaryAction) {
-      Button("Filters", systemImage: "line.3.horizontal.decrease") { over = .filters }
-        .badge(dream.deck.view.filtered)
-      Menu("More", systemImage: "ellipsis") { more }
-        .badge(dream.suggestions)
+    ToolbarItem(placement: .navigation) {
+      Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
     }
-  }
-
-  @ViewBuilder private var more: some View {
-    if let state = dream.state.value {
-      Section(state.pending > 0 ? "\(state.summary) · \(state.pending) on the Way" : state.summary) {
-        Button("Status", systemImage: "gauge.with.dots.needle.50percent") { over = .status }
-        if !state.locked.contains("paused") {
-          Button(state.paused ? "Resume" : "Pause", systemImage: state.paused ? "play" : "pause") { dream.pause(!state.paused) }
+    ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck) }
+    ToolbarItemGroup(placement: .primaryAction) {
+      Menu("Sort", systemImage: "arrow.up.arrow.down") {
+        Picker("Sort", selection: sort) {
+          Text("Mixed").tag(DeckView.Sort.mixed)
+          Text("Newest First").tag(DeckView.Sort.newest)
+          Text("Oldest First").tag(DeckView.Sort.oldest)
+        }
+        .pickerStyle(.inline)
+        if dream.deck.view.sort == .mixed {
+          Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
         }
       }
+      Button("Filters", systemImage: "line.3.horizontal.decrease") { over = .filters }
+        .badge(dream.deck.view.filtered)
     }
-    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: sort) {
-      Text("Mixed").tag(DeckView.Sort.mixed)
-      Text("Newest First").tag(DeckView.Sort.newest)
-      Text("Oldest First").tag(DeckView.Sort.oldest)
-    }
-    .pickerStyle(.menu)
-    if dream.deck.view.sort == .mixed {
-      Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
-    }
-    Section {
-      Button("Discards", systemImage: "archivebox") { router.open(.dreamDiscards) }
-      if let morning = dream.morning.value, morning.cards.contains(where: { !dream.deck.isOff($0) }) {
-        Button("Morning Picks", systemImage: "sunrise") { over = .morning }
-      }
-      Button("Projects", systemImage: "folder") { router.open(.dreamProjects) }
-      Button { router.open(.dreamSuggestions(project: nil)) } label: {
-        Label("Suggestions", systemImage: "lightbulb")
-        if dream.suggestions > 0 { Text(counted(dream.suggestions, "Suggestion")) }
-      }
-      if dream.tastes { Button("Taste", systemImage: "sparkles") { router.open(.taste) } }
-    }
-    Section { Button("Settings", systemImage: "gear") { router.open(.dreamSettings) } }
   }
 
   private var sort: Binding<DeckView.Sort> {
@@ -182,81 +181,99 @@ struct DeckToolbar: ToolbarContent {
   }
 }
 
-/// Images or Videos under the title, each with how many are ready.
-private struct KindMenu: View {
+/// Images or Videos, each with how many are ready.
+private struct KindSwitch: View {
   let deck: Deck
 
   var body: some View {
-    Menu {
-      ForEach([("image", "Images"), ("video", "Videos")], id: \.0) { kind, title in
-        Toggle(isOn: Binding { deck.view.kind == kind } set: { _ in deck.view.kind = kind }) {
-          Text(title)
-          Text(deck.ready(kind), format: .number)
-        }
-      }
-    } label: {
-      HStack(spacing: 5) {
-        Text(title).font(.headline)
-        if let total = deck.total {
-          Text(total, format: .number).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            .contentTransition(.numericText(value: Double(total)))
-        }
-        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-      }
-      .foregroundStyle(.primary)
-      .fixedSize()
+    @Bindable var deck = deck
+    Picker("Show", selection: $deck.view.kind) {
+      Text(title("Images", "image")).tag("image")
+      Text(title("Videos", "video")).tag("video")
     }
+    .pickerStyle(.segmented)
+    .fixedSize()
     .accessibilityIdentifier("dream-kind")
   }
 
-  private var title: String {
-    deck.view.kind.isEmpty ? "Images & Videos" : deck.view.kind == "video" ? "Videos" : "Images"
+  private func title(_ name: String, _ kind: String) -> String {
+    let count = kind == deck.view.kind ? deck.total : deck.ready(kind)
+    return count.map { $0 > 0 ? "\(name) \($0.formatted())" : name } ?? name
   }
 }
 
-/// One line over the deck: this morning's picks, or something Taste suggests avoiding.
-struct DeckBanner: View {
+/// Where Dream leads, one tap away: what it is doing, this morning's picks, and what it works from.
+struct DeckStrip: View {
+  @Environment(Router.self) private var router
   let dream: Dream
-  let open: () -> Void
-  @AppStorage("dream.morning.dismissed") private var dismissed = 0
+  @Binding var over: DeckScreen.Over?
 
   var body: some View {
-    Group {
-      if let morning = dream.morning.value, picks(morning) > 0, dismissed != morning.builtAt {
-        row("Morning Picks", "\(picks(morning))", "sunrise") {
-          Button("Dismiss") { withAnimation { dismissed = morning.builtAt } }
-          Button("Open", action: open).buttonStyle(.bordered).buttonBorderShape(.capsule)
-        }
-      } else if dream.tastes, let ask = suggested {
-        row("Avoid “\(ask.phrase)” everywhere? You often dislike it.", nil, "hand.raised") {
-          Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
-          Button("Confirm") {
-            withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
-          }
-          .buttonStyle(.bordered).buttonBorderShape(.capsule)
-        }
-      }
+    ViewThatFits(in: .horizontal) {
+      row
+      ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
     }
-    .frame(maxWidth: 1100)
+    .frame(minHeight: 36)
+    .padding(.top, 4)
   }
 
-  private func picks(_ morning: DreamMorning) -> Int { morning.cards.count { !dream.deck.isOff($0) } }
+  private var row: some View {
+    let picks = dream.morning.value?.cards.count { !dream.deck.isOff($0) } ?? 0
+    return HStack(spacing: 8) {
+      Button { over = .status } label: {
+        Label(dream.state.value?.brief ?? "Status", systemImage: dream.state.value?.paused == true ? "pause.circle" : "gauge.with.dots.needle.50percent")
+      }
+      .accessibilityLabel("Status, \(dream.state.value?.summary ?? "")")
+      if picks > 0 { pill("Morning Picks", "sunrise", picks) { over = .morning } }
+      pill("Suggestions", "lightbulb", dream.suggestions) { router.open(.dreamSuggestions(project: nil)) }
+      pill("Projects", "folder") { router.open(.dreamProjects) }
+      if dream.tastes { pill("Taste", "sparkles") { router.open(.taste) } }
+      pill("Discards", "archivebox") { router.open(.dreamDiscards) }
+    }
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .font(.subheadline)
+    .tint(.primary)
+    .fixedSize()
+    .padding(.horizontal, 12)
+  }
+
+  private func pill(_ title: String, _ symbol: String, _ count: Int = 0, _ open: @escaping () -> Void) -> some View {
+    Button(action: open) {
+      HStack(spacing: 6) {
+        Label(title, systemImage: symbol)
+        if count > 0 { Text(count, format: .number).foregroundStyle(.tint).fontWeight(.semibold).monospacedDigit().tint(.accentColor) }
+      }
+    }
+    .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
+  }
+}
+
+/// Something Taste suggests avoiding, asked once over the deck.
+struct AvoidBanner: View {
+  let dream: Dream
+
+  var body: some View {
+    if dream.tastes, let ask = suggested {
+      HStack(spacing: 10) {
+        Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.").font(.subheadline).lineLimit(2)
+        Spacer(minLength: 4)
+        Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
+        Button("Confirm") {
+          withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+      }
+      .controlSize(.small)
+      .padding(.horizontal, 20)
+      .padding(.top, 8)
+      .frame(maxWidth: 1100)
+    }
+  }
 
   private var suggested: TasteAsk? {
     guard let taste = dream.taste.value else { return nil }
     return taste.asks.first { ask in ask.suggested == true && !taste.preferences.dislikes.refs.contains { $0.id == ask.phrase } }
-  }
-
-  private func row<Actions: View>(_ title: String, _ count: String?, _ symbol: String, @ViewBuilder actions: () -> Actions) -> some View {
-    HStack(spacing: 10) {
-      Image(systemName: symbol).foregroundStyle(.tint)
-      Text(title).font(.subheadline).lineLimit(2)
-      if let count { Text(count).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
-      Spacer(minLength: 4)
-      actions().font(.subheadline).controlSize(.small)
-    }
-    .padding(.horizontal, 20)
-    .padding(.top, 6)
   }
 }
 

@@ -37,7 +37,8 @@ struct DeckScreen: View {
   var body: some View {
     VStack(spacing: 0) {
       if !full {
-        DeckBanner(dream: dream) { over = .morning }
+        DeckStrip(dream: dream, over: $over)
+        AvoidBanner(dream: dream)
         CardHeader(entry: top, original: onOriginal ? parent : nil) { details = true }
       }
       cards
@@ -124,6 +125,7 @@ struct DeckScreen: View {
       }
     }
     .overlay { if top == nil { DeckEmpty(dream: dream) } }
+    .background { PullHaptics(motion: motion) }
     .overlay { LikeBurst(count: bursts, at: burstAt) }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
     .gesture(
@@ -438,6 +440,15 @@ struct CornerPill: ButtonStyle {
   }
 }
 
+/// A tick as a pull reaches its verdict, and another as it falls short again.
+private struct PullHaptics: View {
+  let motion: StackMotion
+
+  var body: some View {
+    Color.clear.sensoryFeedback(.selection, trigger: motion.ripe)
+  }
+}
+
 /// A thumb that pops where a double tap marked a result to like.
 private struct LikeBurst: View {
   let count: Int
@@ -470,14 +481,26 @@ struct DeckKeys: ViewModifier {
   ]
 
   func body(content: Content) -> some View {
-    content
-      .focusable()
-      .focused(focused)
-      .focusEffectDisabled()
-      .onKeyPress(keys: Set(Self.keys.keys)) { press in
-        guard press.modifiers.isDisjoint(with: [.command, .control, .option]), let key = Self.keys[press.key] else { return .ignored }
-        return act(key) ? .handled : .ignored
+    #if os(iOS)
+      // Held as shortcuts, so a keyboard works without the deck asking for one on screen.
+      content.background {
+        ForEach(Array(Self.keys), id: \.key) { key, meaning in
+          Button("") { _ = act(meaning) }.keyboardShortcut(key, modifiers: key == "+" ? .shift : [])
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
       }
+    #else
+      content
+        .focusable()
+        .focused(focused)
+        .focusEffectDisabled()
+        .onKeyPress(keys: Set(Self.keys.keys)) { press in
+          guard press.modifiers.isDisjoint(with: [.command, .control, .option]), let key = Self.keys[press.key] else { return .ignored }
+          return act(key) ? .handled : .ignored
+        }
+    #endif
   }
 }
 

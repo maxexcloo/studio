@@ -97,7 +97,7 @@ struct TextChange: Identifiable {
     }
     var out = AttributedString()
     func add(_ word: String, removed: Bool = false, inserted: Bool = false) {
-      var piece = AttributedString((out.characters.isEmpty ? "" : " ") + word)
+      var piece = AttributedString(word)
       if removed {
         piece.foregroundColor = .secondary
         piece.strikethroughStyle = .single
@@ -122,5 +122,6 @@ struct TextChange: Identifiable {
     return out
   }
 
-  private static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
+  /// Words with the space before each, and marks apart from them.
+  private static func words(_ text: String) -> [String] { text.matches(of: /\s*(?:[\w'’\-]+|[^\w\s])/).map { String($0.0) } }
 }

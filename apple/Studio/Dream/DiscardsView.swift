@@ -26,6 +26,16 @@ struct DiscardsView: View {
     let columns = GridOptions.columns(chosen, width: width)
     let side = max(1, (width - 2 * Double(columns - 1)) / Double(columns))
     ScrollView {
+      Picker("Show", selection: $kind) {
+        Text("All").tag("")
+        Text("Images").tag("image")
+        Text("Videos").tag("video")
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .frame(maxWidth: 420)
+      .padding(.horizontal)
+      .padding(.vertical, 8)
       if width > 0 {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 2), count: columns), spacing: 2) {
           ForEach(discards.items) { tile($0, side) }
@@ -105,18 +115,8 @@ struct DiscardsView: View {
       }
     } else {
       ToolbarItemGroup(placement: .primaryAction) {
-        Menu("View", systemImage: "ellipsis") {
-          Picker("Show", selection: $kind) {
-            Text("All").tag("")
-            Text("Images").tag("image")
-            Text("Videos").tag("video")
-          }
-          Section { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(discards.items.isEmpty) }
-          GridOptions()
-          Section {
-            Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(discards.items.isEmpty)
-          }
-        }
+        Button("Select") { selection = [] }.disabled(discards.items.isEmpty)
+        Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(discards.items.isEmpty)
       }
     }
   }
@@ -127,7 +127,7 @@ struct DiscardsView: View {
       let page = try await session.send(API.getDreamPast(choice: "discarded", cursor: cursor, kind: kind.isEmpty ? nil : kind))
       guard !page.results.isEmpty else { return ([], page.nextCursor) }
       let ids = page.results.map(\.mediaId)
-      let items = try await session.send(API.getMedia(ids: ids.map(String.init).joined(separator: ","), limit: String(ids.count))).items
+      let items = try await session.send(API.getMedia(id: ids.map(String.init), limit: String(ids.count))).items
       let byID = Dictionary(items.map { ($0.id, $0) }) { $1 }
       return (page.results.compactMap { past in
         byID[past.mediaId].map { Discard(item: $0, reason: past.reason.flatMap(DislikeReason.init)) }

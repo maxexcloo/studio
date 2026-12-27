@@ -29,6 +29,13 @@ extension DreamStateView {
     return "\(reason) · Resumes \(Calendar.current.isDateInToday(at) ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.relativeDay))"
   }
 
+  /// In a word or two, for the deck's strip.
+  var brief: String {
+    if paused { return "Paused" }
+    if pending > 0 { return "\(pending) on the Way" }
+    return error.isEmpty ? summary.components(separatedBy: " · ")[0] : "Status"
+  }
+
   /// The kinds Dream makes that have a daily limit.
   var kinds: [(kind: String, title: String, quota: DreamQuota)] {
     [("image", "Images", image, effective.images), ("video", "Videos", video, effective.videos)]

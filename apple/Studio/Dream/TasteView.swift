@@ -135,12 +135,12 @@ struct TasteView: View {
       if traits.isEmpty { Text("Nothing Yet").foregroundStyle(.secondary) }
       Preview(items: traits, id: \.key) { trait in
         let name = trait.modelName ?? dream.name(trait.kind, trait.name)
+        let ref = TasteRef(kind: trait.kind, id: trait.name)
         VStack(alignment: .leading, spacing: 1) {
           Text(name)
           Text(TasteWords.kinds[trait.kind] ?? "").font(.caption).foregroundStyle(.secondary)
         }
         .rowMenu(name) {
-          let ref = TasteRef(kind: trait.kind, id: trait.name)
           let words = ["words", "tags"].contains(trait.kind)
           Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
           Button("Add to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
@@ -149,6 +149,8 @@ struct TasteView: View {
             Button("Add to Never", systemImage: "nosign") { dream.add(ref, to: .never) }
           }
         }
+        .swipeActions(edge: .leading) { Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }.tint(.green) }
+        .swipeActions { Button("Add to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }.tint(.red) }
       }
     } header: {
       heading(title) {
@@ -208,6 +210,7 @@ struct TasteView: View {
           Text(note.text)
           Text(Date(milliseconds: note.createdAt), format: .dateTime.weekday().day().month()).font(.caption).foregroundStyle(.secondary)
         }
+        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(note) } }
         .rowMenu(note.text) {
           Button("Edit", systemImage: "pencil") { write(note) }
           Section { Button("Remove", systemImage: "trash", role: .destructive) { remove(note) } }

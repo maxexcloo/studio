@@ -128,21 +128,26 @@ private struct ProjectMenu: View {
       Button("Edit", systemImage: "pencil", action: edit)
       if let open { Button("Open", systemImage: "arrow.up.right", action: open) }
       if project.unseen > 0 {
-        Button("Show in Dream", systemImage: "moon.stars") {
-          var view = session.dream.deck.view
-          view.clear()
-          view.kind = ""
-          view.project = String(project.id)
-          session.dream.deck.view = view
-          router.place = .dream
-          router[.dream] = []
-        }
+        Button("Show in Dream", systemImage: "moon.stars") { session.dream.show(project, in: router) }
       }
       Button("Show in Gallery", systemImage: "photo.on.rectangle") {
         router.open(.gallery(.dreamProject(project)))
       }
     }
     Section { Button("Delete", systemImage: "trash", role: .destructive, action: delete) }
+  }
+}
+
+extension Dream {
+  /// Narrows the deck to a project's cards, and goes there.
+  fileprivate func show(_ project: DreamProject, in router: Router) {
+    var view = deck.view
+    view.clear()
+    view.kind = ""
+    view.project = String(project.id)
+    deck.view = view
+    router.place = .dream
+    router[.dream] = []
   }
 }
 
@@ -208,10 +213,31 @@ private struct ProjectCard: View {
       ProjectStats(stats: project.stats())
       Toggle("Enabled", isOn: Binding { project.enabled } set: { on in session.dream.save(project) { $0.enabled = on } })
         .font(.subheadline)
+      ViewThatFits(in: .horizontal) {
+        actions.labelStyle(.titleAndIcon)
+        actions.labelStyle(.titleOnly)
+        actions.labelStyle(.iconOnly)
+      }
     }
     .padding(16)
     .background(.background.secondary, in: .rect(cornerRadius: 20))
     .contextMenu { menu }
+  }
+
+  private var actions: some View {
+    HStack(spacing: 8) {
+      Button("Edit", systemImage: "pencil", action: edit)
+      Button("Gallery", systemImage: "photo.on.rectangle") { router.open(.gallery(.dreamProject(project))) }
+        .accessibilityLabel("Show in Gallery")
+      if project.unseen > 0 {
+        Button("Review \(project.unseen) New", systemImage: "moon.stars") { session.dream.show(project, in: router) }
+          .accessibilityLabel("Show in Dream")
+      }
+    }
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .font(.subheadline)
+    .lineLimit(1)
   }
 
   private var menu: some View { ProjectMenu(project: project, open: open, edit: edit, delete: delete) }
@@ -258,6 +284,9 @@ struct ProjectView: View {
     .toolbar {
       if let project = dream.project(id) {
         ToolbarItemGroup(placement: .primaryAction) {
+          if project.unseen > 0 {
+            Button("Show in Dream", systemImage: "moon.stars") { dream.show(project, in: router) }.badge(project.unseen)
+          }
           Button("Edit") { editing = .project(project) }
           Menu("More", systemImage: "ellipsis") {
             ProjectMenu(project: project) { editing = .project(project) } delete: { deleting = project }

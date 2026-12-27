@@ -34,6 +34,8 @@ struct SuggestionsView: View {
               decline(proposal, reason.isEmpty ? nil : reason)
             }
           }
+          .swipeActions(edge: .leading) { Button("Accept", systemImage: "checkmark") { decide(proposal) }.tint(.green) }
+          .swipeActions { Button("Decline", systemImage: "xmark") { decline(proposal, nil) }.tint(.gray) }
         }
       }
       ForEach(tidying, id: \.id) { suggestion in
@@ -96,11 +98,9 @@ struct SuggestionsView: View {
           }
         }
         .badge(only == nil ? 0 : 1)
+        Button("Suggest Now", systemImage: "sparkles") { suggest() }.disabled(suggesting)
         Menu("More", systemImage: "ellipsis") {
-          Button("Suggest Now", systemImage: "sparkles") { suggest() }.disabled(suggesting)
-          if dream.suggestions > 0, only == nil {
-            Section { Button("Clear Suggestions", systemImage: "xmark") { clear() } }
-          }
+          Button("Clear Suggestions", systemImage: "xmark") { clear() }.disabled(dream.suggestions == 0 || only != nil)
         }
       }
     }

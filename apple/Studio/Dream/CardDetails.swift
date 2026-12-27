@@ -76,14 +76,8 @@ struct CardDetails: View {
         Button("Why This Card?") { chat(item, "Why did Dream show me this card?") }
       }
     }
-    if item.kind == "image" {
-      Once("4 Variations", systemImage: "square.stack") {
-        _ = try await session.send(API.postDreamCardsVariations(id: card.id, body: DreamVariationsFormInput(count: 4, mediaId: item.id)))
-      }
-    }
-    Once("Steer Dream Toward This", systemImage: "sparkles") {
-      _ = try await session.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id)))
-    }
+    if item.kind == "image" { VariationsButton(card: card, item: item) }
+    SteerButton(card: card, item: item, title: "Steer Dream Toward This")
   }
 
   /// Opens a new chat with the card's details and up to four of its pictures, the one shown first.
@@ -92,6 +86,31 @@ struct CardDetails: View {
     let pictures = ([item] + card.media.filter { $0.id != item.id }).filter { $0.kind == "image" }.prefix(4).map(\.id)
     router.open(
       .newChat(ChatStart(text: question, pictures: pictures, file: ("Dream card \(card.id)", card.described), sends: !question.isEmpty)))
+  }
+}
+
+struct SteerButton: View {
+  @Environment(Session.self) private var session
+  let card: DreamCard
+  let item: StoreMedia
+  let title: String
+
+  var body: some View {
+    Once(title, systemImage: "sparkles") {
+      _ = try await session.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id)))
+    }
+  }
+}
+
+struct VariationsButton: View {
+  @Environment(Session.self) private var session
+  let card: DreamCard
+  let item: StoreMedia
+
+  var body: some View {
+    Once("4 Variations", systemImage: "square.stack") {
+      _ = try await session.send(API.postDreamCardsVariations(id: card.id, body: DreamVariationsFormInput(count: 4, mediaId: item.id)))
+    }
   }
 }
 
@@ -114,6 +133,7 @@ private struct Once: View {
       Label(title, systemImage: done ? "checkmark" : systemImage)
     }
     .disabled(done)
+    .sensoryFeedback(.success, trigger: done) { !$0 && $1 }
   }
 }
 

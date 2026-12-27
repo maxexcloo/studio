@@ -72,6 +72,10 @@ struct CardFace: View {
   private func result(_ item: StoreMedia, _ clip: Clip?) -> some View {
     let fill = fills(item)
     return ZStack {
+      // Its own colours fill what it leaves.
+      if !fill, !full, let blur = item.thumbhash.flatMap(ThumbHash.image) {
+        Color.clear.overlay { Image(decorative: blur, scale: 1).resizable().aspectRatio(contentMode: .fill).opacity(0.55) }.clipped()
+      }
       DeckPicture(item: item, stage: stage, fill: fill)
       if let clip { ClipLayer(player: clip.player, fill: fill) }
     }

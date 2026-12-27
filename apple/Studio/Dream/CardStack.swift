@@ -33,6 +33,8 @@ final class StackMotion {
   /// How far the card beneath has risen.
   private(set) var rise = 0.0
   private(set) var moving = false
+  /// Whether letting go now judges the card.
+  private(set) var ripe = false
   @ObservationIgnored private var places: [Int: CardPlace] = [:]
   @ObservationIgnored private var thrown: Set<Int> = []
   @ObservationIgnored private var flights = 0
@@ -51,11 +53,13 @@ final class StackMotion {
     let verdict: Verdict? = abs(x) >= abs(y) ? (x > 0 ? .accept : x < 0 ? .dislike : nil) : (y > 0 ? .like : nil)
     let share = min(1, max(abs(x), abs(y)) / Fling.commit)
     pull = verdict.map { ($0, share) }
+    if ripe != (share >= 1) { ripe = share >= 1 }
     rise = verdict == nil ? 0 : share
   }
 
   /// Lets a card go back to its place.
-  func settle(_ id: Int, velocity: CGSize = .zero) {
+  func settle(_ id: Int) {
+    ripe = false
     withAnimation(.spring(duration: 0.35, bounce: 0.2)) {
       place(id).offset = .zero
       place(id).faded = false
@@ -77,6 +81,7 @@ final class StackMotion {
     leaving.removeAll { $0.id == entry.id }
     leaving.append(entry)
     moving = true
+    ripe = false
     flights += 1
     let throwing = Animation.interpolatingSpring(duration: 0.42, bounce: 0, initialVelocity: min(12, max(0, velocity) / left))
     withAnimation(calm ? .easeOut(duration: 0.2) : throwing, completionCriteria: .logicallyComplete) {
