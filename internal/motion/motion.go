@@ -206,7 +206,7 @@ func (b Brief) Instruction() string {
 		add(b.budget(seconds))
 	}
 	if seconds >= LongSeconds {
-		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 5 seconds, each a new visible event rather than more of the last. The model makes it in overlapping stretches from this one prompt, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", max(3, shots-2), max(4, shots)))
+		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", max(3, shots-2), max(4, shots)))
 	}
 	switch {
 	case shots == 1:

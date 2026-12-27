@@ -384,6 +384,11 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		return err
 	}
 	reason := HoldReason(p.client, reporter.queue.db, job.Model)
+	parts := ClipParts(request)
+	delete(request, partsField)
+	if len(parts) > 0 {
+		return p.runParts(ctx, job, request, parts, reporter, reason)
+	}
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		return p.start(ctx, job, request)
 	})
@@ -477,11 +482,7 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 	if err != nil || length == nil {
 		return seconds, err == nil
 	}
-	frames := max(int(math.Ceil(seconds*length.FPS-1e-9)), length.MinFrames)
-	if over := (frames - length.MinFrames) % length.FrameStep; over > 0 {
-		frames += length.FrameStep - over
-	}
-	return float64(frames) / length.FPS, true
+	return float64(length.madeFrames(int(math.Ceil(seconds*length.FPS-1e-9)))) / length.FPS, true
 }
 
 // refusalLimit is how long Studio sends a request again while Radiance refuses it, longer than

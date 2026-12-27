@@ -1392,12 +1392,17 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
+	parts := s.enabled("chat") && a.Access.Features["promptAssistant"]
 	out := []modelEntry{}
 	for _, m := range models {
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
+		card := cards[m.ID]
+		if !parts {
+			card = card.WithoutParts()
+		}
+		entry := modelEntry{ID: m.ID, Capabilities: card, Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
 			name: library.ModelName(m, names[m.ID])}
 		for _, k := range []string{"image", "edit", "video", "chat"} {
 			if chosen[k] == m.ID {

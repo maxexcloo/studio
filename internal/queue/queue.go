@@ -194,6 +194,13 @@ func (q *Queue) Resume() error {
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(q.ctx)
 	}
+	ids := make([]int64, len(jobs))
+	for i, job := range jobs {
+		ids[i] = job.ID
+	}
+	if err := q.files.KeepParts(ids); err != nil {
+		slog.Warn("remove settled jobs' parts", "error", err)
+	}
 	// Runs already at Radiance take their models before waiting jobs ask for them; queued jobs follow affinity.
 	var active, queued []store.Job
 	for _, job := range jobs {
@@ -908,6 +915,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err != nil {
 		return err
 	}
+	defer q.dropParts(active)
 	// One Studio's stop cut resumes as it was, keeping its charge.
 	provider := q.providers[job.Route()]
 	var batch *media.Batch
@@ -1153,6 +1161,8 @@ func jobReason(err error, response *radiance.HTTPError) string {
 		return held.Error()
 	}
 	switch {
+	case errors.Is(err, media.ErrParts):
+		return media.ErrParts.Error()
 	case errors.Is(err, media.ErrJoin):
 		return media.ErrJoin.Error()
 	case errors.Is(err, ErrUnknownModel):

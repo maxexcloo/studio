@@ -64,11 +64,17 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err != nil {
 		return job, err
 	}
+	if err := q.splitClip(ctx, job, params); err != nil {
+		return job, err
+	}
 	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
 	}
 	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
 		return job, err
+	}
+	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
+		return job, Permanent{errUnwrittenParts}
 	}
 	job.Request, err = json.Marshal(params)
 	return job, err
@@ -342,15 +348,18 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	return job, nil
 }
 
-// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt and
-// an audio job's instructions (a song's style or how a voice sounds), the prompt and caption of what
-// it is made straight from, and the message that asked for it.
+// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
+// long clip's prompt for each part, an audio job's instructions (a song's style or how a voice
+// sounds), the prompt and caption of what it is made straight from, and the message that asked for it.
 func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
 	var prompt, instructions string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	_ = json.Unmarshal(params["instructions"], &instructions)
 	asked, _ := ctx.Value(askedKey{}).([]string)
 	texts := append([]string{prompt, instructions}, asked...)
+	for _, part := range ClipParts(params) {
+		texts = append(texts, part.Prompt)
+	}
 	var sources []int64
 	// A picture made again or varied from its words alone isn't made from its parent.
 	if job.ParentID != nil && (job.Kind == "upscale" || job.Action == "animate" || job.Action == "edit" || job.Action == "extend") {

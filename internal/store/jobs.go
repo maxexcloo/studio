@@ -82,6 +82,8 @@ type Job struct {
 	// EnhanceAddOns are the Enhance add-ons the job runs with (see AddOnGuides); nil follows the
 	// model's guide and writes nothing more.
 	EnhanceAddOns []string `json:"-"`
+	// InParts says Chat can write the parts of a clip longer than its model makes in one go; never stored.
+	InParts bool `json:"-"`
 	// ResultTitle titles each result the job makes, in place of the describer's.
 	ResultTitle string `json:"-"`
 	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
