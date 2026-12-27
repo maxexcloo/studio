@@ -362,6 +362,8 @@ nonisolated extension UTType {
 extension Composer {
   /// Puts what was brought in the first free places that take it.
   func take(_ brought: [Brought]) -> Bool {
+    // One of its own references let go beside the places stays where it was.
+    if brought.count == 1, moved(brought[0]) != nil { return false }
     let fits = brought.filter { one in
       guard case .file(_, let type) = one else { return !slots.isEmpty }
       return slots.contains { $0.role.takes.contains(type.kind) }
@@ -378,12 +380,36 @@ extension Composer {
   }
 
   func take(_ brought: Brought, into slot: ReferenceSlot) -> Bool {
+    if let from = moved(brought) {
+      guard from.role.kind == slot.role.kind else { return false }
+      draft.swap(from, slot)
+      return true
+    }
     if case .file(_, let type) = brought, !slot.role.takes.contains(type.kind) { return false }
     upload { [self] in
       guard let item = try await item(brought) else { return }
       if slot.role.takes.contains(item.kind) { try await put(item, in: slot) } else { session.notice = "\(slot.title) Takes Another Kind" }
     }
     return true
+  }
+
+  /// The place a dropped item was dragged from, where it is one of the draft's own references.
+  private func moved(_ brought: Brought) -> ReferenceSlot? {
+    defer { dragged = nil }
+    guard case .item(let id) = brought, let dragged, draft.reference(dragged)?.item == id else { return nil }
+    return dragged
+  }
+
+  /// A reference as it is dragged, to another place or another of Studio's screens.
+  func drag(_ slot: ReferenceSlot) -> NSItemProvider {
+    let provider = NSItemProvider()
+    guard let id = draft.reference(slot)?.item else { return provider }
+    dragged = slot
+    provider.registerDataRepresentation(for: .studioItem, visibility: .ownProcess) { done in
+      done(Data(String(id).utf8), nil)
+      return nil
+    }
+    return provider
   }
 
   /// Uploads a file from outside Studio and puts it in a reference's place.

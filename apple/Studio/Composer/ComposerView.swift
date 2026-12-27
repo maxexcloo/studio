@@ -464,24 +464,9 @@ private struct SlotTile: View {
   var body: some View {
     let held = composer.draft.reference(slot)
     VStack(spacing: 4) {
-      Button { sheet = .reference(slot) } label: {
-        ZStack {
-          RoundedRectangle(cornerRadius: 12).fill(.quaternary)
-          if let held {
-            if slot.role.kind == "audio" {
-              Image(systemName: "waveform").font(.title2)
-            } else {
-              MediaImage(id: held.item, size: CGSize(width: side, height: side))
-            }
-          } else {
-            Image(systemName: "plus").font(.title2).foregroundStyle(.tint)
-          }
-        }
-        .frame(width: side, height: side)
-        .clipShape(.rect(cornerRadius: 12))
+      Group {
+        if held == nil { place(held) } else { place(held).onDrag { composer.drag(slot) } }
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(held == nil ? "Add \(slot.title)" : "Change \(slot.title)")
       .overlay(alignment: .topTrailing) {
         if held != nil {
           Button("Remove \(slot.title)", systemImage: "xmark.circle.fill") { composer.draft.empty(slot) }
@@ -515,6 +500,27 @@ private struct SlotTile: View {
       guard let first = brought.first else { return false }
       return composer.take(first, into: slot)
     }
+  }
+
+  private func place(_ held: Draft.Reference?) -> some View {
+    Button { sheet = .reference(slot) } label: {
+      ZStack {
+        RoundedRectangle(cornerRadius: 12).fill(.quaternary)
+        if let held {
+          if slot.role.kind == "audio" {
+            Image(systemName: "waveform").font(.title2)
+          } else {
+            MediaImage(id: held.item, size: CGSize(width: side, height: side))
+          }
+        } else {
+          Image(systemName: "plus").font(.title2).foregroundStyle(.tint)
+        }
+      }
+      .frame(width: side, height: side)
+      .clipShape(.rect(cornerRadius: 12))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(held == nil ? "Add \(slot.title)" : "Change \(slot.title)")
   }
 }
 
