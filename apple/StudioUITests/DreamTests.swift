@@ -4,6 +4,8 @@ import XCTest
 @MainActor
 final class DreamTests: XCTestCase {
   private let app = XCUIApplication()
+  /// The Studio signed in to.
+  private var studio = ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -164,23 +166,23 @@ final class DreamTests: XCTestCase {
     _ = dealt(after: edit)
     let sides = named("Sides")
     XCTAssert(sides.waitForExistence(timeout: 5))
-    let one = caption
+    let one = title
     sides.tap()
     pause()
     keep("comparison")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Guidance 7'")).firstMatch.tap()
     pause()
-    XCTAssertNotEqual(caption, one)
+    XCTAssertNotEqual(title, one)
     // Each side takes its own verdict, and Undo brings back the last of them.
     app.buttons["Accept"].firstMatch.tap()
     pause()
-    XCTAssertEqual(caption, one)
+    XCTAssertEqual(title, one)
     named("Dislike").tap()
     pause()
-    XCTAssertFalse(sides.label.contains("Guidance") && caption == one)
+    XCTAssertFalse(sides.label.contains("Guidance") && title == one)
     app.buttons["Undo"].firstMatch.tap()
     pause()
-    XCTAssertEqual(caption, one)
+    XCTAssertEqual(title, one)
     app.buttons["Sort"].firstMatch.tap()
     app.buttons["Mixed"].firstMatch.tap()
     pause()
@@ -237,6 +239,8 @@ final class DreamTests: XCTestCase {
     XCTAssert(tidy.waitForNonExistence(timeout: 5))
     keep("tidied")
     app.buttons["Undo"].firstMatch.tap()
+    pause(2)
+    app.swipeUp()
     XCTAssert(tidy.waitForExistence(timeout: 5))
     back()
   }
@@ -307,10 +311,51 @@ final class DreamTests: XCTestCase {
     XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'blue hour'")).firstMatch.exists)
   }
 
+  /// A filter narrows the deck, and what another device changes shows here.
+  func testFiltersAndOtherDevices() async throws {
+    open()
+    app.buttons["Filters"].firstMatch.tap()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Format'")).firstMatch.tap()
+    pause()
+    app.buttons["Series"].firstMatch.tap()
+    pause()
+    keep("filters-chosen")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    XCTAssert(app.buttons["Images 1"].firstMatch.waitForExistence(timeout: 5))
+    keep("filtered")
+    app.buttons["Filters"].firstMatch.tap()
+    pause()
+    app.buttons["Reset"].firstMatch.tap()
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+
+    let paused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status, Paused'")).firstMatch
+    let was = paused.exists
+    try await ask(was ? "resume" : "pause")
+    XCTAssert(was ? paused.waitForNonExistence(timeout: 5) : paused.waitForExistence(timeout: 5))
+    try await ask(was ? "pause" : "resume")
+
+    let variations = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Variations'")).firstMatch
+    if variations.frame.maxX > app.frame.maxX { slide(at: variations.frame.midY) }
+    variations.tap()
+    pause(2)
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+    keep("variations")
+  }
+
+  private func ask(_ what: String) async throws {
+    var request = URLRequest(url: URL(string: "\(studio)/api/plugins/dream/\(what)")!)
+    request.httpMethod = "POST"
+    let (_, response) = try await URLSession.shared.data(for: request)
+    XCTAssert((200..<300).contains((response as! HTTPURLResponse).statusCode))
+  }
+
   /// Needs a Studio that refuses verdicts, named by REFUSING, and the app signed out: the card comes back, saying why.
   func testRefusedVerdict() throws {
     guard let refusing = ProcessInfo.processInfo.environment["REFUSING"] else { throw XCTSkip("No Studio refuses verdicts") }
-    app.launchArguments = ["-connect", refusing]
+    studio = refusing
     open()
     let first = title
     app.buttons["Accept"].firstMatch.tap()
@@ -439,8 +484,6 @@ final class DreamTests: XCTestCase {
 
   private var title: String { app.buttons["Details"].firstMatch.value as? String ?? "" }
 
-  private var caption: String { title }
-
   /// A control by what its name ends with, whatever kind of button it is.
   private func named(_ name: String) -> XCUIElement {
     let types = [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.popUpButton.rawValue, XCUIElement.ElementType.menuButton.rawValue]
@@ -473,7 +516,7 @@ final class DreamTests: XCTestCase {
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
     if server.exists {
       server.tap()
-      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
+      server.typeText(studio + "\n")
     }
     XCTAssert(dream.waitForExistence(timeout: 20))
     pause()
