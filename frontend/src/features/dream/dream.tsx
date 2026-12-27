@@ -30,9 +30,10 @@ import { page, resets, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
+import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import { DreamDeck } from "./dream-deck";
 import { morningCards, MorningPicks, openMorning } from "./morning-picks";
-import { activeFilters, lastJudged, NO_FILTERS, prefs, randomSeed, savePrefs } from "./state";
+import { activeFilters, lastJudged, NO_FILTERS } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();

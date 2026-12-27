@@ -130,6 +130,9 @@ public enum API {
   public static func deleteSharesChats(chat: String) -> StudioRequest<Nothing> {
     StudioRequest("DELETE", "/api/plugins/shares/chats/\(Wire.segment(chat))")
   }
+  public static func deleteSharesLinks(link: String) -> StudioRequest<Nothing> {
+    StudioRequest("DELETE", "/api/plugins/shares/links/\(Wire.segment(link))")
+  }
   public static func deleteSharesMedia(id: Int, share: String) -> StudioRequest<Nothing> {
     StudioRequest("DELETE", "/api/plugins/shares/media/\(Wire.segment(id))/\(Wire.segment(share))")
   }
@@ -556,6 +559,9 @@ public enum API {
   public static func getSharesChats() -> StudioRequest<[SharesChatLink]> {
     StudioRequest("GET", "/api/plugins/shares/chats")
   }
+  public static func getSharesLinks() -> StudioRequest<[SharesSharedLink]> {
+    StudioRequest("GET", "/api/plugins/shares/links")
+  }
   public static func getSharesMedia(id: Int) -> StudioRequest<[SharesListed]> {
     StudioRequest("GET", "/api/plugins/shares/media/\(Wire.segment(id))")
   }
@@ -582,12 +588,6 @@ public enum API {
   }
   public static func getReady() -> StudioRequest<HttpapiReadiness> {
     StudioRequest("GET", "/api/ready")
-  }
-  public static func getReferenceAssets(cursor: String? = nil, limit: String? = nil) -> StudioRequest<HttpapiListPageStoreMedia> {
-    StudioRequest("GET", "/api/reference-assets", query: [Wire.query("cursor", cursor), Wire.query("limit", limit)])
-  }
-  public static func getReferenceAssetsFile(id: String) -> StudioRequest<Data> {
-    StudioRequest("GET", "/api/reference-assets/\(Wire.segment(id))/file")
   }
   public static func getServicesStatus() -> StudioRequest<[HttpapiServiceDiagnostic]> {
     StudioRequest("GET", "/api/services/status")
@@ -1270,6 +1270,7 @@ public enum StudioEvent: Equatable, Sendable {
   case sharesChatChanged(SharesChatChange)
   case sharesCreated(SharesLinkChange)
   case sharesRevoked(SharesLinkChange)
+  case sharesRunChanged(SharesRunChange)
   case storyboardChanged(StoryboardChange)
   case tasteChanged(PluginTasteChange)
   case tasteRefreshing
@@ -1362,6 +1363,7 @@ public enum StudioEvent: Equatable, Sendable {
     case "shares.chat.changed": self = .sharesChatChanged(try Wire.decode(SharesChatChange.self, from: data))
     case "shares.created": self = .sharesCreated(try Wire.decode(SharesLinkChange.self, from: data))
     case "shares.revoked": self = .sharesRevoked(try Wire.decode(SharesLinkChange.self, from: data))
+    case "shares.run.changed": self = .sharesRunChanged(try Wire.decode(SharesRunChange.self, from: data))
     case "storyboard.changed": self = .storyboardChanged(try Wire.decode(StoryboardChange.self, from: data))
     case "taste.changed": self = .tasteChanged(try Wire.decode(PluginTasteChange.self, from: data))
     case "taste.refreshing": self = .tasteRefreshing
@@ -3410,6 +3412,7 @@ public struct HttpapiBulkFormInput: Codable, Equatable, Sendable {
 public struct HttpapiBulkResult: Codable, Equatable, Sendable {
   public var error: String?
   public var id: Int
+  public var was: String?
 }
 
 public struct HttpapiCard: Codable, Equatable, Sendable {
@@ -3691,11 +3694,6 @@ public struct HttpapiListPageStoreGallerySet: Codable, Equatable, Sendable {
 
 public struct HttpapiListPageStoreJob: Codable, Equatable, Sendable {
   public var items: [StoreJob]
-  public var nextCursor: String?
-}
-
-public struct HttpapiListPageStoreMedia: Codable, Equatable, Sendable {
-  public var items: [StoreMedia]
   public var nextCursor: String?
 }
 
@@ -5234,6 +5232,7 @@ public struct RedditPostMedia: Codable, Equatable, Sendable {
   public var kind: String
   public var mediaId: Int?
   public var path: String
+  public var shape: Double?
   public var stream: String?
   public var thumbnail: String
   public var width: Int?
@@ -5246,17 +5245,19 @@ public struct RedditPostMediaInput: Codable, Equatable, Sendable {
   public var kind: String
   public var mediaId: Int?
   public var path: String
+  public var shape: Double?
   public var stream: String?
   public var thumbnail: String
   public var width: Int?
 
-  public init(caption: String? = nil, file: String, height: Int? = nil, kind: String, mediaId: Int? = nil, path: String, stream: String? = nil, thumbnail: String, width: Int? = nil) {
+  public init(caption: String? = nil, file: String, height: Int? = nil, kind: String, mediaId: Int? = nil, path: String, shape: Double? = nil, stream: String? = nil, thumbnail: String, width: Int? = nil) {
     self.caption = caption
     self.file = file
     self.height = height
     self.kind = kind
     self.mediaId = mediaId
     self.path = path
+    self.shape = shape
     self.stream = stream
     self.thumbnail = thumbnail
     self.width = width
@@ -5314,6 +5315,7 @@ public struct SharesChatChange: Codable, Equatable, Sendable {
 public struct SharesChatLink: Codable, Equatable, Sendable {
   public var chatId: String
   public var createdAt: Int
+  public var id: String
   public var title: String
   public var url: String?
 }
@@ -5335,6 +5337,10 @@ public struct SharesNewLink: Codable, Equatable, Sendable {
   public var url: String
 }
 
+public struct SharesRunChange: Codable, Equatable, Sendable {
+  public var id: String
+}
+
 public struct SharesSharedChat: Codable, Equatable, Sendable {
   public var messages: [SharesSharedMessage]
   public var title: String
@@ -5345,6 +5351,18 @@ public struct SharesSharedItem: Codable, Equatable, Sendable {
   public var id: Int
   public var kind: String
   public var width: Int
+}
+
+public struct SharesSharedLink: Codable, Equatable, Sendable {
+  public var chatId: String?
+  public var createdAt: Int
+  public var endsAt: Int?
+  public var id: String
+  public var kind: String
+  public var media: [Int]
+  public var mediaKind: String?
+  public var title: String
+  public var url: String?
 }
 
 public struct SharesSharedMessage: Codable, Equatable, Sendable {

@@ -354,6 +354,16 @@ test("A small phone shows Generate without scrolling, but not while typing", asy
       ),
     )
     .toBe("367px");
+  // The prompt has all the room above the keyboard but the 2.5rem every sheet leaves at the top.
+  const gap = await page.evaluate(
+    () => 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+  await expect
+    .poll(async () => {
+      const { y, height } = (await sheet.boundingBox())!;
+      return [y, height];
+    })
+    .toEqual([gap, 367 - gap]);
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(generate).toBeInViewport({ ratio: 1 });
 });
@@ -379,6 +389,22 @@ test("On a phone, a tap outside the composer returns to the page beneath, from a
   const fresh = await page.context().newPage();
   await open(fresh, "/images");
   await outside(fresh, /\/images$/);
+});
+
+test("A prompt written in one tab outlives closing an older one @shared", async ({ page }) => {
+  const written = unique("A long harbour");
+  const field = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
+  await open(page, "/create");
+  await field(page).fill(unique("An older harbour"));
+  const newer = await page.context().newPage();
+  await open(newer, "/create");
+  await field(newer).fill(written);
+  // Leaving the page saves as closing its tab does.
+  await newer.goto("about:blank");
+  await expect(field(page)).toHaveValue(written);
+  await page.goto("about:blank");
+  await open(newer, "/create");
+  await expect(field(newer)).toHaveValue(written);
 });
 
 test("On a phone, a tap outside a picker over the composer closes only the picker", async ({

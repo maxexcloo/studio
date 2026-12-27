@@ -7,7 +7,7 @@ import { displayUrl, fileUrl, placeholderUrl, posterUrl, shown, thumbUrl } from 
 import type { StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
 import { play, releaseVideo } from "../../lib/play";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { toast } from "../../ui/toast";

@@ -331,60 +331,6 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
-test("On a phone the list and the open trail scroll with the window, each to its own place", async ({
-  page,
-}) => {
-  test.skip(!isPhone(page), "Pages scroll with the window on phones");
-  await freshTrail(page);
-  const first = unique("Long Fence");
-  await send(page, first);
-  // Another spec's slow job may hold the one image lane first.
-  await expect(pictures(page, first).first()).toBeVisible({ timeout: 15_000 });
-  // Reloaded with the event stream held back, so other specs' trails can't arrive in the list,
-  // whose rows the browser's scroll anchoring keeps in view by moving the window.
-  await page.route(/\/api\/events/, () => {});
-  await page.reload();
-  await backToTrails(page);
-  await openFromList(page, first);
-  await expect(pictures(page, first).first()).toBeVisible();
-  // Taller than the screen whatever either holds.
-  await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
-  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-  const scrollY = () => page.evaluate(() => window.scrollY);
-  // A view's place is restored a frame after it shows; a scroll the frame after counts as its own.
-  const down = async (to: number) => {
-    await frame();
-    await frame();
-    await page.evaluate((y) => scrollTo(0, y), to);
-    await expect.poll(scrollY).toBe(to);
-    await frame();
-  };
-  const iterate = tab(page, "Iterate");
-  await down(300);
-  await iterate.tap();
-  await expect(trailList(page)).toBeVisible();
-  await expect.poll(scrollY).toBe(0);
-  await down(200);
-  await page.evaluate(() => history.back());
-  await expect(trailList(page)).toBeHidden();
-  await expect.poll(scrollY).toBe(300);
-  await iterate.tap();
-  await expect(trailList(page)).toBeVisible();
-  await expect.poll(scrollY).toBe(200);
-  await iterate.tap();
-  await expect.poll(scrollY).toBe(0);
-  await down(200);
-  // Another page and back keeps the list where it was.
-  await tab(page, "Images").tap();
-  await expect(page).toHaveURL(/\/images$/);
-  await iterate.tap();
-  await expect(trailList(page)).toBeVisible();
-  await expect.poll(scrollY).toBe(200);
-  // The status-bar tap.
-  await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
-  await down(0);
-});
-
 test("A change the writer can't use stays in the field @shared", async ({ page }) => {
   await freshTrail(page);
   const first = unique("Red Kite");

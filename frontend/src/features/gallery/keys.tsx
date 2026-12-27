@@ -1,4 +1,4 @@
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { GALLERY_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
@@ -14,7 +14,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => void }) {
     const id = Number(document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id);
     return id ? cachedMedia(id) : undefined;
   };
-  const k = SHORTCUTS.Gallery;
+  const k = GALLERY_KEYS;
   useShortcuts("Gallery", [
     { ...k.search, run: () => props.search() },
     { ...k.selectAll, run: () => void selectAll(props.kind) },

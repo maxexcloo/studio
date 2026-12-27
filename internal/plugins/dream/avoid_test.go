@@ -82,7 +82,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	ctx := t.Context()
 	db, a := screenStore(t)
 	avoidHats(t, db, a.ID)
-	steering, err := taste.SteeringFor(ctx, db, a.ID, "dream")
+	steering, err := tasted(db, nil).Steering(ctx, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -129,8 +129,8 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := strings.NewReplacer("{messageId}", "1", "{callId}", "call", "{fileId}", "1", "{share}", "1", "{chat}", "owned")
-	routes := regexp.MustCompile(`(?m)^  "([A-Z]+) (/api[^"]*(?:/media/\{id\}|/chat/conversations/\{id\}|/chat/files/\{fileId\}|/shares/chats/\{chat\})[^"]*)"`).FindAllStringSubmatch(string(contract), -1)
+	names := strings.NewReplacer("{messageId}", "1", "{callId}", "call", "{fileId}", "1", "{share}", "1", "{link}", "1", "{chat}", "owned")
+	routes := regexp.MustCompile(`(?m)^  "([A-Z]+) (/api[^"]*(?:/media/\{id\}|/chat/conversations/\{id\}|/chat/files/\{fileId\}|/shares/chats/\{chat\}|/shares/links/\{link\})[^"]*)"`).FindAllStringSubmatch(string(contract), -1)
 	if len(routes) < 30 {
 		t.Fatalf("found only %d per-item routes", len(routes))
 	}

@@ -69,9 +69,7 @@ function Ask(props: { arguments?: string; conversation: string; answerable: bool
                 size="sm"
                 variant="secondary"
                 class="h-auto! max-w-full rounded-2xl! py-1.5 text-left whitespace-normal! wrap-break-word"
-                onClick={() =>
-                  pickDraft({ chat: props.conversation, text: choice(), seq: Date.now() })
-                }
+                onClick={() => pickDraft({ chat: props.conversation, text: choice() })}
               >
                 {choice()}
               </Button>

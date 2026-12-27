@@ -23,7 +23,8 @@ import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
-import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
@@ -31,11 +32,11 @@ import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { showResults } from "../gallery/show-results";
+import { savePrefs } from "./deck-prefs";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
-import { savePrefs } from "./state";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [

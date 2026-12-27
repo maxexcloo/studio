@@ -56,6 +56,7 @@ export function Grid<T extends { key: string }>(props: {
         placed={placed}
         columns={view.display === "feed" ? 1 : columnsOn(view.columns)}
         flush={flush()}
+        square={view.display === "grid"}
         height={props.height}
         thumbnail={props.thumbnail}
       >

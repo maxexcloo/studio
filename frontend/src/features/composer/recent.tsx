@@ -3,7 +3,8 @@ import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
 import { ago } from "../../lib/format";
 import { createSearch } from "../../lib/search";
-import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { withKeys } from "../../lib/shortcuts";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";

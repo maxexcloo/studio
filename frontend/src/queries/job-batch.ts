@@ -4,53 +4,24 @@ import { createMemo } from "solid-js";
 import { api } from "../api/client";
 import type { StoreJob } from "../api/types.gen";
 import { cachedJob, keys, queries, upsertJob } from "../data/core";
+import { batched } from "./batch";
 import { queryClient, shared } from "./client";
 import { newest } from "./lineage";
 import { useObserved } from "./observed";
 
-const CHUNK = 100;
 // A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
 const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
 // A job event reaches every reader; one whose own jobs didn't change stays as it was.
 export const same = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Coalesces concurrent card fetches mounted in the same frame into 100-ID requests. */
-type JobBatch = { ids: Set<number>; waiters: (() => void)[]; failed: ((err: unknown) => void)[] };
-let pendingJobs: JobBatch | undefined;
-
-function requestJobs(ids: number[]): Promise<void> {
-  if (!ids.length) return Promise.resolve();
-  if (!pendingJobs) {
-    const batch: JobBatch = { ids: new Set(), waiters: [], failed: [] };
-    pendingJobs = batch;
-    queueMicrotask(() => {
-      pendingJobs = undefined;
-      const all = [...batch.ids];
-      void (async () => {
-        for (let i = 0; i < all.length; i += CHUNK) {
-          const part = all.slice(i, i + CHUNK);
-          const page = await api.request("GET /api/jobs", {
-            query: { id: part.map(String) },
-          });
-          for (const job of page.items ?? []) upsertJob(queryClient, job);
-          for (const [id, job] of newest(page.items ?? [])) {
-            const latest = cachedJob(queryClient, job.id) ?? job;
-            if (id !== latest.id) queryClient.setQueryData(keys.job(id), latest);
-          }
-        }
-      })().then(
-        () => batch.waiters.forEach((resolve) => resolve()),
-        (err) => batch.failed.forEach((reject) => reject(err)),
-      );
-    });
+const requestJobs = batched(async (id) => {
+  const page = await api.request("GET /api/jobs", { query: { id } });
+  for (const job of page.items ?? []) upsertJob(queryClient, job);
+  for (const [first, job] of newest(page.items ?? [])) {
+    const latest = cachedJob(queryClient, job.id) ?? job;
+    if (first !== latest.id) queryClient.setQueryData(keys.job(first), latest);
   }
-  const batch = pendingJobs;
-  for (const id of ids) batch.ids.add(id);
-  return new Promise<void>((resolve, reject) => {
-    batch.waiters.push(resolve);
-    batch.failed.push(reject);
-  });
-}
+});
 
 /** Each asked job as it stands now, by the ID asked for: its newest retry where it ran again. */
 async function fetchJobsBatch(ids: number[]) {

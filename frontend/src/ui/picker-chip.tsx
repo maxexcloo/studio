@@ -25,7 +25,7 @@ type ChipProps = {
   wide?: boolean;
   /** The narrow popup, for a short list of values. */
   narrow?: boolean;
-  /** Full height as a phone's sheet, for a long list or one still loading. */
+  /** Never shrinks while open, for a list that a search narrows. */
   tall?: boolean;
   /**
    * A setting with a default: the title row shows on desktop too, holding Use Default, which greys

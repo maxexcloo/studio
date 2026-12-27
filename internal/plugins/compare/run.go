@@ -130,6 +130,10 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 	if err != nil {
 		return submission{}, err
 	}
+	// An image and its upscaled copy are one item.
+	if len(items) < 2 {
+		return submission{}, plugin.InputError("Choose 2 or more different images")
+	}
 	prompt := strings.TrimSpace(input.Prompt)
 	if prompt == "" {
 		prompt = items[0].Prompt

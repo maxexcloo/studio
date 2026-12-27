@@ -65,6 +65,22 @@ func SetName(t *testing.T, f Fixture, set *int64) string {
 	return origin + ":" + ref
 }
 
+// References lists the pictures saved as references, whoever saved them.
+func References(t *testing.T, f Fixture) (ids []int64) {
+	t.Helper()
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), "SELECT media_id FROM reference_assets ORDER BY media_id")
+		if err != nil {
+			return err
+		}
+		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 // Exec runs query on f's store.
 func Exec(t *testing.T, f Fixture, query string, args ...any) {
 	t.Helper()

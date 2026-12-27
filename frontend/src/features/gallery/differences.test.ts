@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
-import { contrast, differences, lineOf } from "./differences.ts";
+import { contrast } from "./contrast.ts";
+import { differences, lineOf } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -82,6 +83,17 @@ test("edits of one picture omit prompt and seed in the gallery, while side by si
   expect(labels).toEqual(["Prompt", "Steps", "Seed"]);
   expect(names).toEqual(["8 Steps", "red boat · 4 Steps"]);
   expect(parts[1].map((p) => p.text)).toEqual(["red boat", "4 Steps", "Seed 2"]);
+});
+
+test("side by side, a LoRA leads with its strength, so a narrow side never cuts it off", () => {
+  const at = (id: number, strength: number) =>
+    media(id, {
+      loraNames: { detail: "Detail Tweaker 2" },
+      settings: { loras: [{ name: "detail", strength }] },
+    });
+  const { names, parts } = contrast([at(1, 0.4), at(2, 0.8), media(3)]);
+  expect(names).toEqual(["0.4 Detail Tweaker 2", "0.8 Detail Tweaker 2", "No LoRA"]);
+  expect(parts[1].map((p) => p.text)).toEqual(["LoRA 0.8 Detail Tweaker 2"]);
 });
 
 test("a tile's line gives values", () => {

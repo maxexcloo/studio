@@ -1,10 +1,11 @@
 import { Button as KButton } from "@kobalte/core/button";
 import type { JSX } from "@solidjs/web";
-import { Check, X } from "lucide";
+import { Check } from "lucide";
 import { For, Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { RemoveButton } from "./remove-button";
 
 const TONES = {
   default: "text-default-foreground",
@@ -12,24 +13,6 @@ const TONES = {
   warning: "text-warning-soft-foreground",
   danger: "text-danger-soft-foreground",
 };
-
-/** The × that ends a removable chip, such as a filter; `class` sizes it to its chip. */
-export const RemoveButton = (props: { label: string; onRemove: () => void; class: string }) => (
-  <button
-    type="button"
-    aria-label={props.label}
-    title={props.label}
-    // Keeps focus where it was, as in the search field a token sits in.
-    onPointerDown={(e) => e.preventDefault()}
-    onClick={() => props.onRemove()}
-    class={[
-      "grid shrink-0 touch-target cursor-pointer place-items-center rounded-[inherit] text-muted outline-none hover:text-foreground focus-visible:status-focused",
-      props.class,
-    ]}
-  >
-    <Icon of={X} class="size-3.5" />
-  </button>
-);
 
 /**
  * A chip: a value, a tag or a record's flag. With `onClick` the chip is the button; with `onRemove`

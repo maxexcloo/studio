@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
-import { desktop, keyboard } from "../lib/viewport";
+import { desktop } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -53,10 +53,19 @@ export function Modal(props: {
 }) {
   let overlay: HTMLElement | undefined,
     frame: HTMLDivElement | undefined,
-    body: HTMLDivElement | undefined;
+    body: HTMLDivElement | undefined,
+    above: HTMLDivElement | undefined,
+    panel: HTMLDivElement | undefined;
   const layer = () => (props.top ? "z-(--layer-submenu)" : "z-(--z-index-overlay)");
   const [present, setPresent] = createSignal(untrack(() => props.open));
   const [exiting, setExiting] = createSignal(false);
+  // Centred until a field in it is pressed or typed in. From then its top edge stays where it was as
+  // the keyboard opens or a field grows, moving up only when the dialog would no longer fit.
+  const [top, setTop] = createSignal<number>();
+  const holdTop = (e: Event) => {
+    if (top() === undefined && (e.target as Element).matches("input, textarea"))
+      setTop(panel!.getBoundingClientRect().top - above!.getBoundingClientRect().top);
+  };
   const backdrop = useOverlay(
     () => props.open && !props.routed,
     () => props.onOpenChange(false),
@@ -69,6 +78,7 @@ export function Modal(props: {
     () => props.open,
     (open) => {
       if (open) {
+        if (!present()) setTop(undefined);
         setExiting(false);
         setPresent(true);
         return;
@@ -112,11 +122,20 @@ export function Modal(props: {
               class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-open)_var(--ease-out)] motion-safe:data-exiting:animate-[overlay-exit_var(--duration-fast)_var(--ease-out)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
+              onBeforeInput={holdTop}
+              onClick={holdTop}
             >
+              {/* Gives way before the dialog does. */}
+              <div
+                ref={above}
+                class="min-h-0 shrink-[9999]"
+                style={{ height: `${top() ?? 0}px` }}
+              />
               <Dialog.Content
+                ref={panel}
                 class={[
                   "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
-                  keyboard() ? "max-md:my-0 md:my-auto" : "my-auto",
+                  top() === undefined && "my-auto",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}

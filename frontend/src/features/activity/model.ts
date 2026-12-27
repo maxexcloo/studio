@@ -4,6 +4,7 @@ import { duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
 import {
   marks,
+  paceLeft,
   setWantedJob,
   stale,
   summary,
@@ -235,15 +236,7 @@ const typicalMs = (job: StoreJob, times?: Record<string, number>) =>
 /** Estimated milliseconds remaining for a running job, using pace marks when available else typical run time. */
 function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) {
   const seen = marks.get(job.id);
-  if (job.progress > 0 && seen && seen.length >= 4) {
-    const paces = seen
-      .slice(1)
-      .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
-      .sort((a, b) => a - b);
-    const end = seen.at(-1)!;
-    const pace = paces[Math.floor(paces.length / 2)];
-    return Math.max(0, (100 - end.progress) * pace - (at - end.at));
-  }
+  if (job.progress > 0 && seen && seen.length >= 4) return Math.max(0, paceLeft(seen, at));
   const usual = typicalMs(job, times);
   return job.startedAt ? Math.max(0, usual - (at - job.startedAt)) : usual;
 }

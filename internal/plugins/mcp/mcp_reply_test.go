@@ -72,6 +72,19 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 		t.Fatalf("a finished run's page should show its result and stop reloading: %s", page)
 	}
 	apitest.Request(t, f.Guest(), "GET", file, "", nil, 200).Body.Close()
+	type listed struct {
+		ID, Kind          string
+		CreatedAt, EndsAt int64
+		Media             []int64
+	}
+	links := func() []listed {
+		t.Helper()
+		return apitest.ReadJSON[[]listed](t, apitest.Request(t, f, "GET", "/api/plugins/shares/links", "", nil, 200))
+	}
+	if got := links(); len(got) != 1 || got[0].Kind != "run" || got[0].EndsAt-got[0].CreatedAt != (7*24*time.Hour).Milliseconds() ||
+		len(got[0].Media) != 1 || got[0].Media[0] != done.Results[0].ID {
+		t.Fatalf("the run's link is listed as %+v", got)
+	}
 	// A week on, the link opens nothing.
 	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), `UPDATE shares_runs SET created_at=created_at-?`, (7 * 24 * time.Hour).Milliseconds())
@@ -81,6 +94,9 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 	}
 	apitest.Request(t, f.Guest(), "GET", path, "", nil, 404).Body.Close()
 	apitest.Request(t, f.Guest(), "GET", file, "", nil, 404).Body.Close()
+	if got := links(); len(got) != 0 {
+		t.Fatalf("an ended link is still listed: %+v", got)
+	}
 	// Another run's link doesn't open this run's result.
 	second := generate(fmt.Sprintf(`{"prompt":"a creek","models":[%q],"negative_prompt":"fog"}`, radiancefake.ImageModel))
 	if len(second.Guides) != 0 {
@@ -88,6 +104,16 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 	}
 	other := strings.Replace(strings.TrimPrefix(second.Link, f.URL), "/share/", "/api/shares/", 1)
 	apitest.Request(t, f.Guest(), "GET", fmt.Sprintf("%s/file/%d", other, done.Results[0].ID), "", nil, 404).Body.Close()
+	// Its link stops working once revoked.
+	path = strings.TrimPrefix(second.Link, f.URL)
+	apitest.Request(t, f.Guest(), "GET", path, "", nil, 200).Body.Close()
+	for _, l := range links() {
+		apitest.Request(t, f, "DELETE", "/api/plugins/shares/links/"+l.ID, "", nil, 204).Body.Close()
+	}
+	apitest.Request(t, f.Guest(), "GET", path, "", nil, 404).Body.Close()
+	if got := links(); len(got) != 0 {
+		t.Fatalf("a revoked link is still listed: %+v", got)
+	}
 
 	for _, arguments := range []string{`{"prompt":"make five images of a gum tree"}`, `{"prompts":["[\"a gum tree\", \"a creek\"]"]}`} {
 		if reply := call(arguments); !reply.IsError {

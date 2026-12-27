@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -24,6 +25,7 @@ const chatNotFound = "Chat not found"
 
 // chatLink is a shared chat's one link. URL is empty for a link Studio can't sign again.
 type chatLink struct {
+	ID        string `json:"id"`
 	ChatID    string `json:"chatId"`
 	Title     string `json:"title"`
 	CreatedAt int64  `json:"createdAt"`
@@ -44,7 +46,7 @@ func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]
 		all, err := store.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
 			var signed share
 			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt, &signed.hash)
-			link.URL = s.signed(signed)
+			link.ID, link.URL = signed.ID, s.signed(signed)
 			return link, err
 		})
 		if err != nil {
@@ -115,7 +117,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt, &kept.hash); err != nil {
 			return err
 		}
-		link.URL = s.signed(kept)
+		link.ID, link.URL = kept.ID, s.signed(kept)
 		if kept.ID == made.ID {
 			link.URL = s.url(token)
 		}
@@ -154,20 +156,6 @@ func (s *service) chatDeleted(account int64, payload any) {
 		}
 	})
 	s.mu.Unlock()
-}
-
-func (s *service) chatTool(ctx context.Context, a store.Account, action, chat string) (any, error) {
-	switch {
-	case action == "list":
-		return s.chats(ctx, a, plugin.None{})
-	case action == "create" && chat != "":
-		return s.shareChat(ctx, a, chatRef{chat})
-	case action == "revoke" && chat != "":
-		return s.revokeChat(ctx, a, chatRef{chat})
-	case action == "create" || action == "revoke":
-		return nil, plugin.ToolError{Message: "Give id or chat"}
-	}
-	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }
 
 // sharedChat is what a chat's page shows.
@@ -310,9 +298,31 @@ func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// showChat writes a chat's page, a small part of the web app that reads the chat through its link.
+// gonePage is what any link that opens nothing shows, the same whatever the cause, so it tells
+// nothing of what was there.
+const gonePage = `<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>This Link No Longer Works · Studio</title>
+<meta name="referrer" content="no-referrer">
+</head>
+<body><main><h1>This Link No Longer Works</h1>
+<p>Ask whoever sent it for a new one.</p>
+</main></body></html>`
+
+// showChat writes a chat's page, a small part of the web app that reads the chat through its link,
+// or says the link opens nothing.
 func (s *service) showChat(w http.ResponseWriter, r *http.Request, token string) {
 	title, err := s.chatTitle(r.Context(), token)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, gonePage)
+		return
+	}
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}

@@ -5,7 +5,12 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tans
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
-import type { HttpapiCollectionMediaFormInput, StoreMedia, StoreUpscale } from "../api/types.gen";
+import type {
+  HttpapiBulkResult,
+  HttpapiCollectionMediaFormInput,
+  StoreMedia,
+  StoreUpscale,
+} from "../api/types.gen";
 import {
   cachedMedia as cached,
   cachedVersions,
@@ -168,10 +173,37 @@ export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryC
 const useVerdict = () => useRollback(verdictMutation(queryClient));
 const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useRollback(marksMutation(queryClient));
+/** A selection as the requests it takes: items named by ID go a hundred at a time, as many as one may name. */
+export function requestsOf(media: HttpapiCollectionMediaFormInput) {
+  const ids = media.ids ?? [];
+  if (media.query || ids.length <= 100) return [media];
+  return Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ({
+    ids: ids.slice(i * 100, (i + 1) * 100),
+  }));
+}
 export const useBulk = () =>
   useMutation(() => ({
-    mutationFn: ({ action, ...selection }: { action: string } & HttpapiCollectionMediaFormInput) =>
-      api.request("POST /api/media/bulk", { body: { action, ...selection } }),
+    mutationFn: async ({
+      action,
+      ...selection
+    }: { action: string } & HttpapiCollectionMediaFormInput) => {
+      const results: HttpapiBulkResult[] = [];
+      const parts = requestsOf(selection);
+      for (const [i, part] of parts.entries()) {
+        try {
+          results.push(
+            ...((await api.request("POST /api/media/bulk", { body: { action, ...part } })) ?? []),
+          );
+        } catch (e) {
+          if (!i) throw e;
+          // The hundreds before it are done, so only the rest failed.
+          const error = (e as Error).message;
+          const rest = parts.slice(i).flatMap((p) => p.ids ?? []);
+          return [...results, ...rest.map((id): HttpapiBulkResult => ({ id, error }))];
+        }
+      }
+      return results;
+    },
   }));
 export const useRename = () =>
   useMutation(() => ({
@@ -305,3 +337,8 @@ onEvent("media.created", setLastCreated);
 /** The last deleted item's ID, so an open viewer can move off it. */
 export const [lastDeleted, setLastDeleted] = createSignal<number>();
 onEvent("media.deleted", ({ id }) => setLastDeleted(id));
+/** The items deleted during this visit, one at a time or many, which what was imported checks against. */
+export const [deleted, setDeleted] = createSignal<ReadonlySet<number>>(new Set());
+const gone = (ids: number[]) => setDeleted((all) => new Set([...all, ...ids]));
+onEvent("media.deleted", ({ id }) => gone([id]));
+onEvent("gallery.purged", ({ ids }) => gone(ids ?? []));

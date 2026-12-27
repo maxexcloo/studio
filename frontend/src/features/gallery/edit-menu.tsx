@@ -14,7 +14,8 @@ import {
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
-import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint } from "../../lib/shortcuts";
 import { noop } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../queries/models";

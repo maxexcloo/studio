@@ -7,7 +7,8 @@ import { drag, flung } from "../../lib/drag";
 import { play, releaseVideo } from "../../lib/play";
 import { attached } from "../../lib/ref";
 import { watchSeen } from "../../lib/seen";
-import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { withKeys } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { ActionBar, ActionButton, BarDivider } from "../../ui/action-bar";
@@ -22,6 +23,8 @@ import { MEDIA_CONTROL, VideoControls } from "../../ui/video-controls";
 import { BarAction } from "./bar-action";
 import { firstPart, reviewMoreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
+import { ReviewEnd } from "./review-end";
+import { type ReviewPages, useReviewPages } from "./review-pages";
 import { warmImages } from "./warm";
 
 type Action = "like" | "dislike" | "skip";
@@ -267,9 +270,8 @@ export function BrowseReview<T extends BrowseCard>(props: {
   items: T[];
   /** Listing scope: changing it clears session skips and Undo history. */
   scope: string;
-  empty: JSX.Element;
+  pages: ReviewPages;
   active: boolean;
-  onLow?: () => void;
   onTop?: (item: T | undefined) => void;
   onLike: (item: T) => void;
   onUnlike: (item: T) => void;
@@ -306,12 +308,9 @@ export function BrowseReview<T extends BrowseCard>(props: {
   });
   const card = () => cards()[0];
 
-  // Also watch props.items.length so a fetched page with 0 unjudged items still asks for the next page.
-  createEffect(
-    () => [cards().length, props.items.length] as const,
-    ([n]) => {
-      if (n < 15) props.onLow?.();
-    },
+  useReviewPages(
+    () => cards().length,
+    () => props.pages,
   );
   createEffect(card, (top) => void props.onTop?.(top));
   onCleanup(() => props.onTop?.(undefined));
@@ -453,7 +452,9 @@ export function BrowseReview<T extends BrowseCard>(props: {
         ]}
         style={{ "container-type": "size" }}
       >
-        <Show when={!card()}>{props.empty}</Show>
+        <Show when={!card()}>
+          <ReviewEnd pages={props.pages} />
+        </Show>
         <Stack
           cards={cards()}
           control={(c) => (stack = c)}

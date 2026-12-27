@@ -237,6 +237,56 @@ test("Compare in Composer stages the comparison along the axis its variants vary
   await expect(more(page)).toBeVisible();
 });
 
+test("Compare in Composer brings an edit's own picture, and Undo the draft it replaced @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A copper fox at night"),
+    typed = unique("A typed harbour");
+  const edited = await upload(request, "Fox.png", [180, 120, 60]),
+    own = await upload(request, "Harbour.png", [60, 110, 160]);
+  const response = await request.post("/api/plugins/compare/comparisons", {
+    data: {
+      prompt,
+      vary: {
+        axis: "seed",
+        base: {
+          kind: "image",
+          model: "fixture-image",
+          settings: { references: [{ id: edited, role: "reference" }] },
+        },
+        values: [1, 2],
+      },
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const { id } = (await response.json()) as { id: number };
+  await open(page, `/images/${own}`);
+  await viewerReady(page);
+  await action(page, "Edit").click();
+  await pick(page, "Reference in Composer");
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await field.fill(typed);
+  const pictures = page
+    .getByRole("group", { name: "Chosen References", exact: true })
+    .locator("img");
+  await expect(pictures).toHaveCount(1);
+  await expect(pictures).toHaveAttribute("src", new RegExp(`/${own}/`));
+  await open(page, `/compare/${id}`);
+  await more(page).click();
+  await pick(page, "Compare in Composer");
+  await expect(field).toHaveValue(prompt);
+  await expect(pictures).toHaveCount(1);
+  await expect(pictures).toHaveAttribute("src", new RegExp(`/${edited}/`));
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Draft replaced" })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(field).toHaveValue(typed);
+  await expect(pictures).toHaveAttribute("src", new RegExp(`/${own}/`));
+});
+
 test("Compare Again runs every variant afresh as a new comparison", async ({ page, request }) => {
   const response = await request.post("/api/plugins/compare/comparisons", {
     data: {

@@ -1,7 +1,8 @@
 import { ChevronDown, Expand, Shrink } from "lucide";
 import { Show } from "solid-js";
 
-import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { withKeys } from "../../lib/shortcuts";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL } from "../../ui/video-controls";

@@ -1,6 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { touchOnly } from "../../lib/viewport";
 import { likePrompt } from "../../queries/composer";
 import { usePreferences } from "../../queries/settings";

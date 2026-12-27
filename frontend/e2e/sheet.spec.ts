@@ -1,5 +1,6 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeFilters, openFilters, searchGallery, shown } from "./helpers";
+import { closeFilters, openFilters, pick, searchGallery, shown } from "./helpers";
+import { createChat, newChat, openChat } from "./helpers-chat";
 
 test.beforeEach(async ({ page }) => {
   test.skip(!isPhone(page), "Bottom sheets are a phone layout");
@@ -39,6 +40,60 @@ test("A sheet opens and closes over the gallery where it was scrolled", async ({
   expect(await scrollY()).toBe(at);
   await closeFilters(filters);
   expect(await scrollY()).toBe(at);
+});
+
+test("A picker keeps its height as a search narrows it", async ({ page }) => {
+  await newChat(page);
+  await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  const options = picker.locator("button[data-option]");
+  await expect(options.first()).toBeVisible();
+  const place = async () => {
+    const { y, height } = (await picker.boundingBox())!;
+    return [Math.round(y), Math.round(height)];
+  };
+  // At rest once two reads agree.
+  let before: number[] = [];
+  await expect.poll(async () => String(before) === String((before = await place()))).toBe(true);
+  await picker.getByRole("textbox", { name: "Search Models" }).fill("no such model");
+  await expect(options).toHaveCount(0);
+  expect(await place()).toEqual(before);
+});
+
+test("A dialog's top edge stays put as the keyboard opens, unless it wouldn't fit", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openChat(page, await createChat(request, "Still dialog"));
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Rename…");
+  const dialog = page.getByRole("dialog", { name: /^Rename/ });
+  const field = dialog.getByRole("textbox");
+  await expect(field).toBeVisible();
+  const box = async () => (await dialog.boundingBox())!;
+  const { y: top, height } = await box();
+  // Centred until then.
+  expect(Math.abs(top + height / 2 - 400)).toBeLessThan(2);
+  const keyboard = async (room: number) => {
+    await page.setViewportSize({ width: 390, height: room });
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.style.getPropertyValue("--visual-viewport-height"),
+        ),
+      )
+      .toBe(`${room}px`);
+  };
+  await field.tap();
+  // Just room for it, then 40 px too little.
+  const fits = Math.ceil(top + height) + 16;
+  await keyboard(fits);
+  expect(Math.abs((await box()).y - top)).toBeLessThan(2);
+  await keyboard(fits - 40);
+  expect(Math.abs((await box()).y - (top - 40))).toBeLessThan(2);
+  await keyboard(800);
+  expect(Math.abs((await box()).y - top)).toBeLessThan(2);
 });
 
 // Desktop alone: phones show it as a bottom sheet.

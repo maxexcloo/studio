@@ -166,7 +166,6 @@ export const useDeleteSharedPreset = () =>
     onSuccess: (list) => queryClient.setQueryData(chatKeys.presets, list),
   }));
 /** Text and reasoning streaming in for each conversation's running turn. */
-export const useDrafts = () => useQuery(() => chatQueries.drafts());
 /** Text and reasoning streaming in for one conversation alone, so other chats' deltas never wake it. */
 export const useDraft = (id: () => string) =>
   useObserved(() => ({ ...chatQueries.drafts(), select: (drafts) => drafts[id()] }));

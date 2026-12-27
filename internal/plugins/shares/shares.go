@@ -83,12 +83,16 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		s.key = []byte(key)
 	}
 	files, _ := fs.Sub(schema, "migrations")
-	tool := plugin.Tool{Title: "Share", Mutates: true, Destructive: true, MCPOnly: true, Call: s.shareTool, InputSchema: plugin.Schema(`
-"action":{"enum":["list","create","revoke"],"description":"list an item's public links, create one or revoke one."},
-"id":{"type":"integer","description":"The gallery item."},
-"share":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action","id"`),
-		Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."}
+	tool := plugin.Tool{Title: "Share", Mutates: true, MCPOnly: true, Call: s.shareTool, InputSchema: plugin.Schema(`
+"id":{"type":"integer","description":"The gallery item."}`, `"id"`),
+		Description: "Make a public link anyone can open to an item. Only when the user asks."}
+	links := plugin.Tool{Title: "Shared Links", Mutates: true, Asks: asksRevoke, Call: s.linksTool, InputSchema: plugin.Schema(`
+"action":{"enum":["list","revoke"],"description":"list the user's public links, or revoke one."},
+"link":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action"`),
+		Description: "List the public links the user has shared, with what each opens and when it ends, or revoke one, which stops it working at once. Revoke only when the user asks."}
 	routes := []plugin.Route{
+		{Method: "GET", Path: "/links", Handler: plugin.Handle(s.links)},
+		{Method: "DELETE", Path: "/links/{link}", Handler: plugin.Handle(s.revokeLink)},
 		{Method: "GET", Path: "/media/{id}", Handler: plugin.Handle(s.list)},
 		{Method: "POST", Path: "/media/{id}", Handler: plugin.HandleStatus(http.StatusCreated, s.create)},
 		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: plugin.Handle(s.revoke)},
@@ -101,12 +105,10 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 	var observe map[string]func(int64, any)
 	if s.Enabled("chat") {
 		tool.InputSchema = plugin.Schema(`
-"action":{"enum":["list","create","revoke"],"description":"list an item's public links, or every shared chat; create one; or revoke one."},
 "id":{"type":"integer","description":"The gallery item."},
-"chat":{"type":"string","description":"In place of id, a chat: the end of its address in Studio. Leave both out to list the shared chats."},
-"share":{"type":"string","description":"revoke an item's link: its ID, from list. A chat has one link, so it needs none."}`, `"action"`)
-		tool.Description = "Make a public link anyone can open to an item or a chat, list links or revoke one. A chat's page shows its title, " +
-			"its messages so far and their pictures and videos; create again adds what was said and made since to the same link. Only when the user asks."
+"chat":{"type":"string","description":"In place of id, a chat: the end of its address in Studio."}`, ``)
+		tool.Description = "Make a public link anyone can open to an item or a chat. A chat's page shows its title, " +
+			"its messages so far and their pictures and videos; sharing it again adds what was said and made since to the same link. Only when the user asks."
 		observe = map[string]func(int64, any){plugin.ChatDeleted.Name(): s.chatDeleted}
 		routes = append([]plugin.Route{
 			{Method: "GET", Path: "/chats", Handler: plugin.Handle(s.chats)},
@@ -120,7 +122,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		Shares:     &plugin.Shares{Run: s.runLink},
 		Observe:    observe,
 		Tasks:      []func(context.Context){s.shutdown},
-		Tools:      map[string]plugin.Tool{"share": tool},
+		Tools:      map[string]plugin.Tool{"share": tool, "shared_links": links},
 		Routes:     routes,
 		Mounts:     mounts,
 	}, nil
@@ -221,27 +223,16 @@ func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plug
 
 func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Action string `json:"action"`
-		ID     int64  `json:"id"`
-		Chat   string `json:"chat"`
-		Share  string `json:"share"`
+		ID   int64  `json:"id"`
+		Chat string `json:"chat"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Chat != "" || args.ID == 0 && s.Enabled("chat") {
-		return s.chatTool(ctx, a, args.Action, args.Chat)
+	if args.Chat != "" {
+		return s.shareChat(ctx, a, chatRef{args.Chat})
 	}
-	item := itemRef{args.ID}
-	switch args.Action {
-	case "list":
-		return s.list(ctx, a, item)
-	case "create":
-		return s.create(ctx, a, item)
-	case "revoke":
-		return s.revoke(ctx, a, linkRef{item, args.Share})
-	}
-	return nil, plugin.Choose([]string{"list", "create", "revoke"})
+	return s.create(ctx, a, itemRef{args.ID})
 }
 
 // token derives a signed link's token, so only its hash and salt are stored.

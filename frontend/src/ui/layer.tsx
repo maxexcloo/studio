@@ -30,8 +30,18 @@ type LayerProps = {
   covered?: boolean;
   /** A bar under the header, such as a phone's notice. */
   notice?: JSX.Element;
+  /** What it shows starts on the header's row on a wide screen (`HEADER_ROW`), its toolbar left of Close. */
+  level?: boolean;
   children: JSX.Element;
 };
+
+/**
+ * Lifts a part of a `level` layer that starts with its toolbar onto the header's row, which the native
+ * app's layer has none of.
+ */
+export const HEADER_ROW =
+  !inApp &&
+  "lg:-mt-12 lg:rounded-tr-xl lg:[--toolbar-end:--spacing(12)] lg:[--toolbar-height:--spacing(12)]";
 
 /**
  * Settings' and Administration's frame: a large modal on desktop and a full-screen layer on phones, over
@@ -140,6 +150,10 @@ export function Layer(props: LayerProps) {
             <header
               class={[
                 "layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4",
+                // Over the toolbar beneath, whose presses it lets through.
+                !inApp &&
+                  props.level &&
+                  "lg:pointer-events-none lg:relative lg:z-(--layer-dock) lg:[&_button]:pointer-events-auto",
                 // Its notices still show here, over a page already named by the app's bar.
                 inApp && "md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-1",
               ]}

@@ -4,7 +4,8 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { play, releaseVideo } from "../../lib/play";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { useShortcuts } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { useVideoLoading } from "../../ui/loading-sign";

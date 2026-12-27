@@ -570,6 +570,18 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		))) = ?`, *filter.Video)
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
+		// The index leaves out most symbols, such as & and —, so beside words one counts only if it holds it.
+		symbols := []string{}
+		for _, word := range words {
+			if !strings.ContainsFunc(word, wordRune) {
+				symbols = append(symbols, word)
+			}
+		}
+		if len(symbols) == len(words) {
+			symbols = nil
+		} else {
+			words = slices.DeleteFunc(words, func(word string) bool { return !strings.ContainsFunc(word, wordRune) })
+		}
 		terms, values := make([]string, len(words)), []any{}
 		for i, word := range words {
 			// Each word matches as the start of one, so a search finds as it is typed.
@@ -587,7 +599,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 					WHERE length(term) BETWEEN ? AND ? AND typo(?, term)), ?) END`
 			values = append(values, lower, lower+"\U0010FFFF", exact, n-typos, n+typos, lower, exact)
 		}
-		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+strings.Join(terms, " || ' AND ' || ")+")", values...)
+		match := strings.Join(terms, " || ' AND ' || ")
+		for _, symbol := range symbols {
+			match += ` || CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ? ELSE '' END`
+			values = append(values, symbol, symbol+"\U0010FFFF", ` AND "`+strings.ReplaceAll(symbol, `"`, `""`)+`"*`)
+		}
+		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+match+")", values...)
 	}
 
 	return where, args
@@ -643,13 +660,21 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 
 // A nil verdict undoes the latest change for this item.
 func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string) (Media, error) {
-	var item Media
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	item, _, err := s.Rate(ctx, account, id, verdict)
+	return item, err
+}
+
+// Rate is Verdict, also answering the verdict the item had, which a bulk Undo gives back.
+func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {
+			return err
+		}
 		var err error
 		item, err = SetVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
-	return item, err
+	return item, was, err
 }
 
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.

@@ -5,7 +5,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
-import { useChat, useChatModels, useChatResults } from "../../queries/chat";
+import { useChat, useChatModels, useChatResults, useShowVersion } from "../../queries/chat";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -57,7 +57,8 @@ export function Thread(props: { id: string }) {
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
-    lastHeight = 0;
+    lastHeight = 0,
+    changed = -Infinity;
   const toEnd = () => {
     if (!live()) return;
     const s = scroller();
@@ -95,6 +96,10 @@ export function Thread(props: { id: string }) {
     const left = s.scrollHeight - top - s.clientHeight;
     // The very top of a short page is a jump to it, though its end is near too.
     if (left < 80 && (top || left < 1)) atEnd = true;
+    // A card swapping its parts can shrink a short thread for a moment, which clamps it to its top;
+    // back at its size, it has no resize to follow, so the end is kept here.
+    else if (atEnd && !top && lastTop < s.clientHeight && performance.now() - changed < 100)
+      return toEnd();
     // A box shrinking after a send grows the pane, which clamps its scroll up.
     else if (top < lastTop && s.clientHeight <= lastHeight) atEnd = false;
     lastTop = top;
@@ -119,9 +124,26 @@ export function Thread(props: { id: string }) {
   );
   // A search result opens at the message it matched, which flashes once in view.
   const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
+  const shows = (id: number) =>
+    chat.isSuccess && !!chat.data.messages?.some((m) => m.id === id && !m.queue);
+  // One in a version the thread isn't showing has the thread switch to it first.
+  const showVersion = useShowVersion();
+  createEffect(
+    () => {
+      const id = conversation()?.id === props.id ? found() : undefined;
+      return id && !shows(id) ? id : undefined;
+    },
+    (messageId) => {
+      if (messageId)
+        void showVersion.mutate({ id: props.id, messageId }).catch(() => setJump(undefined));
+    },
+  );
   createEffect(
     // On a phone the window scrolls the thread only once it shows it.
-    () => (chat.isSuccess && live() ? found() : undefined),
+    () => {
+      const id = live() ? found() : undefined;
+      return id && shows(id) ? id : undefined;
+    },
     (id) => {
       if (!id) return;
       atEnd = false;
@@ -157,9 +179,12 @@ export function Thread(props: { id: string }) {
     });
     follow.observe(content);
     follow.observe(pane);
+    const changes = new MutationObserver(() => (changed = performance.now()));
+    changes.observe(content, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(unreadFrame);
       follow.disconnect();
+      changes.disconnect();
     };
   });
   const sent = () => {

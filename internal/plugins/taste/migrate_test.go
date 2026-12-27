@@ -51,6 +51,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	shared := []string{"More of: lantern, red dress", "Favorite models: alpha", "Favorite LoRAs: ink",
 		"Favorite shapes: Portrait", "Less of: clutter", "Use these models less: beta",
 		"Use these shapes less: Landscape", "Never include these or anything equivalent, not even negated: Clown, neon"}
+	s := &service{Store: db}
 	for _, c := range []struct {
 		area string
 		on   bool
@@ -61,7 +62,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 		{"suggestions", true, append([]string{"Warm palettes\nSoft light"}, shared...)},
 		{"chats", false, []string{"Never include these or anything equivalent, not even negated: Clown, neon"}},
 	} {
-		steering, err := SteeringFor(ctx, db, a.ID, c.area)
+		steering, err := s.steering(ctx, a.ID, c.area)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +77,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 			t.Errorf("%s switch not kept: on=%v %q", c.area, steering.On, lines)
 		}
 	}
-	p, err := SteeringFor(ctx, db, a.ID, "dream")
+	p, err := s.steering(ctx, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}

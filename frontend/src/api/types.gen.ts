@@ -345,6 +345,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/shares/links/{link}": {
+    params: { "link": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -1513,6 +1521,14 @@ export interface StudioRoutes {
     response: Array<SharesChatLink> | null;
     transport: "json";
   };
+  "GET /api/plugins/shares/links": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesSharedLink> | null;
+    transport: "json";
+  };
   "GET /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1584,22 +1600,6 @@ export interface StudioRoutes {
     request: void;
     response: HttpapiReadiness;
     transport: "json";
-  };
-  "GET /api/reference-assets": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "limit"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; };
-    transport: "json";
-  };
-  "GET /api/reference-assets/{id}/file": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: { "Range"?: string; };
-    request: void;
-    response: Blob;
-    transport: "binary";
   };
   "GET /api/services/status": {
     params: Record<string, never>;
@@ -3335,6 +3335,7 @@ export interface StudioEventMap {
   "shares.chat.changed": SharesChatChange;
   "shares.created": SharesLinkChange;
   "shares.revoked": SharesLinkChange;
+  "shares.run.changed": SharesRunChange;
   "storyboard.changed": StoryboardChange;
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
@@ -3426,6 +3427,7 @@ export const STUDIO_EVENT_NAMES = [
   "shares.chat.changed",
   "shares.created",
   "shares.revoked",
+  "shares.run.changed",
   "storyboard.changed",
   "taste.changed",
   "taste.refreshing",
@@ -3865,7 +3867,7 @@ export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runn
 
 export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
-export type HttpapiBulkResult = { "error"?: string; "id": number; };
+export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
 
 export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: number; "waiting"?: number; };
 
@@ -4243,9 +4245,9 @@ export type RedditPost = { "author": string; "comments": number; "created": numb
 
 export type RedditPostInput = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMediaInput> | null; "metadata"?: MediaAIMetadataInput | null; "nsfw"?: boolean; "preview"?: string; "score"?: number | null; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 
-export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
-export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
 export type RedditPostMetadata = { "metadata": MediaAIMetadata | null; };
 
@@ -4265,7 +4267,7 @@ export type RedditSubredditStanding = { "status": string; };
 
 export type SharesChatChange = { "chatId": string; };
 
-export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
+export type SharesChatLink = { "chatId": string; "createdAt": number; "id": string; "title": string; "url"?: string; };
 
 export type SharesLinkChange = { "id": string; "mediaId": number; };
 
@@ -4273,9 +4275,13 @@ export type SharesListed = { "createdAt": number; "id": string; "url"?: string; 
 
 export type SharesNewLink = { "createdAt": number; "id": string; "url": string; };
 
+export type SharesRunChange = { "id": string; };
+
 export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
 
 export type SharesSharedItem = { "height": number; "id": number; "kind": string; "width": number; };
+
+export type SharesSharedLink = { "chatId"?: string; "createdAt": number; "endsAt"?: number; "id": string; "kind": string; "media"?: Array<number>; "mediaKind"?: string; "title": string; "url"?: string; };
 
 export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "role": string; "text": string; };
 

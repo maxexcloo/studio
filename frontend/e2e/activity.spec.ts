@@ -399,6 +399,75 @@ test.describe(() => {
     const queue = await openActivity(page);
     await expect(queue.getByText("Paused by an administrator.")).toBeVisible();
   });
+
+  test("On a phone a waiting name shows whole, moves from its menu and, held, gives no time", async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), "a computer keeps the arrows beside the name");
+    const name = "Lighthouse Above a Cove";
+    const job = (id: number, title: string) => ({
+      createdAt: id,
+      groupId: id,
+      id,
+      kind: "image",
+      line: id,
+      model: "fixture-image",
+      origin: "composer",
+      progress: 0,
+      prompt: title,
+      title,
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "queued",
+      updatedAt: id,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({ json: { items: [job(1, "Harbour at Dusk"), job(2, name)] } }),
+    );
+    await page.route("**/api/models/times", (route) =>
+      route.fulfill({ json: { "fixture-image": 4300 } }),
+    );
+    await page.route("**/api/queue", (route) =>
+      route.fulfill({
+        json: {
+          done: null,
+          failed: 0,
+          held: true,
+          heldGroups: [],
+          heldModels: [],
+          paused: false,
+          queued: 2,
+          running: 0,
+        },
+      }),
+    );
+    await page.route("**/api/services/status", async (route) => {
+      const services: { id: string }[] = await (await route.fetch()).json();
+      await route.fulfill({
+        json: services.map((s) => ({ ...s, queued: s.id === "text" ? 0 : 2, running: 0 })),
+      });
+    });
+    const moves: unknown[] = [];
+    await page.route("**/api/queue/position", (route) => {
+      moves.push(route.request().postDataJSON());
+      return route.fulfill({ json: [] });
+    });
+    const queue = await openActivity(page);
+    const title = queue.getByText(name, { exact: true });
+    await expect(title).toBeVisible();
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(queue.getByText(/^Images · Paused/)).toBeVisible();
+    await expect(queue.getByText(/Busy|Usually|Starts in/)).toHaveCount(0);
+    await expect(queue.getByRole("button", { name: "Move Job Up", exact: true })).toHaveCount(0);
+    await queue
+      .locator('[data-activity-job="2"]')
+      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
+    await expect.poll(() => moves).toEqual([{ ids: [2], position: 0 }]);
+  });
 });
 
 test("Generate on a phone says Sent before the composer closes", async ({ page }) => {

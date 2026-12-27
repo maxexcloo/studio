@@ -16,12 +16,13 @@ import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
-import { shared } from "../../queries/client";
+import { ready, shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { useObserved, useObservedPages } from "../../queries/observed";
 import { useMe, usePreferences } from "../../queries/settings";
+import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { page, TABS } from "../shell/pages";
@@ -79,6 +80,10 @@ export function Results(props: {
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
   const label = () => TABS[galleryPage(props.kind)].label;
+  const collections = useCollections();
+  const collectionGone = () =>
+    c().view.startsWith("collection:") &&
+    ready(collections)?.every((x) => `collection:${x.id}` !== c().view);
   // Items before a date jump in the list's order, read backwards from the jump; without a jump this is the main list's own (cached) query.
   const newer = useMediaList(() => {
     const t = transient(props.kind);
@@ -260,6 +265,10 @@ export function Results(props: {
             </Match>
             <Match when={meaning() && described.isLoading}>
               <LoadingState label="Searching" />
+            </Match>
+            {/* A saved view outlives the collection it was saved in. */}
+            <Match when={collectionGone()}>
+              <Empty>Collection Deleted</Empty>
             </Match>
             <Match when={narrowed(props.kind)}>
               <Empty>No Matches</Empty>

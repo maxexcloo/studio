@@ -10,7 +10,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
 import { ownSize } from "../composer/profile";
 import { originName } from "../gallery/origins";
-import { plainModelName } from "./facts";
+import { mediaLoraNames, plainModelName } from "./facts";
 
 /** Whether the item's pixel area matches its model's default size (within rounding across aspects). */
 function isDefaultSize(m: StoreMedia, listed?: Model) {
@@ -26,6 +26,9 @@ function compactDay(t: number) {
   return day === "Today" || day === "Yesterday" ? day : day.replace(/^[A-Za-z]+,\s*/, "");
 }
 
+/** Text that moves to the next line whole. */
+const unbroken = (text: string) => text.replace(/\s/g, "\u00a0");
+
 // Audio's size is its picture's, which says nothing about it; default steps and sizes stay in Details.
 const meta = (m: StoreMedia, model: string, listed?: Model) => {
   const defaultSteps = listed?.capabilities.defaultSteps ?? listed?.capabilities.fixedSteps;
@@ -40,6 +43,7 @@ const meta = (m: StoreMedia, model: string, listed?: Model) => {
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)
+    .map(unbroken)
     .join(" · ");
 };
 
@@ -58,21 +62,12 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     const raw = listed ? listed.name : named(id, it().modelName);
     return { id, listed, name: raw && !isAdmin(me) ? plainModelName(raw) : raw };
   };
-  const loras = () =>
-    (it().settings.loras ?? [])
-      .map((l) => {
-        const name = named(l.name, loraTitle(l.name), it().loraNames?.[l.name]);
-        if (!name) return "";
-        const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
-        return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
-      })
-      .filter(Boolean);
   const time = () => `${timeLabel(it().createdAt)}, ${compactDay(it().createdAt)}`;
   const rest = () =>
     [
-      ...loras(),
+      ...mediaLoraNames(it(), loraTitle),
       meta(it(), model().name ?? model().id, model().listed),
-      it().title || it().kind === "audio" ? time() : "",
+      it().title || it().kind === "audio" ? unbroken(time()) : "",
     ]
       .filter(Boolean)
       .join(" · ");

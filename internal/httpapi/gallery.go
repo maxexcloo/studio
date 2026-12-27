@@ -336,31 +336,27 @@ func (a API) rate(ctx context.Context, account store.Account, in verdictForm) (s
 	if !validVerdict(in.Verdict) {
 		return store.Media{}, plugin.ToolError{Message: "Choose star, hide or neutral"}
 	}
-	return a.setVerdict(ctx, account, in.ID, &in.Verdict)
+	item, _, err := a.setVerdict(ctx, account, in.ID, &in.Verdict)
+	return item, err
 }
 
 func (a API) undoVerdict(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
-	return a.setVerdict(ctx, account, in.ID, nil)
+	item, _, err := a.setVerdict(ctx, account, in.ID, nil)
+	return item, err
 }
 
-func (a API) setVerdict(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, error) {
-	liking := verdict != nil && *verdict == "star"
-	wasStar := false
-	if liking {
-		if prev, err := a.DB.Media(ctx, account.ID, id); err == nil {
-			wasStar = prev.Verdict == "star"
-		}
-	}
-	item, err := a.DB.Verdict(ctx, account.ID, id, verdict)
+// setVerdict also answers the verdict the item had.
+func (a API) setVerdict(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, string, error) {
+	item, was, err := a.DB.Rate(ctx, account.ID, id, verdict)
 	if err == nil {
 		store.MediaVerdict.Publish(a.Events.Publish, account.ID, item)
-		if liking && !wasStar && a.Queue != nil {
+		if verdict != nil && *verdict == "star" && was != "star" && a.Queue != nil {
 			if err := a.Queue.PromoteLiked(ctx, account, item.ID); err != nil {
 				slog.Warn("upgrade a liked bulk draft", "media", item.ID, "error", err)
 			}
 		}
 	}
-	return item, itemError(err)
+	return item, was, itemError(err)
 }
 
 type reportForm struct {

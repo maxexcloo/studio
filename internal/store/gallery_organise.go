@@ -540,19 +540,8 @@ func (s *Store) SaveCollection(ctx context.Context, account int64, c Collection,
 			if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_collection_media WHERE account_id=? AND collection_id=?`, account, c.ID); err != nil {
 				return err
 			}
-			raw, _ := json.Marshal(*ids)
-			result, err := tx.ExecContext(ctx, `INSERT INTO gallery_collection_media
-			   SELECT ?1,?2,m.id FROM json_each(?3) j JOIN media m ON m.id=j.value
-			   WHERE m.account_id=?1 AND m.deleted_at IS NULL AND m.hidden=0`, account, c.ID, string(raw))
-			if err != nil {
+			if err := collectMedia(ctx, tx, account, c.ID, *ids); err != nil {
 				return err
-			}
-			n, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if n != int64(len(*ids)) {
-				return sql.ErrNoRows
 			}
 		}
 		return countCollection(ctx, tx, account, &c)
@@ -564,31 +553,32 @@ func (s *Store) SaveCollection(ctx context.Context, account int64, c Collection,
 // Adding refuses media the account cannot see; adding a member twice is harmless.
 func (s *Store) ChangeCollectionMedia(ctx context.Context, account int64, id string, ids []int64, add bool) (Collection, error) {
 	c := Collection{ID: id}
-	raw, _ := json.Marshal(ids)
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT name FROM gallery_collections WHERE account_id=? AND id=?`, account, id).Scan(&c.Name); err != nil {
 			return err
 		}
 		if add {
-			var visible int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM json_each(?2) j JOIN media m ON m.id=j.value
-			   WHERE m.account_id=?1 AND m.deleted_at IS NULL AND m.hidden=0`, account, string(raw)).Scan(&visible); err != nil {
-				return err
-			}
-			if visible != len(ids) {
-				return sql.ErrNoRows
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_collection_media SELECT ?1,?2,j.value FROM json_each(?3) j
-			   WHERE true ON CONFLICT DO NOTHING`, account, id, string(raw)); err != nil {
+			if err := collectMedia(ctx, tx, account, id, ids); err != nil {
 				return err
 			}
 		} else if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_collection_media
-		   WHERE account_id=? AND collection_id=? AND media_id IN (SELECT value FROM json_each(?))`, account, id, string(raw)); err != nil {
+		   WHERE account_id=? AND collection_id=? AND media_id IN (SELECT value FROM json_each(?))`, account, id, jsonIDs(ids)); err != nil {
 			return err
 		}
 		return countCollection(ctx, tx, account, &c)
 	})
 	return c, err
+}
+
+// collectMedia adds the visible items ids stand for to a collection.
+func collectMedia(ctx context.Context, tx *sql.Tx, account int64, id string, ids []int64) error {
+	ids, err := visibleIDs(ctx, tx, account, ids)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO gallery_collection_media SELECT ?1,?2,j.value FROM json_each(?3) j
+	   WHERE true ON CONFLICT DO NOTHING`, account, id, jsonIDs(ids))
+	return err
 }
 
 func countCollection(ctx context.Context, tx *sql.Tx, account int64, c *Collection) error {

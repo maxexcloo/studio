@@ -7,7 +7,8 @@ import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
 import {
@@ -30,7 +31,7 @@ import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { recreate } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
-import { contrast } from "../gallery/differences";
+import { contrast } from "../gallery/contrast";
 import { newTrailPath } from "../iterate/shown";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";

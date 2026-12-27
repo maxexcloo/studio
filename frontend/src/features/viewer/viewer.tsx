@@ -3,7 +3,8 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { noop, ready, reportError } from "../../queries/client";
@@ -411,13 +412,14 @@ export default function Viewer() {
         !ui() ? setUi(true) : sheet() ? setSheet(false) : wide() ? togglePanel() : pswp?.close(),
     },
   ];
-  // Accept lists only on a Dream discard; playback, zoom, edit and upscale follow the item's kind.
+  // Accept takes Dislike's place on a Dream discard, as on its bar; playback, zoom, edit and upscale follow the item's kind.
   const zoomLabels = new Set(zoom.map((s) => s.label));
   const playLabels = new Set([k.play.label, k.back.label, k.forward.label]);
   useShortcuts("Viewer", () => {
-    const kind = item()?.kind;
+    const kind = item()?.kind,
+      discard = !!item() && !!acceptable()?.ids.includes(item()!.id);
     return keys.filter((s) => {
-      if (s.label === k.accept.label && !acceptable()) return false;
+      if (s.label === (discard ? k.dislike : k.accept).label) return false;
       if (kind === "image" && playLabels.has(s.label)) return false;
       if (kind === "video" && zoomLabels.has(s.label)) return false;
       if (
