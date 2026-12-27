@@ -30,13 +30,13 @@ var (
 		image images picture pictures photo photos video videos clip clips prompt prompts result results version versions model models
 		background worries worry problem problems thanks thank need idea ideas reason doubt way longer matter rush hurry mind
 		change changes changing alter altering losing make making use using add adding keep keeping try do doing go get let
-		want sense wait stop same different better sure can could would will`)
+		want sense wait stop same different better sure can could would will though lora loras lora's`)
 	media = set("image images picture pictures photo photos video videos clip clips shot shots")
 	// boilerplate marks a quality tag that says nothing of taste.
 	boilerplate = set("quality lowres res resolution anatomy blurry blur artifact artifacts artefact artefacts deformed disfigured mutated mutation malformed ugly bad worst poorly error cropped jpeg masterpiece detailed 4k 8k hd uhd")
 	// noise are generic photography and format words that say nothing of taste on their own.
 	noise = set(`shot shots photograph photographs photography photo photos image images picture pictures full early late long short single
-		look looks looking style styles input output resolution frame framed format view scene subject composition camera lens`)
+		look looks looking extreme contrast contrasts style styles input output resolution frame framed format view scene subject composition camera lens`)
 	// limits are abstract bounds rather than anything a picture shows: "no taboos" asks for none.
 	limits  = set("taboo taboos limit limits limitation limitations restriction restrictions rule rules filter filters boundaries censorship")
 	actions = set(`add adding include including use using put putting show showing draw drawing give giving make making generate generating
