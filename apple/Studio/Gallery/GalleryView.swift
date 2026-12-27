@@ -28,6 +28,7 @@ struct GalleryView: View {
   var body: some View {
     let list = list
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
+      .safeAreaBar(edge: .top, spacing: 0) { if root, selection == nil { views } }
       .overlay { placeholder(list) }
       .navigationTitle(title)
       #if os(iOS)
@@ -38,7 +39,7 @@ struct GalleryView: View {
       #endif
       .toolbar { toolbar(list) }
       #if os(macOS)
-        .toolbar(removing: query.similar.isEmpty && query.ids.isEmpty ? .title : nil)
+        .toolbar(removing: root ? .title : nil)
       #endif
       .searchable(text: $search, prompt: "Search \(query.kind.title)")
       #if os(iOS)
@@ -108,22 +109,20 @@ struct GalleryView: View {
       }
       ToolbarItemGroup(placement: actions) { SelectionActions(ids: selection.sorted(by: >), deleting: $deleting) }
     } else {
-      if query.similar.isEmpty, query.ids.isEmpty {
-        ToolbarItem(placement: titlePlacement) { places }
+      if root {
+        ToolbarItem(placement: titlePlacement) { kinds }
+        ToolbarItem(placement: .navigation) { AccountMenu() }
       }
       ToolbarItemGroup(placement: .primaryAction) {
+        Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
         Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
           .badge(query.filters)
-        Menu("View", systemImage: "ellipsis") { options(list) }
       }
       #if os(macOS)
         ToolbarItem(placement: .primaryAction) {
           Button("Create", systemImage: "plus") { router.sheet = .composer(.blank) }
         }
       #endif
-      if root {
-        ToolbarItem(placement: .navigation) { AccountMenu() }
-      }
     }
   }
 
@@ -144,68 +143,82 @@ struct GalleryView: View {
     #endif
   }
 
-  /// The gallery's kinds and views, under its title.
-  private var places: some View {
-    Menu {
-      Picker("Kind", selection: $query.kind) {
-        ForEach(GalleryQuery.Kind.allCases) { Label($0.title, systemImage: $0.symbol) }
+  private var compact: Bool {
+    #if os(iOS)
+      sizeClass == .compact
+    #else
+      false
+    #endif
+  }
+
+  private var kinds: some View {
+    Picker("Kind", selection: $query.kind) {
+      ForEach(GalleryQuery.Kind.allCases) { kind in
+        if compact { Image(systemName: kind.symbol).accessibilityLabel(kind.title) } else { Text(kind.title) }
       }
-      .pickerStyle(.inline)
-      .labelsHidden()
-      ForEach([GalleryScope.grouped, GalleryScope.kept, GalleryScope.brought], id: \.self) { group in
-        Section { scopes(group.filter(offers)) }
-      }
-      if !collections.isEmpty {
-        Menu("Collections", systemImage: "folder") {
-          scopes(collections.map { .collection(id: $0.id, name: $0.name) })
-        }
-      }
-      if root {
-        Section {
+    }
+    .pickerStyle(.segmented)
+    .fixedSize()
+    .accessibilityIdentifier("gallery-kinds")
+  }
+
+  /// The gallery's views and the parts of Studio beside them, one tap each, with Select kept in reach.
+  private var views: some View {
+    HStack(spacing: 8) {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
+            Chip(title: scope.title, count: counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
+          }
+          if !collections.isEmpty {
+            Menu {
+              Picker("Collection", selection: $query.view) {
+                ForEach(collections, id: \.id) { Text($0.name).tag(GalleryScope.collection(id: $0.id, name: $0.name)) }
+              }
+              .pickerStyle(.inline)
+            } label: {
+              Label(query.view.collection == nil ? "Collections" : query.view.title, systemImage: "folder")
+            }
+            .buttonStyle(.bordered)
+            .tint(query.view.collection == nil ? .secondary : .accentColor)
+          }
+          Divider().frame(height: 20)
           Button("Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.iterate) }
           if session.offers(.comparisons) {
-            Button("Comparisons", systemImage: "rectangle.split.2x1") { router.open(.comparisons) }
+            Button("Compare", systemImage: "rectangle.split.2x1") { router.open(.comparisons) }
           }
           if session.offers(.storyboards) {
             Button("Storyboards", systemImage: "rectangle.3.group") { router.open(.storyboards) }
           }
           Button("Characters", systemImage: "person.crop.rectangle.stack") { router.open(.characters) }
         }
+        .padding(.leading, 12)
       }
-    } label: {
-      HStack(spacing: 4) {
-        Text(title).font(.headline)
-        #if os(iOS)
-          Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-        #endif
-      }
-      .foregroundStyle(.primary)
+      .scrollIndicators(.hidden)
+      Button("Select") { selection = [] }
+        .disabled(list.items.isEmpty)
+        .padding(.trailing, 12)
     }
-    .accessibilityIdentifier("gallery-places")
-  }
-
-  private func scopes(_ scopes: [GalleryScope]) -> some View {
-    ForEach(scopes, id: \.self) { scope in
-      Toggle(isOn: Binding { query.view == scope } set: { _ in query.view = scope }) {
-        Text(scope.title)
-        if let counts, let count = scope.count(in: counts) { Text(count, format: .number) }
-      }
-    }
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .tint(.secondary)
+    .font(.subheadline)
+    .padding(.vertical, 6)
+    .accessibilityIdentifier("gallery-views")
   }
 
   private func offers(_ scope: GalleryScope) -> Bool {
     if query.kind == .audio, scope.plugin != nil { return false }
-    if scope == .archived { return query.view == scope || (counts?.archived ?? 0) > 0 }
-    return scope.plugin.map(session.has) ?? true
+    // An empty view takes no room.
+    if let counts, scope != .all, scope != query.view, scope.count(in: counts) == 0 { return false }
+    return scope.plugin.map(session.has) ?? (scope != .archived || counts != nil)
   }
 
-  @ViewBuilder private func options(_ list: MediaList) -> some View {
-    Button("Select", systemImage: "checkmark.circle") { selection = [] }
-      .disabled(list.items.isEmpty)
-    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: sort) {
+  @ViewBuilder private var options: some View {
+    Picker("Sort", selection: sort) {
       ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { Text($0.title) }
     }
-    .pickerStyle(.menu)
+    .pickerStyle(.inline)
     GridOptions()
   }
 
@@ -225,6 +238,25 @@ struct GalleryView: View {
   }
 }
 
+/// One of the gallery's views, filled in while it shows.
+private struct Chip: View {
+  let title: String
+  let count: Int?
+  let on: Bool
+  let choose: () -> Void
+
+  var body: some View {
+    Button(action: choose) {
+      HStack(spacing: 5) {
+        Text(title)
+        if let count { Text(count, format: .number.notation(.compactName)).monospacedDigit().opacity(0.6) }
+      }
+    }
+    .tint(on ? .accentColor : .secondary)
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
 /// What a selection can have done to it.
 private struct SelectionActions: View {
   @Environment(Session.self) private var session
@@ -237,11 +269,10 @@ private struct SelectionActions: View {
       .disabled(ids.isEmpty)
     Button("Dislike", systemImage: "hand.thumbsdown") { Task { await session.rate(ids, .hide) } }
       .disabled(ids.isEmpty)
-    Menu("More", systemImage: "ellipsis") {
-      Button("Add to Collection…", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }
-      Button("Delete", systemImage: "trash", role: .destructive) { deleting = ids }
-    }
-    .disabled(ids.isEmpty)
+    Button("Add to Collection", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }
+      .disabled(ids.isEmpty)
+    Button("Delete", systemImage: "trash", role: .destructive) { deleting = ids }
+      .disabled(ids.isEmpty)
   }
 }
 
