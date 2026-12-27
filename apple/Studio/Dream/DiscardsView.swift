@@ -126,7 +126,7 @@ struct DiscardsView: View {
 
   private func load() async {
     let (session, kind) = (session, kind)
-    await discards.load { cursor in
+    await discards.load(kind) { cursor in
       let page = try await session.send(API.getDreamPast(choice: "discarded", cursor: cursor, kind: kind.isEmpty ? nil : kind))
       guard !page.results.isEmpty else { return ([], page.nextCursor) }
       let ids = page.results.map(\.mediaId)

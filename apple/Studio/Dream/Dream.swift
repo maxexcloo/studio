@@ -219,7 +219,10 @@ final class Dream {
     case .characterSaved, .characterDeleted: characters.changed()
     case .jobQueued, .jobProgress, .jobDone, .jobFailed, .jobCancelled: deck.receive(job: event)
     case .mediaUpdated(let item): deck.receive(item)
-    case .mediaDeleted, .galleryPurged: deck.page.changed()
+    case .mediaDeleted, .galleryPurged:
+      deck.page.changed()
+      pastChanges += 1
+      projectChanges += 1
     case .reset:
       [state.changed, count.changed, morning.changed, inbox.changed, projects.changed, rates.changed].forEach { $0() }
       taste.changed()
