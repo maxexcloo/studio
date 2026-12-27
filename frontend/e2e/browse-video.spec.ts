@@ -144,10 +144,14 @@ test("Recreate With AI recreates a browsed video with a video model @shared", as
   await openSource(page, "Reddit");
   const card = browser(page).locator("article[data-post=heron1]");
   await card.getByRole("button", { name: "More", exact: true }).click();
-  await pick(page, "Recreate");
-  await expect(page.getByRole("menuitem", { name: "Recreate Image With AI" })).toBeVisible();
-  await pick(page, "Recreate Video With AI");
-  await expect(page.getByRole("menuitem", { name: "Prompt & Start Frame" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Recreate Image With AI", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "More in Recreate Video With AI", exact: true }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Prompt & Start Frame", exact: true }),
+  ).toBeVisible();
   await pick(page, "Prompt Only");
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(

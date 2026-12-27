@@ -172,7 +172,7 @@ test("Civitai puts an image in a new collection, which Liked narrows to", async 
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
   // Like holds Liked, the collections and a new one.
-  await page.getByRole("menuitem", { name: "Like", exact: true }).click();
+  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
   const name = unique("Herons");

@@ -9,13 +9,13 @@ test("Recreate's More Like This offers Count, the other models, Original Model a
   const [made] = (await generate(request, { prompt })).results;
   const more = page.getByRole("menuitem", { name: "More Like This", exact: true });
   const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
-  const menu = async () => {
+  const menu = async (splitMore = true) => {
     await open(page, "/images");
     await searchFor(page, prompt, 1);
     await tile(page, made!).click({ button: "right" });
-    await item("Recreate").click();
+    await item("More in Recreate").click();
     await expect(more).toBeVisible();
-    await more.click();
+    await (splitMore ? item("More in More Like This") : more).click();
   };
   const sent = () =>
     page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/plugins/chat/more"));
@@ -38,13 +38,22 @@ test("Recreate's More Like This offers Count, the other models, Original Model a
   expect(body).toMatchObject({ id: made, count: 4 });
   expect(body.generationModel).toBeUndefined();
 
-  // The item's model fails in Radiance.
+  // Clicking the split More Like This label runs its default action directly without opening its submenu.
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, made!).click({ button: "right" });
+  await item("More in Recreate").click();
+  const direct = sent();
+  await more.click();
+  expect((await direct).postDataJSON()).toMatchObject({ id: made, count: 4 });
+
+  // The item's model fails in Radiance, so More Like This has no direct default and opens the model list.
   await page.route("**/api/models", async (route) => {
     const models = await (await route.fetch()).json();
     for (const m of models.data) if (m.id === "fixture-image") m.state = "failed";
     await route.fulfill({ json: models });
   });
-  await menu();
+  await menu(false);
   await expect(page.getByRole("menuitem", { name: /^Original Model/ })).toHaveAttribute(
     "aria-disabled",
     "true",
@@ -68,8 +77,8 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   await searchFor(page, prompt, 1);
   const menu = async () => {
     await tile(page, made!).click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
+    await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
+    await page.getByRole("menuitem", { name: "More in Run Again", exact: true }).click();
   };
   await page.route("**/api/jobs", (route) =>
     route.request().method() === "POST"
@@ -110,8 +119,8 @@ test("More Like This offers Count with no other model to run on @shared", async 
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   await tile(page, made!).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
-  await page.getByRole("menuitem", { name: "More Like This", exact: true }).click();
+  await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
+  await page.getByRole("menuitem", { name: "More in More Like This", exact: true }).click();
   // Recreate has a Count of its own, so More Like This's is found in its submenu.
   await page
     .getByRole("menu")

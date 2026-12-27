@@ -220,6 +220,7 @@ export function useEditMenu(ctx: {
     ];
   };
   /** Edit in Composer, as its row runs it: nothing while no model edits. */
-  const inComposer = (m: StoreMedia) => void (editable(m).length && ctx.editInComposer(m));
-  return Object.assign(menu, { inComposer });
+  const canCompose = (m: StoreMedia) => editable(m).length > 0;
+  const inComposer = (m: StoreMedia) => void (canCompose(m) && ctx.editInComposer(m));
+  return Object.assign(menu, { canCompose, inComposer });
 }

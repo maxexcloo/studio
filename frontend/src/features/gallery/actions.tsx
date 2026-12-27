@@ -117,11 +117,16 @@ export function useItemActions(options: Options = {}) {
     const share = shareOne(m);
     const { copies, revoke } = copy(m);
     const accept = options.accept?.(m);
+    const recreateDefault = menus.recreate.defaultRun(m);
     return divide([
       {
         id: "animate",
         group: "create",
         ...createAction("animate", m.id, m.kind === "video"),
+        ...(menus.animate.canCompose(m) && {
+          split: true,
+          onSelect: () => menus.animate.inComposer(m),
+        }),
         get items() {
           return menus.animate(m);
         },
@@ -131,6 +136,11 @@ export function useItemActions(options: Options = {}) {
         id: "edit",
         group: "create",
         ...createAction("edit", m.id),
+        ...(m.kind === "image" &&
+          menus.edit.canCompose(m) && {
+            split: true,
+            onSelect: () => menus.edit.inComposer(m),
+          }),
         get items() {
           return menus.edit(m);
         },
@@ -140,6 +150,7 @@ export function useItemActions(options: Options = {}) {
         id: "recreate",
         group: "create",
         ...createAction("recreate", m.id),
+        ...(recreateDefault && { split: true, onSelect: recreateDefault }),
         get items() {
           return menus.recreate(m);
         },
@@ -149,6 +160,10 @@ export function useItemActions(options: Options = {}) {
         id: "upscale",
         group: "create",
         ...createAction("upscale"),
+        ...(menus.upscale.grows(m) && {
+          split: true,
+          onSelect: () => menus.upscale.runDefault(m),
+        }),
         get items() {
           return menus.upscale(m);
         },

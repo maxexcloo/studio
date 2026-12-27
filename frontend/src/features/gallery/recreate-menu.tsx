@@ -36,6 +36,7 @@ export const runMenu = (
   if (picked.disabled) return picked;
   return {
     ...picked,
+    split: true,
     onSelect: rerun(m, row, run).onSelect,
     items: [
       ...settings,
@@ -94,7 +95,7 @@ export function useRecreateMenu(ctx: {
     review = useReviewFirst(),
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
-  return (m: StoreMedia, suggest = true): MenuItem[] => {
+  const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
     const ideas =
       suggest && ctx.writing()
         ? ctx.suggestions.items("recreate", m)
@@ -154,6 +155,8 @@ export function useRecreateMenu(ctx: {
                 {
                   label: "Recreate Image With AI",
                   icon: icon(Image),
+                  split: true,
+                  onSelect: () => ai.run(m, true, undefined, "image"),
                   items: byLabel([
                     {
                       label: m.kind === "video" ? "Prompt & Opening Frame" : "Prompt & Image",
@@ -177,6 +180,8 @@ export function useRecreateMenu(ctx: {
                 {
                   label: "Recreate Video With AI",
                   icon: icon(Film),
+                  split: true,
+                  onSelect: () => ai.run(m, true, undefined, "video"),
                   items: byLabel([
                     {
                       label: m.kind === "video" ? "Prompt & Start Frame" : "Prompt & Image",
@@ -238,4 +243,12 @@ export function useRecreateMenu(ctx: {
       ...group(composer),
     ];
   };
+  /** Default Recreate action when clicking the label directly: Run Again, else AI recreate or Composer. */
+  const defaultRun = (m: StoreMedia): (() => void) | undefined => {
+    if (m.prompt.trim()) return () => void again(m, keptSeed(m));
+    if (ai.available("image")) return () => ai.run(m, true, undefined, "image");
+    if (m.kind !== "audio") return () => ctx.recreateInComposer(m);
+    return undefined;
+  };
+  return Object.assign(menu, { defaultRun });
 }
