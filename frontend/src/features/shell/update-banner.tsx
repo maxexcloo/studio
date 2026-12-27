@@ -2,23 +2,29 @@ import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { onUpdateReady, update } from "../../pwa/register";
-import { useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { SNACKBAR } from "../../ui/notice-slot";
 
 const BinaryUpdateBanner = lazy(() => import("./binary-update-banner"));
+const RestartBanner = lazy(() => import("./restart-banner"));
 
 const [updateReady, setUpdateReady] = createSignal(
   new URLSearchParams(location.search).has("update"),
 );
 onUpdateReady(() => setUpdateReady(true));
 
-function AdminBinaryUpdate() {
+function AdminBanners() {
   const me = useMe();
   return (
-    <Show when={me.data?.updates}>
-      <BinaryUpdateBanner />
-    </Show>
+    <>
+      <Show when={me.data?.updates}>
+        <BinaryUpdateBanner />
+      </Show>
+      <Show when={isAdmin(me)}>
+        <RestartBanner />
+      </Show>
+    </>
   );
 }
 
@@ -50,7 +56,7 @@ export function UpdateBanner() {
       </Show>
       <Show when={!updateReady()}>
         <Loading fallback={null}>
-          <AdminBinaryUpdate />
+          <AdminBanners />
         </Loading>
       </Show>
     </>

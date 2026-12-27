@@ -29,6 +29,8 @@ export function Sections(props: {
   sections: Section[];
   /** The section it opens on before any visit. */
   first: string;
+  /** A bar under the header. */
+  notice?: JSX.Element;
   children?: JSX.Element;
 }) {
   const bodies = new Map<string, HTMLElement>();
@@ -110,6 +112,7 @@ export function Sections(props: {
       scroller={() => bodies.get(current()?.id ?? "")}
       place={() => current()?.id ?? ""}
       covered={!!browsing()}
+      notice={props.notice}
     >
       <Guard what={props.name}>
         <Loading

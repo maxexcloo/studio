@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,12 +56,22 @@ func (a API) connections(_ context.Context, account store.Account, _ plugin.None
 	return connections{a.connectionList()}, nil
 }
 
-// connectionsHealth asks every connection, at once, whether it answers.
-func (a API) connectionsHealth(ctx context.Context, account store.Account, _ plugin.None) (connectionsHealth, error) {
+type connectionHealthQuery struct {
+	ID string `json:"-" query:"id"`
+}
+
+// connectionsHealth asks every connection (or one named by id), at once, whether it answers.
+func (a API) connectionsHealth(ctx context.Context, account store.Account, in connectionHealthQuery) (connectionsHealth, error) {
 	if err := administrators(account); err != nil {
 		return connectionsHealth{}, err
 	}
 	list := a.connectionList()
+	if in.ID != "" {
+		list = slices.DeleteFunc(list, func(c connection) bool { return c.ID != in.ID })
+		if len(list) == 0 {
+			return connectionsHealth{}, plugin.Refuse(http.StatusNotFound, "Connection not found")
+		}
+	}
 	health := make([]connectionHealth, len(list))
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -75,6 +86,10 @@ func (a API) connectionsHealth(ctx context.Context, account store.Account, _ plu
 	}
 	wg.Wait()
 	return connectionsHealth{health}, nil
+}
+
+func (a API) allConnectionsHealth(ctx context.Context, account store.Account, _ plugin.None) (connectionsHealth, error) {
+	return a.connectionsHealth(ctx, account, connectionHealthQuery{})
 }
 
 func (a API) connectionList() []connection {

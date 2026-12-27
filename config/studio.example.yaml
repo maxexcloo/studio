@@ -186,7 +186,7 @@
 #     url: https://cloud-gateway.example.org
 #     # Environment variable holding the media gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Extra hostnames Studio may download cloud media from. (app)
+#     # Extra hostnames Studio may download cloud media from. Grok's are always allowed. (app)
 #     media-hosts: [media.example.org]
 #     # Optional provider credit balance endpoints (DeepSeek or Refuseless).
 #     text-credits:

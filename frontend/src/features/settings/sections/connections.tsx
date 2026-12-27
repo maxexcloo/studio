@@ -1,88 +1,105 @@
 import { useQuery } from "@tanstack/solid-query";
-import { ExternalLink } from "lucide";
+import { Circle, CircleCheck, CircleX, ExternalLink } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import type { HttpapiConnection } from "../../../api/types.gen";
+import type { HttpapiConnectionHealth } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
+import { testConnections } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Spinner } from "../../../ui/empty";
 import { EnvCallout } from "../../../ui/env-callout";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
+import { Toolbar } from "../../../ui/toolbar";
 import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
 
+/** Test's mark: a shape and a word as well as a colour. */
+const STATES = {
+  bad: { icon: CircleX, label: "Failed", tone: "text-danger" },
+  good: { icon: CircleCheck, label: "Working", tone: "text-success" },
+  unchecked: { icon: Circle, label: "Not Tested", tone: "text-muted" },
+};
+
 /**
  * Administration › Connections: each outside service Studio and its running plugins reach, by
- * name, with what uses it, whether it answers, its key's variable and the settings that say how to
- * reach it, and the cloud's credit while Cloud runs.
+ * name, with what uses it, its key's variable, whether it worked when last tested, the settings that
+ * say how to reach it, and the cloud's credit while Cloud runs.
  */
 export default function Connections() {
   const me = useMe();
   const list = useQuery(() => settingsQueries.connections());
-  const health = useQuery(() => settingsQueries.connectionHealth());
-  const [testingId, setTestingId] = createSignal<string | null>(null);
+  const [results, setResults] = createSignal<Record<string, HttpapiConnectionHealth>>({});
+  const [testing, setTesting] = createSignal<readonly string[]>([]);
+  const [testingAll, setTestingAll] = createSignal(false);
   const named = (name: string) => (list.data ?? []).filter((c) => c.name === name);
-  const checking = (c: HttpapiConnection) =>
-    health.isFetching || !health.data?.find((x) => x.id === c.id);
-  const statusText = (c: HttpapiConnection) => {
-    const h = health.data?.find((x) => x.id === c.id);
-    if (!h || health.isFetching) return "Checking…";
-    return h.healthy ? "Answers" : `Not answering: ${h.detail}`;
+
+  // Tests one connection, or every one; a request that fails itself marks what it asked about.
+  const test = async (id?: string) => {
+    const ids = id ? [id] : (list.data ?? []).map((c) => c.id);
+    setTesting((t) => [...t, ...ids]);
+    const found = await testConnections(id).catch((error: Error) =>
+      ids.map((id) => ({ id, healthy: false, detail: error.message })),
+    );
+    setResults((r) => ({ ...r, ...Object.fromEntries(found.map((h) => [h.id, h])) }));
+    // One id goes for each test that asked, as Test All may overlap one already under way.
+    setTesting((t) => ids.reduce((left, id) => left.toSpliced(left.indexOf(id), 1), [...t]));
   };
-  const test = (id: string) => {
-    setTestingId(id);
-    void health.refetch().finally(() => setTestingId(null));
+  const testAll = async () => {
+    setTestingAll(true);
+    await test();
+    setTestingAll(false);
   };
-  // Each service's rows: what uses it, with whether it answers, its key and its address where no
-  // setting holds it, and Test.
+
+  // Each service's rows: what uses it, its key and its address where no setting holds it, and Test.
   const rows = (name: string) => () => (
     <For each={named(name)} keyed={(c) => c.id}>
-      {(c) => (
-        <Row
-          label={c().uses}
-          hint={
-            <>
-              <span class="inline-flex flex-wrap items-center gap-1.5">
-                <Show when={checking(c())}>
-                  <Spinner class="size-3.5" />
-                </Show>
+      {(c) => {
+        const result = () => results()[c().id];
+        const busy = () => testing().includes(c().id);
+        const state = () => STATES[result() ? (result()!.healthy ? "good" : "bad") : "unchecked"];
+        return (
+          <Row
+            label={c().uses}
+            hint={
+              <>
                 <span>
-                  {[
-                    statusText(c()),
-                    c().key ? `Key from ${c().key}` : "No key",
-                    !c().settings?.length && c().url,
-                  ]
+                  {[c().key ? `Key from ${c().key}` : "No key", !c().settings?.length && c().url]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-              </span>
-              <Show when={!c().key && c().variable}>
-                {(env) => (
-                  <EnvCallout
-                    tone="muted"
-                    name={env()}
-                    lead="Optional key variable"
-                    trail="in your environment."
-                  />
-                )}
-              </Show>
-            </>
-          }
-        >
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label={`Test ${c().name} ${c().uses}`}
-            pending={health.isFetching && testingId() === c().id}
-            disabled={health.isFetching}
-            onClick={() => test(c().id)}
+                <Show when={result() && !result()!.healthy && result()!.detail}>
+                  {(detail) => <span class="block text-danger">{detail()}</span>}
+                </Show>
+                <Show when={!c().key && c().variable}>
+                  {(env) => (
+                    <EnvCallout
+                      tone="muted"
+                      name={env()}
+                      lead="Optional key variable"
+                      trail="in your environment."
+                    />
+                  )}
+                </Show>
+              </>
+            }
           >
-            Test
-          </Button>
-        </Row>
-      )}
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Test ${c().name} ${c().uses}, ${state().label}`}
+              title={state().label}
+              pending={busy()}
+              onClick={() => void test(c().id)}
+            >
+              <Show when={!busy()}>
+                <Icon of={state().icon} class={["shrink-0", state().tone]} />
+              </Show>
+              Test
+            </Button>
+          </Row>
+        );
+      }}
     </For>
   );
   const openLink = (href: string, ariaLabel: string) => (
@@ -100,33 +117,50 @@ export default function Connections() {
     </Button>
   );
   return (
-    <Placed
-      section="connections"
-      // A setting saying how to reach a service sits with it, and a plugin's others with its first.
-      groupOf={(key) =>
-        (
-          list.data?.find((c) => c.settings?.includes(key)) ??
-          list.data?.find((c) => c.plugin && key.startsWith(`plugins.${c.plugin}.`))
-        )?.name
-      }
-      own={hasPlugin(me, "cloud") ? { "Cloud Credit": CloudCredit } : undefined}
-      lead={Object.fromEntries(
-        [...new Set((list.data ?? []).map((c) => c.name))].map((n) => [n, rows(n)]),
-      )}
-      trail={
-        named("Radiance").length
-          ? {
-              Radiance: () => (
-                <Row
-                  label="Dashboard"
-                  hint="Opens Radiance's built-in dashboard in a new tab using Studio's configured key."
-                >
-                  {openLink("/admin/radiance/", "Open Radiance Dashboard")}
-                </Row>
-              ),
-            }
-          : undefined
-      }
-    />
+    <>
+      <Toolbar
+        noun="Connections"
+        start={<h2 class="hidden text-lg font-medium md:block">Connections</h2>}
+        primary={
+          <Button
+            size="sm"
+            variant="secondary"
+            pending={testingAll()}
+            disabled={!list.data?.length}
+            onClick={() => void testAll()}
+          >
+            Test All
+          </Button>
+        }
+      />
+      <Placed
+        section="connections"
+        // A setting saying how to reach a service sits with it, and a plugin's others with its first.
+        groupOf={(key) =>
+          (
+            list.data?.find((c) => c.settings?.includes(key)) ??
+            list.data?.find((c) => c.plugin && key.startsWith(`plugins.${c.plugin}.`))
+          )?.name
+        }
+        own={hasPlugin(me, "cloud") ? { "Cloud Credit": CloudCredit } : undefined}
+        lead={Object.fromEntries(
+          [...new Set((list.data ?? []).map((c) => c.name))].map((n) => [n, rows(n)]),
+        )}
+        trail={
+          named("Radiance").length
+            ? {
+                Radiance: () => (
+                  <Row
+                    label="Dashboard"
+                    hint="Opens Radiance's built-in dashboard in a new tab using Studio's configured key."
+                  >
+                    {openLink("/admin/radiance/", "Open Radiance Dashboard")}
+                  </Row>
+                ),
+              }
+            : undefined
+        }
+      />
+    </>
   );
 }

@@ -28,6 +28,8 @@ type LayerProps = {
   place?: () => string;
   /** Set while a page such as Browse lies over it, which then takes the presses, keys and focus. */
   covered?: boolean;
+  /** A bar under the header, such as a phone's notice. */
+  notice?: JSX.Element;
   children: JSX.Element;
 };
 
@@ -137,6 +139,7 @@ export function Layer(props: LayerProps) {
                 <Icon of={X} />
               </Button>
             </header>
+            <div class="pt-1 empty:hidden">{props.notice}</div>
             <div class="flex min-h-0 flex-1 md:pb-3">{props.children}</div>
           </Dialog.Content>
         </div>

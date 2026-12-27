@@ -277,23 +277,44 @@ test("A plugin that is off shows what it can't start without, and its switch wai
   await expect(page.getByText("Set Redlib URL first.")).toHaveCount(0);
 });
 
-test("Connections names each outside service, says which don't answer and holds their addresses @shared", async ({
+test("Connections names each outside service, tests one or all and holds their addresses @shared", async ({
   page,
 }) => {
-  await page.route("**/api/admin/connections/health", async (route) => {
+  const asked: (string | null)[] = [];
+  await page.route("**/api/admin/connections/health**", async (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
+    asked.push(id);
     const list = (await (await page.request.get("/api/admin/connections")).json()).data;
     await route.fulfill({
       json: {
-        data: list.map((c: { id: string; plugin?: string }) =>
-          c.plugin === "reddit"
-            ? { id: c.id, healthy: false, detail: "upstream returned HTTP 503" }
-            : { id: c.id, healthy: true },
-        ),
+        data: list
+          .filter((c: { id: string }) => !id || c.id === id)
+          .map((c: { id: string; plugin?: string }) =>
+            c.plugin === "reddit"
+              ? { id: c.id, healthy: false, detail: "upstream returned HTTP 503" }
+              : { id: c.id, healthy: true },
+          ),
       },
     });
   });
   await open(page, "/administration/connections");
-  await expect(page.getByText(/^Not answering: upstream returned HTTP 503/)).toHaveCount(1);
+  const local = page.getByRole("button", { name: /^Test Radiance Local Models/ });
+  const tests = page.getByRole("button", { name: /^Test .+, / });
+  await expect(local).toHaveAccessibleName(/Not Tested$/);
+  expect(asked).toEqual([]);
+  // One test asks and marks that connection alone.
+  await local.click();
+  await expect(local).toHaveAccessibleName(/Working$/);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toBeTruthy();
+  await expect(page.getByRole("button", { name: /^Test .+, Working$/ })).toHaveCount(1);
+  await page.getByRole("button", { name: "Test All", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Test Reddit .+, Failed$/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Test .+, Working$/ })).toHaveCount(
+    (await tests.count()) - 1,
+  );
+  expect(asked).toHaveLength(2);
+  await expect(page.getByText("upstream returned HTTP 503", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Redlib URL", { exact: true })).toBeVisible();
   await expect(page.getByText("Local Models", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();

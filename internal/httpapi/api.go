@@ -56,7 +56,7 @@ type API struct {
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
-		Connections: untyped(a.connections), ConnectionHealth: untyped(a.connectionsHealth), AccountWork: untyped(a.accountWork),
+		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork),
 		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)

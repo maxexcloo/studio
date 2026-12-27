@@ -203,9 +203,7 @@ export const useSaveSetting = () => {
           settingsKeys.configuration,
           (list) =>
             list?.map((s) =>
-              s.key === key
-                ? { ...s, value, source: s.writable ? "file" : "app", restart: true }
-                : s,
+              s.key === key ? { ...s, value, source: s.writable ? "file" : "app" } : s,
             ) ?? null,
         ).rollBack,
     ),

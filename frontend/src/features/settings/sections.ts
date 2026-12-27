@@ -178,6 +178,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Connections",
     group: "Administration",
     icon: Cable,
+    toolbar: true,
     view: lazy(() => import("./sections/connections")),
   },
   {

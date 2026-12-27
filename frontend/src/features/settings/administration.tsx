@@ -1,10 +1,13 @@
 import { useNavigate } from "@solidjs/router";
-import { createEffect, Show } from "solid-js";
+import { createEffect, lazy, Loading, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Editor } from "../library/editor";
 import { Sections } from "./layer";
 import { ADMINISTRATION } from "./sections";
+
+const RestartBanner = lazy(() => import("../shell/restart-banner"));
 
 /** Administration: Studio's library and settings, for administrators; any other account lands on Settings. */
 export default function Administration() {
@@ -21,6 +24,14 @@ export default function Administration() {
         base="/administration"
         sections={ADMINISTRATION}
         first="models"
+        // A phone's layer covers the shell's own, and what needs a restart or reload changes here.
+        notice={
+          <Show when={!desktop()}>
+            <Loading fallback={null}>
+              <RestartBanner />
+            </Loading>
+          </Show>
+        }
       >
         <Editor />
       </Sections>

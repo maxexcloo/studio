@@ -217,6 +217,9 @@ export const useModelAction = () =>
       api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.services }),
   }));
+/** Asks one connection, or every one, whether it answers. */
+export const testConnections = async (id?: string) =>
+  (await api.request("GET /api/admin/connections/health", { query: { id } })).data ?? [];
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));
 export const useUpdateStatus = (enabled: () => boolean) =>

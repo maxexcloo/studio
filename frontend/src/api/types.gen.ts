@@ -491,7 +491,7 @@ export interface StudioRoutes {
   };
   "GET /api/admin/connections/health": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "id"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiConnectionsHealth;
@@ -3875,7 +3875,7 @@ export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraD
 
 export type LibraryFleetConfigChangeInput = { "text": string; "version": string; };
 
-export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
+export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "stale": boolean; "version": string; };
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
