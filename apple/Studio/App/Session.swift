@@ -13,6 +13,7 @@ final class Session {
 
   /// Dream's deck, projects and Taste, shared by their screens.
   @ObservationIgnored private(set) lazy var dream = Dream(session: self)
+  @ObservationIgnored private(set) lazy var composer = Composer(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false

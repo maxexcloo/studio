@@ -76,7 +76,7 @@ struct TasteView: View {
     #endif
     .task { if dreams { await dream.rates.follow() } }
     .follows(dream.familyNames)
-    .sheet(item: $adding) { ReferencePicker(list: $0, dream: dream).environment(session) }
+    .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
     .asks($ask)
   }
 

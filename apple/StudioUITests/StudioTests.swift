@@ -56,7 +56,14 @@ final class StudioTests: XCTestCase {
     pause(2)
     keep("search")
     XCTAssert(tiles.firstMatch.label.localizedCaseInsensitiveContains("lighthouse"))
-    app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch.tap()
+    let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
+    if close.exists {
+      close.tap()
+    } else {
+      // iPad keeps the field open, with only its text to clear.
+      app.buttons["Clear text"].firstMatch.tap()
+      app.typeText("\n")
+    }
     pause()
 
     app.buttons["Filters"].firstMatch.tap()
@@ -97,6 +104,74 @@ final class StudioTests: XCTestCase {
     app.collectionViews.buttons.firstMatch.tap()
     XCTAssert(app.buttons["Upscaling"].waitForExistence(timeout: 5))
     keep("upscaling")
+  }
+
+  /// Writes a prompt, looks through the composer's choices and makes images on the fixture.
+  func testCreating() {
+    open()
+    app.buttons["Create"].firstMatch.tap()
+    let prompt = app.descendants(matching: .any)["prompt"].firstMatch
+    XCTAssert(prompt.waitForExistence(timeout: 5))
+    if app.buttons["Clear"].firstMatch.isEnabled { app.buttons["Clear"].firstMatch.tap() }
+    keep("create")
+    prompt.tap()
+    prompt.typeText("a red lighthouse in the snow")
+    pause()
+    keep("create-typed")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    keep("create-recent")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.swipeUp()
+    pause()
+    keep("create-lower")
+    app.buttons["Add LoRA…"].firstMatch.tap()
+    pause(2)
+    keep("create-loras")
+    app.navigationBars.buttons.firstMatch.tap()
+    app.swipeDown()
+    pause()
+    app.descendants(matching: .any)["model"].firstMatch.tap()
+    pause()
+    keep("create-model")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.buttons["generate"].firstMatch.tap()
+    // Review Prompt First, on unless turned off, shows the enhanced prompt before anything runs.
+    if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) {
+      keep("create-reviewed")
+      app.buttons["generate"].firstMatch.tap()
+    }
+    let made = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+    XCTAssert(made.waitForExistence(timeout: 5))
+    keep("create-sent")
+  }
+
+  /// Edits, animates and recreates an item from the viewer's bar.
+  func testMakingFromAnItem() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
+    for action in ["Edit", "Animate", "Recreate"] {
+      let button = app.buttons[action].firstMatch
+      XCTAssert(button.waitForExistence(timeout: 5))
+      button.tap()
+      pause(2)
+      keep("from-" + action.lowercased())
+      if action == "Edit" {
+        app.buttons["Paint Mask…"].firstMatch.tap()
+        pause(2)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+          .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        pause()
+        keep("mask")
+        app.buttons["Done"].firstMatch.tap()
+        pause()
+        keep("masked")
+      }
+      app.buttons["Close"].firstMatch.tap()
+      pause()
+    }
   }
 
   func testVideoAndAudio() {

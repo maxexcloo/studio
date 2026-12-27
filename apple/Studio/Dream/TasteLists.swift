@@ -169,7 +169,7 @@ struct PromptRules: View {
       .navigationBarTitleDisplayMode(.inline)
     #endif
     .follows(dream.familyNames)
-    .sheet(item: $adding) { ReferencePicker(list: $0, dream: dream).environment(session) }
+    .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
     .asks($ask)
   }
 
@@ -186,7 +186,7 @@ struct PromptRules: View {
 }
 
 /// What a list can hold, a kind at a time, where a press adds one or takes it off.
-struct ReferencePicker: View {
+struct TasteReferencePicker: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let list: TasteList
