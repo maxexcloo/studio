@@ -54,7 +54,8 @@ final class Dream {
       }
     }
     state = read(API.getDreamState()) { $0 }
-    count = Remote { [weak session] in
+    // Read once a run of verdicts pauses, as the tab's count is slow to draw under a moving card.
+    count = Remote(after: .seconds(1)) { [weak session] in
       guard let session else { throw CancellationError() }
       let asked = ContinuousClock.now
       return Count(counts: try await session.send(API.getDreamCount()), asked: asked)

@@ -27,6 +27,7 @@ struct ProjectForm: View {
   /// Takes a suggestion's draft as edited.
   var accept: (DreamProjectInputInput) -> Void = { _ in }
 
+  @State private var building = false
   @State private var form: DreamProjectInputInput
   @State private var recipes: [LibraryRecipe] = []
   @State private var failure: String?
@@ -130,10 +131,8 @@ struct ProjectForm: View {
     let all = dream.characters.value ?? []
     Section("Cast") {
       if all.isEmpty {
-        Button("New Character…") {
-          dismiss()
-          router.open(.characters)
-        }
+        Button("New Character…") { building = true }
+          .sheet(isPresented: $building) { CharacterWizard(start: CharacterStart()).readableSheet().environment(session).environment(router) }
       } else {
         ChoiceRow(
           title: "Characters", choices: all.map { ChoiceList.Choice(id: String($0.id), name: $0.name) },
@@ -180,10 +179,6 @@ struct ProjectForm: View {
       failure = error.localizedDescription
     }
   }
-}
-
-extension String {
-  fileprivate var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 extension Optional where Wrapped == String {

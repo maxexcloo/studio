@@ -53,6 +53,7 @@ struct Shell: View {
     } message: { problem in
       Text(problem)
     }
+    .studioAppearance()
   }
 }
 
@@ -164,13 +165,14 @@ struct RouteView: View {
     case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)
     case .browse, .civitai, .reddit: BrowseRoutes(route: route)
-    case .library, .libraryItem: LibraryRoutes(route: route)
+    case .library, .libraryList, .libraryItem: LibraryRoutes(route: route)
+    case .shares, .itemLinks: SharesRoutes(route: route)
     case .iterate, .trail: IterateRoutes(route: route)
     case .comparisons, .comparison: CompareRoutes(route: route)
     case .storyboards, .storyboard: StoryboardRoutes(route: route)
     case .characters: CharacterRoutes(route: route)
     case .notifications: NotificationSettings()
-    case .settings: SettingsRoutes(route: route)
+    case .settings, .settingsPage: SettingsRoutes(route: route)
     case .web(let page): StudioWebView(page: page)
     }
   }
@@ -187,6 +189,8 @@ private struct SheetView: View {
     case .projects(let ids): ProjectPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .character(let start): CharacterWizard(start: start)
+    case .strengths(let id): StrengthTest(id: id)
     }
   }
 }

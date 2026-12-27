@@ -14,6 +14,8 @@ final class Session {
   /// Dream's deck, projects and Taste, shared by their screens.
   @ObservationIgnored private(set) lazy var dream = Dream(session: self)
 
+  @ObservationIgnored private(set) lazy var library = Library(session: self)
+  @ObservationIgnored private(set) lazy var maker = CharacterMaker(session: self)
   /// The chats, and what every chat draws on.
   @ObservationIgnored private(set) lazy var chat = ChatStore(session: self)
 

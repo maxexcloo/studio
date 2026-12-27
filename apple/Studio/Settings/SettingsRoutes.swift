@@ -1,25 +1,21 @@
 import SwiftUI
 
 struct SettingsRoutes: View {
-  @Environment(AppModel.self) private var app
-  @Environment(Session.self) private var session
   let route: Route
 
   var body: some View {
-    Form {
-      Section("Account") {
-        LabeledContent("Name", value: session.me?.name ?? "")
-        LabeledContent("Server", value: session.account.session.server.name)
-        LabeledContent("Studio", value: session.me?.version ?? "")
+    if case .settingsPage(let page) = route {
+      switch page {
+      case .account: AccountSettings()
+      case .appearance: AppearanceSettings()
+      case .chat: ChatSettingsView()
+      case .connections: ConnectionSettings()
+      case .mcp: McpSettings()
+      case .models: ModelSettings()
+      case .stats: StatsView()
       }
-      Section {
-        if session.administrator {
-          NavigationLink("Administration", value: Route.web(.administration))
-        }
-        Button("Sign Out", role: .destructive) { app.signOut() }
-      }
+    } else {
+      SettingsView()
     }
-    .formStyle(.grouped)
-    .navigationTitle("Settings")
   }
 }

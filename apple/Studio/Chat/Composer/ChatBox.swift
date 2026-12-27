@@ -69,6 +69,7 @@ final class ChatBox {
   init(store: ChatStore) { self.store = store }
 
   func begin(_ start: ChatStart) {
+    characters = start.characters
     attachments = start.pictures.prefix(4).map { ChatAttachment(name: "Image", content: .picture($0)) }
     if let file = start.file { attachments.append(ChatAttachment(name: file.name, content: .text(file.text))) }
     if start.text.isEmpty {

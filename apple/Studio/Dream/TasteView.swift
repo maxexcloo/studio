@@ -101,8 +101,14 @@ struct TasteView: View {
     Section {
       if people.isEmpty { Text("No People").foregroundStyle(.secondary) }
       ForEach(people, id: \.self) { person in
-        Text(person)
-          .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
+        VStack(alignment: .leading) {
+          Text(person)
+            .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
+          Button("Build Character", systemImage: "person.badge.plus") { router.sheet = .character(CharacterStart(build: person)) }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityHint("Writes and pictures them")
+        }
       }
     } header: {
       heading("Cast") { Button("Add Person") { write(nil, in: people) } }

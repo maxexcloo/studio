@@ -384,8 +384,7 @@ final class Deck {
       if let index = changes.firstIndex(where: { $0.id == change.id }) { changes[index].settled = .now }
       // Those every later count includes are done with.
       if changes.count > 40 { changes.removeFirst(20) }
-      // Asked once a run of verdicts pauses, as the tab's count is slow to draw under a moving card.
-      dream.count.changed(after: .seconds(1))
+      dream.count.changed()
       if card.status != "ready" { page.changed() }
     } else {
       changes.removeAll { $0.id == change.id }

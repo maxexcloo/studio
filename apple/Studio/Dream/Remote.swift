@@ -15,7 +15,13 @@ final class Remote<Value> {
   /// Runs after each new value.
   @ObservationIgnored var arrived: () -> Void = {}
 
-  init(_ read: @escaping () async throws -> Value) { self.read = read }
+  /// How long after a change it reads again, so a run of them asks once.
+  @ObservationIgnored private let pause: Duration
+
+  init(after pause: Duration = .milliseconds(300), _ read: @escaping () async throws -> Value) {
+    self.pause = pause
+    self.read = read
+  }
 
   /// Keeps the value current while the task that calls it lives.
   func follow() async {
@@ -33,10 +39,10 @@ final class Remote<Value> {
     await reading?.value
   }
 
-  /// Reads again a moment after a change, so a run of them asks once.
-  func changed(after delay: Duration = .milliseconds(300)) {
+  /// Reads again a moment after a change.
+  func changed() {
     stale = true
-    if followers > 0 { start(after: delay) }
+    if followers > 0 { start(after: pause) }
   }
 
   /// Shows a value before Studio confirms it; a read already under way would undo it.

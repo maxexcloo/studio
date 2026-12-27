@@ -274,6 +274,21 @@ final class DreamTests: XCTestCase {
     XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
+  /// A cast entry becomes a character, written and pictured by the fake Radiance.
+  func testBuildingACharacter() {
+    open()
+    pill("Taste")
+    let build = app.buttons["Build Character"].firstMatch
+    for _ in 0..<4 where !(build.exists && build.isHittable) { app.swipeUp() }
+    keep("taste-cast")
+    build.tap()
+    XCTAssert(app.navigationBars["New Character"].waitForExistence(timeout: 5))
+    pause(3)
+    keep("build-character")
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssert(app.navigationBars["New Character"].waitForNonExistence(timeout: 5))
+  }
+
   func testEditingAProject() {
     open()
     pill("Projects")

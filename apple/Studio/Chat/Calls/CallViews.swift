@@ -253,7 +253,7 @@ private struct CallLinks: View {
     case .collection(let id, let name): .gallery(GalleryQuery(view: .collection(id: id, name: name)))
     case .civitai: .civitai
     case .reddit(let path): .reddit(path: path)
-    case .chatSettings: .settings
+    case .chatSettings: .settingsPage(.chat)
     case .taste: .taste
     case .dream: .dream
     }
