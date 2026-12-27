@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -224,7 +225,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		return submission{}, err
 	}
 	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(queue.WithBatch(ctx, jobs), a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
 			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {
@@ -353,14 +354,15 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 	if err != nil || position < 0 {
 		return submission{}, plugin.ToolError{Message: "Invalid variant position"}
 	}
-	var kind, model, request string
+	var kind, model, request, size, resolution string
 	var provider store.Provider
 	var old, source *int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
+		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id,
+			coalesce(j.request->>'$.size',''),coalesce(j.request->>'$.resolution','') FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL AND NOT v.held
-			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, in.ID, position).Scan(&kind, &provider, &model, &request, &old, &source)
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, in.ID, position).Scan(&kind, &provider, &model, &request, &old, &source, &size, &resolution)
 	})
 	if err != nil {
 		return submission{}, plugin.Missing(err, notFound)
@@ -369,6 +371,8 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 	if err := json.Unmarshal([]byte(request), &asked); err != nil {
 		return submission{}, err
 	}
+	// One drafted with its comparison stays the size of the rest.
+	asked.Size, asked.Resolution = cmp.Or(size, asked.Size), cmp.Or(resolution, asked.Resolution)
 	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
 	out := submission{ID: in.ID, JobIDs: []int64{}}

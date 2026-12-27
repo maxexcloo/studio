@@ -103,12 +103,13 @@ func (b builder) theme(theme string) (library.Template, error) {
 	return library.Template{Instruction: theme}, nil
 }
 
-// category is the deck mix group a card's source belongs to.
+// category is the deck mix group a card's source belongs to. A new video idea animates a liked image
+// first, so an animation is new.
 func category(source string) string {
 	switch source {
 	case "comparison":
 		return "comparison"
-	case "revisit", "series", "remaster", "animate", "extend", "change":
+	case "revisit", "series", "remaster", "extend", "change":
 		return "existing"
 	case "love":
 		return ""
@@ -325,13 +326,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					rows.Close()
 					return err
 				}
-				group := category(source)
-				// New video turns animate liked images first; count them as "new" for mix pacing so
-				// "existing" (extend and bridge) still gets its turns.
-				if kind == "video" && source == "animate" {
-					group = "new"
-				}
-				counts[group]++
+				counts[category(source)]++
 			}
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err

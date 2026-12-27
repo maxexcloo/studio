@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { loraMixes, loraVariants } from "./compare";
+import { loraMixes, loraVariants, strengthSweep } from "./compare";
 import type { Compare } from "./draft";
 
 const c: Compare = {
@@ -34,4 +34,9 @@ test("a mix runs every combination of each LoRA's strengths", () => {
     ],
   ]);
   expect(loraVariants({ ...c, mix: true })).toHaveLength(2);
+});
+
+test("a LoRA's strengths stay within what Studio takes", () => {
+  expect(strengthSweep([-20, 20])).toEqual(["-16", "-8", "0", "8", "16"]);
+  expect(strengthSweep([0, 1])).toEqual(["0", "0.3", "0.5", "0.8", "1"]);
 });

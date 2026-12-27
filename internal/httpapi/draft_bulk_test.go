@@ -3,11 +3,13 @@ package httpapi_test
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -173,5 +175,72 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	var fallback store.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &fallback); err != nil || fallback.Kind != "upscale" || fallback.ParentID == nil || *fallback.ParentID != bulk2.Results[0].ID {
 		t.Fatalf("1K model remake should fall back to upscale: %+v %v", fallback, err)
+	}
+}
+
+// A scouted matrix is one bulk run: its scouts draft like the images held for later, even where the
+// first round alone is under the threshold.
+func TestDraftBulkImagesDraftsAScoutedMatrixAlike(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	const url = "/api/plugins/compare/comparisons"
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
+	type submission struct{ ID int64 }
+	run := apitest.ReadJSON[submission](t, apitest.Request(t, f, "POST", url, fmt.Sprintf(
+		`{"prompt":"","matrix":{"base":{"kind":"image","model":"","settings":{"size":"1536x1536"}},"prompts":["a gum tree"],"models":[%q,%q],"count":10,"scout":true}}`,
+		radiancefake.ImageModel, radiancefake.ColdModel), nil, 202))
+	sizes := func() (out map[string]int) {
+		t.Helper()
+		out = map[string]int{}
+		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(t.Context(), `SELECT request->>'$.size',count(*) FROM jobs WHERE kind='image' GROUP BY 1`)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var size string
+				var n int
+				if err := rows.Scan(&size, &n); err != nil {
+					return err
+				}
+				out[size] = n
+			}
+			return rows.Err()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := sizes(); len(got) != 1 || got["1024x1024"] != 4 {
+		t.Fatalf("the scouts should draft: %v", got)
+	}
+	apitest.Request(t, f, "POST", fmt.Sprint(url, "/", run.ID, "/continue"), fmt.Sprintf(`{"models":[%q]}`, radiancefake.ImageModel), nil, 202).Body.Close()
+	if got := sizes(); len(got) != 1 || got["1024x1024"] != 12 {
+		t.Fatalf("the rest should match the scouts: %v", got)
+	}
+	// Liking a scout upgrades it, though its round alone is no bulk run.
+	var scout int64
+	var upscales int
+	for deadline := time.Now().Add(10 * time.Second); scout == 0; time.Sleep(10 * time.Millisecond) {
+		err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), `SELECT m.id FROM media m JOIN comparison_variants v ON v.job_id=m.job_id
+				JOIN jobs j ON j.id=v.job_id WHERE v.position=0 AND j.status='done'`).Scan(&scout)
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) || time.Now().After(deadline) {
+			t.Fatalf("the first scout didn't finish: %v", err)
+		}
+	}
+	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", scout), `{"verdict":"star"}`, nil, 200).Body.Close()
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), `SELECT count(*) FROM jobs WHERE kind='upscale' AND parent_id=?`, scout).Scan(&upscales)
+	}); err != nil || upscales != 1 {
+		t.Fatalf("a liked scout should queue its upscale: %d %v", upscales, err)
+	}
+	// One that failed runs again at the same size.
+	apitest.Exec(t, f, `UPDATE jobs SET status='failed' WHERE id=(SELECT job_id FROM comparison_variants WHERE position=0)`)
+	apitest.Request(t, f, "POST", fmt.Sprint(url, "/", run.ID, "/variants/0/retry"), "", nil, 202).Body.Close()
+	if got := sizes(); len(got) != 1 || got["1024x1024"] != 13 {
+		t.Fatalf("a retry should match the rest: %v", got)
 	}
 }
