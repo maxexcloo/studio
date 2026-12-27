@@ -3,9 +3,11 @@ package queue
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -42,15 +44,21 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
 	models = append(models, q.Nearest(ctx, local.Kind, "")...)
 	q.mu.Lock()
-	paused := maps.Clone(q.paused)
+	paused, view := maps.Clone(q.paused), q.view
 	q.mu.Unlock()
 	for _, model := range models {
 		if model == "" || !paused[model].IsZero() {
 			continue
 		}
-		local.Model = model
+		trial := local
+		trial.Model = model
+		if view != nil {
+			params := requestParams(local.Request)
+			resize(view.cards[model], params)
+			trial.Request, _ = json.Marshal(params)
+		}
 		// The provider gave the reason; the job says where it went with it.
-		if moved, ok := q.fits(ctx, a, local); ok {
+		if moved, ok := q.fits(ctx, a, trial); ok {
 			return q.Switched(moved, moved.Fallback), true
 		}
 	}
@@ -94,6 +102,15 @@ func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store
 		card, _, err := q.knownCard(ctx, moved.Model)
 		if err != nil || !card.Capabilities.ImageEdit {
 			return job, false
+		}
+	}
+	// Radiance refuses a negative prompt on a video model that runs unguided, so one is kept only
+	// where the model's defaults guide it.
+	if params := requestParams(moved.Request); moved.Kind == "video" && params["negative_prompt"] != nil {
+		var guidance float64
+		if _ = json.Unmarshal(params["guidance_scale"], &guidance); !guided(radiance.Model{}, guidance) {
+			delete(params, "negative_prompt")
+			moved.Request, _ = json.Marshal(params)
 		}
 	}
 	return moved, true

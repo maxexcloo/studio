@@ -1,0 +1,266 @@
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
+)
+
+// videoFleet is a Radiance of three video models that records each request it is sent. "first" and
+// "sibling" share a family; "another" sorts before "sibling".
+type videoFleet struct {
+	mu   sync.Mutex
+	sent []map[string]json.RawMessage
+	// refuse answers a model's request with a status and error, and fail ends its video with one.
+	refuse func(model string) (int, string)
+	fail   func(model string) string
+}
+
+func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	switch path := r.URL.Path; {
+	case path == "/v1/models":
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"first","metadata":{"display_name":"First","family_name":"gum"},"capabilities":{"video_generation":true}},
+			{"id":"another","metadata":{"display_name":"Another","family_name":"wattle"},"capabilities":{"video_generation":true}},
+			{"id":"sibling","metadata":{"display_name":"Sibling","family_name":"gum"},"capabilities":{"video_generation":true}}]}`)
+	case path == "/admin/fleet":
+		_, _ = io.WriteString(w, `{"models":[]}`)
+	case path == "/v1/videos":
+		var request map[string]json.RawMessage
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		v.sent = append(v.sent, request)
+		if v.refuse != nil {
+			if status, body := v.refuse(text(request["model"])); status != 0 {
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, body)
+				return
+			}
+		}
+		_, _ = fmt.Fprintf(w, `{"id":"video-%s","status":"queued"}`, text(request["model"]))
+	case strings.HasSuffix(path, "/content"):
+		http.ServeFile(w, r, "../radiancefake/testdata/video.mp4")
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/videos/video-"):
+		if v.fail != nil {
+			if body := v.fail(strings.TrimPrefix(path, "/v1/videos/video-")); body != "" {
+				_, _ = fmt.Fprintf(w, `{"id":"v","status":"failed","error":%s}`, body)
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `{"id":"v","status":"completed","seconds":"2","size":"64x32"}`)
+	default:
+		_, _ = io.WriteString(w, `{}`)
+	}
+}
+
+func text(raw json.RawMessage) string {
+	var out string
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+func (v *videoFleet) models() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []string
+	for _, request := range v.sent {
+		out = append(out, text(request["model"]))
+	}
+	return out
+}
+
+func newVideoQueue(t *testing.T, fleet *videoFleet) (*Queue, store.Account) {
+	t.Helper()
+	server := httptest.NewServer(fleet)
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := New(ctx, db, files, hub, RadianceProviders(radiance.New(server.URL, ""), time.Millisecond))
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	a, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An administrator may use LoRAs.
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET role='administrator' WHERE id=?", a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if a, err = db.EnabledAccount(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	return q, a
+}
+
+// last waits for the account's jobs to settle after admitted, with no retry due, and returns the
+// newest and how many results they made between them.
+func last(t *testing.T, q *Queue, a store.Account, admitted store.Job) (store.Job, int) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var newest store.Job
+		results, settled := 0, true
+		for id := admitted.ID; ; id++ {
+			job, err := q.db.Job(t.Context(), a.ID, id)
+			if err != nil {
+				break
+			}
+			newest, results = job, results+len(job.Results)
+			settled = (job.Status == "failed" || job.Status == "done") && job.RetryAt == 0
+		}
+		if settled {
+			// A failure is saved before its retry is scheduled.
+			time.Sleep(100 * time.Millisecond)
+			if again, err := q.db.Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
+				if _, err := q.db.Job(t.Context(), a.ID, newest.ID+1); err != nil {
+					return newest, results
+				}
+			}
+		}
+	}
+	t.Fatal("the job never settled")
+	return store.Job{}, 0
+}
+
+func TestAFailedVideoRecoversByItsCause(t *testing.T) {
+	t.Parallel()
+	only := func(broken, body string) func(string) string {
+		return func(model string) string {
+			if broken == "" || model == broken {
+				return body
+			}
+			return ""
+		}
+	}
+	refuses := func(status int, body string) func(string) (int, string) {
+		return func(model string) (int, string) {
+			if model == "first" {
+				return status, body
+			}
+			return 0, ""
+		}
+	}
+	const broke = `{"code":"generation_failed","message":"cannot read /srv/models/a.bin"}`
+	for name, test := range map[string]struct {
+		fleet   *videoFleet
+		ran     []string
+		error   string
+		results int
+	}{
+		"an invalid request stops": {&videoFleet{fail: only("", `{"code":"invalid_request","message":"the clip is too short"}`)},
+			[]string{"first"}, "the clip is too short", 0},
+		"a refused request stops": {&videoFleet{refuse: refuses(400, `{"error":{"message":"size: not a size this model makes"}}`)},
+			[]string{"first"}, "size: not a size this model makes", 0},
+		"a failed run retries, then switches": {&videoFleet{fail: only("first", broke)},
+			[]string{"first", "first", "sibling"}, "", 1},
+		"every model failing ends": {&videoFleet{fail: only("", broke)},
+			[]string{"first", "first", "sibling", "sibling"}, "The generator returned an error — try again or switch models", 0},
+		"a model that can't load is left at once": {&videoFleet{refuse: refuses(500, `{"error":{"message":"no files","code":"weights_unavailable"}}`)},
+			[]string{"first", "sibling"}, "", 1},
+		"a model that doesn't make this is left at once": {&videoFleet{refuse: refuses(501, `{"error":{"message":"not implemented"}}`)},
+			[]string{"first", "sibling"}, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			q, a := newVideoQueue(t, test.fleet)
+			q.AutoRetry(10*time.Millisecond, 1)
+			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(
+				`{"prompt":"a gum tree","seed":7,"seconds":2,"loras":["bark:0.8"],"negative_prompt":"blur","guidance_scale":4,"size":"1280x720"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			end, results := last(t, q, a, job)
+			if got := test.fleet.models(); !slices.Equal(got, test.ran) || results != test.results || end.Error != test.error {
+				t.Fatalf("ran on %v with %d results and error %q, want %v, %d and %q", got, results, end.Error, test.ran, test.results, test.error)
+			}
+			if end.Model == "first" {
+				return
+			}
+			if end.Fallback != "Switched to Sibling after a failure" {
+				t.Errorf("the switched job says %q", end.Fallback)
+			}
+			// What was asked goes with the job; what the new model wouldn't take stays behind.
+			test.fleet.mu.Lock()
+			defer test.fleet.mu.Unlock()
+			sent := test.fleet.sent[len(test.fleet.sent)-1]
+			delete(sent, "model")
+			if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9"}}` {
+				t.Errorf("the switched job sent %s", got)
+			}
+		})
+	}
+}
+
+// A model without the memory to load keeps its retries where no other model can take the job.
+func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
+	t.Parallel()
+	fleet := &videoFleet{refuse: func(string) (int, string) {
+		return 503, `{"error":{"message":"no room","code":"insufficient_memory"}}`
+	}}
+	q, a := newVideoQueue(t, fleet)
+	q.AutoRetry(10*time.Millisecond, 1)
+	q.SetPrepare(func(_ context.Context, _ store.Account, job *store.Job, _ map[string]json.RawMessage) error {
+		if job.Model != "first" {
+			return ErrInvalidJob
+		}
+		return nil
+	})
+	job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), []string{"first", "first"}) || end.Status != "failed" {
+		t.Fatalf("ran on %v and ended %s", fleet.models(), end.Status)
+	}
+}
+
+// localVideo stands for a cloud provider that offers a job's request to a local model.
+type localVideo struct{ videoProvider }
+
+func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ string) (store.Job, bool) {
+	job.Provider, job.Model = store.ProviderRadiance, "sibling"
+	return job, true
+}
+
+func TestACloudVideoMovingToALocalModelIsFramedByItsShape(t *testing.T) {
+	t.Parallel()
+	q, a := newVideoQueue(t, &videoFleet{})
+	q.ensureFleet(t.Context())
+	job := store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
+	q.providers[job.Route()] = localVideo{}
+	moved, ok := q.Closest(t.Context(), a, job, nil)
+	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","target":{"aspect_ratio":"85:48"}}` {
+		t.Fatalf("moved %v to %s as %s", ok, moved.Model, moved.Request)
+	}
+}

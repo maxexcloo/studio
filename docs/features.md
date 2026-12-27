@@ -28,7 +28,7 @@ The composer sits under the gallery pages — and can also open over the viewer 
 - **Wildcards:** write `{red|blue|green}` in a prompt and each item takes one option, every option used before any repeats. A set seed repeats the same choices, a comparison's sides share theirs, and `\{` and `\}` keep braces as written.
 - **Recent Prompts:** search earlier prompts and pin favourites to the top.
 
-Every run shows live previews and an estimated wait. **Activity** lists everything running, queued or failed, where you can reorder, pause, stop, change speed on queued runs or retry. Active and queued jobs running on one card beside local text are labelled **`Side by Side`**. Failed work retries automatically and then switches to the closest working model.
+Every run shows live previews and an estimated wait. **Activity** lists everything running, queued or failed, where you can reorder, pause, stop, change speed on queued runs or retry. Active and queued jobs running on one card beside local text are labelled **`Side by Side`**. Failed work retries automatically and then switches to the closest working model that can make it, at once when its own model can't load; a request the model refuses as invalid stops instead.
 
 **Cloud Models** (the `cloud` plugin) appear alongside local models. When a provider refuses a job or hits a quota or billing limit, Studio automatically reruns it on a local model that can handle the task (while comparison sides keep the exact model you picked).
 

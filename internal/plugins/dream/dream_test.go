@@ -2,6 +2,7 @@ package dream_test
 
 import (
 	"bufio"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -462,6 +463,59 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 	defer mu.Unlock()
 	if len(models) != 2 || models[0] == models[1] {
 		t.Fatalf("ran on %v, want the second run on another model", models)
+	}
+}
+
+// A member that keeps failing runs twice on its model, then once on another, and no more.
+func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
+	t.Parallel()
+	for _, end := range []string{"ready", "failed"} {
+		t.Run(end, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var first string
+			var models []string
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /v1/models":
+					dreamModels(w)
+				case "GET /admin/fleet":
+					io.WriteString(w, `{"models":[]}`)
+				case "POST /v1/images/generations":
+					var sent struct{ Model, Prompt string }
+					_ = json.NewDecoder(r.Body).Decode(&sent)
+					mu.Lock()
+					first = cmp.Or(first, sent.Prompt)
+					if sent.Prompt == first {
+						models = append(models, sent.Model)
+					}
+					fails := end == "failed" || len(models) < 3
+					mu.Unlock()
+					if fails {
+						http.Error(w, "worker lost", 500)
+						return
+					}
+					dreamImage(w)
+				case "POST /v1/chat/completions":
+					dreamWriter(w, r)
+				case "POST /v1/embeddings":
+					dreamEmbeddings(w, r)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer upstream.Close()
+			f := dreamFixture(t, upstream.URL, 1)
+			apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+			events := apitest.Stream(t, f, "")
+			apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+			waitDream(t, events, "dream.card", end)
+			mu.Lock()
+			defer mu.Unlock()
+			if len(models) != 3 || models[0] != models[1] || models[1] == models[2] {
+				t.Fatalf("ran on %v, want twice on one model then once on another", models)
+			}
+		})
 	}
 }
 

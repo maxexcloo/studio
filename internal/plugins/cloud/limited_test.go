@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -46,6 +48,13 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	refusal400 := &remote.Error{Status: 400, Message: "see https://internal.example.test/docs"}
 	if got := userError(refusal400).Error(); strings.Contains(got, "internal.example.test") {
 		t.Fatalf("400 URL leaked: %q", got)
+	}
+
+	for status, want := range map[int]bool{400: true, 422: true, 401: false, 500: false} {
+		var permanent queue.Permanent
+		if err := (provider{}).rerun(t.Context(), store.Job{}, nil, &remote.Error{Status: status, Message: "bad length"}); errors.As(err, &permanent) != want {
+			t.Errorf("a cloud %d never runs again: %v, want %v", status, !want, want)
+		}
 	}
 
 	var deletes atomic.Int32

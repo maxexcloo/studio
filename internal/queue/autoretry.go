@@ -37,20 +37,35 @@ func permanent(err error) bool {
 	}
 	_, isPermanent := errors.AsType[Permanent](err)
 	return isPermanent || Refusal(err) ||
-		status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
+		status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity
 }
 
-// unserved reports a request Radiance refused because it serves no such model, which no retry on
-// that model gets past.
+// unserved reports a request Radiance refused because it serves no such model or the model doesn't
+// make what was asked, which no retry on that model gets past.
 func unserved(job store.Job, err error) bool {
 	response, ok := errors.AsType[*radiance.HTTPError](err)
-	return ok && response.Status == http.StatusNotFound && paced(job) && job.RadianceID == ""
+	return ok && (response.Status == http.StatusNotFound || response.Status == http.StatusNotImplemented) && paced(job) && job.RadianceID == ""
 }
 
 // unloaded reports a run that ended because its model couldn't load, however often it was asked for.
 func unloaded(err error) bool {
 	held, ok := errors.AsType[HeldError](err)
-	return memoryWait(err) || ok && held.Failed
+	response, answered := errors.AsType[*radiance.HTTPError](err)
+	return memoryWait(err) || ok && held.Failed || answered && radiance.LoadFailure(response.Code) != ""
+}
+
+// movable reports whether another working model can take a failed job as it was asked.
+func (q *Queue) movable(job store.Job) bool {
+	a, err := q.db.EnabledAccount(q.ctx, job.AccountID)
+	if err != nil {
+		return false
+	}
+	// A finished run's job carries no request.
+	if job, err = q.db.JobRequest(q.ctx, job.AccountID, job.ID); err != nil {
+		return false
+	}
+	_, ok := q.Closest(q.ctx, a, again(job), nil)
+	return ok
 }
 
 // errNoSwitch says no other model can take a job whose retries on its own are spent.
@@ -96,7 +111,7 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	// A model Radiance doesn't serve, or couldn't load however often the run asked while another
 	// could take the job, goes straight to that one: asking again would only have Radiance unload
 	// other models to fail the same load.
-	if job.RetryAttempts < maximum && (unserved(job, cause) || unloaded(cause) && len(q.Nearest(q.ctx, job.Kind, job.Model)) > 0) {
+	if job.RetryAttempts < maximum && (unserved(job, cause) || unloaded(cause) && q.movable(job)) {
 		job.RetryAttempts = maximum
 	}
 	if job.RetryAttempts == maximum {
@@ -146,8 +161,9 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 // Closest moves a job to the working model nearest its own that can take it: a cloud job's local
 // fallback, else a Radiance model of its family, then any of its kind, a resident one first. It
 // skips a model paused after repeated failures or that failed to load, keeps the job's LoRAs within
-// its family, fits its size to the model and says on the job where it went.
-func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
+// its family, fits its size to the model and says on the job where it went. Any allowed models are
+// the only Radiance ones it may move a Radiance job to.
+func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job, allowed []string) (store.Job, bool) {
 	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
 		// The provider says why it ran locally.
 		return q.fallback(ctx, a, job, FallbackAsked)
@@ -161,6 +177,9 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job) (st
 		delete(request, key)
 	}
 	for _, card := range candidates {
+		if len(allowed) > 0 && !slices.Contains(allowed, card.ID) {
+			continue
+		}
 		moved := job
 		moved.Model = card.ID
 		params := maps.Clone(request)
@@ -179,13 +198,14 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job) (st
 }
 
 // nearest ranks the working Radiance models of a kind that could stand in for model, and tells
-// which share its family: its family's first, a resident one first, skipping pool members,
+// which share its family: its family's first, a resident one first, then those with the fewest
+// failures in a row, skipping pool members,
 // children, a model paused after repeated failures or that failed to load, and one no
 // administrator has reviewed.
 func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Model, func(radiance.Model) bool) {
 	q.ensureFleet(ctx)
 	q.mu.Lock()
-	view, paused := q.view, maps.Clone(q.paused)
+	view, paused, streaks := q.view, maps.Clone(q.paused), maps.Clone(q.streaks)
 	q.mu.Unlock()
 	if view == nil {
 		return nil, func(radiance.Model) bool { return false }
@@ -220,7 +240,7 @@ func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Mod
 			}
 			return 3
 		}
-		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(streaks[x.ID], streaks[y.ID]), cmp.Compare(x.ID, y.ID))
 	})
 	return candidates, related
 }
