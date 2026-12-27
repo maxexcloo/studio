@@ -178,6 +178,8 @@ final class WebPageController {
     address = server.url.appending(path: path)
     var configuration = WebKit.WebPage.Configuration()
     configuration.websiteDataStore = .nonPersistent()
+    // Studio's pages fill the screen for it, without the web app around them.
+    configuration.applicationNameForUserAgent = "StudioApp/1.0"
     if let cookie = client.cookie {
       await configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
     }
