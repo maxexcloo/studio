@@ -22,19 +22,21 @@ struct DeckBar: View {
   var body: some View {
     VStack(spacing: 14) {
       DeckTools(entry: entry, item: item, original: original != nil, create: create)
-      GlassEffectContainer(spacing: 16) {
-        HStack(spacing: 16) {
+      // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
+      GlassEffectContainer(spacing: 10) {
+        HStack(spacing: 10) {
           Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
             .buttonStyle(BarButton())
             .disabled(!session.dream.deck.canUndo)
             .help("Undo (Z)")
+            .padding(.trailing, 14)
+          dislike
           Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
             original == nil ? judge(.like, nil) : rate(.star)
           }
           .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
           .disabled(idle)
           .help("Like (F)")
-          dislike
           Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
             .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
             .disabled(idle || original != nil)
@@ -127,7 +129,7 @@ private struct SlidingRow<Row: View>: View {
   }
 }
 
-/// A round glass button, which lights as a card is pulled toward its verdict.
+/// A glass button, its name under its symbol, which lights as a card is pulled toward its verdict.
 private struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var light: Verdict?
@@ -137,14 +139,23 @@ private struct BarButton: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .labelStyle(.iconOnly)
-      .font(.title2.weight(.medium))
+      .labelStyle(Stacked())
       .foregroundStyle(on ? AnyShapeStyle(color) : AnyShapeStyle(.primary))
       .opacity(enabled ? 1 : 0.35)
-      .frame(width: 56, height: 56)
+      .frame(width: 72, height: 58)
       .background { if let light, let motion { PullLight(motion: motion, verdict: light, color: color) } }
-      .contentShape(.circle)
-      .glassEffect(.regular.interactive(enabled), in: .circle)
+      .contentShape(.capsule)
+      .glassEffect(.regular.interactive(enabled), in: .capsule)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+  }
+
+  private struct Stacked: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+      VStack(spacing: 3) {
+        configuration.icon.font(.title3.weight(.medium)).frame(height: 24)
+        configuration.title.font(.caption2.weight(.medium)).lineLimit(1)
+      }
+    }
   }
 }
 
@@ -154,7 +165,7 @@ private struct PullLight: View {
   let color: Color
 
   var body: some View {
-    Circle().fill(color).opacity(motion.pull.map { $0.verdict == verdict ? $0.share * 0.7 : 0 } ?? 0)
+    Capsule().fill(color).opacity(motion.pull.map { $0.verdict == verdict ? $0.share * 0.7 : 0 } ?? 0)
   }
 }
 

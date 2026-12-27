@@ -39,6 +39,8 @@ final class Dream {
   /// Counts the changes to what Dream set aside, for the screens that page through it.
   private(set) var pastChanges = 0
   private(set) var projectChanges = 0
+  /// Results seen among the discards, until they are accepted.
+  var discarded: Set<Int> = []
   var notice: Notice?
 
   @ObservationIgnored unowned let session: Session
@@ -103,6 +105,16 @@ final class Dream {
     Task {
       if await !session.perform({ try await sending(session) }) { remote.set(before) }
       remote.changed()
+    }
+  }
+
+  /// Accepts discards at once, and discards them again if Studio refuses.
+  func accept(_ ids: [Int]) {
+    discarded.subtract(ids)
+    let session = session
+    Task {
+      let done = await session.perform { for id in ids { _ = try await session.send(API.postDreamDiscardedAccept(id: id)) } }
+      if !done { discarded.formUnion(ids) }
     }
   }
 

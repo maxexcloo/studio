@@ -61,17 +61,23 @@ struct MorningPicks: View {
       .accessibilityLabel("Show \(card.title(item)) in Dream")
       Text(card.title(item)).font(.subheadline.weight(.medium)).lineLimit(1)
       Text(dream.model(of: card, item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-      HStack(spacing: 8) {
-        Button("Less of This", systemImage: "minus.circle") {
+      VStack(spacing: 6) {
+        Button {
           judge(card) {
             _ = try await $0.send(API.putDreamCardsVerdict(id: card.id, body: DreamFeedbackInput(action: "dislike", reason: "similar")))
           }
+        } label: {
+          Label("Less of This", systemImage: "minus").frame(maxWidth: .infinity)
         }
-        Button("More of This", systemImage: "plus.circle") {
+        Button {
           judge(card) { _ = try await $0.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id))) }
+        } label: {
+          Label("More of This", systemImage: "plus").frame(maxWidth: .infinity)
         }
       }
-      .labelStyle(.iconOnly)
+      .font(.subheadline)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
     }

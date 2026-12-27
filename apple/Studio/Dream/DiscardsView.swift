@@ -21,10 +21,13 @@ struct DiscardsView: View {
   @State private var width = 0.0
 
   private var dream: Dream { session.dream }
+  /// Less those accepted since, here or in the viewer.
+  private var shown: [Discard] { discards.items.filter { dream.discarded.contains($0.id) } }
 
   var body: some View {
     let columns = GridOptions.columns(chosen, width: width)
     let side = max(1, (width - 2 * Double(columns - 1)) / Double(columns))
+    let shown = shown
     ScrollView {
       Picker("Show", selection: $kind) {
         Text("All").tag("")
@@ -38,7 +41,7 @@ struct DiscardsView: View {
       .padding(.vertical, 8)
       if width > 0 {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 2), count: columns), spacing: 2) {
-          ForEach(discards.items) { tile($0, side) }
+          ForEach(shown) { tile($0, side) }
           if discards.more { ProgressView().task(id: discards.items.count) { await discards.next() } }
         }
       }
@@ -46,7 +49,7 @@ struct DiscardsView: View {
     .frame(maxWidth: .infinity)
     .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     .overlay {
-      if discards.items.isEmpty {
+      if shown.isEmpty {
         if let failure = discards.failure {
           LoadFailure(message: failure, retry: load)
         } else if discards.loading {
@@ -66,7 +69,7 @@ struct DiscardsView: View {
     .sheet(isPresented: $deleting) { DeleteDiscards(unreviewed: unreviewed) { await delete(unreviewed: $0) } }
   }
 
-  private var unreviewed: Int { discards.items.count { $0.reason != nil && $0.item.viewedAt == nil } }
+  private var unreviewed: Int { shown.count { $0.reason != nil && $0.item.viewedAt == nil } }
 
   private func tile(_ discard: Discard, _ side: Double) -> some View {
     Button {
@@ -96,7 +99,7 @@ struct DiscardsView: View {
 
   /// The items about one, as many as the viewer opens among.
   private func around(_ id: Int) -> [Int] {
-    let ids = discards.items.map(\.id)
+    let ids = shown.map(\.id)
     let at = ids.firstIndex(of: id) ?? 0
     return Array(ids[max(0, at - 40)..<min(ids.count, at + 60)])
   }
@@ -106,7 +109,7 @@ struct DiscardsView: View {
       ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
       ToolbarItem(placement: .principal) { Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline) }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Select All") { self.selection = Set(discards.items.map(\.id)) }
+        Button("Select All") { self.selection = Set(shown.map(\.id)) }
         Button("Accept", systemImage: "checkmark") {
           accept(Array(selection))
           self.selection = nil
@@ -115,8 +118,8 @@ struct DiscardsView: View {
       }
     } else {
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Select") { selection = [] }.disabled(discards.items.isEmpty)
-        Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(discards.items.isEmpty)
+        Button("Select") { selection = [] }.disabled(shown.isEmpty)
+        Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(shown.isEmpty)
       }
     }
   }
@@ -128,6 +131,7 @@ struct DiscardsView: View {
       guard !page.results.isEmpty else { return ([], page.nextCursor) }
       let ids = page.results.map(\.mediaId)
       let items = try await session.send(API.getMedia(id: ids.map(String.init), limit: String(ids.count))).items
+      session.dream.discarded.formUnion(ids)
       let byID = Dictionary(items.map { ($0.id, $0) }) { $1 }
       return (page.results.compactMap { past in
         byID[past.mediaId].map { Discard(item: $0, reason: past.reason.flatMap(DislikeReason.init)) }
@@ -135,17 +139,7 @@ struct DiscardsView: View {
     }
   }
 
-  private func accept(_ ids: [Int]) {
-    let before = discards.items
-    withAnimation { discards.remove { ids.contains($0.id) } }
-    Task {
-      let done = await session.perform { for id in ids { _ = try await session.send(API.postDreamDiscardedAccept(id: id)) } }
-      if !done {
-        discards.restore(before)
-        await load()
-      }
-    }
-  }
+  private func accept(_ ids: [Int]) { withAnimation { dream.accept(ids) } }
 
   private func delete(unreviewed: Bool) async {
     await session.perform { _ = try await session.send(API.deleteDreamDiscarded(all: unreviewed ? "true" : nil)) }

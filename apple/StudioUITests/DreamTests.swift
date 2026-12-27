@@ -131,6 +131,206 @@ final class DreamTests: XCTestCase {
     }
   }
 
+  /// The verdicts swiping sideways doesn't cover, and what a card shows of its other versions.
+  func testVersionsAndReasons() {
+    open()
+    let first = title
+    deck.swipeDown(velocity: .fast)
+    let second = dealt(after: first)
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(shows(first), "Undo brings back a liked card, not \(second)")
+
+    named("Dislike").press(forDuration: 1)
+    keep("dislike-reasons")
+    app.buttons["Too Similar"].firstMatch.tap()
+    _ = dealt(after: first)
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(shows(first))
+
+    // Newest first, an edit comes before a comparison.
+    app.buttons["Sort"].firstMatch.tap()
+    app.buttons["Newest First"].firstMatch.tap()
+    pause(2)
+    let current = app.buttons["Current"].firstMatch
+    XCTAssert(current.waitForExistence(timeout: 5))
+    current.tap()
+    XCTAssert(app.buttons["Original"].firstMatch.waitForExistence(timeout: 2))
+    pause()
+    keep("original")
+    XCTAssertFalse(app.buttons["Accept"].firstMatch.isEnabled)
+    app.buttons["Original"].firstMatch.tap()
+    let edit = title
+    app.buttons["Accept"].firstMatch.tap()
+    _ = dealt(after: edit)
+    let sides = named("Sides")
+    XCTAssert(sides.waitForExistence(timeout: 5))
+    let one = caption
+    sides.tap()
+    pause()
+    keep("comparison")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Guidance 7'")).firstMatch.tap()
+    pause()
+    XCTAssertNotEqual(caption, one)
+    // Each side takes its own verdict, and Undo brings back the last of them.
+    app.buttons["Accept"].firstMatch.tap()
+    pause()
+    XCTAssertEqual(caption, one)
+    named("Dislike").tap()
+    pause()
+    XCTAssertFalse(sides.label.contains("Guidance") && caption == one)
+    app.buttons["Undo"].firstMatch.tap()
+    pause()
+    XCTAssertEqual(caption, one)
+    app.buttons["Sort"].firstMatch.tap()
+    app.buttons["Mixed"].firstMatch.tap()
+    pause()
+  }
+
+  /// A discard is accepted from the viewer and from a selection.
+  func testAcceptingDiscards() {
+    open()
+    pill("Discards")
+    pause()
+    let tiles = app.scrollViews.firstMatch.images
+    let count = tiles.count
+    let grid = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.3))
+    grid.tap()
+    let accept = app.buttons["Accept"].firstMatch
+    XCTAssert(accept.waitForExistence(timeout: 5))
+    pause()
+    keep("discard-viewer")
+    accept.tap()
+    XCTAssert(accept.waitForNonExistence(timeout: 3))
+    back()
+    pause(2)
+    app.buttons["Select"].firstMatch.tap()
+    grid.tap()
+    pause()
+    keep("discards-selected")
+    app.buttons["Accept"].firstMatch.tap()
+    pause(2)
+    keep("discards-accepted")
+    XCTAssert(count == 0 || tiles.count < count)
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+    back()
+  }
+
+  func testDecidingSuggestions() {
+    open()
+    pill("Suggestions")
+    let night = app.staticTexts["Night Trains"].firstMatch
+    XCTAssert(night.waitForExistence(timeout: 5))
+    app.swipeUp()
+    pause()
+    let card = app.buttons.matching(identifier: "Decline").allElementsBoundByIndex.first { $0.frame.minY > night.frame.minY }
+    card?.tap()
+    XCTAssert(night.waitForNonExistence(timeout: 5))
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(night.waitForExistence(timeout: 5))
+
+    app.swipeUp()
+    app.swipeUp()
+    pause()
+    let tidy = app.staticTexts["Never Use Lens Flare"].firstMatch
+    XCTAssert(tidy.exists)
+    app.buttons.matching(identifier: "Accept").allElementsBoundByIndex.first { $0.frame.minY > tidy.frame.minY }?.tap()
+    XCTAssert(tidy.waitForNonExistence(timeout: 5))
+    keep("tidied")
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(tidy.waitForExistence(timeout: 5))
+    back()
+  }
+
+  func testEditingTaste() {
+    open()
+    pill("Taste")
+    app.buttons["Add to Likes"].firstMatch.tap()
+    pause()
+    app.buttons["Add Word…"].firstMatch.tap()
+    pause()
+    app.typeText("fog banks")
+    app.buttons["Add"].allElementsBoundByIndex.last?.tap()
+    pause()
+    keep("taste-adding")
+    app.buttons["Done"].firstMatch.tap()
+    let tag = app.buttons.matching(NSPredicate(format: "label CONTAINS 'fog banks'")).firstMatch
+    XCTAssert(tag.waitForExistence(timeout: 5))
+    tag.tap()
+    XCTAssert(tag.waitForNonExistence(timeout: 5))
+
+    app.swipeUp()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Prompt Rules'")).firstMatch.tap()
+    pause()
+    app.buttons["Add Word…"].firstMatch.tap()
+    pause()
+    app.typeText("natural skin")
+    app.buttons["Add"].allElementsBoundByIndex.last?.tap()
+    let rule = app.buttons.matching(NSPredicate(format: "label CONTAINS 'natural skin'")).firstMatch
+    XCTAssert(rule.waitForExistence(timeout: 5))
+    keep("rules")
+    rule.tap()
+    XCTAssert(rule.waitForNonExistence(timeout: 5))
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+  }
+
+  func testEditingAProject() {
+    open()
+    pill("Projects")
+    app.buttons["High Country"].firstMatch.tap()
+    pause()
+    app.buttons["Edit"].firstMatch.tap()
+    pause()
+    let name = field("Styles")
+    name.tap()
+    name.typeText("blue hour")
+    app.navigationBars["Edit Project"].buttons.element(boundBy: 1).tap()
+    XCTAssert(app.navigationBars["Edit Project"].waitForNonExistence(timeout: 5))
+    app.swipeUp()
+    pause()
+    keep("project-edited")
+    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'blue hour'")).firstMatch.exists)
+  }
+
+  /// Needs a Studio that refuses verdicts, named by REFUSING: the card comes back, saying why.
+  func testRefusedVerdict() throws {
+    guard let refusing = ProcessInfo.processInfo.environment["REFUSING"] else { throw XCTSkip("No Studio refuses verdicts") }
+    app.launchArguments = ["-connect", refusing]
+    open()
+    let first = title
+    app.buttons["Accept"].firstMatch.tap()
+    XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 10))
+    keep("refused")
+    app.alerts.buttons.firstMatch.tap()
+    XCTAssert(shows(first))
+  }
+
+  /// Needs Studios with Dream off and with Taste off, named by WITHOUT_DREAM and WITHOUT_TASTE.
+  func testPluginsOff() throws {
+    let environment = ProcessInfo.processInfo.environment
+    guard let undreamt = environment["WITHOUT_DREAM"], let untasted = environment["WITHOUT_TASTE"] else { throw XCTSkip("Both plugins are on") }
+    app.launchArguments = ["-connect", undreamt]
+    app.launch()
+    XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 20))
+    XCTAssertFalse(app.buttons["Dream"].firstMatch.exists)
+    pause(2)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 1.2)
+    pause()
+    keep("without-dream")
+    XCTAssert(app.buttons["Add to Collection…"].firstMatch.exists)
+    XCTAssertFalse(app.buttons["Add to Project…"].firstMatch.exists)
+    app.terminate()
+
+    app.launchArguments = ["-connect", untasted]
+    app.launch()
+    XCTAssert(app.buttons["Dream"].firstMatch.waitForExistence(timeout: 20))
+    app.buttons["Dream"].firstMatch.tap()
+    pause(2)
+    keep("without-taste")
+    XCTAssert(app.buttons["Projects"].firstMatch.exists)
+    XCTAssertFalse(app.buttons["Taste"].firstMatch.exists)
+  }
+
   /// Keys judge, and what the buttons ask of Studio is taken.
   func testActing() {
     open()
@@ -164,8 +364,7 @@ final class DreamTests: XCTestCase {
     pause()
     let name = "Quiet Streets \(Int(Date.now.timeIntervalSince1970) % 10000)"
     for (field, text) in [("Name", name), ("Brief", "Empty streets after rain.")] {
-      let types = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
-      let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", field, types)).firstMatch
+      let box = self.field(field)
       box.tap()
       box.typeText(text)
     }
@@ -222,6 +421,19 @@ final class DreamTests: XCTestCase {
   private var deck: XCUIElement { app.descendants(matching: .any)["deck"].firstMatch }
 
   private var title: String { app.buttons["Details"].firstMatch.value as? String ?? "" }
+
+  private var caption: String { title }
+
+  /// A control by what its name ends with, whatever kind of button it is.
+  private func named(_ name: String) -> XCUIElement {
+    let types = [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.popUpButton.rawValue, XCUIElement.ElementType.menuButton.rawValue]
+    return app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@ AND elementType IN %@", name, types)).firstMatch
+  }
+
+  private func field(_ name: String) -> XCUIElement {
+    let types = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+    return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", name, types)).firstMatch
+  }
 
   private func dealt(after last: String) -> String {
     let next = NSPredicate { _, _ in MainActor.assumeIsolated { !self.title.isEmpty && self.title != last } }
@@ -297,7 +509,7 @@ final class DreamTests: XCTestCase {
   private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   private func keep(_ name: String) {
-    let shot = app.screenshot()
+    let shot = XCUIScreen.main.screenshot()
     let attachment = XCTAttachment(screenshot: shot)
     attachment.name = name
     attachment.lifetime = .keepAlways

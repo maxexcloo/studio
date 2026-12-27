@@ -22,10 +22,6 @@ final class Pages<Item> {
 
   func next() async { if more { await fetch(after: cursor) } }
 
-  func remove(where gone: (Item) -> Bool) { items.removeAll(where: gone) }
-
-  func restore(_ items: [Item]) { self.items = items }
-
   private func fetch(after: String?) async {
     do {
       let page = try await read(after)

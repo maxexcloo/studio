@@ -72,7 +72,9 @@ struct DeckScreen: View {
       .inspector(isPresented: $details) { inspector }
     #else
       .animation(calm ? nil : .snappy, value: details)
-      .sheet(isPresented: Binding { details && !wide } set: { details = $0 }) { inspector.environment(session).environment(router) }
+      .sheet(isPresented: Binding { details && !wide } set: { details = $0 }) {
+        inspector.readableSheet().environment(session).environment(router)
+      }
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(full ? .hidden : .automatic, for: .navigationBar, .tabBar)
       .statusBarHidden(full)
@@ -86,6 +88,7 @@ struct DeckScreen: View {
         case .status: StatusView(dream: dream)
         }
       }
+      .readableSheet()
       .environment(session)
       .environment(router)
     }
