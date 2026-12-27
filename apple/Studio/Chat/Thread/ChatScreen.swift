@@ -84,7 +84,7 @@ private struct ThreadView: View {
         store.current = thread
       }
       .onDisappear { thread.close() }
-      .onChange(of: thread.rows.isEmpty, initial: true) { jump(proxy) }
+      .onChange(of: thread.isEmpty, initial: true) { jump(proxy) }
   }
 
   private var messages: some View {
@@ -97,13 +97,8 @@ private struct ThreadView: View {
   private func list(width: Double, room: Double) -> some View {
     ScrollView {
       VStack(spacing: 0) {
-        LazyVStack(spacing: 20) {
-          ForEach(thread.rows, id: \.place) { row in
-            ChatRowView(row: row).equatable()
-              .background(.tint.opacity(flash == row.place ? 0.15 : 0), in: .rect(cornerRadius: 12))
-          }
-          ThreadTail(thread: thread)
-        }
+        EarlierRows(thread: thread, flash: flash)
+        LatestRows(thread: thread, flash: flash)
         Color.clear.frame(height: 12).id(ThreadScroll.end)
       }
       .frame(width: width)
@@ -118,9 +113,9 @@ private struct ThreadView: View {
 
   /// Opens at the message a search matched, which shows itself for a moment.
   private func jump(_ proxy: ScrollViewProxy) {
-    guard !thread.rows.isEmpty, let jump = store.jump, jump.chat == thread.id else { return }
+    guard !thread.isEmpty, let jump = store.jump, jump.chat == thread.id else { return }
     store.jump = nil
-    let row = thread.rows.first { $0.id >= jump.message }?.place ?? jump.message
+    let row = thread.place(of: jump.message) ?? jump.message
     scroll.following = false
     Task {
       try? await Task.sleep(for: .milliseconds(50))
@@ -133,17 +128,52 @@ private struct ThreadView: View {
 
   @ViewBuilder private var placeholder: some View {
     switch thread.state {
-    case .loading where thread.rows.isEmpty: ProgressView("Loading Chat")
+    case .loading where thread.isEmpty: ProgressView("Loading Chat")
     case .failed(let message): LoadFailure(message: message) { await thread.load() }
     case .missing: ContentUnavailableView("Chat Not Found", systemImage: "bubble.left.and.exclamationmark.bubble.right")
     default:
-      if let problem = store.modelProblem, thread.rows.isEmpty {
+      if let problem = store.modelProblem, thread.isEmpty {
         LoadFailure(message: problem) { await store.readModels() }
       } else if store.modelsRead, store.models.isEmpty {
         ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
-      } else if thread.rows.isEmpty, !thread.running {
+      } else if thread.isEmpty, !thread.running {
         ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
       }
+    }
+  }
+}
+
+/// The messages before the newest reply, built as they are scrolled to.
+private struct EarlierRows: View {
+  let thread: ChatThread
+  let flash: Int?
+
+  var body: some View {
+    LazyVStack(spacing: 20) { ThreadRows(rows: thread.earlier, flash: flash) }
+  }
+}
+
+/// The newest reply and what follows it, outside the lazy stack so that growing lays out nothing else.
+private struct LatestRows: View {
+  let thread: ChatThread
+  let flash: Int?
+
+  var body: some View {
+    VStack(spacing: 20) {
+      ThreadRows(rows: thread.latest, flash: flash)
+      ThreadTail(thread: thread)
+    }
+    .padding(.top, 20)
+  }
+}
+
+private struct ThreadRows: View {
+  let rows: [ChatRow]
+  let flash: Int?
+
+  var body: some View {
+    ForEach(rows, id: \.place) { row in
+      ChatRowView(row: row).equatable().background(.tint.opacity(flash == row.place ? 0.15 : 0), in: .rect(cornerRadius: 12))
     }
   }
 }
@@ -215,7 +245,7 @@ private struct NewestPill: View {
       if let unread = thread.unread {
         Button("\(unread.count) New", systemImage: "arrow.down") {
           scroll.following = false
-          withAnimation(.snappy) { proxy.scrollTo(thread.rows.first { $0.id == unread.first }?.place, anchor: .top) }
+          withAnimation(.snappy) { proxy.scrollTo(thread.place(of: unread.first), anchor: .top) }
           thread.dismissUnread()
         }
         .buttonStyle(.glass)
