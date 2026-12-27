@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -132,7 +133,7 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
 		liked: []taste.Liked{{Prompt: "A cat"}}, recent: []string{"A red boat in fog"}}
 	c := card{Prompt: w.template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
-	if !s.writeIdea(t.Context(), a, &c, w) {
+	if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 		t.Fatal("the writer should report the written idea")
 	}
 	if want := "A lighthouse keeper repairs a lamp in a storm."; c.Prompt != want {
@@ -167,7 +168,7 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
-		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"}) == nil
 		if cloud := model != ""; !written || cloud != (asked == 1) || cloud == (len(*sent) == 1) {
 			t.Errorf("assistant model %q: written %v, cloud asks %d, local chats %d, prompt %q", model, written, asked, len(*sent), c.Prompt)
 		}
@@ -182,36 +183,81 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 		s.WriterModel = "cloud/writer-uncensored"
 		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 			used = append(used, model)
-			if radiance.MaxTokens(ctx) != writerTokens {
+			if !radiance.MayUncensor(ctx) {
+				t.Errorf("the writer model's refusal should reach its uncensored version")
+			}
+			if radiance.MaxTokens(ctx) != 1500 {
 				t.Errorf("the writer model should get the writer's token cap")
 			}
 			return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
 		}}
 		a.Access.Features = map[string]bool{"uncensoredModels": uncensored}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
-		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"}) == nil
 		if !written || uncensored != (len(used) == 1) || uncensored == (len(*sent) == 1) {
 			t.Errorf("uncensored access %v: written %v, writer model asks %v, local chats %d", uncensored, written, used, len(*sent))
 		}
 	}
 }
 
-func TestWriteIdeaPrefersAwayModelOverWriterModelWhenUnattended(t *testing.T) {
+// Dream's text model is the same whether or not anyone is here: the assistant's Radiance model,
+// which writes only while nobody is here, and a cloud one only where it names none.
+func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "cold", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
-	var cloudUsed int
+	const reply = `{"prompt":"A glassblower shapes a vase at a furnace."}`
+	for _, c := range []struct{ writer, model, away, here, gone string }{
+		{"cloud/writer", "cloud/text", "writer", "", "writer"},
+		{"", "writer", "cloud/away", "", "writer"},
+		{"cloud/writer", "cloud/text", "", "cloud/writer", "cloud/writer"},
+		{"", "cloud/text", "cloud/away", "cloud/text", "cloud/text"},
+		{"", "", "writer", "", "writer"},
+	} {
+		for _, unattended := range []bool{false, true} {
+			s, a, sent := fakeChat(t, "cold", reply)
+			var used string
+			s.WriterModel = c.writer
+			s.Cloud = &plugin.Cloud{Converse: func(_ context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+				used = model
+				return radiance.ChatMessage{Content: reply}, nil
+			}}
+			s.Assistant = &radiance.Assistant{Model: c.model, Away: c.away, Unattended: func(context.Context) bool { return unattended },
+				CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+					used = model
+					return reply, nil
+				}}
+			idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
+			err := s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"})
+			if len(*sent) > 0 {
+				used = "writer"
+			}
+			want := c.here
+			if unattended {
+				want = c.gone
+			}
+			if used != want || (err == nil) != (want != "") {
+				t.Errorf("%+v, nobody here %v: %q wrote, want %q: %v", c, unattended, used, want, err)
+			}
+		}
+	}
+}
+
+// A refusal that reaches Dream is final, its uncensored version already tried, and Dream says so.
+func TestRefusedIdeaIsFinal(t *testing.T) {
+	t.Parallel()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A glassblower shapes a vase at a furnace."}`)
+	asked := 0
 	s.WriterModel = "cloud/writer"
 	s.Cloud = &plugin.Cloud{Converse: func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
-		cloudUsed++
-		return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
+		asked++
+		return radiance.ChatMessage{Content: "I'm sorry, but I can't help with that."}, nil
 	}}
-	s.Assistant = &radiance.Assistant{Away: "writer", Unattended: func(context.Context) bool { return true }}
 	c := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
-	if !s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"}) {
-		t.Fatal("writeIdea should succeed via local away-model")
+	err := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+	if !errors.Is(err, radiance.ErrRefused) || asked != 1 || len(*sent) != 0 {
+		t.Fatalf("a refusal asked %d times and %d local: %v", asked, len(*sent), err)
 	}
-	if len(*sent) != 1 || cloudUsed != 0 {
-		t.Fatalf("expected local away-model to run without calling cloud WriterModel: local=%d cloud=%d", len(*sent), cloudUsed)
+	if got := unwrittenStatus(unwritten(err)); !strings.Contains(got, "Refused") {
+		t.Errorf("Dream says %q", got)
 	}
 }
 
@@ -227,13 +273,13 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	} {
 		s, a, sent := fakeChat(t, test.state, test.replies...)
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
-		if s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m", excluded: []string{"clown"}}) || len(*sent) != test.asked {
+		if s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m", excluded: []string{"clown"}}) == nil || len(*sent) != test.asked {
 			t.Errorf("%s: the writer should report no idea after %d chats, asked %d", test.name, test.asked, len(*sent))
 		}
 	}
 	s := &service{}
 	c := card{Prompt: "A new idea exploring a new concept."}
-	if s.writeIdea(t.Context(), store.Account{}, &c, writing{template: c.Prompt}) {
+	if s.writeIdea(t.Context(), store.Account{}, &c, writing{template: c.Prompt}) == nil {
 		t.Error("without an assistant the writer should report no idea")
 	}
 }
@@ -366,35 +412,35 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A lantern in fog at dawn."}`)
 	w := writing{kind: "image", model: "editor", mode: "edit", change: "Move it to another time of day.", source: "A lantern in fog."}
 	c := card{Prompt: "A lantern in fog.\nChange: Another time of day."}
-	s.writeChange(t.Context(), a, &c, w)
-	if c.Prompt != "A lantern in fog at dawn." {
+	if err := s.writeChange(t.Context(), a, &c, w); err != nil || c.Prompt != "A lantern in fog at dawn." {
 		t.Fatalf("the written change should replace the template: %q", c.Prompt)
 	}
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Change: Move it to another time of day.") || !strings.Contains((*sent)[0], "edits the source image") {
 		t.Fatalf("the writer should be given the change and the mode: %v", *sent)
 	}
 	unchanged, a, _ := fakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
-	c.Prompt = "template"
-	unchanged.writeChange(t.Context(), a, &c, w)
-	if c.Prompt != "template" {
-		t.Fatalf("a reply that changes nothing should keep the template: %q", c.Prompt)
+	if err := unchanged.writeChange(t.Context(), a, &c, w); !errors.Is(err, radiance.ErrUnusable) {
+		t.Fatalf("a reply that changes nothing should fail the change: %v", err)
 	}
 }
 
 func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"prompt":"A dancer in a red dress."}`)
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"prompt":"A dancer in a red dress in a diner."}`, "no")
 	w := writing{kind: "image", model: "editor", mode: "recreate", source: "A dancer in a red dress.",
 		shots: []string{"Move the scene to a jazz club, midnight.", "Move the scene to a diner, the small hours."}}
 	c := withInputs(card{}, inputs{Prompts: []string{"first", "second"}})
-	s.writeSeries(t.Context(), a, &c, w)
+	err := s.writeSeries(t.Context(), a, &c, w)
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
-	if !slices.Equal(in.Prompts, []string{"A dancer in a red dress in a jazz club at midnight.", "second"}) {
-		t.Fatalf("each written shot should replace its own prompt, and an unusable one keep it: %q", in.Prompts)
+	if err != nil || !slices.Equal(in.Prompts, []string{"A dancer in a red dress in a jazz club at midnight.", "A dancer in a red dress in a diner."}) {
+		t.Fatalf("each written shot should replace its own prompt: %q %v", in.Prompts, err)
 	}
-	if len(*sent) != 3 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
+	if len(*sent) != 2 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
 		t.Fatalf("each shot should be written with its own place alone: %v", *sent)
+	}
+	if err := s.writeSeries(t.Context(), a, &c, w); !errors.Is(err, radiance.ErrUnusable) {
+		t.Fatalf("a shot the writer can't write should fail the series: %v", err)
 	}
 }
 
@@ -536,7 +582,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		s, a, sent := fakeChat(t, "resident", reply)
 		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}, known: known}
 		c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
-		if !s.writeIdea(t.Context(), a, &c, w) {
+		if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 			t.Fatal("the writer should report the written idea")
 		}
 		var in inputs
@@ -587,7 +633,7 @@ func TestWriteIdeaCastsSomeoneNew(t *testing.T) {
 	}}
 	c := card{Prompt: "A new idea from a liked prompt.", Inputs: json.RawMessage(`{}`)}
 	w := writing{template: c.Prompt, kind: "image", model: "m", basis: "A potter", casting: true, cast: []string{"a tall man with a beard"}}
-	if !s.writeIdea(t.Context(), a, &c, w) || !strings.Contains((*sent)[0], "unlike these people already cast: a tall man with a beard") {
+	if s.writeIdea(t.Context(), a, &c, w) != nil || !strings.Contains((*sent)[0], "unlike these people already cast: a tall man with a beard") {
 		t.Fatalf("the writer should be asked to cast someone new: %v", *sent)
 	}
 	var in inputs
@@ -704,7 +750,7 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 		model:    "h3",
 		offered:  []lora{{Name: "ink_wash", Weight: 0.8}},
 	}
-	if !s.writeIdea(ctx, a, &c, w) {
+	if err := s.writeIdea(ctx, a, &c, w); err != nil {
 		t.Fatal("writeIdea should succeed")
 	}
 	var in inputs
@@ -994,7 +1040,7 @@ func TestWriteIdeaPrefersTheUncensoredWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 		idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
-		if !s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"}) || len(*sent) != 0 || !slices.Equal(used, []string{c.want}) {
+		if s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"}) != nil || len(*sent) != 0 || !slices.Equal(used, []string{c.want}) {
 			t.Errorf("access %v, on %v: asked %v and %d local, want %s", c.access, c.on, used, len(*sent), c.want)
 		}
 	}

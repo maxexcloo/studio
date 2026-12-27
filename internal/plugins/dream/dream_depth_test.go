@@ -55,7 +55,7 @@ func dreamUpstream(t *testing.T, review string) string {
 			if strings.Contains(string(body), "image_url") {
 				content = review
 			}
-			if strings.Contains(string(body), "You write one new ") {
+			if dreamWrites(body) {
 				apitest.ChatReply(w, dreamIdea())
 				return
 			}

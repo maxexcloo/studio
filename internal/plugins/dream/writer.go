@@ -534,18 +534,18 @@ func opening(text string) string {
 }
 
 // writeIdea replaces a new idea's template with one a chat model writes, off the GPU path
-// (writerReply). An unusable reply is rewritten once; it reports false without a chat model, or
-// when it fails.
-func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) bool {
+// (writerReply). An unusable reply is rewritten once; it fails without a chat model, or with a
+// second one.
+func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
-		return false
+		return radiance.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		slog.Warn("Dream's idea writer could not read Radiance's models", "error", err)
-		return false
+		return err
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
 	if err != nil {
@@ -578,10 +578,10 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, errNoWriter) {
+		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
 		}
-		return false
+		return err
 	}
 	c.Prompt = trimPrompt(written.Prompt)
 	var in inputs
@@ -634,7 +634,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Params["loras"] = stack
 	}
 	c.Inputs, _ = json.Marshal(in)
-	return true
+	return nil
 }
 
 // changeMessages ask the writer to apply a change card's template to its source prompt.
@@ -683,12 +683,12 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompts.Lines(userParts...)}}
 }
 
-// writeChange replaces a change card's template with its source prompt as the writer changes it;
-// without a chat model, or with an unusable reply, the template stays.
-func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w writing) {
-	prompt, stack := s.changedWithLoRAs(ctx, a, w)
-	if prompt == "" {
-		return
+// writeChange replaces a change card's template with its source prompt as the writer changes it; a
+// card it can't write isn't made.
+func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w writing) error {
+	prompt, stack, err := s.changedWithLoRAs(ctx, a, w)
+	if err != nil {
+		return err
 	}
 	c.Prompt = prompt
 	if len(stack) > 0 {
@@ -700,15 +700,16 @@ func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w w
 		in.Params["loras"] = stack
 		*c = withInputs(*c, in)
 	}
+	return nil
 }
 
 // writeWording gives a wording comparison's New Wording side its base's prompt as the writer
-// rewords it, and reports false without a chat model or a usable reply.
-func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w writing) bool {
+// rewords it.
+func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w writing) error {
 	var in inputs
-	prompt := s.changed(ctx, a, w)
-	if prompt == "" || json.Unmarshal(c.Inputs, &in) != nil {
-		return false
+	prompt, _, err := s.changedWithLoRAs(ctx, a, w)
+	if err = cmp.Or(err, json.Unmarshal(c.Inputs, &in)); err != nil {
+		return err
 	}
 	in.Prompts = make([]string, len(in.Sides))
 	for i, side := range in.Sides {
@@ -718,44 +719,40 @@ func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w 
 		}
 	}
 	*c = withInputs(*c, in)
-	return true
+	return nil
 }
 
 // writeSeries replaces each series shot's prompt with its source prompt as the writer moves it to
-// the shot's place; a shot the writer can't write keeps its own.
-func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w writing) {
+// the shot's place; a series with a shot it can't write isn't made.
+func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w writing) error {
 	var in inputs
-	if json.Unmarshal(c.Inputs, &in) != nil {
-		return
+	if err := json.Unmarshal(c.Inputs, &in); err != nil {
+		return err
 	}
 	for i, shot := range w.shots {
 		w.change = shot
-		if prompt := s.changed(ctx, a, w); prompt != "" && i < len(in.Prompts) {
-			in.Prompts[i] = prompt
+		prompt, _, err := s.changedWithLoRAs(ctx, a, w)
+		if err != nil {
+			return err
 		}
+		in.Prompts[i] = prompt
 	}
 	*c = withInputs(*c, in)
-}
-
-// changed is the source prompt with w's change applied as the writer writes it, or "" without a
-// chat model or a usable reply.
-func (s *service) changed(ctx context.Context, a store.Account, w writing) string {
-	prompt, _ := s.changedWithLoRAs(ctx, a, w)
-	return prompt
+	return nil
 }
 
 // changedWithLoRAs applies w's change and, when w.offered is non-empty, returns any non-conflicting
 // offered LoRAs the writer chose.
-func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora) {
+func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return "", nil
+		return "", nil, radiance.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		slog.Warn("Dream's writer could not read Radiance's models; the change keeps its template", "error", err)
-		return "", nil
+		slog.Warn("Dream's writer could not read Radiance's models", "error", err)
+		return "", nil, err
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
 	if err != nil {
@@ -782,10 +779,10 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, errNoWriter) {
-			slog.Warn("Dream's writer failed; the change keeps its template", "error", err)
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's writer failed", "error", err)
 		}
-		return "", nil
+		return "", nil, err
 	}
 	var stack []lora
 	for _, name := range written.LoRAs {
@@ -794,14 +791,14 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 			stack = append(stack, w.offered[i])
 		}
 	}
-	return trimPrompt(written.Prompt), stack
+	return trimPrompt(written.Prompt), stack, nil
 }
 
 // adaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
 // guide. When sameScene is true (model comparisons), it preserves the exact subject, pose,
 // clothing, setting, light and framing while stripping idioms that harm targetModel; when false
 // (love variations), it creates a fresh take on the loved idea in targetModel's format.
-func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, sameScene bool) string {
+func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, sameScene bool) (string, error) {
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
@@ -830,29 +827,29 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, errNoWriter) {
-			slog.Warn("Dream's prompt adapter failed; keeping original prompt", "model", targetModel, "error", err)
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's prompt adapter failed", "model", targetModel, "error", err)
 		}
-		return ""
+		return "", err
 	}
-	return trimPrompt(written.Prompt)
+	return trimPrompt(written.Prompt), nil
 }
 
 // writeComparisonPrompts adapts each non-source model side of a model comparison to that model's
 // prompting guide, storing per-side prompts in inputs.Prompts.
-func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c *card, sourceModel string, never []string) {
+func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c *card, sourceModel string, never []string) error {
 	if s.Assistant == nil || s.Radiance == nil {
-		return
+		return nil
 	}
 	var in inputs
 	if json.Unmarshal(c.Inputs, &in) != nil || len(in.Sides) < 2 {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return
+		return err
 	}
 	familyOf := func(id string) string {
 		for _, m := range models {
@@ -874,15 +871,21 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 		if sourceFamily != "" && familyOf(side.Model) == sourceFamily {
 			continue
 		}
-		if adapted := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, true); adapted != "" {
-			prompts[i] = adapted
-			changed = true
+		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, true)
+		if errors.Is(err, radiance.ErrNoModel) {
+			// With no text model to adapt it, every side runs the prompt as it is.
+			return nil
 		}
+		if err != nil {
+			return err
+		}
+		prompts[i], changed = adapted, true
 	}
 	if changed {
 		in.Prompts = prompts
 		*c = withInputs(*c, in)
 	}
+	return nil
 }
 
 // savePendingInputs persists updated inputs on a pending card so retries keep adapted prompts and
@@ -923,7 +926,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 		target := selected[(start+i)%len(selected)]
 		sides[i] = side{Label: target, Model: target}
 		prompts[i] = c.Prompt
-		if adapted := s.adaptPrompt(ctx, a, models, c.Prompt, target, never, false); adapted != "" {
+		if adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, target, never, false); err == nil {
 			prompts[i] = adapted
 			changed = true
 		}
@@ -1135,22 +1138,21 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	// takes the rest of the tries, so the clip still gets its motion.
 	seeing := true
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		mctx := radiance.WithTemperature(ctx, motionTemperature)
 		if seeing {
-			looking, cancel := context.WithTimeout(mctx, writerWait/2)
+			looking, cancel := context.WithTimeout(ctx, writerWait/2)
 			reply, ok, err := s.seeingReply(s.PreferUncensored(looking, a), models, brief, messages)
 			cancel()
-			if err == nil && ok {
-				return reply, nil
+			if err == nil && ok || radiance.Declined("", err) {
+				return reply, err
 			}
 			if err != nil {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
 			seeing = false
 		}
-		return s.motionReply(mctx, a, models, messages)
+		return s.writerReply(ctx, a, models, messages)
 	}
-	written, err := radiance.Write(ctx, brief.Messages(), ask, func(written *motion.Written) string {
+	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
 		if problem := brief.Check(written); problem != "" {
 			return problem
 		}
@@ -1172,7 +1174,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, errNoWriter) {
+		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
 		}
 		resetLong()
@@ -1328,7 +1330,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, errNoWriter) {
+		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's remaster adapter failed; keeping original prompt", "model", in.Model, "error", err)
 		}
 		return
@@ -1374,8 +1376,6 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 // an image's thumbnail, or a clip's last frame when continuing a clip; uses the cloud vision model,
 // else a resident Radiance one; ok is false without either.
 func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
-	ctx = radiance.WithJob(ctx, "dream")
-	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, writerTokens), motionTemperature)
 	if brief.Opening == nil || s.Media == nil {
 		return "", false, nil
 	}
@@ -1402,7 +1402,7 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	if len(messages) > 2 {
 		seen = append(seen, messages[2:]...)
 	}
-	ctx = radiance.WithBackground(ctx)
+	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
 	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
 		return reply, ok, err
 	}
@@ -1418,89 +1418,56 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	return radiance.WithoutThinking(reply.Content), true, nil
 }
 
-const (
-	writerTokens      = 1500
-	motionTemperature = 0.8
-)
-
-// errNoWriter is a writer without a chat model to write with now, since loading one would hold up
-// generation.
-var errNoWriter = errors.New("no text model can write now")
-
 // write has Dream's writer answer messages in a JSON object, read into T and checked by check
 // (radiance.Write).
 func write[T any](ctx context.Context, s *service, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
-	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return radiance.Write(radiance.WithJob(ctx, "dream"), messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.writerReply(ctx, a, models, messages)
 	}, check)
 }
 
-// motionReply answers a video motion call with the configured writer/assistant at motionTemperature
-// so H3 structure, physics, and prose stay crisp while Plan and Recent summaries drive variety.
-func (s *service) motionReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	return s.replyWithTemperature(ctx, a, models, messages, motionTemperature)
-}
-
-// writerReply answers with writer-model where the account may use it, whether or not anyone is
-// here, else the assistant model for now (the away one while nobody is here), else a resident
-// Radiance chat model; errNoWriter without any.
+// writerReply answers with Dream's text model, the same whether or not anyone is here: the
+// account's uncensored writer where it asked for one, else the assistant's Radiance model. Only
+// where it names none does writer-model write, else the assistant's cloud model, else a chat model
+// open on Radiance, each giving way to the next while it is out. It is radiance.ErrNoModel without
+// any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	return s.replyWithTemperature(ctx, a, models, messages, 1)
-}
-
-func (s *service) replyWithTemperature(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, temp float64) (string, error) {
-	ctx = radiance.WithJob(ctx, "dream")
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
-	ctx = radiance.WithTemperature(radiance.WithMaxTokens(radiance.WithBackground(ctx), writerTokens), temp)
-	// When unattended and an away model is set, let it write first so Dream saves cloud spend and
-	// matches writesRun's local batching; fall back to WriterModel if it fails or is unavailable.
-	// The account's uncensored writer goes first too, unless WriterModel is one itself.
-	first, away := s.awayWriter(ctx)
-	prefers := s.Assistant != nil && s.Assistant.Preferred(ctx).ID != "" && !strings.HasSuffix(s.WriterModel, "-uncensored")
-	if away && first != "" || prefers {
-		reply, err := s.assistantReply(ctx, models, messages)
-		if err == nil {
-			return reply, nil
-		}
-		if !errors.Is(err, errNoWriter) {
-			slog.Warn("Dream's first writer failed; trying writer model", "model", first, "error", err)
-		}
-	}
-	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
-		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
-		asked := ctx
-		if s.Cloud.Models != nil {
-			cloud, err := s.Cloud.Models(ctx)
-			if err != nil {
-				slog.Warn("Dream's writer could not read the cloud models", "error", err)
-			}
-			asked = radiance.FitTo(ctx, cloud, model)
-		}
-		asked, cancel := context.WithTimeout(asked, radiance.CloudWait)
-		reply, err := s.Cloud.Converse(asked, model, messages, nil, nil)
-		cancel()
-		if err == nil {
-			return radiance.WithoutThinking(reply.Content), nil
-		}
-		slog.Warn("Dream's writer model failed; the assistant model writes instead", "model", model, "error", err)
-	}
-	return s.assistantReply(ctx, models, messages)
-}
-
-// assistantReply answers with the cloud assistant model, else a resident Radiance chat model;
-// errNoWriter without either.
-func (s *service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = radiance.WithBackground(ctx)
-	if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) {
-		if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
+	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
+	named := s.namedWriter(a)
+	if named != "" && (strings.HasSuffix(named, "-uncensored") || s.Assistant.Preferred(ctx).ID == "") {
+		reply, err := s.askNamed(ctx, named, messages)
+		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
 			return reply, err
 		}
+		slog.Warn("Dream's writer model is out; the assistant model writes instead", "job", radiance.Job(ctx), "model", named, "error", err)
 	}
-	model, ok := s.Assistant.Local(ctx, models, "", false)
-	if !ok {
-		return "", errNoWriter
+	return s.Assistant.Answer(ctx, s.Radiance, radiance.Listed(models), messages, false)
+}
+
+// namedWriter is writer-model where the assistant names no Radiance model, there is a cloud to ask
+// and the account may use it, else "".
+func (s *service) namedWriter(a store.Account) string {
+	if local := s.Assistant.Steady(); local != "" && !radiance.CloudModel(local) {
+		return ""
 	}
-	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+	if s.Cloud == nil || s.Cloud.Converse == nil || strings.HasSuffix(s.WriterModel, "-uncensored") && !a.Access.Features["uncensoredModels"] {
+		return ""
+	}
+	return s.WriterModel
+}
+
+func (s *service) askNamed(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+	var listed []radiance.Model
+	if s.Cloud.Models != nil {
+		var err error
+		if listed, err = s.Cloud.Models(ctx); err != nil {
+			slog.Warn("Dream's writer could not read the cloud models", "error", err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(radiance.FitTo(ctx, listed, model), radiance.CloudWait)
+	defer cancel()
+	reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
 	return radiance.WithoutThinking(reply.Content), err
 }
 

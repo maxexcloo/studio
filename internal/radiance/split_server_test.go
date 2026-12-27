@@ -116,7 +116,7 @@ func TestWithTextServerRoutesTextAndMergesModels(t *testing.T) {
 	if err != nil || reply.Content != "from text server" {
 		t.Fatalf("Chat = %+v %v", reply, err)
 	}
-	vision, err := client.VisionReply(ctx, "qwen-text", "describe", []string{"data:image/png;base64,AA=="}, 100)
+	vision, err := client.VisionReply(ctx, "qwen-text", "describe", []string{"data:image/png;base64,AA=="})
 	if err != nil || vision != "from text server" {
 		t.Fatalf("VisionReply = %q %v", vision, err)
 	}

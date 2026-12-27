@@ -1037,11 +1037,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if c.Thinking != "" && model.Capabilities.Reasoning {
 				replying = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 			}
-			replying = radiance.WithMaxTokens(radiance.WithThinking(replying, func(text string) {
+			replying = radiance.WithoutCap(radiance.WithThinking(replying, func(text string) {
 				reasoned = true
 				piece()
 				thinking.add(text)
-			}), radiance.Uncapped)
+			}))
 			write := func(text string) {
 				piece()
 				if reasoned && firstAnswer.IsZero() {

@@ -331,6 +331,8 @@ func answer(err error) error {
 		return queue.FieldError{Field: "images", Err: err}
 	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
 		return queue.FieldError{Field: "files", Err: err}
+	case errors.Is(err, radiance.ErrRefused):
+		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
 	case errors.Is(err, errReply):
 		return plugin.Refuse(http.StatusBadGateway, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):

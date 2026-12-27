@@ -2,6 +2,7 @@ package dream_test
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,11 +103,18 @@ var dreamIdeas atomic.Int64
 // they turn repeats away, and finds no other chat.
 func dreamWriter(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	if !strings.Contains(string(body), "You write one new ") && !strings.Contains(string(body), "This continues an existing clip") {
+	if !dreamWrites(body) && !strings.Contains(string(body), "This continues an existing clip") {
 		http.NotFound(w, r)
 		return
 	}
 	apitest.ChatReply(w, dreamIdea())
+}
+
+// dreamWrites reports whether a chat asks for a new idea or an existing prompt written anew, other
+// than for a wording comparison, so comparisons are always of models.
+func dreamWrites(body []byte) bool {
+	return !bytes.Contains(body, []byte("Describe the same picture in new words")) && slices.ContainsFunc([]string{"You write one new ", "Return the whole prompt rewritten", "following its prompting guide below"},
+		func(asked string) bool { return bytes.Contains(body, []byte(asked)) })
 }
 
 func dreamIdea() string {
