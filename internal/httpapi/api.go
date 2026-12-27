@@ -91,6 +91,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
 		{Pattern: "GET /api/auth/login", Handler: plugin.Public[appChallenge, plugin.None]("redirect", a.Auth.Login), open: true},
 		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
+		{Pattern: "GET /api/auth/return", Handler: plugin.Public[returnTo, plugin.None]("redirect", a.returnTo), open: true},
 		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
 		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
 		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},

@@ -601,6 +601,14 @@ export interface StudioRoutes {
     response: void;
     transport: "redirect";
   };
+  "GET /api/auth/return": {
+    params: Record<string, never>;
+    query: { "to"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "redirect";
+  };
   "GET /api/characters": {
     params: Record<string, never>;
     query: Record<string, never>;
