@@ -89,7 +89,7 @@ public final class StudioClient: Sendable {
     // A write may convert an upload or start a model before it answers.
     result.timeoutInterval = request.method == "GET" ? 60 : 300
     // A picture elsewhere, such as Civitai's own, never learns the session.
-    if let token, let url = result.url, holds(url) { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    if let token, let url = result.url, server.owns(url) { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     return result
   }
 
@@ -116,7 +116,7 @@ public final class StudioClient: Sendable {
       upload = form
       prepared.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
     }
-    let transfer = Transfer(progress: progress, roams: prepared.url.map { !holds($0) } ?? false)
+    let transfer = Transfer(progress: progress, roams: prepared.url.map { !server.owns($0) } ?? false)
     let data = try await answered(prepared) { [session, prepared, upload] in
       if let upload { return try await session.upload(for: prepared, fromFile: upload, delegate: transfer) }
       return try await session.data(for: prepared, delegate: transfer)
