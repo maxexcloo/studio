@@ -38,10 +38,8 @@ import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { pauseRun } from "./about";
 import {
-  failure,
   heading,
   jobTitle,
-  outOfMemory,
   runJobTitle,
   runState,
   runTime,
@@ -373,8 +371,10 @@ export function JobRow(props: {
         </Show>
         <Show when={failed()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p class="text-xs wrap-break-word text-danger">{failure(job())}</p>
-            <Show when={job().retryable && job().requestSummary?.size && outOfMemory(job())}>
+            <p class="text-xs wrap-break-word text-danger">{job().error}</p>
+            <Show
+              when={job().retryable && job().requestSummary?.size && job().errorCode === "memory"}
+            >
               <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
                 Retry Smaller
               </Button>

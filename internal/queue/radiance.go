@@ -266,7 +266,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		}
 		saved += completed
 		if err == nil && completed != size {
-			return fmt.Errorf("Radiance image stream ended after %d of %d images", saved, n)
+			return Reason{Text: fmt.Sprintf("The generator stopped after %d of %d images", saved, n)}
 		}
 		if err != nil {
 			return err
@@ -575,7 +575,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				return claimErr
 			}
 			if !again {
-				return fmt.Errorf("Radiance lost this video again after Studio sent it once more: %w", err)
+				return Reason{"The generator lost this video twice — try again", err}
 			}
 			if id, err = submit(); err != nil {
 				return err

@@ -326,13 +326,12 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return err
 	}
 	if job.ParentID == nil {
-		return Permanent{errors.New("The upscale has no source image")}
+		return Permanent{Reason{Text: "The upscale has no source image"}}
 	}
 	source, err := p.db.Media(ctx, job.AccountID, *job.ParentID)
 	if err != nil {
-		err = fmt.Errorf("the upscale's source is no longer in the gallery: %w", err)
 		if errors.Is(err, sql.ErrNoRows) {
-			return Permanent{err}
+			return Permanent{Reason{"The upscale's source is no longer in the gallery", err}}
 		}
 		return err
 	}
@@ -353,7 +352,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	}
 	png, err := p.files.PNG(ctx, source, 0)
 	if err != nil {
-		return Permanent{fmt.Errorf("Studio could not read the image to upscale: %w", err)}
+		return Permanent{Reason{"Studio could not read the image to upscale", err}}
 	}
 	width, height := upscaleSize(source, request)
 	// Radiance answers only once the image is done, so the job reports no progress until then,
@@ -380,7 +379,7 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {
-			return radiance.Video{}, Permanent{fmt.Errorf("Studio could not read the video to upscale: %w", err)}
+			return radiance.Video{}, Permanent{Reason{"Studio could not read the video to upscale", err}}
 		}
 		defer clip.Close()
 		return p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, scale)
