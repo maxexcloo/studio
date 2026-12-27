@@ -86,8 +86,7 @@ struct StacksView: View {
         HStack(spacing: 12) {
           HStack(spacing: -18) {
             ForEach(stack.covers.indices, id: \.self) { index in
-              Cover(id: stack.covers[index], symbol: "wand.and.sparkles")
-                .frame(width: 44)
+              Cover(id: stack.covers[index], symbol: "wand.and.sparkles", width: 44)
                 .background(.background)
                 .clipShape(.rect(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.background, lineWidth: 1.5) }

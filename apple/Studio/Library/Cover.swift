@@ -9,8 +9,36 @@ struct Cover: View {
   /// Shows a wide sheet whole rather than filling the shape.
   var whole = false
   var symbol = "photo"
+  /// How wide it is where that is known, which saves a list from measuring every row twice.
+  var width: Double?
 
   var body: some View {
+    if let width { sized(CGSize(width: width, height: width / ratio)) } else { measured }
+  }
+
+  private func sized(_ size: CGSize) -> some View {
+    Group {
+      if let id {
+        MediaImage(id: id, hash: hash, size: size, fill: !whole)
+      } else {
+        standIn
+      }
+    }
+    .frame(width: size.width, height: size.height)
+    .clipped()
+    .accessibilityHidden(true)
+  }
+
+  private var standIn: some View {
+    ZStack {
+      Rectangle().fill(.quaternary.opacity(0.6))
+      Image(systemName: symbol)
+        .font(.title2)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private var measured: some View {
     Color.clear
       .aspectRatio(ratio, contentMode: .fit)
       .overlay {
@@ -19,12 +47,7 @@ struct Cover: View {
             MediaImage(id: id, hash: hash, size: space.size, fill: !whole)
           }
         } else {
-          ZStack {
-            Rectangle().fill(.quaternary.opacity(0.6))
-            Image(systemName: symbol)
-              .font(.title2)
-              .foregroundStyle(.secondary)
-          }
+          standIn
         }
       }
       .clipped()
