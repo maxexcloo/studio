@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -28,45 +28,14 @@ type Filled struct {
 	Suggested []string `json:"suggested"`
 }
 
-// headerBases are the Civitai/Radiance base models a safetensors header's training metadata points
-// to, by words its ss_base_model_version, modelspec.architecture or ss_sd_model_name hold; the
-// first whose words all appear decides, and only a base some card takes is offered.
-var headerBases = []struct {
-	words []string
-	base  string
-}{
-	{[]string{"flux", "2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux.2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux", "2"}, "Flux.2 D"},
-	{[]string{"flux.2"}, "Flux.2 D"},
-	{[]string{"flux2"}, "Flux.2 D"},
-	{[]string{"flux", "schnell"}, "Flux.1 S"},
-	{[]string{"flux"}, "Flux.1 D"},
-	{[]string{"qwen", "image"}, "Qwen-Image"},
-	{[]string{"qwen"}, "Qwen-Image"},
-	{[]string{"wan", "2.2"}, "Wan 2.2"},
-	{[]string{"wan", "2.1"}, "Wan 2.1"},
-	{[]string{"ltx", "2"}, "LTX-2"},
-	{[]string{"ltxv", "2"}, "LTX-2"},
-	{[]string{"ltxv2"}, "LTX-2"},
-	{[]string{"ltx"}, "LTX-Video"},
-	{[]string{"minimax", "h3", "image"}, "MiniMax H3 Image"},
-	{[]string{"minimax", "h3"}, "MiniMax H3"},
-	{[]string{"fasth3"}, "MiniMax H3"},
-	{[]string{"z", "image"}, "Z-Image"},
-	{[]string{"zimage"}, "Z-Image"},
-	{[]string{"moss"}, "MOSS"},
-	{[]string{"chroma"}, "Chroma"},
-	{[]string{"hidream"}, "HiDream"},
-	{[]string{"sana"}, "Sana"},
-	{[]string{"noobai"}, "NoobAI"},
-	{[]string{"pony"}, "Pony"},
-	{[]string{"illustrious"}, "Illustrious"},
-	{[]string{"sd", "3.5"}, "SD 3.5"},
-	{[]string{"xl"}, "SDXL 1.0"},
-	{[]string{"sd", "v1"}, "SD 1.5"},
-	{[]string{"diffusion", "v1"}, "SD 1.5"},
+// headerNames are the trainers' names for a base model that say too little to match a card's.
+var headerNames = map[string]string{
+	"flux.1":                   "Flux.1 D",
+	"flux.2":                   "Flux.2 D",
+	"flux1":                    "Flux.1 D",
+	"flux2":                    "Flux.2 D",
+	"sd_v1":                    "SD 1.5",
+	"stable-diffusion-v1/lora": "SD 1.5",
 }
 
 // fillLora fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
@@ -245,40 +214,41 @@ func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 }
 
 // matchBase maps a LoRA base model name to a Radiance card's lora_base_models key and family,
-// preferring an exact match and otherwise the first sorted card base that BaseSuits accepts.
+// preferring an exact match and otherwise the most specific card base that BaseSuits accepts.
 func matchBase(base string, bases map[string]string) (string, string) {
-	if base == "" {
-		return "", ""
-	}
 	if family, ok := bases[base]; ok {
 		return base, family
 	}
-	var keys []string
-	for k := range bases {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, taken := range keys {
-		if radiance.BaseSuits(base, taken) {
-			return taken, bases[taken]
+	best := ""
+	for _, taken := range slices.Sorted(maps.Keys(bases)) {
+		if radiance.BaseSuits(base, taken) && (best == "" || !radiance.BaseSuits(best, taken)) {
+			best = taken
 		}
 	}
-	return "", ""
+	return best, bases[best]
 }
 
-// headerBase is the base model a header's training metadata names, among those the cards take.
+// headerBase is the base model a header's training metadata names, among those the cards take: the
+// checkpoint trained on says most, then the architecture and the version.
 func headerBase(header map[string]string, bases map[string]string) string {
-	words := strings.FieldsFunc(strings.ToLower(strings.Join([]string{header["ss_base_model_version"], header["modelspec.architecture"], header["ss_sd_model_name"]}, " ")),
-		func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' })
-	for _, h := range headerBases {
-		if !slices.ContainsFunc(h.words, func(w string) bool {
-			return !slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, w) })
-		}) {
-			matched, _ := matchBase(h.base, bases)
-			return matched
+	checkpoint, architecture, version := header["ss_sd_model_name"], header["modelspec.architecture"], header["ss_base_model_version"]
+	// LoRAs of these SDXL finetunes say SDXL everywhere but in the checkpoint's name.
+	for _, finetune := range []string{"NoobAI", "Pony", "Illustrious"} {
+		if strings.Contains(strings.ToLower(checkpoint), strings.ToLower(finetune)) {
+			base, _ := matchBase(finetune, bases)
+			return base
 		}
 	}
-	return ""
+	for _, field := range []string{checkpoint, architecture, version} {
+		// A path ends with what says most: Qwen/Qwen-Image-2.1.
+		for _, name := range slices.Backward(strings.FieldsFunc(field, func(r rune) bool { return strings.ContainsRune(`/\:`, r) })) {
+			if base, _ := matchBase(name, bases); base != "" {
+				return base
+			}
+		}
+	}
+	base, _ := matchBase(headerNames[strings.ToLower(firstOf(architecture, version))], bases)
+	return base
 }
 
 func firstOf(values ...string) string {
