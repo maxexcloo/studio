@@ -312,8 +312,8 @@ function Setting(props: {
     s().key !== "models.embedding" || !hasPlugin(me, "cloud") || !props.models?.some((m) => m.cloud)
       ? ""
       : props.models.find((m) => m.id === s().value)?.cloud
-        ? " Thumbnails, prompts and captions leave this server for the cloud provider."
-        : " With a cloud model, thumbnails, prompts and captions leave this server.";
+        ? " Thumbnails, prompts, captions and gallery searches leave this server for the cloud provider."
+        : " With a cloud model, thumbnails, prompts, captions and gallery searches leave this server.";
   // A setting whose label says it all has no description, and no hint unless something else needs saying.
   const said = () =>
     s().description ||

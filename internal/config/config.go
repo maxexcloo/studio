@@ -30,7 +30,7 @@ type Config struct {
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
 	Assistant  Assistant         `yaml:"assistant" doc:"The text models that write for Studio itself; each is optional."`
 	Agent      *Agent            `yaml:"agent" doc:"Studio Agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
-	Models     Models            `yaml:"models" doc:"The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts and captions off this server."`
+	Models     Models            `yaml:"models" doc:"The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts, captions and gallery searches off this server."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
@@ -96,7 +96,7 @@ type Agent struct {
 
 type Models struct {
 	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions, describes imports and reviews Dream." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Finds Similar items and teaches Taste." example:"embedding-model" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Finds Similar items, searches the gallery by meaning and teaches Taste." example:"embedding-model" app:"true"`
 }
 
 type Generation struct {
@@ -121,7 +121,7 @@ type Background struct {
 	// Each switch below turns one background task on or off.
 	Captions       bool `yaml:"captions" doc:"Titles and tags media with the vision model." default:"true" app:"true"`
 	Titles         bool `yaml:"titles" doc:"Titles new results from prompts until captioned." default:"true" app:"true"`
-	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar." default:"true" app:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar and by meaning." default:"true" app:"true"`
 	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
 	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.

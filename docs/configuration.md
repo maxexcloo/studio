@@ -67,9 +67,9 @@ Radiance runs your local models. Studio always connects to a Radiance server; ev
 | `assistant.model`           | Any ready text model           | Yes        | Text model that writes next steps, enhances prompts and inspects images. Accepts local or `cloud/` models.                                                                                                                |
 | `assistant.away-model`      | `assistant.model`              | Yes (live) | Text model for suggestions, titles and Dream prompts. Accepts local or `cloud/` models.                                                                                                                                   |
 | `models.vision`             | —                              | Yes        | Vision model for gallery captions, import descriptions, image inspection and Dream reviews.                                                                                                                               |
-| `models.embedding`          | —                              | Yes        | Embedding model for Similar search, Near-Twins and Taste. Accepts local or `cloud/` embedding models from `plugins.cloud.chat`.                                                                                           |
+| `models.embedding`          | —                              | Yes        | Embedding model for Similar, search by meaning, Near-Twins and Taste. Accepts local or `cloud/` embedding models from `plugins.cloud.chat`.                                                                               |
 
-Using a `cloud/` model for `models.embedding` sends item thumbnails, prompts and captions to the configured `plugins.cloud.chat` gateway. Studio lists cloud models that declare `text` and `image` in `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never configure a fallback to a different embedding model or alias one name to another: vectors from different models cannot be compared, and Studio re-embeds only when the model name changes.
+Using a `cloud/` model for `models.embedding` sends item thumbnails, prompts, captions and gallery searches to the configured `plugins.cloud.chat` gateway. Studio lists cloud models that declare `text` and `image` in `architecture.input_modalities` and only `embeddings` in `output_modalities`. Search by meaning needs a model that puts text and images in one space, such as EmbeddingGemma 2. Never configure a fallback to a different embedding model or alias one name to another: vectors from different models cannot be compared, and Studio re-embeds only when the model name changes.
 
 ## studio-agent
 
@@ -122,7 +122,7 @@ Paces and switches background AI tasks (Administration › Upkeep). Background w
 | `background.max-per-minute`  | `12`          | Yes | Rate limit for background requests (`1`–`600`).                          |
 | `background.captions`        | `true`        | Yes | Title and tag gallery media using `models.vision`.                       |
 | `background.titles`          | `true`        | Yes | Generate quick prompt-based titles for new items until captioned.        |
-| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar search using `models.embedding`.          |
+| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar and search by meaning.                    |
 | `background.dream-reviews`   | `true`        | Yes | Vision-score Dream images (requires `dream` plugin).                     |
 | `background.dream-proposals` | `true`        | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin). |
 

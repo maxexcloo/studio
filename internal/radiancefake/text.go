@@ -400,6 +400,7 @@ func embeddings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var texts []string
+	pictures := false
 	if json.Unmarshal(input.Input, &texts) != nil {
 		texts = nil
 		var text string
@@ -409,7 +410,9 @@ func embeddings(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(input.Input, &text) == nil {
 			texts = []string{text}
 		} else if json.Unmarshal(input.Input, &images) == nil {
-			// An image's vector reads its data URL as words, so equal images embed equally.
+			// An image's vector reads its data URL as words, so equal images embed equally. None shows
+			// what a text says.
+			pictures = true
 			for _, parts := range images {
 				// An image whose bytes start "reject" is one Radiance can't read.
 				if len(parts) != 1 || parts[0].ImageURL.URL == "" || strings.Contains(parts[0].ImageURL.URL, "base64,cmVqZWN0") {
@@ -426,23 +429,28 @@ func embeddings(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]map[string]any, len(texts))
 	for i, text := range texts {
-		data[i] = map[string]any{"index": i, "object": "embedding", "embedding": vector(text)}
+		data[i] = map[string]any{"index": i, "object": "embedding", "embedding": vector(text, pictures)}
 	}
 	respond(w, http.StatusOK, map[string]any{"object": "list", "model": EmbedModel, "data": data})
 }
 
-func vector(text string) []float64 {
+// vector counts a text's words by hash, a picture's apart from a text's.
+func vector(text string, picture bool) []float64 {
 	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
 	})
 	if len(words) == 0 {
 		words = []string{text}
 	}
-	values := make([]float64, 32)
+	values := make([]float64, 64)
+	half := values[:32]
+	if picture {
+		half = values[32:]
+	}
 	for _, word := range words {
 		hasher := fnv.New32a()
 		_, _ = hasher.Write([]byte(word))
-		values[hasher.Sum32()%uint32(len(values))]++
+		half[hasher.Sum32()%uint32(len(half))]++
 	}
 	var norm float64
 	for _, value := range values {

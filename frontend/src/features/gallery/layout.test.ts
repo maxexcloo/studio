@@ -165,3 +165,17 @@ test("arrivals in a newer day create no hold on the day below", () => {
   const after = layout([...newer, ...older], 390, 2, 28, new Map(), false, before, undefined, 400);
   expect(after.resume.holds.size).toBe(0);
 });
+
+test("what a search finds by meaning lists last under its own heading, whatever its days", () => {
+  const cells = [...day(0, 2), ...day(3, 3).map((c) => ({ ...c, under: "Similar" }))];
+  for (const compact of [false, true]) {
+    const made = layout(cells, 1000, 5, 40, new Map(), compact);
+    expect(made.rows.flatMap((r) => r.headings.map((h) => h.label)).at(-1)).toBe("Similar");
+    // The scrubber knows only days.
+    expect(made.days.size).toBe(1);
+  }
+  // A sort that isn't by date has no day headings.
+  const metrics = { gap: 6, line: 18, label: 28 };
+  const plain = layout(cells, 1000, 5, 0, new Map(), false, undefined, undefined, 0, metrics);
+  expect(plain.rows.flatMap((r) => r.headings.map((h) => h.label))).toEqual(["Similar"]);
+});

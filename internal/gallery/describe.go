@@ -50,7 +50,27 @@ func (s *Service) Described(ctx context.Context, account int64, filter store.Gal
 	for _, id := range worded {
 		delete(keep, id)
 	}
-	return rank(query, ids, vectors, keep, maxDescribed, nil), false, nil
+	return rank(query, ids, vectors, keep, maxDescribed, stands(query, vectors)), false, nil
+}
+
+// stands reports whether a score stands out from how alike the account's items are to query. A model
+// scores even unrelated pictures well above zero, by an amount that is its own, so no fixed score
+// would do. The spread is that of the lower half, which a gallery full of matches doesn't widen, and
+// past three of it unrelated pictures were rare in EmbeddingGemma 2's scores.
+func stands(query []float32, vectors [][]float32) func(float32) bool {
+	scores := make([]float32, 0, len(vectors))
+	for _, vector := range vectors {
+		if len(vector) == len(query) {
+			scores = append(scores, dot(vector, query))
+		}
+	}
+	if len(scores) == 0 {
+		return nil
+	}
+	slices.Sort(scores)
+	median := scores[len(scores)/2]
+	least := median + 3*(median-scores[len(scores)*16/100])
+	return func(score float32) bool { return score > least }
 }
 
 // embedText is a search's unit vector.

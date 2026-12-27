@@ -192,6 +192,14 @@ func (s *Service) Similar(ctx context.Context, account int64, to []int64, strict
 	return rank(base, ids, vectors, visible, Strictness[strictness], nil), false, nil
 }
 
+func dot(a, b []float32) float32 {
+	var sum float32
+	for i, v := range a {
+		sum += v * b[i]
+	}
+	return sum
+}
+
 // rank lists up to limit of the items to keep by how alike their vectors are to base, closest first,
 // leaving out those fits turns down.
 func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool, limit int, fits func(score float32) bool) []int64 {
@@ -200,10 +208,7 @@ func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool,
 		if len(vector) != len(base) || !keep[ids[i]] {
 			continue
 		}
-		var score float32
-		for j, v := range vector {
-			score += v * base[j]
-		}
+		score := dot(vector, base)
 		if fits != nil && !fits(score) {
 			continue
 		}
