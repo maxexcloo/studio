@@ -245,6 +245,17 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	for task, hours := range map[radiance.Task]string{radiance.Captions: pace.CaptionsWindow, radiance.DreamReviews: pace.DreamReviewsWindow, radiance.Embeddings: pace.EmbeddingsWindow} {
+		if hours == "" {
+			continue
+		}
+		from, to, err := config.Hours("background."+string(task)+"-window", hours)
+		if err != nil {
+			return err
+		}
+		background.SetHours(task, radiance.Window{From: from, To: to, Location: pace.Location})
+	}
+	background.Between = jobs.BetweenDream
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	jobs.SetOnAttend(background.Touch)
 	for _, event := range []string{"job.done", "job.failed", "job.cancelled"} {
@@ -265,9 +276,6 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
-	if described != nil {
-		described.Between = jobs.BetweenDream
-	}
 	services.Gallery = described
 	textURL, textKey := cfg.Radiance.URL, cfg.Radiance.APIKey
 	if cfg.Radiance.TextURL != "" {
@@ -312,6 +320,9 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
+	if dream := enabled["dream"].Dream; dream != nil && described != nil {
+		described.Unreviewed = dream.Unreviewed
+	}
 	gateway := enabled["cloud"].Cloud
 	if err := assistantCloud(cfg, gateway); err != nil {
 		return err

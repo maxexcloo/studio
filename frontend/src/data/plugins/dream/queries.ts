@@ -29,6 +29,7 @@ export const dreamKeys = {
   chats: ["plugin", "dream", "chats"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   count: ["plugin", "dream", "count"],
+  estimate: (hours = "") => ["plugin", "dream", "estimate", hours] as const,
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],
   morning: ["plugin", "dream", "morning"],
@@ -110,6 +111,15 @@ export const dreamQueries = {
         return { ...(await api.request("GET /api/plugins/dream/count")), asOf };
       },
       queryKey: dreamKeys.count,
+    }),
+  /** About how many items a day Dream makes in the given hours, or in its own. */
+  estimate: (hours?: string) =>
+    queryOptions({
+      placeholderData: (before: StudioResponse<"GET /api/plugins/dream/estimate"> | undefined) =>
+        before,
+      queryFn: () => api.request("GET /api/plugins/dream/estimate", { query: { window: hours } }),
+      queryKey: dreamKeys.estimate(hours),
+      staleTime: 0,
     }),
   /** How often recent likes and discards liked each model's and LoRA's results. */
   likeRates: () =>

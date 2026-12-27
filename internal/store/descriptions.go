@@ -32,6 +32,21 @@ func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) 
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
+// LastSampled is when a request of each kind last succeeded, over the samples kept (sampleDays).
+func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	for _, kind := range kinds {
+		var at sql.NullInt64
+		if err := s.read.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			out[kind] = time.UnixMilli(at.Int64)
+		}
+	}
+	return out, nil
+}
+
 // Unembedded lists the newest visible or staged pictures and videos without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
@@ -40,9 +55,10 @@ func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
 
-// Described is the caption version an item was described under, empty without one.
+// Described is the caption version an item was described under, empty without one, and sql.ErrNoRows once
+// it is deleted.
 func (s *Store) Described(ctx context.Context, id int64) (version string, err error) {
-	err = s.read.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ?", id).Scan(&version)
+	err = s.read.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ? AND deleted_at IS NULL", id).Scan(&version)
 	return version, err
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -227,35 +228,123 @@ func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool,
 	return out
 }
 
-// Status is what the background description has left.
+// Status is what Upkeep has left and how each of its tasks stands.
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	counts, err := s.db.DescriptionStatus(ctx, s.Version)
+	if err != nil {
+		return Status{}, err
+	}
 	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", Refusal: s.background.CloudRefusal(), DescriptionStatus: counts}
 	if next := s.background.NextOpen(); !next.IsZero() {
 		status.NextRun = next.Format(time.RFC3339)
 	}
-	return status, err
+	if status.Tasks, err = s.tasks(ctx, counts); err != nil {
+		return Status{}, err
+	}
+	return status, nil
+}
+
+// tasks is how each part of Upkeep that is on stands.
+func (s *Service) tasks(ctx context.Context, counts store.DescriptionStatus) ([]Task, error) {
+	ran, err := s.db.LastSampled(ctx, "caption", "embed", "quality", "dream-review", "gallery-title", "dream-proposal")
+	if err != nil {
+		return nil, err
+	}
+	away, err := s.db.Away(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Task{}
+	add := func(id string, waiting int, last time.Time) *Task {
+		task := Task{ID: id, Waiting: waiting}
+		if !last.IsZero() {
+			task.LastRun = last.Format(time.RFC3339)
+		}
+		out = append(out, task)
+		return &out[len(out)-1]
+	}
+	scheduled := func(id radiance.Task, model string, waiting int, last time.Time) {
+		task, state := add(string(id), waiting, last), s.background.State(id, model)
+		if !state.Next.IsZero() {
+			task.NextRun = state.Next.Format(time.RFC3339)
+		}
+		switch {
+		case state.Running:
+			task.State = "running"
+		case waiting == 0:
+			task.State = "done"
+		case state.Stuck:
+			task.State = "unavailable"
+		case !state.Next.IsZero():
+			task.State = "hours"
+		case !away:
+			task.State = "people"
+		case state.Asking:
+			task.State = "dream"
+		default:
+			task.State = "turn"
+		}
+	}
+	if s.vision != "" {
+		scheduled(radiance.Captions, s.vision, counts.Captions, ran["caption"])
+	}
+	if s.Unreviewed != nil {
+		waiting, err := s.Unreviewed(ctx)
+		if err != nil {
+			return nil, err
+		}
+		last := ran["quality"]
+		if ran["dream-review"].After(last) {
+			last = ran["dream-review"]
+		}
+		scheduled(radiance.DreamReviews, s.reviewer, waiting, last)
+	}
+	if s.embedding != "" {
+		scheduled(radiance.Embeddings, s.embedding, counts.Vectors, ran["embed"])
+	}
+	if s.titles {
+		add("titles", 0, ran["gallery-title"])
+	}
+	if last := ran["dream-proposal"]; !last.IsZero() {
+		add("dream-proposals", 0, last)
+	}
+	return out, nil
 }
 
 type Status struct {
 	// Captions and Vectors report whether each model is configured.
 	Captions bool `json:"captionsOn"`
 	Vectors  bool `json:"vectorsOn"`
-	// NextRun is when the background window next opens, empty while it is open or unset.
+	// NextRun is when Upkeep's hours next open, empty while they are open or unset.
 	NextRun string `json:"nextRun,omitempty"`
 	// Refusal is why the cloud gateway refused the last embeddings, empty once it makes some.
 	Refusal string `json:"refusal,omitempty"`
+	Tasks   []Task `json:"tasks"`
 	store.DescriptionStatus
+}
+
+// Task is how one part of Upkeep stands, by its setting's name.
+type Task struct {
+	ID      string `json:"id"`
+	Waiting int    `json:"waiting"`
+	// LastRun is when it last did some work, empty after a month without.
+	LastRun string `json:"lastRun,omitempty"`
+	// NextRun is when its hours next open, empty while they are open or it has none.
+	NextRun string `json:"nextRun,omitempty"`
+	// State is running, done, or what it waits for: its hours, people's work, dream's current run,
+	// its turn, or a model that is unavailable. It is empty for one that runs as results arrive.
+	State string `json:"state,omitempty"`
 }
 
 var descriptionsProgress = events.Of[Status]("descriptions.progress")
 
-// CatchUp starts a pass over what is left, retrying what failed, and answers with what it starts on:
+// CatchUp starts a pass over what is left now, before Dream's work, retrying what failed, and answers with what it starts on:
 // counted before the pass wakes, which can otherwise finish some of it first.
 func (s *Service) CatchUp(ctx context.Context) (Status, error) {
 	if err := s.db.RetryDescriptions(ctx); err != nil {
 		return Status{}, err
 	}
+	s.background.CatchUp()
 	status, err := s.Status(ctx)
 	s.signal()
 	return status, err

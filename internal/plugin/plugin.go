@@ -248,6 +248,9 @@ type Dream struct {
 	// Origin is what Dream knows of an item it made, or of the project an item's origin belongs
 	// to, as lines of context for a writer.
 	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
+	// Unreviewed counts the images Dream made lately that wait for a review, everyone's; nil while
+	// Dream reviews are off.
+	Unreviewed func(ctx context.Context) (int, error)
 }
 
 // Chats is what the Chat plugin offers.

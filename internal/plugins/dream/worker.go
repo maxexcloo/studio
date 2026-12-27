@@ -492,6 +492,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream Access Is Off", time.Time{})
 	}
+	// What Dream has started finishes; only new work waits for its hours.
+	if opens := s.hours.Next(time.Now()); !opens.IsZero() {
+		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
+	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
 	ahead := v.generating > 0 && v.generating >= s.slots(ctx)
@@ -737,7 +741,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if ahead && provider != store.ProviderCloud {
 			var in inputs
 			if json.Unmarshal(pending.Inputs, &in) == nil && in.Model != "" && s.Queue != nil {
-				s.Queue.Preload(ctx, in.Model)
+				s.Queue.Preload(radiance.WithBackground(ctx), in.Model)
 			}
 			// The other kind may write ahead too.
 			s.signal(id)
