@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Walks the Library, Characters, Share Links and Settings against the Studio `Scripts/fixture.sh` runs.
@@ -231,6 +232,23 @@ final class LibraryTests: XCTestCase {
     tap("Revoke Link")
     pause(2)
     XCTAssertFalse(app.buttons["Revoke…"].exists)
+  }
+
+  /// Rows leave and return at once where Reduce Motion is on.
+  func testReducedMotion() throws {
+    guard UIAccessibility.isReduceMotionEnabled else { throw XCTSkip("Reduce Motion is off") }
+    open("Library")
+    tap("Stacks")
+    XCTAssert(app.staticTexts["Painted"].firstMatch.waitForExistence(timeout: 5))
+    pause()
+    last("Delete").tap()
+    let undo = app.buttons["Undo"].firstMatch
+    XCTAssert(undo.waitForExistence(timeout: 4))
+    keep("calm-deleted")
+    undo.tap()
+    XCTAssert(app.staticTexts["Painted"].firstMatch.waitForExistence(timeout: 4))
+    pause()
+    keep("calm-restored")
   }
 
   /// Apple's own check of names, touch areas and text sizes on each screen.
