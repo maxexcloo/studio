@@ -158,9 +158,16 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
 	apitest.Request(t, f, "PUT", "/api/me/features", `{"loras":true}`, nil, 400).Body.Close()
-	account := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))
+	account := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200))
 	if !account.Access.Features["loras"] || account.Access.Features["uncensoredModels"] {
 		t.Fatalf("features after turning off uncensored models: %v", account.Access.Features)
+	}
+	if !slices.Equal(account.Access.Off, []string{"uncensoredModels"}) {
+		t.Fatalf("what the person turned off themselves: %v", account.Access.Off)
+	}
+	account = apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))
+	if !account.Access.Features["uncensoredModels"] || len(account.Access.Off) != 0 {
+		t.Fatalf("access after turning uncensored models on again: %+v", account.Access)
 	}
 }
 

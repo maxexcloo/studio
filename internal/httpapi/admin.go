@@ -217,14 +217,14 @@ func (a API) setDefaultGroup(ctx context.Context, account store.Account, in defa
 	return plugin.None{}, nil
 }
 
-// personalFeatures are those a person turns off for themselves, which is Uncensored alone; groups
-// decide the rest.
+// personalFeatures are those a person turns on or off for themselves, which is Uncensored alone;
+// groups decide the rest.
 type personalFeatures struct {
 	UncensoredModels bool `json:"uncensoredModels"`
 }
 
 func (a API) setPersonalFeatures(ctx context.Context, account store.Account, in personalFeatures) (store.Account, error) {
-	account, err := a.DB.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": in.UncensoredModels})
+	account, err := a.DB.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": !in.UncensoredModels})
 	if err != nil {
 		return store.Account{}, itemError(err)
 	}

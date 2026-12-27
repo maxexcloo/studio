@@ -4,6 +4,7 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
   page,
 }) => {
   let uncensoredModels = true;
+  let off: string[] | undefined;
   let saved: Record<string, unknown> = {};
   // Held back, the event stream can't bring what other specs save.
   await page.route(/\/api\/events/, () => {});
@@ -11,6 +12,7 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
     const response = await route.fetch();
     const me = await response.json();
     me.access.features.uncensoredModels = uncensoredModels;
+    me.access.off = off;
     await route.fulfill({ response, json: me });
   });
   await page.route("**/api/preferences", (route) => {
@@ -49,7 +51,25 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
 
   uncensoredModels = false;
   await open(page, "/settings/account");
-  await expect(page.getByRole("switch", { name: "Uncensored", exact: true })).toBeVisible();
+  await expect(page.getByText("Recent Prompts", { exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Uncensored", exact: true })).toHaveCount(0);
   await expect(row).toHaveCount(0);
   expect(await writer()).toBe("fixture-chat");
+
+  // Turned off by the person rather than their group, it can be turned on again.
+  off = ["uncensoredModels"];
+  const asked: unknown[] = [];
+  await page.route("**/api/me/features", async (route) => {
+    asked.push(route.request().postDataJSON());
+    uncensoredModels = true;
+    off = undefined;
+    const response = await page.request.get("/api/me");
+    await route.fulfill({ response });
+  });
+  await open(page, "/settings/account");
+  const uncensored = page.getByRole("switch", { name: "Uncensored", exact: true });
+  await expect(uncensored).not.toBeChecked();
+  await page.getByText("Uncensored", { exact: true }).click();
+  await expect(uncensored).toBeChecked();
+  await expect.poll(() => asked).toEqual([{ uncensoredModels: true }]);
 });
