@@ -1176,11 +1176,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					Scenes int
 					Kind   string
 					Models []string
+					Recipe string
 					DryRun bool `json:"dry_run"`
 				}
 				var unwritten error
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
-					if !own.DryRun && s.Queue != nil {
+					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
 						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
 					}
 					earlier := slices.Clone(reply.Calls[:i])

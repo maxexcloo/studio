@@ -70,6 +70,7 @@ var (
 	QueueCleared       = events.Of[Cleared]("queue.cleared")
 	QueueMoved         = events.Of[[]Job]("queue.moved")
 	QueueStateChanged  = events.Of[QueueState]("queue.state")
+	RecipesChanged     = events.Of[struct{}]("recipes.changed")
 	ReferenceSaved     = events.Of[Media]("reference.saved")
 	SessionRevoked     = events.Of[Removed]("session.revoked")
 	SetUpdated         = events.Of[GallerySet]("set.updated")

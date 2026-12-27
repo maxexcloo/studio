@@ -54,6 +54,7 @@ func (l library) tools() map[string]plugin.Tool {
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
 			Description: "List the LoRAs a model can use, read one, or list the user's stacks of them."},
 	}
+	maps.Copy(tools, l.recipeTools())
 	tools["fleet"] = plugin.Tool{Title: "Fleet", Admin: true, Mutates: true, Call: l.fleetTool, InputSchema: plugin.Schema(`
 "action":{"enum":["load","park","unload","pin","unpin","lora_on","lora_off","reload"],"description":"Load, park, unload, pin or unpin a Radiance model, turn a LoRA Studio manages on or off in Radiance, or reload Radiance's fleet file."},
 "name":{"type":"string","description":"The model or LoRA (not needed for reload)."}`, `"action"`),

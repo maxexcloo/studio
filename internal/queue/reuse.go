@@ -27,6 +27,9 @@ type Reuse struct {
 	Enhance string `json:"enhance,omitempty"`
 	// EnhanceAddOns are the Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
+	// Recipe runs Settings in place of the item's own, keeping only its negative prompt, references
+	// and count.
+	Recipe bool `json:"-"`
 	// Change, when set, turns each item's prompt into the one that runs.
 	Change func(prompt string) string `json:"-"`
 }
@@ -63,7 +66,11 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		return store.Job{}, ErrInvalidJob
 	}
 	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
-	if kind == item.Kind && model == item.Model {
+	switch {
+	case kind != item.Kind:
+	case r.Recipe:
+		in.Negative, in.Seed, in.Count, in.References = item.Settings.Negative, item.Settings.Seed, item.Settings.Count, slices.Clone(item.Settings.References)
+	case model == item.Model:
 		in.Settings = item.Settings
 		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), nil
 	}

@@ -349,13 +349,19 @@ func stacksValid(stacks []LoRAStack) bool {
 	names := map[string]bool{}
 	for _, s := range stacks {
 		name := strings.ToLower(s.Name)
-		if s.Name == "" || len(s.Name) > 60 || strings.TrimSpace(s.Name) != s.Name || names[name] || len(s.LoRAs) == 0 || len(s.LoRAs) > 8 ||
-			slices.ContainsFunc(s.LoRAs, func(l LoRA) bool { return l.Name == "" || len(l.Name) > 256 || l.Strength < -16 || l.Strength > 16 }) {
+		if s.Name == "" || len(s.Name) > 60 || strings.TrimSpace(s.Name) != s.Name || names[name] || len(s.LoRAs) == 0 || !lorasValid(s.LoRAs) {
 			return false
 		}
 		names[name] = true
 	}
 	return len(stacks) <= 50
+}
+
+// lorasValid reports whether LoRAs are as many as a run takes, each named and at a strength it takes.
+func lorasValid(loras []LoRA) bool {
+	return len(loras) <= 8 && !slices.ContainsFunc(loras, func(l LoRA) bool {
+		return l.Name == "" || len(l.Name) > 256 || l.Strength < -16 || l.Strength > 16
+	})
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.

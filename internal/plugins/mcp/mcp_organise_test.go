@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -114,6 +115,26 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if set.Title != "Gums" {
 		t.Fatalf("set title: %+v", set)
 	}
+
+	// A recipe runs by name with the call's own arguments over it; one that needs a stand-in waits
+	// until the user agrees.
+	var recipe store.Recipe
+	call("recipes", fmt.Sprintf(`{"action":"save","name":"Gum","id":%d,"settings":{"steps":9,"size":"512x768","loras":[{"name":%q,"strength":0.4}]}}`, made.ID, radiancefake.Adapter), &recipe)
+	var queued struct{ Jobs []struct{ ID int64 } }
+	call("generate", `{"prompt":"a banksia","recipe":"gum","steps":11}`, &queued)
+	if sent := apitest.RequestOf(t, f, queued.Jobs[0].ID); recipe.Model != radiancefake.ImageModel || string(sent["num_inference_steps"]) != "11" || string(sent["size"]) != `"512x768"` || !strings.Contains(string(sent["loras"]), radiancefake.Adapter+":0.4") {
+		t.Fatalf("generate with a recipe sent %s", sent)
+	}
+	call("reuse", fmt.Sprintf(`{"ids":[%d],"recipe":"Gum"}`, made.ID), &queued)
+	if sent := apitest.RequestOf(t, f, queued.Jobs[0].ID); string(sent["num_inference_steps"]) != "9" || string(sent["prompt"]) != `"a gum tree"` {
+		t.Fatalf("reuse with a recipe sent %s", sent)
+	}
+	apitest.Exec(t, f, "UPDATE recipes SET model='retired-image'")
+	if reply := call("generate", `{"prompt":"a waratah","recipe":"Gum"}`, nil); !reply.IsError || !strings.Contains(reply.Content[0].Text, "no longer available. The closest replacement uses ") {
+		t.Fatalf("a recipe whose model has gone: %+v", reply)
+	}
+	call("generate", `{"prompt":"a waratah","recipe":"Gum","recipe_closest":true}`, &struct{}{})
+	call("delete_recipe", `{"name":"Gum"}`, &struct{}{})
 
 	var saved store.Character
 	call("characters", fmt.Sprintf(`{"action":"save","name":"Ada","appearance":"tall, red hair","face":%d,"angle":%d}`, made.ID, made.ID), &saved)

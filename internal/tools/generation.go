@@ -56,6 +56,8 @@ type generateArgs struct {
 	Prompts        []string       `json:"prompts,omitempty"`
 	Kind           string         `json:"kind,omitempty"`
 	Models         []string       `json:"models,omitempty"`
+	Recipe         string         `json:"recipe,omitempty"`
+	RecipeClosest  bool           `json:"recipe_closest,omitempty"`
 	Tier           string         `json:"tier,omitempty"`
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
@@ -91,10 +93,15 @@ type generateArgs struct {
 const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt style applied before running: off (default), improve:tidy, improve:enhance, improve:creative, or another improve style ID from library."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
+// recipeSchema is the recipe argument of the tools that run one.
+const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; other arguments change it."},
+"recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."}`
+
 const generateSchema = `"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."},
 "kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
+` + recipeSchema + `,
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
@@ -159,6 +166,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
+`+recipeSchema+`,
 "kind":{"enum":["image","video","audio"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."}`+enhanceSuffix, ""),
@@ -247,6 +255,23 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		refused = s.wanted(ctx, a, true, prompts...)
 		if refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
 			return nil, refused
+		}
+	}
+	var recipe store.Recipe
+	if args.Recipe != "" {
+		if len(args.Models) > 0 || args.Tier != "" {
+			return nil, invalid("a recipe names its own model; leave out models and tier")
+		}
+		var err error
+		if recipe, err = library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest); err != nil {
+			return nil, err
+		}
+		if args.Kind != "" && args.Kind != recipe.Kind {
+			return nil, invalid("the recipe " + recipe.Name + " makes " + recipe.Kind + ", not " + args.Kind)
+		}
+		args.Kind, args.Models = recipe.Kind, []string{recipe.Model}
+		if args.Settings, err = overRecipe(recipe.Settings, args.Settings, args.Aspect+args.Resolution+args.Size != ""); err != nil {
+			return nil, err
 		}
 	}
 	if args.Kind == "" {
@@ -495,6 +520,20 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	recentGenerates.put(key, out)
 	return out, nil
+}
+
+// overRecipe is a recipe's settings with the ones a call names over them; a shape it names replaces
+// the recipe's.
+func overRecipe(recipe, named store.Settings, shaped bool) (store.Settings, error) {
+	if shaped || named.Size != "" || named.Aspect != "" || named.Resolution != "" {
+		recipe.Size, recipe.Aspect, recipe.Resolution = "", "", ""
+	}
+	recipe.LoRAs = slices.Clone(recipe.LoRAs)
+	changes, err := json.Marshal(named)
+	if err != nil {
+		return recipe, err
+	}
+	return recipe, json.Unmarshal(changes, &recipe)
 }
 
 // mask paints the first reference's subject, or everything but it, as a job's mask: a data URL of
@@ -1706,6 +1745,8 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Mode     string        `json:"mode"`
 		Prompt   *string       `json:"prompt"`
 		Model    string        `json:"model"`
+		Recipe   string        `json:"recipe"`
+		Closest  bool          `json:"recipe_closest"`
 		Kind     string        `json:"kind"`
 		Count    int           `json:"count"`
 		Settings reuseSettings `json:"settings"`
@@ -1767,10 +1808,23 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 	}
+	if args.Recipe != "" {
+		if args.Model != "" || args.Kind != "" {
+			return nil, invalid("a recipe names its own model and kind; leave them out")
+		}
+		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.Closest)
+		if err != nil {
+			return nil, err
+		}
+		args.Kind, args.Model = recipe.Kind, recipe.Model
+		if args.Settings.Settings, err = overRecipe(recipe.Settings, args.Settings.Settings, false); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
 		return nil, err
 	}
-	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
+	r := queue.Reuse{Recipe: args.Recipe != "", Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if args.Swap != nil {
 		if args.Swap.From == "" {
 			return nil, invalid("give swap a from")
