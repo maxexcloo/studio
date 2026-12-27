@@ -11,6 +11,7 @@ struct Moodboard: View {
   @State private var found: ChatMoodboard?
   @State private var failure: String?
   @State private var prompt = ""
+  @State private var dreaming: ProjectForm.Start?
 
   static let sizes = 3...10
 
@@ -33,6 +34,14 @@ struct Moodboard: View {
           }
           if !made(found).isEmpty { Section("Made With") { Text(made(found)) } }
           Section("New Prompt") { TextField("New Prompt", text: $prompt, axis: .vertical).labelsHidden().lineLimit(4...14) }
+          if session.has(plugin: "dream") {
+            Button("Dream From This…", systemImage: "moon.stars") {
+              dreaming = .drafted(
+                DreamProjectInputInput(
+                  brief: DreamBriefInput(description: found.brief, loras: found.loras.map(\.name), styles: found.look),
+                  constraints: DreamConstraintsInput(), enabled: true, name: found.name))
+            }
+          }
         } else if let failure {
           Section {
             Text(failure).foregroundStyle(.secondary)
@@ -72,6 +81,7 @@ struct Moodboard: View {
       }
     }
     .task { if found == nil { await read() } }
+    .sheet(item: $dreaming) { ProjectForm(start: $0, dream: session.dream) }
     #if os(macOS)
       .frame(width: 460, height: 560)
     #endif

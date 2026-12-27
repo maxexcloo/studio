@@ -161,6 +161,11 @@ struct GalleryView: View {
         ToolbarItem(placement: titlePlacement) { kinds }
         ToolbarItem(placement: .navigation) { AccountMenu() }
       }
+      if !root, query.view.run != nil || query.view.ref != nil {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Review", systemImage: "rectangle.stack") { router.open(.review(query)) }.help("Review These One at a Time")
+        }
+      }
       ToolbarItemGroup(placement: .primaryAction) {
         Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
         Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
@@ -207,6 +212,14 @@ struct GalleryView: View {
         HStack(spacing: 8) {
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
             Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope && openView == nil) { query.view = scope }
+          }
+          if let count = counts?.review, count > 0 {
+            Button { router.open(.review(GalleryQuery(kind: query.kind))) } label: {
+              HStack(spacing: 5) {
+                Label("Review", systemImage: "rectangle.stack")
+                Text(count, format: .number.notation(.compactName)).monospacedDigit().opacity(0.6)
+              }
+            }
           }
           if !collections.isEmpty {
             Menu {

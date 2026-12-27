@@ -253,6 +253,15 @@ final class StudioTests: XCTestCase {
     XCTAssert(app.buttons["Similar"].firstMatch.waitForExistence(timeout: 10))
     pause(5)
     keep("moodboard")
+    app.swipeUp()
+    let dream = app.buttons["Dream From This…"].firstMatch
+    XCTAssert(dream.waitForExistence(timeout: 5))
+    dream.tap()
+    XCTAssert(app.navigationBars["New Project"].waitForExistence(timeout: 5))
+    pause()
+    keep("moodboard-project")
+    app.navigationBars["New Project"].buttons.firstMatch.tap()
+    pause()
     app.buttons["Close"].firstMatch.tap()
     pause()
     app.buttons["Done"].firstMatch.tap()
@@ -771,6 +780,42 @@ final class StudioTests: XCTestCase {
       if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
     }
     keep("made-video-audio")
+  }
+
+  /// Deals the unrated items, judged by button and by swipe, and takes the last back.
+  func testReviewing() {
+    open()
+    let strip = app.descendants(matching: .any)["gallery-views"].firstMatch
+    let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Review'")).firstMatch
+    let middle = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    for _ in 0..<12 where !(review.exists && review.frame.minX >= 0 && review.frame.maxX < app.frame.maxX - 80) {
+      middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -150, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+    review.tap()
+    let undo = app.buttons["Undo"].firstMatch
+    XCTAssert(undo.waitForExistence(timeout: 10))
+    pause(3)
+    keep("review")
+    XCTAssertFalse(undo.isEnabled)
+    app.buttons["Like"].firstMatch.tap()
+    pause(1.5)
+    app.buttons["Skip"].firstMatch.tap()
+    pause(1.5)
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.45))
+      .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.45)))
+    pause(1.5)
+    keep("review-judged")
+    XCTAssert(undo.isEnabled)
+    for _ in 0..<3 { undo.tap(); pause(1.5) }
+    XCTAssertFalse(undo.isEnabled)
+    app.buttons["Details"].firstMatch.tap()
+    pause()
+    keep("review-details")
+    app.buttons["Details"].firstMatch.tap()
+    pause()
+    app.buttons["Mark Viewed"].firstMatch.tap()
+    pause()
+    keep("review-mark")
   }
 
   /// A link leads to its page in a tab not opened before, and from a cold start.

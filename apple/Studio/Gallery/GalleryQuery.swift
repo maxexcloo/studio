@@ -120,6 +120,8 @@ struct GalleryQuery: Hashable {
   var sizes: [String] = []
   var origins: [String] = []
   var tags: [String] = []
+  /// Whether it deals Review's deck: what hasn't been rated or skipped.
+  var reviewing = false
   /// Only these items, in this order, whatever their kind.
   var ids: [Int] = []
   /// Items like these, closest first.
@@ -128,7 +130,15 @@ struct GalleryQuery: Hashable {
 
   /// How many filters narrow it, for the Filters button.
   var filters: Int {
-    [models, families, loras, aspects, sizes, origins, tags].reduce(0) { $0 + $1.count }
+    if reviewing {
+      // Review starts at Unrated and Unviewed.
+      var plain = self
+      plain.reviewing = false
+      if rating == .neutral { plain.rating = nil }
+      if viewed == false { plain.viewed = nil }
+      return plain.filters
+    }
+    return [models, families, loras, aspects, sizes, origins, tags].reduce(0) { $0 + $1.count }
       + (rating == nil ? 0 : 1) + (viewed == nil ? 0 : 1) + (days == nil ? 0 : 1) + (originals ? 1 : 0)
       + (length == nil ? 0 : 1) + (compared == nil ? 0 : 1)
   }
@@ -144,7 +154,7 @@ struct GalleryQuery: Hashable {
     query.sort = sort
     query.seed = seed
     query.upscales = upscales
-    return query
+    return reviewing ? query.toReview() : query
   }
 
   enum Asking {
@@ -173,7 +183,7 @@ struct GalleryQuery: Hashable {
       maxDuration: length?.to.map { String($0) },
       meaning: asking == .meaning ? "true" : nil, minDuration: length?.from.map { String($0) }, model: models, origin: view.origin.map { [$0] } ?? origins,
       originRef: view.ref, originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
-      review: view == .archived ? "archived" : nil,
+      review: reviewing ? "pending" : view == .archived ? "archived" : nil,
       seed: asking != .meaning && (sort == .shuffle || sort == .best) ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
       sort: asking == .meaning ? nil : sort.rawValue,
       strictness: similar.isEmpty || closeness == .similar ? nil : closeness.rawValue, tag: tags,

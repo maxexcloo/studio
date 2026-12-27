@@ -6,6 +6,7 @@ struct GalleryRoutes: View {
   var body: some View {
     switch route {
     case .gallery(let query): GalleryView(query: query)
+    case .review(let query): ReviewView(query: query)
     case .item(let item): ViewerView(route: item)
     default: EmptyView()
     }

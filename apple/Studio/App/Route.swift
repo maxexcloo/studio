@@ -52,6 +52,8 @@ enum Place: String, CaseIterable, Codable, Identifiable {
 enum Route: Hashable {
   case gallery(GalleryQuery)
   case item(ItemRoute)
+  /// The unrated items of a gallery, run or chat as a deck.
+  case review(GalleryQuery)
   case dream, dreamProject(Int), taste
   case dreamDiscards, dreamProjects, dreamSuggestions(project: Int?), dreamSettings, promptRules
   case chats, chat(String), newChat(ChatStart)
@@ -78,7 +80,7 @@ enum Route: Hashable {
     case .storyboards, .storyboard: "storyboard"
     case .shares, .itemLinks: "shares"
     case .settingsPage(let page): page.plugin
-    case .gallery, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
+    case .gallery, .review, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
     // Taste's tidy-ups show there too, with or without Dream.
     case .dreamSuggestions: nil
     }

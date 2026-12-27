@@ -259,7 +259,7 @@ struct RouteView: View {
 
   var body: some View {
     switch route {
-    case .gallery, .item: GalleryRoutes(route: route)
+    case .gallery, .review, .item: GalleryRoutes(route: route)
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
     case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)

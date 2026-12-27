@@ -143,7 +143,7 @@ extension GalleryQuery {
       imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras,
       maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
       origin: view.origin.map { [$0] } ?? origins, originals: originals ? "1" : nil,
-      q: search.isEmpty ? nil : search, review: view == .archived ? "archived" : nil, size: sizes, tag: tags,
+      q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil, size: sizes, tag: tags,
       uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
       viewed: viewed.map { $0 ? "true" : "false" })
   }
