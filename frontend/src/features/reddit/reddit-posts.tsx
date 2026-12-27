@@ -8,7 +8,7 @@ import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
 import { createPlaced, Masonry } from "../browse/masonry";
 import type { Reddit } from "./reddit-actions";
-import { PostCard, PostTile, shapeOf, shapeVersion } from "./reddit-cards";
+import { PostCard, PostTile, rememberShape, shapeOf, shapeVersion } from "./reddit-cards";
 import { cameBack, flush, path, prefs, spot } from "./reddit-state";
 
 const FEED_GAP = 16;
@@ -161,11 +161,16 @@ export function Posts(props: {
               placed={placed}
               columns={columnsOn(prefs.columns)}
               flush={flush()}
+              square={prefs.display === "grid"}
               height={(p, lane) => {
                 shapeVersion();
                 return Math.max(80, lane / tileRatio(p, prefs.display === "grid"));
               }}
               thumbnail={(p) => p.media?.[0]?.thumbnail || p.preview}
+              onShape={(p, ratio) => {
+                const first = p.media?.[0];
+                if (first?.thumbnail) rememberShape(first.path, ratio);
+              }}
             >
               {(p) => <PostTile {...card(p)} square={prefs.display === "grid"} fill />}
             </Masonry>

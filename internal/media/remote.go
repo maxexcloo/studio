@@ -79,11 +79,21 @@ func (f *Files) WarmRemoteThumbs(ctx context.Context, keys []string, fetch func(
 	}()
 }
 
+func remoteName(key string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s", RemoteEdge, key))
+	return hex.EncodeToString(sum[:])
+}
+
+// RemoteThumbSize is the size of the thumbnail kept for key, or zero while there is none.
+func (f *Files) RemoteThumbSize(key string) (width, height int) {
+	width, height, _ = webpSize(filepath.Join(f.root, remoteDir, remoteName(key)+".webp"))
+	return width, height
+}
+
 // WarmRemoteThumb makes the thumbnail RemoteThumb serves for key, unless it is made already, and
 // names its file. Requests for one key wait for the first to make it.
 func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(context.Context) (io.ReadCloser, error)) (string, error) {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s", RemoteEdge, key))
-	name := hex.EncodeToString(sum[:])
+	name := remoteName(key)
 	dir := filepath.Join(f.root, remoteDir)
 	path := filepath.Join(dir, name+".webp")
 	if _, err := os.Stat(path); err == nil {
@@ -218,44 +228,48 @@ func (f *Files) makeRemoteThumb(ctx context.Context, dir, name string, fetch fun
 // isStaticWebPWithin reports whether path starts with a static (non-animated) WebP header whose
 // canvas dimensions fit inside maxEdge × maxEdge.
 func isStaticWebPWithin(path string, maxEdge int) bool {
+	w, h, animated := webpSize(path)
+	return !animated && w > 0 && h > 0 && w <= maxEdge && h <= maxEdge
+}
+
+// webpSize reads a WebP's canvas from its header, zero for any other file.
+func webpSize(path string) (w, h int, animated bool) {
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return 0, 0, false
 	}
 	defer file.Close()
 	var hdr [30]byte
 	n, err := io.ReadFull(file, hdr[:])
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return false
+		return 0, 0, false
 	}
 	if n < 25 || !bytes.Equal(hdr[0:4], []byte("RIFF")) || !bytes.Equal(hdr[8:12], []byte("WEBP")) {
-		return false
+		return 0, 0, false
 	}
-	var w, h int
 	switch string(hdr[12:16]) {
 	case "VP8 ":
 		if n < 30 || hdr[23] != 0x9d || hdr[24] != 0x01 || hdr[25] != 0x2a {
-			return false
+			return 0, 0, false
 		}
 		w = int(binary.LittleEndian.Uint16(hdr[26:28]) & 0x3fff)
 		h = int(binary.LittleEndian.Uint16(hdr[28:30]) & 0x3fff)
 	case "VP8L":
 		if hdr[20] != 0x2f {
-			return false
+			return 0, 0, false
 		}
 		bits := binary.LittleEndian.Uint32(hdr[21:25])
 		w = int(bits&0x3fff) + 1
 		h = int((bits>>14)&0x3fff) + 1
 	case "VP8X":
-		if n < 30 || hdr[20]&0x02 != 0 {
-			return false
+		if n < 30 {
+			return 0, 0, false
 		}
+		animated = hdr[20]&0x02 != 0
 		w = (int(hdr[24]) | int(hdr[25])<<8 | int(hdr[26])<<16) + 1
 		h = (int(hdr[27]) | int(hdr[28])<<8 | int(hdr[29])<<16) + 1
-	default:
-		return false
 	}
-	return w > 0 && h > 0 && w <= maxEdge && h <= maxEdge
+	return w, h, animated
 }
 
 // pruneRemote removes the oldest thumbnails beyond remoteKeep.
