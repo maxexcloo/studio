@@ -28,7 +28,7 @@ func TestGrokIsSentTheResolutionAndShapeAskedFor(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			io.WriteString(w, `{"data":[{"id":"grok-imagine-image-2.0"},{"id":"grok-imagine-video-1.5"}]}`)
+			io.WriteString(w, `{"data":[{"id":"grok-imagine-image-2.0"},{"id":"grok-imagine-video-1.5"},{"id":"gpt-image-1"}]}`)
 		case "POST /v1/images/generations", "POST /v1/videos/generations":
 			var body asked
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -73,6 +73,8 @@ func TestGrokIsSentTheResolutionAndShapeAskedFor(t *testing.T) {
 		{`"kind":"image","models":["grok-imagine-image-2.0"],"resolution":"2K","aspect":"16:9"`, asked{"2k", "16:9", ""}},
 		{`"kind":"image","models":["grok-imagine-image-2.0"],"aspect":"4:5"`, asked{"", "3:4", ""}},
 		{`"kind":"video","models":["grok-imagine-video-1.5"],"resolution":"1080p","aspect":"16:9"`, asked{"1080p", "16:9", ""}},
+		// Any other model the gateway lists goes there too, not to Radiance.
+		{`"kind":"image","models":["gpt-image-1"]`, asked{}},
 	} {
 		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"a gum tree","count":1,`+test.arguments+`}}}`,
