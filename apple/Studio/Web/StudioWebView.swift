@@ -191,11 +191,13 @@ final class WebPageController {
 
   /// Remembers what a page's download links call their files, which a navigation doesn't say.
   private static let naming = """
-    window.studioDownloads = {};
-    const keep = (link) => { if (link?.download) window.studioDownloads[link.href] = link.download; };
-    addEventListener("click", (event) => keep(event.target.closest?.("a[download]")), true);
-    const click = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () { keep(this); return click.call(this); };
+    (() => {
+      window.studioDownloads = {};
+      const keep = (link) => { if (link?.download) window.studioDownloads[link.href] = link.download; };
+      addEventListener("click", (event) => keep(event.target.closest?.("a[download]")), true);
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { keep(this); return click.call(this); };
+    })();
     """
 
   func load() {
