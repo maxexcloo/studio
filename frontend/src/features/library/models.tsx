@@ -309,14 +309,13 @@ export function Models() {
           <Show when={installs()}>
             <Button
               variant="secondary"
-              label={desktop() ? undefined : "New Model"}
               onClick={() => {
                 setAdded((n) => n + 1);
                 setAdding(true);
               }}
             >
               <Icon of={Plus} />
-              <Show when={desktop()}>New Model</Show>
+              New Model
             </Button>
           </Show>
         }
@@ -433,12 +432,7 @@ export function Models() {
         </TypeGroups>
       </Show>
       <Show when={framed()}>
-        <CloudModels
-          q={q()}
-          type={type()}
-          filtered={FACETS.some((f) => filters()[f])}
-          spaced={cards().length > 0}
-        />
+        <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />
       </Show>
       <Duplicates open={merging()} onClose={() => setMerging(false)} />
       <Selected selection={selection} total={cards().length}>

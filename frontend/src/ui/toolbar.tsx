@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
-import { createSignal, Show, untrack } from "solid-js";
+import { createMemo, createSignal, omit, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
@@ -45,7 +45,7 @@ export const Controls = (props: ToolbarSlots) => (
 /**
  * A page's or section's toolbar: what it is (`start`), its search and filters on the left, and on the
  * right Zoom, Sort and its actions, on desktop and phone alike. On phones search is an icon that opens
- * the field over the row with a Cancel. A screen without a list to search leaves out `onQ`.
+ * the field over the row with a Cancel, and the action in words wraps under it. A screen without a list to search leaves out `onQ`.
  */
 export function Toolbar(
   props: ToolbarSlots & {
@@ -72,6 +72,8 @@ export function Toolbar(
   },
 ) {
   const [searching, setSearching] = createSignal(false);
+  const primary = createMemo(() => props.primary);
+  const rest = omit(props, "primary");
   let input: HTMLInputElement | undefined;
   const searchOpen = () => !desktop() && !!props.onQ && (searching() || !!props.q);
   const openSearch = () => {
@@ -119,8 +121,19 @@ export function Toolbar(
         props.class,
       ]}
     >
-      <div class="@container flex h-12 items-center gap-1 md:h-14 md:gap-2">
-        <div class="flex min-w-0 flex-1 items-center gap-1 md:gap-3">
+      {/* On a phone the action in words keeps them, wrapping under the row where both don't fit. */}
+      <div
+        class={[
+          "@container flex items-center gap-x-1 md:gap-x-2",
+          desktop() ? "h-14" : "min-h-12 flex-wrap",
+        ]}
+      >
+        <div
+          class={[
+            "flex min-h-12 flex-1 items-center gap-1 md:gap-3",
+            !desktop() && primary() ? "min-w-fit" : "min-w-0",
+          ]}
+        >
           {props.start}
           <div
             class={[
@@ -162,7 +175,10 @@ export function Toolbar(
           {props.after}
         </div>
         <div class="flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1">
-          <Actions {...props} />
+          <Actions {...rest} />
+        </div>
+        <div class={["ml-auto flex shrink-0 items-center empty:hidden", !desktop() && "min-h-12"]}>
+          {primary()}
         </div>
       </div>
       <Show when={searchOpen()}>

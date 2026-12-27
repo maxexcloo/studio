@@ -35,12 +35,7 @@ export function cloudModelRows(
 }
 
 /** The cloud models, which take a guide like Radiance's; Models' search and Show apply, its filters hide them. */
-export function CloudModels(props: {
-  q: string;
-  type: string;
-  filtered: boolean;
-  spaced?: boolean;
-}) {
+export function CloudModels(props: { q: string; type: string; filtered: boolean }) {
   const navigate = useNavigate();
   const cloud = useCloudModels(),
     familyName = useFamilyName();
@@ -72,7 +67,7 @@ export function CloudModels(props: {
       .sort(typeOrder);
   return (
     <Show when={!props.filtered && rows().length}>
-      <div class={["space-y-5", props.spaced !== false && "pt-5"]}>
+      <div class="space-y-5 pt-5">
         <For each={types()}>
           {(type) => {
             const kind = kindFor(type);
@@ -92,7 +87,8 @@ export function CloudModels(props: {
                         familyName(m().family) !== m().family && familyName(m().family),
                         guideOf(m().family),
                       ]
-                        .filter(Boolean)
+                        // The name often says the family, or its guide, already.
+                        .filter((v, i, all) => v && !m().name.includes(v) && all.indexOf(v) === i)
                         .join(" · ")}
                       onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
                       menu={() => [
