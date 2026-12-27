@@ -30,8 +30,11 @@ func Declined(reply string, err error) bool {
 
 // ContentError reports whether an error response refuses a request for its content.
 func ContentError(status int, message string) bool {
-	return (status == 400 || status == 403 || status == 451) && refusalError.MatchString(message)
+	return (status == 400 || status == 403 || status == 451) && RefusesContent(message)
 }
+
+// RefusesContent reports whether a refusal's words say it was for the request's content.
+func RefusesContent(message string) bool { return refusalError.MatchString(message) }
 
 // WithUncensored lets chat calls made with ctx retry a refused request once on the uncensored
 // version of a censored cloud model, for an account with Uncensored Models.

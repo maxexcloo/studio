@@ -291,8 +291,12 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			continue
 		}
 		family := cloudFamily(id)
+		var aspects []string
+		if isGrokModel(id) {
+			aspects = shapes[kind]
+		}
 		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
-			Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
+			Capabilities: capabilities(kind, id), Aspects: aspects, Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 	}
 	return generationModels{items}, nil
 }
@@ -335,8 +339,10 @@ type generationModel struct {
 	Family       string             `json:"family"`
 	FamilyName   string             `json:"familyName,omitempty"`
 	Capabilities queue.Capabilities `json:"capabilities"`
-	Qualities    []string           `json:"qualities,omitempty"`
-	Resolutions  []string           `json:"resolutions,omitempty"`
+	// Aspects are the only shapes the model takes, where it lists them.
+	Aspects     []string `json:"aspects,omitempty"`
+	Qualities   []string `json:"qualities,omitempty"`
+	Resolutions []string `json:"resolutions,omitempty"`
 	// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
 }
@@ -348,6 +354,7 @@ var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 // when given none.
 var resolutions = map[string][]string{
 	"grok-imagine-image-2.0":      {"1k", "2k"},
+	"grok-imagine-video":          {"480p", "720p"},
 	"grok-imagine-video-1.5":      {"480p", "720p", "1080p"},
 	"grok-imagine-video-1.5-lite": {"480p", "720p", "1080p"},
 }

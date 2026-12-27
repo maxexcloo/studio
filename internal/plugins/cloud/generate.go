@@ -3,6 +3,7 @@ package cloud
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,9 +13,10 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,10 +78,8 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	if !capabilities(p.kind, j.Model).Audio {
 		args.GenerateAudio = nil
 	}
-	width, height := radiance.Size(args.Size)
-	if (p.kind == "video" || args.Model == "grok-imagine-image-2.0") && width > 0 && height > 0 && args.Aspect == "" {
-		divisor := gcd(width, height)
-		args.Aspect = strconv.Itoa(width/divisor) + ":" + strconv.Itoa(height/divisor)
+	if isGrokModel(args.Model) || p.kind == "video" && args.Aspect == "" {
+		args.Aspect = shape(p.kind, args.Aspect, args.Size)
 	}
 	first := in.First
 	if len(in.Images) > 0 {
@@ -106,7 +106,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		}
 		return p.video(ctx, j, args, m, r)
 	}
-	if args.Model == "grok-imagine-image-2.0" {
+	if isGrokModel(args.Model) {
 		args.Size = ""
 	}
 	path := "/v1/images/generations"
@@ -227,7 +227,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				switch {
 				case radiance.IsBillingError(0, detail, ""):
 					return p.rerunReason(ctx, j, r, "quota", failure)
-				case strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety"):
+				case radiance.RefusesContent(detail):
 					return p.rerunReason(ctx, j, r, queue.FallbackRefused, failure)
 				}
 				// Any other failure is the queue's to retry, then to move to a local model.
@@ -284,11 +284,28 @@ func jpegPicture(url string) (*picture, error) {
 	return &picture{URL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes())}, nil
 }
 
-func gcd(a, b int) int {
-	for b != 0 {
-		a, b = b, a%b
+// shapes are the aspect ratios xAI documents for a kind.
+var shapes = map[string][]string{
+	"image": {"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "19.5:9", "9:19.5", "20:9", "9:20", "21:9", "5:2"},
+	"video": {"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9", "5:2"},
+}
+
+// shape is the listed aspect ratio nearest the one asked for, else nearest a size's, which Studio
+// rounds to the pixels a model takes. It is empty where neither says, leaving the model to choose.
+func shape(kind, aspect, size string) string {
+	ratio, ok := queue.Ratio(aspect)
+	if !ok {
+		width, height := radiance.Size(size)
+		if width <= 0 || height <= 0 {
+			return ""
+		}
+		ratio = float64(width) / float64(height)
 	}
-	return a
+	off := func(listed string) float64 {
+		r, _ := queue.Ratio(listed)
+		return math.Abs(math.Log(r / ratio))
+	}
+	return slices.MinFunc(shapes[kind], func(a, b string) int { return cmp.Compare(off(a), off(b)) })
 }
 
 // pollError turns a failed video poll's status and error JSON into a concise error without leaking

@@ -107,6 +107,8 @@ export type MediaModel = {
   cloud: boolean;
   family: string;
   caps: QueueCapabilities;
+  /** The only shapes it takes, where it lists them. */
+  aspects?: string[];
   qualities?: string[];
   resolutions?: string[];
   /** Whether it runs both alone and beside text, so its Speed can be chosen. */
@@ -156,6 +158,7 @@ function mediaModels(
         cloud: true,
         family: "Cloud",
         caps: m.capabilities,
+        aspects: m.aspects,
         qualities: m.qualities,
         resolutions: m.resolutions,
         unreviewed: m.unreviewed,

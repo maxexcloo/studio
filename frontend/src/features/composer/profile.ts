@@ -63,9 +63,13 @@ export const ratio = (aspect: string) => {
   return w! / h! || 1;
 };
 
+/** The aspects offered for a model: a cloud one's own list leaves out those it doesn't take. */
+export const aspectsFor = (kind: keyof typeof ASPECTS, model?: { aspects?: string[] }) =>
+  ASPECTS[kind].filter((a) => !model?.aspects || model.aspects.includes(a));
+
 /** The listed aspect nearest a width and height. */
-export const aspectOf = (w: number, h: number) =>
-  ASPECTS.image.reduce((a, b) =>
+export const aspectOf = (w: number, h: number, listed: readonly string[] = ASPECTS.image) =>
+  listed.reduce((a, b) =>
     Math.abs(Math.log((ratio(b) * h) / w)) < Math.abs(Math.log((ratio(a) * h) / w)) ? b : a,
   );
 

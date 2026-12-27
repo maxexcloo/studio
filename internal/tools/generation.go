@@ -1052,22 +1052,30 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if args.Scheduler != "" {
 		settings.Scheduler = args.Scheduler
 	}
-	// The cloud names an image's scale itself.
-	if imageTier(args.Resolution) > 0 && queue.ReusedProvider(args.Kind, model) == store.ProviderCloud {
-		settings.Resolution, args.Resolution = strings.ToUpper(args.Resolution), ""
+	// The cloud takes the resolution and shape as asked. The size stays beside them for the local
+	// model a job may move to, without an image's scale, which many of those don't make.
+	cloud := queue.ReusedProvider(args.Kind, model) == store.ProviderCloud
+	if cloud && args.Resolution != "" {
+		settings.Resolution = strings.ToLower(args.Resolution)
+		if imageTier(args.Resolution) > 0 {
+			args.Resolution = ""
+		}
 	}
 	switch {
 	case args.Size != "":
 		if w, h := radiance.Size(args.Size); w <= 0 || h <= 0 {
 			return settings, nil, invalid("give size as WIDTHxHEIGHT")
 		}
-		settings.Size = args.Size
+		settings.Size, settings.Aspect = args.Size, ""
 	case args.Aspect != "" || args.Resolution != "":
 		size, err := sizeFor(args, card)
 		if err != nil {
 			return settings, nil, err
 		}
 		settings.Size = size
+		if cloud && args.Aspect != "" {
+			settings.Aspect = shapeOf(args.Aspect)
+		}
 	}
 	// A card Studio hasn't read says nothing, so its model keeps every control.
 	var dropped []string
@@ -1123,6 +1131,12 @@ func withPictures(kind string, references []store.Reference, pictures []int64, c
 var aspectWords = map[string]string{"portrait": "2:3", "vertical": "2:3", "tall": "2:3",
 	"landscape": "3:2", "horizontal": "3:2", "wide": "3:2", "square": "1:1"}
 
+// shapeOf is an aspect as an assistant wrote it (16:9, 16/9 or a word) as width:height.
+func shapeOf(aspect string) string {
+	aspect = strings.ToLower(strings.TrimSpace(aspect))
+	return strings.ReplaceAll(cmp.Or(aspectWords[aspect], aspect), "/", ":")
+}
+
 // sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
 // resolution, else the model's canvas (Area), within its card.
 func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
@@ -1131,9 +1145,8 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	ratio := 1.0
 	switch {
 	case args.Aspect != "":
-		aspect := strings.ToLower(strings.TrimSpace(args.Aspect))
 		var ok bool
-		if ratio, ok = queue.Ratio(strings.ReplaceAll(cmp.Or(aspectWords[aspect], aspect), "/", ":")); !ok {
+		if ratio, ok = queue.Ratio(shapeOf(args.Aspect)); !ok {
 			return "", invalid("give the aspect as width:height, such as 16:9")
 		}
 	case args.Kind == "video":
