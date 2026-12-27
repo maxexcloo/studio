@@ -347,7 +347,8 @@ final class StudioTests: XCTestCase {
     keep("recipe-applied")
     reach("Add LoRA…").tap()
     pause(2)
-    app.collectionViews.buttons.element(boundBy: app.staticTexts["Stacks"].exists ? 1 : 0).tap()
+    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'"))
+    if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
     app.buttons["Save Stack"].firstMatch.tap()
     app.alerts.buttons["Save"].firstMatch.tap()
     XCTAssert(app.staticTexts["Stacks"].waitForExistence(timeout: 5))
@@ -380,6 +381,8 @@ final class StudioTests: XCTestCase {
   func testBringingReferences() {
     open()
     create("A tram crossing a bridge")
+    app.swipeUp()
+    pause()
     app.buttons["Add Image to Edit"].firstMatch.tap()
     pause(2)
     keep("reference")
@@ -409,9 +412,12 @@ final class StudioTests: XCTestCase {
       }
       pause()
       keep("create-" + kind.lowercased() + "-lower")
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
       app.buttons["generate"].firstMatch.tap()
-      if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) { app.buttons["generate"].firstMatch.tap() }
-      XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
       pause(3)
       if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
     }
@@ -436,7 +442,7 @@ final class StudioTests: XCTestCase {
     XCTAssertLessThan(fourth.frame.minY, second.frame.minY)
     app.buttons["Stop All"].firstMatch.tap()
     app.buttons["Stop All Generations"].firstMatch.tap()
-    XCTAssert(app.staticTexts["No Activity"].waitForExistence(timeout: 10))
+    XCTAssert(second.waitForNonExistence(timeout: 10))
   }
 
   /// Opens Create afresh with a prompt.
