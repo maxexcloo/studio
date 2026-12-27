@@ -107,7 +107,7 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 // fakeChat serves one chat model in the given state, answering with replies in turn, and records
 // what each chat was sent.
 func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Account, *[]string) {
-	db, a := dreamStore(t)
+	db, a := screenStore(t)
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
