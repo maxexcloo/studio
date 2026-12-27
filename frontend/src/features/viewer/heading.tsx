@@ -10,7 +10,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
 import { ownSize } from "../composer/profile";
 import { originName } from "../gallery/origins";
-import { plainModelName } from "./facts";
+import { mediaLoraNames, plainModelName } from "./facts";
 
 /** Whether the item's pixel area matches its model's default size (within rounding across aspects). */
 function isDefaultSize(m: StoreMedia, listed?: Model) {
@@ -58,19 +58,10 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     const raw = listed ? listed.name : named(id, it().modelName);
     return { id, listed, name: raw && !isAdmin(me) ? plainModelName(raw) : raw };
   };
-  const loras = () =>
-    (it().settings.loras ?? [])
-      .map((l) => {
-        const name = named(l.name, loraTitle(l.name), it().loraNames?.[l.name]);
-        if (!name) return "";
-        const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
-        return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
-      })
-      .filter(Boolean);
   const time = () => `${timeLabel(it().createdAt)}, ${compactDay(it().createdAt)}`;
   const rest = () =>
     [
-      ...loras(),
+      ...mediaLoraNames(it(), loraTitle),
       meta(it(), model().name ?? model().id, model().listed),
       it().title || it().kind === "audio" ? time() : "",
     ]
