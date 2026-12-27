@@ -1,6 +1,6 @@
 // The character wizard: from one picture to a named, described character with its pictures.
 import { expect, open, solidPng, test, unique, upload } from "./fixtures";
-import { closeFilters, pick, pickFilter, viewerAction, viewerReady } from "./helpers";
+import { pick, viewerAction, viewerReady } from "./helpers";
 
 test("New Character writes and pictures a person from one upload", async ({ page, request }) => {
   await open(page, "/settings/characters");
@@ -134,14 +134,10 @@ test("Build Character makes one of Taste's cast into a pictured character, who c
   await request.patch(profile, { data: { cast: preferences.cast ?? [] } });
 });
 
-test("A character made from References joins the draft @shared", async ({ page }) => {
+test("A character made from the composer joins the draft @shared", async ({ page }) => {
   await open(page, "/create");
-  await page.getByRole("button", { name: "References", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "References", exact: true });
-  await picker.getByRole("button", { name: "Filters", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
-  await pickFilter(panel, "Source", "Characters");
-  await closeFilters(panel);
+  await page.getByRole("button", { name: "Characters", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Characters", exact: true });
   await picker.getByRole("button", { name: "New Character", exact: true }).click();
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
   const description = wizard.getByRole("textbox", { name: "Description", exact: true });
@@ -177,12 +173,8 @@ test("Picking a character attaches its core pictures, and its scene only when as
     data: { name, appearance: `${name}, short`, face, body, scene },
   });
   await open(page, "/create");
-  await page.getByRole("button", { name: "References", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "References", exact: true });
-  await picker.getByRole("button", { name: "Filters", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
-  await pickFilter(panel, "Source", "Characters");
-  await closeFilters(panel);
+  await page.getByRole("button", { name: "Characters", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Characters", exact: true });
   await picker.getByRole("button", { name, exact: true }).click();
   await picker.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   const row = (label: string) => page.getByRole("menuitemcheckbox", { name: label, exact: true });

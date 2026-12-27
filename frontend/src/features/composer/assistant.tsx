@@ -35,13 +35,17 @@ function Tools() {
   const current = gen.current;
   const model = useAssistantModel();
   const mode = () =>
-    current()?.caps.kind === "video" ? undefined : draft().references.length ? "edit" : "recreate";
+    current()?.caps.kind === "video"
+      ? undefined
+      : draftContext(current()?.caps).referenceIds.length
+        ? "edit"
+        : "recreate";
   const input = (action: string, extra: Partial<ChatAssistantInputInput> = {}) => ({
     action,
     model: model(),
     generationModel: current()?.id,
     prompt: draft().prompt,
-    ...draftContext(),
+    ...draftContext(current()?.caps),
     ...extra,
   });
   const run = async (

@@ -1,4 +1,4 @@
-import { Plus, Upload } from "lucide";
+import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import { useFacets } from "../../queries/media";
@@ -11,7 +11,7 @@ import { Controls } from "../../ui/toolbar";
 import { SORTS, type Sort } from "../gallery/state";
 
 export type PickerFilter = {
-  source: "gallery" | "uploads" | "characters";
+  source: "gallery" | "uploads";
   kind: string;
   verdict: string;
   sort: Sort;
@@ -67,9 +67,6 @@ export function PickerBar(props: {
   onFilters: (filters: PickerFilter) => void;
   /** The kinds Type offers, left out where only one kind of item fits. */
   types?: typeof PICTURE_TYPES;
-  /** Offers the account's characters as a source. */
-  characters?: boolean;
-  onNewCharacter?: () => void;
   /** The files Upload takes, as an input's `accept`. */
   accept: string;
   uploading?: boolean;
@@ -81,17 +78,13 @@ export function PickerBar(props: {
   const active = () =>
     Number(props.filters.source !== fresh.source) +
     Number(!!typed() && typeOf(props.filters, typed()!) !== typed()![0]!.value) +
-    Number(props.filters.source !== "characters" && props.filters.verdict !== fresh.verdict);
+    Number(props.filters.verdict !== fresh.verdict);
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
-  const media = () => props.filters.source !== "characters";
-  const galleryFacets = useFacets(
-    () => ({
-      origin: props.filters.source === "uploads" ? "upload" : undefined,
-      kind: props.filters.source === "gallery" ? props.filters.kind : undefined,
-      q: props.q || undefined,
-    }),
-    media,
-  );
+  const galleryFacets = useFacets(() => ({
+    origin: props.filters.source === "uploads" ? "upload" : undefined,
+    kind: props.filters.source === "gallery" ? props.filters.kind : undefined,
+    q: props.q || undefined,
+  }));
   const ratingOptions = () => {
     const available = galleryFacets.data?.ratings;
     if (!available) return RATING_OPTIONS;
@@ -99,7 +92,7 @@ export function PickerBar(props: {
     return RATING_OPTIONS.filter((o) => o.value === props.filters.verdict || present.has(o.value));
   };
   const facets = (): FilterFacet[] => [
-    ...(media() && ratingOptions().length > 0
+    ...(ratingOptions().length > 0
       ? [
           {
             title: "Rating",
@@ -113,7 +106,6 @@ export function PickerBar(props: {
       title: "Source",
       value: props.filters.source,
       options: [
-        ...(props.characters ? [{ value: "characters", label: "Characters" }] : []),
         { value: "gallery", label: "Gallery" },
         { value: "uploads", label: "Uploads" },
       ],
@@ -142,14 +134,12 @@ export function PickerBar(props: {
       />
       <Controls
         sort={
-          <Show when={media()}>
-            <SortMenu
-              groups={PICKER_SORTS}
-              value={props.filters.sort}
-              fallback={fresh.sort}
-              onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
-            />
-          </Show>
+          <SortMenu
+            groups={PICKER_SORTS}
+            value={props.filters.sort}
+            fallback={fresh.sort}
+            onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
+          />
         }
         filters={
           <FilterPopup active={active()} onReset={reset}>
@@ -157,23 +147,16 @@ export function PickerBar(props: {
           </FilterPopup>
         }
         imports={
-          <>
-            <Show when={props.filters.source === "uploads"}>
-              <Button
-                variant="ghost"
-                label="Upload"
-                pending={props.uploading}
-                onClick={() => input.click()}
-              >
-                <Icon of={Upload} />
-              </Button>
-            </Show>
-            <Show when={!media() && props.onNewCharacter}>
-              <Button variant="ghost" label="New Character" onClick={() => props.onNewCharacter!()}>
-                <Icon of={Plus} />
-              </Button>
-            </Show>
-          </>
+          <Show when={props.filters.source === "uploads"}>
+            <Button
+              variant="ghost"
+              label="Upload"
+              pending={props.uploading}
+              onClick={() => input.click()}
+            >
+              <Icon of={Upload} />
+            </Button>
+          </Show>
         }
       />
       <input

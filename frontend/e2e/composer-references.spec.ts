@@ -2,7 +2,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique, upload } from "./fixtures";
-import { closeFilters, pick, pickFilter, viewerAction, viewerReady } from "./helpers";
+import { pick, viewerAction, viewerReady } from "./helpers";
 
 /** Picks the composer's model by name. */
 async function useModel(page: Page, current: RegExp, name: string) {
@@ -168,7 +168,7 @@ test("Edit in Composer drops the last draft's size for the picture's own shape @
   await expect(size()).toContainText("Reference · 3:4");
 });
 
-test("A saved character adds its pictures and starts the prompt with its appearance @shared", async ({
+test("A character is picked on any model, its pictures waiting for one that takes them @shared", async ({
   page,
   request,
 }) => {
@@ -179,24 +179,36 @@ test("A saved character adds its pictures and starts the prompt with its appeara
   const created = await request.post("/api/characters", { data: { name, appearance, face, body } });
   expect(created.ok()).toBe(true);
   await open(page, "/create");
-  await useModel(page, /Fixture Image/, "Fixture Inpaint");
+  // Fixture Cold takes no pictures, so it gets their appearance alone and the picker says so.
+  await useModel(page, /Fixture Image/, "Fixture Cold");
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.fill("walking along a beach");
-  await page.getByRole("button", { name: "References", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "References", exact: true });
-  await picker.getByRole("button", { name: "Filters", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
-  await pickFilter(panel, "Source", "Characters");
-  await closeFilters(panel);
-  const tile = picker
-    .getByRole("group", { name: "Characters", exact: true })
-    .getByRole("button", { name, exact: true });
+  const chip = page.getByRole("button", { name: "Characters", exact: true });
+  const picker = page.getByRole("dialog", { name: "Characters", exact: true });
+  const tile = picker.getByRole("button", { name, exact: true });
+  const note = picker.getByText("This model uses their description, not their pictures.", {
+    exact: true,
+  });
+  const chosen = page
+    .getByRole("group", { name: "Chosen References", exact: true })
+    .getByRole("listitem");
+  await chip.click();
   await tile.click();
-  await expect(picker.getByLabel("Pictures Slots", { exact: true }).getByRole("img")).toHaveCount(
-    2,
-  );
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await expect(note).toBeVisible();
   await expect(prompt).toHaveValue(`${appearance}\n\nwalking along a beach`);
-  // Taken back, it takes both away again.
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(chosen).toHaveCount(0);
+
+  await useModel(page, /Fixture Cold/, "Fixture Inpaint");
+  await expect(chosen).toHaveCount(2);
+  await chip.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await expect(note).toBeHidden();
+  // Taken out, it takes its words and pictures and leaves what was typed.
   await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "false");
   await expect(prompt).toHaveValue("walking along a beach");
+  await expect(chosen).toHaveCount(0);
 });
