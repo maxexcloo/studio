@@ -3821,6 +3821,8 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
+export type LibraryLikedStack = { "liked": number; "loras": Array<StoreLoRA> | null; };
+
 export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modelDir"?: string; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
 export type LibraryLoraCards = { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
@@ -3829,7 +3831,7 @@ export type LibraryLoraInfo = { "available": boolean; "catalogue": LibraryEntry 
 
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 
-export type LibraryLoraUses = { "items": Array<LibraryLoraUse> | null; };
+export type LibraryLoraUses = { "items": Array<LibraryLoraUse> | null; "stacks": Array<LibraryLikedStack> | null; };
 
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
@@ -4125,6 +4127,10 @@ export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array
 
 export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
+export type StoreLoRAStack = { "loras": Array<StoreLoRA> | null; "name": string; };
+
+export type StoreLoRAStackInput = { "loras": Array<StoreLoRAInput> | null; "name": string; };
+
 export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreModelLoading = { "model": string; };
@@ -4135,9 +4141,9 @@ export type StoreMotion = "fast" | "off" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatModel"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "compactDays"?: boolean; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "uncensoredWriting"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "videoModel"?: string; "videoSeconds"?: number; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatModel"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "compactDays"?: boolean; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "loraStacks"?: Array<StoreLoRAStack> | null; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "uncensoredWriting"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatModel"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "uncensoredWriting"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatModel"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "loraStacks"?: Array<StoreLoRAStackInput> | null; "modifiers"?: Array<string> | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "uncensoredWriting"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 

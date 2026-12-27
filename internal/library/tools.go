@@ -49,10 +49,10 @@ func (l library) tools() map[string]plugin.Tool {
 "from":{"type":"integer","description":"revert: the older version to restore."},
 "sources":{"type":"array","maxItems":20,"description":"merge: the duplicates to fold in.","items":{"type":"object","additionalProperties":false,"properties":{`+recordID+`,`+recordVersion+`},"required":["id","version"]}}`, `"action"`),
 			Description: "Change Library records for everyone. Only when the user asks, after reading the record. patch merges data into the record's (null removes a key) and returns what changed."},
-		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list a model's LoRAs or read one.")+`,
+		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","stacks"`, "list a model's LoRAs, read one, or list the user's saved stacks and the combinations they like most.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs a model can use or read one."},
+			Description: "List the LoRAs a model can use, read one, or list the user's stacks of them."},
 	}
 	tools["fleet"] = plugin.Tool{Title: "Fleet", Admin: true, Mutates: true, Call: l.fleetTool, InputSchema: plugin.Schema(`
 "action":{"enum":["load","park","unload","pin","unpin","lora_on","lora_off","reload"],"description":"Load, park, unload, pin or unpin a Radiance model, turn a LoRA Studio manages on or off in Radiance, or reload Radiance's fleet file."},
@@ -367,8 +367,15 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 		return l.loraList(ctx, a, args.Model)
 	case "info":
 		return l.adapterInfo(ctx, a, loraQuery{ID: args.Name, Model: args.Model})
+	case "stacks":
+		prefs, err := l.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		liked, err := l.likedStacks(ctx, a)
+		return map[string]any{"saved": prefs.LoRAStacks, "liked": liked}, err
 	}
-	return nil, plugin.Choose([]string{"list", "info"})
+	return nil, plugin.Choose([]string{"list", "info", "stacks"})
 }
 
 // loraList is a model's LoRAs as the assistant chooses from them, without those no administrator

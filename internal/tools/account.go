@@ -44,7 +44,11 @@ func preferenceFields(t reflect.Type) map[string]map[string]any {
 		case reflect.Int:
 			schema["type"] = "integer"
 		case reflect.Slice:
-			schema["type"], schema["items"] = "array", map[string]string{"type": "string"}
+			items := "string"
+			if kind.Elem().Kind() == reflect.Struct {
+				items = "object"
+			}
+			schema["type"], schema["items"] = "array", map[string]string{"type": items}
 		}
 		out[name] = schema
 	}

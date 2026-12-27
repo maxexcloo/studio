@@ -99,6 +99,40 @@ test("Compare's prompts run without a prompt of the draft's own", async ({ page 
   await expect(page).toHaveURL(/\/compare\/\d+$/);
 });
 
+test("Stacks saves the LoRAs that are on, and puts a saved or often liked stack in their place", async ({
+  page,
+  seeded,
+}) => {
+  await withLoras(page, seeded);
+  await page.request.patch("/api/preferences", { data: { loraStacks: [] } });
+  await open(page, "/create");
+  await chip(page, "LoRAs").click();
+  const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
+  const choices = picker.getByRole("list", { name: "LoRA Choices", exact: true });
+  const stacks = picker.getByRole("button", { name: "Stacks", exact: true });
+  await choices.getByRole("button", { name: /^Film Grain/ }).click();
+  await stacks.click();
+  await page.getByRole("menuitem", { name: /^Save Stack…/ }).click();
+  const naming = page.getByRole("dialog", { name: "Save Stack", exact: true });
+  await naming.getByRole("textbox", { name: "Name", exact: true }).fill("Grainy");
+  await naming.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(naming).toBeHidden();
+  if (!(await picker.isVisible())) await chip(page, /^LoRAs/).click();
+  const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
+  if (await adding.isVisible()) await adding.click();
+  await stacks.click();
+  await page.getByRole("menuitem", { name: /^Ink Wash \+ Soft Light/ }).click();
+  await expect(chip(page, "LoRAs · 2")).toBeVisible();
+  if (!(await picker.isVisible())) await chip(page, "LoRAs · 2").click();
+  if (await adding.isVisible()) await adding.click();
+  await stacks.click();
+  await page
+    .getByRole("menuitem", { name: /^Grainy/ })
+    .first()
+    .click();
+  await expect(chip(page, "LoRAs · 1")).toBeVisible();
+});
+
 test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({
   page,
   seeded,

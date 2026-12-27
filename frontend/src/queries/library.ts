@@ -103,6 +103,9 @@ export const useLoraStrength = shared(() => {
   );
   return (name: string) => strengths().get(name) ?? 1;
 });
+/** The combinations of LoRAs the account likes most, best first. */
+export const useLikedStacks = () =>
+  useQuery(() => ({ ...libraryQueries.loraUsage(), select: (r) => r.stacks ?? [] }));
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (
   model: () => string | undefined = () => undefined,
@@ -112,7 +115,7 @@ export const useLoras = (
   const ratings = useLoraRatings();
   const me = useMe();
   const usage = useQuery(() => ({
-    ...gated(libraryQueries.loraUsage(), enabled(), { items: [] }),
+    ...gated(libraryQueries.loraUsage(), enabled(), { items: [], stacks: [] }),
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
   const rates = useLikeRates(() => enabled() && hasPlugin(me, "dream"));
