@@ -21,6 +21,9 @@ struct CompareView: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.dynamicTypeSize) private var type
+  /// Whether it has the keyboard, for picking and moving the divider by key.
+  @FocusState private var keyed: Bool
   @ScaledMetric(relativeTo: .caption) private var label = 34.0
   @AppStorage("compare.layout") private var layout = Layout.grid
   @AppStorage("compare.muted") private var muted = false
@@ -62,6 +65,9 @@ struct CompareView: View {
       #endif
       .toolbar { toolbar }
       .overlay(alignment: .bottom) { offer }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if sizeClass == .compact, model.comparison != nil, !model.archived { RunAgainRow(model: model) }
+      }
       .safeAreaBar(edge: .bottom) {
         // Its room is kept while the selected side is still being made, so the sides never shift.
         bar.frame(maxWidth: .infinity, minHeight: 60)
@@ -91,7 +97,10 @@ struct CompareView: View {
       .onChange(of: session.catalogue.loaded) { model.rename() }
       .onChange(of: session.catalogue.loras.count) { model.rename() }
       .focusable()
+      .focused($keyed)
       .focusEffectDisabled()
+      .onAppear { keyed = true }
+      .onChange(of: layout) { keyed = true }
       .onKeyPress(phases: .down, action: pressed)
   }
 
@@ -129,7 +138,7 @@ struct CompareView: View {
   private func grid(_ size: CGSize) -> some View {
     let gap = 12.0
     let box = CGSize(width: size.width - 24, height: size.height - 16)
-    let fit = fitted(model.sides.count, in: box, ratio: model.ratio, gap: gap, label: label + 4)
+    let fit = fitted(model.sides.count, in: box, ratio: model.ratio, gap: gap, label: label + 4, least: type.isAccessibilitySize ? 300 : 150)
     return ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.fixed(fit.width), spacing: gap), count: fit.columns), spacing: gap) {
         ForEach(model.sides) { cell($0, width: fit.width) }
@@ -161,16 +170,17 @@ struct CompareView: View {
       } else {
         Picker("Layout", selection: $layout) { ForEach(Layout.allCases) { Text($0.title) } }
           .pickerStyle(.segmented)
+          .fixedSize()
       }
     }
-    if model.comparison != nil, !model.archived {
-      ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model, spread: sizeClass != .compact) }
+    if model.comparison != nil, !model.archived, sizeClass != .compact {
+      ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model) }
     }
     ToolbarItem(placement: .primaryAction) {
       if model.comparison != nil {
         Menu("Comparison", systemImage: "ellipsis") {
           ComparisonMenu(model: model, first: done.first?.media, save: winning(model.comparison?.winnerId).map { won in { saving = won } },
-            rename: { name = model.comparison?.title ?? ""; naming = true }, close: { dismiss() })
+            rename: { name = model.comparison?.title == "Comparison" ? "" : model.comparison?.title ?? ""; naming = true }, close: { dismiss() })
         }
       }
     }

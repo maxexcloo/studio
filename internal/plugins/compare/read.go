@@ -55,9 +55,10 @@ type variant struct {
 }
 
 type listOptions struct {
-	id     int64
-	cursor int64
-	search string
+	id       int64
+	cursor   int64
+	search   string
+	archived bool
 }
 
 type page struct {
@@ -65,9 +66,18 @@ type page struct {
 	NextCursor  string       `json:"nextCursor"`
 }
 
-// list is the comparisons tool's page: the newest first, those a search finds, after a cursor.
-func (s *service) list(ctx context.Context, account int64, query, cursor string) (page, error) {
-	opts := listOptions{search: strings.TrimSpace(query), cursor: math.MaxInt64}
+type archivedQuery struct {
+	Cursor string `json:"-" query:"cursor"`
+}
+
+// archives lists the archived comparisons, which the gallery's own list leaves out.
+func (s *service) archives(ctx context.Context, a store.Account, in archivedQuery) (page, error) {
+	return s.list(ctx, a.ID, "", in.Cursor, true)
+}
+
+// list is a page of comparisons, the newest first, those a search finds, after a cursor.
+func (s *service) list(ctx context.Context, account int64, query, cursor string, archived bool) (page, error) {
+	opts := listOptions{search: strings.TrimSpace(query), cursor: math.MaxInt64, archived: archived}
 	if cursor != "" {
 		n, err := strconv.ParseInt(cursor, 10, 64)
 		if err != nil || n <= 0 {
@@ -113,7 +123,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			                WHERE v.comparison_id=c.id AND v.media_id IS NULL AND NOT v.held AND (j.status IS NULL OR j.status!='done')) THEN 'failed'
 			      ELSE 'ready' END AS status
 			FROM comparisons c
-			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND c.archived_at IS NULL AND c.id<?3)
+			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND (c.archived_at IS NOT NULL)=?6 AND c.id<?3)
 			AND (?4='' OR instr(lower(c.title||' '||c.prompt),lower(?4))>0
 			 OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND instr(lower(v.label),lower(?4))>0))
 			ORDER BY c.id DESC LIMIT ?5
@@ -128,7 +138,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 				FROM json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
 				ORDER BY v.position)
 		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
-		FROM page ORDER BY id DESC`, account, opts.id, opts.cursor, opts.search, pageSize+1)
+		FROM page ORDER BY id DESC`, account, opts.id, opts.cursor, opts.search, pageSize+1, opts.archived)
 		if err != nil {
 			return err
 		}

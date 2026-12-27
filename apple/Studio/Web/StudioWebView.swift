@@ -172,14 +172,14 @@ final class WebPageController {
 
   @ObservationIgnored private let client: StudioClient
   @ObservationIgnored private let address: URL
-  @ObservationIgnored private let host: String?
 
   init(client: StudioClient, server: StudioServer, path: String) async {
     self.client = client
     address = server.url.appending(path: path)
-    host = server.url.host()
     var configuration = WebKit.WebPage.Configuration()
     configuration.websiteDataStore = .nonPersistent()
+    // Studio's pages fill the screen for it, without the web app around them.
+    configuration.applicationNameForUserAgent = "StudioApp/1.0"
     if let cookie = client.cookie {
       await configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
     }
@@ -277,7 +277,7 @@ final class WebPageController {
   fileprivate func decide(_ action: WebKit.WebPage.NavigationAction) -> WKNavigationActionPolicy {
     guard let url = action.request.url else { return .cancel }
     if action.shouldPerformDownload {
-      Task { await download(url, named: nil) }
+      fetch(url, named: nil)
       return .cancel
     }
     guard ["http", "https"].contains(url.scheme) else {
@@ -285,9 +285,10 @@ final class WebPageController {
       follow(url)
       return .cancel
     }
-    guard url.host() == host else {
-      // A frame may show another site; a link to one opens outside.
-      if let target = action.target, !target.isMainFrame { return .allow }
+    guard client.server.owns(url) else {
+      // A frame may show another site, though not another service on Studio's host: cookies ignore ports,
+      // so it would be sent the session. A link or redirect to either opens outside.
+      if let target = action.target, !target.isMainFrame { return url.host() == client.server.url.host() ? .cancel : .allow }
       follow(url)
       return .cancel
     }
@@ -304,8 +305,16 @@ final class WebPageController {
     guard answer?.value(forHTTPHeaderField: "Content-Disposition")?.hasPrefix("attachment") == true, let url = response.url else {
       return .allow
     }
-    Task { await download(url, named: response.suggestedFilename) }
+    fetch(url, named: response.suggestedFilename)
     return .cancel
+  }
+
+  private func fetch(_ url: URL, named name: String?) {
+    if url.scheme == "blob" || client.server.owns(url) {
+      Task { await download(url, named: name) }
+    } else {
+      follow(url)
+    }
   }
 
   private func download(_ url: URL, named name: String?) async {
@@ -313,7 +322,7 @@ final class WebPageController {
       let file: URL
       let given = try? await page.callJavaScript(
         "return window.studioDownloads?.[url] ?? null", arguments: ["url": url.absoluteString]) as? String
-      var suggested = name ?? given
+      var suggested = name ?? (given?.isEmpty == false ? given?.replacing("/", with: "_") : nil)
       if url.scheme == "blob" {
         // Made by the page and only readable in it.
         let read = """
@@ -330,15 +339,9 @@ final class WebPageController {
         file = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try data.write(to: file)
       } else {
-        var request = URLRequest(url: url)
-        if url.host() == host, let cookie = client.cookie {
-          request.httpShouldHandleCookies = false
-          request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: [cookie])
-        }
-        let (saved, response) = try await URLSession.shared.download(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw StudioError.unreachable }
-        file = saved
-        suggested = suggested ?? response.suggestedFilename
+        let saved = try await client.download(from: url)
+        file = saved.file
+        suggested = suggested ?? saved.name
       }
       downloaded = try ExportedFile(file, named: suggested ?? "Studio Download")
     } catch {
