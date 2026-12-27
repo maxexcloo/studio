@@ -480,6 +480,12 @@ func (a API) updateMe(ctx context.Context, account store.Account, in displayName
 	if name == "" || len(name) > store.MaxAccountName {
 		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
 	}
+	// Someone who signs in with a password is shown by the name they sign in with.
+	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
+		return store.Account{}, itemError(err)
+	} else if password {
+		return store.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
+	}
 	account, err := a.DB.RenameAccount(ctx, account.ID, name)
 	if err != nil {
 		return store.Account{}, itemError(err)
