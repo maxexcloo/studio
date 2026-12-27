@@ -210,7 +210,7 @@ private struct PromptSection: View {
         }
         .id("prompt")
       #else
-        PromptField(composer: composer, title: title, hint: hint)
+        DraftField(composer: composer, field: \.prompt, title: title, hint: hint)
           .labelsHidden()
           .lineLimit(4...14)
           .focused(writing)
@@ -318,7 +318,7 @@ private struct NegativeField: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
-      TextField("Negative Prompt", text: $composer.draft.negative, prompt: Text("What to keep out…"), axis: .vertical)
+      DraftField(composer: composer, field: \.negative, title: "Negative Prompt", hint: "What to keep out…")
         .labelsHidden()
         .accessibilityLabel("Negative Prompt")
         .lineLimit(1...5)
@@ -332,22 +332,21 @@ private struct NegativeField: View {
   }
 }
 
-#if os(iOS)
-  /// Keeps its own words, so a letter typed redraws only the field.
-  private struct PromptField: View {
-    let composer: Composer
-    let title: String
-    let hint: String
-    @State private var text = ""
+/// Keeps its own words, so a letter typed redraws only the field.
+private struct DraftField: View {
+  let composer: Composer
+  let field: WritableKeyPath<Draft, String>
+  let title: String
+  let hint: String
+  @State private var text = ""
 
-    var body: some View {
-      TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
-        .onChange(of: text) { composer.type(text) }
-        .onChange(of: composer.rewrites, initial: true) { text = composer.draft.prompt }
-        .onChange(of: composer.kind) { text = composer.draft.prompt }
-    }
+  var body: some View {
+    TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
+      .onChange(of: text) { composer.type(text, in: field) }
+      .onChange(of: composer.rewrites, initial: true) { text = composer.draft[keyPath: field] }
+      .onChange(of: composer.kind) { text = composer.draft[keyPath: field] }
   }
-#endif
+}
 
 /// How Studio rewrites a prompt before it runs, and rewriting it now to read first.
 private struct EnhanceMenu: View {
@@ -531,8 +530,9 @@ private struct VoiceSection: View {
     if composer.caps?.instructions == true || takesVoice {
       Section {
         if composer.caps?.instructions == true {
-          TextField(music ? "Style" : "Instructions", text: $composer.draft.instructions,
-            prompt: Text(music ? "Genre, mood, instruments…" : "How it's spoken…"), axis: .vertical)
+          DraftField(
+            composer: composer, field: \.instructions, title: music ? "Style" : "Instructions",
+            hint: music ? "Genre, mood, instruments…" : "How it's spoken…")
             .labelsHidden()
             .accessibilityLabel(music ? "Style" : "Instructions")
             .lineLimit(2...6)
