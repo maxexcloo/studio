@@ -48,7 +48,7 @@ export default function Models() {
           <>
             <Row
               label="Images Bulk Draft"
-              hint="Runs batches of at least this many images at ~1K and upgrades the ones you like."
+              hint="Runs batches this big at ~1K, then upgrades your likes."
               stack
               onDefault={
                 draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined

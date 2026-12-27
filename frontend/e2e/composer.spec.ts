@@ -522,6 +522,26 @@ for (const width of [900, 1100, 1300, 1600])
     expect(Math.round(recent.y)).toBe(Math.round(copy.y));
   });
 
+test("The composer's one row shows short model names whole, in Iterate too @shared", async ({
+  page,
+}) => {
+  for (const path of ["/create", "/iterate"]) {
+    await open(page, path);
+    const chips = page.getByRole("group", { name: "Generation Inputs", exact: true });
+    await expect(chips.getByRole("button", { name: "Compare", exact: true })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /Fixture Image/ })).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          chips
+            .locator(".truncate")
+            .evaluateAll((names) => names.filter((n) => n.scrollWidth > n.clientWidth).length),
+        { message: `${path} cuts no name` },
+      )
+      .toBe(0);
+  }
+});
+
 test("The collapsed composer centres its prompt vertically in the bar", async ({ page }) => {
   await open(page, "/images");
   const form = page.getByRole("form", { name: "Composer", exact: true });
