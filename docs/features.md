@@ -146,6 +146,8 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 - **Quality & Benchmarks:** vision-scored Dream quality insights in **Quality**, plus Smoke Test and MediaBench for image and video models, and BetterBench, microBenchmark and QualityBench for text models (where installed or running as sidecars), one at a time or with **Run All**. Open any benchmark result's **Details** modal to inspect its summary and raw payload or **Export JSON**.
 - **Upkeep:** schedule and toggle background captions, titles, embeddings, Dream reviews and proposals, trigger Catch Up on demand, archive unrated items, tidy orphaned metadata, download effective settings with **Export Settings** (without secrets), manage standalone binary **Updates** and restart Studio cleanly.
 
+**Safety:** Studio refuses any sexualised request where anyone isn't clearly an adult. The check covers the prompt, the model and LoRAs, what the person asked for and everything the request was made from, needs no model to work, and can't be turned off by a setting, plugin or administrator.
+
 ## How the Parts Work Together
 
 | From                       | You Can Go To                                                                                   |
