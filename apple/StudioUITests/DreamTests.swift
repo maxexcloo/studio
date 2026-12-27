@@ -275,16 +275,16 @@ final class DreamTests: XCTestCase {
     pause()
     pause()
     keep("note")
-    XCTAssertFalse(app.alerts.firstMatch.exists)
-    app.terminate()
-
-    open()
-    let first = title
+    // On iPad the details stand beside the deck, and the same button closes them.
+    if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["Details"].firstMatch.tap() } else { dismiss() }
+    pause()
     app.buttons["Details"].firstMatch.tap()
     pause()
     for _ in 0..<3 where !(note.exists && note.isHittable) { app.swipeUp(); pause() }
     XCTAssertEqual(note.value as? String, "Softer light")
-    dismiss()
+    if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["Details"].firstMatch.tap() } else { dismiss() }
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+    let first = title
     app.buttons["Animate"].firstMatch.tap()
     pause(2)
     keep("animate")

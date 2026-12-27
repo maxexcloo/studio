@@ -1,9 +1,21 @@
 import SwiftUI
 
 struct DreamRoutes: View {
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+  #endif
   let route: Route
 
   var body: some View {
+    #if os(iOS)
+      // On iPad, Create floats over the corner, so a list ends clear of it.
+      screen.safeAreaPadding(.bottom, sizeClass == .regular && route != .dream ? 80 : 0)
+    #else
+      screen
+    #endif
+  }
+
+  @ViewBuilder private var screen: some View {
     switch route {
     case .dream: DeckScreen()
     case .dreamDiscards: DiscardsView()
