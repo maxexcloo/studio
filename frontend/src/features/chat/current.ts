@@ -9,14 +9,13 @@ export const [current, setCurrent] = createSignal<string>();
 export const [shown, setShown] = createSignal<string>();
 /** Whether a narrow viewport's Chat page is currently showing the Chats list rather than an open thread. */
 export const [chatAtList, setChatAtList] = createSignal(true);
-/** The last chat models picked, newest first, and each conversation's unsent draft. */
+/** The last chat models picked, newest first, and each conversation's unsent draft (`unsent.ts`). */
 export const [chatPrefs, saveChatPrefs] = persisted("chat", {
   model: "",
   recent: [] as string[],
   drafts: {} as Record<string, string>,
+  unsaved: {} as Record<string, true>,
 });
-export const saveDraft = (id: string, text: string) =>
-  saveChatPrefs({ drafts: { ...chatPrefs.drafts, [id]: text } });
 
 /** Delete is asked once, by the dialogs Chat mounts, from the list, its selection and the thread. */
 export const [deleting, setDeleting] = createSignal<ChatConversation[]>();
