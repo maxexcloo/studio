@@ -92,6 +92,8 @@ final class Queue {
   private(set) var running: QueuedJob?
   private(set) var waiting = 0
   private(set) var failures = 0
+  /// The job Activity opens at, wherever it is shown.
+  var opening: Int?
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var jobs: [Int: QueuedJob] = [:]

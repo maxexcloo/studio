@@ -7,11 +7,12 @@ struct ActivityView: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
   @State private var stopping: Stopping?
+  @State private var path: [Int] = []
 
   private var queue: Queue { session.queue }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       List {
         notices
         if !session.uploads.isEmpty {
@@ -36,6 +37,12 @@ struct ActivityView: View {
         }
       }
       .task { if session.administrator { await queue.readGPUUse() } }
+      // After the stack first shows, which empties its path.
+      .task(id: queue.opening) {
+        guard let job = queue.opening else { return }
+        path = [job]
+        queue.opening = nil
+      }
       .navigationTitle("Activity")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -347,7 +354,7 @@ extension StoreJob {
   /// Where it was asked for: its chat, comparison, Dream project or Iterate trail.
   func origin(in session: Session) -> (title: String, route: Route)? {
     guard let ref = originRef, !ref.isEmpty else { return nil }
-    if ref.hasPrefix("trail:") { return ("Open Iterate", .trail(ref)) }
+    if ref.hasPrefix(Trail.prefix) { return ("Open Iterate", .trail(String(ref.dropFirst(Trail.prefix.count)))) }
     let found: (String, Route)? =
       switch origin {
       case "chat": ("Open Chat", .chat(ref))

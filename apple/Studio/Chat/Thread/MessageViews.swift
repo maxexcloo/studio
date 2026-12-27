@@ -47,6 +47,9 @@ struct ChatRowView: View, Equatable {
 private struct SaidView: View {
   @Environment(\.chatThread) private var thread
   let message: ChatMessage
+  #if os(macOS)
+    @Environment(\.accessibilityVoiceOverEnabled) private var speaks
+  #endif
   @State private var over = false
 
   var body: some View {
@@ -68,7 +71,7 @@ private struct SaidView: View {
             .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
         }
         #if os(macOS)
-          .opacity(over || (message.versions?.count ?? 0) > 1 ? 1 : 0)
+          .opacity(over || speaks || (message.versions?.count ?? 0) > 1 ? 1 : 0)
         #endif
       }
     }
