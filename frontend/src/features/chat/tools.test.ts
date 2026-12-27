@@ -208,6 +208,13 @@ describe("toolInfo", () => {
     expect(failed.lines).toEqual([["Result", "No model can read images right now"]]);
   });
 
+  it("lists the jobs Control Activity stopped in Studio's words", () => {
+    const job = { id: 1, kind: "image", model: "flux-2", prompt: "Fog", status: "cancelled" };
+    expect(info("control_queue", { action: "cancel" }, [job]).rows).toEqual([
+      { title: "Fog", badges: ["Stopped", "Image", "Flux 2"] },
+    ]);
+  });
+
   it("shows the prompts the assistant wrote", () => {
     expect(
       info("rewrite_prompt", { prompt: "fog" }, { text: "Fog over a pier", negative: "text" })

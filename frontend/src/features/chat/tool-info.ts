@@ -14,6 +14,7 @@ import {
   presetsInfo,
   projectInfo,
   redditInfo,
+  statusLabel,
   str,
   strings,
   tasteInfo,
@@ -224,7 +225,7 @@ function queueInfo(
     return {
       title: clip(str(j.prompt) || `${kindLabel(str(j.kind))} #${j.id ?? ""}`, 100),
       badges: [
-        str(j.status) && toolTitle(str(j.status)),
+        str(j.status) && statusLabel(str(j.status)),
         str(j.kind) && kindLabel(str(j.kind)),
         m && resolve.model(m),
       ].filter(Boolean),
@@ -256,7 +257,7 @@ function queueInfo(
     });
   }
   if (isRecord(value.job))
-    return finish({ badge: toolTitle(str(value.job.status)), rows: [row(value.job)] });
+    return finish({ badge: statusLabel(str(value.job.status)), rows: [row(value.job)] });
   const jobs = list(value.jobs).filter(isRecord);
   const waiting = list(value.waiting).filter(isRecord);
   const q = isRecord(value.queue) ? value.queue : {};
@@ -292,7 +293,7 @@ function comparisonsInfo(value: unknown, resolve: ToolResolvers) {
       rows: items.map((c) => ({
         title: str(c.title) || `Comparison #${c.id ?? ""}`,
         badges: [
-          str(c.status) && toolTitle(str(c.status)),
+          str(c.status) && statusLabel(str(c.status)),
           list(c.variants).length ? count(list(c.variants).length, "Variant") : "",
         ].filter(Boolean),
         detail: str(c.prompt) ? clip(str(c.prompt), 120) : undefined,
@@ -302,7 +303,7 @@ function comparisonsInfo(value: unknown, resolve: ToolResolvers) {
   // A comparison just queued answers with only its jobs.
   if (Array.isArray(value.jobIds))
     return finish({
-      badge: value.jobIds.length ? `${count(value.jobIds.length, "Job")} Queued` : "Created",
+      badge: value.jobIds.length ? `${count(value.jobIds.length, "Job")} Waiting` : "Created",
     });
   const variants = list(value.variants).filter(isRecord);
   if (variants.length || str(value.title)) {
@@ -317,7 +318,7 @@ function comparisonsInfo(value: unknown, resolve: ToolResolvers) {
           title: `${letter} · ${label || (m ? resolve.model(m) : `Variant ${letter}`)}`,
           badges: [
             m && label ? resolve.model(m) : "",
-            str(v.status) && toolTitle(str(v.status)),
+            str(v.status) && statusLabel(str(v.status)),
           ].filter(Boolean),
         };
       }),
@@ -443,7 +444,7 @@ function genericInfo(argsJson: string | undefined, value: unknown): ToolInfo {
     const badge = mainList
       ? count(mainList.length, "Item")
       : str(value.status)
-        ? toolTitle(str(value.status))
+        ? statusLabel(str(value.status))
         : num(value.count) !== undefined
           ? count(num(value.count)!, "Item")
           : undefined;

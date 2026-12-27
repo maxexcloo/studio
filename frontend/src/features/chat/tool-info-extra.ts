@@ -46,6 +46,15 @@ const KIND_LABEL: Record<string, string> = {
 
 export const kindLabel = (k: string) => KIND_LABEL[k] ?? toolTitle(k);
 
+const STATUS_LABEL: Record<string, string> = {
+  cancelled: "Stopped",
+  cancelling: "Stopping",
+  queued: "Waiting",
+};
+
+/** A job's or record's status in Studio's words. */
+export const statusLabel = (status: string) => STATUS_LABEL[status] ?? toolTitle(status);
+
 export const formatStrength = (strength: unknown, range: unknown) => {
   const s = num(strength);
   const r = list(range).filter((x): x is number => typeof x === "number");
