@@ -14,6 +14,7 @@ struct CivitaiScreen: View {
   /// What the field last held that was acted on, so coming back to the screen changes nothing.
   @State private var acted: String
   @State private var filtering = false
+  @State private var maker: CivitaiCreatorInfo?
   @State private var selection: Set<Find.ID>?
 
   private static let kept = "browse.civitai"
@@ -72,6 +73,11 @@ struct CivitaiScreen: View {
     }
     .task(id: query) { await list.load() }
     .task { browse.start(.civitai) }
+    .task(id: query.creator) {
+      guard maker?.username.caseInsensitiveCompare(query.creator) != .orderedSame else { return }
+      maker = nil
+      if !query.creator.isEmpty { maker = try? await session.send(API.getCivitaiCreators(username: query.creator)) }
+    }
     .refreshable { await list.reload() }
     .onChange(of: query) {
       if root { UserDefaults.standard.set(try? JSONEncoder().encode(query), forKey: Self.kept) }
@@ -109,6 +115,15 @@ struct CivitaiScreen: View {
     VStack(alignment: .leading, spacing: 8) {
       if placesAbove { goPlaces.padding(.horizontal, 12) }
       if !isIDs {
+        if let maker {
+          HStack(spacing: 10) {
+            if let image = maker.image, !image.isEmpty {
+              RemoteImage(address: image, size: CGSize(width: 32, height: 32)).clipShape(.circle).accessibilityHidden(true)
+            }
+            Text("\(maker.modelCount.formatted()) \(maker.modelCount == 1 ? "model" : "models")").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+          }
+          .padding(.horizontal, 16)
+        }
         ListingHeader(root: root) {
           Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
         } tools: {

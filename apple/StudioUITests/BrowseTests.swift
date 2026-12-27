@@ -394,6 +394,7 @@ final class BrowseTests: XCTestCase {
       if name != "paste-creator" { back() }
       pause(2)
     }
+    XCTAssert(app.staticTexts["4 models"].exists, "Nothing says how many models marlow has")
     // Followed or not by a run before.
     let follow = app.buttons["Follow marlow"].firstMatch, unfollow = app.buttons["Unfollow marlow"].firstMatch
     if unfollow.exists { unfollow.tap() }
