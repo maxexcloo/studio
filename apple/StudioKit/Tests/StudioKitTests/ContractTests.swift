@@ -20,6 +20,12 @@ struct ContractTests {
     #expect(try StudioEvent(name: "queue.moved", data: Data("null".utf8)) == .queueMoved([]))
   }
 
+  @Test func readsWhatAnOlderStudioLacks() throws {
+    let job = try Wire.decode(StoreJob.self, from: Data(#"{"id":7,"kind":"image"}"#.utf8))
+    #expect(job.id == 7 && job.model == "" && job.progress == 0 && !job.retryable && job.provider.rawValue == "" && job.results.isEmpty)
+    #expect(throws: DecodingError.self) { try Wire.decode(StoreMedia.self, from: Data(#"{"id":7}"#.utf8)) }
+  }
+
   @Test func tellsReadyFromPending() throws {
     guard case .pending("writing") = try Wire.decode(Pending<ChatRecreation>.self, from: Data(#"{"status":"writing"}"#.utf8))
     else { throw Mismatch() }
