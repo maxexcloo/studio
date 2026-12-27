@@ -19,9 +19,6 @@ export const pendingCount = (x: StoreJob) =>
     ? 1
     : (x.requestSummary?.count ?? 1);
 
-/** A result still to come per image a waiting or running run makes; one for a video or a run that ended. */
-export const pendingOf = (x: StoreJob) => Array.from({ length: pendingCount(x) }, (_, i) => i);
-
 /** A tile's place in the grid: the row's height at the tile's own shape, or a square in the small grid. */
 export function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
   return (

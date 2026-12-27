@@ -209,7 +209,9 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if ref.ID != item.ID {
 		t.Fatal("reference changed the media identity")
 	}
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/reference-assets/%d/file", ref.ID), "", nil, 200).Body.Close()
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{item.ID}) {
+		t.Fatalf("saved references are %v", saved)
+	}
 	res = apitest.Request(t, f, "GET", fmt.Sprintf("/api/gallery/export?ids=%d", item.ID), "", nil, 200)
 	raw, err := io.ReadAll(res.Body)
 	res.Body.Close()
@@ -508,8 +510,7 @@ func TestReferenceUploadAnswersPerFile(t *testing.T) {
 	if uploaded[2].Media.Kind != "audio" {
 		t.Fatalf("the sound was kept as %q", uploaded[2].Media.Kind)
 	}
-	saved := apitest.IDs(t, f, "/api/reference-assets")
-	if len(saved) != 1 || saved[0] != uploaded[0].Media.ID {
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{uploaded[0].Media.ID}) {
 		t.Fatalf("saved references are %v", saved)
 	}
 }

@@ -16,7 +16,7 @@ import (
 // none while the area's taste is off, and none naming a word or tag disliked as never. What they
 // liked from anywhere else comes before what Dream made for them, so Dream builds on their choices
 // rather than its own work, and a prompt weighs as its best result however many results share it.
-// Likes and Dislikes text is for text writers (SteeringFor), never added to these prompts.
+// Likes and Dislikes text is for text writers (steering), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {

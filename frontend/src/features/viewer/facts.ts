@@ -1,5 +1,6 @@
 import { shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { bytes, dateTime, duration, elapsed } from "../../lib/format";
 import { qualityLabel, resolutionLabel, samplerName } from "../composer/profile";
 
@@ -9,6 +10,19 @@ const QUANT_SUFFIX =
   /\s+(?:\([^)]*\d[^)]*\)|(?:\d+STEP\s+)?(?:BF16|FP16|FP8|FP4|I8G?|IQ\d+[A-Z]*|Q\d+[A-Z0-9_]*))$/i;
 /** A model's name without the quantisation it was served at, which only admins see. */
 export const plainModelName = (name: string) => name.replace(QUANT_SUFFIX, "");
+/** The Library names (with strength) of any LoRAs `media` used, skipping unnamed raw IDs. */
+export const mediaLoraNames = (
+  media?: StoreMedia,
+  loraTitle?: (id: string) => string | undefined,
+) =>
+  (media?.settings?.loras ?? [])
+    .map((l) => {
+      const name = named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]);
+      if (!name) return "";
+      const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
+      return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
+    })
+    .filter(Boolean);
 /** A stretch of time, left out when nothing was measured. */
 const took = (ms: number) => (ms > 0 ? elapsed(ms) : undefined);
 

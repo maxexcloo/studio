@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
-import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaLoraNames } from "../viewer/facts";
+import { mediaCaption, plainPrompt, sideLabel, titleOf } from "./caption";
 
 describe("plainPrompt", () => {
   it("shows H3's description without its markup", () => {
