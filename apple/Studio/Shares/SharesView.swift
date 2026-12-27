@@ -65,11 +65,7 @@ struct SharesView: View {
       .buttonStyle(.plain)
       .disabled(!session.has(plugin: "chat"))
       .accessibilityHint("Opens the chat.")
-      ViewThatFits(in: .horizontal) {
-        HStack { actions(link) }.labelStyle(.titleAndIcon).fixedSize()
-        HStack { actions(link) }.labelStyle(.iconOnly).fixedSize()
-      }
-      .buttonStyle(.bordered)
+      RowActions { actions(link) }
     }
     .padding(.vertical, 4)
     .contextMenu { actions(link) }
@@ -127,17 +123,17 @@ struct ItemLinksView: View {
     List {
       Section {
         ForEach(links ?? [], id: \.id) { link in
-          HStack {
+          VStack(alignment: .leading, spacing: 8) {
             Text("Made \(Date(studio: link.createdAt).formatted(date: .abbreviated, time: .shortened))")
-            Spacer()
-            if let url = made[link.id] ?? link.url.flatMap(URL.init) {
-              Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
-              ShareLink(item: url)
+            RowActions {
+              if let url = made[link.id] ?? link.url.flatMap(URL.init) {
+                ShareLink("Share", item: url)
+                Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+              }
+              Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
             }
-            Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
           }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
+          .padding(.vertical, 4)
           .swipeActions { Button("Revoke…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
         }
         AsyncButton { await make() } label: { Label("New Link", systemImage: "plus") }
@@ -148,7 +144,7 @@ struct ItemLinksView: View {
     .overlay {
       if let failure, links == nil { LoadFailure(message: failure, retry: load) } else if links == nil { ProgressView() }
     }
-    .navigationTitle("Links")
+    .navigationTitle("Share Links")
     .confirmationDialog("Revoke Link", isPresented: $revoking.presence(), titleVisibility: .visible, presenting: revoking) { link in
       Button("Revoke Link", role: .destructive) { revoke(link) }
     } message: { _ in

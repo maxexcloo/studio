@@ -114,7 +114,7 @@ struct LibraryItemView: View {
   }
 
   @ViewBuilder private func more(_ row: LibraryRow) -> some View {
-    if row.tests, row.installed, session.has(plugin: "compare") {
+    if row.tests(in: session) {
       Button("Test…") { router.sheet = .strengths(row.id) }.fixedSize()
     }
     LibraryRating(row: row).labelStyle(.iconOnly)
