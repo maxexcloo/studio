@@ -13,6 +13,7 @@ import { settingsQueries } from "../data/core";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
 import { queryClient, ready, shared } from "./client";
 import { useLikeRates } from "./dream";
+import { markRadianceReloadNeeded } from "./fleet";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { useLoraRatings } from "./taste";
@@ -311,7 +312,10 @@ export const useDeleteFile = () =>
         params: { directory: f.directory, name: f.name },
         query: { modelDir: f.modelDir },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
+    onSuccess: (_data, f) => {
+      if (f.directory === "models") markRadianceReloadNeeded();
+      return queryClient.invalidateQueries({ queryKey: libraryKeys.files });
+    },
   }));
 /** Moves a model file to another disk, its fleet entry with it; Activity follows it. */
 export const useMoveFile = () =>
