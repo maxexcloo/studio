@@ -169,6 +169,7 @@ var reach = map[string]string{
 	"POST /api/plugins/compare/comparisons/{id}/restore":                   "variants",
 	"PUT /api/plugins/compare/comparisons/{id}/winner":                     "variants",
 	"POST /api/plugins/compare/comparisons/{id}/again":                     "variants",
+	"POST /api/plugins/compare/comparisons/{id}/continue":                  "variants",
 	"POST /api/plugins/compare/comparisons/{id}/variants":                  "variants",
 	"POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": "variants",
 

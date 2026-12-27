@@ -116,3 +116,23 @@ func TestAVersionKeepsItsGroupsTitle(t *testing.T) {
 		t.Fatalf("a named version's title: %q", named.Title)
 	}
 }
+
+// Captions written before versions were numbered stay current, so a reworded instruction doesn't
+// send the whole gallery back to the vision model.
+func TestCaptionsWrittenBeforeVersionsStayCurrent(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := Open(ctx, databaseBefore(t, "134", `INSERT INTO accounts(id,subject,name) VALUES (1,'local','Studio')`,
+		`INSERT INTO studio_settings(key,value) VALUES ('models.vision','"eyes"')`,
+		`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,described) VALUES
+			(1,'image','a.png',1,1,0,'image/png','','',0,'0123456789ab'),(1,'image','b.png',1,1,0,'image/png','','',0,'')`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for version, want := range map[string]int{"eyes/1": 1, "eyes/2": 2} {
+		if status, err := db.DescriptionStatus(ctx, version); err != nil || status.Captions != want || status.Vectors != 2 {
+			t.Errorf("left for %s: %+v, %v; want %d captions", version, status, err, want)
+		}
+	}
+}

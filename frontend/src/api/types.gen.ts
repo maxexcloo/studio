@@ -2321,6 +2321,14 @@ export interface StudioRoutes {
     response: CompareSubmission;
     transport: "json";
   };
+  "POST /api/plugins/compare/comparisons/{id}/continue": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: CompareResumeFormInput;
+    response: CompareSubmission;
+    transport: "json";
+  };
   "POST /api/plugins/compare/comparisons/{id}/restore": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3475,17 +3483,23 @@ export type CompareChange = { "action": string; "id": number; };
 
 export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
+export type CompareMatrix = { "base": CompareVariantInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
+
+export type CompareMatrixInput = { "base": CompareVariantInputInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
+
 export type ComparePickFormInput = { "mediaId"?: number | null; };
 
-export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
+export type CompareResumeFormInput = { "models": Array<string> | null; };
 
-export type CompareRunInputInput = { "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
+export type CompareRunInput = { "matrix"?: CompareMatrix; "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
+
+export type CompareRunInputInput = { "matrix"?: CompareMatrixInput | null; "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
 export type CompareTitleFormInput = { "title": string; };
 
-export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "provider": StoreProvider; "status": string; };
+export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "prompt": string; "provider": StoreProvider; "seed"?: number; "status": string; };
 
 export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInput; };
 

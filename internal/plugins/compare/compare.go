@@ -52,6 +52,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: plugin.Handle(s.pick)},
 			{Method: "POST", Path: "/comparisons/{id}/again", Handler: plugin.HandleStatus(http.StatusAccepted, s.again)},
 			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: plugin.Handle(s.recreate)},
+			{Method: "POST", Path: "/comparisons/{id}/continue", Handler: plugin.HandleStatus(http.StatusAccepted, s.resume)},
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: plugin.HandleStatus(http.StatusAccepted, s.variants)},
 			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, s.retryVariant)},
 		},

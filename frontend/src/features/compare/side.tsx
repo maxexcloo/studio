@@ -78,13 +78,17 @@ export function Side(props: {
                 when={["failed", "cancelled", "cleared"].includes(status())}
                 fallback={
                   <>
-                    <GeneratingPreview src={previews()[0]} showSpinner={false} />
+                    <Show when={status() !== "held"}>
+                      <GeneratingPreview src={previews()[0]} showSpinner={false} />
+                    </Show>
                     <span class="relative">
                       {status() === "running"
                         ? `Running · ${progress()}%`
                         : status() === "cancelling"
                           ? "Stopping"
-                          : "Waiting"}
+                          : status() === "held"
+                            ? "Waits for Your Pick"
+                            : "Waiting"}
                     </span>
                     <Show when={status() === "running"}>
                       <Progress value={progress()} label="Progress" class="relative w-40" />

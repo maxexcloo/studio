@@ -63,6 +63,8 @@ type runInput struct {
 	SourceID *int64         `json:"sourceId,omitempty"`
 	Variants []variantInput `json:"variants,omitempty"`
 	Vary     *variation     `json:"vary,omitempty"`
+	// Matrix runs every prompt on every model, instead of variants or one axis to vary.
+	Matrix *matrix `json:"matrix,omitempty"`
 	// MediaIDs compares existing images instead of generating variants.
 	MediaIDs []int64 `json:"mediaIds,omitempty"`
 }
@@ -93,6 +95,11 @@ func (in *runInput) resolveWildcards() {
 	for i := range in.Variants {
 		in.Variants[i].Settings.Prompt = resolve(in.Variants[i].Settings.Prompt)
 	}
+	if in.Matrix != nil {
+		for i, prompt := range in.Matrix.Prompts {
+			in.Matrix.Prompts[i] = resolve(prompt)
+		}
+	}
 	if in.Vary == nil {
 		return
 	}
@@ -114,7 +121,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 	if input.Title == "" {
 		input.Title = "Comparison"
 	}
-	if len(input.Variants) > 0 || input.Vary != nil || input.SourceID != nil || len(input.MediaIDs) < 2 ||
+	if len(input.Variants) > 0 || input.Vary != nil || input.Matrix != nil || input.SourceID != nil || len(input.MediaIDs) < 2 ||
 		!store.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
 		return submission{}, errInput
 	}
@@ -184,7 +191,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 	input.Prompt = strings.TrimSpace(input.Prompt)
 	input.Title = strings.TrimSpace(input.Title)
 	if input.Vary != nil {
-		if len(input.Variants) > 0 {
+		if len(input.Variants) > 0 || input.Matrix != nil {
 			return submission{}, errInput
 		}
 		variants, err := input.Vary.variants(s.providerFor)
@@ -192,6 +199,18 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 			return submission{}, err
 		}
 		input.Variants, input.Vary = variants, nil
+	}
+	first := len(input.Variants)
+	if input.Matrix != nil {
+		if len(input.Variants) > 0 {
+			return submission{}, errInput
+		}
+		variants, scouted, err := input.Matrix.variants(s.providerFor)
+		if err != nil {
+			return submission{}, err
+		}
+		input.Prompt = cmp.Or(input.Prompt, strings.TrimSpace(input.Matrix.Prompts[0]))
+		input.Variants, input.Matrix, first = variants, nil, scouted
 	}
 	if input.Title == "" {
 		input.Title = "Comparison"
@@ -205,13 +224,16 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		return submission{}, err
 	}
 	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
 			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 0, asked, jobs, input.Variants)
+		if err := insertVariants(ctx, tx, &out, 0, asked, jobs, input.Variants); err != nil {
+			return err
+		}
+		return hold(ctx, tx, out.ID, first, asked[first:], input.Variants[first:])
 	})
 	if err == nil {
 		s.changed(a.ID, out.ID, "queued")
@@ -337,7 +359,7 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
-			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
+			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL AND NOT v.held
 			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, in.ID, position).Scan(&kind, &provider, &model, &request, &old, &source)
 	})
 	if err != nil {
@@ -397,7 +419,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT label,kind,provider,model,request FROM comparison_variants
-			WHERE comparison_id=? ORDER BY position`, id)
+			WHERE comparison_id=? AND NOT held ORDER BY position`, id)
 		if err != nil {
 			return err
 		}

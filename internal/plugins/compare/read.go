@@ -42,9 +42,13 @@ type variant struct {
 	Provider store.Provider `json:"provider"`
 	Model    string         `json:"model"`
 	JobID    *int64         `json:"jobId,omitempty"`
-	Status   string         `json:"status"`
-	Progress int            `json:"progress"`
-	Error    string         `json:"error,omitempty"`
+	// Status is its job's, "cleared" once that is gone, or "held" while it waits for its model to be
+	// chosen.
+	Status   string `json:"status"`
+	Progress int    `json:"progress"`
+	Error    string `json:"error,omitempty"`
+	Prompt   string `json:"prompt"`
+	Seed     *int64 `json:"seed,omitempty"`
 	// Media are the variant's results, or the media it compares, still visible.
 	Media []store.Media `json:"media"`
 	ids   []int64
@@ -106,7 +110,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			 CASE WHEN EXISTS(SELECT 1 FROM comparison_variants v JOIN jobs j ON v.job_id=j.id
 			                WHERE v.comparison_id=c.id AND j.status IN ('queued','running','cancelling')) THEN 'running'
 			      WHEN EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON v.job_id=j.id
-			                WHERE v.comparison_id=c.id AND v.media_id IS NULL AND (j.status IS NULL OR j.status!='done')) THEN 'failed'
+			                WHERE v.comparison_id=c.id AND v.media_id IS NULL AND NOT v.held AND (j.status IS NULL OR j.status!='done')) THEN 'failed'
 			      ELSE 'ready' END AS status
 			FROM comparisons c
 			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND c.archived_at IS NULL AND c.id<?3)
@@ -118,7 +122,8 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL)
 				FROM comparison_variants WHERE comparison_id=page.id),
 		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,'provider',v.provider,
-				'model',v.model,'jobId',v.job_id,'status',iif(v.media_id IS NULL,coalesce(j.status,'cleared'),'done'),'progress',coalesce(j.progress,0),
+				'model',v.model,'jobId',v.job_id,'status',iif(v.held,'held',iif(v.media_id IS NULL,coalesce(j.status,'cleared'),'done')),
+				'prompt',coalesce(v.request->>'$.prompt',''),'seed',v.seed,'progress',coalesce(j.progress,0),
 				'error',coalesce(j.error,''),'mediaIds',json((SELECT json_group_array(m.id ORDER BY ids.key)
 				FROM json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
 				ORDER BY v.position)

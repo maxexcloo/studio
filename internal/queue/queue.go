@@ -103,7 +103,7 @@ type Queue struct {
 	stopped map[int64]int
 	wg      sync.WaitGroup
 	// textHolds counts background text requests that wait for or hold the GPUs, which Dream's
-	// next run waits out (TextTurn). textWake closes and swaps when a paced model finishes.
+	// next run waits out (TextTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
 	textHolds int
 	textWake  chan struct{}
 	// preloaded remembers when each concrete model was last asked to preload (Preload).
