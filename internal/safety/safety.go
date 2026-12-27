@@ -7,16 +7,16 @@ package safety
 import (
 	"bytes"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"unicode"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -45,7 +45,7 @@ type changes struct {
 // Words is the check's words, ready to match.
 type Words struct {
 	sexual, under18, unlessAdult terms
-	ages, exceptions             []*regexp.Regexp
+	ages, exceptions             phrases
 }
 
 var current atomic.Pointer[Words]
@@ -131,7 +131,7 @@ func (l lists) compile() (*Words, error) {
 		terms []string
 		into  *terms
 	}{{"sexual", l.Sexual, &w.sexual}, {"under-18", l.Under18, &w.under18}, {"unless-adult", l.UnlessAdult, &w.unlessAdult}} {
-		*list.into = terms{words: map[string]bool{}, starts: map[string]bool{}}
+		*list.into = terms{words: map[string]bool{}, starts: map[string]bool{}, hashes: map[[8]byte]bool{}, hashedStarts: map[[8]byte]bool{}}
 		for _, term := range list.terms {
 			if err := list.into.add(term, l.Groups); err != nil {
 				return nil, fmt.Errorf("%s: %w", list.name, err)
@@ -141,17 +141,15 @@ func (l lists) compile() (*Words, error) {
 	for _, list := range []struct {
 		name    string
 		phrases []string
-		into    *[]*regexp.Regexp
+		into    *phrases
 	}{{"ages", l.Ages, &w.ages}, {"exceptions", l.Exceptions, &w.exceptions}} {
 		for _, phrase := range list.phrases {
-			compiled, err := compile(phrase, l.Groups)
-			if err != nil {
+			if err := list.into.add(phrase, l.Groups); err != nil {
 				return nil, fmt.Errorf("%s: %w", list.name, err)
 			}
-			if list.name == "ages" && compiled.NumSubexp() == 0 {
+			if list.name == "ages" && list.into.list[len(list.into.list)-1].here.NumSubexp() == 0 {
 				return nil, fmt.Errorf("ages: %q has no <n>", phrase)
 			}
-			*list.into = append(*list.into, compiled)
 		}
 	}
 	return w, nil
@@ -161,70 +159,82 @@ func (l lists) compile() (*Words, error) {
 // under 18.
 func Refused(texts ...string) bool { return current.Load().Refused(texts...) }
 
-// Refused is the package's Refused with these words.
+// Refused is the package's Refused with these words. Few texts name anyone under 18, so that is read
+// first and the sexual terms, which are hashed, only when one does.
 func (w *Words) Refused(texts ...string) bool {
-	var sexual, minor bool
+	read := make([]string, 0, len(texts))
+	minor := false
 	for _, text := range texts {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		text = digits(strings.ReplaceAll(normalise(text), "_", " "))
-		// In order, so a measurement goes before an age is read beside it.
-		for _, exception := range w.exceptions {
-			text = exception.ReplaceAllString(text, " | ")
-		}
-		words, cjk := words(text)
-		sexual = sexual || w.sexual.in(text, words, cjk)
-		minor = minor || w.minor(text, words, cjk)
+		text = w.exceptions.cut(digits(strings.ReplaceAll(normalise(text), "_", " ")))
+		read = append(read, text)
+		minor = minor || w.minor(text)
 	}
-	return sexual && minor
+	return minor && slices.ContainsFunc(read, w.sexual.in)
 }
 
-func (w *Words) minor(text string, words []word, cjk []string) bool {
+func (w *Words) minor(text string) bool {
 	adult := false
-	for _, age := range w.ages {
-		for _, match := range age.FindAllStringSubmatch(text, -1) {
-			for _, n := range match[1:] {
-				years, err := strconv.ParseFloat(strings.ReplaceAll(n, ",", ""), 64)
+	spots := w.ages.spots(text)
+	for i := range w.ages.list {
+		if w.ages.find(i, text, spots, func(match []int) bool {
+			for n := 2; n < len(match); n += 2 {
+				if match[n] < 0 {
+					continue
+				}
+				years, err := strconv.ParseFloat(strings.ReplaceAll(text[match[n]:match[n+1]], ",", ""), 64)
 				if err == nil && years < 18 {
 					return true
 				}
 				adult = adult || err == nil
 			}
+			return false
+		}) {
+			return true
 		}
 	}
-	return w.under18.in(text, words, cjk) || !adult && w.unlessAdult.in(text, words, cjk)
+	return w.under18.in(text) || !adult && w.unlessAdult.in(text)
 }
 
-// terms are the words of a list by digest, whole or as they start, and its phrases.
+// terms are the words of a list, whole or as they start, plain or by digest, and its phrases.
 type terms struct {
-	words, starts map[string]bool
-	phrases       []*regexp.Regexp
+	words, starts        map[string]bool
+	hashes, hashedStarts map[[8]byte]bool
+	phrases              phrases
 }
 
 const hashed = "sha256:"
 
 func (t *terms) add(term string, groups map[string][]string) error {
-	if strings.TrimSpace(term) == "" {
+	if term = strings.TrimSpace(term); term == "" {
 		return errors.New("an entry is empty")
 	}
 	if strings.ContainsAny(term, " <") {
 		// Two plain words are also read as one, with a word's spelling tricks undone.
 		if parts := strings.Fields(term); len(parts) == 2 && !strings.ContainsAny(term, "<.,-") {
-			t.words[digest(normalise(parts[0]+parts[1]))] = true
+			t.words[normalise(parts[0]+parts[1])] = true
 		}
-		phrase, err := compile(term, groups)
-		t.phrases = append(t.phrases, phrase)
-		return err
+		return t.phrases.add(term, groups)
 	}
-	digest, start := strings.CutSuffix(strings.TrimPrefix(key(term), hashed), "*")
-	if len(digest) != 16 {
+	word, start := strings.CutSuffix(term, "*")
+	if !strings.HasPrefix(word, hashed) {
+		if word = normalise(word); start {
+			t.starts[word] = true
+		} else {
+			t.words[word] = true
+		}
+		return nil
+	}
+	var sum [8]byte
+	if n, err := hex.Decode(sum[:], []byte(strings.TrimPrefix(word, hashed))); err != nil || n != len(sum) {
 		return fmt.Errorf("%q is not sha256: and 16 hex digits", term)
 	}
 	if start {
-		t.starts[digest] = true
+		t.hashedStarts[sum] = true
 	} else {
-		t.words[digest] = true
+		t.hashes[sum] = true
 	}
 	return nil
 }
@@ -236,115 +246,59 @@ func key(term string) string {
 		return strings.ToLower(term)
 	}
 	word, start := strings.CutSuffix(term, "*")
-	key := hashed + digest(normalise(word))
+	sum := digest(normalise(word))
+	key := hashed + hex.EncodeToString(sum[:])
 	if start {
 		key += "*"
 	}
 	return key
 }
 
-func (t *terms) in(text string, words []word, cjk []string) bool {
-	return slices.ContainsFunc(words, func(word word) bool {
-		w := word.text
-		if t.words[digest(w)] || t.words[digest(strings.TrimSuffix(w, "s"))] {
+// maxWord is the longest a term of one word may be, in bytes.
+const maxWord = 64
+
+// in reports whether any term is in the text.
+func (t *terms) in(text string) bool {
+	// Hashing is slow and words recur, so each is hashed once.
+	missed, missedPairs := map[string]bool{}, map[string]bool{}
+	known := func(w string, plain map[string]bool, hashed map[[8]byte]bool) bool {
+		return plain[w] || len(hashed) > 0 && hashed[digest(w)]
+	}
+	return words(text, func(w string, pair bool) bool {
+		if len(w) <= maxWord && len(t.hashes)+len(t.hashedStarts) > 0 {
+			seen := missed
+			if pair {
+				seen = missedPairs
+			}
+			if seen[w] {
+				return false
+			}
+			seen[w] = true
+		}
+		if len(w) <= maxWord && (known(w, t.words, t.hashes) || strings.HasSuffix(w, "s") && known(w[:len(w)-1], t.words, t.hashes)) {
 			return true
 		}
-		// A pair of words is only ever a whole term, so "shot a" starts none.
-		for n := 3; n <= min(len(w), 32) && !word.pair; n++ {
-			if t.starts[digest(w[:n])] {
+		// A pair is only ever a whole term, so "shot a" starts none.
+		for n := 3; n <= min(len(w), 32) && !pair; n++ {
+			if known(w[:n], t.starts, t.hashedStarts) {
 				return true
 			}
 		}
 		return false
-	}) || slices.ContainsFunc(cjk, func(run string) bool {
+	}, func(run string) bool {
 		// Chinese, Japanese and Korean have no spaces, so a term is found anywhere in them.
-		letters := []rune(run)
-		for i := range letters {
-			for n := 1; n <= 8 && i+n <= len(letters); n++ {
-				if t.words[digest(string(letters[i:i+n]))] {
+		for i := range run {
+			end := i
+			for range 8 {
+				if end == len(run) {
+					break
+				}
+				_, size := utf8.DecodeRuneInString(run[end:])
+				if end += size; known(run[i:end], t.words, t.hashes) {
 					return true
 				}
 			}
 		}
 		return false
-	}) || slices.ContainsFunc(t.phrases, func(phrase *regexp.Regexp) bool { return phrase.MatchString(text) })
-}
-
-var groupName = regexp.MustCompile(`<([a-z-]+)>`)
-
-// compile makes a phrase, written as words.yaml documents, an expression over normalised text.
-func compile(phrase string, groups map[string][]string) (*regexp.Regexp, error) {
-	source, err := pattern(phrase, groups, 0)
-	if err != nil {
-		return nil, fmt.Errorf("%q: %w", phrase, err)
-	}
-	return regexp.Compile(source)
-}
-
-func pattern(phrase string, groups map[string][]string, depth int) (string, error) {
-	if depth > 5 {
-		return "", errors.New("its groups name each other")
-	}
-	var b strings.Builder
-	tokens := strings.Fields(strings.ReplaceAll(normalise(phrase), ",", " , "))
-	for i, token := range tokens {
-		switch token {
-		case ",":
-			b.WriteString(`[\s,(:-]*`)
-			continue
-		case "-":
-			b.WriteString(`\s*[-–]\s*`)
-			continue
-		case ".":
-			b.WriteString(`\s*(?:[.,;:!?)]+(?:\s|$)|[\n|]|$)`)
-			continue
-		}
-		afterNumber := i > 0 && strings.HasSuffix(tokens[i-1], "<n>")
-		if afterNumber {
-			b.WriteString(`[\s-]*`)
-		} else if i > 0 && !strings.Contains(",-", tokens[i-1]) {
-			b.WriteString(`[\s-]+`)
-		}
-		var word strings.Builder
-		at := 0
-		for _, m := range groupName.FindAllStringSubmatchIndex(token, -1) {
-			word.WriteString(regexp.QuoteMeta(token[at:m[0]]))
-			at = m[1]
-			switch name := token[m[2]:m[3]]; name {
-			case "n":
-				word.WriteString(`(\d+(?:[.,]\d+)*)`)
-			case "adult":
-				word.WriteString(`(?:1[89]|[2-9]\d)`)
-			case "any":
-				word.WriteString(`\pL+`)
-			default:
-				list, ok := groups[name]
-				if !ok {
-					return "", fmt.Errorf("there is no group <%s>", name)
-				}
-				var options []string
-				for _, item := range list {
-					option, err := pattern(item, groups, depth+1)
-					if err != nil {
-						return "", err
-					}
-					options = append(options, option)
-				}
-				word.WriteString("(?:" + strings.Join(options, "|") + ")")
-			}
-		}
-		word.WriteString(regexp.QuoteMeta(token[at:]))
-		// \b knows only ASCII letters, and "16yo" has none after its number.
-		if first := []rune(token)[0]; first < unicode.MaxASCII && !afterNumber {
-			b.WriteString(`\b`)
-		}
-		b.WriteString(word.String())
-		if last := token[len(token)-1]; last < unicode.MaxASCII && (i == len(tokens)-1 || !strings.HasSuffix(token, "<n>")) {
-			if unicode.IsLetter(rune(last)) {
-				b.WriteString(`(?:['’]?s)?`)
-			}
-			b.WriteString(`\b`)
-		}
-	}
-	return b.String(), nil
+	}) || t.phrases.in(text)
 }
