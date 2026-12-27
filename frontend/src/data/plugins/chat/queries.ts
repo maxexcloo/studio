@@ -44,6 +44,8 @@ export const chatKeys = {
   /** Conversations a search, sort or filter lists; every such list without one. */
   search: (view?: ChatView) =>
     view === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", view],
+  /** Every open conversation. */
+  threads: ["plugin", "chat", "conversation"],
   tools: ["plugin", "chat", "tools"],
   trailStep: (trail: string, key: string) => ["plugin", "chat", "trail-step", trail, key],
 } as const;

@@ -36,6 +36,8 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
+**Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
+
 The **Character Wizard** guides you through creating or updating a character in three steps:
 
 1. **Start:** pick a gallery picture, upload a photo type a short description or press **Randomise** for a varied one.
@@ -146,6 +148,7 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 | An Iterate step            | A new branch, a video, and everything any picture offers                                        |
 | A comparison               | The composer to change its setup, Iterate from any side, or the same comparison again           |
 | A chat                     | Its results in the gallery, the Dream project it follows, a tool call opened in the composer    |
+| A character                | The composer, or a new chat that keeps them                                                     |
 | A Dream card               | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction              |
 | A Dream project            | Its chats, its results in the gallery and its cards in Dream                                    |
 | A Civitai or Reddit find   | The gallery, the composer, Library (LoRAs) or a Dream project                                   |

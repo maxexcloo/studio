@@ -38,6 +38,7 @@ import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
+import { CharactersChip } from "./characters-chip";
 import { askEdit, chatPrefs, draftPicked, saveChatPrefs, saveDraft } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
@@ -134,6 +135,10 @@ export function Composer(props: {
     pickedServers() ??
     (servers.isSuccess ? (servers.data ?? []).filter((s) => s.default).map((s) => s.id) : []);
   const [freshInstructions, setFreshInstructions] = createSignal<string>();
+  // A new chat's characters start as those it was handed.
+  const [freshCharacters, setFreshCharacters] = createSignal<number[]>(
+    () => handover()?.characters ?? [],
+  );
   const change = (c: ChatChange) =>
     props.conversation && update.mutate({ id: props.conversation.id, change: c });
   const rememberModel = (id: string) => {
@@ -204,6 +209,7 @@ export function Composer(props: {
     saveDraft(props.id, "");
     // Sending clears a chat's saved message; a new chat's is the account's to clear.
     if (fresh()) savePrefs.mutate({ chatDraft: "" });
+    const characters = freshCharacters();
     setHandover(undefined);
     saveChatPrefs({ model: model() });
     props.onFailure(undefined);
@@ -217,9 +223,11 @@ export function Composer(props: {
           ...(freshThinking() && { thinking: freshThinking() }),
           ...(freshVariety() && { variety: freshVariety() }),
           ...(freshServers().length && { servers: freshServers() }),
+          ...(characters.length && { characters }),
           ...(freshInstructions() !== undefined && { instructions: freshInstructions() }),
         };
         if (Object.keys(own).length) await updateChat(made.id, own);
+        setFreshCharacters([]);
         navigate(`/chat/${id}`, {
           replace: true,
           scroll: false,
@@ -245,6 +253,7 @@ export function Composer(props: {
         ),
       );
       saveUnsentNow(id, content);
+      if (id === "new") setFreshCharacters(characters);
       props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
   };
@@ -416,6 +425,14 @@ export function Composer(props: {
                 onFiles={attach}
                 images={readsImages()}
                 documents={readsDocuments()}
+              />
+              <CharactersChip
+                characters={
+                  props.conversation ? (props.conversation.characters ?? []) : freshCharacters()
+                }
+                onCharacters={(characters) =>
+                  props.conversation ? change({ characters }) : setFreshCharacters(characters)
+                }
               />
               <ToolsChip
                 servers={setup.servers}

@@ -55,8 +55,9 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 // each scene, each written alone with its own drawn choices, as Dream writes its ideas.
 func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
 	var args struct {
-		Prompt string
-		Models []string
+		Prompt     string
+		Models     []string
+		Characters []string
 	}
 	if err := json.Unmarshal(arguments, &args); err != nil || scenes < 1 {
 		return arguments, nil
@@ -95,6 +96,19 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 			guide = prompts.Guide(model, guides)
 		}
 	}
+	people := ""
+	if len(args.Characters) > 0 {
+		saved, err := s.Store.Characters(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		saved = slices.DeleteFunc(saved, func(c store.Character) bool {
+			return !slices.ContainsFunc(args.Characters, func(name string) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
+		})
+		if len(saved) > 0 {
+			people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + described(saved)
+		}
+	}
 	rng := seeded()
 	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety)...)
 	messages := make([][]radiance.ChatMessage, scenes)
@@ -105,7 +119,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		if c.Variety == "low" {
 			drawn = strings.TrimSpace(variety["low"])
 		}
-		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, drawn, prompts.Examples(rng, 1)), args.Prompt)
+		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
 	list, err := s.eachPrompt(ctx, a, s.choreModel(ctx, a, c.Model), messages)
 	if err != nil {

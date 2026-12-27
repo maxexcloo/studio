@@ -150,8 +150,8 @@ func rewriteTokens(count int) int {
 	return min(16000, max(2000, 500+count*350))
 }
 
-// chatSchema offers generate's repeat and scenes arguments, which only Chat reads, and words count
-// for Chat's distinct prompts, as the count of copies of each.
+// chatSchema offers generate's repeat and scenes arguments, which only Chat reads, words count for
+// Chat's distinct prompts, as the count of copies of each, and characters for those a chat keeps.
 func chatSchema(schema json.RawMessage) json.RawMessage {
 	var s map[string]any
 	if json.Unmarshal(schema, &s) != nil {
@@ -165,6 +165,9 @@ func chatSchema(schema json.RawMessage) json.RawMessage {
 		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
 	properties["scenes"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100,
 		"description": "For new pictures whose scenes the person leaves open, such as a batch, a series or more ideas: how many, with prompt holding only what every picture shares (subject, look, style and anything to keep out) and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."}
+	if characters, ok := properties["characters"].(map[string]any); ok {
+		characters["description"] = "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."
+	}
 	if count, ok := properties["count"].(map[string]any); ok {
 		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."
 	}

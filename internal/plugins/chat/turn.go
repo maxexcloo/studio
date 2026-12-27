@@ -737,6 +737,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		own += project
 	}
+	characters, err := s.kept(ctx, account, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	keeps := ""
+	if len(characters) > 0 {
+		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
+		keeps = keptHolds
+	}
 	varied, err := s.varied(ctx, account, c)
 	if err != nil {
 		return nil, err
@@ -755,7 +764,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	// Keep the system prompt deterministic across turns so Radiance and cloud prefix caches hit,
 	// with live job status last.
-	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + models + steering + varied + work}
+	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied + work}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering
@@ -855,7 +864,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					Name: name, Description: tool.Description, Parameters: schema,
 				}})
 			}
-			offered = append(offered, standingDefinition, memoryDefinition, askDefinition, planDefinition)
+			offered = append(offered, standingDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition)
 			// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
 			manyOutside := len(outside) > fewTools
 			if deferBuiltins || manyOutside {
@@ -1131,6 +1140,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if result, err = s.keepInstructions(ctx, account, c.ID, call.Function.Arguments); err != nil {
 					return nil, err
 				}
+			} else if name == charactersTool {
+				if result, err = s.keepCharacters(ctx, account, c.ID, call.Function.Arguments); err != nil {
+					return nil, err
+				}
 			} else if name == memoryTool {
 				if result, err = s.keepMemory(ctx, account, call.Function.Arguments); err != nil {
 					return nil, err
@@ -1139,7 +1152,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				!s.mayRun(ctx, account, c.ID, name, call.Function.Arguments) {
 				result, asking = heldResult, true
 			} else if tool, ok := usable[name]; ok && allowedTool(name, tool, a) {
-				args := assistantArguments(name, json.RawMessage(call.Function.Arguments))
+				args, err := s.withCharacters(ctx, account, c.ID, name, assistantArguments(name, json.RawMessage(call.Function.Arguments)))
+				if err != nil {
+					return nil, err
+				}
 				// Chat's own arguments, which assistantArguments drops.
 				var own struct {
 					Repeat bool

@@ -18,7 +18,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
-import { picturesOf, referencesOf } from "../composer/character-prompt";
+import { picturesOf } from "../composer/character-prompt";
 import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import { openCharacter } from "./open";
@@ -133,18 +133,8 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                     setHandover({
                       text: "",
                       placeholder: `What would you like to make with ${character.name}?`,
-                      images: referencesOf(character),
-                      files: [
-                        {
-                          name: character.name,
-                          text: JSON.stringify({
-                            characterId: character.id,
-                            name: character.name,
-                            appearance: character.appearance,
-                            pictures: picturesOf(character),
-                          }),
-                        },
-                      ],
+                      images: [],
+                      characters: [character.id],
                     });
                     navigate("/chat");
                   },

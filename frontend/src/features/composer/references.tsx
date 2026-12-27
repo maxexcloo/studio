@@ -394,9 +394,11 @@ function Picker(props: {
                 q={typed()}
                 picked={characterPicked}
                 onPick={pickCharacter}
-                refs={refs()}
-                full={filled() >= roles().length}
-                onPicture={togglePicture}
+                pictures={{
+                  refs: refs(),
+                  full: filled() >= roles().length,
+                  onPick: togglePicture,
+                }}
               />
             </Show>
           </>
