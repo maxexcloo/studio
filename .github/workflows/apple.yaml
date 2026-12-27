@@ -64,6 +64,8 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # A job GitHub finds no Mac for within about 15 minutes is cancelled, so only a few ask at once.
+      max-parallel: 3
       matrix:
         device: [iPhone, iPad]
         suite: [BrowseTests, ChatTests, CompareTests, DreamTests, LibraryTests, StudioTests]
