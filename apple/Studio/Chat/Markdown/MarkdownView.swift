@@ -173,7 +173,7 @@ struct FlowLayout: Layout {
     for index in subviews.indices {
       var size = subviews[index].sizeThatFits(.unspecified)
       if size.width > width { size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-      if let last = lines.last, last.width + spacing + size.width <= width {
+      if let last = lines.last, last.width + spacing + size.width <= width + 0.5 {
         lines[lines.count - 1].items.append((index, size))
         lines[lines.count - 1].width += spacing + size.width
         lines[lines.count - 1].height = max(last.height, size.height)
