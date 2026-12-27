@@ -87,7 +87,16 @@ cp "$input" "$arg"
         streams: [{ codec_type: "video", width: 32, height: 18, r_frame_rate: "8/1" }],
         format: { duration: "1" },
       };
-  await writeFile(join(dir, "ffprobe"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(probe)}'\n`);
+  // A sound is always the fake Radiance's second of tone.
+  const sound = { streams: [{ codec_type: "audio" }], format: { duration: "1" } };
+  await writeFile(
+    join(dir, "ffprobe"),
+    `#!/bin/sh
+for file do :; done
+[ "$(head -c 4 "$file")" = RIFF ] && exec printf '%s' '${JSON.stringify(sound)}'
+printf '%s' '${JSON.stringify(probe)}'
+`,
+  );
   await chmod(join(dir, "ffprobe"), 0o700);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
