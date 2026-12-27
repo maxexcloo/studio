@@ -29,6 +29,8 @@ const period = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Serves the gallery's list and timeline from `items`, a page of 45 at a time. */
 async function serve(page: Page) {
+  // Held back, the event stream can't add other specs' new results above these days.
+  await page.route(/\/api\/events/, () => {});
   await page.route("**/api/gallery/timeline?*", (route) => {
     const days = Array.from({ length: DAYS }, (_, d) => ({
       period: period(items[d * 15]!.createdAt),
