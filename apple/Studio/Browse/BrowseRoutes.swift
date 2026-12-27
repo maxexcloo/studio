@@ -187,6 +187,7 @@ struct HiddenView: View {
           Button("Show") { hides.show([thing.hideable]) }.buttonStyle(.bordered)
         }
         .accessibilityElement(children: .combine)
+        .swipeActions { Button("Show", systemImage: "eye") { hides.show([thing.hideable]) }.tint(.accentColor) }
       }
       .overlay {
         if hides.items.isEmpty {

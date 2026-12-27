@@ -247,11 +247,21 @@ struct ListingHeader<Kinds: View, Tools: View>: View {
 
   var body: some View {
     if beside {
-      HStack(spacing: 10) {
-        if root { SitePicker().frame(maxWidth: 220) }
-        kinds.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
-        Spacer(minLength: 0)
-        HStack(spacing: 8) { tools }.buttonStyle(.bordered).menuStyle(.button).buttonBorderShape(.capsule).fixedSize()
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 10) {
+          if root { SitePicker().fixedSize() }
+          kinds.pickerStyle(.segmented).labelsHidden().fixedSize()
+          Spacer(minLength: 0)
+          buttons
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 10) {
+            if root { SitePicker().fixedSize() }
+            Spacer(minLength: 0)
+            buttons
+          }
+          kinds.pickerStyle(.segmented).labelsHidden()
+        }
       }
       .padding(.horizontal, 12)
     } else {
@@ -262,6 +272,10 @@ struct ListingHeader<Kinds: View, Tools: View>: View {
       .frame(maxWidth: 480)
       .padding(.horizontal, 12)
     }
+  }
+
+  private var buttons: some View {
+    HStack(spacing: 8) { tools }.buttonStyle(.bordered).menuStyle(.button).buttonBorderShape(.capsule).fixedSize()
   }
 }
 

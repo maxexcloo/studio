@@ -5,6 +5,7 @@ import SwiftUI
 struct RedditScreen: View {
   @Environment(Session.self) private var session
   @Environment(\.toolsInHeader) private var toolsInHeader
+  @Environment(\.dynamicTypeSize) private var type
   private let root: Bool
   private let opens: String?
 
@@ -24,6 +25,14 @@ struct RedditScreen: View {
   }
 
   private var browse: BrowseStore { session.browse }
+  /// Whether Select fits in view beside the other tools.
+  private var roomy: Bool {
+    #if os(iOS)
+      toolsInHeader
+    #else
+      true
+    #endif
+  }
   private var reddit: RedditStore { browse.reddit }
   private var query: RedditQuery { chosen ?? reddit.choices.query(opens ?? reddit.choices.home) }
   private var list: FindList { browse.list(.reddit(query)) }
@@ -45,9 +54,7 @@ struct RedditScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
-    #if os(macOS)
-      .toolbar(removing: .title)
-    #endif
+    .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
     .searchable(text: $search, prompt: query.liked ? "Search Liked" : "Search or Paste a Link")
     .searchSuggestions { if !query.liked { suggestions } }
@@ -183,6 +190,7 @@ struct RedditScreen: View {
 
   private func header(_ list: FindList) -> some View {
     VStack(alignment: .leading, spacing: 8) {
+      if type.isAccessibilitySize { goPlaces.padding(.horizontal, 12) }
       if case .post = query.source {} else {
         ListingHeader(root: root) {
           Picker("Kind", selection: Binding { query.kind } set: { kind in
@@ -278,19 +286,31 @@ struct RedditScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      ToolbarItem(placement: .principal) {
-        Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
-      }
+      if !type.isAccessibilitySize { ToolbarItem(placement: .principal) { goPlaces } }
       ToolbarItemGroup(placement: .primaryAction) {
         if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
-          Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
+          if !roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
           Section { FindArrangementMenu() }
           goTo
         }
         .accessibilityIdentifier("view-menu")
       }
     }
+  }
+
+  /// Whether the places menu shows the title in full.
+  private var namesItself: Bool {
+    #if os(iOS)
+      type.isAccessibilitySize
+    #else
+      true
+    #endif
+  }
+
+  /// Goes elsewhere, from the title or, where large type leaves that no room, above the tiles.
+  private var goPlaces: some View {
+    Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
   }
 
   /// What is done to a listing most.
@@ -300,6 +320,7 @@ struct RedditScreen: View {
     if query.kind != .posts, !query.liked {
       Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
     }
+    if roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
   }
 
   @ViewBuilder private var sorts: some View {

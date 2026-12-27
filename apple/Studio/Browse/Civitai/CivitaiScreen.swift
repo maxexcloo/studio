@@ -5,6 +5,7 @@ import SwiftUI
 struct CivitaiScreen: View {
   @Environment(Session.self) private var session
   @Environment(\.toolsInHeader) private var toolsInHeader
+  @Environment(\.dynamicTypeSize) private var type
   private let root: Bool
 
   @State private var query: CivitaiQuery
@@ -26,6 +27,14 @@ struct CivitaiScreen: View {
   }
 
   private var browse: BrowseStore { session.browse }
+  /// Whether Select fits in view beside the other tools.
+  private var roomy: Bool {
+    #if os(iOS)
+      toolsInHeader
+    #else
+      true
+    #endif
+  }
   private var civitai: CivitaiStore { browse.civitai }
   private var list: FindList { browse.list(.civitai(query)) }
 
@@ -40,9 +49,7 @@ struct CivitaiScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
-    #if os(macOS)
-      .toolbar(removing: .title)
-    #endif
+    .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
     .searchable(text: $search, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     #if os(iOS)
@@ -102,6 +109,7 @@ struct CivitaiScreen: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if type.isAccessibilitySize { goPlaces.padding(.horizontal, 12) }
       if !isIDs {
         ListingHeader(root: root) {
           Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
@@ -207,17 +215,29 @@ struct CivitaiScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      ToolbarItem(placement: .principal) {
-        Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
-      }
+      if !type.isAccessibilitySize { ToolbarItem(placement: .principal) { goPlaces } }
       ToolbarItemGroup(placement: .primaryAction) {
         if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
-          Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
+          if !roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
           Section { FindArrangementMenu() }
         }
       }
     }
+  }
+
+  /// Whether the places menu shows the title in full.
+  private var namesItself: Bool {
+    #if os(iOS)
+      type.isAccessibilitySize
+    #else
+      true
+    #endif
+  }
+
+  /// Goes elsewhere, from the title or, where large type leaves that no room, above the tiles.
+  private var goPlaces: some View {
+    Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
   }
 
   /// What is done to a listing most.
@@ -229,6 +249,7 @@ struct CivitaiScreen: View {
     if query.media, !query.liked {
       Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
     }
+    if roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
   }
 
   @ViewBuilder private var sorts: some View {

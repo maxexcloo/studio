@@ -620,6 +620,11 @@ struct FindCollection {
     }()
     var turn = 0
 
+    /// The listing sizes every cell, so none sizes itself to its card.
+    override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
+      attributes
+    }
+
     override func prepareForReuse() {
       super.prepareForReuse()
       turn += 1

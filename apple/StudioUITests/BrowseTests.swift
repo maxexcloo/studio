@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class BrowseTests: XCTestCase {
   private let app = XCUIApplication()
-  private var tiles: XCUIElementQuery { app.buttons.matching(identifier: "find") }
+  private var tiles: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "find") }
 
   override func setUp() async throws { continueAfterFailure = false }
 
@@ -116,6 +116,64 @@ final class BrowseTests: XCTestCase {
     }
   }
 
+  func testKeeping() {
+    open("Civitai")
+    app.segmentedControls.buttons["Images"].tap()
+    pause(2)
+    let hidden = tiles.element(boundBy: 3).label
+    menu(3, "Dislike", "Hide This")
+    pause()
+    app.buttons["places"].firstMatch.tap()
+    app.buttons["Hidden"].firstMatch.tap()
+    pause()
+    keep("hidden")
+    XCTAssert(app.cells.firstMatch.waitForExistence(timeout: 5), "\(hidden) isn't in Hidden")
+    app.cells.firstMatch.swipeLeft()
+    pause()
+    keep("hidden-swiped")
+    app.buttons["Show"].firstMatch.tap()
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    let name = "Set \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+    menu(1, "Like", "New Collection…")
+    answer(name, "Create")
+    pause(2)
+    menu(1, "Like", nil)
+    XCTAssert(app.buttons[name].waitForExistence(timeout: 5), "No \(name) in Like")
+    keep("collections")
+    while app.buttons["Animate…"].exists || app.buttons["New Collection…"].exists {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.012)).tap()
+      pause()
+    }
+    menu(1, "Add to Project", "New Project…")
+    answer(name, "Create")
+    pause(2)
+    keep("project")
+    menu(1, "Add to Character…", nil)
+    pause(2)
+    keep("character")
+  }
+
+  /// Opens a tile's menu and chooses from it, or from the menu within.
+  private func menu(_ index: Int, _ first: String, _ second: String?) {
+    tiles.element(boundBy: index).press(forDuration: 1)
+    let row = app.buttons[first].firstMatch
+    XCTAssert(row.waitForExistence(timeout: 5), "No \(first) in the menu")
+    if !row.isHittable { app.swipeUp() }
+    row.tap()
+    pause()
+    if let second { app.buttons[second].firstMatch.tap() }
+  }
+
+  private func answer(_ text: String, _ action: String) {
+    let alert = app.alerts.firstMatch
+    XCTAssert(alert.waitForExistence(timeout: 5), "Nothing asks a name")
+    let field = alert.textFields.firstMatch
+    if let old = field.value as? String, old != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+    field.typeText(text)
+    alert.buttons[action].tap()
+  }
+
   func testLooks() {
     open("Civitai")
     app.segmentedControls.buttons["Videos"].tap()
@@ -179,9 +237,12 @@ final class BrowseTests: XCTestCase {
     open("Reddit")
     app.segmentedControls.buttons["Media"].tap()
     pause(2)
-    app.buttons["View"].firstMatch.tap()
-    pause()
-    keep("reddit-view-menu")
+    // In view where there is room, else in the menu.
+    if !app.buttons["Select"].exists {
+      app.buttons["View"].firstMatch.tap()
+      pause()
+      keep("reddit-view-menu")
+    }
     app.buttons["Select"].firstMatch.tap()
     tiles.element(boundBy: 0).tap()
     tiles.element(boundBy: 1).tap()
@@ -215,8 +276,12 @@ final class BrowseTests: XCTestCase {
   private func open(_ site: String) {
     app.launchArguments = ["-browse.site", site.lowercased()]
     app.launch()
+    #if os(iOS)
+      if ProcessInfo.processInfo.environment["LANDSCAPE"] != nil { XCUIDevice.shared.orientation = .landscapeLeft }
+    #endif
     let server = app.textFields["server"]
-    let browse = app.buttons["Browse"].firstMatch
+    // A tab, or a row of the sidebar.
+    let browse = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Browse'")).firstMatch
     let first = NSPredicate { _, _ in server.exists || browse.exists }
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 40)
     if server.exists {
@@ -238,7 +303,10 @@ final class BrowseTests: XCTestCase {
     pause()
   }
 
-  private func back() { app.navigationBars.buttons.firstMatch.tap() }
+  private func back() {
+    let button = app.buttons["BackButton"].firstMatch
+    button.exists ? button.tap() : app.navigationBars.buttons.firstMatch.tap()
+  }
   private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   private func keep(_ name: String) {
