@@ -243,8 +243,8 @@ private struct ReviewScreen: View {
   private func prepare() async {
     guard stage != .zero else { return }
     let next = deck.items.prefix(10)
-    async let pictured: Void = session.account.images.prefetch(
-      next.filter { $0.kind != "audio" }.map { DeckPicture.request($0, stage: stage, scale: scale) })
+    let pictures = next.filter { $0.kind != "audio" }.map { DeckPicture.request($0, stage: stage, scale: scale) }
+    async let pictured: Void = session.account.images.prefetch(pictures)
     // Making a player takes a moment, so it waits until no card moves.
     repeat { try? await Task.sleep(for: .milliseconds(80)) } while motion.moving && !Task.isCancelled
     if !Task.isCancelled {
