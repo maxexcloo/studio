@@ -746,7 +746,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
 	// left its source's prompt.
-	asked, err := s.asked(ctx, id, pending.ProjectID, lean.steering)
+	asked, err := s.asked(ctx, id, pending.ProjectID, pending.Inputs, lean.steering)
 	if err != nil {
 		return err
 	}
@@ -807,9 +807,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 }
 
 // asked is what a card is made from beside its prompt, for the adults-only check: what the account
-// likes and its project's brief, but not what either rules out.
-func (s *service) asked(ctx context.Context, account int64, project *int64, steering taste.Steering) ([]string, error) {
-	asked := steering.Liked()
+// likes, its project's brief and what was drawn for it, which its writer may have left out, but not
+// what taste or the brief rules out.
+func (s *service) asked(ctx context.Context, account int64, project *int64, drawn json.RawMessage, steering taste.Steering) ([]string, error) {
+	var in inputs
+	_ = json.Unmarshal(drawn, &in)
+	asked := append(steering.Liked(), in.look.texts()...)
 	if project == nil {
 		return asked, nil
 	}
@@ -833,13 +836,14 @@ func (s *service) withAsked(ctx context.Context, account, card int64) (context.C
 		return ctx, err
 	}
 	var project *int64
+	var drawn []byte
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT project_id FROM dream_cards WHERE account_id=? AND id=?", account, card).Scan(&project)
+		return tx.QueryRowContext(ctx, "SELECT project_id,inputs FROM dream_cards WHERE account_id=? AND id=?", account, card).Scan(&project, &drawn)
 	})
 	if err != nil {
 		return ctx, err
 	}
-	asked, err := s.asked(ctx, account, project, steering)
+	asked, err := s.asked(ctx, account, project, drawn, steering)
 	return queue.WithAsked(ctx, asked...), err
 }
 

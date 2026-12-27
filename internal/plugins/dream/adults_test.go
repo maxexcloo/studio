@@ -3,6 +3,7 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -43,12 +44,16 @@ func TestProjectsKeepToAdults(t *testing.T) {
 	s := service{}
 	s.Store = db
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) { return taste.Steering{}, nil }}
-	asked, err := s.asked(ctx, a.ID, &kept.ID, taste.Steering{})
+	asked, err := s.asked(ctx, a.ID, &kept.ID, nil, taste.Steering{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if safety.Refused(append(asked, "a woman by a window")...) || !safety.Refused(append(asked, "a child by a window")...) {
 		t.Errorf("asked = %q", asked)
+	}
+	// A person drawn for the idea counts though its writer left them out.
+	if asked, err = s.asked(ctx, a.ID, &kept.ID, json.RawMessage(`{"person":"a teen with red hair"}`), taste.Steering{}); err != nil || !safety.Refused(append(asked, "a woman by a window")...) {
+		t.Errorf("drawn = %q, %v", asked, err)
 	}
 	if !admissionRefused(queue.FieldError{Field: "request.prompt", Err: safety.ErrRefused}) {
 		t.Error("a refused card would be tried again")
