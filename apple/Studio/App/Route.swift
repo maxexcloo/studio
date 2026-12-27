@@ -105,6 +105,7 @@ enum Sheet: Identifiable, Hashable {
   case collections([Int])
   case notes(Int)
   case report(Int)
+  case comparison(CompareStart)
   case character(CharacterStart)
   /// A LoRA's strengths, compared.
   case strengths(String)
