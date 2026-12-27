@@ -2,7 +2,7 @@ import StudioKit
 import SwiftUI
 
 /// Chat models to pick from: presets, those picked lately, then each family.
-struct ModelPicker: View {
+struct ChatModelPicker: View {
   @Environment(ChatStore.self) private var store
   @Environment(\.dismiss) private var dismiss
   let title: String
