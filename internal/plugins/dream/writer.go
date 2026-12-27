@@ -37,10 +37,10 @@ const (
 	shownSubjects  = 24
 	shownDisliked  = 20
 	shownCaptions  = 4
-	shownMotifs    = 10
+	shownMotifs    = 14
 	shownNotes     = 2
 	motifImages    = 20
-	motifRepeats   = 5
+	motifRepeats   = 4
 	projectIdeas   = 8
 	ideaCharacters = 320
 	likeCharacters = 600
@@ -243,13 +243,11 @@ func (b builder) history(w *writing) error {
 	}
 	w.subjects = distinct(titles, w.disliked, shownSubjects)
 	w.captions = distinct(captions, nil, shownCaptions)
-	// What they like is never a motif to leave out, and a taste idea keeps its look.
-	if w.basis != "" {
-		return nil
-	}
-	for _, l := range b.prompts {
-		for _, tag := range l.Tags {
-			delete(tags, strings.ToLower(strings.TrimSpace(tag)))
+	// Suppress over-repeated motifs across both taste and explore ideas, exempting only traits
+	// explicitly pinned in Taste's Always rules.
+	for _, ref := range b.steering.Always.Refs {
+		if id := strings.ToLower(strings.TrimSpace(ref.ID)); id != "" {
+			delete(tags, id)
 		}
 	}
 	for tag, n := range tags {
@@ -491,7 +489,7 @@ func (w writing) problem(prompt string) string {
 	for i, earlier := range w.recent {
 		other := normalised(earlier)
 		// Ideas that share a character share their appearance, so only the rest of each is compared.
-		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 25 && prompts.Overlap(own, other, people) >= 0.55) {
+		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && prompts.Overlap(own, other, people) >= 0.42) {
 			return "You repeated a recent idea."
 		}
 	}
@@ -501,7 +499,7 @@ func (w writing) problem(prompt string) string {
 // openingWords is how many words a written prompt may share with the start of a recent idea
 // before it counts as a repeat, as a writer stuck on one stock scene opens each
 // prompt alike.
-const openingWords = 6
+const openingWords = 5
 
 // parseAspect parses an aspect ratio such as "2:3", "16:9", "portrait", "landscape" or "square".
 func parseAspect(text string) (float64, bool) {
