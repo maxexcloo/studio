@@ -5,7 +5,7 @@ import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js"
 import { departs, returnsWith } from "../../lib/back";
 import { attached } from "../../lib/ref";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { desktop, inApp } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -232,13 +232,17 @@ function Shell(props: { children: JSX.Element }) {
         data-shell
         class="fixed inset-x-(--content-inset) top-(--vvtop) flex h-(--visual-viewport-height) flex-col bg-background pt-[env(safe-area-inset-top)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-1 before:h-1 before:bg-background"
       >
-        <TopBar />
-        <Show when={!desktop()}>
-          <UpdateBanner />
+        <Show when={!inApp}>
+          <TopBar />
+          <Show when={!desktop()}>
+            <UpdateBanner />
+          </Show>
         </Show>
         <div class="relative flex min-h-0 flex-1 flex-col">
-          <PageStack />
-          <Show when={awayNotice()}>
+          <Show when={!inApp}>
+            <PageStack />
+          </Show>
+          <Show when={!inApp && awayNotice()}>
             {(n) => (
               <NewPill
                 ref={attached((el: HTMLElement) => {
@@ -253,9 +257,11 @@ function Shell(props: { children: JSX.Element }) {
               />
             )}
           </Show>
-          <Loading fallback={null}>
-            <Dock />
-          </Loading>
+          <Show when={!inApp}>
+            <Loading fallback={null}>
+              <Dock />
+            </Loading>
+          </Show>
         </div>
         <Loading>{props.children}</Loading>
       </div>

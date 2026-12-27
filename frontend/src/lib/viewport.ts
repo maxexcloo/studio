@@ -40,6 +40,9 @@ export const standalone =
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as { standalone?: boolean }).standalone === true;
 
+/** Shown inside the native app, which opens Administration and set-up here with its own way back and nothing beneath. */
+export const inApp = / StudioApp\//.test(navigator.userAgent);
+
 const [keyboard, setKeyboard] = createSignal(false);
 /** The on-screen keyboard is up: it has taken a quarter or more of the tallest the page has been at this width. */
 export { keyboard };
