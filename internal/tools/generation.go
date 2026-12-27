@@ -102,7 +102,7 @@ const generateSchema = `"prompt":{"type":"string","description":"A finished prom
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"When the prompts cover several subjects: each prompt's subject, in their order, replacing title; prompts with the same one share a group."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
-"character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its pictures join the references, so leave its looks out of the prompts."},
+"character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its face and its turnaround or body picture join the references (name any other of its pictures in references), so leave its looks out of the prompts."},
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
 "muted":{"type":"array","items":{"type":"integer"},"description":"References in the video role to send without their sound."},
 "mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
@@ -145,8 +145,9 @@ func (s services) generationTools() map[string]plugin.Tool {
 "body":{"type":"integer","description":"save: the gallery ID of their full-body picture; 0 clears it."},
 "scene":{"type":"integer","description":"save: the gallery ID of their scene picture; 0 clears it."},
 "angle":{"type":"integer","description":"save: the gallery ID of their three-quarter picture; 0 clears it."},
-"expressions":{"type":"integer","description":"save: the gallery ID of their expressions sheet; 0 clears it."}`, ""),
-			Description: "List the user's saved characters (name, appearance and the gallery IDs of their pictures) or save one when asked. Pass a name to generate's character to make that person. To build one from a picture or a few words, save a name and an appearance you write, with any picture as face; then run the cards prompts through generate with that character and the cards' aspect, each led by keep when it has a picture (without one, make face first), and save the results the user keeps."},
+"expressions":{"type":"integer","description":"save: the gallery ID of their expressions sheet; 0 clears it."},
+"turnaround":{"type":"integer","description":"save: the gallery ID of their turnaround sheet; 0 clears it."}`, ""),
+			Description: "List the user's saved characters (name, appearance and the gallery IDs of their pictures) or save one when asked. Pass a name to generate's character to make that person. To build one from a picture or a few words, save a name and an appearance you write, with any picture as face; then run the cards prompts through generate with that character and each card's aspect, led by keep when the character has a picture, saving the results the user keeps as you go: face first, then body and turnaround, then the rest."},
 		"delete_character": {Title: "Delete Character", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteCharacter,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The character."}`, `"name"`),
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
@@ -262,9 +263,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			prompts[i] = character.Prompt(prompt)
 		}
 		if args.Kind == "image" {
-			// Three hold a person, and leave room for the references the call names.
-			pictures := slices.DeleteFunc(character.Pictures(), func(id int64) bool { return slices.Contains(args.References, id) })
-			args.References = append(pictures[:min(len(pictures), 3, max(0, 4-len(args.References)))], args.References...)
+			pictures := slices.DeleteFunc(character.References(), func(id int64) bool { return slices.Contains(args.References, id) })
+			args.References = append(pictures[:min(len(pictures), max(0, 4-len(args.References)))], args.References...)
 		}
 	}
 	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
@@ -1822,6 +1822,7 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 		Scene       *int64 `json:"scene"`
 		Angle       *int64 `json:"angle"`
 		Expressions *int64 `json:"expressions"`
+		Turnaround  *int64 `json:"turnaround"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -1847,7 +1848,7 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 		character.Appearance = appearance
 	}
 	for _, picture := range []struct{ from, to *int64 }{{args.Face, &character.Face}, {args.Body, &character.Body}, {args.Scene, &character.Scene},
-		{args.Angle, &character.Angle}, {args.Expressions, &character.Expressions}} {
+		{args.Angle, &character.Angle}, {args.Expressions, &character.Expressions}, {args.Turnaround, &character.Turnaround}} {
 		if picture.from != nil {
 			*picture.to = *picture.from
 		}

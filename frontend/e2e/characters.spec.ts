@@ -22,19 +22,20 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await wizard.getByRole("button", { name: "Next", exact: true }).click();
 
-  // The picture it started from is the face; the remaining 4 slots (including Scene) are made from it.
+  // The picture it started from is the face; the rest are made from it in turn.
   const pictures = wizard.getByRole("group", { name: "Pictures", exact: true });
   await expect(pictures.locator("img")).toHaveCount(1);
   await wizard.getByRole("button", { name: "Make All", exact: true }).click();
   const create = wizard.getByRole("button", { name: "Create", exact: true });
   await expect(wizard.getByRole("button", { name: "Make All", exact: true })).toBeHidden();
+  // Three rounds of jobs, one after another.
+  await expect(pictures.locator("img")).toHaveCount(6, { timeout: 20_000 });
   await expect(create).toBeEnabled();
-  await expect(pictures.locator("img")).toHaveCount(5);
 
   // One is dropped, and nothing is saved until Create.
   await pictures.getByRole("button", { name: "Expressions", exact: true }).click();
   await pick(page, "Remove");
-  await expect(pictures.locator("img")).toHaveCount(4);
+  await expect(pictures.locator("img")).toHaveCount(5);
   const saved = async () =>
     ((await (await request.get("/api/characters")).json()) as Record<string, unknown>[]).find(
       (c) => c.name === name,
@@ -44,7 +45,9 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await expect(wizard).toBeHidden();
   const character = (await saved())!;
   expect(character.appearance).toMatch(/short silver hair/);
-  expect([character.face, character.body, character.angle].every(Boolean)).toBe(true);
+  expect(
+    [character.face, character.body, character.turnaround, character.angle].every(Boolean),
+  ).toBe(true);
   expect(character.expressions).toBeUndefined();
 
   // It goes back into the same steps to fill its gaps.
@@ -54,7 +57,7 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await edit.getByRole("button", { name: "Make", exact: true }).click();
   await expect(
     edit.getByRole("group", { name: "Pictures", exact: true }).locator("img"),
-  ).toHaveCount(5);
+  ).toHaveCount(6);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   expect((await saved())!.expressions).toBeTruthy();
@@ -111,6 +114,13 @@ test("A character made from References joins the draft @shared", async ({ page }
   await closeFilters(panel);
   await picker.getByRole("button", { name: "New Character", exact: true }).click();
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const description = wizard.getByRole("textbox", { name: "Description", exact: true });
+  const randomise = wizard.getByRole("button", { name: "Randomise", exact: true });
+  await randomise.click();
+  await expect(description).toHaveValue(/ in their .+, wearing /);
+  const rolled = await description.inputValue();
+  await randomise.click();
+  await expect(description).not.toHaveValue(rolled);
   await wizard.getByText("Details", { exact: true }).click();
   const name = unique("Ines");
   await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -121,4 +131,34 @@ test("A character made from References joins the draft @shared", async ({ page }
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     `${name}, tall`,
   );
+});
+
+test("Picking a character attaches its core pictures, and its scene only when asked @shared", async ({
+  page,
+  request,
+}) => {
+  const [face, body, scene] = [
+    await upload(request, `${unique("Face")}.png`, [200, 120, 90]),
+    await upload(request, `${unique("Body")}.png`, [90, 200, 120]),
+    await upload(request, `${unique("Scene")}.png`, [90, 120, 200]),
+  ];
+  const name = unique("Noor");
+  await request.post("/api/characters", {
+    data: { name, appearance: `${name}, short`, face, body, scene },
+  });
+  await open(page, "/create");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "References", exact: true });
+  await picker.getByRole("button", { name: "Filters", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Source", "Characters");
+  await closeFilters(panel);
+  await picker.getByRole("button", { name, exact: true }).click();
+  await picker.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  const row = (label: string) => page.getByRole("menuitemcheckbox", { name: label, exact: true });
+  await expect(row("Face")).toBeChecked();
+  await expect(row("Full Body")).toBeChecked();
+  await expect(row("Scene")).not.toBeChecked();
+  await row("Scene").click();
+  await expect(row("Scene")).toBeChecked();
 });

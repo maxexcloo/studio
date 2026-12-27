@@ -697,7 +697,7 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 				AND NOT EXISTS (SELECT 1 FROM gallery_collection_media c WHERE c.media_id=media.id)
 				AND NOT EXISTS (SELECT 1 FROM job_references r WHERE r.media_id=media.id)
 				AND NOT EXISTS (SELECT 1 FROM reference_assets r WHERE r.media_id=media.id)
-				AND NOT EXISTS (SELECT 1 FROM characters ch WHERE ch.face=media.id OR ch.body=media.id OR ch.scene=media.id OR ch.angle=media.id OR ch.expressions=media.id)
+				AND NOT EXISTS (SELECT 1 FROM characters ch WHERE ch.face=media.id OR ch.body=media.id OR ch.scene=media.id OR ch.angle=media.id OR ch.expressions=media.id OR ch.turnaround=media.id)
 				AND NOT EXISTS (SELECT 1 FROM media v WHERE v.parent_id=media.id)
 				AND NOT `+compared+`
 			LIMIT ?2) RETURNING account_id, id`, before, limit)

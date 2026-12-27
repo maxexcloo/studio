@@ -58,7 +58,15 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, input ass
 		}
 		text = append(text, "A picture of them: "+description)
 	}
-	messages := written(a, characterInstruction, strings.Join(text, "\n"))
+	instruction := characterInstruction
+	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
+		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
+		if err != nil {
+			return assistantDraft{}, err
+		}
+		instruction = prompts.Lines(instruction, prompts.Never(steering.Phrases()))
+	}
+	messages := written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images
 	var draft assistantDraft
 	_, err = writeAs(ctx, s, a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {

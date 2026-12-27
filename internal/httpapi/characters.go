@@ -36,6 +36,7 @@ type characterFields struct {
 	Scene       int64  `json:"scene,omitempty"`
 	Angle       int64  `json:"angle,omitempty"`
 	Expressions int64  `json:"expressions,omitempty"`
+	Turnaround  int64  `json:"turnaround,omitempty"`
 }
 
 type characterForm struct {
@@ -53,7 +54,7 @@ func (a API) saveCharacter(ctx context.Context, account store.Account, in charac
 		return store.Character{}, plugin.ToolError{Message: "Provide a name and an appearance within 2,000 characters"}
 	}
 	saved, err := a.DB.SaveCharacter(ctx, account.ID, store.Character{ID: in.ID, Name: in.Name, Appearance: in.Appearance, Face: in.Face, Body: in.Body, Scene: in.Scene,
-		Angle: in.Angle, Expressions: in.Expressions})
+		Angle: in.Angle, Expressions: in.Expressions, Turnaround: in.Turnaround})
 	switch {
 	case errors.Is(err, store.ErrCharacterName):
 		err = plugin.ConflictError(err.Error())

@@ -34,13 +34,13 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 ## Characters & Character Wizard
 
-Save reusable people in **Settings › Characters** with their name, appearance description and up to five reference cards: **Face**, **Full Body**, **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in both their appearance words and their reference pictures.
+Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
 The **Character Wizard** guides you through creating or updating a character in three steps:
 
-1. **Start:** pick a gallery picture, upload a photo or type a short description.
+1. **Start:** pick a gallery picture, upload a photo type a short description or press **Randomise** for a varied one.
 2. **Details:** a text model drafts a name and appearance description from your starting point (or write and refine them by hand).
-3. **Pictures:** upload, pick or generate missing reference cards with **Make** or **Make All**, with per-slot **Undo** if you regenerate one. Reference jobs keep running even if you close the sheet and come back later.
+3. **Pictures:** upload, pick or generate missing reference cards with **Make** or **Make All**, with per-slot **Undo** if you regenerate one. **Make All** makes the face first, then the full-length cards from it, then the rest, and **Model** picks the image model for this character alone. Reference jobs keep running even if you close the sheet and come back later.
 
 ## Find Ideas
 

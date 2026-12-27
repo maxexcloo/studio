@@ -3605,9 +3605,9 @@ export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: 
 
 export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "object": string; };
 
-export type HttpapiCharacterFieldsInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; };
+export type HttpapiCharacterFieldsInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; "turnaround"?: number; };
 
-export type HttpapiCharacterFormInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; };
+export type HttpapiCharacterFormInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; "turnaround"?: number; };
 
 export type HttpapiCollectionFormInput = { "mediaIds"?: Array<number> | null; "name": string; };
 
@@ -3881,9 +3881,9 @@ export type PluginTasteChange = { "action": string; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
-export type PromptsCard = { "prompt": string; "role": string; };
+export type PromptsCard = { "aspect": string; "prompt": string; "role": string; };
 
-export type PromptsCharacterCards = { "aspect": string; "cards": Array<PromptsCard> | null; "keep": string; };
+export type PromptsCharacterCards = { "cards": Array<PromptsCard> | null; "keep": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -4029,7 +4029,7 @@ export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?:
 
 export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "efficiency"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "outputTokens"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
 
-export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; };
+export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
 export type StoreChatPreset = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "thinking"?: string; "variety"?: string; };
 

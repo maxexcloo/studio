@@ -5,12 +5,14 @@ import { createSignal } from "solid-js";
 import type { StoreCharacter } from "../../api/types.gen";
 import type { From } from "./open";
 
+/** The pictures by role; each `stage` is made from those of the stages before it. */
 export const ROLES = [
-  { role: "face", label: "Face" },
-  { role: "body", label: "Full Body" },
-  { role: "angle", label: "Three-Quarter" },
-  { role: "expressions", label: "Expressions" },
-  { role: "scene", label: "Scene" },
+  { role: "face", label: "Face", stage: 0 },
+  { role: "body", label: "Full Body", stage: 1 },
+  { role: "turnaround", label: "Turnaround", stage: 1 },
+  { role: "angle", label: "Three-Quarter", stage: 2 },
+  { role: "expressions", label: "Expressions", stage: 2 },
+  { role: "scene", label: "Scene", stage: 2 },
 ] as const;
 export type Role = (typeof ROLES)[number]["role"];
 export type Step = "start" | "details" | "pictures";
@@ -25,11 +27,15 @@ export type Making = {
   source: number;
   name: string;
   appearance: string;
+  /** The image model picked for its pictures, empty on Automatic. */
+  model: string;
   pictures: Partial<Record<Role, number>>;
   /** What each picture replaced, for its Undo. */
   before: Partial<Record<Role, number>>;
   /** The job making each picture, 0 while it is being asked for. */
   jobs: Partial<Record<Role, number>>;
+  /** The pictures waiting for those they are made from. */
+  queue: Role[];
   /** Gathers the pictures made for it into one set. */
   run: string;
   onSaved?: (c: StoreCharacter) => void;
@@ -49,6 +55,7 @@ export const place = (role: Role, id: number) =>
         pictures: { ...m.pictures, [role]: id },
         before: { ...m.before, [role]: m.pictures[role] },
         jobs: { ...m.jobs, [role]: undefined },
+        queue: m.queue.filter((r) => r !== role),
       },
   );
 /** Empties the places of a picture deleted for good, leaving no Undo to it. */
@@ -64,9 +71,32 @@ export const forget = (id: number) =>
       before: without(m.before),
     };
   });
-/** Notes the job making a picture for the character of `run`, or that it is over. */
+/**
+ * Notes the job making a picture for the character of `run`, or that it ended without one, which
+ * drops what waited.
+ */
 export const track = (run: string, role: Role, job?: number) =>
-  setMaking((m) => (m?.run === run ? { ...m, jobs: { ...m.jobs, [role]: job } } : m));
+  setMaking((m) =>
+    m?.run === run
+      ? {
+          ...m,
+          jobs: { ...m.jobs, [role]: job },
+          queue: job === undefined ? [] : m.queue.filter((r) => r !== role),
+        }
+      : m,
+  );
+/** The waiting pictures whose turn it is: the earliest stage's, once no stage before it is under way. */
+export function nextUp(m: Making, running: (role: Role) => boolean): Role[] {
+  if (m.ended) return [];
+  const waiting = ROLES.filter(({ role }) => m.queue.includes(role));
+  const stage = Math.min(...waiting.map((r) => r.stage));
+  // A failed job without a picture still holds its place, as it may run again.
+  const held = ROLES.some(
+    ({ role, stage: s }) =>
+      s < stage && (running(role) || (m.jobs[role] !== undefined && !m.pictures[role])),
+  );
+  return held ? [] : waiting.filter((r) => r.stage === stage).map((r) => r.role);
+}
 
 /** Starts on what was asked for; the same one left unfinished stays as it was. */
 export function begin(from: From) {
@@ -84,11 +114,13 @@ export function begin(from: From) {
           source: from.source ?? 0,
           name: c?.name ?? "",
           appearance: c?.appearance ?? "",
+          model: "",
           pictures: c
             ? Object.fromEntries(ROLES.map(({ role }) => [role, c[role]]))
             : { face: from.source },
           before: {},
           jobs: {},
+          queue: [],
           run: `character:${Date.now()}`,
           onSaved: from.onSaved,
         },

@@ -18,7 +18,8 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
-import { composeWith, picturesOf } from "../composer/reference-characters";
+import { picturesOf, referencesOf } from "../composer/character-prompt";
+import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import { openCharacter } from "./open";
 
@@ -129,11 +130,10 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                   divider: true,
                   onSelect: () => {
                     const character = c();
-                    const pics = picturesOf(character);
                     setHandover({
                       text: "",
                       placeholder: `What would you like to make with ${character.name}?`,
-                      images: pics.slice(0, 4),
+                      images: referencesOf(character),
                       files: [
                         {
                           name: character.name,
@@ -141,7 +141,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                             characterId: character.id,
                             name: character.name,
                             appearance: character.appearance,
-                            pictures: pics,
+                            pictures: picturesOf(character),
                           }),
                         },
                       ],

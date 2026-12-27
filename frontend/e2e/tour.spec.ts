@@ -456,7 +456,9 @@ const SCREENS: Screen[] = [
       if (step !== "Pictures") return expect(wizard).toBeVisible();
       await button(wizard, "Next").click();
       await button(wizard, "Make All").click();
-      await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(5);
+      await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(6, {
+        timeout: 20_000,
+      });
     },
   ]),
   [
