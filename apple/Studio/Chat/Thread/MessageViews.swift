@@ -309,9 +309,10 @@ private struct ReplyFooter: View {
         ForkButton(message: reply.message.id)
         Button("Make Images", systemImage: "photo.badge.plus") { makeImages() }.modifier(Locks())
         if let made = reply.made {
-          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-            router.open(.gallery(GalleryQuery(kind: made.hasVideo ? .video : .image, view: .run(id: made.id, name: thread?.title ?? "Chat"))))
-          }
+          let kind = made.hasVideo ? .video : made.cover.flatMap { store.work.item($0).media }.flatMap { GalleryQuery.Kind(rawValue: $0.kind) } ?? .image
+          let query = GalleryQuery(kind: kind, view: .run(id: made.id, name: thread?.title ?? "Chat"))
+          if kind != .audio { Button("Review Run", systemImage: "rectangle.stack") { router.open(.review(query)) } }
+          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(query)) }
         }
       }
       .labelStyle(.iconOnly).buttonStyle(MessageButton())
