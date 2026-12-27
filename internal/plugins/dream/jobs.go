@@ -45,6 +45,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 	}
 	var p *project
+	var characters []store.Character
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m mix
@@ -60,6 +61,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			title = cmp.Or(named, title)
 		}
 		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
+			return err
+		}
+		if characters, err = store.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
 			return err
 		}
 		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {
@@ -178,6 +182,11 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if c.Kind == "video" {
 			clipSettings(params, cards[memberModel], seconds)
 		}
+		people := castReferences(c.Kind, characters, cards[memberModel])
+		if _, sized := params["size"]; c.Kind == "image" && len(people) > 0 && !sized && cards[memberModel].DefaultSize != "" {
+			// An edit that names no size takes its last reference's shape, such as a turnaround's.
+			params["size"] = cards[memberModel].DefaultSize
+		}
 		request, err := json.Marshal(params)
 		if err != nil {
 			return nil, fmt.Errorf("encode Dream input: %w", err)
@@ -191,6 +200,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			}
 			job.References = append(job.References, ref)
 		}
+		job.References = append(job.References, people...)
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}

@@ -23,6 +23,8 @@ type brief struct {
 	Avoid       string `json:"avoid,omitempty"`
 	// LoRAs are the project's favourite LoRAs, best first.
 	LoRAs []string `json:"loras,omitempty"`
+	// cast is the project's people as a model reads them (castLines), where one is told of them.
+	cast []string
 }
 
 // span bounds a number a project's requests keep to.
@@ -68,8 +70,8 @@ var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guid
 
 var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
 
-// lines is the brief as a model reads it: its description, then its style and what to avoid
-// where set.
+// lines is the brief as a model reads it: its description, then its style, what to avoid and its
+// people where set.
 func (b brief) lines() []string {
 	lines := []string{"Brief: " + b.Description}
 	if b.Styles != "" {
@@ -78,7 +80,7 @@ func (b brief) lines() []string {
 	if b.Avoid != "" {
 		lines = append(lines, "Avoid: "+b.Avoid)
 	}
-	return lines
+	return append(lines, b.cast...)
 }
 
 // options are the project settings beyond its name and brief text.
@@ -88,6 +90,7 @@ type options struct {
 	// AnimationTheme is the motion direction for the project's animated images.
 	AnimationTheme string `json:"animationTheme,omitempty"`
 	TryOff         bool   `json:"tryOff,omitempty"`
+	Cast           cast   `json:"cast,omitzero"`
 }
 
 type projectStats struct {
@@ -106,6 +109,7 @@ type project struct {
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
+	Cast           cast        `json:"cast,omitzero"`
 	// TryOff turns off Add & Try by Itself: what is added to the project is neither installed nor
 	// tried by itself.
 	TryOff bool `json:"tryOff"`
@@ -136,6 +140,7 @@ type projectInput struct {
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
+	Cast           cast        `json:"cast,omitzero"`
 	TryOff         bool        `json:"tryOff,omitempty"`
 	LocalTaste     bool        `json:"localTaste,omitempty"`
 	// Favoured doubles the project's share of project turns.
@@ -176,7 +181,7 @@ func (f *projectInput) valid() bool {
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
 		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(projectAspects, v) }) &&
-		len(f.AnimationTheme) <= 2048
+		len(f.AnimationTheme) <= 2048 && len(f.Cast.Characters) <= 20
 }
 
 func validSizes(values []string) bool {
@@ -185,13 +190,13 @@ func validSizes(values []string) bool {
 
 func (f projectInput) options() string {
 	raw, _ := json.Marshal(options{LoRAs: f.Brief.LoRAs, Constraints: f.Constraints,
-		AnimationTheme: f.AnimationTheme, TryOff: f.TryOff})
+		AnimationTheme: f.AnimationTheme, TryOff: f.TryOff, Cast: f.Cast})
 	return string(raw)
 }
 
 func (p project) input() projectInput {
 	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints,
-		AnimationTheme: p.AnimationTheme, TryOff: p.TryOff, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
+		AnimationTheme: p.AnimationTheme, Cast: p.Cast, TryOff: p.TryOff, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
 }
 
 const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.local_taste,p.favoured,p.enabled,p.archived,p.version"
@@ -223,7 +228,7 @@ func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return p, err
 	}
-	p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff
+	p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff, p.Cast = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff, o.Cast
 	if stats != nil {
 		err = json.Unmarshal(stats, &p.Stats)
 	}
@@ -441,6 +446,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 		if err := nameTaken(); err != nil {
 			return project{}, err
 		}
+		if err := input.Cast.owned(ctx, tx, account, cast{}); err != nil {
+			return project{}, err
+		}
 		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,local_taste,favoured,enabled)
 			VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
 			input.Brief.Styles, input.Brief.Avoid, input.options(), input.LocalTaste, input.Favoured, input.Enabled).Scan(&id)
@@ -462,6 +470,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	}
 	if existing.Archived || existing.Version != input.Version {
 		return project{}, errConflict
+	}
+	if err := input.Cast.owned(ctx, tx, account, existing.Cast); err != nil {
+		return project{}, err
 	}
 	if !strings.EqualFold(existing.Name, input.Name) {
 		if err := nameTaken(); err != nil {
@@ -618,11 +629,11 @@ func (s *service) projectChanges(ctx context.Context, a store.Account, in named)
 			if err := json.Unmarshal(raw, &o); err != nil {
 				return err
 			}
-			p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff
+			p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff, p.Cast = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff, o.Cast
 			c.Before, c.Created, c.Fields = p.input(), c.Version == 0, []string{}
 			before := fields(c.Before, false)
 			if !c.Created {
-				for _, key := range []string{"name", "brief", "constraints", "animationTheme", "tryOff", "localTaste", "favoured", "enabled", "archived"} {
+				for _, key := range []string{"name", "brief", "constraints", "animationTheme", "cast", "tryOff", "localTaste", "favoured", "enabled", "archived"} {
 					if string(before[key]) != string(after[key]) {
 						c.Fields = append(c.Fields, key)
 					}

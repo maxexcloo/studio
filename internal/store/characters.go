@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -71,6 +72,20 @@ func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 
 func (s *Store) Characters(ctx context.Context, account int64) ([]Character, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
+}
+
+// CharactersByID are the account's characters among ids, by name; a deleted one is left out.
+func CharactersByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]Character, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	wanted, _ := json.Marshal(ids)
+	rows, err := tx.QueryContext(ctx, "SELECT "+characterColumns+` FROM characters c WHERE account_id=?
+		AND id IN (SELECT value FROM json_each(?)) ORDER BY name,id`, account, string(wanted))
 	if err != nil {
 		return nil, err
 	}

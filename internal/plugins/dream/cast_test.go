@@ -1,0 +1,214 @@
+package dream
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func castPicture(t *testing.T, db *store.Store, account int64) (id int64) {
+	t.Helper()
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','','m',0) RETURNING id`, account).Scan(&id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func castCharacter(t *testing.T, db *store.Store, account int64, c store.Character) store.Character {
+	t.Helper()
+	saved, err := db.SaveCharacter(t.Context(), account, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s.Taste.Cast = func(context.Context, *sql.Tx, int64) ([]string, error) { return nil, nil }
+	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a tall sailor with a grey braid"})
+	theirs := castCharacter(t, db, other.ID, store.Character{Name: "Tom", Appearance: "a baker with round glasses"})
+	in := projectInput{Name: "Reef", Enabled: true, Brief: brief{Description: "a moonlit reef"}, Cast: cast{Characters: []int64{mara.ID}, Taste: true}}
+	p, err := s.createProject(ctx, a, in)
+	if err != nil || !slices.Equal(p.Cast.Characters, []int64{mara.ID}) || !p.Cast.Taste {
+		t.Fatalf("a project should keep its cast: %+v, %v", p.Cast, err)
+	}
+	for _, id := range []int64{theirs.ID, 999} {
+		refused := p.input()
+		refused.Version, refused.Cast.Characters = p.Version, []int64{mara.ID, id}
+		if _, err := s.editProject(ctx, a, projectEdit{named{p.ID}, refused}); !errors.Is(err, errCharacter) {
+			t.Fatalf("character %d isn't the account's: %v", id, err)
+		}
+	}
+	lines := func() (out []string) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = s.castLines(ctx, tx, a.ID, p.Cast); return err }); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	mara.Appearance = "a tall sailor with a red braid"
+	castCharacter(t, db, a.ID, mara)
+	if got := lines(); len(got) != 2 || got[1] != "Mara: a tall sailor with a red braid" {
+		t.Fatalf("a changed character should read as they are now: %q", got)
+	}
+
+	// Deleted, the character is no one, and the project still saves; their ID never names another.
+	if err := db.DeleteCharacter(ctx, a.ID, mara.ID); err != nil {
+		t.Fatal(err)
+	}
+	if next := castCharacter(t, db, a.ID, store.Character{Name: "Ines", Appearance: "a potter"}); next.ID == mara.ID {
+		t.Fatal("a new character took a deleted one's ID")
+	}
+	if got := lines(); len(got) != 0 {
+		t.Fatalf("a deleted character should be no one: %q", got)
+	}
+	updated, err := s.projectAction(ctx, a, json.RawMessage(`{"id":1,"version":1,"favoured":true}`), []string{"update"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p = updated.(project); !p.Favoured || !slices.Equal(p.Cast.Characters, []int64{mara.ID}) {
+		t.Fatalf("a chat's edit should keep the cast it leaves out: %+v", p)
+	}
+	cleared := p.input()
+	cleared.Version, cleared.Cast = p.Version, cast{}
+	if p, err = s.editProject(ctx, a, projectEdit{named{p.ID}, cleared}); err != nil || len(p.Cast.Characters) != 0 || p.Cast.Taste {
+		t.Fatalf("the cast should clear: %+v, %v", p.Cast, err)
+	}
+	history, err := s.projectChanges(ctx, a, named{p.ID})
+	if err != nil || !slices.Equal(history.Changes[0].Fields, []string{"cast"}) || !slices.Equal(history.Changes[1].Fields, []string{"favoured"}) {
+		t.Fatalf("the history should name the cast's change alone: %+v, %v", history, err)
+	}
+	if p, err = s.undoProject(ctx, a, named{p.ID}); err != nil || !p.Cast.Taste {
+		t.Fatalf("undo should bring the cast back: %+v, %v", p.Cast, err)
+	}
+	if _, err := s.project(ctx, other, named{p.ID}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("another account shouldn't read the project: %v", err)
+	}
+}
+
+func TestProjectIdeasShowItsCharacters(t *testing.T) {
+	t.Parallel()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"At the tiller, a tall sailor with a grey braid laughs into the spray.","characters":["mara"]}`)
+	mara := store.Character{ID: 7, Name: "Mara", Appearance: "a tall sailor with a grey braid"}
+	w := writing{template: "a reef", kind: "image", model: "m", project: &project{Name: "Reef", Brief: brief{Description: "a moonlit reef"}},
+		characters: []store.Character{mara, {ID: 8, Name: "Ines", Appearance: "a potter"}}, look: look{Person: "an old diver"}, avoided: []string{"braid"},
+		// Sharing a character's looks with an earlier idea repeats nothing.
+		recent: []string{"A tall sailor with a grey braid mends a net on the quay."}}
+	c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
+	if !s.writeIdea(t.Context(), a, &c, w) {
+		t.Fatal("the idea should be written")
+	}
+	for _, want := range []string{"Mara: a tall sailor with a grey braid", "Ines: a potter", "anyone beside the saved characters, cast them as an old diver"} {
+		if !strings.Contains((*sent)[0], want) {
+			t.Errorf("the writer should be given %q: %s", want, (*sent)[0])
+		}
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if !slices.Equal(in.Characters, []int64{7}) || len(*sent) != 1 {
+		t.Fatalf("the card should keep who it shows: %v after %d calls", in.Characters, len(*sent))
+	}
+	w.project, w.characters, w.look = nil, nil, look{}
+	if strings.Contains(w.messages("")[1].Content, `"characters"`) {
+		t.Error("an idea without a cast should be asked for no characters")
+	}
+}
+
+func TestProjectWriterReadsTheTasteCast(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	s.Taste.Cast = func(context.Context, *sql.Tx, int64) ([]string, error) { return []string{"an old diver"}, nil }
+	for taste, want := range map[bool]string{true: "an old diver", false: ""} {
+		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Cast: cast{Taste: taste}}}
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: rand.New(rand.NewPCG(1, 2))}.history(&w)
+		}); err != nil || w.look.Person != want {
+			t.Errorf("with the Taste cast %v the idea casts %q, want %q: %v", taste, w.look.Person, want, err)
+		}
+	}
+}
+
+func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	face, sheet, second := castPicture(t, db, a.ID), castPicture(t, db, a.ID), castPicture(t, db, a.ID)
+	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a sailor", Face: face, Turnaround: sheet})
+	ines := castCharacter(t, db, a.ID, store.Character{Name: "Ines", Appearance: "a potter", Face: second})
+	raw, _ := json.Marshal(inputs{Model: "m", Characters: []int64{mara.ID, ines.ID}})
+	for _, test := range []struct {
+		name, kind string
+		card       queue.Capabilities
+		want       []int64
+	}{
+		{"text only", "image", queue.Capabilities{Kind: "image", DefaultSize: "1024x1024"}, nil},
+		{"two references", "image", queue.Capabilities{Kind: "image", Edit: true, References: 2, DefaultSize: "1024x1024"}, []int64{second, face}},
+		{"four references", "image", queue.Capabilities{Kind: "image", Edit: true, References: 4, DefaultSize: "1024x1024"}, []int64{second, face, sheet}},
+		// A clip's one start picture is no reference.
+		{"start frame", "video", queue.Capabilities{Kind: "video", References: 1, StartFrame: true}, nil},
+		{"video references", "video", queue.Capabilities{Kind: "video", VideoReferences: 1}, []int64{second}},
+	} {
+		var id int64
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
+				VALUES (?,'single',?,'pending','a reef','fixture',0,'project',?) RETURNING id`, a.ID, test.kind, string(raw)).Scan(&id)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		jobs, err := s.makeJobs(ctx, a, card{ID: id, Kind: test.kind, Provider: store.ProviderRadiance, Members: 1, Source: "project", Prompt: "a reef", Inputs: raw},
+			[]string{"m"}, nil, map[string]queue.Capabilities{"m": test.card}, 5, leaning{})
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		var got []int64
+		for _, ref := range jobs[0].References {
+			if ref.Role != "reference" {
+				t.Errorf("%s: role %q", test.name, ref.Role)
+			}
+			got = append(got, ref.ID)
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: references %v, want %v", test.name, got, test.want)
+		}
+		if sized := strings.Contains(string(jobs[0].Request), `"size":"1024x1024"`); test.kind == "image" && sized != (len(test.want) > 0) {
+			t.Errorf("%s: a job with references should name its size: %s", test.name, jobs[0].Request)
+		}
+	}
+}
+
+func TestReviewersReadTheCast(t *testing.T) {
+	t.Parallel()
+	b := brief{Description: "a moonlit reef", cast: []string{"Mara: a sailor"}}
+	if got := qualityCheck("a reef", &b, false); !strings.Contains(got, "Mara: a sailor") {
+		t.Errorf("the reviewer should know the cast:\n%s", got)
+	}
+	if raw, _ := json.Marshal(b); strings.Contains(string(raw), "Mara") {
+		t.Errorf("a brief should keep no copy of its cast: %s", raw)
+	}
+}

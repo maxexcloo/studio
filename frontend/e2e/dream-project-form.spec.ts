@@ -31,3 +31,49 @@ test("A project's limits offer the three shapes, and tick models in a searchable
     sheet.getByRole("group", { name: "Aspects", exact: true }).getByRole("button"),
   ).toHaveText(["Landscape", "Portrait", "Square"]);
 });
+
+test("A project keeps the character and Taste cast chosen for it, and lets them go @shared", async ({
+  page,
+  request,
+}, info) => {
+  const character = unique("Mara");
+  await request.post("/api/characters", {
+    data: { name: character, appearance: "a tall sailor with a grey braid" },
+  });
+  const name = unique("Harbour Days");
+  await open(page, "/dream-settings/projects");
+  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New Project" });
+  await form.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await form.getByRole("textbox", { name: "Brief", exact: true }).fill("A working harbour");
+  // The Cast's picker comes before the limits', which read Any too.
+  await form.getByRole("button", { name: "Any", exact: true }).first().click();
+  await page.getByRole("button", { name: character, exact: true }).click();
+  await page.keyboard.press("Escape");
+  const remove = page.getByRole("button", { name: `Remove ${character}`, exact: true });
+  await expect(remove).toBeVisible();
+  await form.getByRole("switch", { name: "Taste Cast" }).press("Space");
+  await form.screenshot({ path: info.outputPath("project-cast.png") });
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const list = await (await request.get("/api/plugins/dream/projects")).json();
+  const { id } = (list.projects as { id: number; name: string }[]).find((p) => p.name === name)!;
+  await open(page, `/dream-settings/projects?project=${id}`);
+  const sheet = page.getByRole("dialog", { name, exact: true });
+  await expect(sheet.getByText(character, { exact: true })).toBeVisible();
+  await expect(sheet.getByText("Taste Cast", { exact: true })).toBeVisible();
+
+  // The sheet's own switches leave the cast as it is.
+  await sheet.getByRole("switch", { name: "Higher Priority" }).press("Space");
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Higher Priority" })).toHaveCount(1);
+  await expect(sheet.getByText(character, { exact: true })).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit Project" });
+  await remove.click();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit).toBeHidden();
+  const saved = await (await request.get(`/api/plugins/dream/projects/${id}`)).json();
+  expect(saved.cast).toEqual({ taste: true });
+});

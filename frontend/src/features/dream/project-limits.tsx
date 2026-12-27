@@ -3,6 +3,7 @@ import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
+import { useCharacters } from "../../queries/characters";
 import { useLibraryItems } from "../../queries/library";
 import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
@@ -23,12 +24,14 @@ import { ASPECTS, RANGES, type LimitNames } from "./limits";
 const KINDS = ["image", "video"] as const;
 type Kind = (typeof KINDS)[number];
 
-/** Names models and LoRAs by their records, as limits show them. */
+/** Names models, LoRAs and characters by their records, as a project shows them. */
 export function useLimitNames(): LimitNames {
   const model = useModelNameOrId(),
     models = useLibraryItems(() => "models"),
-    loras = useLibraryItems(() => "loras");
+    loras = useLibraryItems(() => "loras"),
+    characters = useCharacters();
   return {
+    character: (id) => characters.data?.find((c) => c.id === id)?.name,
     model: (id) => models.data?.find((m) => m.id === id)?.name || model(id),
     lora: (id) => loras.data?.find((l) => l.id === id)?.name ?? id,
   };
@@ -64,8 +67,8 @@ function NameChips(props: {
   );
 }
 
-/** Models or LoRAs a limit names: those chosen, and a searchable list by family that ticks them. */
-const NamePicker = (props: {
+/** Models, LoRAs or characters a project names: those chosen, and a searchable list that ticks them. */
+export const NamePicker = (props: {
   label: string;
   value: string[];
   name: (v: string) => string;

@@ -121,12 +121,15 @@ func (s *service) detachChat(ctx context.Context, a store.Account, in chatNamed)
 }
 
 // brief is what a chat attached to a project keeps to, as lines for Chat's system prompt:
-// the project's brief, preferred LoRAs and limits. It is empty for a chat attached to none.
+// the project's brief, people, preferred LoRAs and limits. It is empty for a chat attached to none.
 func (s *service) brief(ctx context.Context, account int64, chat string) (string, error) {
 	var p project
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		p, err = scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_chats d
 			JOIN dream_projects p ON p.id=d.project_id AND NOT p.archived WHERE d.account_id=? AND d.chat_id=?`, account, chat))
+		if err == nil {
+			p.Brief.cast, err = s.castLines(ctx, tx, account, p.Cast)
+		}
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -140,6 +143,9 @@ func (s *service) brief(ctx context.Context, account int64, chat string) (string
 		if value != "" {
 			lines = append(lines, label+": "+value)
 		}
+	}
+	if len(p.Cast.Characters) > 0 {
+		lines = append(lines, "To show a named person, pass their name as the generation's character.")
 	}
 	add("Preferred LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))
 	add("Use only these models", strings.Join(p.Constraints.Models, ", "))

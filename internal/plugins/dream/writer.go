@@ -91,6 +91,8 @@ type writing struct {
 	// casting is a taste idea casting someone new, unlike cast, while Taste's cast is short.
 	casting bool
 	cast    []string
+	// characters are the saved characters a project's idea shows people from.
+	characters []store.Character
 	// recent are the account's latest idea prompts, which the writer must not repeat.
 	recent                               []string
 	subjects, disliked, motifs, captions []string
@@ -189,6 +191,13 @@ func (b builder) history(w *writing) error {
 			return err
 		}
 		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
+			return err
+		}
+		var sketches []string
+		if w.characters, sketches, err = b.s.people(b.ctx, b.tx, b.account.ID, w.project.Cast); err != nil {
+			return err
+		}
+		if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", even(sketches), b.rng); err != nil {
 			return err
 		}
 	}
@@ -314,6 +323,10 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		}
 		idea = append(idea, `Where the idea shows a person, give them a face, hair and build of their own inside what their taste and the basis say of people`+cast+`. Sketch them in "person" in a few words (age, face, hair, build and one trait that shows in how they carry themselves), with nothing of the scene; leave it empty where the idea shows no person.`)
 	}
+	if len(w.characters) > 0 {
+		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
+		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters, whichever suit it, and list their names in "characters". The model knows no one by name, so describe each with the age, face, hair, build and marks given, never changing them; clothing may suit the scene. Open the prompt with the moment rather than their appearance.`)
+	}
 	var user []string
 	add := func(heading string, lines []string, limit int) {
 		if len(lines) == 0 {
@@ -328,6 +341,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	add("What they told Chat about their taste:", w.notes, likeCharacters)
 	if p := w.project; p != nil {
 		add("Project brief ("+p.Name+"):", p.Brief.lines(), 2000)
+		add("The project's saved characters:", describe(w.characters), 2000)
 		add("What was added to the project to start from:", w.sources, likeCharacters)
 		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
 	}
@@ -406,7 +420,13 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if l.Subject != "" {
 		idea = append(idea, "Make the subject "+l.Subject+", in a way their taste would enjoy.")
 	}
-	if l.Person != "" {
+	switch {
+	case l.Person == "":
+	case len(w.characters) > 0:
+		idea = append(idea, "Where the idea shows anyone beside the saved characters, cast them as "+l.Person+".")
+	case w.project != nil:
+		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", unless the brief or what they avoid rules that out.")
+	default:
 		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", in place of the basis's person's face, hair and build, unless what they avoid rules that out.")
 	}
 	if l.Setting != "" {
@@ -455,9 +475,10 @@ func (w writing) problem(prompt string) string {
 	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
 		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
 	}
+	people := strings.Join(describe(w.characters), " ")
 	if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
 		return excluded(prompt, []string{phrase}) &&
-			(w.project == nil || !excluded(w.project.Brief.Description+" "+w.project.Brief.Styles, []string{phrase}))
+			(w.project == nil || !excluded(w.project.Brief.Description+" "+w.project.Brief.Styles+" "+people, []string{phrase}))
 	}); i >= 0 {
 		return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes.`
 	}
@@ -469,7 +490,8 @@ func (w writing) problem(prompt string) string {
 	}
 	for i, earlier := range w.recent {
 		other := normalised(earlier)
-		if other == own || opening(own) != "" && opening(own) == opening(other) || (i < 25 && prompts.Overlap(own, other, "") >= 0.55) {
+		// Ideas that share a character share their appearance, so only the rest of each is compared.
+		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 25 && prompts.Overlap(own, other, people) >= 0.55) {
 			return "You repeated a recent idea."
 		}
 	}
@@ -548,6 +570,8 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		Aspect string
 		LoRAs  []string
 		Person string
+		// Characters are the names of the saved characters it shows.
+		Characters []string
 	}) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
@@ -573,6 +597,11 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Person = person
 		if err := s.Store.Write(ctx, func(tx *sql.Tx) error { return s.Taste.AddCast(ctx, tx, a.ID, person) }); err != nil {
 			slog.Warn("Dream could not add a person to Taste's cast", "error", err)
+		}
+	}
+	for _, x := range w.characters {
+		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {
+			in.Characters = append(in.Characters, x.ID)
 		}
 	}
 	in.Title = radiance.Line(written.Title, 80)
