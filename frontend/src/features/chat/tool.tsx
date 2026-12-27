@@ -28,7 +28,7 @@ import { Inputs } from "./call-inputs";
 import { Act } from "./card-actions";
 import { Links } from "./links";
 import { Found, Results } from "./results";
-import { toolInfo } from "./tool-info";
+import { runContext, toolInfo } from "./tool-info";
 import { ChatMedia, ToolDetails } from "./tool-view";
 import { toolLine, toolOutcome, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
@@ -207,6 +207,14 @@ export function Tools(props: {
   followUps?: () => StoreJob[];
 }) {
   const tools = useChatTools();
+  const modelName = useModelNameOrId();
+  const loraName = useLoraTitle();
+  const about = (calls: RadianceChatCall[]) =>
+    runContext(
+      calls[0]!.function.name,
+      calls.map((c) => ({ arguments: c.function.arguments, result: props.result(c.id) })),
+      { model: modelName, lora: loraName },
+    );
   const listed = (name: string) => (tools.isSuccess ? tools.data?.[name] : undefined);
   const runs = createMemo(
     () => {
@@ -284,7 +292,12 @@ export function Tools(props: {
               toolTitle(run().calls[0]!.function.name)
             }
             quiet
-            extra={<span class="shrink-0 tabular-nums">×{run().calls.length}</span>}
+            extra={
+              <>
+                <span class="shrink-0 tabular-nums">×{run().calls.length}</span>
+                <span class="min-w-0 truncate">{about(run().calls)}</span>
+              </>
+            }
           >
             <div class="space-y-2 pl-6">
               <For each={run().calls} keyed={(call) => call.id}>

@@ -25,7 +25,8 @@ const outcomeCache = new Map<string, ToolOutcome>();
 /**
  * Reads a tool message's JSON: Studio's tools return media as `{ media, file, thumbnail }` links
  * (search, result, queue), a search's `nextCursor` when more match, and queued work as `jobs`
- * (generate, edit, animate and the rest).
+ * (generate, edit, animate and the rest) or as a list of only jobs (More Like This). A record deeper
+ * in a result with an ID and a status, such as a comparison or a Dream card, is no job of the call's.
  */
 export function toolOutcome(content: string | undefined): ToolOutcome {
   if (!content) return EMPTY_OUTCOME;
@@ -49,10 +50,9 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
   const seen = new Set<number>();
   const isJob = (job: unknown): job is { id: number } =>
     isRecord(job) && typeof job.id === "number" && typeof job.status === "string";
+  const jobs = isRecord(value) ? value.jobs : value;
+  if (Array.isArray(jobs) && jobs.every(isJob)) outcome.jobs = jobs.map((job) => job.id);
   const visit = (node: unknown) => {
-    // A list of jobs, as More Like This returns.
-    if (Array.isArray(node) && node.length && node.every(isJob))
-      return node.forEach((job) => outcome.jobs.push(job.id));
     if (Array.isArray(node)) return node.forEach(visit);
     if (!isRecord(node)) return;
     if (isMedia(node.media)) {
@@ -60,9 +60,6 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
       seen.add(node.media.id);
       return;
     }
-    if (Array.isArray(node.jobs))
-      for (const job of node.jobs)
-        if (isRecord(job) && typeof job.id === "number") outcome.jobs.push(job.id);
     Object.entries(node).forEach(([key, child]) => key !== "jobs" && visit(child));
   };
   visit(value);
@@ -190,6 +187,7 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
         href: `/browse/reddit/r/${p.subreddit}/comments/${p.id}`,
       }));
   }
+  if (name === "chat_presets") return [{ label: "Chat Settings", href: "/settings/chat" }];
   if (name === "taste" || name === "edit_taste" || name === "tidy_taste")
     return [{ label: "Taste", href: "/dream-settings/taste" }];
   if (name === "dream") {

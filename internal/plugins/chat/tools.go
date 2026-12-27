@@ -41,6 +41,18 @@ func (s *service) tools() map[string]plugin.Tool {
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
 			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
+		"chat_presets": {Title: "Chat Presets", Mutates: true, Asks: asksForEveryone, Call: s.presetsTool, InputSchema: plugin.Schema(`
+"action":{"enum":["list","save","delete"],"description":"list presets, with one's whole instructions when named; save a new preset or changes to one, keeping what is left out; or delete one."},
+"name":{"type":"string","description":"The preset."},
+"rename":{"type":"string","description":"save: its new name."},
+"everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
+"model":{"type":"string","description":"save: the chat model; a new preset needs one."},
+"thinking":{"enum":["","off","low","medium","high"],"description":"save: how long the model thinks; empty for its default."},
+"instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
+"variety":{"enum":["","low","high"],"description":"save: how varied replies are; empty for the default."},
+"servers":{"type":"array","items":{"type":"string"},"description":"save: IDs of the outside MCP servers it turns on, as other presets list them."},
+"uncensored":{"type":"boolean","description":"save: list it only to accounts allowed uncensored models."}`, `"action"`),
+			Description: "List, save or delete chat presets, the setups a new chat can start from: a model, thinking, instructions and variety. A user's own preset stands in for one offered to everyone by the same name. Change them only when the user asks."},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the default video model, or to extend videos on the model that made them."},
@@ -66,6 +78,15 @@ func (s *service) tools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"maximum":4,"description":"New results to make for this request; omit for two."}`, `"id"`),
 			Description: "Queue new results like a gallery item, or like its whole set, from freshly written variations of its prompt."},
 	}
+}
+
+// asksForEveryone holds a change to the presets offered to everyone until the person allows it.
+func asksForEveryone(raw json.RawMessage) bool {
+	var args struct {
+		Action   string `json:"action"`
+		Everyone bool   `json:"everyone"`
+	}
+	return json.Unmarshal(raw, &args) == nil && args.Everyone && args.Action != "list"
 }
 
 // writer is the chat model a tool writes with: the one named, else the account's uncensored one

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -301,9 +302,13 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil || history {
 			return err
 		}
+		tools := map[string]string{}
 		for i, m := range out {
+			for _, call := range m.Calls {
+				tools[call.ID] = call.Function.Name
+			}
 			if m.Role == "tool" {
-				out[i].Content = shown(m.Content)
+				out[i].Content = shown(tools[m.ToolCallID], m.Content)
 			}
 		}
 		return versions(ctx, tx, id, out)
@@ -311,11 +316,11 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 	return out, err
 }
 
-// shown is a tool result as the thread reads it: each job it queued as its ID and status and, when
-// it queued none, each item it found as its ID and kind, which the thread reads in full only once
+// shown is a tool's result as the thread reads it: each job it queued as its ID and status and, when
+// it queued none, each item it holds as its ID and kind, which the thread reads in full only once
 // the call is opened; without Studio's note to the model, which still reads the whole result. A
 // long chat's job prompts and found items otherwise make most of what opening it downloads.
-func shown(content string) string {
+func shown(tool, content string) string {
 	decoder := json.NewDecoder(strings.NewReader(content))
 	decoder.UseNumber()
 	var value any
@@ -325,10 +330,13 @@ func shown(content string) string {
 	if m, ok := value.(map[string]any); ok {
 		delete(m, "note")
 	}
-	var t trim
-	value = t.jobs(value, false)
-	if !t.queued {
-		value = t.media(value)
+	keep := []string{"id", "status"}
+	if tool == "queue" || tool == "control_queue" {
+		// Activity's card lists the jobs themselves.
+		keep = append(keep, "kind", "model", "prompt")
+	}
+	if !trimJobs(value, keep) {
+		value = trimMedia(value)
 	}
 	// A result with nothing to trim keeps its text, which the thread reads parts of as written.
 	data, err := json.Marshal(value)
@@ -338,57 +346,52 @@ func shown(content string) string {
 	return string(data)
 }
 
-// trim cuts a tool result down; queued says it listed jobs.
-type trim struct{ queued bool }
-
-// jobs cuts to their ID and status the jobs listed under "jobs" and any list of only jobs, which the
-// thread knows by a numeric ID and a status.
-func (t *trim) jobs(value any, jobs bool) any {
+// trimJobs cuts the jobs a result lists to the fields to keep, reporting whether it lists any: its
+// own "jobs", or the whole result as a list of only jobs. A record deeper in it with an ID and a
+// status, such as a comparison or a Dream card, is no job of the call's.
+func trimJobs(value any, keep []string) bool {
+	var jobs []any
 	switch v := value.(type) {
 	case []any:
-		all := len(v) > 0
-		for _, x := range v {
-			m, ok := x.(map[string]any)
-			_, id := m["id"].(json.Number)
-			_, status := m["status"].(string)
-			all = all && ok && id && status
-		}
-		for i, x := range v {
-			if m, ok := x.(map[string]any); ok && (jobs || all) && m["id"] != nil {
-				job := map[string]any{"id": m["id"]}
-				if m["status"] != nil {
-					job["status"] = m["status"]
-				}
-				v[i], t.queued = job, true
-			} else {
-				v[i] = t.jobs(x, false)
-			}
-		}
+		jobs = v
 	case map[string]any:
-		for k, x := range v {
-			v[k] = t.jobs(x, k == "jobs")
+		jobs, _ = v["jobs"].([]any)
+	}
+	for _, x := range jobs {
+		m, _ := x.(map[string]any)
+		_, id := m["id"].(json.Number)
+		_, status := m["status"].(string)
+		if !id || !status {
+			return false
 		}
 	}
-	return value
+	for _, x := range jobs {
+		maps.DeleteFunc(x.(map[string]any), func(field string, _ any) bool { return !slices.Contains(keep, field) })
+	}
+	return len(jobs) > 0
 }
 
-// media cuts each item linked as `{media, file, thumbnail}` to its ID and kind.
-func (t *trim) media(value any) any {
+// trimMedia cuts each gallery item a result holds, linked as `{media, file, thumbnail}` or whole, to
+// its ID and kind.
+func trimMedia(value any) any {
 	switch v := value.(type) {
 	case []any:
 		for i, x := range v {
-			v[i] = t.media(x)
+			v[i] = trimMedia(x)
 		}
 	case map[string]any:
 		for k, x := range v {
-			m, ok := x.(map[string]any)
+			m, _ := x.(map[string]any)
 			_, id := m["id"].(json.Number)
 			_, kind := m["kind"].(string)
-			if k == "media" && ok && id && kind {
+			if k == "media" && id && kind {
 				v[k] = map[string]any{"id": m["id"], "kind": m["kind"]}
 			} else {
-				v[k] = t.media(x)
+				v[k] = trimMedia(x)
 			}
+		}
+		if _, whole := v["mime"]; whole && v["id"] != nil && v["kind"] != nil {
+			return map[string]any{"id": v["id"], "kind": v["kind"]}
 		}
 	}
 	return value

@@ -106,16 +106,35 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 // the items it found as their IDs and kinds, without the note to the model.
 func TestShownKeepsWhatTheThreadReads(t *testing.T) {
 	t.Parallel()
-	got := shown(`{"jobs":[{"id":12345678,"kind":"image","model":"m","status":"queued","prompt":"a long prompt"}],"note":"Queued, not made yet.","gallery":"/images"}`)
+	got := shown("generate", `{"jobs":[{"id":12345678,"kind":"image","model":"m","status":"queued","prompt":"a long prompt"}],"note":"Queued, not made yet.","gallery":"/images"}`)
 	if got != `{"gallery":"/images","jobs":[{"id":12345678,"status":"queued"}]}` {
 		t.Fatal(got)
 	}
-	got = shown(`[{"id":1,"status":"done","prompt":"p"},{"id":2,"status":"queued"}]`)
+	got = shown("more_like_this", `[{"id":1,"status":"done","prompt":"p"},{"id":2,"status":"queued"}]`)
 	if got != `[{"id":1,"status":"done"},{"id":2,"status":"queued"}]` {
 		t.Fatal(got)
 	}
-	got = shown(`{"items":[{"file":"/f","media":{"id":3,"kind":"image","prompt":"a long prompt"}}],"nextCursor":"c"}`)
+	got = shown("search", `{"items":[{"file":"/f","media":{"id":3,"kind":"image","prompt":"a long prompt"}}],"nextCursor":"c"}`)
 	if got != `{"items":[{"file":"/f","media":{"id":3,"kind":"image"}}],"nextCursor":"c"}` {
+		t.Fatal(got)
+	}
+	// Activity's card lists the jobs themselves.
+	got = shown("queue", `{"jobs":[{"id":4,"kind":"image","model":"m","origin":"chat","prompt":"p","status":"done"}],"waiting":[]}`)
+	if got != `{"jobs":[{"id":4,"kind":"image","model":"m","prompt":"p","status":"done"}],"waiting":[]}` {
+		t.Fatal(got)
+	}
+	// Records with an ID and a status that aren't the call's jobs keep what their cards show.
+	for _, kept := range []string{
+		`{"comparisons":[{"id":5,"prompt":"p","status":"done","title":"Fog","variants":[{"jobId":6,"model":"m","status":"done"}]}]}`,
+		`{"cards":[{"id":7,"jobs":[{"id":8,"modelName":"Flux 2","status":"done"}],"kind":"image","prompt":"p","status":"ready"}]}`,
+		`{"proposals":[{"id":9,"kind":"project","status":"open","title":"Harbours","why":"Liked often"}]}`,
+	} {
+		if got := shown("dream", kept); got != kept {
+			t.Errorf("cut %s to %s", kept, got)
+		}
+	}
+	got = shown("comparisons", `{"id":5,"status":"done","variants":[{"media":[{"id":3,"kind":"image","mime":"image/png","prompt":"a long prompt"}]}]}`)
+	if got != `{"id":5,"status":"done","variants":[{"media":[{"id":3,"kind":"image"}]}]}` {
 		t.Fatal(got)
 	}
 }
