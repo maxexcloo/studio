@@ -47,12 +47,12 @@ func TestSharedPresets(t *testing.T) {
 	refused("DELETE", path+"?name=Gone", "", 404)
 
 	// An administrator who turned uncensored models off neither sees nor replaces an uncensored preset.
-	refused("PUT", "/api/me/features", `{"uncensoredModels":true}`, 200)
+	refused("PUT", "/api/me/features", `{"uncensoredModels":false}`, 200)
 	want(names("GET", path, ""), "Helper")
 	refused("PUT", path, `{"name":"Another","model":"fixture-chat","uncensored":true}`, 403)
 	refused("PUT", path, `{"name":"open helper","model":"fixture-chat"}`, 409)
 	refused("DELETE", path+"?name=Open+Helper", "", 409)
-	refused("PUT", "/api/me/features", `{"uncensoredModels":false}`, 200)
+	refused("PUT", "/api/me/features", `{"uncensoredModels":true}`, 200)
 	want(names("GET", path, ""), "Helper", "Open Helper")
 
 	refused("PUT", "/api/admin/groups/readers", `{"name":"Readers","allModels":true,"features":{}}`, 200)
