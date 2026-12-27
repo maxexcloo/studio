@@ -10,6 +10,7 @@ final class Session {
   let router = Router()
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
+  @ObservationIgnored private(set) lazy var browse = BrowseStore(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false

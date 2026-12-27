@@ -54,7 +54,7 @@ enum Route: Hashable {
   case item(ItemRoute)
   case dream, dreamProject(Int), taste
   case chats, chat(String), newChat(ChatStart)
-  case browse, civitai, reddit(path: String)
+  case browse, civitai, reddit(path: String), find(FindRoute)
   case library, libraryItem(kind: String, id: String)
   case iterate, trail(String)
   case comparisons, comparison(Int)
@@ -71,6 +71,7 @@ enum Route: Hashable {
     case .chats, .chat, .newChat: "chat"
     case .civitai: "civitai"
     case .reddit: "reddit"
+    case .find(let find): find.site.rawValue
     case .comparisons, .comparison: "compare"
     case .storyboards, .storyboard: "storyboard"
     case .gallery, .item, .browse, .library, .libraryItem, .iterate, .trail, .characters, .settings, .web: nil
@@ -82,7 +83,7 @@ enum Route: Hashable {
     switch self {
     case .dream, .dreamProject, .taste: .dream
     case .chats, .chat, .newChat: .chat
-    case .browse, .civitai, .reddit: .browse
+    case .browse, .civitai, .reddit, .find: .browse
     case .library, .libraryItem: .library
     default: .gallery
     }

@@ -1,0 +1,165 @@
+import Foundation
+import StudioKit
+
+/// A site Browse lists.
+enum Site: String, CaseIterable, Identifiable, Hashable {
+  case civitai, reddit
+
+  var id: Self { self }
+  var title: String { self == .civitai ? "Civitai" : "Reddit" }
+}
+
+/// Something found on a site: a model, an image or video, or a post.
+enum Find: Identifiable, Equatable {
+  case model(CivitaiModel)
+  case media(CivitaiItem)
+  case post(RedditPost)
+
+  enum ID: Hashable {
+    case model(Int), media(Int), post(String)
+
+    /// Names the picture a viewer opens from, one of several on a post.
+    func picture(_ index: Int) -> String { "\(self) \(index)" }
+  }
+
+  var id: ID {
+    switch self {
+    case .model(let model): .model(model.id)
+    case .media(let item): .media(item.id)
+    case .post(let post): .post(post.id)
+    }
+  }
+
+  var site: Site { if case .post = self { .reddit } else { .civitai } }
+
+  /// What it shows, first to last; none for a post of words or a model without samples.
+  var pictures: [FindPicture] {
+    switch self {
+    case .model(let model): model.modelVersions.first?.images.first.map { [FindPicture($0)] } ?? []
+    case .media(let item): [FindPicture(item)]
+    case .post(let post): post.media.map(FindPicture.init)
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .model(let model): model.name
+    case .media(let item): item.title
+    case .post(let post): post.title
+    }
+  }
+
+  /// Who or where it is from.
+  var byline: String {
+    switch self {
+    case .model(let model): [CivitaiTerms.type(model.type), model.modelVersions.first?.baseModel ?? ""].joined(separator: " · ")
+    case .media(let item): item.username
+    case .post(let post): post.subreddit.hasPrefix("u_") ? "u/\(post.author)" : "r/\(post.subreddit)"
+    }
+  }
+
+  /// How well it did, by the measure its site leads with.
+  var likes: Int? {
+    switch self {
+    case .model(let model): model.stats?.thumbsUpCount
+    case .media(let item): item.stats.map { $0.likeCount + $0.heartCount }
+    case .post(let post): post.score
+    }
+  }
+
+  var comments: Int? {
+    switch self {
+    case .model: nil
+    case .media(let item): item.stats?.commentCount
+    case .post(let post): post.comments
+    }
+  }
+
+  var prompt: String? {
+    let prompt: String? =
+      switch self {
+      case .model: nil
+      case .media(let item): item.generation?.prompt
+      case .post(let post): post.metadata?.prompt
+      }
+    return prompt.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  var creator: String? {
+    let name: String? =
+      switch self {
+      case .model(let model): model.creator?.username
+      case .media(let item): item.username
+      case .post(let post): post.author == "[deleted]" ? nil : post.author
+      }
+    return name.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// A post's own subreddit; none for one on its author's profile.
+  var subreddit: String? {
+    guard case .post(let post) = self, !post.subreddit.isEmpty, !post.subreddit.hasPrefix("u_") else { return nil }
+    return post.subreddit
+  }
+
+  var label: String { [title, byline].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
+/// A picture or clip as a site serves it, by addresses on Studio or elsewhere.
+struct FindPicture: Equatable, Hashable {
+  let thumbnail: String
+  /// The copy sized for a screen.
+  let full: String
+  /// A small silent copy of a clip, for a tile.
+  var clip: String?
+  /// A clip with its sound, for the viewer.
+  var stream: String?
+  let video: Bool
+  let width: Int
+  let height: Int
+  var caption: String?
+  var seconds: Double?
+  /// The gallery's own copy, once imported.
+  var imported: Int?
+
+  /// Width over height, unknown until the picture loads where the site doesn't say.
+  var ratio: Double? { width > 0 && height > 0 ? Double(width) / Double(height) : nil }
+
+  init(_ item: CivitaiItem) {
+    self.init(url: item.url, thumbnail: item.thumbnail, video: item.kind == "video", width: item.width, height: item.height)
+    seconds = item.duration
+    imported = item.mediaId
+  }
+
+  init(_ image: CivitaiVersionImage) {
+    self.init(url: image.url, thumbnail: image.thumbnail, video: image.type == "video", width: image.width, height: image.height)
+  }
+
+  /// Civitai takes a rendition's options as one part of the path, where its original's stand.
+  private init(url: String, thumbnail: String, video: Bool, width: Int, height: Int) {
+    func rendition(_ options: String) -> String { url.replacing("/original=true/", with: "/\(options)/") }
+    self.thumbnail = thumbnail
+    self.video = video
+    self.width = width
+    self.height = height
+    full = video ? thumbnail : rendition("width=\(min(width > 0 ? width : 1600, 1600)),optimized=true")
+    clip = video ? rendition("transcode=true,width=450") : nil
+    stream = video ? rendition("transcode=true,width=1080") : nil
+  }
+
+  init(_ media: RedditPostMedia) {
+    thumbnail = media.thumbnail
+    video = media.kind == "video"
+    full = video ? media.thumbnail : media.file
+    clip = video ? media.file : nil
+    stream = video ? media.stream ?? media.file : nil
+    width = media.width ?? 0
+    height = media.height ?? 0
+    caption = media.caption
+    imported = media.mediaId
+  }
+}
+
+extension CivitaiItem {
+  var title: String { username.isEmpty ? (kind == "video" ? "Video" : "Image") : "\(kind == "video" ? "Video" : "Image") by \(username)" }
+  var video: Bool { kind == "video" }
+}
