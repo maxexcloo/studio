@@ -14,6 +14,10 @@
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.make() }
     func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.update(to: self) }
+    /// Otherwise it is measured afresh as each row scrolls in.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+      proposal.replacingUnspecifiedDimensions()
+    }
 
     private enum Line {
       case heading(title: String, count: String)

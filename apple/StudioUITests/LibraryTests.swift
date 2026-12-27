@@ -598,6 +598,6 @@ final class LibraryTests: XCTestCase {
 
   private func keep(_ name: String) {
     guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
-    try? app.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
   }
 }
