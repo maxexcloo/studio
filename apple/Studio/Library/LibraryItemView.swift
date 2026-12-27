@@ -103,7 +103,7 @@ struct LibraryItemView: View {
   @ViewBuilder private func actions(_ row: LibraryRow) -> some View {
     if row.installed, row.kind != nil {
       Button("Use in Composer") { if let start = library.draft(row) { router.sheet = .composer(start) } }
-        .buttonStyle(.borderedProminent)
+        .prominent()
         .fixedSize()
     }
     ViewThatFits(in: .horizontal) {

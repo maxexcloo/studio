@@ -132,7 +132,7 @@ struct LibraryListView: View {
   @ViewBuilder private func choice(_ title: String, _ type: String) -> some View {
     let on = filter.type == type
     if on {
-      Button(title) {}.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+      Button(title) {}.prominent().accessibilityAddTraits(.isSelected)
     } else {
       Button(title) { filter.type = type }
     }

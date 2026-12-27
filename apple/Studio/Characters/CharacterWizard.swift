@@ -109,7 +109,7 @@ struct CharacterWizard: View {
       Label(title, systemImage: "sparkles")
         .frame(maxWidth: 320)
     }
-    .buttonStyle(.glassProminent)
+    .prominent()
     .controlSize(.large)
     .disabled(maker.writing)
     .padding(.horizontal)

@@ -122,7 +122,7 @@ struct CharactersView: View {
         Text("A character keeps one person the same across everything you make.")
       } actions: {
         Button("New Character") { router.sheet = .character(CharacterStart()) }
-          .buttonStyle(.borderedProminent)
+          .prominent()
       }
     }
   }

@@ -16,7 +16,7 @@ final class LibraryTests: XCTestCase {
     app.staticTexts["Analogue Film"].firstMatch.tap()
     pause()
     keep("lora")
-    XCTAssert(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssert(app.buttons.matching(NSPredicate(format: "label IN {'Like', 'Undo Like'}")).firstMatch.waitForExistence(timeout: 5))
     app.buttons["Test…"].firstMatch.tap()
     XCTAssert(app.buttons["Compare · 5"].waitForExistence(timeout: 5))
     pause()
