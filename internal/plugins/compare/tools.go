@@ -52,7 +52,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
 "winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again, adds or retries variants, renames it, picks its winner, or archives or restores it." + returnsLink},
+			Description: "Run or manage side-by-side comparisons (lettered A, B, C) varying one axis, explicit variants, or existing gallery images." + returnsLink},
 	}
 }
 

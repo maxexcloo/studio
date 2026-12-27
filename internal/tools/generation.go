@@ -88,40 +88,40 @@ type generateArgs struct {
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
-const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."},
-"enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons on top of enhance, which run alone when it is off: guides follows the model's prompting guide and its negative prompt, negative writes a negative prompt where none was given, or an Improve Prompt add-on style id from library. Omit for guides alone."}`
+const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt style applied before running: off (default), improve:tidy, improve:enhance, improve:creative, or another improve style ID from library."},
+"enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
-const generateSchema = `"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
-"kind":{"enum":["image","video","audio"],"description":"What to make; defaults to image. audio is speech or music, as the model's models entry says."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
-"tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
-"count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
-"title":{"type":"string","description":"Always give one: the subject's short Title Case name, which groups its results; reuse it to add to that group later, and keep names the user gave."},
-"notes":{"type":"string","maxLength":2000,"description":"Always give them: one or two sentences on what the group explores and why, shown with it in the gallery."},
-"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"When the prompts cover several subjects: each prompt's subject, in their order, replacing title; prompts with the same one share a group."},
+const generateSchema = `"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."},
+"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
+"tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
+"count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
+"title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
+"notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
+"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
-"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
-"character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its face and its turnaround or body picture join the references (name any other of its pictures in references), so leave its looks out of the prompts."},
-"roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
-"muted":{"type":"array","items":{"type":"integer"},"description":"References in the video role to send without their sound."},
-"mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
-"upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
-"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"full-speed when the user wants it fast: it runs first and alone; side-by-side when they want it in the background: slower, beside local text. Omit to let Studio choose."},
-"song":{"type":"integer","description":"A gallery audio or video ID to use as a video's soundtrack, only on a video model whose models entry has song."},
-"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Only when the user gives a number; omit for the LoRA's own strength. 0 leaves it out."}},"required":["name"]}},
-"aspect":{"type":"string","description":"Width to height, such as 16:9."},
-"resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"A video's scale, or an image larger than the default, only where the model makes it natively."},
-"dry_run":{"type":"boolean","description":"Check the call and return what it would queue, without queueing."},
-"size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
-"seconds":{"type":"number","minimum":0,"description":"Video or audio length in seconds, within what models lists for the model."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference."},
+"character":{"type":"string","description":"Saved character name from characters (prepends appearance and attaches face plus turnaround or body picture for image models)."},
+"roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"Video reference roles in order; omit for a start frame."},
+"muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
+"mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
+"upscale":{"enum":[2,4],"description":"Upscale each image when finished."},
+"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
+"song":{"type":"integer","description":"Gallery audio or video ID used as soundtrack (where supported)."},
+"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when asked.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"LoRA name from loras."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Override strength (0 omits it; omit for LoRA default)."}},"required":["name"]}},
+"aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
+"resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"Native video scale or higher image resolution (where supported)."},
+"dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
+"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple)."},
+"seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
-"steps":{"type":"integer","minimum":1,"description":"Sampling steps; leave at the model's default unless asked. A model with fixedSteps in models takes only that many."},
-"guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
-"strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"How far an edit moves from its first reference, below 1 starting from it, on a model whose models entry has strength; only when asked."},
-"sampler":{"type":"string","description":"A sampler the model lists."},
-"scheduler":{"type":"string","description":"A scheduler the model lists."},
-"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background, feather (a mask's soft edge in pixels), or for audio instructions (a voice's manner or music's style) and voice (one of the model's voices or builtInVoices from models); the named arguments above replace their own."}`
+"steps":{"type":"integer","minimum":1,"description":"Sampling steps; omit for model default."},
+"guidance":{"type":"number","description":"Guidance scale; omit for model default."},
+"strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"Edit strength from the first reference (where supported)."},
+"sampler":{"type":"string","description":"Sampler supported by the model."},
+"scheduler":{"type":"string","description":"Scheduler supported by the model."},
+"settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -129,25 +129,25 @@ func (s services) generationTools() map[string]plugin.Tool {
 	if s.enabled("chat") {
 		enhancePrefix, enhanceSuffix = enhanceSchema+",", ","+enhanceSchema
 	}
-	modelsDesc := "List the Radiance models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."
+	modelsDesc := "List available Radiance models with capabilities, speed tiers, account defaults and prompting guides."
 	if s.enabled("cloud") {
-		modelsDesc = "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."
+		modelsDesc = "List available Radiance and cloud models with capabilities, speed tiers, account defaults and prompting guides."
 	}
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhancePrefix+generateSchema, ""), Call: s.generate,
-			Description: "Queue images, videos or audio from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
+			Description: "Queue image, video or audio generation from finished prompts on one or more models, with optional references, LoRAs and settings. Returns queued jobs and result links."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save","cards"],"description":"list, save one by name (a new name adds it; fields left out keep their value), or cards: the prompts for a good set of reference pictures. Defaults to list."},
-"name":{"type":"string","maxLength":80,"description":"save: the character's name."},
-"new_name":{"type":"string","maxLength":80,"description":"save: rename the character named name to this."},
-"appearance":{"type":"string","maxLength":2000,"description":"save: how they look."},
-"face":{"type":"integer","description":"save: the gallery ID of their face picture; 0 clears it."},
-"body":{"type":"integer","description":"save: the gallery ID of their full-body picture; 0 clears it."},
-"scene":{"type":"integer","description":"save: the gallery ID of their scene picture; 0 clears it."},
-"angle":{"type":"integer","description":"save: the gallery ID of their three-quarter picture; 0 clears it."},
-"expressions":{"type":"integer","description":"save: the gallery ID of their expressions sheet; 0 clears it."},
-"turnaround":{"type":"integer","description":"save: the gallery ID of their turnaround sheet; 0 clears it."}`, ""),
-			Description: "List the user's saved characters (name, appearance and the gallery IDs of their pictures) or save one when asked. Pass a name to generate's character to make that person. To build one from a picture or a few words, save a name and an appearance you write, with any picture as face; then run the cards prompts through generate with that character and each card's aspect, led by keep when the character has a picture, saving the results the user keeps as you go: face first, then body and turnaround, then the rest."},
+"action":{"enum":["list","save","cards"],"description":"list (default), save by name (omitted fields keep their values), or cards (prompts and guide for building reference pictures)."},
+"name":{"type":"string","maxLength":80,"description":"save: character name."},
+"new_name":{"type":"string","maxLength":80,"description":"save: rename character to this."},
+"appearance":{"type":"string","maxLength":2000,"description":"save: lasting appearance description."},
+"face":{"type":"integer","description":"save: face picture gallery ID (0 clears)."},
+"body":{"type":"integer","description":"save: full-body picture gallery ID (0 clears)."},
+"scene":{"type":"integer","description":"save: scene picture gallery ID (0 clears)."},
+"angle":{"type":"integer","description":"save: three-quarter picture gallery ID (0 clears)."},
+"expressions":{"type":"integer","description":"save: expressions sheet gallery ID (0 clears)."},
+"turnaround":{"type":"integer","description":"save: turnaround sheet gallery ID (0 clears)."}`, ""),
+			Description: "List or save reusable characters (pass a character name to generate's character argument), or fetch reference-card prompts with action cards."},
 		"delete_character": {Title: "Delete Character", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteCharacter,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The character."}`, `"name"`),
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},

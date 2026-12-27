@@ -3893,7 +3893,7 @@ export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decode
 
 export type PromptsCard = { "aspect": string; "prompt": string; "role": string; };
 
-export type PromptsCharacterCards = { "cards": Array<PromptsCard> | null; "keep": string; };
+export type PromptsCharacterCards = { "cards": Array<PromptsCard> | null; "guide"?: string; "keep": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 

@@ -12,6 +12,7 @@ type Card struct {
 // appearance, after Keep where a picture of them goes with it as a reference.
 type CharacterCards struct {
 	Keep  string `json:"keep"`
+	Guide string `json:"guide,omitempty"`
 	Cards []Card `json:"cards"`
 }
 
@@ -19,7 +20,8 @@ const cardLight = " Pure white, seamless, shadowless studio background, soft eve
 
 // Cards is the set Studio makes, in the wizard and through the characters tool.
 var Cards = CharacterCards{
-	Keep: "Keep the face, hair, skin, build and clothing of the person in the reference image exactly.",
+	Keep:  "Keep the face, hair, skin, build and clothing of the person in the reference image exactly.",
+	Guide: "Save the character's name and appearance (plus any face picture), then generate each card prompt with that character and each card's aspect—prepending keep when a reference picture exists—saving kept results as you go: face first, then body and turnaround, then the rest.",
 	Cards: []Card{
 		{"face", "3:4", "Head-and-shoulders portrait of one person facing the camera straight on, neutral relaxed expression, eyes to the camera, the whole head in frame." + cardLight},
 		{"body", "3:4", "Full-length picture of one person standing upright facing the camera, arms relaxed at the sides, the whole body from the top of the head to the shoes in frame with space above and below." + cardLight},

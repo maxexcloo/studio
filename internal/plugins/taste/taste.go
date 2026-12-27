@@ -79,7 +79,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Observe: observe,
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
-				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in, what Studio has learnt from their ratings and creations, what they keep asking for (want) or asking to leave out (avoid, a rule everywhere), and the tidy-ups Taste suggests for its lists (suggestions)."},
+				Description: "Read the user's taste preferences (likes, dislikes, always/never rules, active areas), learnt patterns, recurring asks, and tidy-up suggestions."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+account, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), " + editAbout + ". Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Only for preferences about generated pictures and video, never general facts or plans."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
@@ -178,7 +178,7 @@ func tasteSide(cloud bool) string {
 	}
 	return `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked values: words, model IDs, model family keys, LoRA names, LoRA roles as character, concept, edit, enhancer, pose, speed or style, shapes as square, landscape or portrait, resolutions by long edge as up-to-1k, 1k-1.5k, 1.5k-2k or over-2k, traits as ` + traits + `, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"refs":{"type":"array","description":"Picked refs by kind (roles: character/concept/edit/enhancer/pose/speed/style; shapes: square/landscape/portrait; resolutions: up-to-1k/1k-1.5k/1.5k-2k/over-2k; traits: ` + traits + `).","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
 "kind":{"type":"string","enum":["words","models","families","loras","roles","shapes","resolutions","traits","tags"]},"id":{"type":"string"},
 "always":{"type":"boolean","description":"Liked words and tags only: every prompt includes it."},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
