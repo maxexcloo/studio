@@ -1,0 +1,322 @@
+import StudioKit
+import SwiftUI
+
+/// One job in the queue: its picture so far, what it is and where it is up to, with its main action beside it.
+struct JobRow: View {
+  @Environment(Session.self) private var session
+  let entry: QueuedJob
+  let section: QueueSection
+  /// The run it is listed in, which already says who asked and on which model.
+  let run: QueueRun?
+
+  private var job: StoreJob { entry.job }
+  private var model: String { session.catalogue.model(job.model)?.name ?? "" }
+
+  var body: some View {
+    NavigationLink(value: entry.id) {
+      HStack(spacing: 12) {
+        JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
+        VStack(alignment: .leading, spacing: 3) {
+          Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(1)
+          if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+          if entry.live { JobProgress(entry: entry) }
+          if let failure = entry.failure { Text(failure).font(.caption).foregroundStyle(.red) }
+        }
+        Spacer(minLength: 0)
+        action.labelStyle(.iconOnly).buttonStyle(.borderless)
+      }
+    }
+    .swipeActions(edge: .trailing) {
+      Button(entry.failed ? "Clear" : "Stop", systemImage: entry.failed ? "xmark" : "stop.fill", role: .destructive) {
+        session.queue.cancel(entry.id)
+      }
+    }
+    .swipeActions(edge: .leading) {
+      if entry.failed, job.retryable {
+        Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(entry.id) }.tint(.accentColor)
+      } else if entry.queued, section.runs.count > 1 || run != nil {
+        Button("Move to Front", systemImage: "arrow.up.to.line") { toFront() }.tint(.accentColor)
+      }
+    }
+    .contextMenu { JobMenu(entry: entry) }
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private var action: some View {
+    if entry.failed {
+      if job.retryable { Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(entry.id) }.help("Retry") }
+    } else {
+      Button("Stop", systemImage: "stop.fill") { session.queue.cancel(entry.id) }
+        .disabled(job.status == "cancelling")
+        .help("Stop")
+    }
+  }
+
+  private func toFront() {
+    if let first = section.runs.first?.jobs.first, first.id != entry.id { session.queue.move([entry.id], before: [first.id]) }
+  }
+
+  private var detail: String {
+    let held = session.queue.state.map { state in
+      state.heldGroups.contains(job.groupId) || state.heldModels.contains { $0.group == job.groupId && $0.model == job.model }
+    }
+    var parts: [String] = []
+    if entry.queued, let waiting = job.waiting, !waiting.isEmpty { parts.append(waiting) } else if run == nil { parts.append(model) }
+    if entry.queued, held == true { parts.append("Paused") }
+    if entry.failed, let again = job.retryAt { parts.append(Date(milliseconds: again) > .now ? "Retrying Soon" : "Retrying…") }
+    if entry.queued, let usual = session.queue.times[job.model] { parts.append("Usually \(about(usual / 1000).lowercasedFirst)") }
+    if run == nil { parts.append(job.asker) }
+    return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+}
+
+extension String {
+  fileprivate var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
+/// A job's picture as it forms, else a symbol of what it makes.
+struct JobPicture: View {
+  let entry: QueuedJob
+  var place = 0
+
+  var body: some View {
+    if let image = entry.pictures[place] ?? entry.pictures.values.first {
+      Color.clear.overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }.clipped()
+    } else {
+      Rectangle().fill(.quaternary).overlay {
+        Image(systemName: symbol).foregroundStyle(entry.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+      }
+    }
+  }
+
+  private var symbol: String {
+    if entry.failed { return "exclamationmark.circle" }
+    return entry.job.kind == "video" ? "film" : entry.job.kind == "audio" ? "waveform" : "photo"
+  }
+}
+
+/// How far a running job is, how long it has run and what is left.
+struct JobProgress: View {
+  @Environment(Session.self) private var session
+  let entry: QueuedJob
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      ProgressView(value: Double(min(100, max(0, entry.progress))), total: 100)
+      TimelineView(.periodic(from: .now, by: 1)) { time in
+        Text(state(at: time.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+      }
+    }
+  }
+
+  private func state(at now: Date) -> String {
+    let job = entry.job
+    if job.status == "cancelling" { return "Stopping" }
+    let ran = entry.began.map { Duration.seconds(max(0, now.timeIntervalSince($0))).formatted(.time(pattern: .minuteSecond)) }
+    let usual = session.queue.times[job.model]
+    let after = entry.phase == "decoding" ? "Decoding" : entry.phase == "encoding" ? "Encoding" : entry.progress >= 100 ? "Finishing" : nil
+    var parts: [String?]
+    if let after {
+      parts = [after, ran]
+    } else if entry.progress <= 0 {
+      if let waiting = job.waiting, !waiting.isEmpty { return waiting }
+      parts = [session.catalogue.model(job.model)?.status == .loading ? "Loading Model" : "Starting…"]
+    } else {
+      let steps = job.requestSummary?.steps ?? session.catalogue.model(job.model)?.caps.defaultSteps ?? 20
+      let step = max(1, Int((Double(entry.progress) / 100 * Double(steps)).rounded()))
+      parts = ["Step \(step) of \(steps)", ran, entry.left(at: now, usually: usual).map { "\(about($0)) Left" }]
+    }
+    if let usual, let began = entry.began, now.timeIntervalSince(began) > 2 * usual / 1000 { parts.append("Slower Than Usual") }
+    return parts.compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+/// Everything a job in the queue can be told to do.
+private struct JobMenu: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let entry: QueuedJob
+
+  var body: some View {
+    let job = entry.job
+    if let kind = GalleryQuery.Kind(rawValue: job.kind) {
+      Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
+    }
+    if let origin = job.origin(in: session) {
+      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+    }
+    if entry.queued {
+      let held = session.queue.state?.heldGroups.contains(job.groupId) == true
+      Button(held ? "Resume" : "Pause", systemImage: held ? "play.fill" : "pause.fill") { session.queue.pause(group: job.groupId, !held) }
+      SpeedMenu(job: job)
+    }
+    if entry.failed {
+      if job.retryable { Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(entry.id) } }
+      Button("Clear", systemImage: "xmark") { session.queue.cancel(entry.id) }
+    } else {
+      Button("Stop", systemImage: "stop.fill", role: .destructive) { session.queue.cancel(entry.id) }
+        .disabled(job.status == "cancelling")
+    }
+  }
+}
+
+extension Session {
+  /// Opens a job's own request in the composer.
+  func recreate(_ job: StoreJob, as kind: GalleryQuery.Kind) {
+    Task {
+      await perform {
+        let sent = try await send(API.getJobsSettings(id: job.id))
+        var draft = Draft(settings: sent.settings, prompt: job.prompt ?? "", model: job.model, kind: kind)
+        draft.mask = sent.mask
+        router.sheet = .composer(.draft(kind, draft))
+      }
+    }
+  }
+}
+
+/// A job by itself: its pictures as they form, how it is going and what it was sent with.
+struct JobView: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  @Environment(\.dismiss) private var dismiss
+  let id: Int
+  /// Kept once it leaves the queue, so the screen says how it ended rather than emptying.
+  @State private var last: QueuedJob?
+
+  var body: some View {
+    let entry = session.queue[id] ?? last
+    List {
+      if let entry { content(entry, here: entry.live || entry.queued || entry.failed) }
+    }
+    .overlay { if entry == nil { ContentUnavailableView("No Longer Here", systemImage: "checkmark.circle") } }
+    .navigationTitle(entry?.title ?? "")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .onAppear { last = session.queue[id] ?? last }
+  }
+
+  @ViewBuilder private func content(_ entry: QueuedJob, here: Bool) -> some View {
+    let job = entry.job
+    if !job.results.isEmpty {
+      Section {
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: job.results.count > 1 ? 2 : 1), spacing: 8) {
+          ForEach(job.results, id: \.id) { result in
+            Button {
+              router.sheet = nil
+              router.open(.item(ItemRoute(id: result.id, ids: job.results.map(\.id))))
+            } label: {
+              GeometryReader { area in MediaImage(id: result.id, variant: .display, size: area.size) }
+                .aspectRatio(Double(max(1, result.width)) / Double(max(1, result.height)), contentMode: .fit)
+                .clipShape(.rect(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Result")
+          }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+      }
+    } else if !entry.pictures.isEmpty {
+      Section {
+        let places = entry.pictures.keys.sorted()
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: places.count > 1 ? 2 : 1), spacing: 8) {
+          ForEach(places, id: \.self) { place in
+            if let image = entry.pictures[place] {
+              Image(image, scale: 1, label: Text("Output \(place + 1) So Far"))
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 360)
+                .clipShape(.rect(cornerRadius: 10))
+            }
+          }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+      }
+    }
+    Section {
+      if !here {
+        if job.status == "done" {
+          Label("Finished", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else {
+          Label("Stopped", systemImage: "stop.circle").foregroundStyle(.secondary)
+        }
+      } else if entry.live {
+        JobProgress(entry: entry)
+      } else if let failure = entry.failure {
+        Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+      } else {
+        Label(job.waiting ?? "Waiting", systemImage: "clock")
+      }
+      if let fallback = job.fallback, !fallback.isEmpty { Text(fallback).foregroundStyle(.secondary) }
+      if job.enhanceSkipped == true { Text("Enhance failed, so the prompt ran as written.").foregroundStyle(.secondary) }
+    }
+    if here { Section { actions(entry) } }
+    Section("Sent") {
+      if let prompt = job.prompt, !prompt.isEmpty {
+        Text(prompt).textSelection(.enabled)
+        Button("Copy Prompt", systemImage: "doc.on.doc") { copy(prompt) }
+      }
+      if let negative = job.requestSummary?.negativePrompt, !negative.isEmpty { LabeledContent("Negative", value: negative) }
+      ForEach(settings(job), id: \.0) { LabeledContent($0.0, value: $0.1) }
+      if let references = job.requestSummary?.references, !references.isEmpty {
+        ScrollView(.horizontal) {
+          HStack {
+            ForEach(references, id: \.self) {
+              MediaImage(id: $0, size: CGSize(width: 56, height: 56)).clipShape(.rect(cornerRadius: 8)).accessibilityLabel("Reference")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func actions(_ entry: QueuedJob) -> some View {
+    let job = entry.job
+    if entry.failed {
+      if job.retryable {
+        Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(id) }
+        if job.outOfMemory, job.requestSummary?.size != nil {
+          Button("Retry Smaller", systemImage: "arrow.down.right.and.arrow.up.left") { session.queue.retrySmaller(id) }
+        }
+        if job.provider == .cloud, job.kind == "video", session.catalogue.offered(.video).contains(where: { !$0.cloud }) {
+          Button("Make With Local Video", systemImage: "film") { session.queue.makeLocally(id) }
+        }
+      }
+    }
+    if let kind = GalleryQuery.Kind(rawValue: job.kind) {
+      Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
+    }
+    if let origin = job.origin(in: session) {
+      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+    }
+    SpeedMenu(job: job)
+    if entry.failed {
+      Button("Clear", systemImage: "xmark") { session.queue.cancel(id); dismiss() }
+    } else {
+      Button("Stop", systemImage: "stop.fill", role: .destructive) { session.queue.cancel(id); dismiss() }
+        .disabled(job.status == "cancelling")
+    }
+  }
+
+  private func settings(_ job: StoreJob) -> [(String, String)] {
+    let sent = job.requestSummary
+    let loras = (sent?.loras ?? []).map { raw in
+      guard let split = raw.lastIndex(of: ":") else { return session.catalogue.loras[raw]?.name ?? raw }
+      let id = String(raw[..<split])
+      return "\(session.catalogue.loras[id]?.name ?? id) (\(raw[raw.index(after: split)...]))"
+    }
+    let rows: [(String, String?)] = [
+      ("Model", session.catalogue.model(job.model)?.name),
+      ("Images", sent?.count.flatMap { $0 > 1 ? String($0) : nil }),
+      ("Shape", sent?.aspectRatio),
+      ("Size", sent?.size?.replacingOccurrences(of: "x", with: " × ")),
+      ("Length", sent?.seconds.map { "\($0) s" }),
+      ("Steps", sent?.steps.map(String.init)),
+      ("Seed", sent?.seed),
+      ("LoRAs", loras.isEmpty ? nil : loras.joined(separator: ", ")),
+    ]
+    return rows.compactMap { name, value in value.flatMap { $0.isEmpty ? nil : (name, $0) } }
+  }
+}

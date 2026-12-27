@@ -9,6 +9,7 @@ struct GalleryView: View {
 
   @State private var query: GalleryQuery
   @State private var search = ""
+  @State private var changes = 0
   @State private var counts: StoreGalleryCounts?
   @State private var collections: [StoreCollection] = []
   @State private var filtering = false
@@ -58,7 +59,17 @@ struct GalleryView: View {
         query.search = search
       }
       .task(id: query) { await list.load() }
-      .task(id: query.kind) { await count() }
+      .task(id: Counted(kind: query.kind, changes: changes)) {
+        // A run's items land together, so they are counted once they have.
+        if changes > 0, (try? await Task.sleep(for: .seconds(1))) == nil { return }
+        await count()
+      }
+      .onStudioEvent { event in
+        switch event {
+        case .mediaCreated, .mediaDeleted, .mediaMarked, .reset: changes += 1
+        default: break
+        }
+      }
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .confirmationDialog(
@@ -134,7 +145,8 @@ struct GalleryView: View {
           .badge(query.filters)
       }
       #if os(macOS)
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .primaryAction) {
+          ActivityButton()
           Button("Create", systemImage: "plus") { router.sheet = .composer(.blank) }
         }
       #endif
@@ -238,11 +250,16 @@ struct GalleryView: View {
     }
   }
 
+  private struct Counted: Equatable {
+    let kind: GalleryQuery.Kind
+    let changes: Int
+  }
+
   private func count() async {
     async let counts = session.send(API.getGalleryCounts(kind: query.kind.rawValue))
     async let collections = session.send(API.getGalleryCollections())
-    self.counts = try? await counts
-    self.collections = (try? await collections) ?? []
+    if let counts = try? await counts { self.counts = counts }
+    if let collections = try? await collections { self.collections = collections }
   }
 }
 
@@ -275,7 +292,6 @@ private struct AccountMenu: View {
       if session.offline {
         Section("Offline. Showing what this device last saw.") {}
       }
-      Button("Activity", systemImage: "list.bullet.rectangle") { router.sheet = .activity }
       Button("Settings", systemImage: "gear") { router.open(.settings) }
       if session.administrator {
         Button("Administration", systemImage: "wrench.and.screwdriver") { router.open(.web(.administration)) }

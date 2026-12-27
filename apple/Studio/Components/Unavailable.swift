@@ -65,3 +65,14 @@ func copy(_ text: String) {
     NSPasteboard.general.setString(text, forType: .string)
   #endif
 }
+
+extension View {
+  /// A screen's main button, whose white text reads on the accent in light and dark: the dark accent is too bright under it.
+  @ViewBuilder func prominent(glass: Bool = true) -> some View {
+    if glass {
+      buttonStyle(.glassProminent).tint(Color(.accentFill))
+    } else {
+      buttonStyle(.borderedProminent).tint(Color(.accentFill))
+    }
+  }
+}

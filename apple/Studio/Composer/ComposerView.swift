@@ -781,7 +781,7 @@ private struct GenerateBar: View {
         }
         .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.glassProminent)
+      .prominent()
       .controlSize(.extraLarge)
       .disabled(composer.blocker != nil || composer.sending)
       .keyboardShortcut(.return, modifiers: .command)
