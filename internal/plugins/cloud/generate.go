@@ -202,9 +202,11 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			return p.rerun(ctx, j, r, err)
 		}
 	}
-	pollCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	// Whatever stops Studio following a video that may still be rendering is permanent: the queue's
+	// own retry would buy another.
+	pollCtx, cancel := context.WithTimeout(ctx, videoWait)
 	defer cancel()
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(videoPoll)
 	defer ticker.Stop()
 	for {
 		var response struct {
@@ -250,16 +252,26 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 					return err
 				}
 			default:
-				return errors.New("Cloud provider returned an unknown video status")
+				return queue.Permanent{Err: errors.New("Cloud provider returned an unknown video status")}
 			}
 		}
 		select {
 		case <-pollCtx.Done():
-			return pollCtx.Err()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return queue.Permanent{Err: errors.New("The cloud provider took too long to finish this video")}
 		case <-ticker.C:
 		}
 	}
 }
+
+// videoWait is how long a cloud video may take before Studio stops following it, as long as the queue
+// gives Radiance's, and videoPoll how often it asks.
+var (
+	videoWait = 3 * time.Hour
+	videoPoll = 2 * time.Second
+)
 
 func (p provider) Cancel(ctx context.Context, j store.Job) error {
 	if p.kind != "video" || j.RadianceID == "" {
