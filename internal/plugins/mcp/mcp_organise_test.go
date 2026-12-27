@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -156,27 +157,39 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("delete_character left %+v %v", characters, err)
 	}
 
+	// Every link shared is listed with what it opens, and revoked by its ID.
 	var link struct{ ID, URL string }
-	call("share", fmt.Sprintf(`{"action":"create","id":%d}`, made.ID), &link)
-	if link.ID == "" || link.URL == "" {
-		t.Fatalf("share create: %+v", link)
-	}
-	call("share", fmt.Sprintf(`{"action":"revoke","id":%d,"share":%q}`, made.ID, link.ID), &struct{}{})
-	var links []struct{ ID string }
-	call("share", fmt.Sprintf(`{"action":"list","id":%d}`, made.ID), &links)
-	if len(links) != 0 {
-		t.Fatalf("share revoke left %+v", links)
-	}
+	call("share", fmt.Sprintf(`{"id":%d}`, made.ID), &link)
 	talk := apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":"fixture-chat"}`, nil, 201)).ID
 	apitest.Request(t, f, "POST", "/api/plugins/chat/conversations/"+talk+"/messages", `{"content":"fixture:reply Hello"}`, nil, 202).Body.Close()
-	call("share", fmt.Sprintf(`{"action":"create","chat":%q}`, talk), &link)
-	var chats []struct{ ChatID string }
-	if call("share", `{"action":"list"}`, &chats); link.URL == "" || len(chats) != 1 || chats[0].ChatID != talk {
-		t.Fatalf("share create on a chat: %+v %+v", link, chats)
+	var shared struct{ ID, URL string }
+	call("share", fmt.Sprintf(`{"chat":%q}`, talk), &shared)
+	if link.URL == "" || shared.URL == "" {
+		t.Fatalf("share made %+v and %+v", link, shared)
 	}
-	call("share", fmt.Sprintf(`{"action":"revoke","chat":%q}`, talk), &struct{}{})
-	if call("share", `{"action":"list"}`, &chats); len(chats) != 0 {
-		t.Fatalf("share revoke left %+v", chats)
+	type listed struct {
+		ID, Kind, ChatID string
+		EndsAt           int64
+		Media            []int64
+	}
+	kinds := func() map[string]listed {
+		var links []listed
+		call("shared_links", `{"action":"list"}`, &links)
+		out := map[string]listed{}
+		for _, l := range links {
+			out[l.ID] = l
+		}
+		return out
+	}
+	links := kinds()
+	if item, c := links[link.ID], links[shared.ID]; item.Kind != "item" || !slices.Equal(item.Media, []int64{made.ID}) || c.Kind != "chat" || c.ChatID != talk {
+		t.Fatalf("shared_links listed %+v", links)
+	}
+	for id := range links {
+		call("shared_links", fmt.Sprintf(`{"action":"revoke","link":%q}`, id), &struct{}{})
+	}
+	if links := kinds(); len(links) != 0 {
+		t.Fatalf("revoking left %+v", links)
 	}
 
 	var notifications struct{ JobDone, JobFailed bool }
