@@ -490,10 +490,15 @@ func TestSuggestNow(t *testing.T) {
 
 	insert := `INSERT INTO dream_proposals(account_id,body,created_at,kind,key,title,status) VALUES (?,'{}',?,'project',?,'x',?)`
 	for range pendingLimit {
-		write(insert, a.ID, 0, "", "pending")
+		write(insert, a.ID, time.Now().UnixMilli(), "", "pending")
 	}
 	if code, body, _ := suggest(); code != 409 || !strings.Contains(body, "already holds "+strconv.Itoa(pendingLimit)+" proposals") {
 		t.Fatalf("a full Inbox should refuse Suggest Now: %d %s", code, body)
+	}
+	// Suggestions left a week make room for new ones.
+	write(`UPDATE dream_proposals SET created_at=? WHERE status='pending'`, time.Now().Add(-staleAfter-time.Minute).UnixMilli())
+	if code, body, _ := suggest(); code != 200 {
+		t.Fatalf("an Inbox of stale suggestions should not refuse Suggest Now: %d %s", code, body)
 	}
 	write(`DELETE FROM dream_proposals WHERE key=''`)
 	for i := range dailyLimit {

@@ -28,6 +28,14 @@ type Ask struct {
 	key       string
 }
 
+// visual reports whether the phrase names something a picture can show, rather than only asking for
+// variety or speaking of the request.
+func (a Ask) visual() bool {
+	list := tokens(a.Phrase)
+	return !slices.ContainsFunc(list, func(w string) bool { return meta[w] && !slices.Contains(variety, w) }) &&
+		slices.ContainsFunc(list, func(w string) bool { return !noise[w] && !slices.Contains(variety, w) })
+}
+
 const (
 	want  = "want"
 	avoid = "avoid"
@@ -104,7 +112,7 @@ func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 		})
 	})
 	for _, a := range asks {
-		if a.Kind == avoid && !a.Suggested {
+		if a.Kind == avoid && !a.Suggested && a.visual() {
 			p.Dislikes.Refs = append(p.Dislikes.Refs, taste.Ref{Kind: "words", ID: a.Phrase, Never: true})
 		}
 	}

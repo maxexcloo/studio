@@ -28,6 +28,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
 		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},
 		{Kind: "loras", ID: "civitai:2", Name: "Glow", Data: []byte(`{"role":"style","compareOnOff":true}`)},
+		{Kind: "loras", ID: "slide", Name: "Slide", Data: []byte(`{"strength":18,"strengthRange":[-20,20]}`)},
 		{Kind: "loras", ID: "widen", Name: "Widen", Data: []byte(`{"role":"edit"}`)},
 	})
 	if err != nil {
@@ -42,6 +43,9 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	}
 	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
 		t.Fatalf("a record's role and Compare as On/Off should decide, and a name should say speed: %+v", k)
+	}
+	if low, high := k.Of("slide").Range(); low != -maxStrength || high != maxStrength || k.Of("slide").Strength != maxStrength {
+		t.Fatalf("a record's strengths past what Radiance applies should be held to it: %+v", k.Of("slide"))
 	}
 	if k.Of("widen").Role != RoleEdit {
 		t.Fatalf("a record's edit role should decide: %+v", k)

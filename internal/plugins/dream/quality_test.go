@@ -76,16 +76,21 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	if len(items) != 1 || items[0].model != "soft" || items[0].overall() != 5 || items[0].Placement != 3 || items[0].fault != "legs through the bench" || items[0].words != 4 || items[0].pixels != 1024*1024 {
 		t.Fatalf("the marks should read back with what made the image: %+v", items)
 	}
-	// One image says nothing yet; qualityAfter of them at 5 of 10 leave the model a quarter of its weight.
+	// One image says nothing yet; qualityAfter of them well under the middle model leave it a quarter of its weight.
 	if kept := qualityWeights(items); len(kept) != 0 {
 		t.Fatalf("too few checked images should not weigh a model: %v", kept)
 	}
-	for len(items) < qualityAfter {
-		items = append(items, items[0])
+	soft := items[0]
+	items = nil
+	for range qualityAfter {
+		items = append(items, soft, checked{model: "sharp", marks: marks{9, 9, 9, 9, 9, 9, 9}}, checked{model: "fair", marks: marks{8, 8, 8, 8, 8, 8, 8}})
 	}
 	m := mix{judged: map[string]tally{}, quality: qualityWeights(items)}
 	if poor, fine := m.weight("model:soft"), m.weight("model:sharp"); poor != fine*qualityFloor {
 		t.Fatalf("a poorly marked model should keep %v of its weight: %v against %v", qualityFloor, poor, fine)
+	}
+	if m.quality["fair"] != 1 {
+		t.Fatalf("the middle model should keep its whole weight: %v", m.quality)
 	}
 }
 

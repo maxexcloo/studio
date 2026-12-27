@@ -51,6 +51,9 @@ type Preferences struct {
 	Modifiers     *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
 	UpscaleEngine *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
 	UpscaleSize   *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
+	// UncensoredWriting has Studio's own writing try an uncensored text model first while the
+	// account has Uncensored Models; unset means off.
+	UncensoredWriting *bool `json:"uncensoredWriting,omitempty" tool:"Studio's own writing tries an uncensored text model first, where the account may use one."`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty" tool:"Keep submitted prompts in Recent."`
 	// SeenAudio, SeenImages and SeenVideos are when each gallery's newest items were last in view,

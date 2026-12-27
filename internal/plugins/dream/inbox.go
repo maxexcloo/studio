@@ -52,6 +52,7 @@ const (
 	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key,proposed_by,examples,scope,merge_id"
 	maxReason      = 200
 	snooze         = 14 * 24 * time.Hour
+	staleAfter     = 7 * 24 * time.Hour
 )
 
 func scanProposal(row interface{ Scan(...any) error }) (proposal, error) {
@@ -99,12 +100,19 @@ func (s *service) inbox(ctx context.Context, a store.Account, in inboxQuery) (pr
 
 // dropStale removes the account's waiting suggestions that can no longer be accepted: each holds
 // its project as it was, so one whose project has since changed or gone would only fail. Only a
-// restore suggests a project that is archived, and a merge's other project must still be there.
+// restore suggests a project that is archived, and a merge's other project must still be there. One
+// left unanswered for staleAfter counts as declined, so old suggestions don't hold the Inbox full.
 func dropStale(ctx context.Context, tx *sql.Tx, account int64) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM dream_proposals WHERE account_id=? AND status='pending' AND project_id IS NOT NULL
 		AND (NOT EXISTS(SELECT 1 FROM dream_projects p WHERE p.id=dream_proposals.project_id AND p.archived=(dream_proposals.kind='restore')
 			AND p.version=json_extract(dream_proposals.body,'$.version'))
 		OR merge_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_projects p WHERE p.id=dream_proposals.merge_id AND NOT p.archived))`, account)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	_, err = tx.ExecContext(ctx, `UPDATE dream_proposals SET status='dismissed',reason='No answer in a week',decided_at=?
+		WHERE account_id=? AND status='pending' AND created_at<?`, now.UnixMilli(), account, now.Add(-staleAfter).UnixMilli())
 	return err
 }
 

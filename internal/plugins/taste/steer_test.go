@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/motion"
@@ -116,6 +117,53 @@ func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
 	}
 	if avoid, want := requested("no long shots, and give me long hair"); len(avoid) != 0 || !slices.Equal(want, []string{"long hair"}) {
 		t.Errorf("noise alone should name nothing: %q %q", avoid, want)
+	}
+}
+
+// What most prompts hold whatever the verdict, or only a few do, teaches nothing.
+func TestLearntWordsScoreTheirLift(t *testing.T) {
+	t.Parallel()
+	var samples []sample
+	for i := range 240 {
+		item := sample{prompt: "lantern harbour", shape: "square", weight: 1}
+		if i%2 == 1 {
+			item = sample{prompt: "lantern desert", shape: "square", weight: -1}
+		}
+		if i < 4 {
+			item.prompt += " curiosity"
+		}
+		samples = append(samples, item)
+	}
+	p := defaultPreferences()
+	liked, disliked := traits(samples, p)
+	words := func(list []trait) (out []string) {
+		for _, t := range list {
+			if t.Kind == "words" {
+				out = append(out, t.Name)
+			}
+		}
+		return out
+	}
+	if l, d := words(liked), words(disliked); !slices.Equal(l, []string{"harbour"}) || !slices.Equal(d, []string{"desert"}) {
+		t.Errorf("learnt %q and away from %q", l, d)
+	}
+	p.Likes.Refs = []taste.Ref{{Kind: "shapes", ID: "portrait"}}
+	if !owned(p, trait{Name: "square", Kind: "shapes"}) {
+		t.Error("a shape should not be learnt beside one they named")
+	}
+}
+
+func TestOnlyVisualAsksAreWritten(t *testing.T) {
+	t.Parallel()
+	for phrase, want := range map[string]bool{"varied": false, "varied looks": false, "extreme": false, "lora's": false, "tight though": false,
+		"unique jewellery": true, "misty pine forest": true} {
+		if got := (Ask{Phrase: phrase}).visual(); got != want {
+			t.Errorf("%q visual = %v", phrase, got)
+		}
+	}
+	long := strings.Repeat("a tall sailor ", 14) + "irreverent"
+	if got := shortened(long); len([]rune(got)) > maxSketch || !strings.HasSuffix(got, "sailor") || shortened("short, sketch") != "short, sketch" {
+		t.Errorf("a long sketch should end at a word: %q", got)
 	}
 }
 

@@ -1,4 +1,5 @@
 import { CheckCheck, Eye } from "lucide";
+import { Show } from "solid-js";
 
 import { api } from "../../api/client";
 import { keys } from "../../data/core";
@@ -11,45 +12,65 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { reviewDrop, reviewTop } from "./deck-undo";
 import { listFilter } from "./filters";
-import { galleryPage, type Kind } from "./state";
+import { galleryPage, narrowedWithEntry, type Kind } from "./state";
 
 const DAY = 86_400_000;
 
 /**
  * Gallery Review's Mark Viewed menu: marks older items in the current Review filter (or all
- * matching items) as viewed and reviewed in one bulk request.
+ * matching items) as viewed and reviewed in one bulk request. Narrowed to a run or chat it is one
+ * button, Mark Rest Viewed, which the deck's Undo takes back.
  */
 export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
   const bulk = useBulk();
   const page = () => galleryPage(props.kind);
   const top = () => reviewTop()[page()];
 
-  const run = (opts: { title: string; body: string; until?: number; except?: number[] }) => {
+  const mark = (opts: { until?: number; except?: number[]; undo?: boolean } = {}) => {
+    const kind = props.kind;
+    const filter = { ...listFilter(kind) };
+    if (opts.until !== undefined) {
+      const existing = filter.until && /^\d+$/.test(filter.until) ? Number(filter.until) : NaN;
+      filter.until = String(
+        Number.isFinite(existing) ? Math.min(existing, opts.until) : opts.until,
+      );
+    }
+    const query = api.url("GET /api/media", { query: filter }).split("?")[1] ?? "";
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: keys.pageCounts(kind) });
+      void queryClient.invalidateQueries({ queryKey: keys.mediaLists });
+      void queryClient.invalidateQueries({ queryKey: keys.timelines });
+    };
+    void bulk.mutate({ action: "viewed", query, except: opts.except }).then((results) => {
+      const marked = new Set((results ?? []).filter((r) => !r.error).map((r) => r.id));
+      if (!marked.size) {
+        toast(opts.until !== undefined ? "No older items matched" : "No items matched");
+        return;
+      }
+      const undo = () =>
+        api
+          .request("POST /api/media/bulk", {
+            // As a query, which may name any number of items.
+            body: { action: "unviewed", query: [...marked].map((id) => `id=${id}`).join("&") },
+          })
+          .then(refresh);
+      reviewDrop()[galleryPage(kind)]?.(marked, opts.undo ? undo : undefined);
+      refresh();
+    }, noop);
+  };
+  const run = (opts: { title: string; body: string; until?: number; except?: number[] }) =>
     confirmAction({
       title: opts.title,
       action: "Mark Viewed",
       body: opts.body,
-      run: () => {
-        const filter = { ...listFilter(props.kind) };
-        if (opts.until !== undefined) {
-          const existing = filter.until && /^\d+$/.test(filter.until) ? Number(filter.until) : NaN;
-          filter.until = String(
-            Number.isFinite(existing) ? Math.min(existing, opts.until) : opts.until,
-          );
-        }
-        const query = api.url("GET /api/media", { query: filter }).split("?")[1] ?? "";
-        void bulk.mutate({ action: "viewed", query, except: opts.except }).then((results) => {
-          const marked = new Set((results ?? []).filter((r) => !r.error).map((r) => r.id));
-          if (!marked.size) {
-            toast(opts.until !== undefined ? "No older items matched" : "No items matched");
-            return;
-          }
-          reviewDrop()[page()]?.(marked);
-          void queryClient.invalidateQueries({ queryKey: keys.pageCounts(props.kind) });
-          void queryClient.invalidateQueries({ queryKey: keys.mediaLists });
-          void queryClient.invalidateQueries({ queryKey: keys.timelines });
-        }, noop);
-      },
+      run: () => mark(opts),
+    });
+  const markRest = () => {
+    // Undo makes every item unviewed again, so it is offered only where all of them were.
+    if (listFilter(props.kind).viewed === "false") return mark({ undo: true });
+    run({
+      title: "Mark Rest Viewed",
+      body: "Every item left in this Review will be marked viewed and reviewed.",
     });
   };
 
@@ -120,19 +141,33 @@ export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
   };
 
   return (
-    <Menu
-      label="Mark Viewed"
-      items={items}
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
+    <Show
+      when={narrowedWithEntry(props.kind)}
+      fallback={
+        <Menu
           label="Mark Viewed"
-          disabled={props.disabled || bulk.isPending}
-        >
-          <Icon of={CheckCheck} />
-        </Button>
-      )}
-    />
+          items={items}
+          trigger={(p) => (
+            <Button
+              {...p}
+              variant="ghost"
+              label="Mark Viewed"
+              disabled={props.disabled || bulk.isPending}
+            >
+              <Icon of={CheckCheck} />
+            </Button>
+          )}
+        />
+      }
+    >
+      <Button
+        variant="ghost"
+        label="Mark Rest Viewed"
+        disabled={props.disabled || bulk.isPending}
+        onClick={markRest}
+      >
+        <Icon of={CheckCheck} />
+      </Button>
+    </Show>
   );
 }

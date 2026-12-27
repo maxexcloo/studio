@@ -255,6 +255,8 @@ type learnt struct {
 	// and guidance is each model's default guidance, as its card states.
 	distilled map[string]bool
 	guidance  map[string]float64
+	// poor reports whether the account keeps a model's results too seldom to compare it; nil for none.
+	poor func(model string) bool
 	// reword is true where a chat model can reword a prompt for a wording comparison.
 	reword bool
 }
@@ -295,7 +297,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	var out []axis
 	// Another model takes the same LoRAs, so it is compared only where it offers them all.
 	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
-		if m == b.model || !open(modelSubject(b.model, m)) {
+		if m == b.model || !open(modelSubject(b.model, m)) || k.poor != nil && k.poor(m) {
 			return true
 		}
 		for _, l := range stack {

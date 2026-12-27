@@ -98,6 +98,11 @@ func wordsOf(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) })
 }
 
+// maxStrength is the furthest from 0 Radiance applies a LoRA; a slider's record may state more.
+const maxStrength = 16
+
+func applied(strength float64) float64 { return min(max(strength, -maxStrength), maxStrength) }
+
 // ReadLoRAs reads the shared LoRA records: a record's role and compareOnOff decide over its names,
 // which are the only sign of a role. Tags and triggers are no sign, as character LoRAs often carry
 // "realistic" or "detailed" too.
@@ -139,14 +144,14 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		}
 		l := LoRA{
 			Role:        data.Role,
-			Strength:    data.Strength,
+			Strength:    applied(data.Strength),
 			Description: description,
 			Guidance:    strings.TrimSpace(cmp.Or(data.Guidance, data.PromptGuide, data.Guide)),
 			names:       []string{id, name},
 			triggers:    data.Triggers,
 		}
 		if len(data.Range) == 2 && data.Range[0] <= data.Range[1] {
-			l.StrengthRange = data.Range
+			l.StrengthRange = []float64{applied(data.Range[0]), applied(data.Range[1])}
 		}
 		if !slices.Contains(Roles, l.Role) {
 			l.Role = RoleOf(id, name)

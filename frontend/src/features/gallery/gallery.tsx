@@ -28,6 +28,7 @@ import {
   choices,
   choose,
   columnsOf,
+  narrowedWithEntry,
   transient,
   unfilteredReview,
   galleryPage,
@@ -183,7 +184,7 @@ export function Gallery(props: { kind: Kind }) {
             class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-background px-(--page-inset) md:frosted"
           >
             <Toolbar kind={props.kind} count={total()} search={(open) => (openSearch = open)} />
-            <Show when={!desktop() && c().view !== "review"}>
+            <Show when={!desktop() && (c().view !== "review" || narrowedWithEntry(props.kind))}>
               <FilterChips kind={props.kind} />
             </Show>
           </div>

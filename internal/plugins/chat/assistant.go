@@ -480,8 +480,26 @@ func menuText(text string, limit int) string {
 	return cut
 }
 
-func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
-	reply, err := s.chat(ctx, model, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}}, nil, nil)
+func (s *service) write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
+	return s.reply(ctx, a, radiance.Model{ID: model}, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
+}
+
+// reply answers a writer's messages with m, or with the default text model when m is the account's
+// uncensored writer and is out.
+func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	reply, err := s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
+	if !s.UncensoredOut(ctx, a, m.ID, err) {
+		return reply.Content, err
+	}
+	usual, uerr := s.textModel(ctx, a, "")
+	if uerr != nil || usual == m.ID {
+		return reply.Content, err
+	}
+	slog.Warn("The uncensored text model is out; the usual one writes", "model", m.ID, "error", err)
+	if m, uerr = s.model(ctx, a, usual); uerr != nil {
+		return "", uerr
+	}
+	reply, err = s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
 	return reply.Content, err
 }
 
@@ -494,8 +512,7 @@ func writeAs[T any](ctx context.Context, s *service, a store.Account, id string,
 		m = radiance.Model{ID: id}
 	}
 	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		reply, err := s.chat(radiance.Fit(ctx, m), id, messages, nil, nil)
-		return reply.Content, err
+		return s.reply(ctx, a, m, messages)
 	}, check)
 }
 
@@ -820,6 +837,7 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
+	ctx = s.PreferUncensored(ctx, a)
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -991,11 +1009,12 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	speculative := r.URL.Query().Get("speculative") != ""
-	if speculative && s.Assistant.CloudOut() {
+	out := s.Assistant.CloudOut(s.PreferUncensored(r.Context(), a))
+	if speculative && out {
 		plugin.JSON(w, 202, map[string]string{"status": "skipped"})
 		return
 	}
-	if s.Assistant.CloudOut() {
+	if out {
 		if _, err := s.localModel(r.Context(), a, ""); !respond(w, err) {
 			return
 		}
@@ -1072,7 +1091,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		return
 	}
 	// A preload writes with the cloud model, or the away model while nobody is here.
-	writes := func() bool { return !s.Assistant.CloudOut() || s.away(radiance.WithBackground(s.Context)) }
+	writes := func() bool { return !s.Assistant.CloudOut(s.Context) || s.away(radiance.WithBackground(s.Context)) }
 	if s.Assistant == nil || !writes() || s.Connected == nil || !s.Connected(account) {
 		return
 	}

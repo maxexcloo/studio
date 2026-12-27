@@ -107,7 +107,7 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 // fakeChat serves one chat model in the given state, answering with replies in turn, and records
 // what each chat was sent.
 func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Account, *[]string) {
-	db, a := dreamStore(t)
+	db, a := screenStore(t)
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
@@ -952,5 +952,43 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	// writing.problem rejects prompts that refer back to another prompt.
 	if got := (writing{}).problem("The same woman from before walks along the pier."); !strings.Contains(got, "refers to another prompt") {
 		t.Errorf("writing.problem should reject RefersBack, got %q", got)
+	}
+}
+
+// The account's uncensored writer goes before a censored writer-model, only while it is asked for
+// and allowed.
+func TestWriteIdeaPrefersTheUncensoredWriter(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		access, on bool
+		want       string
+	}{{true, true, "cloud/text-uncensored"}, {true, false, "cloud/writer"}, {false, true, "cloud/writer"}} {
+		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		var used []string
+		reply := `{"prompt":"A glassblower shapes a vase at a furnace."}`
+		s.WriterModel = "cloud/writer"
+		s.Cloud = &plugin.Cloud{Converse: func(_ context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+			used = append(used, model)
+			return radiance.ChatMessage{Content: reply}, nil
+		}}
+		s.Assistant = &radiance.Assistant{Model: "cloud/text",
+			CloudModels: func(context.Context) ([]radiance.Model, error) {
+				return []radiance.Model{{ID: "cloud/text"}, {ID: "cloud/text-uncensored"}}, nil
+			},
+			CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+				used = append(used, model)
+				return reply, nil
+			}}
+		if err := library.Migrate(t.Context(), s.Store); err != nil {
+			t.Fatal(err)
+		}
+		a.Access.Features = map[string]bool{"cloudModels": true, "uncensoredModels": c.access}
+		if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{UncensoredWriting: &c.on}); err != nil {
+			t.Fatal(err)
+		}
+		idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
+		if !s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"}) || len(*sent) != 0 || !slices.Equal(used, []string{c.want}) {
+			t.Errorf("access %v, on %v: asked %v and %d local, want %s", c.access, c.on, used, len(*sent), c.want)
+		}
 	}
 }
