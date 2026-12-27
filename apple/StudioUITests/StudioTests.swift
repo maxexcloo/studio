@@ -64,9 +64,10 @@ final class StudioTests: XCTestCase {
     keep("filters")
     app.buttons["Done"].firstMatch.tap()
 
-    app.buttons["View"].firstMatch.tap()
+    app.buttons["Sort & Size"].firstMatch.tap()
     pause()
-    keep("view-menu")
+    keep("sort-menu")
+    app.buttons["Newest First"].firstMatch.tap()
     app.buttons["Select"].firstMatch.tap()
     tiles.element(boundBy: 0).tap()
     tiles.element(boundBy: 2).tap()
@@ -84,10 +85,7 @@ final class StudioTests: XCTestCase {
     open()
     let tiles = app.scrollViews["gallery"].buttons
     for (kind, name) in [("Videos", "video"), ("Audio", "audio")] {
-      app.buttons["gallery-places"].firstMatch.tap()
-      pause()
-      if name == "video" { keep("places-menu") }
-      app.buttons[kind].firstMatch.tap()
+      app.segmentedControls.buttons[kind].firstMatch.tap()
       XCTAssert(tiles.firstMatch.waitForExistence(timeout: 5))
       pause()
       keep(name + "-gallery")

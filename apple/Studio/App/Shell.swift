@@ -23,12 +23,42 @@ struct Shell: View {
         .environment(session)
         .environment(router)
     }
+    .overlay(alignment: .top) { NoticeBanner() }
     .alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
       Button("OK") {}
     } message: { problem in
       Text(problem)
     }
     .studioAppearance()
+  }
+}
+
+/// What just began, for a moment, opening Activity.
+private struct NoticeBanner: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  var body: some View {
+    ZStack {
+      if let notice = session.notice {
+        Button(notice, systemImage: "sparkles") {
+          session.notice = nil
+          router.sheet = .activity
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .accessibilityHint("Opens Activity")
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .task(id: notice) {
+          AccessibilityNotification.Announcement(notice).post()
+          guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+          session.notice = nil
+        }
+      }
+    }
+    .padding(.top, 8)
+    .animation(.snappy, value: session.notice)
+    .sensoryFeedback(.success, trigger: session.notice) { $1 != nil }
   }
 }
 

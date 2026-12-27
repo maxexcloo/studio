@@ -65,7 +65,7 @@ final class MediaList {
     more = nil
     do {
       let page = try await session.send(query.page(after: nil, limit: Self.page))
-      replace(page.items)
+      replace(ordered(page.items))
       cursor = page.nextCursor
       state = .ready
       let cache = session.account.cache
@@ -73,6 +73,13 @@ final class MediaList {
     } catch {
       state = items.isEmpty ? .failed(error.localizedDescription) : .ready
     }
+  }
+
+  /// Items named one by one keep the order they were named in.
+  private func ordered(_ items: [StoreMedia]) -> [StoreMedia] {
+    guard !query.ids.isEmpty else { return items }
+    let found = Dictionary(items.map { ($0.id, $0) }) { first, _ in first }
+    return query.ids.compactMap { found[$0] }
   }
 
   /// Loads the next page once the list shows an item near its end.

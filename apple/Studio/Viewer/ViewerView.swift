@@ -10,6 +10,8 @@ struct ViewerView: View {
 
   @Environment(\.horizontalSizeClass) private var sizeClass
 
+  @Environment(\.colorScheme) private var scheme
+
   let route: ItemRoute
 
   @State private var current: Int?
@@ -24,6 +26,9 @@ struct ViewerView: View {
 
   /// Whether Details covers the lower half, so the item moves into the upper.
   private var raised: Bool { details && sizeClass == .compact }
+
+  /// A video plays on black, whatever the appearance.
+  private var dark: Bool { item?.kind == "video" }
 
   private var list: MediaList { session.list(route.among) }
   private var item: StoreMedia? { current.flatMap(list.item) }
@@ -41,8 +46,11 @@ struct ViewerView: View {
         .ignoresSafeArea(edges: details ? .vertical : .all)
         .animation(.snappy, value: raised)
     }
-      .background(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black))
-      .ignoresSafeArea()
+      .background { Rectangle().fill(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black)).ignoresSafeArea() }
+      #if os(iOS)
+        .overlay(alignment: .bottom) { bar }
+        .simultaneousGesture(raise, isEnabled: chrome && !details)
+      #endif
       .overlay { if list.items.isEmpty { placeholder(list) } }
       .navigationTitle(item?.label ?? "")
       .toolbar { toolbar }
@@ -60,8 +68,9 @@ struct ViewerView: View {
       }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar, .bottomBar)
+        .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbarColorScheme(dark ? .dark : nil, for: .navigationBar)
         .statusBarHidden(!chrome)
         .zoomsFrom(current ?? route.id, in: space)
       #endif
@@ -109,40 +118,49 @@ struct ViewerView: View {
     }
   }
 
+  #if os(iOS)
+    /// The item's actions, in reach of a thumb and clear of the bars.
+    @ViewBuilder private var bar: some View {
+      if let item, chrome, !raised {
+        ItemBar(item: item)
+          .frame(maxWidth: 560)
+          .padding(.horizontal, 12)
+          .padding(.bottom, 4)
+          .environment(\.colorScheme, dark ? .dark : scheme)
+          .transition(.opacity)
+      }
+    }
+
+    /// A swipe up opens Details.
+    private var raise: some Gesture {
+      DragGesture(minimumDistance: 30).onEnded {
+        if $0.translation.height < -60, abs($0.translation.width) < 40 { details = true }
+      }
+    }
+  #endif
+
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let item {
-      ToolbarItemGroup(placement: actions) {
-        ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label))
-        spacer
-        Button(item.liked ? "Undo Like" : "Like", systemImage: item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") {
-          rate(.star)
+      #if os(macOS)
+        ToolbarItemGroup(placement: .primaryAction) {
+          ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
         }
-        .tint(item.liked ? .green : nil)
-        Button(
-          item.disliked ? "Undo Dislike" : "Dislike", systemImage: item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown"
-        ) { rate(.hide) }
-        .tint(item.disliked ? .red : nil)
-        spacer
+        ToolbarSpacer(.fixed)
+        ToolbarItemGroup(placement: .primaryAction) {
+          ForEach([ItemAction.edit, .animate, .recreate, .upscale].filter { $0.suits(item, in: session) }) {
+            ItemActionButton(action: $0, item: item)
+          }
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItemGroup(placement: .primaryAction) {
+          ForEach([ItemAction.collect, .share]) { ItemActionButton(action: $0, item: item) }
+        }
+      #endif
+      ToolbarItemGroup(placement: .primaryAction) {
         Button("Details", systemImage: "info.circle") { details.toggle() }
-      }
-      ToolbarItem(placement: .primaryAction) {
         Menu("More", systemImage: "ellipsis") { ItemMenu(item: item) { deleting = true } }
       }
     }
-  }
-
-  private var actions: ToolbarItemPlacement {
-    #if os(iOS)
-      .bottomBar
-    #else
-      .primaryAction
-    #endif
-  }
-
-  @ViewBuilder private var spacer: some View {
-    #if os(iOS)
-      Spacer()
-    #endif
   }
 
   private func step(_ by: Int) -> KeyPress.Result {
