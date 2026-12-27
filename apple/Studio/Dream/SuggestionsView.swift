@@ -23,7 +23,7 @@ struct SuggestionsView: View {
   var body: some View {
     let proposals = arranged
     let tidying = only == nil && search.isEmpty && dream.tastes ? dream.taste.value?.suggestions ?? [] : []
-    List {
+    Form {
       if !proposals.isEmpty || !tidying.isEmpty {
         HStack {
           Text("Nothing changes until you accept it.").foregroundStyle(.secondary)
@@ -48,6 +48,7 @@ struct SuggestionsView: View {
         Section { TidyUp(suggestion: suggestion, dream: dream, ask: $ask) }
       }
     }
+    .formStyle(.grouped)
     .overlay { placeholder(empty: proposals.isEmpty && tidying.isEmpty) }
     .navigationTitle("Suggestions")
     .searchable(text: $search, prompt: "Search Suggestions")

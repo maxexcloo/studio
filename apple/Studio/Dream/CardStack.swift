@@ -225,13 +225,16 @@ private struct Stamp: View {
     .accessibilityHidden(true)
   }
 
-  private func word(_ text: String, _ color: Color, _ distance: Double) -> some View {
-    Text(text)
-      .font(.largeTitle.weight(.heavy))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 22)
-      .padding(.vertical, 10)
-      .background(color.gradient, in: .capsule)
-      .opacity(min(1, max(0, distance - 20) / 70))
+  // Drawn only once it shows, as words this big take a while to draw.
+  @ViewBuilder private func word(_ text: String, _ color: Color, _ distance: Double) -> some View {
+    if distance > 20 {
+      Text(text)
+        .font(.largeTitle.weight(.heavy))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 10)
+        .background(color.gradient, in: .capsule)
+        .opacity(min(1, (distance - 20) / 70))
+    }
   }
 }

@@ -209,6 +209,7 @@ private struct ProjectCard: View {
           .buttonStyle(.bordered)
           .buttonBorderShape(.circle)
           .menuStyle(.button)
+          .menuIndicator(.hidden)
       }
       let badges = badges
       if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { Tag(text: $0.text, prominent: $0.prominent) } } }
@@ -306,7 +307,7 @@ struct ProjectView: View {
   }
 
   private func page(_ project: DreamProject) -> some View {
-    List {
+    Form {
       Section { ProjectStats(stats: project.stats(discarded: true)) }
       Section("Settings") {
         toggle(project, "Enabled", nil, \.enabled)
@@ -362,6 +363,7 @@ struct ProjectView: View {
       .listRowBackground(Color.clear)
       Section { Button("Delete Project…", role: .destructive) { deleting = project } }
     }
+    .formStyle(.grouped)
     .refreshable {
       await dream.projects.reload()
       await load()

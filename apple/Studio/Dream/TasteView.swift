@@ -21,7 +21,7 @@ struct TasteView: View {
 
   var body: some View {
     RemoteView(remote: dream.taste) { taste in
-      List {
+      Form {
         if !taste.suggestions.isEmpty {
           Section {
             NavigationLink(value: Route.dreamSuggestions(project: nil)) {
@@ -66,6 +66,7 @@ struct TasteView: View {
         }
         danger
       }
+      .formStyle(.grouped)
       .refreshable { await dream.taste.reload() }
     }
     .navigationTitle("Taste")

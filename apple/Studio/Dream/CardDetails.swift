@@ -96,7 +96,7 @@ struct SteerButton: View {
   let title: String
 
   var body: some View {
-    Once(title, systemImage: "sparkles") {
+    Once(title, systemImage: "sparkles", for: item.id) {
       _ = try await session.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id)))
     }
   }
@@ -108,32 +108,35 @@ struct VariationsButton: View {
   let item: StoreMedia
 
   var body: some View {
-    Once("4 Variations", systemImage: "square.stack") {
+    Once("4 Variations", systemImage: "square.stack", for: item.id) {
       _ = try await session.send(API.postDreamCardsVariations(id: card.id, body: DreamVariationsFormInput(count: 4, mediaId: item.id)))
     }
   }
 }
 
-/// A button that says it was done, and can't be pressed twice.
+/// A button that says it was done for an item, and can't be pressed twice for it.
 private struct Once: View {
   @Environment(Session.self) private var session
   let title: String
   let systemImage: String
+  let item: Int
   let action: () async throws -> Void
-  @State private var done = false
+  @State private var finished: Set<Int> = []
 
-  init(_ title: String, systemImage: String, action: @escaping () async throws -> Void) {
-    (self.title, self.systemImage, self.action) = (title, systemImage, action)
+  private var done: Bool { finished.contains(item) }
+
+  init(_ title: String, systemImage: String, for item: Int, action: @escaping () async throws -> Void) {
+    (self.title, self.systemImage, self.item, self.action) = (title, systemImage, item, action)
   }
 
   var body: some View {
     AsyncButton {
-      done = await session.perform(action)
+      if await session.perform(action) { finished.insert(item) }
     } label: {
       Label(title, systemImage: done ? "checkmark" : systemImage)
     }
     .disabled(done)
-    .sensoryFeedback(.success, trigger: done) { !$0 && $1 }
+    .sensoryFeedback(.success, trigger: finished)
   }
 }
 

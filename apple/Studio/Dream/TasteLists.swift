@@ -154,7 +154,7 @@ struct PromptRules: View {
   var body: some View {
     let dream = session.dream
     RemoteView(remote: dream.taste) { _ in
-      List {
+      Form {
         section(.always, "What everything Studio writes always includes.") {
           ask = TextAsk(title: "Add Word to Always", label: "Word or Phrase", action: "Add") {
             dream.add(TasteRef(kind: "words", id: $0), to: .always)
@@ -162,6 +162,7 @@ struct PromptRules: View {
         }
         section(.never, "What it never uses.") { adding = .never }
       }
+      .formStyle(.grouped)
     }
     .navigationTitle("Prompt Rules")
     #if os(iOS)
@@ -196,7 +197,7 @@ struct ReferencePicker: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      Form {
         ForEach(Self.kinds, id: \.self) { kind in
           let name = TasteWords.kinds[kind] ?? kind
           NavigationLink {
@@ -214,6 +215,7 @@ struct ReferencePicker: View {
           }
         }
       }
+      .formStyle(.grouped)
       .navigationTitle("Add to \(list.title)")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

@@ -83,10 +83,11 @@ private struct DeckTools: View {
   let create: (ComposerStart) -> Void
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      row
-      ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
-    }
+    ScrollView(.horizontal) { row }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .defaultScrollAnchor(.center, for: .alignment)
+      .fixedSize(horizontal: false, vertical: true)
     .frame(minHeight: 34)
     .opacity(item == nil ? 0 : 1)
     .disabled(item == nil)
@@ -99,8 +100,8 @@ private struct DeckTools: View {
       Button("Edit", systemImage: "paintbrush") { if let item { create(.edit(item.id)) } }
       Button("Recreate", systemImage: "arrow.clockwise") { if let item { create(.recreate(item.id)) } }
       if let entry, let item, !original {
-        SteerButton(card: entry.card, item: item, title: "Steer Toward This").id(item.id)
-        if item.kind == "image" { VariationsButton(card: entry.card, item: item).id(-item.id) }
+        SteerButton(card: entry.card, item: item, title: "Steer Toward This")
+        if item.kind == "image" { VariationsButton(card: entry.card, item: item) }
       }
       if let item, session.canUpscale(item) {
         ItemActionButton(action: .upscale, item: item)
@@ -215,10 +216,11 @@ struct DeckStrip: View {
   @Binding var over: DeckScreen.Over?
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      row
-      ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
-    }
+    ScrollView(.horizontal) { row }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .defaultScrollAnchor(.center, for: .alignment)
+      .fixedSize(horizontal: false, vertical: true)
     .frame(minHeight: 36)
     .padding(.top, 4)
   }
