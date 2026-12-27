@@ -110,9 +110,10 @@ func dreamWriter(w http.ResponseWriter, r *http.Request) {
 	apitest.ChatReply(w, dreamIdea())
 }
 
-// dreamWrites reports whether a chat asks for a new idea or an existing prompt written anew.
+// dreamWrites reports whether a chat asks for a new idea or an existing prompt written anew, other
+// than for a wording comparison, so comparisons are always of models.
 func dreamWrites(body []byte) bool {
-	return slices.ContainsFunc([]string{"You write one new ", "Return the whole prompt rewritten", "following its prompting guide below"},
+	return !bytes.Contains(body, []byte("Describe the same picture in new words")) && slices.ContainsFunc([]string{"You write one new ", "Return the whole prompt rewritten", "following its prompting guide below"},
 		func(asked string) bool { return bytes.Contains(body, []byte(asked)) })
 }
 
