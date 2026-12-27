@@ -106,15 +106,27 @@ func (w Window) lastClose(now time.Time) time.Time {
 	return end
 }
 
+// lane is background work that takes turns, one request at a time, and backs off together.
+type lane struct {
+	turn    chan struct{}
+	backoff Backoff
+	until   time.Time
+}
+
+func newLane() lane {
+	return lane{turn: make(chan struct{}, 1), backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64}}
+}
+
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
-// request at a time, only to a model the fleet shows resident while no model is loading, waiting
-// for room or waited for (vision also only while no model runs anything, and inside the window or
-// once nobody has used Studio for the idle time), at most the rate cap, and backing off while
-// Radiance is busy. A model that failed to load holds nothing, whatever waits for it. Only an
-// embedding or vision model may load, and only while that evicts nothing, except that inside a set
-// window vision work may have Radiance park idle models for it. It waits while the fleet can't be
-// read. Work for a cloud model goes through cloud instead, which has its own turn, rate cap and
-// backoff and no fleet to wait for.
+// embedding request and one of anything else at a time, so a vector never waits out a caption, only
+// to a model the fleet shows resident while no model is loading, waiting for room or waited for
+// (vision also only while no model runs anything, and inside the window or once nobody has used
+// Studio for the idle time), at most the rate cap between them, and each backing off while Radiance
+// is busy. A model that failed to load holds nothing, whatever waits for it. Only an embedding or
+// vision model may load, and only while that evicts nothing, except that inside a set window vision
+// work may have Radiance park idle models for it. It waits while the fleet can't be read. Work for
+// a cloud model goes through cloud instead, which has its own turn, rate cap and backoff and no
+// fleet to wait for.
 type Background struct {
 	load   func(context.Context) (Fleet, error)
 	cloud  *Background
@@ -123,16 +135,17 @@ type Background struct {
 	idle    atomic.Int64
 	touched atomic.Int64
 	spacing time.Duration
-	backoff Backoff
 	// poll is the longest wait before looking again: at a busy fleet, or for the window to open.
 	poll time.Duration
 	now  func() time.Time
-	turn chan struct{}
 
-	mu    sync.Mutex
-	last  time.Time
-	until time.Time
-	blind bool
+	// mu guards what follows, but not the lanes' turns.
+	mu           sync.Mutex
+	embeds, rest lane
+	// embedder is the model that last made embeddings, whose moments vision work doesn't wait out.
+	embedder string
+	last     time.Time
+	blind    bool
 	// wake closes and swaps when a GPU job finishes so fleet-blocked background work retries at once.
 	wake chan struct{}
 	// held is why each model's background work of each kind last waited, until it goes again.
@@ -152,9 +165,17 @@ func newBackground(load func(context.Context) (Fleet, error), window Window, per
 	perMinute = max(perMinute, 1)
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
-		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), wake: make(chan struct{}), held: map[heldKey]string{},
+		embeds: newLane(), rest: newLane(),
+		poll: 30 * time.Second, now: time.Now, wake: make(chan struct{}), held: map[heldKey]string{},
 	}
+}
+
+// lane is the lane work goes in.
+func (b *Background) lane(work Work) *lane {
+	if work == Embedding {
+		return &b.embeds
+	}
+	return &b.rest
 }
 
 // Wake nudges background workers waiting on a busy Radiance fleet so they re-check immediately
@@ -181,15 +202,16 @@ func (b *Background) wakeChan() <-chan struct{} {
 }
 
 // Do runs call, one request of background work for model, once it may go. It returns
-// call's error, or ctx's while waiting. It holds the turn while it reads the fleet, so the fleet
-// never shows its own requests, but not while it waits.
+// call's error, or ctx's while waiting. It holds its lane's turn while it reads the fleet, so the
+// fleet never shows that lane's own requests, but not while it waits.
 func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	if b.cloud != nil && CloudModel(model) {
 		return b.cloud.Do(ctx, work, model, call)
 	}
+	lane := b.lane(work)
 	for {
 		select {
-		case b.turn <- struct{}{}:
+		case lane.turn <- struct{}{}:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -206,7 +228,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		if fleetWait {
 			wake = b.wakeChan()
 		}
-		<-b.turn
+		<-lane.turn
 		if why != "" {
 			b.hold(model, work, why)
 		}
@@ -220,10 +242,15 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		case <-timer.C:
 		}
 	}
-	defer func() { <-b.turn }()
+	defer func() { <-lane.turn }()
 	b.hold(model, work, "")
+	if work == Embedding {
+		b.mu.Lock()
+		b.embedder = model
+		b.mu.Unlock()
+	}
 	err := call(WithBackground(ctx))
-	b.finish(err)
+	b.finish(lane, err)
 	return err
 }
 
@@ -238,7 +265,7 @@ func (b *Background) Now(ctx context.Context, model string, call func(context.Co
 		return b.cloud.Now(ctx, model, call)
 	}
 	b.mu.Lock()
-	backing := b.until.After(b.now())
+	backing := b.embeds.until.After(b.now())
 	b.mu.Unlock()
 	if backing {
 		return ErrHeld
@@ -333,7 +360,7 @@ func (b *Background) wait(work Work) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	wait := max(b.until.Sub(now), b.last.Add(b.spacing).Sub(now), 0)
+	wait := max(b.lane(work).until.Sub(now), b.last.Add(b.spacing).Sub(now), 0)
 	if work == Vision && !b.open(now) {
 		return max(wait, b.poll), "outside the window"
 	}
@@ -352,6 +379,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		slog.Info("Studio reads Radiance's fleet again")
 		b.blind = false
 	}
+	embedder := b.embedder
 	b.mu.Unlock()
 	switch {
 	case ctx.Err() != nil:
@@ -390,7 +418,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 				why += " for " + m.WaitingFor
 			}
 			return b.poll, why
-		case work == Vision && m.InFlight > 0:
+		case work == Vision && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
 			return b.poll, m.ID + " is running"
 		}
 	}
@@ -427,7 +455,7 @@ func (f Fleet) room(m FleetModel, work Work) bool {
 	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= need })
 }
 
-func (b *Background) finish(err error) {
+func (b *Background) finish(lane *lane, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.last = b.now()
@@ -441,14 +469,14 @@ func (b *Background) finish(err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 	case Busy(err):
-		starting := b.backoff.step == 0
-		delay := b.backoff.Fail(err)
-		b.until = b.last.Add(delay)
+		starting := lane.backoff.step == 0
+		delay := lane.backoff.Fail(err)
+		lane.until = b.last.Add(delay)
 		if starting {
 			slog.Warn(server+" can't take background AI work now; it backs off", "error", err, "retry", delay)
 		}
 	default:
-		if b.backoff.Reset() {
+		if lane.backoff.Reset() {
 			slog.Info(server + " has room again; background AI work resumes")
 		}
 	}

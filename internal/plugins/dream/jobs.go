@@ -69,6 +69,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {
 			return err
 		}
+		if err = s.keepRun(ctx, tx, a.ID, c.Kind, &m); err != nil {
+			return err
+		}
 		m.lean = lean
 		if err = s.steerByQuality(ctx, tx, a.ID, &m); err != nil {
 			return err

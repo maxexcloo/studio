@@ -490,6 +490,7 @@ func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position i
 	}
 	waiting, err := q.db.MoveWaiting(ctx, account, ids, position)
 	if err == nil {
+		q.Annotate(ctx, waiting)
 		store.QueueMoved.Publish(q.hub.Publish, account, waiting)
 	}
 	return waiting, err

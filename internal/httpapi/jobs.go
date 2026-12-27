@@ -241,6 +241,7 @@ func (a API) listJobs(ctx context.Context, account store.Account, in jobQuery) (
 			ids = append(ids, id)
 		}
 		jobs, err := a.DB.JobsByID(ctx, account.ID, ids)
+		a.Queue.Annotate(ctx, jobs)
 		return listPage[store.Job]{Items: jobs}, itemError(err)
 	}
 	before, limit, err := in.before()

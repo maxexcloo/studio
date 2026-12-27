@@ -225,6 +225,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		t.Fatal(err)
 	}
 	var visionCalls atomic.Int32
+	var asked atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/admin/fleet":
@@ -233,6 +234,8 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 			io.WriteString(w, `{"data":[{"id":"vis","state":"resident","capabilities":{"chat":true,"image":true,"grammar":true}}]}`)
 		case "/v1/chat/completions":
 			visionCalls.Add(1)
+			body, _ := io.ReadAll(r.Body)
+			asked.Store(string(body))
 			w.Header().Set("Content-Type", "text/event-stream")
 			reply := `{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"note":"none","brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`
 			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":"+strconv.Quote(reply)+"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
@@ -303,5 +306,19 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}
 	if aiScore != 8 || aiNote != "Matches coastal mood" || caption != "A calm harbour at sunrise." || described != gal.Version {
 		t.Fatalf("combined vision did not persist all fields: score=%d note=%q caption=%q described=%q want=%q", aiScore, aiNote, caption, described, gal.Version)
+	}
+	// Checked again, it keeps the caption it has.
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := asked.Load().(string)
+	if err := s.qualityStep(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if again := asked.Load().(string); !strings.Contains(first, `\"caption\"`) || strings.Contains(again, `\"caption\"`) || visionCalls.Load() != 2 {
+		t.Fatalf("a captioned picture was captioned again in %d calls: %s", visionCalls.Load(), again)
 	}
 }
