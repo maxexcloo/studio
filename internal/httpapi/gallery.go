@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log/slog"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -344,22 +343,7 @@ func (a API) undoVerdict(ctx context.Context, account store.Account, in mediaID)
 }
 
 func (a API) setVerdict(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, error) {
-	liking := verdict != nil && *verdict == "star"
-	wasStar := false
-	if liking {
-		if prev, err := a.DB.Media(ctx, account.ID, id); err == nil {
-			wasStar = prev.Verdict == "star"
-		}
-	}
-	item, err := a.DB.Verdict(ctx, account.ID, id, verdict)
-	if err == nil {
-		store.MediaVerdict.Publish(a.Events.Publish, account.ID, item)
-		if liking && !wasStar && a.Queue != nil {
-			if err := a.Queue.PromoteLiked(ctx, account, item.ID); err != nil {
-				slog.Warn("upgrade a liked bulk draft", "media", item.ID, "error", err)
-			}
-		}
-	}
+	item, err := a.Queue.Rate(ctx, account, id, verdict)
 	return item, itemError(err)
 }
 

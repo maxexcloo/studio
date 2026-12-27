@@ -795,23 +795,11 @@ func namedSet(ctx context.Context, db interface {
 	return id, err
 }
 
-// IsBulkImage reports whether media was made by a bulk image run (a batch of more than one image
-// job, or a single image job that asked for more than one image).
-func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages int) (bool, error) {
-	if minImages <= 0 {
-		return false, nil
-	}
-	var bulk bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
-		WHERE m.id = ?1 AND m.account_id = ?2 AND j.kind = 'image'
-		  AND (
-			coalesce(json_extract(j.request, '$.n'), 1) >= ?3
-			OR (SELECT coalesce(sum(coalesce(json_extract(j2.request, '$.n'), 1)), 0)
-				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.group_id = j.group_id AND j2.kind = 'image') >= ?3
-		  )
-	)`, id, account, minImages).Scan(&bulk)
-	return bulk, err
+// IsDraft reports whether an image was made small by a bulk run, whatever the account's setting is now.
+func (s *Store) IsDraft(ctx context.Context, account, id int64) (bool, error) {
+	var draft bool
+	err := s.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE id = ? AND account_id = ?", id, account).Scan(&draft)
+	return draft, err
 }
 
 // MaskedImage reports whether an image was made by an edit within a painted mask.

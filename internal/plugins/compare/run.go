@@ -371,6 +371,13 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 	}
 	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
+	if old != nil {
+		failed, err := s.Store.Job(ctx, a.ID, *old)
+		if err != nil {
+			return submission{}, err
+		}
+		job.Draft = failed.Draft
+	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		result, err := tx.ExecContext(ctx, `UPDATE comparison_variants SET job_id=?

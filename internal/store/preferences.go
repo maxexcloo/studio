@@ -253,16 +253,12 @@ func (Motion) Choices() []Motion {
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
-// DraftThreshold returns the minimum image count to draft at ~1K (0 when off) and the upgrade mode.
-func (p Preferences) DraftThreshold() (int, DraftMode) {
-	if p.DraftBulkMin == nil || *p.DraftBulkMin <= 0 {
-		return 0, DraftModeOff
+// DraftThreshold returns the minimum image count to draft at ~1K, 0 when off.
+func (p Preferences) DraftThreshold() int {
+	if p.DraftBulkMin == nil {
+		return 0
 	}
-	mode := DraftModeUpscale
-	if p.DraftBulkImages != nil && *p.DraftBulkImages == DraftModeRemake {
-		mode = DraftModeRemake
-	}
-	return *p.DraftBulkMin, mode
+	return *p.DraftBulkMin
 }
 
 func draftMinValid(v *int) bool {

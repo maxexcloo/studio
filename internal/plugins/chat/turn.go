@@ -533,7 +533,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, loading))
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
-		last, err := s.turn(work, a.ID, c, chosen)
+		last, err := s.turn(queue.WithRequest(work), a.ID, c, chosen)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
@@ -688,7 +688,7 @@ func (s *service) instruction() string {
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
-		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
+		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title and total so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
 		"When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. " +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given) without repeating earlier prompts unless asked for the same prompt word for word. " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +

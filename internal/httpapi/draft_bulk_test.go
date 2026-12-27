@@ -9,7 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -173,5 +178,82 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	var fallback store.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &fallback); err != nil || fallback.Kind != "upscale" || fallback.ParentID == nil || *fallback.ParentID != bulk2.Results[0].ID {
 		t.Fatalf("1K model remake should fall back to upscale: %+v %v", fallback, err)
+	}
+}
+
+// A request split across calls drafts as one, and its images stay drafts whatever the setting is
+// later, so every way to like one upgrades it, once.
+func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "library": library.Plugin{}, "mcp": mcp.Plugin{}},
+		map[string]config.Plugin{"compare": {Enabled: true}, "mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	events := apitest.Stream(t, f, "")
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).Token
+	call := func(tool, arguments string) {
+		t.Helper()
+		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp",
+			fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, tool, arguments),
+			map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}, 200)).Result
+		if reply.IsError {
+			t.Fatalf("%s %s: %+v", tool, arguments, reply)
+		}
+	}
+	finished := func(kind string) (job store.Job) {
+		t.Helper()
+		apitest.Until(t, events, func(e apitest.Event) bool {
+			return e.Kind == "job.done" && json.Unmarshal(e.Data, &job) == nil && job.Kind == kind
+		})
+		return job
+	}
+	upgraded := func(how string, id int64) {
+		t.Helper()
+		if up := finished("upscale"); up.ParentID == nil || *up.ParentID != id {
+			t.Fatalf("%s: liked draft %d but upscaled %+v", how, id, up)
+		}
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10}`, nil, 200).Body.Close()
+
+	// Five images of a request for forty, each prompt with a title and so a group of its own.
+	call("generate", `{"prompts":["a gum tree","a wattle","a banksia","a grevillea","a waratah"],"titles":["Gum","Wattle","Banksia","Grevillea","Waratah"],
+		"count":1,"size":"1536x1536","total":40,"models":["`+radiancefake.ImageModel+`"]}`)
+	var drafts []int64
+	for range 5 {
+		drafts = append(drafts, finished("image").Results[0].ID)
+	}
+	for _, id := range drafts {
+		if item, err := f.DB.Media(t.Context(), 1, id); err != nil || item.Settings.Size != "1024x1024" {
+			t.Fatalf("part of a bulk request made at %q: %v", item.Settings.Size, err)
+		}
+	}
+	// A small request is not bulk, though its images are as small.
+	call("generate", `{"prompts":["a fig","a lilly pilly"],"count":1,"size":"1024x1024","models":["`+radiancefake.ImageModel+`"]}`)
+	plain := finished("image").Results[0].ID
+	finished("image")
+
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":0}`, nil, 200).Body.Close()
+	call("gallery", fmt.Sprintf(`{"action":"like","ids":[%d,%d]}`, plain, drafts[0]))
+	upgraded("Chat and MCP's like", drafts[0])
+	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","ids":[%d]}`, drafts[1]), nil, 200).Body.Close()
+	upgraded("a selection's like", drafts[1])
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"wind","references":[{"id":%d,"role":"start"}]}}`,
+		radiancefake.VideoModel, drafts[2]), nil, 202).Body.Close()
+	upgraded("animating", drafts[2])
+
+	comparison := apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":"a gum tree","variants":[{"kind":"image","model":%q,"settings":{"count":1}},{"kind":"image","model":%q,"settings":{"count":1}}]}`,
+		radiancefake.ImageModel, radiancefake.ImageModel), nil, 202))
+	side := finished("image").Results[0].ID
+	finished("image")
+	apitest.Exec(t, f, "UPDATE media SET draft = 1 WHERE id = ?", side)
+	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/plugins/compare/comparisons/%d/winner", comparison.ID), fmt.Sprintf(`{"mediaId":%d}`, side), nil, 204).Body.Close()
+	upgraded("a comparison's pick", side)
+
+	var upscales int
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM jobs WHERE kind = 'upscale'").Scan(&upscales)
+	}); err != nil || upscales != 4 {
+		t.Fatalf("four liked drafts made %d upscales: %v", upscales, err)
 	}
 }
