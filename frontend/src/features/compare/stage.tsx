@@ -5,6 +5,8 @@ import { sound } from "../../lib/sound";
 import { Empty } from "../../ui/empty";
 import type { Layout } from "./compare";
 import { fit } from "./grid";
+import type { Matrix } from "./matrix";
+import { MatrixGrid } from "./matrix-grid";
 import { Side, SideBar } from "./side";
 import type { Side as SideOf } from "./sides";
 import { Split } from "./split";
@@ -23,6 +25,10 @@ const GAP = 8,
 export function Stage(props: {
   sides: SideOf[];
   layout: Layout;
+  /** The sides as prompts against models, which the grid lays out so. */
+  matrix?: Matrix;
+  /** Makes the rest of the models kept after a scout round. */
+  onContinue?: (models: string[]) => Promise<unknown>;
   winnerId?: number;
   /** Absent where no winner can be picked. */
   onPick?: (m: StoreMedia) => void;
@@ -62,36 +68,54 @@ export function Stage(props: {
     () =>
       void grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
   );
+  const side = (s: () => SideOf) => (
+    <Side
+      side={s()}
+      item={s().media}
+      ids={ids()}
+      selected={props.sides.length > 1 && selected()?.key === s().key}
+      winner={!!s().media && s().media!.id === props.winnerId}
+      aspect={aspect()}
+      heard={!sound.muted && selected()?.key === s().key}
+      onSelect={() => setTapped(s().key)}
+      onRetry={props.onRetry && (() => props.onRetry!(s()))}
+    />
+  );
   return (
     <>
       <div class="min-h-0 flex-1 px-2 md:px-4">
-        <div ref={box} class="size-full overflow-y-auto">
+        <div
+          ref={box}
+          class={[
+            "size-full overflow-y-auto",
+            { "@container-size overflow-x-auto": !!props.matrix },
+          ]}
+        >
           <Show
             when={props.layout === "split"}
             fallback={
-              <div
-                ref={grid}
-                class="grid min-h-full content-center justify-center gap-2 p-1"
-                style={{
-                  "grid-template-columns": `repeat(${cells().columns}, ${cells().width}px)`,
-                }}
+              <Show
+                when={props.matrix}
+                fallback={
+                  <div
+                    ref={grid}
+                    class="grid min-h-full content-center justify-center gap-2 p-1"
+                    style={{
+                      "grid-template-columns": `repeat(${cells().columns}, ${cells().width}px)`,
+                    }}
+                  >
+                    <For each={props.sides} keyed={(s) => s.key}>
+                      {(s) => side(s)}
+                    </For>
+                  </div>
+                }
               >
-                <For each={props.sides} keyed={(s) => s.key}>
-                  {(s) => (
-                    <Side
-                      side={s()}
-                      item={s().media}
-                      ids={ids()}
-                      selected={props.sides.length > 1 && selected()?.key === s().key}
-                      winner={!!s().media && s().media!.id === props.winnerId}
-                      aspect={aspect()}
-                      heard={!sound.muted && selected()?.key === s().key}
-                      onSelect={() => setTapped(s().key)}
-                      onRetry={props.onRetry && (() => props.onRetry!(s()))}
-                    />
-                  )}
-                </For>
-              </div>
+                {(matrix) => (
+                  <MatrixGrid matrix={matrix()} onContinue={props.onContinue}>
+                    {(s) => side(s)}
+                  </MatrixGrid>
+                )}
+              </Show>
             }
           >
             <Show when={split()} fallback={<Empty>Split Needs Two Finished Sides</Empty>}>

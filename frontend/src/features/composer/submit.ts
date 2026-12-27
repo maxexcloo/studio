@@ -155,7 +155,8 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   const varying = iterating() && varyingPrompt() && !d.compare;
   // A comparison of prompts runs its own.
-  const prompts = d.compare?.axis === "prompt" && d.compare.values.length > 0;
+  const prompts =
+    (d.compare?.axis === "prompt" || d.compare?.axis === "matrix") && d.compare.values.length > 0;
   return [
     !d.prompt.trim() &&
       !varying &&
@@ -262,7 +263,7 @@ export function useGenerate() {
       asked = job(),
       // A comparison of prompts is checked on its first, as it runs none of the draft's own.
       body =
-        d.compare?.axis === "prompt" && d.compare.values[0]
+        (d.compare?.axis === "prompt" || d.compare?.axis === "matrix") && d.compare.values[0]
           ? { ...asked, request: { ...asked.request, prompt: d.compare.values[0] } }
           : asked;
     try {
@@ -285,25 +286,35 @@ export function useGenerate() {
           seed = base.settings.seed ?? randomSeed();
         const vary = { axis, base, values: axis === "seed" ? values.map(Number) : values };
         const { id } = await compare.mutate({
-          prompt: axis === "prompt" ? values[0]! : d.prompt,
-          ...(axis === "lora"
+          prompt: axis === "prompt" || axis === "matrix" ? (values[0] ?? d.prompt) : d.prompt,
+          ...(axis === "matrix"
             ? {
-                variants: loraVariants(d.compare).map((run) => ({
-                  ...base,
-                  label: run.length
-                    ? run.map((l) => `${l.name} ${l.strength}`).join(" + ")
-                    : "Without",
-                  settings: {
-                    ...base.settings,
-                    seed,
-                    loras: [
-                      ...stack.filter((l) => !compared.has(l.name)),
-                      ...run.map((l) => ({ ...stack.find((s) => s.name === l.name), ...l })),
-                    ],
-                  },
-                })),
+                matrix: {
+                  base,
+                  prompts: values.length ? values : [d.prompt.trim()],
+                  models: d.compare.models ?? [],
+                  count: d.compare.count,
+                  scout: d.compare.scout,
+                },
               }
-            : { vary }),
+            : axis === "lora"
+              ? {
+                  variants: loraVariants(d.compare).map((run) => ({
+                    ...base,
+                    label: run.length
+                      ? run.map((l) => `${l.name} ${l.strength}`).join(" + ")
+                      : "Without",
+                    settings: {
+                      ...base.settings,
+                      seed,
+                      loras: [
+                        ...stack.filter((l) => !compared.has(l.name)),
+                        ...run.map((l) => ({ ...stack.find((s) => s.name === l.name), ...l })),
+                      ],
+                    },
+                  })),
+                }
+              : { vary }),
         });
         navigate(`/compare/${id}`);
       } else if (iterating()) {

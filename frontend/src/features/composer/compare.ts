@@ -36,14 +36,20 @@ export function strengthSweep(range?: number[]) {
 
 /** How many runs the comparison makes; none until a LoRA comparison has its LoRA. */
 export const variantCount = (c: Compare) =>
-  c.axis === "lora" ? loraVariants(c).length : c.values.length;
+  c.axis === "lora"
+    ? loraVariants(c).length
+    : c.axis === "matrix"
+      ? (c.values.length || 1) * (c.models?.length ?? 0) * (c.count ?? 1)
+      : c.values.length;
 
 /** Why the comparison can't run, or nothing. */
 export function compareProblem(c: Compare, p: MediaModel, all: MediaModel[]) {
   const n = variantCount(c);
   if (c.axis === "lora" && !c.loras?.length) return "Choose a LoRA to compare.";
+  if (c.axis === "matrix" && !c.models?.length) return "Choose the models to compare.";
   if (n < 2) return "Add at least two values to compare.";
-  const models = c.axis === "model" ? all.filter((m) => c.values.includes(m.id)) : [p];
+  const ids = c.axis === "model" ? c.values : c.axis === "matrix" ? c.models : undefined;
+  const models = ids ? all.filter((m) => ids.includes(m.id)) : [p];
   for (const m of models) {
     const blocked = stateOf(m.state).blocked;
     if (blocked) return `${m.name} ${blocked}`;

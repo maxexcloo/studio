@@ -25,7 +25,8 @@ export const randomSeed = () => Math.floor(Math.random() * 4e9);
 export type Kind = "image" | "video" | "audio";
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
 export type Compare = {
-  axis: "model" | "seed" | "lora" | "prompt" | "size";
+  axis: "model" | "seed" | "lora" | "prompt" | "size" | "matrix";
+  /** What the axis takes; a matrix's are its prompts, or none for the draft's own. */
   values: string[];
   /** The LoRA axis: each compared LoRA with its own strengths, on top of the rest of the stack. */
   loras?: { name: string; values: string[] }[];
@@ -33,6 +34,10 @@ export type Compare = {
   without?: boolean;
   /** Every combination of the compared LoRAs' strengths rather than each LoRA alone. */
   mix?: boolean;
+  /** The matrix axis: its models, how many images each prompt makes on each, and whether it waits after two a model. */
+  models?: string[];
+  count?: number;
+  scout?: boolean;
 };
 export type Draft = {
   prompt: string;
