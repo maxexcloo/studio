@@ -429,18 +429,6 @@ final class Composer {
     draft = next
   }
 
-  /// The places the model has for reference pictures as the draft stands.
-  var pictureSlots: [ReferenceSlot] { slots.filter { $0.role == .reference } }
-
-  /// Puts one of a character's pictures in the next free place, or takes it out.
-  func toggle(picture id: Int) {
-    if let held = pictureSlots.first(where: { draft.reference($0)?.item == id }) {
-      draft.empty(held)
-    } else if let free = pictureSlots.first(where: { draft.reference($0) == nil }) {
-      draft.fill(free, with: id)
-    }
-  }
-
   func holds(_ character: StoreCharacter) -> Bool {
     let words = character.appearance.trimmed
     return words.isEmpty ? character.pictures.values.contains(where: holds(picture:)) : draft.prompt.contains(words)

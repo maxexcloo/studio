@@ -80,8 +80,11 @@ struct DiscardsView: View {
         router.open(.item(ItemRoute(id: discard.id, ids: around(discard.id))))
       }
     } label: {
-      MediaTile(item: discard.item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(discard.id) },
-        badges: session.catalogue.preferences?.tileBadges != .never, whole: whole)
+      let preferences = session.catalogue.preferences
+      let titled = preferences?.tileCaptions != .never && !discard.item.title.isEmpty
+      MediaTile(
+        item: discard.item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(discard.id) },
+        note: titled ? TileNote(title: discard.item.title) : nil, badges: preferences?.tileBadges != .never, whole: whole)
         .equatable()
         .overlay(alignment: .top) {
           if let reason = discard.reason {

@@ -9,8 +9,6 @@ struct ModelPicker: View {
 
   @State private var search = ""
   @State private var recipes: LibraryRecipeList?
-  /// Whether the recipes show Update and Delete rather than being chosen.
-  @State private var editing = false
   @State private var naming = false
   @State private var name = ""
   /// The often liked settings being named; without them, the draft's own are.
@@ -36,7 +34,6 @@ struct ModelPicker: View {
     }
     .buttonStyle(.plain)
     .overlay { if families.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
-    .onChange(of: recipes?.items.isEmpty) { if $1 == true { editing = false } }
     .searchable(text: $search, prompt: "Search Models")
     .safeAreaInset(edge: .bottom) {
       NotReviewed(count: (session.catalogue.models[composer.kind] ?? []).count - composer.models.count, page: .models)
@@ -83,7 +80,7 @@ struct ModelPicker: View {
   @ViewBuilder private var recipeRows: some View {
     let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
     if !saved.isEmpty {
-      Section {
+      Section("Recipes") {
         ForEach(saved, id: \.name) { recipe in
           HStack(spacing: 16) {
             Button { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe } } label: {
@@ -103,8 +100,6 @@ struct ModelPicker: View {
           .labelStyle(.iconOnly)
           .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe) } }
         }
-      } header: {
-        SavedHeading(title: "Recipes", editing: $editing)
       }
     }
   }
@@ -237,49 +232,6 @@ struct NotReviewed: View {
   }
 }
 
-/// A recipe or stack to choose, or while its list is edited, to update with what the draft holds or delete.
-private struct SavedRow<Words: View>: View {
-  let editing: Bool
-  /// Whether the draft has anything to update it with.
-  let savable: Bool
-  let update: () -> Void
-  let delete: () -> Void
-  let choose: () -> Void
-  @ViewBuilder let words: Words
-
-  var body: some View {
-    if editing {
-      VStack(alignment: .leading, spacing: 8) {
-        words
-        HStack(spacing: 8) {
-          Button("Update", systemImage: "square.and.arrow.down", action: update).disabled(!savable)
-          Button("Delete", systemImage: "trash", role: .destructive, action: delete)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-      }
-    } else {
-      Button(action: choose) { words.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
-    }
-  }
-}
-
-private struct SavedHeading: View {
-  let title: String
-  @Binding var editing: Bool
-
-  var body: some View {
-    HStack {
-      Text(title)
-      Spacer()
-      Button(editing ? "Done" : "Edit") { withAnimation { editing.toggle() } }
-        .buttonStyle(.borderless)
-        .font(.subheadline)
-        .accessibilityLabel(editing ? "Finish Editing \(title)" : "Edit \(title)")
-    }
-  }
-}
-
 private struct ModelRow: View {
   let model: MediaModel
   let time: String?
@@ -330,7 +282,9 @@ struct RecentPrompts: View {
   @State private var search = ""
   @State private var prompts: [StorePromptRecord]?
   @State private var failure: String?
-  @State private var clearing = false
+  /// Cleared here, though Studio keeps them until Undo has passed.
+  @State private var cleared = false
+  @State private var notice: UndoNotice?
 
   private var field: String { negative ? "negative" : "prompt" }
 
@@ -394,14 +348,13 @@ struct RecentPrompts: View {
         Button("Pin Current", systemImage: "pin") { pinCurrent() }
           .disabled((negative ? composer.draft.negative : composer.draft.prompt).isEmpty)
           .help("Pin the Prompt You're Writing")
-        Button("Clear All", systemImage: "trash") { clearing = true }.disabled(!(prompts ?? []).contains { !$0.pinned })
+        Button("Clear All", systemImage: "trash") { clear() }.disabled(!(prompts ?? []).contains { !$0.pinned })
+          .help("Forget Every Prompt That Isn't Pinned")
       }
     }
-    .confirmationDialog("Clear Recent", isPresented: $clearing, titleVisibility: .visible) {
-      Button("Clear All", role: .destructive) { clear() }
-    } message: {
-      Text("Forgets every prompt that isn't pinned.")
-    }
+    .undoNotice($notice)
+    .onChange(of: notice) { if $1 == nil { forgetCleared() } }
+    .onDisappear { forgetCleared() }
     .task(id: search) {
       if !search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return } }
       await load()
@@ -420,7 +373,8 @@ struct RecentPrompts: View {
 
   private func load() async {
     do {
-      prompts = try await session.send(API.getPrompts(field: field, kind: composer.kind.rawValue, q: search.isEmpty ? nil : search))
+      let found = try await session.send(API.getPrompts(field: field, kind: composer.kind.rawValue, q: search.isEmpty ? nil : search))
+      prompts = cleared ? found.filter(\.pinned) : found
       failure = nil
     } catch is CancellationError {
     } catch { failure = error.localizedDescription }
@@ -451,6 +405,16 @@ struct RecentPrompts: View {
 
   private func clear() {
     prompts?.removeAll { !$0.pinned }
+    cleared = true
+    notice = UndoNotice(text: "Recent cleared") {
+      cleared = false
+      Task { await load() }
+    }
+  }
+
+  private func forgetCleared() {
+    guard cleared else { return }
+    cleared = false
     change { _ = try await session.send(API.deletePrompts(field: field, kind: composer.kind.rawValue)) }
   }
 

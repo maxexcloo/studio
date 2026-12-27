@@ -30,19 +30,6 @@ nonisolated enum CharacterRole: String, CaseIterable, Identifiable {
   var sheet: Bool { self == .turnaround || self == .expressions }
 }
 
-nonisolated extension StoreCharacter {
-  func picture(_ role: CharacterRole) -> Int? {
-    switch role {
-    case .face: face
-    case .body: body
-    case .turnaround: turnaround
-    case .angle: angle
-    case .expressions: expressions
-    case .scene: scene
-    }
-  }
-}
-
 /// A character being made or edited.
 nonisolated struct Making: Equatable {
   enum Step: String, CaseIterable, Identifiable {
