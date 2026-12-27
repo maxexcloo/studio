@@ -22,6 +22,16 @@ nonisolated struct MediaFile: Transferable, Sendable {
     self.clean = clean
   }
 
+  /// A video as a GIF, which Studio makes as it is asked for.
+  init(gif item: StoreMedia, client: StudioClient) {
+    self.init(item: item, client: client)
+    self = Self(id: id, name: name.replacing(/\.\w+$/, with: "") + ".gif", type: .gif, client: client)
+  }
+
+  private init(id: Int, name: String, type: UTType, client: StudioClient) {
+    (self.id, self.name, self.type, self.client) = (id, name, type, client)
+  }
+
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(exportedContentType: .item) { SentTransferredFile(try await $0.fetch()) }
       .suggestedFileName { $0.name }
@@ -29,7 +39,8 @@ nonisolated struct MediaFile: Transferable, Sendable {
 
   /// The file in a folder of its own, under its name.
   func fetch() async throws -> URL {
-    let file = try await client.download(API.getMediaFile(id: String(id), size: clean ? "clean" : nil))
+    let file = try await client.download(
+      type == .gif ? API.getMediaGif(id: String(id)) : API.getMediaFile(id: String(id), size: clean ? "clean" : nil))
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let named = folder.appending(path: name)
@@ -56,12 +67,21 @@ extension Session {
   }
 
   func save(_ items: [StoreMedia]) {
-    let files = items.filter(canSave).map { (file: MediaFile(item: $0, client: account.client, clean: false), video: $0.kind == "video") }
+    save(files: items.filter(canSave).map { MediaFile(item: $0, client: account.client, clean: false) })
+  }
+
+  func saveGif(of item: StoreMedia) {
+    notice = "Making GIF…"
+    save(files: [MediaFile(gif: item, client: account.client)])
+  }
+
+  private func save(files: [MediaFile]) {
     guard !files.isEmpty else { return }
     Task {
       await perform {
         #if os(iOS)
-          for (file, video) in files {
+          for file in files {
+            let video = file.type.conforms(to: .movie)
             let url = try await file.fetch()
             defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             try await PHPhotoLibrary.shared().performChanges { @Sendable in
@@ -72,8 +92,8 @@ extension Session {
           }
           notice = files.count == 1 ? "Saved to Photos" : "Saved \(files.count) to Photos"
         #else
-          guard let to = destination(for: files.map(\.file.name)) else { return }
-          for (file, _) in files {
+          guard let to = destination(for: files.map(\.name)) else { return }
+          for file in files {
             let from = try await file.fetch()
             let place = files.count == 1 ? to : to.appending(path: file.name)
             if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }

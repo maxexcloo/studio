@@ -9,6 +9,7 @@
     let session: Session
     let columns: Int
     let insets: EdgeInsets
+    let look: TileLook
     @Binding var selection: Set<Int>?
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
@@ -54,6 +55,7 @@
           guard let self else { return }
           grid.selection = Set(ids.joined())
         }
+        view.pasted = { [weak self] in self?.grid.session.importClipboard() }
         view.asked = { [weak self] path in
           guard let self, let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return nil }
           return MenuGroup.menu(grid.menu(item)) { [weak self] in self?.share($0, from: path) }
@@ -85,7 +87,7 @@
 
       private func fill(_ tile: TileItem, with id: Int) {
         guard let item = grid.list.item(id) else { return }
-        tile.show(item, pixels: pixels, session: grid.session, selecting: grid.selection != nil)
+        tile.show(item, pixels: pixels, session: grid.session, selecting: grid.selection != nil, look: grid.look)
       }
 
       func update(to grid: CollectionGrid) {
@@ -275,6 +277,9 @@
 
     override func selectAll(_ sender: Any?) { all() }
 
+    var pasted: () -> Void = {}
+    @objc func paste(_ sender: Any?) { pasted() }
+
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       // The keys work from the start, unless someone is typing.
@@ -407,24 +412,27 @@
         tile.marked = isSelected
       } }
 
-    func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool) {
+    func show(_ item: StoreMedia, pixels: Double, session: Session, selecting: Bool, look: TileLook) {
+      let note = look.notes[item.id]
+      tile.picture.contentsGravity = look.whole ? .resizeAspect : .resizeAspectFill
+      tile.picture.isOpaque = !look.whole
       tile.selecting = selecting
       if item.kind == "audio" {
         loader.clear()
         tile.picture.contents = nil
-        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: pixels / tile.scale)), session)
-        tile.mark(nil, nil, nil)
+        tile.host(MediaTile(item: item, size: CGSize(width: pixels / tile.scale, height: pixels / tile.scale), note: note, badges: look.badges), session)
+        tile.mark(nil, nil, nil, nil, nil)
       } else {
         tile.host(nil, session)
         loader.load(item, pixels: pixels, from: session.account.images) { [tile] image in tile.set(image) }
         tile.mark(
-          item.liked ? "hand.thumbsup.fill" : item.disliked ? "hand.thumbsdown.fill" : nil, item.length,
-          item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil })
+          !look.badges ? nil : item.liked ? "hand.thumbsup.fill" : item.disliked ? "hand.thumbsdown.fill" : nil,
+          look.badges ? item.length : nil, look.badges ? item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil } : nil, note?.differs, note?.day)
       }
       tile.select(selecting ? isSelected : nil)
       tile.marked = isSelected
       tile.setAccessibilityLabel(item.label)
-      tile.setAccessibilityValue(item.tileValue)
+      tile.setAccessibilityValue([item.tileValue, note?.differs, note?.day].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
     }
   }
 
@@ -492,7 +500,7 @@
       }
     }
 
-    func mark(_ rating: String?, _ length: String?, _ pile: String?) {
+    func mark(_ rating: String?, _ length: String?, _ pile: String?, _ note: String?, _ day: String?) {
       badge("rating", rating) { name in
         let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage())
         view.symbolConfiguration = NSImage.SymbolConfiguration(textStyle: .caption1)
@@ -501,6 +509,8 @@
       }
       badge("length", length, Self.text)
       badge("pile", pile, Self.text)
+      badge("note", note, Self.text)
+      badge("day", day, Self.text)
       needsLayout = true
     }
 
@@ -508,6 +518,7 @@
       let view = NSTextField(labelWithString: value)
       view.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
       view.textColor = .white
+      view.lineBreakMode = .byTruncatingTail
       return view
     }
 
@@ -567,6 +578,17 @@
       if let tick {
         tick.setFrameSize(tick.fittingSize)
         tick.setFrameOrigin(CGPoint(x: bounds.maxX - tick.frame.width - edge, y: bounds.maxY - tick.frame.height - edge))
+      }
+      func fit(_ name: String, before others: [NSView?]) -> NSView? {
+        guard let view = badges[name] else { return nil }
+        let end = others.compactMap { $0 }.filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.maxX
+        view.setFrameSize(CGSize(width: min(view.intrinsicContentSize.width, max(0, end - edge * 2)), height: view.frame.height))
+        return view
+      }
+      if let day = fit("day", before: [badges["pile"], high == edge ? badges["length"] : nil]) { day.setFrameOrigin(CGPoint(x: edge, y: edge)) }
+      if let note = fit("note", before: [tick, high == edge ? nil : badges["length"]]) {
+        note.setFrameOrigin(CGPoint(x: edge, y: bounds.maxY - note.frame.height - edge))
+        badges["rating"]?.setFrameOrigin(CGPoint(x: edge, y: note.frame.minY - size("rating").height - 3))
       }
     }
   }

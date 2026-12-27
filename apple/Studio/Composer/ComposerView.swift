@@ -220,6 +220,7 @@ private struct PromptSection: View {
         }
         .font(.subheadline)
       }
+      ReviewRow(composer: composer)
       tools
       if composer.caps?.negative == true {
         HStack(alignment: .firstTextBaseline) {
@@ -563,9 +564,13 @@ private struct SizePicker: View {
         }
       }
       .scrollIndicators(.hidden)
-      if model.cloud, !model.resolutions.isEmpty {
-        Picker("Resolution", selection: Binding { composer.draft.resolution ?? model.resolutions[0] } set: { composer.draft.resolution = $0 }) {
-          ForEach(model.resolutions, id: \.self) { Text(ModelProfile.resolutionName($0)).tag($0) }
+      let resolutions = composer.draft.resolutions(of: model)
+      if model.cloud, let first = resolutions.first {
+        Picker(
+          "Resolution",
+          selection: Binding { composer.draft.resolution.flatMap { resolutions.contains($0) ? $0 : nil } ?? first } set: { composer.draft.resolution = $0 }
+        ) {
+          ForEach(resolutions, id: \.self) { Text(ModelProfile.resolutionName($0)).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -879,6 +884,8 @@ private struct GenerateBar: View {
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 8)
+    // It stands over the draft, which needs the room at the largest sizes.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .task(id: composer.estimated) { await composer.readEstimate() }
   }
 
@@ -897,5 +904,45 @@ private struct GenerateBar: View {
 
   private static func time(_ seconds: Double) -> String {
     Duration.seconds(max(1, seconds.rounded())).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+  }
+}
+
+/// Changes and LoRAs offered beneath a prompt the assistant wrote, until it is typed over.
+private struct ReviewRow: View {
+  @Environment(Session.self) private var session
+  let composer: Composer
+
+  var body: some View {
+    if let review = composer.review, composer.busy == nil, review.prompt == composer.draft.prompt,
+      review.reading > 0 || !review.changes.isEmpty || !review.loras.isEmpty
+    {
+      HStack(spacing: 8) {
+        ScrollView(.horizontal) {
+          HStack(spacing: 8) {
+            ForEach(review.loras, id: \.name) { pick in
+              let on = composer.draft.loras.contains { $0.name == pick.name }
+              Button(session.catalogue.loras[pick.name]?.name ?? pick.name, systemImage: on ? "checkmark" : "square.stack.3d.up") {
+                composer.toggle(lora: pick)
+              }
+              .accessibilityAddTraits(on ? .isSelected : [])
+              .help(pick.reason)
+            }
+            ForEach(review.changes, id: \.label) { step in
+              Button(step.label, systemImage: "sparkles") { composer.change(step.request) }.help(step.brief ?? step.request)
+            }
+            if review.reading > 0 {
+              ProgressView().controlSize(.small)
+              if review.changes.isEmpty, review.loras.isEmpty { Text("Reviewing prompt…").foregroundStyle(.secondary) }
+            }
+          }
+          .buttonStyle(.bordered)
+          .font(.subheadline)
+        }
+        .scrollIndicators(.hidden)
+        Button("Dismiss Suggestions", systemImage: "xmark") { composer.endReview() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Prompt Review")
+    }
   }
 }

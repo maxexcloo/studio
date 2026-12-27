@@ -46,6 +46,7 @@ struct CompareView: View {
     model.sides.first { $0.id == tapped } ?? model.sides.first { $0.media != nil && $0.media?.id == model.comparison?.winnerId }
       ?? model.sides.first
   }
+  private func split(_ side: Side) -> SplitSide { SplitSide(id: side.id, label: side.label, media: side.media) }
   private var done: [Side] { model.sides.filter { $0.media != nil } }
   private var split: Bool { layout == .split && done.count > 1 }
   /// The split's left side is the selected one, so the actions are for it.
@@ -112,7 +113,8 @@ struct CompareView: View {
     default:
       if layout == .split {
         if let left, let right {
-          SplitView(sides: done, left: left, right: right, control: control, muted: muted) { side, onLeft in
+          SplitView(
+            sides: done.map(split), left: split(left), right: split(right), control: control, muted: muted) { side, onLeft in
             if onLeft { tapped = side.id } else { against = side.id }
           }
         } else {

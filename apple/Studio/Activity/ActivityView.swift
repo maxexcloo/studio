@@ -13,6 +13,9 @@ struct ActivityView: View {
     NavigationStack {
       List {
         notices
+        if !session.uploads.isEmpty {
+          Section("Uploads") { ForEach(session.uploads) { UploadRow(upload: $0) } }
+        }
         if !queue.downloads.isEmpty {
           Section("Downloads") { ForEach(queue.downloads, id: \.id) { DownloadRow(file: $0) } }
         }
@@ -82,7 +85,7 @@ struct ActivityView: View {
   }
 
   @ViewBuilder private var placeholder: some View {
-    if queue.isEmpty {
+    if queue.isEmpty, session.uploads.isEmpty {
       if queue.loaded {
         ContentUnavailableView("No Activity", systemImage: "checkmark.circle", description: Text("Work shows here while it runs."))
           .allowsHitTesting(false)
@@ -145,17 +148,19 @@ private struct QueueSectionView: View {
       .onMove(perform: moving)
     } header: {
       HStack {
-        Text(section.title)
+        Text(section.title).lineLimit(1).fixedSize()
         Spacer()
         if section.part == .failed {
           let groups = section.runs.map(\.group)
           if section.runs.contains(where: { $0.jobs.contains { $0.job.retryable } }) {
-            Button("Retry All") { session.queue.retryFailed(groups) }
+            Button { session.queue.retryFailed(groups) } label: { Text("Retry All").frame(minHeight: 44).contentShape(.rect) }
           }
-          Button("Clear All") { session.queue.clearFailed(groups) }.padding(.leading, 8)
+          Button { session.queue.clearFailed(groups) } label: { Text("Clear All").frame(minHeight: 44).contentShape(.rect) }.padding(.leading, 8)
         }
       }
       .font(.subheadline)
+      .lineLimit(1)
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
       .textCase(nil)
     }
   }
@@ -387,7 +392,34 @@ private struct ServicesSection: View {
   }
 }
 
-// MARK: Downloads
+// MARK: Files
+
+/// A file being imported, or one that couldn't be.
+private struct UploadRow: View {
+  @Environment(Session.self) private var session
+  let upload: Upload
+
+  var body: some View {
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(upload.name).font(.subheadline).lineLimit(1)
+        Text(upload.problem ?? (upload.sending ? "Uploading" : "Waiting"))
+          .font(.caption).foregroundStyle(upload.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red)).lineLimit(2)
+      }
+      Spacer()
+      if upload.sending {
+        ProgressView().controlSize(.small)
+      } else {
+        Group {
+          if upload.problem != nil { Button("Retry", systemImage: "arrow.clockwise") { session.retry(upload) } }
+          Button("Clear", systemImage: "xmark") { session.uploads.removeAll { $0.id == upload.id } }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+      }
+    }
+  }
+}
 
 /// A file coming onto Radiance's disks, or moving between them.
 private struct DownloadRow: View {

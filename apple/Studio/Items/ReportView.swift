@@ -24,7 +24,7 @@ struct ReportView: View {
           choice(Self.elsewise)
           if chosen.contains(Self.elsewise) { TextField("Issue", text: $other, prompt: Text("Describe the issue"), axis: .vertical).labelsHidden() }
         } header: {
-          Text("What's wrong with \(item.map { $0.title.isEmpty ? "this \($0.kind)" : $0.title } ?? "it")?").textCase(nil)
+          Text("What's wrong with this \(item.map { $0.kind == "audio" ? "sound" : $0.kind } ?? "item")?").textCase(nil)
         } footer: {
           Text("Studio learns from reports and can fix it on another run.")
         }

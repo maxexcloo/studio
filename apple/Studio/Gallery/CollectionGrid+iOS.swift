@@ -8,6 +8,7 @@
     let session: Session
     let columns: Int
     let insets: EdgeInsets
+    let look: TileLook
     @Binding var selection: Set<Int>?
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
@@ -74,13 +75,14 @@
       private func fill(_ cell: UICollectionViewCell, with id: Int) {
         guard let item = grid.list.item(id) else { return }
         if let cell = cell as? TileCell {
-          cell.show(item, pixels: pixels, images: grid.session.account.images)
+          cell.show(item, pixels: pixels, images: grid.session.account.images, look: grid.look)
         } else {
           let size = CGSize(width: side, height: side)
           let session = grid.session
+          let look = grid.look
           cell.configurationUpdateHandler = { cell, state in
             cell.contentConfiguration = UIHostingConfiguration {
-              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil).environment(session)
+              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges).environment(session)
             }
             .margins(.all, 0)
           }
@@ -318,6 +320,8 @@
     private lazy var mark = badge(UIImageView())
     private lazy var length = badge(UILabel())
     private lazy var pile = badge(UILabel())
+    private lazy var note = badge(UILabel())
+    private lazy var day = badge(UILabel())
     private lazy var shade = UIView()
     private lazy var tick = badge(UIImageView())
 
@@ -338,21 +342,32 @@
       loader.clear()
     }
 
-    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline) {
+    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline, look: TileLook) {
+      picture.contentMode = look.whole ? .scaleAspectFit : .scaleAspectFill
+      picture.backgroundColor = look.whole ? .clear : .quaternarySystemFill
       loader.load(item, pixels: pixels, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
-      let rated = item.liked || item.disliked
+      let rated = look.badges && (item.liked || item.disliked)
       if rated {
         mark.image = item.liked ? Self.liked : Self.disliked
         mark.sizeToFit()
       }
       set(mark, shown: rated)
-      if let text = item.length { write(text, on: length) }
-      set(length, shown: item.length != nil)
-      let stack = item.stack ?? 1
+      let lasting = look.badges ? item.length : nil
+      if let lasting { write(lasting, on: length) }
+      set(length, shown: lasting != nil)
+      let stack = look.badges ? item.stack ?? 1 : 1
       if stack > 1 { write("\(stack)", on: pile, symbol: "square.stack") }
       set(pile, shown: stack > 1)
+      let words = look.notes[item.id]
+      if words != nil || noted {
+        noted = true
+        if let text = words?.differs { write(text, on: note) }
+        note.isHidden = words?.differs == nil
+        if let text = words?.day { write(text, on: day) }
+        day.isHidden = words?.day == nil
+      }
       accessibilityLabel = item.label
-      accessibilityValue = item.tileValue
+      accessibilityValue = [item.tileValue, words?.differs, words?.day].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
       setNeedsLayout()
     }
 
@@ -397,6 +412,7 @@
       if shown { made = true }
     }
     private var made = false
+    private var noted = false
 
     override func updateConfiguration(using state: UICellConfigurationState) {
       if state.isEditing || selecting {
@@ -430,6 +446,19 @@
         shade.frame = bounds
         tick.frame.origin = CGPoint(x: bounds.maxX - tick.bounds.width - edge, y: bounds.maxY - tick.bounds.height - edge)
         if made, !length.isHidden, !tick.isHidden { length.frame.origin.y = edge }
+      }
+      if noted {
+        // Each stops short of what shares its edge.
+        let foot = [made && !length.isHidden && length.frame.minY > edge ? length.frame.minX : nil, selecting && !tick.isHidden ? tick.frame.minX : nil]
+        let head = [made && !pile.isHidden ? pile.frame.minX : nil, made && !length.isHidden && length.frame.minY <= edge ? length.frame.minX : nil]
+        func fit(_ view: UILabel, before others: [CGFloat?]) {
+          view.frame.size.width = min(view.bounds.width, max(0, (others.compactMap { $0 }.min() ?? bounds.maxX) - edge * 2))
+        }
+        fit(note, before: foot)
+        fit(day, before: head)
+        note.frame.origin = CGPoint(x: edge, y: bounds.maxY - note.bounds.height - edge)
+        day.frame.origin = CGPoint(x: edge, y: edge)
+        if made, !mark.isHidden, !note.isHidden { mark.frame.origin.y = note.frame.minY - mark.bounds.height - 3 }
       }
     }
   }
