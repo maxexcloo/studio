@@ -192,13 +192,13 @@
 
   /// A picture's tile with Animate on it.
   private final class StepTile: TileItem {
-    private var animate: CornerButton?
+    private var animate: AnimateButton?
 
     override func preferredLayoutAttributesFitting(_ given: NSCollectionViewLayoutAttributes) -> NSCollectionViewLayoutAttributes { given }
 
     func offer(_ item: StoreMedia, animate run: ((StoreMedia) -> Void)?) {
       if run != nil, animate == nil {
-        let button = CornerButton()
+        let button = AnimateButton()
         view.addSubview(button)
         animate = button
       }
@@ -210,7 +210,7 @@
 
   /// Animate over a picture's corner: one drawn symbol, as a system button for each tile takes several
   /// milliseconds to make.
-  private final class CornerButton: NSView {
+  private final class AnimateButton: NSView {
     var run: () -> Void = {}
 
     private static let symbol: NSImage = {
