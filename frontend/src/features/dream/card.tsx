@@ -9,7 +9,7 @@ import { dateTime, duration } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaCaption, mediaLoraNames, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
@@ -39,7 +39,7 @@ export const modelOf = (card: DreamCard, modelName: Named, media?: number) => {
   const item = job?.media?.find((m) => m.id === media) ?? job?.media?.[0];
   return resolvedModelName(modelName, job?.model ?? item?.model, job?.modelName, item?.modelName);
 };
-type Inputs = { sides?: { label?: string }[] } | null;
+type Inputs = { sides?: { label?: string; model?: string }[] } | null;
 /** A LoRA's Library name by its ID: `useLoraTitles()`. */
 type Titled = (id: string) => string | undefined;
 /**
@@ -56,7 +56,8 @@ export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, lor
     media.modelName,
   );
   if (job && card.axis === "model") return model;
-  const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
+  const sides = (card.inputs as Inputs)?.sides;
+  const label = ownLabel(job?.label || sides?.[side]?.label, sides);
   if (!label) return job && model;
   const name = (id: string) =>
     loraTitle(id) ?? mediaOf(card).find((m) => m.loraNames?.[id])?.loraNames?.[id] ?? id;

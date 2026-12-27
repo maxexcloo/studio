@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -72,7 +73,7 @@ func (a API) facets(ctx context.Context, account store.Account, in filterQuery) 
 			familySource = wider.Models
 		}
 	}
-	facets.Families = familyFacets(familySource, library.LoadModelFamilies(ctx, a.Radiance, a.DB))
+	facets.Families = familyFacets(familySource, library.LoadModelFamilies(ctx, a.Radiance, a.DB), filter.Families)
 	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
@@ -91,16 +92,23 @@ func (a API) facets(ctx context.Context, account store.Account, in filterQuery) 
 	return facets, nil
 }
 
-func familyFacets(models []store.FacetValue, families library.ModelFamilies) []store.FacetValue {
+// familyFacets counts the models' families, those that read the same as one, by a chosen key where
+// one is.
+func familyFacets(models []store.FacetValue, families library.ModelFamilies, chosen []string) []store.FacetValue {
 	counts := map[string]int{}
 	for _, m := range models {
 		if fam := families.Family(m.Value); fam != "" {
 			counts[fam] += m.Count
 		}
 	}
-	out := make([]store.FacetValue, 0, len(counts))
+	byLabel := map[string]int{}
 	for fam, n := range counts {
-		out = append(out, store.FacetValue{Value: fam, Count: n, Label: families.Label(fam)})
+		byLabel[families.Label(fam)] += n
+	}
+	out := make([]store.FacetValue, 0, len(byLabel))
+	for _, fam := range families.Distinct(slices.Sorted(maps.Keys(counts)), chosen) {
+		label := families.Label(fam)
+		out = append(out, store.FacetValue{Value: fam, Count: byLabel[label], Label: label})
 	}
 	slices.SortFunc(out, func(a, b store.FacetValue) int {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))

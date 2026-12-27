@@ -414,7 +414,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 			if out.Total, err = countCards(ctx, tx, a.ID, view, f, cursor); err != nil {
 				return err
 			}
-			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, f.status, modelFamilies, nameOf); err != nil {
+			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, f.status, f.family, modelFamilies, nameOf); err != nil {
 				return err
 			}
 		}
@@ -459,7 +459,7 @@ func nameCards(cards []card, families library.ModelFamilies, nameOf func(string)
 const setAsideSQL = `c.status='decided' AND c.decided_by='dream' AND EXISTS (SELECT 1 FROM dream_members dm JOIN media m ON m.id=dm.media_id WHERE dm.card_id=c.id AND dm.choice='pass' AND m.hidden AND m.deleted_at IS NULL)`
 
 // readFacets reads what the deck's cards of a kind differ by, and counts any Dream set aside.
-func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status, family string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
 	statusSQL := "c.status='ready'"
 	if status == "discarded" {
 		statusSQL = setAsideSQL
@@ -557,6 +557,8 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, status str
 	}
 	if len(out.Families) > 0 {
 		out.FamilyNames = make(map[string]string, len(out.Families))
+		// Families that read the same are one choice, by the key already chosen where one is.
+		out.Families = families.Distinct(out.Families, []string{family})
 		for _, fam := range out.Families {
 			out.FamilyNames[fam] = families.Label(fam)
 		}

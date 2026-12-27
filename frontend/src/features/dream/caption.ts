@@ -42,6 +42,10 @@ export function sideLabel(axis: string | undefined, label: string, name: (id: st
   return id ? `${lead} ${name(id)}` : label.split(" + ").map(name).join(" + ");
 }
 
+/** A side's label unless it is only a model's ID, as older cards label theirs. */
+export const ownLabel = (label?: string, sides?: { model?: string }[]) =>
+  sides?.some((s) => s.model === label) ? undefined : label;
+
 /** The Library names (with strength) of any LoRAs `media` used, skipping unnamed raw IDs. */
 export const mediaLoraNames = (
   media?: StoreMedia,

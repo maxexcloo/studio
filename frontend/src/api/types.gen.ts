@@ -3507,7 +3507,7 @@ export type ChatInspection = { "issue"?: string; "reason"?: string; "status": st
 
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
 
-export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
+export type ChatLoraPick = { "name": string; "reason": string; "strength": number; "title"?: string; };
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
