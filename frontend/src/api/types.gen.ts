@@ -3483,9 +3483,9 @@ export type CivitaiSyncStatus = { "failed"?: string; "syncedAt"?: number; "synci
 
 export type CivitaiUsedResource = { "baseModel": string; "description"?: string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
 
-export type CivitaiWaitingRun = { "createdAt": number; "error"?: string; "id": number; "kind": string; "loras": Array<string> | null; "media"?: number; "model": string; };
-
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
+
+export type CivitaiWaitingRun = { "createdAt": number; "error"?: string; "id": number; "kind": string; "loras": Array<string> | null; "media"?: number; "model": string; };
 
 export type CloudCreditAmount = { "available": number; "currency": string; };
 

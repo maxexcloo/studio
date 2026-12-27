@@ -1,8 +1,23 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { CivitaiUsedResource, LibraryEntry } from "../../api/types.gen";
 import type { MediaModel } from "../../queries/models";
-import { cloneLoras, cloneRequest } from "./clone-plan";
+
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+vi.stubGlobal("document", {
+  documentElement: { toggleAttribute() {} },
+  addEventListener() {},
+  visibilityState: "visible",
+});
+vi.stubGlobal("localStorage", {
+  getItem: () => null,
+  setItem() {},
+  removeItem() {},
+});
+vi.stubGlobal("addEventListener", () => {});
+vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
+
+const { cloneLoras, cloneRequest } = await import("./clone-plan");
 
 const used = (ref: string, type: string, name: string, libraryId?: string) =>
   ({
