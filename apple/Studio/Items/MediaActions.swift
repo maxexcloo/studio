@@ -26,7 +26,7 @@ extension Session {
       } else {
         try await bulk("delete", ids)
       }
-      openLists.forEach { $0.remove(Set(ids)) }
+      tell(.galleryPurged(StoreIDs(ids: ids)))
     }
   }
 
@@ -60,7 +60,13 @@ extension Session {
     }
   }
 
-  private func show(_ item: StoreMedia) { openLists.forEach { $0.show(item) } }
+  private func show(_ item: StoreMedia) { tell(.mediaUpdated(item)) }
+}
+
+nonisolated extension StoreIDs {
+  init(ids: [Int]) {
+    self = try! JSONDecoder().decode(Self.self, from: JSONEncoder().encode(["ids": ids]))
+  }
 }
 
 /// An item's menu, in one order on every screen: opening it, making from it, rating, organising,
@@ -83,9 +89,6 @@ struct ItemMenu<Opening: View, Making: View>: View {
         Button("Edit…", systemImage: "paintbrush") { create(.edit(item.id)) }
       }
       Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
-      if item.kind != "audio" {
-        Button("Upscale…", systemImage: "arrow.up.left.and.arrow.down.right") { create(.upscale(item.id)) }
-      }
       making
     }
     Section {
