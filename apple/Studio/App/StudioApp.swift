@@ -2,6 +2,11 @@ import SwiftUI
 
 @main
 struct StudioApp: App {
+  #if os(iOS)
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #else
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #endif
   @State private var app = AppModel()
 
   init() {
@@ -13,7 +18,10 @@ struct StudioApp: App {
     WindowGroup {
       RootView()
         .environment(app)
-        .task { await app.start() }
+        .task {
+          await app.start()
+          delegate.app = app
+        }
     }
     #if os(macOS)
       .defaultSize(width: 1280, height: 860)

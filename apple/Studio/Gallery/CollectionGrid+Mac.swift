@@ -1,6 +1,7 @@
 #if os(macOS)
   import StudioKit
   import SwiftUI
+  import UniformTypeIdentifiers
 
   struct CollectionGrid: NSViewRepresentable {
     let sections: [GridSection]
@@ -179,7 +180,7 @@
       func collectionView(_ view: NSCollectionView, pasteboardWriterForItemAt path: IndexPath) -> (any NSPasteboardWriting)? {
         guard let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return nil }
         let file = MediaFile(item: item, client: grid.session.account.client)
-        return NSFilePromiseProvider(fileType: file.type.identifier, delegate: Promise(file)).keepingDelegate()
+        return DraggedItem(file)
       }
 
       // MARK: Scrolling
@@ -275,11 +276,25 @@
     }
   }
 
-  extension NSFilePromiseProvider {
-    /// The provider holds its delegate weakly, so its own user info keeps it.
-    fileprivate func keepingDelegate() -> Self {
-      userInfo = delegate
-      return self
+  /// An item leaving the grid: its file for other apps, and itself for Studio's own screens.
+  private nonisolated final class DraggedItem: NSFilePromiseProvider, @unchecked Sendable {
+    private static let own = NSPasteboard.PasteboardType(UTType.studioItem.identifier)
+    private var id = 0
+    /// The provider holds its delegate weakly.
+    private var promise: Promise?
+
+    @MainActor convenience init(_ file: MediaFile) {
+      let promise = Promise(file)
+      self.init(fileType: file.type.identifier, delegate: promise)
+      (id, self.promise) = (file.id, promise)
+    }
+
+    override func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+      [Self.own] + super.writableTypes(for: pasteboard)
+    }
+
+    override func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+      type == Self.own ? Data(String(id).utf8) : super.pasteboardPropertyList(forType: type)
     }
   }
 

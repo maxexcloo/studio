@@ -111,13 +111,20 @@ final class Dream {
     }
   }
 
-  /// Accepts discards at once, and discards them again if Studio refuses.
+  /// Accepts discards at once, and discards them again if Studio refuses. One already accepted elsewhere has gone from there.
   func accept(_ ids: [Int]) {
     discarded.subtract(ids)
     let session = session
     Task {
-      let done = await session.perform { for id in ids { _ = try await session.send(API.postDreamDiscardedAccept(id: id)) } }
-      if !done { discarded.formUnion(ids) }
+      for id in ids {
+        do {
+          _ = try await session.send(API.postDreamDiscardedAccept(id: id))
+        } catch StudioError.refused(404, _, _) {
+        } catch {
+          discarded.insert(id)
+          session.problem = error.localizedDescription
+        }
+      }
     }
   }
 

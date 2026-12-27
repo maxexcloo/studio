@@ -292,7 +292,7 @@ final class DreamTests: XCTestCase {
     XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'blue hour'")).firstMatch.exists)
   }
 
-  /// Needs a Studio that refuses verdicts, named by REFUSING: the card comes back, saying why.
+  /// Needs a Studio that refuses verdicts, named by REFUSING, and the app signed out: the card comes back, saying why.
   func testRefusedVerdict() throws {
     guard let refusing = ProcessInfo.processInfo.environment["REFUSING"] else { throw XCTSkip("No Studio refuses verdicts") }
     app.launchArguments = ["-connect", refusing]
@@ -305,10 +305,9 @@ final class DreamTests: XCTestCase {
     XCTAssert(shows(first))
   }
 
-  /// Needs Studios with Dream off and with Taste off, named by WITHOUT_DREAM and WITHOUT_TASTE.
-  func testPluginsOff() throws {
-    let environment = ProcessInfo.processInfo.environment
-    guard let undreamt = environment["WITHOUT_DREAM"], let untasted = environment["WITHOUT_TASTE"] else { throw XCTSkip("Both plugins are on") }
+  /// Needs a Studio with Dream off, named by WITHOUT_DREAM, and the app signed out.
+  func testWithoutDream() throws {
+    guard let undreamt = ProcessInfo.processInfo.environment["WITHOUT_DREAM"] else { throw XCTSkip("Dream is on") }
     app.launchArguments = ["-connect", undreamt]
     app.launch()
     XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 20))
@@ -319,8 +318,11 @@ final class DreamTests: XCTestCase {
     keep("without-dream")
     XCTAssert(app.buttons["Add to Collection…"].firstMatch.exists)
     XCTAssertFalse(app.buttons["Add to Project…"].firstMatch.exists)
-    app.terminate()
+  }
 
+  /// Needs a Studio with Taste off, named by WITHOUT_TASTE, and the app signed out.
+  func testWithoutTaste() throws {
+    guard let untasted = ProcessInfo.processInfo.environment["WITHOUT_TASTE"] else { throw XCTSkip("Taste is on") }
     app.launchArguments = ["-connect", untasted]
     app.launch()
     XCTAssert(app.buttons["Dream"].firstMatch.waitForExistence(timeout: 20))

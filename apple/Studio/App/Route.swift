@@ -61,7 +61,7 @@ enum Route: Hashable {
   case comparisons, comparison(Int)
   case storyboards, storyboard(Int)
   case characters
-  case settings
+  case settings, notifications
   case web(WebPage)
 
   /// The plugin the route needs, so nothing offers it while that plugin is off.
@@ -75,7 +75,7 @@ enum Route: Hashable {
     case .reddit: "reddit"
     case .comparisons, .comparison: "compare"
     case .storyboards, .storyboard: "storyboard"
-    case .gallery, .item, .browse, .library, .libraryItem, .iterate, .trail, .characters, .settings, .web: nil
+    case .gallery, .item, .browse, .library, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
     // Taste's tidy-ups show there too, with or without Dream.
     case .dreamSuggestions: nil
     }

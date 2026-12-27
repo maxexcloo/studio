@@ -4,10 +4,12 @@ import Foundation
 public actor DeviceCache {
   private let itemFiles: FileStore
   private let chatFiles: FileStore
+  private let jobFiles: FileStore
 
   init(directory: URL) {
     itemFiles = FileStore(directory: directory.appending(path: "items", directoryHint: .isDirectory), limit: 8 << 20)
     chatFiles = FileStore(directory: directory.appending(path: "chats", directoryHint: .isDirectory), limit: 32 << 20)
+    jobFiles = FileStore(directory: directory.appending(path: "jobs", directoryHint: .isDirectory), limit: 4 << 20)
   }
 
   public func save(_ items: [StoreMedia]) async {
@@ -25,6 +27,20 @@ public actor DeviceCache {
 
   public func save(_ chat: ChatThreadPage) async {
     await write(chat, to: fileName(chat.conversation.id), in: chatFiles)
+  }
+
+  /// A chat with every message, however many pages it was read in.
+  public func save(_ conversation: ChatConversation, messages: [ChatMessage]) async {
+    await save(ChatThreadPage(conversation: conversation, draft: nil, messages: messages, nextAfter: 0))
+  }
+
+  /// Finished runs, so a chat shows what its calls made.
+  public func save(_ jobs: [StoreJob]) async {
+    for job in jobs { await write(job, to: String(job.id), in: jobFiles) }
+  }
+
+  public func jobs(_ ids: [Int]) -> [StoreJob] {
+    ids.compactMap { id in jobFiles.read(String(id)).flatMap { read($0) } }
   }
 
   /// The chats kept, the latest changed first.
@@ -57,7 +73,7 @@ public actor DeviceCache {
     case .chatMessagesDeleted(let removed):
       await change(removed.conversationId) { chat in chat.messages.removeAll { removed.ids.contains($0.id) } }
     case .chatMessagesRemoved(let removed):
-      await change(removed.conversationId) { chat in chat.messages.removeAll { $0.id > removed.after } }
+      await change(removed.conversationId) { chat in chat.messages.removeAll { $0.id > removed.after && $0.queue?.isEmpty != false } }
     default: break
     }
   }
@@ -65,6 +81,7 @@ public actor DeviceCache {
   func close() async {
     await itemFiles.close()
     await chatFiles.close()
+    await jobFiles.close()
   }
 
   private func change(_ id: String, _ edit: (inout ChatThreadPage) -> Void) async {
