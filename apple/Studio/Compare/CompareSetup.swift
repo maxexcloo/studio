@@ -1,11 +1,10 @@
 import StudioKit
 import SwiftUI
 
-/// What a new comparison starts from: a draft, an earlier comparison's setup, or a LoRA to test.
+/// What a new comparison starts from: a draft, or an earlier comparison's setup.
 enum CompareStart: Hashable {
   case draft(Draft)
   case comparison(Int)
-  case lora(String)
 }
 
 /// Sets up a comparison of images: one thing varies across a set of runs that open side by side.
@@ -260,16 +259,11 @@ struct CompareSetup: View {
   private func open() async {
     guard !ready, catalogue.loaded else { return }
     failure = nil
-    var last = LastComparing.read()
+    let last = LastComparing.read()
     do {
       switch start {
       case .draft(let given):
         draft = given
-      case .lora(let id):
-        last.axis = .lora
-        last.loras = [.init(name: id, strengths: Comparing.sweep(catalogue.loras[id]?.range))]
-        let words = catalogue.loras[id]?.triggers.joined(separator: ", ") ?? ""
-        draft.prompt = words.isEmpty ? catalogue.loras[id]?.name ?? "" : words
       case .comparison(let id):
         let run = try await session.send(API.getCompareComparisonsRecreate(id: id))
         draft = Draft(run)

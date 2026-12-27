@@ -70,7 +70,7 @@ final class CompareTests: XCTestCase {
     app.buttons["Cancel"].firstMatch.tap()
     pause()
     let boathouse = app.scrollViews["comparisons"].buttons.matching(NSPredicate(format: "label CONTAINS 'Blue Boathouse'")).firstMatch
-    for _ in 0..<8 where !boathouse.waitForExistence(timeout: 1) { app.scrollViews["comparisons"].swipeUp() }
+    for _ in 0..<30 where !boathouse.waitForExistence(timeout: 1) { app.scrollViews["comparisons"].swipeUp() }
     boathouse.tap()
     XCTAssert(app.scrollViews["matrix"].waitForExistence(timeout: 10))
     pause()
