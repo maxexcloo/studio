@@ -76,7 +76,7 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "143", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+	db, err := Open(ctx, databaseBefore(t, "144", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
 		`INSERT INTO account_preferences VALUES (1,'{"draftBulkMin":10}'),(2,'{"draftBulkMin":0}')`,
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,group_id) VALUES
 			(1,1,'image','m','{"n":10}','done',0,0,NULL),(2,1,'image','m','{"n":6}','done',0,0,2),(3,1,'image','m','{"n":4}','done',0,0,2),
