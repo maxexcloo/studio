@@ -86,6 +86,8 @@ struct AppearanceSettings: View {
           Text("Light").tag(StoreColourScheme.light)
           Text("Dark").tag(StoreColourScheme.dark)
         }
+        // Its menu keeps the accent it was made in.
+        .id(appearance?.accent)
       } footer: {
         Text("Your account keeps these, so Studio in a browser matches.")
       }
