@@ -62,7 +62,7 @@ export function AudioPanel(props: {
               {(r) => (
                 <div>
                   <h3 class="text-xs font-medium opacity-60">{r()[0]}</h3>
-                  <p class="whitespace-pre-line">{r()[1]}</p>
+                  <p class="whitespace-pre-line wrap-break-word">{r()[1]}</p>
                 </div>
               )}
             </For>

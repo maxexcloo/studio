@@ -52,7 +52,7 @@ export function FactSection(props: {
         <div class="divide-y divide-separator/40">
           <For each={rows()} keyed={([label, v]) => `${label} ${v}`}>
             {(row) => (
-              <Row dense label={row()[0]} class="tabular-nums">
+              <Row dense wrap={row()[0] === "File Name"} label={row()[0]} class="tabular-nums">
                 <Show
                   when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
                   fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
@@ -88,7 +88,7 @@ export function TitleSection(props: {
     <section class="pb-1">
       {/* A phone's bar cuts a long title short, so Details holds it whole. */}
       <div class="flex min-h-10 items-start gap-1.5">
-        <p class="mt-2 line-clamp-2 flex-1 text-base font-semibold" title={props.title}>
+        <p class="mt-2 min-w-0 flex-1 text-base font-semibold wrap-break-word" title={props.title}>
           {props.title}
         </p>
         {props.actions}

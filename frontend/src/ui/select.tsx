@@ -64,7 +64,7 @@ export function Select(props: {
       disabled={props.disabled}
       gutter={4}
       data-slot="select"
-      class={["flex flex-col gap-1", props.class]}
+      class={["flex min-w-0 flex-col gap-1", props.class]}
       sectionComponent={(s) => (
         <KSelect.Section class="px-2 pt-1 pb-0.5 text-xs text-muted">
           {s.section.rawValue.label}
@@ -80,7 +80,7 @@ export function Select(props: {
           class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}
         >
           <span class="min-w-0 flex-1">
-            <KSelect.ItemLabel>{item.item.rawValue.label}</KSelect.ItemLabel>
+            <KSelect.ItemLabel class="block truncate">{item.item.rawValue.label}</KSelect.ItemLabel>
             <Show when={item.item.rawValue.description}>
               <KSelect.ItemDescription class="block truncate text-xs text-muted">
                 {item.item.rawValue.description}
@@ -111,7 +111,7 @@ export function Select(props: {
       >
         <KSelect.Content
           onCloseAutoFocus={closeFocus}
-          class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain"
+          class="popover z-(--layer-popover) flex max-w-[min(24rem,calc(100svw-2rem))] min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain"
         >
           <KSelect.Listbox
             ref={scrollList}

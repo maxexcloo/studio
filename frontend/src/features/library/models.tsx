@@ -309,13 +309,14 @@ export function Models() {
           <Show when={installs()}>
             <Button
               variant="secondary"
+              label={desktop() ? undefined : "New Model"}
               onClick={() => {
                 setAdded((n) => n + 1);
                 setAdding(true);
               }}
             >
               <Icon of={Plus} />
-              New Model
+              <Show when={desktop()}>New Model</Show>
             </Button>
           </Show>
         }
@@ -414,11 +415,15 @@ export function Models() {
               meta={metaFor(m())}
               trailing={
                 <Show when={m().state ? STATE[m().state!] : undefined}>
-                  {(s) => (
-                    <Chip size="sm" tone={s()[1]}>
-                      {(m().state === "failed" && entryOf(m().id)?.problem) || s()[0]}
-                    </Chip>
-                  )}
+                  {(s) => {
+                    const text = () =>
+                      (m().state === "failed" && entryOf(m().id)?.problem) || s()[0];
+                    return (
+                      <Chip size="sm" tone={s()[1]} title={text()}>
+                        <span class="max-w-36 truncate">{text()}</span>
+                      </Chip>
+                    );
+                  }}
                 </Show>
               }
               menu={menuFor(m())}

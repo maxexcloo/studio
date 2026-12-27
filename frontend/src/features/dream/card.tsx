@@ -216,7 +216,7 @@ export function CardFace(props: FaceProps) {
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{props.title}</span>
           <Show when={props.caption}>
-            <span class="line-clamp-2 text-xs leading-snug text-muted tabular-nums">
+            <span class="line-clamp-2 text-xs leading-snug wrap-break-word text-muted tabular-nums">
               {props.caption}
             </span>
           </Show>
@@ -303,7 +303,7 @@ export const Still = (props: {
         class={["relative size-full select-none", props.fill ? "object-cover" : "object-contain"]}
       />
       <Show when={props.sign && load.loading()}>
-        <LoadingSign class="top-3 right-3" />
+        <LoadingSign class="top-3 right-16" />
       </Show>
     </>
   );

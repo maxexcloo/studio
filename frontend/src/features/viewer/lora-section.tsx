@@ -117,7 +117,7 @@ export function LoraSection(props: { title?: string; items: LoraFact[]; card?: b
                   </Show>
                   <Show when={l().description}>
                     <p
-                      class="line-clamp-2 text-xs leading-relaxed text-muted"
+                      class="line-clamp-2 text-xs leading-relaxed wrap-break-word text-muted"
                       title={l().description}
                     >
                       {l().description}

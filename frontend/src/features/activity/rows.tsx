@@ -353,7 +353,7 @@ export function JobRow(props: {
               : ""}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
-            <div class="flex gap-1.5">
+            <div class="flex flex-wrap gap-1.5">
               {/* By place, so a new partial swaps the image's source rather than remounting it. */}
               <For each={Object.entries(previews())} keyed={false}>
                 {(entry) => (
@@ -369,7 +369,7 @@ export function JobRow(props: {
         </Show>
         <Show when={failed()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p class="text-xs text-danger">{failure(job())}</p>
+            <p class="text-xs wrap-break-word text-danger">{failure(job())}</p>
             <Show when={job().retryable && job().requestSummary?.size && outOfMemory(job())}>
               <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
                 Retry Smaller

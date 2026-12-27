@@ -105,7 +105,7 @@ export function Upscales(props: { item: StoreMedia; placement: "top-end" | "bott
             menu
             aria-label={`Upscales: ${shown()}`}
             title="Upscales"
-            class="max-w-28 gap-1 md:max-w-44 px-2.5 text-sm hover:bg-current/10 md:h-12! [&_svg]:size-3.5!"
+            class="min-w-0 max-w-24 gap-1 px-2.5 text-sm hover:bg-current/10 md:h-12! md:max-w-44 [&_svg]:size-3.5!"
             tone="current"
           >
             <span class="truncate">{shown()}</span>

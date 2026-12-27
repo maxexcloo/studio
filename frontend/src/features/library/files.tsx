@@ -16,6 +16,7 @@ import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles, useLibraryItems, useMoveFile } from "../../queries/library";
 import { KINDS, useFamilyName, useModelNameOrId } from "../../queries/models";
@@ -314,13 +315,14 @@ export function Files() {
         primary={
           <Button
             variant="secondary"
+            label={desktop() ? undefined : "New File"}
             onClick={() => {
               setAdded((n) => n + 1);
               setAdding(true);
             }}
           >
             <Icon of={Plus} />
-            New File
+            <Show when={desktop()}>New File</Show>
           </Button>
         }
       />

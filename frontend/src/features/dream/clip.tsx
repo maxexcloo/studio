@@ -96,7 +96,7 @@ export function Clip(props: {
       />
       {/* Loading, or stalled mid-play, it says so quietly in the corner. */}
       <Show when={on() && load.loading()}>
-        <LoadingSign class="top-3 right-3" />
+        <LoadingSign class={props.alone ? "top-3 right-3" : "top-3 right-16"} />
       </Show>
       <Show when={mounted()}>
         {(v) => (

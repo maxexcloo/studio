@@ -169,7 +169,7 @@ function BrowseCardFace(props: {
         data-page-swipe
         onClick={() => props.onDetails()}
         class={[
-          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          "flex min-h-10 w-full shrink-0 items-center gap-2 rounded-sm py-1 pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
           { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
@@ -222,7 +222,7 @@ function BrowseCardFace(props: {
             class={["relative size-full select-none", fill() ? "object-cover" : "object-contain"]}
           />
           <Show when={props.top && props.card.kind === "image" && load.loading()}>
-            <LoadingSign class="top-3 right-3" />
+            <LoadingSign class={props.alone ? "top-3 right-3" : "top-3 right-16"} />
           </Show>
           <Show when={props.card.kind === "video" && props.loaded}>
             <BrowseClip

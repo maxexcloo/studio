@@ -298,7 +298,7 @@ export function ActiveChips(props: { inline?: boolean }) {
         ]),
   ];
   return (
-    <div class="shrink-0 empty:hidden">
+    <div class={props.inline ? "min-w-0 empty:hidden" : "empty:hidden"}>
       <ActiveFilters active={chips().length} inline={props.inline}>
         <For each={chips()} keyed={(c) => c.label}>
           {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}

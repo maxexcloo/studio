@@ -13,18 +13,27 @@ export function AvoidSuggestion() {
     <Show when={suggested.data?.[0]}>
       {(ask) => (
         <Page class="flex shrink-0 items-center gap-2 pb-2 text-sm">
-          <span class="min-w-0 flex-1 truncate">
+          <span
+            class="line-clamp-2 min-w-0 flex-1 wrap-break-word"
+            title={`Avoid “${ask().phrase}” everywhere? You often dislike it.`}
+          >
             Avoid “{ask().phrase}” everywhere? <span class="text-muted">You often dislike it.</span>
           </span>
           <Button
             size="sm"
             variant="tertiary"
+            class="shrink-0"
             disabled={dismiss.isPending}
             onClick={() => dismiss.mutate(ask().id)}
           >
             Dismiss
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => confirm(ask().phrase)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            class="shrink-0"
+            onClick={() => confirm(ask().phrase)}
+          >
             Confirm
           </Button>
         </Page>
