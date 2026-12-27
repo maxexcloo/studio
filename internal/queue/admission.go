@@ -59,8 +59,14 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
+	if err := q.splitClip(ctx, job, params); err != nil {
+		return job, err
+	}
 	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
+	}
+	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
+		return job, Permanent{errUnwrittenParts}
 	}
 	job.Request, err = json.Marshal(params)
 	return job, err

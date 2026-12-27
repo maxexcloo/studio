@@ -63,7 +63,7 @@ Every item exposes the same action menus wherever it appears: gallery, viewer, C
 
 - **Edit:** describe a change, apply a template or suggestion, or open the picture in the composer.
 - **Paint Mask:** brush over the area to change while leaving the rest intact. **Select Subject** builds the mask automatically when Radiance serves a segmentation model.
-- **Animate & Extend:** turn an image into a video, or extend a clip from its last frame using a template, a suggestion or your own words.
+- **Animate & Extend:** turn an image into a video, or extend a clip from its last frame using a template, a suggestion or your own words. A length longer than the model makes in one go is made in parts, each continuing the last, and joined.
 - **Video Tools & Clip Editing:** transform any clip with **Back & Forth**, **Reverse**, **Slow Motion**, **Smooth Motion** or **Save Frame as Image**. When a video model accepts clip inputs, you can also edit a clip in plain words or with change templates.
 - **Recreate:** rerun on the same or another model (optionally keeping the seed), or ask the assistant to write a prompt from the picture itself.
 - **Upscale:** pick an upscaler model and factor, then inspect before and after under a split divider.

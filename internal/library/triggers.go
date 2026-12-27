@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,7 +22,22 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 	if err := l.negatives(ctx, a, job, params); err != nil {
 		return err
 	}
-	return l.triggers(ctx, job.LoRATriggers, params)
+	if err := l.triggers(ctx, job.LoRATriggers, params); err != nil {
+		return err
+	}
+	parts := queue.ClipParts(params)
+	for i := range parts {
+		part := maps.Clone(params)
+		part["prompt"], _ = json.Marshal(parts[i].Prompt)
+		if err := l.triggers(ctx, job.LoRATriggers, part); err != nil {
+			return err
+		}
+		_ = json.Unmarshal(part["prompt"], &parts[i].Prompt)
+	}
+	if len(parts) > 0 {
+		queue.SetClipParts(params, parts)
+	}
+	return nil
 }
 
 // triggers leads the prompt with the trigger words of each LoRA the job names, in stack order,
