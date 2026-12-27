@@ -49,7 +49,9 @@ const Light = (props: { to: Fling; class: string }) => (
  */
 export function DeckBar(props: {
   disabled: boolean;
+  acceptDisabled?: boolean;
   liked: boolean;
+  disliked?: boolean;
   canUndo?: boolean;
   onUndo?: () => void;
   dislike: (reason?: Reason) => void;
@@ -58,6 +60,8 @@ export function DeckBar(props: {
   report: () => void;
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
+  /** Viewing the card's original: Like and Dislike toggle its own rating, and Dream reasons stay hidden. */
+  original?: boolean;
   /** Whether the deck is currently visible; hidden decks do not speculatively prepare suggestions. */
   active?: boolean;
   mediaId?: number;
@@ -151,7 +155,7 @@ export function DeckBar(props: {
           </ActionButton>
           <ContextMenu
             items={() => [
-              ...(props.review
+              ...(props.review || props.original
                 ? []
                 : (Object.keys(REASONS) as Reason[]).map((r) => ({
                     label: REASONS[r],
@@ -160,7 +164,7 @@ export function DeckBar(props: {
               {
                 label: "Report…",
                 icon: <Icon of={Flag} />,
-                divider: !props.review,
+                divider: !props.review && !props.original,
                 onSelect: props.report,
               },
             ]}
@@ -169,18 +173,22 @@ export function DeckBar(props: {
               label="Dislike"
               keys={SHORTCUTS.Deck.dislike.keys}
               disabled={props.disabled}
+              on={props.disliked}
               mark
               class="relative"
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />
-              <Icon of={DISLIKE} class="relative" />
+              <Icon
+                of={DISLIKE}
+                class={["relative", { "pop fill-danger text-danger": props.disliked }]}
+              />
             </ActionButton>
           </ContextMenu>
           <ActionButton
             label={props.review ? "Skip" : "Accept"}
             keys={props.review ? SHORTCUTS.Deck.skip.keys : SHORTCUTS.Deck.accept.keys}
-            disabled={props.disabled}
+            disabled={props.disabled || !!props.acceptDisabled}
             class="relative"
             onClick={props.accept}
           >

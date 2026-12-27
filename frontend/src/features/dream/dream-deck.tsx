@@ -1,6 +1,7 @@
 import { createEffect, createMemo, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { cardGone } from "../../data/plugins/dream/queries";
 import { reportError } from "../../queries/client";
 import {
@@ -19,6 +20,7 @@ import { useModelName } from "../../queries/models";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
+import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
 import { loadAhead } from "./clip-ahead";
 import type { Sides } from "./corners";
@@ -26,7 +28,7 @@ import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { undoLast } from "./deck-head";
-import { Details } from "./details";
+import { Details, ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 import {
   bringBack,
@@ -67,7 +69,7 @@ export function DreamDeck() {
   let showing: DreamCard[] = [];
   let order = "";
   const shown = createMemo(() => {
-    const nextOrder = `${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
+    const nextOrder = `${prefs.status}:${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
     if (nextOrder !== order) {
       showing = [];
       order = nextOrder;
@@ -120,17 +122,28 @@ export function DreamDeck() {
       mediaOf(card).some((m) => m.id === parentId),
     );
   const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
-  const deckCard = (e: Entry): DeckCard => ({
-    id: idOf(e),
-    kind: e.card.kind,
-    title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
-    caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
-    media: e.media,
-    source: e.card.source,
+  const deckCard = (e: Entry): DeckCard => {
     // A comparison's base isn't one of its sides, so it offers no Original.
-    parent: e.card.axis ? undefined : e.card.parent,
-    sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
-  });
+    const parent = e.card.axis ? undefined : e.card.parent;
+    return {
+      id: idOf(e),
+      kind: e.card.kind,
+      title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
+      caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
+      media: e.media,
+      source: e.card.source,
+      parent,
+      parentTitle: parent ? parent.title || titleOf(parent.prompt) : undefined,
+      parentCaption: parent
+        ? mediaCaption(
+            parent,
+            modelName(parent.model) || named(parent.model, parent.modelName) || "",
+            loraTitle,
+          )
+        : undefined,
+      sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
+    };
+  };
   const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
     const all = mediaOf(card);
     const judged = membersOf(card.id);
@@ -232,17 +245,29 @@ export function DreamDeck() {
           });
       }}
       details={(p) => (
-        <Show when={entryOf(p.card)}>
-          {(e) => (
-            <Details
+        <Show
+          when={!p.original}
+          fallback={
+            <ReviewDetails
               open={p.open}
               onOpenChange={p.onOpenChange}
-              card={e().card}
               media={p.media}
-              project={projectOf(e().card.projectId)}
               onReport={p.onReport}
             />
-          )}
+          }
+        >
+          <Show when={entryOf(p.card)}>
+            {(e) => (
+              <Details
+                open={p.open}
+                onOpenChange={p.onOpenChange}
+                card={e().card}
+                media={p.media}
+                project={projectOf(e().card.projectId)}
+                onReport={p.onReport}
+              />
+            )}
+          </Show>
         </Show>
       )}
     />

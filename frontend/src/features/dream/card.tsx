@@ -4,6 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, placeholderUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { dateTime, duration } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
@@ -28,11 +29,15 @@ const SOURCES: Record<string, string> = {
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
 /** Names a model: `useModelName()`. */
 type Named = (id: string) => string;
+/** Resolves a model's display name from the live catalogue, job metadata, or media record. */
+const resolvedModelName = (modelName: Named, id?: string, jobName?: string, mediaName?: string) =>
+  (id && modelName(id)) || jobName || (id && named(id, mediaName)) || "";
+
 /** The model behind `media`, or the card's first. */
 export const modelOf = (card: DreamCard, modelName: Named, media?: number) => {
-  const id = (card.jobs?.find((j) => j.media?.some((m) => m.id === media)) ?? card.jobs?.[0])
-    ?.model;
-  return id && modelName(id);
+  const job = card.jobs?.find((j) => j.media?.some((m) => m.id === media)) ?? card.jobs?.[0];
+  const item = job?.media?.find((m) => m.id === media) ?? job?.media?.[0];
+  return resolvedModelName(modelName, job?.model ?? item?.model, job?.modelName, item?.modelName);
 };
 type Inputs = { sides?: { label?: string }[] } | null;
 /** A LoRA's Library name by its ID: `useLoraTitles()`. */
@@ -44,9 +49,15 @@ type Titled = (id: string) => string | undefined;
 export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, loraTitle: Titled) => {
   const side = (card.jobs ?? []).findIndex((j) => j.media?.some((m) => m.id === media.id));
   const job = card.jobs?.[side];
-  if (job && card.axis === "model") return modelName(job.model);
+  const model = resolvedModelName(
+    modelName,
+    job?.model ?? media.model,
+    job?.modelName,
+    media.modelName,
+  );
+  if (job && card.axis === "model") return model;
   const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
-  if (!label) return job && modelName(job.model);
+  if (!label) return job && model;
   const name = (id: string) =>
     loraTitle(id) ?? mediaOf(card).find((m) => m.loraNames?.[id])?.loraNames?.[id] ?? id;
   return sideLabel(card.axis, label, name);
@@ -63,16 +74,19 @@ export const sideDetail = (
   modelName: Named,
   loraTitle: Titled,
 ) => {
+  const job = card.jobs?.find((j) => j.media?.some((m) => m.id === media.id));
+  const model = resolvedModelName(
+    modelName,
+    media.model || job?.model,
+    job?.modelName,
+    media.modelName,
+  );
   const loras = (media.settings.loras ?? [])
     .map((l) => ({ ...l, title: loraTitle(l.name) ?? media.loraNames?.[l.name] ?? l.name }))
     .filter((l) => !label.includes(l.title))
     .map((l) => `${l.title} ${l.strength}`);
   const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
-  return [
-    card.axis !== "model" && modelName(media.model),
-    ...loras,
-    card.axis === "wording" && `${opening}…`,
-  ]
+  return [card.axis !== "model" && model, ...loras, card.axis === "wording" && `${opening}…`]
     .filter(Boolean)
     .join(" · ");
 };
@@ -102,9 +116,8 @@ export const headingOf = (
   media?: StoreMedia,
 ) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
 /**
- * The line under a card's title: a set's place and what sets the result apart, or the card's model,
- * active LoRAs, clip length and time. Comparison cards take no subtitle (their side badge already
- * names the axis and place).
+ * The line under a card's title: a comparison side's model and LoRAs, a set's place and what sets
+ * the result apart, or the card's model, active LoRAs, clip length and time.
  */
 export const captionOf = (
   card: DreamCard,
@@ -113,7 +126,12 @@ export const captionOf = (
   media?: StoreMedia,
   several = false,
 ) => {
-  if (card.axis) return "";
+  if (card.axis) {
+    const shown = media ?? mediaOf(card)[0];
+    if (!shown) return "";
+    const heading = sideOf(card, shown, modelName, loraTitle) || "";
+    return sideDetail(card, shown, heading, modelName, loraTitle);
+  }
   if (!several || !media) {
     const shown = media ?? mediaOf(card)[0];
     return mediaCaption(shown, modelOf(card, modelName, shown?.id), loraTitle, card.createdAt);
@@ -191,14 +209,16 @@ export function CardFace(props: FaceProps) {
         data-page-swipe
         onClick={() => props.onWhy?.()}
         class={[
-          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          "flex min-h-10 w-full shrink-0 items-center gap-2 rounded-sm py-1 pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
           { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{props.title}</span>
           <Show when={props.caption}>
-            <span class="block truncate text-xs text-muted tabular-nums">{props.caption}</span>
+            <span class="line-clamp-2 text-xs leading-snug text-muted tabular-nums">
+              {props.caption}
+            </span>
           </Show>
         </span>
         <Icon of={Info} class="size-5 shrink-0 text-muted" />

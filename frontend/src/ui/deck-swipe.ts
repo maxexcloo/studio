@@ -38,6 +38,8 @@ export function swipe<ID extends string | number>(
     dragging: (on: boolean) => void;
     /** The bar whose `data-fling` lights show with their stamp. */
     bar?: () => HTMLElement | undefined;
+    /** Swiping is paused (for example while viewing an original). */
+    locked?: () => boolean;
   },
 ) {
   let parts: Parts<ID> | undefined,
@@ -100,7 +102,9 @@ export function swipe<ID extends string | number>(
   };
   drag(stage, {
     start: (e) =>
-      !(e.target as Element).closest("[data-no-swipe], [data-page-swipe]") && !!h.parts(),
+      !h.locked?.() &&
+      !(e.target as Element).closest("[data-no-swipe], [data-page-swipe]") &&
+      !!h.parts(),
     move: ({ x, y }) => {
       if (!parts) grab();
       show(x, y);

@@ -4,6 +4,7 @@ import { mediaLabel } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
+import { useLoraTitles } from "../../queries/library";
 import type { Model } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
@@ -13,6 +14,7 @@ import { plainModelName } from "./facts";
 // Audio's size is its picture's, which says nothing about it.
 const meta = (m: StoreMedia, model: string) =>
   [
+    m.origin === "composer" ? "" : originName(m.origin),
     stepsLabel(m.settings.steps, model),
     m.kind === "audio" ? "" : `${m.width} × ${m.height}`,
     m.duration ? duration(m.duration) : "",
@@ -21,11 +23,13 @@ const meta = (m: StoreMedia, model: string) =>
     .join(" · ");
 
 /**
- * The header's two lines, each truncating: the item's title (else its time), then its origin, model
- * and size, which the time leads under a title or a sound's name.
+ * The header's title and wrapping metadata line: the item's title (else its time), then its model
+ * and active LoRAs leading before origin, size, duration and time so models and LoRAs stay visible
+ * on phones.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const me = useMe();
+  const loraTitle = useLoraTitles();
   const it = () => props.item;
   const model = () => {
     const id = it().model;
@@ -33,26 +37,28 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     const raw = listed ? listed.name : named(id, it().modelName);
     return { id, name: raw && !isAdmin(me) ? plainModelName(raw) : raw };
   };
+  const loras = () =>
+    (it().settings.loras ?? [])
+      .map((l) => named(l.name, loraTitle(l.name), it().loraNames?.[l.name]))
+      .filter((name): name is string => !!name);
   const time = () => `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`;
-  const before = () =>
+  const rest = () =>
     [
+      ...loras(),
+      meta(it(), model().name ?? model().id),
       it().title || it().kind === "audio" ? time() : "",
-      it().origin === "composer" ? "" : originName(it().origin),
     ]
       .filter(Boolean)
       .join(" · ");
-  const after = () => meta(it(), model().name ?? model().id);
   return (
     <p class="min-w-0 flex-1 px-3 text-sm">
       <span class="block truncate font-medium">
         {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
-      <span class="block truncate text-xs opacity-60 tabular-nums">
-        {before()}
-        <Show when={model().id} fallback={before() && after() ? ` · ${after()}` : after()}>
-          {before() ? " · " : ""}
+      <span class="line-clamp-2 text-xs leading-tight opacity-60 tabular-nums">
+        <Show when={model().id} fallback={rest()}>
           <NameOrId name={model().name} id={model().id} />
-          {after() ? ` · ${after()}` : ""}
+          {rest() ? ` · ${rest()}` : ""}
         </Show>
       </span>
     </p>

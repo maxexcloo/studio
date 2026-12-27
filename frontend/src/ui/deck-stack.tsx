@@ -64,6 +64,8 @@ export function Stack<T extends { id: string | number }>(props: {
   onDetails: () => void;
   control: (c: StackControl) => void;
   onRested?: (rested: boolean) => void;
+  /** Disables swiping the top card (for example while viewing its original). */
+  locked?: boolean;
 }) {
   const [leaving, setLeaving] = createSignal<T[]>([]);
   const els = new Map<T["id"], HTMLElement>();
@@ -114,6 +116,7 @@ export function Stack<T extends { id: string | number }>(props: {
       details: props.onDetails,
       dragging: setDragging,
       bar: () => props.bar?.(),
+      locked: () => !!props.locked,
     });
     props.control({
       settle: gesture.settle,
