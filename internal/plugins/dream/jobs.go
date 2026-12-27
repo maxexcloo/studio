@@ -49,7 +49,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m mix
-	// A card names its jobs and their results: as its source is titled, else as its writer titled it.
+	// A card names its jobs and their results until each is described: as its source is titled, else as
+	// its writer titled it, else as the liked result it was drawn from.
 	title := in.Title
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -59,6 +60,10 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 				return err
 			}
 			title = cmp.Or(named, title)
+		} else if title == "" && c.Source == "taste" && len(in.Likes) > 0 {
+			if err = tx.QueryRowContext(ctx, "SELECT title FROM media WHERE account_id = ? AND prompt = ? AND title <> '' AND verdict = 'star' ORDER BY id DESC LIMIT 1", a.ID, in.Likes[0]).Scan(&title); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 			return err
