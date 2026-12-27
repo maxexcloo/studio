@@ -399,9 +399,9 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 			switch {
 			case h.soon:
 			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWait(job.ID, why+q.finishesIn(h.model))
+				q.showWaits([]store.Job{job}, why+q.finishesIn(h.model))
 			default:
-				q.showWait(job.ID, why)
+				q.showWaits([]store.Job{job}, why)
 			}
 			return nil, why
 		}

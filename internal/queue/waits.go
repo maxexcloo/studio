@@ -1,8 +1,6 @@
 package queue
 
 import (
-	"database/sql"
-	"errors"
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -113,29 +111,32 @@ func (q *Queue) says(h hold) string {
 	return "Waiting for " + q.modelName(h.model) + " to finish"
 }
 
-// showWait shows on a job that waits unsent why it does, or clears that when why is empty. Callers
-// hold q.creating, so the job isn't sent meanwhile, and not q.mu.
-func (q *Queue) showWait(id int64, why string) {
-	job, err := q.db.SetWaiting(q.ctx, id, why)
+// showWaits shows on each of jobs that waits unsent why it does, or clears that when why is empty,
+// in one write and one event an account, as a stream holds few and a queue may be long. Callers
+// hold q.creating, so none is sent meanwhile, and not q.mu.
+func (q *Queue) showWaits(jobs []store.Job, why string) {
+	var ids []int64
+	for _, job := range jobs {
+		if job.Waiting != why && q.activeRun(job.ID) == nil {
+			ids = append(ids, job.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	changed, err := q.db.SetWaiting(q.ctx, ids, why)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) && q.ctx.Err() == nil {
-			slog.Warn("show why a job waits", "job", id, "error", err)
+		if q.ctx.Err() == nil {
+			slog.Warn("show why jobs wait", "jobs", len(ids), "error", err)
 		}
 		return
 	}
-	jobs := []store.Job{job}
-	q.Annotate(q.ctx, jobs)
-	store.JobProgress.Publish(q.hub.Publish, job.AccountID, jobs[0])
-}
-
-// passOver shows why on a job a release goes by without trying to launch it.
-func (q *Queue) passOver(job store.Job, why string) {
-	if job.Waiting == why {
-		return
+	q.Annotate(q.ctx, changed)
+	accounts := map[int64][]store.Job{}
+	for _, job := range changed {
+		accounts[job.AccountID] = append(accounts[job.AccountID], job)
 	}
-	q.creating.Lock()
-	defer q.creating.Unlock()
-	if q.activeRun(job.ID) == nil {
-		q.showWait(job.ID, why)
+	for account, jobs := range accounts {
+		store.QueueMoved.Publish(q.hub.Publish, account, jobs)
 	}
 }

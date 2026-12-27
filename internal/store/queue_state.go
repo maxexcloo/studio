@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -238,11 +239,42 @@ func (s *Store) HeldWaiting(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND waiting<>'' AND (?1=0 OR account_id=?1) AND `+heldJob, account)
 }
 
-// SetWaiting records why a queued job that hasn't been sent waits, returning it, or sql.ErrNoRows
-// when it already says so or no longer waits.
-func (s *Store) SetWaiting(ctx context.Context, id int64, why string) (Job, error) {
-	return scanJob(s.write.QueryRowContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2
-		WHERE id=?3 AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+jobSummaryColumns, why, time.Now().UnixMilli(), id))
+// SetWaiting records why queued jobs that haven't been sent wait, returning those it changed.
+func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job, error) {
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.write.QueryContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?3))
+		AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+strings.Replace(jobSummaryColumns, jobLineAt, "0", 1),
+		why, time.Now().UnixMilli(), string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	// Numbering each line once is far cheaper on a long queue than jobLineAt, which counts it for each job.
+	rows, err = s.read.QueryContext(ctx, `SELECT id, row_number() OVER (PARTITION BY account_id ORDER BY `+jobLine+`) FROM jobs
+		WHERE status='queued' AND account_id IN (SELECT account_id FROM jobs WHERE id IN (SELECT value FROM json_each(?)))`, string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	lines := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var line int
+		if err := rows.Scan(&id, &line); err != nil {
+			return nil, err
+		}
+		lines[id] = line
+	}
+	for i := range jobs {
+		jobs[i].Line = lines[jobs[i].ID]
+	}
+	return jobs, rows.Err()
 }
 
 // GroupJobs lists one group's jobs with the given statuses, oldest first.

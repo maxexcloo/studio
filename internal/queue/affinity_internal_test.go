@@ -73,7 +73,7 @@ func (h residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radianc
 }
 
 type affinityFixture struct {
-	t        *testing.T
+	t        testing.TB
 	q        *Queue
 	provider residentHeld
 	account  store.Account
@@ -91,9 +91,9 @@ func setAffinityLimit(t *testing.T, q *Queue, limit time.Duration) {
 	})
 }
 
-func newAffinityFixture(t *testing.T) affinityFixture { return newLoadingFixture(t, nil) }
+func newAffinityFixture(t testing.TB) affinityFixture { return newLoadingFixture(t, nil) }
 
-func newLoadingFixture(t *testing.T, l *loads) affinityFixture {
+func newLoadingFixture(t testing.TB, l *loads) affinityFixture {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))

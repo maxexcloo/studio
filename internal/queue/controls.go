@@ -59,9 +59,17 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	if err != nil {
 		return err
 	}
-	for _, job := range held {
-		q.passOver(job, "")
+	// passed are the jobs this pass goes by without trying to launch them, by why they wait.
+	passed := map[string][]store.Job{"": held}
+	show := func() {
+		q.creating.Lock()
+		defer q.creating.Unlock()
+		for why, jobs := range passed {
+			q.showWaits(jobs, why)
+		}
+		clear(passed)
 	}
+	defer show()
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
@@ -83,12 +91,12 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			q.mu.Lock()
 			q.passed[job.Model] = true
 			q.mu.Unlock()
-			q.passOver(job, why)
+			passed[why] = append(passed[why], job)
 			continue
 		}
 		if why, waits := waiting[lane{job.Model, job.Background()}]; waits && paced(job) {
 			if why != "" {
-				q.passOver(job, why)
+				passed[why] = append(passed[why], job)
 			}
 			continue
 		}
@@ -126,6 +134,8 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		if active == nil {
 			continue
 		}
+		// The provider may take a while to accept it.
+		show()
 		select {
 		case <-active.submitted:
 		case <-active.done:
