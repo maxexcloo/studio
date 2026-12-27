@@ -62,7 +62,7 @@ struct TrailView: View {
     }
     .animation(.snappy, value: away)
     .safeAreaBar(edge: .bottom) {
-      PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true) { with, count in
+      PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true, waits: store.writing(id)) { with, count in
         let after = model?.latest ?? ""
         sent += 1
         jump += 1
