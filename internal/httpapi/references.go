@@ -13,15 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) listReferences(ctx context.Context, account store.Account, in pageQuery) (listPage[store.Media], error) {
-	before, limit, err := in.before()
-	if err != nil {
-		return listPage[store.Media]{}, err
-	}
-	list, err := a.DB.References(ctx, account.ID, before, limit+1)
-	return pageOf(list, limit, func(m store.Media) int64 { return m.ID }), itemError(err)
-}
-
 type referenceForm struct {
 	MediaID int64    `json:"mediaId"`
 	At      *float64 `json:"at,omitempty"`
@@ -66,17 +57,6 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account sto
 		results[i].Media = &item
 	}
 	plugin.JSON(w, 201, results)
-}
-
-func (a API) referenceFile(w http.ResponseWriter, r *http.Request, account store.Account) {
-	n, ok := plugin.PathID(w, r, "id", "reference")
-	if !ok {
-		return
-	}
-	item, err := a.DB.Reference(r.Context(), account.ID, n)
-	if lookup(w, err) {
-		a.serveMedia(w, r, item, "")
-	}
 }
 
 type frameQuery struct {
