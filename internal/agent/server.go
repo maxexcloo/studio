@@ -353,6 +353,12 @@ func (s *Server) modelDirs() []string {
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	listing := Listing{Files: []File{}, Downloads: []Download{}, Disks: []Disk{}, ModelDirs: s.modelDirs()}
+	// Before the files, so one that lands meanwhile is never listed as finished yet missing.
+	s.mu.Lock()
+	for _, d := range s.downloads {
+		listing.Downloads = append(listing.Downloads, d.Download)
+	}
+	s.mu.Unlock()
 	// Directories on one disk report it once, naming each of them.
 	disks := map[uint64]int{}
 	for _, directory := range slices.Sorted(maps.Keys(directories)) {
@@ -380,11 +386,6 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 			listing.Files = append(listing.Files, files...)
 		}
 	}
-	s.mu.Lock()
-	for _, d := range s.downloads {
-		listing.Downloads = append(listing.Downloads, d.Download)
-	}
-	s.mu.Unlock()
 	slices.SortFunc(listing.Downloads, func(a, b Download) int { return cmp.Compare(a.Started, b.Started) })
 	reply(w, http.StatusOK, listing)
 }

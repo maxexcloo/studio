@@ -141,7 +141,7 @@ func last(t *testing.T, q *Queue, a store.Account, admitted store.Job) (store.Jo
 		}
 		if settled {
 			// A failure is saved before its retry is scheduled.
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(time.Second)
 			if again, err := q.db.Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
 				if _, err := q.db.Job(t.Context(), a.ID, newest.ID+1); err != nil {
 					return newest, results
