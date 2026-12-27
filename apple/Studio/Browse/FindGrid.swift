@@ -156,7 +156,7 @@ struct FindCollection {
 
     #if os(iOS)
       var refresh: RefreshAction?
-      private var ends: [UIView & UIContentView] = []
+      private var ends: [UIHostingController<AnyView>] = []
     #else
       private let scroll = NSScrollView()
       private var ends: [NSHostingView<AnyView>] = []
@@ -187,22 +187,23 @@ struct FindCollection {
       if ends.isEmpty {
         ends = views.map { content in
           #if os(iOS)
-            let made = UIHostingConfiguration { content }.margins(.all, 0).makeContentView()
+            let made = UIHostingController(rootView: content)
+            // It scrolls under the bars, so they never push what it shows aside.
+            made.safeAreaRegions = []
+            made.view.backgroundColor = .clear
+            made.view.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+            view.addSubview(made.view)
           #else
             let made = NSHostingView(rootView: content)
             made.sizingOptions = []
+            made.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+            view.addSubview(made)
           #endif
-          made.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
-          view.addSubview(made)
           return made
         }
       } else {
         for (end, content) in zip(ends, views) {
-          #if os(iOS)
-            end.configuration = UIHostingConfiguration { content }.margins(.all, 0)
-          #else
-            end.rootView = content
-          #endif
+          end.rootView = content
         }
       }
     }
@@ -216,8 +217,17 @@ struct FindCollection {
 
     private func placeEnds() {
       guard ends.count == 2 else { return }
-      ends[0].frame = CGRect(x: 0, y: 0, width: layout.width, height: max(layout.head, 1))
-      ends[1].frame = CGRect(x: 0, y: layout.head + layout.frames.height, width: layout.width, height: max(layout.foot, 1))
+      let places = [
+        CGRect(x: 0, y: 0, width: layout.width, height: max(layout.head, 1)),
+        CGRect(x: 0, y: layout.head + layout.frames.height, width: layout.width, height: max(layout.foot, 1)),
+      ]
+      for (end, place) in zip(ends, places) {
+        #if os(iOS)
+          end.view.frame = place
+        #else
+          end.frame = place
+        #endif
+      }
     }
 
     /// Lays out what the listing holds, now and again as it changes.
@@ -619,21 +629,25 @@ struct FindCollection {
       return tile
     }()
     var turn = 0
-
-    /// The listing sizes every cell, so none sizes itself to its card.
-    override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-      attributes
-    }
+    private var hosted: UIHostingController<AnyView>?
 
     override func prepareForReuse() {
       super.prepareForReuse()
       turn += 1
-      if contentConfiguration == nil { tile.clear() }
+      if hosted == nil { tile.clear() }
     }
 
     func host(_ card: AnyView?) {
       guard let card else { return }
-      contentConfiguration = UIHostingConfiguration { card }.margins(.all, 0)
+      if let hosted { return hosted.rootView = card }
+      let made = UIHostingController(rootView: card)
+      // A card passing under the tabs stays where it is.
+      made.safeAreaRegions = []
+      made.view.backgroundColor = .clear
+      made.view.frame = contentView.bounds
+      made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      contentView.addSubview(made.view)
+      hosted = made
     }
 
     func say(_ label: String, _ value: String, selected: Bool) {

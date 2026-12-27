@@ -237,7 +237,7 @@ private struct VersionRows: View {
       AsyncButton { await civitai.install(version.id, replacing: old?.libraryId) } label: {
         Label(old == nil ? "Install" : "Update", systemImage: "arrow.down.circle.fill").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
+      .prominent(glass: false)
       if let old { Text("Updating replaces \(old.name).").font(.footnote).foregroundStyle(.secondary) }
     } else if version.earlyAccess == true {
       Text("Early Access").foregroundStyle(.secondary)

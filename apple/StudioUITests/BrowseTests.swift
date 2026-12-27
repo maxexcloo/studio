@@ -141,8 +141,8 @@ final class BrowseTests: XCTestCase {
     menu(1, "Like", nil)
     XCTAssert(app.buttons[name].waitForExistence(timeout: 5), "No \(name) in Like")
     keep("collections")
-    while app.buttons["Animate…"].exists || app.buttons["New Collection…"].exists {
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.012)).tap()
+    for _ in 0..<3 where app.buttons["Animate…"].exists || app.buttons["New Collection…"].exists {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
       pause()
     }
     menu(1, "Add to Project", "New Project…")
@@ -206,6 +206,8 @@ final class BrowseTests: XCTestCase {
 
   func testReddit() {
     open("Reddit")
+    app.segmentedControls.buttons["Media"].tap()
+    pause()
     keep("reddit")
     app.buttons["places"].firstMatch.tap()
     pause()
