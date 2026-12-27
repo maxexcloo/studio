@@ -154,14 +154,14 @@ struct LibraryListView: View {
       .accessibilityValue(filter.chosen.isEmpty ? "" : "\(filter.chosen.count) on")
     }
     if session.offers(.civitai) {
-      ToolbarItem {
+      ToolbarItem(placement: .secondaryAction) {
         NavigationLink(value: Route.find(.list(.civitai(CivitaiQuery(types: [group == .models ? "model" : "lora"]))))) {
           Label("Browse Civitai", systemImage: "safari")
         }
       }
     }
     if session.administrator {
-      ToolbarItem {
+      ToolbarItem(placement: .secondaryAction) {
         NavigationLink(value: Route.web(group == .models ? .models : .loras)) {
           Label("Manage in Administration", systemImage: "gearshape")
         }

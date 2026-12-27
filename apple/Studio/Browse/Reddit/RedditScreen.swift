@@ -144,10 +144,9 @@ struct RedditScreen: View {
     }
   }
 
-  /// Closes the field on iPhone, where it covers the listing's tools; what it searched for shows above the tiles.
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows above the tiles.
   private func closeSearch() {
     #if os(iOS)
-      guard !toolsInHeader else { return }
       (acted, search) = ("", "")
       searching = false
     #endif
