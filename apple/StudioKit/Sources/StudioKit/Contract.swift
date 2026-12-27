@@ -135,8 +135,21 @@ private protocol EmptyWhenNull { init() }
 extension Array: EmptyWhenNull {}
 extension Dictionary: EmptyWhenNull {}
 
-// The compiler's own Decodable code for the contract's structs calls these ahead of the standard ones.
+// The app and its server update apart, so a field either lacks reads as Go's zero value rather than failing
+// the whole answer. The compiler's own Decodable code for the contract's structs calls these ahead of the
+// standard ones. A missing struct still fails, as it has no zero value here.
 extension KeyedDecodingContainer {
+  func decode(_ type: Bool.Type, forKey key: Key) throws -> Bool { try decodeIfPresent(type, forKey: key) ?? false }
+  func decode(_ type: Int.Type, forKey key: Key) throws -> Int { try decodeIfPresent(type, forKey: key) ?? 0 }
+  func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 { try decodeIfPresent(type, forKey: key) ?? 0 }
+  func decode(_ type: Double.Type, forKey key: Key) throws -> Double { try decodeIfPresent(type, forKey: key) ?? 0 }
+  func decode(_ type: String.Type, forKey key: Key) throws -> String { try decodeIfPresent(type, forKey: key) ?? "" }
+  func decode(_ type: JSONValue.Type, forKey key: Key) throws -> JSONValue { try decodeIfPresent(type, forKey: key) ?? .null }
+
+  func decode<T: Choice>(_ type: T.Type, forKey key: Key) throws -> T {
+    try decodeIfPresent(type, forKey: key) ?? T(rawValue: "")!
+  }
+
   func decode<T: Decodable>(_ type: [T].Type, forKey key: Key) throws -> [T] {
     try decodeIfPresent(type, forKey: key) ?? []
   }
