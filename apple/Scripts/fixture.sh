@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs Studio with the fake Radiance on http://127.0.0.1:8799 for trying the app, never a real model.
 # Usage: apple/Scripts/fixture.sh [pictures to make first, 60 by default]
+# STUDIO_FIXTURE and STUDIO_FIXTURE_PORT give a second one its own folder and port; UI tests find it by TEST_RUNNER_SERVER.
 set -eu
 cd "$(dirname "$0")/../.."
 count=${1:-60}

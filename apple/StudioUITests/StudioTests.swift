@@ -72,7 +72,7 @@ final class StudioTests: XCTestCase {
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
     if server.exists {
       server.tap()
-      server.typeText("http://127.0.0.1:8799\n")
+      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
     }
     XCTAssert(gallery.buttons.firstMatch.waitForExistence(timeout: 20))
     pause()
