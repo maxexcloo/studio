@@ -189,15 +189,15 @@ final class Library {
 
   // MARK: Using
 
-  /// The composer's draft for a model or LoRA, on what it makes.
+  /// The composer's draft with a model or LoRA put in it, on what that makes.
   func draft(_ row: LibraryRow) -> ComposerStart? {
     guard let kind = row.kind.flatMap(GalleryQuery.Kind.init) else { return nil }
-    var draft = Draft()
+    var draft = current(kind)
     if row.group == .models {
+      if draft.model != row.id, let model = session.catalogue.model(row.id) { draft.move(to: model) }
       draft.model = row.id
     } else {
-      draft.loras = [Draft.Lora(name: row.id, strength: row.strength)]
-      draft.model = fitting(kind, family: row.family)
+      add([Draft.Lora(name: row.id, strength: row.strength)], of: row.family, to: &draft, kind)
     }
     return .draft(kind, draft)
   }
@@ -205,18 +205,27 @@ final class Library {
   func draft(_ loras: [StoreLoRA]) -> ComposerStart {
     let first = loras.lazy.compactMap { self.row(.loras, $0.name) }.first
     let kind = first?.kind.flatMap(GalleryQuery.Kind.init) ?? .image
-    var draft = Draft()
-    draft.loras = loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
-    if let first { draft.model = fitting(kind, family: first.family) }
+    var draft = current(kind)
+    add(
+      loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) },
+      of: first?.family, to: &draft, kind)
     return .draft(kind, draft)
   }
 
-  /// A model of the family that takes LoRAs, unless the usual one already is.
-  private func fitting(_ kind: GalleryQuery.Kind, family: String) -> String {
+  /// What is being written already, where it makes the same thing.
+  private func current(_ kind: GalleryQuery.Kind) -> Draft {
+    session.composer.kind == kind ? session.composer.draft : Draft()
+  }
+
+  /// Adds LoRAs beside those the draft has, moving it to a model that can load them if its own can't.
+  private func add(_ loras: [Draft.Lora], of family: String?, to draft: inout Draft, _ kind: GalleryQuery.Kind) {
+    draft.loras.removeAll { had in loras.contains { $0.name == had.name } }
+    draft.loras += loras
+    guard let family else { return }
     let models = session.catalogue.offered(kind).filter { $0.family == family && $0.caps.loras == true }
     let usual = kind == .video ? session.catalogue.work?.videoModel : session.catalogue.work?.imageModel
-    if models.contains(where: { $0.id == usual }) { return "" }
-    return Catalogue.first(models)?.id ?? ""
+    let now = draft.model.isEmpty ? usual : draft.model
+    if !models.contains(where: { $0.id == now }), let next = Catalogue.first(models) { draft.move(to: next) }
   }
 }
 

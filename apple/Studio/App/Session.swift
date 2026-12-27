@@ -13,6 +13,8 @@ final class Session {
 
   @ObservationIgnored private(set) lazy var library = Library(session: self)
   @ObservationIgnored private(set) lazy var maker = CharacterMaker(session: self)
+  @ObservationIgnored private(set) lazy var composer = Composer(session: self)
+  @ObservationIgnored private(set) lazy var queue = Queue(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false
@@ -51,11 +53,14 @@ final class Session {
   func start() {
     refreshAccount()
     catalogue.start()
+    queue.start()
+    queue.refresh()
   }
 
   func stop() {
     refreshing?.cancel()
     catalogue.stop()
+    queue.stop()
     listeners = [:]
     UserDefaults.standard.removeObject(forKey: "me")
   }
@@ -129,6 +134,8 @@ final class Session {
     switch update {
     case .opened:
       offline = false
+      // What changed while the events were lost comes from reading the queue again.
+      queue.refresh()
     case .lost:
       offline = true
     case .event(let event):

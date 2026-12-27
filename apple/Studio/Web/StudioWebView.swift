@@ -93,6 +93,7 @@ extension WebPage {
     case .loras: "LoRAs"
     case .templates: "Templates"
     case .files: "Files"
+    case .workers: "Workers"
     }
   }
 }
@@ -106,6 +107,7 @@ extension WebPage {
     case .loras: LibraryList.loras.symbol
     case .templates: "doc.text"
     case .files: "externaldrive"
+    case .workers: "server.rack"
     }
   }
 }

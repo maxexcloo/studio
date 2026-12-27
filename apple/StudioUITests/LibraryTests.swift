@@ -112,6 +112,23 @@ final class LibraryTests: XCTestCase {
     keep("strengths-after")
   }
 
+  /// A LoRA and a character each open the composer holding them.
+  func testUsing() {
+    open("Library")
+    tap("LoRAs")
+    app.staticTexts["Analogue Film"].firstMatch.tap()
+    tap("Use in Composer")
+    pause()
+    keep("composer-lora")
+    XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Analogue Film'")).firstMatch.exists)
+    app.launch()
+    app.buttons["Library"].firstMatch.tap()
+    tap("Characters")
+    tap("Use in Composer")
+    pause()
+    keep("composer-character")
+  }
+
   func testSettings() {
     open("Settings")
     keep("settings")
