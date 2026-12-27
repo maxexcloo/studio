@@ -241,6 +241,13 @@ Studio makes that copy before an upgrade's first migration, as `studio-schema-<v
 3. Copy the file the message names to `studio.sqlite`, owned by the user Studio runs as.
 4. Start the older version.
 
+## Native App on TestFlight
+
+The `Apple` workflow uploads the app for iPhone, iPad and Mac to internal testers when run by hand on `main` with **Upload to TestFlight** ticked. The upload is skipped until all of these exist:
+
+- A paid Apple Developer team, with an App Store Connect app record for `com.excloo.studio` covering iOS and macOS.
+- Repository secrets `APPLE_TEAM_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_KEY` (the whole `.p8` file). The key needs the Admin role, as Xcode makes the certificates and profiles with it.
+
 ## Local Development
 
 Use [Mise](https://mise.jdx.dev/) to install the Go, Node and `ffmpeg` toolchain and run project tasks. Studio starts in single-user mode with no sign-in unless `--config` says otherwise:

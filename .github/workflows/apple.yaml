@@ -6,6 +6,11 @@ on:
     branches: [main, "Native-App**"]
     paths: [.github/workflows/apple.yaml, "apple/**"]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload to TestFlight once everything passes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -109,3 +114,38 @@ jobs:
           name: ${{ matrix.suite }}-${{ matrix.device }}
           path: ${{ runner.temp }}/result.xcresult
           retention-days: 3
+
+  # Whether Apple's keys are set, so without them the upload is skipped rather than failed.
+  keys:
+    name: Apple Keys
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      set: ${{ steps.keys.outputs.set }}
+    steps:
+      - id: keys
+        run: echo "set=$SET" >> "$GITHUB_OUTPUT"
+        env:
+          SET: ${{ secrets.APPLE_TEAM_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_KEY_ID != '' && secrets.APP_STORE_CONNECT_KEY != '' }}
+
+  testflight:
+    name: TestFlight for ${{ matrix.platform }}
+    needs: [keys, mac, test]
+    if: needs.keys.outputs.set == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, mac]
+    steps:
+      - uses: actions/checkout@v7
+      - run: apple/Scripts/testflight.sh "$PLATFORM"
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+          PLATFORM: ${{ matrix.platform }}

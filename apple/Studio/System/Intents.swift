@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import StudioKit
+import UniformTypeIdentifiers
 
 /// Studio's actions for Siri, Shortcuts and Spotlight.
 struct StudioShortcuts: AppShortcutsProvider {
@@ -46,6 +47,64 @@ struct MakeImage: AppIntent {
     _ = try await client.send(
       API.postJobs(body: HttpapiJobFormInput(kind: "image", model: model.id, provider: .radiance, request: request)))
     return .result(dialog: count == 1 ? "Making your image." : "Making \(count) images.")
+  }
+}
+
+/// Starts a chat with a message and opens it on the reply.
+struct AskChat: AppIntent {
+  static let title: LocalizedStringResource = "Ask Chat"
+  static let description = IntentDescription("Starts a chat in Studio with your message and opens it on the reply.")
+  static let supportedModes: IntentModes = .foreground
+
+  @Parameter(title: "Message", inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "What would you like to ask?")
+  var message: String
+
+  static var parameterSummary: some ParameterSummary { Summary("Ask Chat \(\.$message)") }
+
+  @MainActor func perform() async throws -> some IntentResult {
+    let client = try await account().client
+    guard try await client.send(API.getMe()).enabledPlugins.contains("chat") else { throw Refusal("This Studio has no Chat.") }
+    // The model last picked, else Studio's own, as a new chat has.
+    let models = try await client.send(API.getChatModels())
+    let ids = models.data.map(\.["id"].string)
+    let picked = try await client.send(API.getPreferences()).chatModel
+    guard let model = [picked, models.default].compactMap({ $0 }).first(where: ids.contains) ?? ids.first else {
+      throw Refusal("This Studio has no chat model.")
+    }
+    let servers = (try? await client.send(API.getMcpServers()))?.filter(\.default).map(\.id) ?? []
+    let line = message.split(separator: "\n").first.map(String.init) ?? ""
+    let chat = try await client.send(API.postChatConversations(body: ChatNewConversationInput(model: model, title: CallWords.clip(line, 80))))
+    if !servers.isEmpty { _ = try await client.send(API.putChatConversations(id: chat.id, body: ChatConversationEditInput(servers: servers))) }
+    _ = try await client.send(API.postChatConversationsMessages(id: chat.id, body: ChatNewMessageInput(content: message, model: model)))
+    Inbox.shared.link = URL(string: "studio://chat/\(chat.id)")
+    return .result()
+  }
+}
+
+/// Brings files into the gallery, as Import does.
+struct ImportMedia: AppIntent {
+  static let title: LocalizedStringResource = "Import to Gallery"
+  static let description = IntentDescription("Adds images, videos or sounds to your Studio gallery.")
+
+  @Parameter(title: "Files", supportedContentTypes: [.image, .movie, .audio]) var files: [IntentFile]
+
+  static var parameterSummary: some ParameterSummary { Summary("Import \(\.$files) to the gallery") }
+
+  func perform() async throws -> some IntentResult & ReturnsValue<[ItemEntity]> & ProvidesDialog {
+    let client = try await account().client
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var made: [Int] = []
+    for (index, file) in files.enumerated() {
+      let place = folder.appending(path: "\(index)-\(URL(filePath: file.filename).lastPathComponent)")
+      try file.data.write(to: place)
+      let result = try await client.send(API.postMediaImport(files: [UploadFile(place, name: file.filename)])).first
+      guard let media = result?.media else { throw Refusal(result?.error ?? "\(file.filename) couldn't be imported.") }
+      made.append(media.id)
+    }
+    let items = try await ItemQuery().entities(for: made)
+    return .result(value: items, dialog: made.count == 1 ? "Imported to your gallery." : "Imported \(made.count) items to your gallery.")
   }
 }
 
