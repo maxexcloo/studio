@@ -126,7 +126,7 @@ export const useAcceptDiscard = () =>
   }));
 export const useDeleteDiscards = () =>
   useMutation(() => ({
-    mutationFn: (all = false) =>
+    mutationFn: (all?: boolean) =>
       api.request("DELETE /api/plugins/dream/discarded", {
         query: all ? { all: "true" } : {},
       }),

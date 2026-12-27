@@ -316,7 +316,7 @@ export function Deck(props: {
             </div>
           )}
         </Show>
-        <Show when={controls() && c().source && !asOriginal()}>
+        <Show when={controls() && !asOriginal() && c().source}>
           {(source) => <MixBadge source={source()} onOpen={() => setDetails(true)} />}
         </Show>
         <Show when={top()}>

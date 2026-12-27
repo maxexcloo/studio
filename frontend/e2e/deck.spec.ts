@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
 import { action } from "./helpers";
 import { showCard } from "./helpers-dream";
 
