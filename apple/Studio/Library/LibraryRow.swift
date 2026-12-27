@@ -146,6 +146,8 @@ nonisolated struct LibraryArranged: Sendable {
   var groups: [LibraryGroup] = []
   var types: [String] = []
   var choices: [(LibraryFilter.Facet, [String])] = []
+  /// Which arrangement it is, so a table knows a new one without comparing rows.
+  var revision = 0
 }
 
 /// Rows of one type and family.

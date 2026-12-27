@@ -73,21 +73,17 @@ final class Composer {
 
   /// Counts prompts put in place other than by typing, which the field then shows.
   private(set) var rewrites = 0
-  /// The prompt as typed. The draft holds it at once, but what is drawn from the draft waits for a pause,
-  /// as redrawing all of Create takes longer than a frame.
+  /// The prompt as typed. The draft holds it at once, but nothing drawn from the draft hears of it until
+  /// something else changes, as redrawing all of Create takes longer than a frame.
   @ObservationIgnored private var typed: String?
-  @ObservationIgnored private var typing: Task<Void, Never>?
 
   func type(_ prompt: String) {
     guard prompt != draft.prompt else { return }
     // Whether there are words at all decides what can be done, so that shows at once.
     if prompt.isEmpty != draft.prompt.isEmpty { return draft.prompt = prompt }
     typed = prompt
-    typing?.cancel()
-    typing = Task {
-      guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
-      settleTyping()
-    }
+    if review != nil { endReview() }
+    changed()
   }
 
   private func settleTyping() {
@@ -99,12 +95,12 @@ final class Composer {
   }
 
   private func changed() {
-    failure = nil
+    if failure != nil { failure = nil }
     guard keeps else { return }
     saving?.cancel()
     saving = Task {
       guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
-      let kept = Kept(drafts: drafts, shelf: shelf)
+      let kept = Kept(drafts: drafts.merging([kind.rawValue: draft]) { $1 }, shelf: shelf)
       let place = Self.place
       await Task.detached(priority: .utility) {
         try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -9,6 +9,12 @@ struct Shell: View {
   @Environment(\.scenePhase) private var phase
   /// Each window goes its own way.
   @State private var router = Router()
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var narrow: Bool { sizeClass == .compact }
+  #else
+    private let narrow = false
+  #endif
 
   var body: some View {
     @Bindable var router = router
@@ -20,8 +26,25 @@ struct Shell: View {
         }
         .badge(place == .dream ? session.dream.waiting : 0)
       }
+      if !narrow {
+        TabSection("Make") {
+          ForEach(Place.making.filter(session.has)) { place in
+            Tab(place.title, systemImage: place.symbol, value: place) {
+              PlaceView(place: place).task { router.showed(place) }
+            }
+            .tabPlacement(.sidebarOnly)
+          }
+        }
+        .defaultVisibility(.hidden, for: .tabBar)
+      }
     }
     .tabViewStyle(.sidebarAdaptable)
+    .onChange(of: narrow) {
+      // A window made narrow has no sidebar, so what was open there carries on in Gallery.
+      guard narrow, Place.making.contains(router.place) else { return }
+      router[.gallery] = [router.place.root] + router[router.place]
+      router.place = .gallery
+    }
     #if MEASURE
       // `-meter-comparison 3`, `-meter-trail <session>`, `-meter-deck image` or `-meter-taste YES` opens the screen to measure.
       .task {
@@ -29,6 +52,12 @@ struct Shell: View {
         let comparison = defaults.integer(forKey: "meter-comparison")
         if comparison > 0 { router.open(.comparison(comparison)) }
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+        // `-meter-library loras` or `-meter-library characters`.
+        switch defaults.string(forKey: "meter-library") {
+        case "loras": router.open(.libraryList(.loras))
+        case "characters": router.open(.characters)
+        default: break
+        }
         if defaults.string(forKey: "meter-deck") != nil { router.place = .dream }
         if defaults.bool(forKey: "meter-taste") { router.open(.taste) }
       }

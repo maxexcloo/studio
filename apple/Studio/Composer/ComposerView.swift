@@ -198,12 +198,16 @@ private struct PromptSection: View {
 
   var body: some View {
     Section {
-      PromptField(composer: composer, title: title, hint: hint)
-        .labelsHidden()
-        .lineLimit(4...14)
-        .focused(writing)
-        .accessibilityIdentifier("prompt")
-        .id("prompt")
+      #if os(macOS)
+        PromptEditor(composer: composer, title: title, hint: hint, version: "\(composer.kind.rawValue) \(composer.rewrites)").id("prompt")
+      #else
+        PromptField(composer: composer, title: title, hint: hint)
+          .labelsHidden()
+          .lineLimit(4...14)
+          .focused(writing)
+          .accessibilityIdentifier("prompt")
+          .id("prompt")
+      #endif
       if let busy = composer.busy {
         HStack {
           ProgressView().controlSize(.small)
@@ -297,20 +301,22 @@ private struct PromptSection: View {
   }
 }
 
-/// Keeps its own words, so a letter typed redraws only the field.
-private struct PromptField: View {
-  let composer: Composer
-  let title: String
-  let hint: String
-  @State private var text = ""
+#if os(iOS)
+  /// Keeps its own words, so a letter typed redraws only the field.
+  private struct PromptField: View {
+    let composer: Composer
+    let title: String
+    let hint: String
+    @State private var text = ""
 
-  var body: some View {
-    TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
-      .onChange(of: text) { composer.type(text) }
-      .onChange(of: composer.rewrites, initial: true) { text = composer.draft.prompt }
-      .onChange(of: composer.kind) { text = composer.draft.prompt }
+    var body: some View {
+      TextField(title, text: $text, prompt: Text(hint), axis: .vertical)
+        .onChange(of: text) { composer.type(text) }
+        .onChange(of: composer.rewrites, initial: true) { text = composer.draft.prompt }
+        .onChange(of: composer.kind) { text = composer.draft.prompt }
+    }
   }
-}
+#endif
 
 /// How Studio rewrites a prompt before it runs, and rewriting it now to read first.
 private struct EnhanceMenu: View {
