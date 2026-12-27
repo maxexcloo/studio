@@ -30,6 +30,12 @@ struct CharactersView: View {
 
   /// The characters as searched and sorted, worked out as either changes rather than while drawing.
   @State private var shown: [StoreCharacter] = []
+  /// How wide the screen is, which says how wide each card is without any of them being measured.
+  @State private var width = 0.0
+
+  private static let gap = 16.0
+  private var columns: Int { max(2, Int((width - Self.gap) / (164 + Self.gap))) }
+  private var side: Double { min(240, max(80, (width - Self.gap * Double(columns + 1)) / Double(columns))) }
 
   private struct Arranging: Equatable {
     let characters: [StoreCharacter]?
@@ -53,24 +59,27 @@ struct CharactersView: View {
 
   var body: some View {
     ScrollView {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
+      LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap, alignment: .top), count: columns), alignment: .leading, spacing: 20) {
         ForEach(shown) { character in
           VStack(spacing: 6) {
             Button { router.sheet = .character(CharacterStart(character: character)) } label: {
-              CharacterCard(character: character)
+              CharacterCard(character: character, width: side)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.light)
             .contextMenu { menu(character) }
             .accessibilityHint("Edits the character.")
             HStack(spacing: 0) { uses(character).frame(maxWidth: .infinity, minHeight: 36) }
               .labelStyle(.iconOnly)
-              .buttonStyle(.borderless)
+              .buttonStyle(.light)
+              .foregroundStyle(.tint)
           }
         }
       }
       .padding()
+      .frame(maxWidth: .infinity, alignment: .leading)
       .animation(.snappy, value: shown)
     }
+    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     .overlay { standIn(shown.isEmpty) }
     .searchable(text: $search, placement: .alwaysShown, prompt: "Search Characters")
     .navigationTitle("Characters")
@@ -202,10 +211,11 @@ struct CharactersView: View {
 
 private struct CharacterCard: View {
   let character: StoreCharacter
+  let width: Double
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill")
+      Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
         .clipShape(.rect(cornerRadius: 16))
       Text(character.name)
         .font(.headline)

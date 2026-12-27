@@ -55,6 +55,20 @@ struct Cover: View {
   }
 }
 
+/// A button as only its label, for the many in a long list: a Mac makes a control of its own for each
+/// borderless one, which takes longer than a frame.
+struct LightButton: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed ? 0.5 : 1)
+      .contentShape(.rect)
+  }
+}
+
+extension ButtonStyle where Self == LightButton {
+  static var light: LightButton { LightButton() }
+}
+
 /// A line that says something was taken away, with its Undo.
 struct UndoNotice: Equatable {
   let id = UUID()

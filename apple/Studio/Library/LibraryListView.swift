@@ -204,7 +204,7 @@ struct LibraryRowView: View {
         uses
       }
       // One control's worth of work each, and one height, so a fast scroll keeps up with the display.
-      .buttonStyle(LightButton())
+      .buttonStyle(.light)
       .frame(height: 76)
       .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
       .contextMenu { LibraryItemMenu(row: row) }
@@ -214,7 +214,7 @@ struct LibraryRowView: View {
           words
           if width != .compact {
             Spacer(minLength: 0)
-            uses.buttonStyle(.borderless)
+            uses.buttonStyle(.light)
           }
         }
         .padding(.vertical, 2)
@@ -255,14 +255,6 @@ struct LibraryRowView: View {
     }
   }
 }
-
-#if os(macOS)
-  private struct LightButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
-    }
-  }
-#endif
 
 /// Using a model or LoRA, and testing one that has strengths to compare.
 struct LibraryUses: View {
