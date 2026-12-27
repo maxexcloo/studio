@@ -34,6 +34,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/studio-agent/ cmd/studio-agent/
 COPY internal/agent/ internal/agent/
+COPY internal/disk/ internal/disk/
 COPY internal/updater/ internal/updater/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

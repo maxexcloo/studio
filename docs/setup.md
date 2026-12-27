@@ -218,7 +218,7 @@ Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
 
 ## Upgrades & Backups
 
-- **Upgrades:** Studio runs database migrations automatically on startup. Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
+- **Upgrades:** Studio runs database migrations automatically on startup, first copying the database beside itself when an upgrade brings any (see [Going Back to an Older Version](#going-back-to-an-older-version)). Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
   - **Standalone binaries:** configure `updates.mode` (`off`, `check` (default), or `auto`) in `studio.yaml`, `STUDIO_UPDATES_MODE`, or **Administration › Upkeep › Updates**. In `check` mode, Studio checks GitHub Releases periodically, shows an administrator update banner (`Studio <version> is available.`) when a release is ready, and offers one-click **Update** with a release notes link; in `auto` mode, it downloads the matching release, verifies its `SHA256SUMS` entry, runs a self-check, replaces the binary and restarts once no jobs are running and Studio is idle. You can also run `./studio update` (`--check` or `--force`) and `./studio version` from the command line, and standalone `studio-agent` binaries support `./studio-agent update` (`--check` or `--force`) and `./studio-agent version`.
   - **Containers:** self-updates are automatically disabled inside containers; pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or a pinned release tag) and restart.
 - **Backups:** all persistent state lives in `data-dir` (`/data` in containers):
@@ -227,6 +227,19 @@ Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
   - Generated key files in `data-dir` (used for Web Push subscriptions and encrypted user Civitai keys).
 
   Also back up your `studio.yaml` and secret environment variables — especially `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, so existing tokens and share links keep their reveal/copy capability.
+
+### Going Back to an Older Version
+
+An older Studio opens a newer one's database unless the upgrade migrated it. If it did, the older one stops with `Studio has migrations this Studio binary does not know` and names the copy it can use.
+
+Studio makes that copy before an upgrade's first migration, as `studio-schema-<version>-<migrations>.sqlite` in `data-dir`, and keeps the newest two. Each needs as much free space as the database; without it, or if the copy fails, Studio stops before changing anything and says why.
+
+**Anything made since the copy is lost from the gallery**, along with ratings, chats and settings changed since. New media files stay in `studio/` but nothing lists them. To keep that work, run the newer version again instead. To go back:
+
+1. Stop Studio, and turn off `updates.mode: auto` so it doesn't upgrade again.
+2. In `data-dir`, move `studio.sqlite`, `studio.sqlite-wal` and `studio.sqlite-shm` (those that exist) into another folder, so you can return to them.
+3. Copy the file the message names to `studio.sqlite`, owned by the user Studio runs as.
+4. Start the older version.
 
 ## Local Development
 

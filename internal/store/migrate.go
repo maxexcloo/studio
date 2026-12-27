@@ -69,6 +69,57 @@ func Migrations(source fs.FS) ([]Migration, error) {
 	return steps, checkMigrationNames(steps)
 }
 
+// querier is a database, connection or transaction to read from.
+type querier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+// appliedMigrations names the steps of one migration set the database has recorded.
+func appliedMigrations(ctx context.Context, db querier, scope string) (map[string]bool, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name FROM schema_migrations WHERE scope=?", scope)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	applied := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		applied[name] = true
+	}
+	return applied, rows.Err()
+}
+
+// errUnknownMigrations is a database a newer Studio has migrated.
+var errUnknownMigrations = errors.New("has migrations this Studio binary does not know")
+
+// pendingMigrations lists the steps not yet applied, refusing a database this binary can't bring up to date.
+func pendingMigrations(scope string, steps []Migration, applied map[string]bool) ([]Migration, error) {
+	known, latest := 0, -1
+	for i, step := range steps {
+		if applied[step.Name] {
+			known++
+			latest = i
+		}
+	}
+	if known != len(applied) {
+		return nil, fmt.Errorf("%s %w", label(scope), errUnknownMigrations)
+	}
+	var pending []Migration
+	for i, step := range steps {
+		if applied[step.Name] {
+			continue
+		}
+		if i < latest {
+			return nil, fmt.Errorf("%s migration %s sorts before the applied %s; renumber it after the latest", label(scope), step.Name, steps[latest].Name)
+		}
+		pending = append(pending, step)
+	}
+	return pending, nil
+}
+
 // applyMigrations runs, in name order, the steps of one migration set that the database has not
 // recorded. A database with none of them starts from baseline.sql, the schema history.sql leaves,
 // and records that history as applied.
@@ -77,20 +128,8 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 	if err != nil {
 		return err
 	}
-	applied := map[string]bool{}
-	rows, err := tx.QueryContext(ctx, "SELECT name FROM schema_migrations WHERE scope=?", scope)
+	applied, err := appliedMigrations(ctx, tx, scope)
 	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			rows.Close()
-			return err
-		}
-		applied[name] = true
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	record := func(name string) error {
@@ -118,23 +157,11 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 			applied[step.Name] = true
 		}
 	}
-	known, latest := 0, -1
-	for i, step := range steps {
-		if applied[step.Name] {
-			known++
-			latest = i
-		}
+	pending, err := pendingMigrations(scope, steps, applied)
+	if err != nil {
+		return err
 	}
-	if known != len(applied) {
-		return fmt.Errorf("%s has migrations this Studio binary does not know", label(scope))
-	}
-	for i, step := range steps {
-		if applied[step.Name] {
-			continue
-		}
-		if i < latest {
-			return fmt.Errorf("%s migration %s sorts before the applied %s; renumber it after the latest", label(scope), step.Name, steps[latest].Name)
-		}
+	for _, step := range pending {
 		if _, err := tx.ExecContext(ctx, step.SQL); err != nil {
 			return fmt.Errorf("%s migration %s: %w", label(scope), step.Name, err)
 		}

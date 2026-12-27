@@ -16,10 +16,14 @@ type PluginMigrations struct {
 	Source fs.FS
 }
 
-// MigratePlugins applies each plugin's migrations in one transaction and checks foreign keys once.
+// MigratePlugins copies the database if a plugin has new migrations, applies them all in one
+// transaction and checks foreign keys once.
 func (s *Store) MigratePlugins(ctx context.Context, sets []PluginMigrations) error {
 	if len(sets) == 0 {
 		return nil
+	}
+	if err := s.copyBefore(ctx, sets); err != nil {
+		return err
 	}
 	return s.migrating(ctx, func(tx *sql.Tx) error {
 		for _, set := range sets {

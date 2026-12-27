@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/disk"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -79,7 +80,7 @@ func (s *Server) startMove(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusInternalServerError, "Could not read the file")
 		return
 	}
-	if free, _, _, ok := usage(to.path); ok && info.Size() > free {
+	if free, _, _, ok := disk.Usage(to.path); ok && info.Size() > free {
 		problem(w, http.StatusConflict, fmt.Sprintf("Not enough space: needs %.1f GB, %.1f GB free", float64(info.Size())/gb, float64(free)/gb))
 		return
 	}
