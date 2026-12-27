@@ -551,7 +551,7 @@ final class CompareTests: XCTestCase {
   /// A step that works from a picture, on a composer's draft taken into Compare, and the keys an iPad's keyboard gives.
   func testReferencesAndKeys() throws {
     open("Iterate")
-    app.typeKey("n", modifierFlags: [.command, .shift])
+    app.typeKey("n", modifierFlags: [.command, .option])
     let field = app.descendants(matching: .any)["change"].firstMatch
     XCTAssert(field.waitForExistence(timeout: 5), "New Session by key")
     app.buttons["References, LoRAs & Settings"].firstMatch.tap()
@@ -581,7 +581,7 @@ final class CompareTests: XCTestCase {
     open("Compare")
     let first = app.scrollViews["comparisons"].buttons.firstMatch
     XCTAssert(first.waitForExistence(timeout: 10))
-    app.typeKey("n", modifierFlags: [.command, .shift])
+    app.typeKey("n", modifierFlags: [.command, .option])
     XCTAssert(app.buttons["vary"].firstMatch.waitForExistence(timeout: 5), "New Comparison by key")
     app.buttons["Cancel"].firstMatch.tap()
     pause()
@@ -629,6 +629,8 @@ final class CompareTests: XCTestCase {
       XCTAssert(storyboard.waitForExistence(timeout: 10))
       keep("audit-storyboards-\(name)")
       storyboard.tap()
+      pause(); pause()
+      keep("audit-storyboard-opened")
       XCTAssert(app.buttons["Edit…"].waitForExistence(timeout: 10))
       try audit("storyboard-\(name)", large)
     }

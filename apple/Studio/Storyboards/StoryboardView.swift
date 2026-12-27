@@ -108,7 +108,7 @@ struct StoryboardView: View {
         } else {
           ForEach(Array(storyboard.shots.enumerated()), id: \.element.id) { at, shot in row(shot, at: at) }
             .onMove { move(storyboard, $0, $1) }
-          Button("New Shot", systemImage: "plus") { editing = .new }.keyboardShortcut("n", modifiers: [.command, .shift])
+          Button("New Shot", systemImage: "plus") { editing = .new }.keyboardShortcut("n", modifiers: [.command, .option])
         }
       } header: {
         Text("Shots")
@@ -116,10 +116,8 @@ struct StoryboardView: View {
     }
     #if os(iOS)
       .listStyle(.insetGrouped)
-    #endif
-    .frame(maxWidth: 820)
-    .frame(maxWidth: .infinity)
-    #if os(iOS)
+      .frame(maxWidth: 820)
+      .frame(maxWidth: .infinity)
       .background(Color(.systemGroupedBackground))
     #endif
     .accessibilityIdentifier("shots")

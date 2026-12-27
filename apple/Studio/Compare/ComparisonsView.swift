@@ -65,7 +65,7 @@ struct ComparisonsView: View {
       ToolbarItem(placement: .primaryAction) {
         Toggle("Archived", systemImage: archived ? "archivebox.fill" : "archivebox", isOn: $archived).help("Archived")
       }
-      ToolbarItem(placement: .primaryAction) { Button("New Comparison…", systemImage: "plus", action: create).keyboardShortcut("n", modifiers: [.command, .shift]) }
+      ToolbarItem(placement: .primaryAction) { Button("New Comparison…", systemImage: "plus", action: create).keyboardShortcut("n", modifiers: [.command, .option]) }
     }
     .task(id: kind) {
       // Kept from an earlier visit, it may lack comparisons made since.

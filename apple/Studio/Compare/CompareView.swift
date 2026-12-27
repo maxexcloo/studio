@@ -22,6 +22,8 @@ struct CompareView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.dynamicTypeSize) private var type
+  /// Whether it has the keyboard, for picking and moving the divider by key.
+  @FocusState private var keyed: Bool
   @ScaledMetric(relativeTo: .caption) private var label = 34.0
   @AppStorage("compare.layout") private var layout = Layout.grid
   @AppStorage("compare.muted") private var muted = false
@@ -94,7 +96,10 @@ struct CompareView: View {
       .onChange(of: session.catalogue.loaded) { model.rename() }
       .onChange(of: session.catalogue.loras.count) { model.rename() }
       .focusable()
+      .focused($keyed)
       .focusEffectDisabled()
+      .onAppear { keyed = true }
+      .onChange(of: layout) { keyed = true }
       .onKeyPress(phases: .down, action: pressed)
   }
 

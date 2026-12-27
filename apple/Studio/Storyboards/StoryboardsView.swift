@@ -34,7 +34,7 @@ struct StoryboardsView: View {
     .navigationTitle("Storyboards")
     .searchable(text: $search, prompt: "Search Storyboards")
     .toolbar {
-      ToolbarItem(placement: .primaryAction) { Button("New Storyboard", systemImage: "plus") { creating = true }.keyboardShortcut("n", modifiers: [.command, .shift]) }
+      ToolbarItem(placement: .primaryAction) { Button("New Storyboard", systemImage: "plus") { creating = true }.keyboardShortcut("n", modifiers: [.command, .option]) }
     }
     .sheet(isPresented: $creating) { StoryboardForm { router.open(.storyboard($0.id)) } }
     .confirmationDialog("Delete Storyboard", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting) { storyboard in

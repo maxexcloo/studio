@@ -192,7 +192,7 @@ struct TrailList: View {
         filter
       }
       .menuStyle(.button)
-      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift]).help("New Session")
+      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .option]).help("New Session")
     }
     .labelStyle(HeaderIcon())
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -214,7 +214,7 @@ struct TrailList: View {
         filter
       }
       ToolbarItem(placement: .primaryAction) {
-        Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .shift])
+        Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .option])
       }
     }
   }
@@ -285,7 +285,7 @@ private struct Standing: ViewModifier {
 /// A symbol with room to tap beside the others over the list.
 private struct HeaderIcon: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.icon.frame(width: 34, height: 44).contentShape(.rect)
+    Label(configuration).labelStyle(.iconOnly).frame(width: 34, height: 44).contentShape(.rect)
   }
 }
 

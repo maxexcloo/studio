@@ -142,7 +142,7 @@ struct TrailView: View {
       sources: Dictionary(steps.compactMap { $0.source.flatMap(store.trail).map { ($0.id, $0.name) } }) { first, _ in first },
       jump: jump, away: $away, place: { places = $0 },
       does: StepDoes(
-        open: open, next: next, animate: { router.sheet = .composer(.animate($0.id)) }, from: go, delete: { (deletingStep, spot) = ($0, $1) },
+        open: open, next: next, animate: { router.sheet = .change([$0.id], .animate) }, from: go, delete: { (deletingStep, spot) = ($0, $1) },
         deleteItem: { (deletingItem, spot) = ($0, $1) }, older: { model?.reachedStart() }))
   }
 
