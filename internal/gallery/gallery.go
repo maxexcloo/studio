@@ -42,17 +42,16 @@ type Service struct {
 	vision     string
 	embedding  string
 	hasModels  bool
+	// reviewer is the vision model Dream's reviews use, though captions are off.
+	reviewer string
 	// titles is whether finished results are outlined from their prompts.
 	titles bool
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
 	// Version names the vision model and captionVersion each caption is written under.
 	Version string
-	// Between holds Dream's next run and waits out its current one while model is loaded
-	// (queue.BetweenDream), so captions can go between them; nil never does.
-	Between func(ctx context.Context, model string) (done func(), ok bool)
-	// burst is when captions last went between Dream's runs; only the caption pass touches it.
-	burst time.Time
+	// Unreviewed counts Dream's images that wait for a review; nil while nothing reviews them.
+	Unreviewed func(ctx context.Context) (int, error)
 	// wakes holds the caption and vector passes' wake channels.
 	wakes [2]chan struct{}
 	// finished holds jobs whose results wait to be outlined, oldest first, up to maxFinished; ready
@@ -73,13 +72,6 @@ type Service struct {
 // captionVersion is raised only when every caption is worth writing again: rewording the
 // instructions keeps those already written.
 const captionVersion = 1
-
-// While Dream keeps the queue busy inside the background window, captions go between its runs for
-// at most burstFor, every burstEvery.
-const (
-	burstFor   = time.Minute
-	burstEvery = 5 * time.Minute
-)
 
 // DescriptionFields are the shared JSON field rules for vision-based gallery descriptions,
 // reused by Dream's combined quality/caption pass so both write the same captions.
@@ -112,7 +104,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if !switches.Embeddings {
 		embedding = ""
 	}
-	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, reviewer: models.Vision, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
 		Version: vision + "/" + strconv.Itoa(captionVersion), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4),
 		queries: queryCache{vectors: map[string][]float32{}}}
 	if vision != "" || embedding != "" {
@@ -297,15 +289,15 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	}
 }
 
-// caption describes the newest undescribed item while Studio's queue is idle, or a burst of them
-// between Dream's runs, reporting whether there was one.
+// caption describes the newest undescribed item, reporting whether there was one: in captions' hours
+// while nobody waits on Studio, taking turns with Dream, and else while Studio's queue is idle.
 func (s *Service) caption(ctx context.Context) (bool, error) {
-	idle, err := s.db.QueueIdle(ctx)
-	if err != nil {
-		return false, err
+	free := s.db.QueueIdle
+	if s.background.Due(radiance.Captions) {
+		free = s.db.Away
 	}
-	if !idle {
-		return s.captionBetween(ctx)
+	if ok, err := free(ctx); err != nil || !ok {
+		return false, err
 	}
 	item, err := s.db.Undescribed(ctx, s.Version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -315,47 +307,6 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return true, s.describe(ctx, item)
-}
-
-// captionBetween describes items between Dream's runs, for at most burstFor every burstEvery, inside
-// the background window while nobody waits on Studio and the vision model is already loaded.
-func (s *Service) captionBetween(ctx context.Context) (worked bool, err error) {
-	if s.Between == nil || !s.background.InWindow() || time.Since(s.burst) < burstEvery {
-		return false, nil
-	}
-	if _, err := s.db.Undescribed(ctx, s.Version); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
-		}
-		return false, err
-	}
-	done, ok := s.Between(ctx, s.vision)
-	if !ok {
-		return false, nil
-	}
-	defer done()
-	s.burst = time.Now()
-	// The last description may finish after burstFor, but not hold Dream long if Radiance stalls.
-	burst, cancel := context.WithTimeout(ctx, 2*burstFor)
-	defer cancel()
-	for time.Since(s.burst) < burstFor {
-		away, err := s.db.Away(ctx)
-		if err != nil || !away {
-			return worked, err
-		}
-		item, err := s.db.Undescribed(ctx, s.Version)
-		if errors.Is(err, sql.ErrNoRows) {
-			break
-		}
-		if err != nil {
-			return worked, err
-		}
-		if err := s.describe(burst, item); err != nil || burst.Err() != nil {
-			return worked, err
-		}
-		worked = true
-	}
-	return worked, nil
 }
 
 // embedNext embeds the newest items without a vector, reporting whether there were any.
@@ -383,14 +334,19 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		prompt += "\nThe prompt it was made from, as context only: " + radiance.Truncate(item.Prompt, 1000)
 	}
 	var reply string
+	var done bool
 	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
+		// It may have waited hours for its turn, while a Dream review described it.
+		if done, err = s.db.Described(ctx, item.ID, s.Version); done || err != nil {
+			return err
+		}
 		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(ctx), 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
-	if radiance.Busy(err) || ctx.Err() != nil {
+	if done || radiance.Busy(err) || ctx.Err() != nil {
 		return nil
 	}
 	d, ok := parse(reply)

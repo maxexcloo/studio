@@ -112,19 +112,22 @@ Controls automatic retries, concurrency and circuit breaking (Administration ›
 
 ### Background Work
 
-Paces and switches background AI tasks (Administration › Upkeep). Background work always yields to interactive runs and runs only while its model is resident or a GPU has room; inside the daily window, captions and Dream reviews may also load the vision model in place of idle models.
+Schedules, paces and switches background AI tasks (Administration › Upkeep). People's work always goes first. In a task's hours it takes turns ahead of Dream, holding Dream's next run until the turn ends and loading its own model in place of idle ones; at any other time it runs once Studio is idle, or while a GPU has room. What a night leaves carries on in the next, and **Catch Up** runs it at once.
 
-| Setting                      | Default       | App | Purpose                                                                  |
-| ---------------------------- | ------------- | --- | ------------------------------------------------------------------------ |
-| `background.window`          | `01:00-07:00` | Yes | Daily window (`HH:MM-HH:MM`); `00:00-00:00` runs at any hour.            |
-| `background.timezone`        | Server local  | Yes | IANA time zone for `background.window` (such as `Australia/Sydney`).     |
-| `background.idle-minutes`    | `15`          | Yes | Also run after this many idle minutes (`0` disables idle runs).          |
-| `background.max-per-minute`  | `12`          | Yes | Rate limit for background requests (`1`–`600`).                          |
-| `background.captions`        | `true`        | Yes | Title and tag gallery media using `models.vision`.                       |
-| `background.titles`          | `true`        | Yes | Generate quick prompt-based titles for new items until captioned.        |
-| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar and search by meaning.                    |
-| `background.dream-reviews`   | `true`        | Yes | Vision-score Dream images (requires `dream` plugin).                     |
-| `background.dream-proposals` | `true`        | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin). |
+| Setting                           | Default             | App | Purpose                                                                       |
+| --------------------------------- | ------------------- | --- | ----------------------------------------------------------------------------- |
+| `background.window`               | `01:00-07:00`       | Yes | Upkeep's daily hours (`HH:MM-HH:MM`); `00:00-00:00` is any hour.              |
+| `background.captions-window`      | `background.window` | Yes | Hours for captions.                                                           |
+| `background.embeddings-window`    | `background.window` | Yes | Hours for embeddings.                                                         |
+| `background.dream-reviews-window` | `background.window` | Yes | Hours for Dream reviews (requires `dream` plugin).                            |
+| `background.timezone`             | Server local        | Yes | IANA time zone for Upkeep's and Dream's hours (such as `Australia/Sydney`).   |
+| `background.idle-minutes`         | `15`                | Yes | Also run after this many idle minutes (`0` disables idle runs).               |
+| `background.max-per-minute`       | `12`                | Yes | Rate limit for background requests (`1`–`600`), but in a turn ahead of Dream. |
+| `background.captions`             | `true`              | Yes | Title and tag gallery media using `models.vision`.                            |
+| `background.titles`               | `true`              | Yes | Generate quick prompt-based titles for new items until captioned.             |
+| `background.embeddings`           | `true`              | Yes | Compute embeddings for Similar and search by meaning.                         |
+| `background.dream-reviews`        | `true`              | Yes | Vision-score Dream images (requires `dream` plugin).                          |
+| `background.dream-proposals`      | `true`              | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin).      |
 
 ## Benchmarks & Library
 
@@ -208,6 +211,7 @@ Needs `taste` enabled. Settings appear in Administration › Dream.
 | `plugins.dream.daily-limit-videos` | `100`                        | `0`–`10000`  | Yes | Maximum Dream videos per account per day (`0` disables).                         |
 | `plugins.dream.override`           | Unset (each user chooses)    | `on` / `off` | Yes | Force Dream on or off for every account.                                         |
 | `plugins.dream.unseen-limit`       | `1000`                       | `0`–`2000`   | Yes | Highest unseen-card cap users can set (`0` never pauses).                        |
+| `plugins.dream.window`             | `00:00-00:00` (any hour)     | —            | Yes | Daily hours Dream may start runs in (`HH:MM-HH:MM`, in `background.timezone`).   |
 | `plugins.dream.idle-minutes`       | `10`                         | `0`–`120`    | Yes | Idle minutes before Dream starts generating.                                     |
 | `plugins.dream.quality-steering`   | `true`                       | —            | Yes | Use vision quality reviews to draw weaker models less often.                     |
 | `plugins.dream.writer-model`       | `assistant.away-model`       | —            | Yes | Cloud text model for writing Dream prompts (needs `cloud`).                      |

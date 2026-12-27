@@ -494,6 +494,18 @@ test("Dream's models row says how many of its models it uses @shared", async ({ 
   await expect(row.getByText(/^1 of \d+$/)).toBeVisible();
 });
 
+test("Dream's Hours say about how much it makes in them @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/estimate*", (route) =>
+    route.fulfill({ json: { accounts: 1, images: 118, known: true, upkeep: true, videos: 12 } }),
+  );
+  await open(page, "/administration/dream");
+  await expect(
+    page.getByText(
+      "About 120 images and 12 videos a day. Upkeep goes first where their hours meet.",
+    ),
+  ).toBeVisible();
+});
+
 test("Notifications offers its events", async ({ page }) => {
   await open(page, "/settings/notifications");
   await expect(page.getByRole("heading", { name: "Events", level: 3 })).toBeVisible();

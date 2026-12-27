@@ -47,11 +47,11 @@ func (s services) adminTools() map[string]plugin.Tool {
 	if s.enabled("cloud") {
 		connectionsDesc = "connections checks Radiance, cloud and connections"
 	}
-	actionDesc := "status (default): service health, fleet state, unfinished/failed/paused work; usage/performance: per-model stats; " + connectionsDesc + "; pause_service/resume_service/stop_service: control a Radiance service; resume_model: unpause a model; describe_gallery: start captioning/indexing; restart: restart Studio"
+	actionDesc := "status (default): service health, fleet state, Upkeep (what waits, last and next runs), unfinished/failed/paused work; usage/performance: per-model stats; " + connectionsDesc + "; pause_service/resume_service/stop_service: control a Radiance service; resume_model: unpause a model; describe_gallery: run Upkeep's waiting work now, before Dream's; restart: restart Studio"
 	modelDesc := "resume_model: paused model"
 	benchProps := ""
-	readParts := []string{"health", "usage", "performance", "connections", "unfinished work"}
-	actParts := []string{"pause, resume or stop a Radiance service", "resume a paused model", "start describing the gallery", "restart Studio"}
+	readParts := []string{"health", "Upkeep", "usage", "performance", "connections", "unfinished work"}
+	actParts := []string{"pause, resume or stop a Radiance service", "resume a paused model", "catch up on Upkeep", "restart Studio"}
 	if hasBenchmarks {
 		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
 		modelDesc += "; run_benchmark/benchmarks: target model"
@@ -217,6 +217,11 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		return nil, err
 	}
 	status := map[string]any{"services": services, "health": health, "schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}
+	if s.Gallery.Configured() {
+		if status["upkeep"], err = s.Gallery.Status(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if s.admin().UpdateStatus != nil {
 		update, err := read(ctx, s.admin().UpdateStatus, a, plugin.None{})
 		if err != nil {

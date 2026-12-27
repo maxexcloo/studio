@@ -32,6 +32,28 @@ func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) 
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
+// Described reports whether an item needs no caption under version: it has one, or is gone.
+func (s *Store) Described(ctx context.Context, id int64, version string) (bool, error) {
+	var waits bool
+	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE id = ? AND described <> ? AND deleted_at IS NULL)", id, version).Scan(&waits)
+	return !waits, err
+}
+
+// LastSampled is when a request of each kind last succeeded, over the samples kept (sampleDays).
+func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	for _, kind := range kinds {
+		var at sql.NullInt64
+		if err := s.read.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			out[kind] = time.UnixMilli(at.Int64)
+		}
+	}
+	return out, nil
+}
+
 // Unembedded lists the newest visible or staged pictures and videos without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {

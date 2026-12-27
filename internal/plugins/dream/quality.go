@@ -124,6 +124,16 @@ var unchecked = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.a
 	AND NOT EXISTS(SELECT 1 FROM dream_quality q WHERE q.media_id=x.id
 		AND (q.scored_at IS NOT NULL OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
 
+// unreviewed counts the images made lately that wait for a check, everyone's; older ones are caught
+// up a few a day.
+func (s *service) unreviewed(ctx context.Context) (n int, err error) {
+	now := time.Now()
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT count(*)`+unchecked+` AND x.created_at>=?2`, now.UnixMilli(), now.Add(-reviewFresh).UnixMilli()).Scan(&n)
+	})
+	return n, err
+}
+
 // qualityStartup queues the accounts whose images still wait for a check.
 func (s *service) qualityStartup(ctx context.Context) error {
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -141,8 +151,8 @@ func (s *service) qualityStartup(ctx context.Context) error {
 
 // qualityStep checks the account's next image, newest first, then queues the next: one vision
 // request with a thumbnail of at most 1 MiB and a structured JSON reply that also performs
-// project-brief review and gallery captioning in the same pass when needed. Images older than a
-// day are caught up at most reviewBackfill a day.
+// project-brief review and gallery captioning in the same pass when needed. Images older than
+// reviewFresh are caught up at most reviewBackfill a day.
 func (s *service) qualityStep(ctx context.Context, account int64) error {
 	ctx = radiance.WithJob(ctx, "quality")
 	now := time.Now()
@@ -157,12 +167,12 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var caughtUp int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_quality q JOIN media x ON x.id=q.media_id
-			WHERE x.account_id=? AND q.scored_at>=? AND x.created_at<q.scored_at-86400000`, account, day.UnixMilli()).Scan(&caughtUp); err != nil {
+			WHERE x.account_id=? AND q.scored_at>=? AND x.created_at<q.scored_at-?`, account, day.UnixMilli(), reviewFresh.Milliseconds()).Scan(&caughtUp); err != nil {
 			return err
 		}
 		oldest := int64(0)
 		if caughtUp >= reviewBackfill {
-			oldest = now.Add(-24 * time.Hour).UnixMilli()
+			oldest = now.Add(-reviewFresh).UnixMilli()
 		}
 		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
 		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt),x.described,

@@ -266,7 +266,8 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	}
 	q.ensureFleet(ctx)
 	q.mu.Lock()
-	if q.draining || q.view == nil || time.Since(q.view.at) > fleetStale {
+	// While text or Upkeep holds Dream's next run, loading its model would take theirs away.
+	if q.draining || q.textHolds > 0 && radiance.InBackground(ctx) || q.view == nil || time.Since(q.view.at) > fleetStale {
 		q.mu.Unlock()
 		return
 	}

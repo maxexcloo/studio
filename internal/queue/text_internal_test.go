@@ -115,19 +115,15 @@ func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {
 	}
 }
 
-// Short background work goes between Dream's runs only on a loaded model, and gives up its hold
-// when someone's own work arrives.
+// Upkeep goes between Dream's runs, and gives up its hold when someone's own work arrives.
 func TestBetweenDreamHoldsItsNextRun(t *testing.T) {
 	f := newAffinityFixture(t)
 	f.admit("warm", "dream")
 	f.next()
 	next := f.admit("warm", "dream")
-	if _, ok := f.q.BetweenDream(t.Context(), "cold"); ok {
-		t.Fatal("held Dream for a model that isn't loaded")
-	}
 	went := make(chan func(), 1)
 	between := func() {
-		done, _ := f.q.BetweenDream(t.Context(), "warm")
+		done, _ := f.q.BetweenDream(t.Context())
 		went <- done
 	}
 	go between()
