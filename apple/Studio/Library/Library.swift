@@ -394,9 +394,10 @@ private nonisolated struct LibrarySources: Sendable {
       if row.cover == 0 { row.cover = nil }
       row.uncensored = record.uncensored
       row.review = review(record)
-      row.installed = record.installed ?? false
+      // A Studio that can't see Radiance's files doesn't say, so only a LoRA known to be missing is.
+      row.installed = record.installed != false
       row.update = record.outdated == true ? record.latest?.name ?? "" : nil
-      row.status = row.installed ? "Installed" : "Available"
+      row.status = record.installed.map { $0 ? "Installed" : "Available" } ?? ""
       if record.unloadable == true { row.alert = "No model can load it." }
       (row.savedAt, row.version) = (record.savedAt ?? 0, record.version)
       row.role = data["role"]?.text ?? ""

@@ -58,7 +58,7 @@ struct CharactersView: View {
       .animation(.snappy, value: shown)
     }
     .overlay { standIn(shown.isEmpty) }
-    .searchable(text: $search, prompt: "Search Characters")
+    .searchable(text: $search, placement: .alwaysShown, prompt: "Search Characters")
     .navigationTitle("Characters")
     .toolbar {
       ToolbarItem {

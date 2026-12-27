@@ -165,7 +165,7 @@ nonisolated struct LibraryGroup: Identifiable, Sendable {
     case .role: row.group == .loras ? [row.role.capitalized] : []
     case .reviewed: [row.review]
     case .status:
-      if row.group == .models { [row.status] } else if !row.installed { ["Available"] } else if row.update != nil { ["Installed", "Outdated"] } else { ["Installed"] }
+      row.update == nil ? [row.status] : [row.status, "Outdated"]
     }
   }
 

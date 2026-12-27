@@ -139,6 +139,7 @@ private struct PlaceCard: View {
         Image(systemName: place.symbol)
           .font(.title2)
           .foregroundStyle(.tint)
+          .frame(height: 28)
         Spacer()
         if let count = place.count {
           Text(count, format: .number)

@@ -57,10 +57,9 @@ struct StrengthTest: View {
       }
     }
     .task { await session.library.start() }
-    .onChange(of: models, initial: true) {
-      if model.isEmpty { model = Catalogue.first(models)?.id ?? "" }
-    }
+    .onChange(of: models, initial: true) { choose() }
     .onChange(of: row, initial: true) {
+      choose()
       if prompt.isEmpty, let row { prompt = row.triggers.isEmpty ? row.name : row.triggers.joined(separator: ", ") }
     }
     .task(id: model) {
@@ -72,6 +71,13 @@ struct StrengthTest: View {
     #if os(macOS)
       .frame(width: 460, height: 460)
     #endif
+  }
+
+  /// Starts on a model of the LoRA's family, which can load it.
+  private func choose() {
+    guard model.isEmpty, let row else { return }
+    let fitting = models.filter { $0.family == row.family && $0.caps.loras == true }
+    model = (Catalogue.first(fitting) ?? Catalogue.first(models))?.id ?? ""
   }
 
   private func readInfo() async {

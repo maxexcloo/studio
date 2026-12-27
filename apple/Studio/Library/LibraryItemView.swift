@@ -44,7 +44,7 @@ struct LibraryItemView: View {
       Section("Details") {
         LabeledContent("Type", value: row.type)
         if row.family != "Other" { LabeledContent("Family", value: row.family) }
-        LabeledContent("Status", value: row.status)
+        if !row.status.isEmpty { LabeledContent("Status", value: row.status) }
         ForEach(row.facts, id: \.self) { LabeledContent($0.name, value: $0.value) }
         ForEach(row.usage, id: \.self) { LabeledContent($0.name, value: $0.value) }
         if row.version > 0 {
@@ -69,6 +69,8 @@ struct LibraryItemView: View {
       }
     }
     .formStyle(.grouped)
+    // Here rather than on its section, which isn't there until something has loaded.
+    .task(id: row.gallery) { if let query = row.gallery { await session.list(query).load() } }
     .navigationTitle(row.name)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
@@ -103,12 +105,14 @@ struct LibraryItemView: View {
 
   @ViewBuilder private func actions(_ row: LibraryRow) -> some View {
     if row.installed, let start = library.draft(row) {
-      Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(start) }
+      Button("Use in Composer") { router.sheet = .composer(start) }
         .buttonStyle(.borderedProminent)
+        .fixedSize()
     }
     if row.tests, row.installed, session.has(plugin: "compare") {
-      Button("Test…", systemImage: "flask") { router.sheet = .strengths(row.id) }
+      Button("Test…") { router.sheet = .strengths(row.id) }
         .buttonStyle(.bordered)
+        .fixedSize()
     }
     if row.group == .loras, row.installed, session.has(plugin: "taste") {
       let liked = library.ratings[row.id]
@@ -155,6 +159,5 @@ private struct RecentResults: View {
         }
       }
     }
-    .task { await list.load() }
   }
 }

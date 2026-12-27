@@ -1,0 +1,134 @@
+import XCTest
+
+/// Walks the Library, Characters, Share Links and Settings against the Studio `Scripts/fixture.sh` runs.
+@MainActor
+final class LibraryTests: XCTestCase {
+  private let app = XCUIApplication()
+
+  override func setUp() async throws { continueAfterFailure = false }
+
+  func testLibrary() {
+    open("Library")
+    keep("library")
+    tap("LoRAs")
+    XCTAssert(app.staticTexts["Analogue Film"].firstMatch.waitForExistence(timeout: 10))
+    keep("loras")
+    app.staticTexts["Analogue Film"].firstMatch.tap()
+    XCTAssert(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5))
+    pause()
+    keep("lora")
+    app.buttons["Test…"].firstMatch.tap()
+    XCTAssert(app.buttons["Compare · 5"].waitForExistence(timeout: 5))
+    pause()
+    keep("strengths")
+    app.buttons["Cancel"].firstMatch.tap()
+    back()
+    back()
+    tap("Models")
+    XCTAssert(app.staticTexts["Fixture Image"].firstMatch.waitForExistence(timeout: 10))
+    keep("models")
+    app.staticTexts["Fixture Image"].firstMatch.tap()
+    pause()
+    keep("model")
+    back()
+    back()
+    tap("Stacks")
+    pause()
+    keep("stacks")
+  }
+
+  func testCharacter() {
+    open("Library")
+    tap("Characters")
+    XCTAssert(app.staticTexts["Mara"].firstMatch.waitForExistence(timeout: 10))
+    pause()
+    keep("characters")
+    app.buttons["New Character"].firstMatch.tap()
+    pause()
+    keep("wizard-first")
+    app.buttons["Details"].firstMatch.tap()
+    let name = app.descendants(matching: .any)["character-name"].firstMatch
+    XCTAssert(name.waitForExistence(timeout: 5))
+    name.tap()
+    name.typeText("Test \(Int.random(in: 1000...9999))")
+    let appearance = app.descendants(matching: .any)["character-appearance"].firstMatch
+    appearance.tap()
+    appearance.typeText("a tall woman with red hair")
+    keep("wizard-details")
+    app.buttons["Pictures"].firstMatch.tap()
+    let all = app.buttons["Make All"].firstMatch
+    XCTAssert(all.waitForExistence(timeout: 5))
+    keep("wizard-pictures")
+    all.tap()
+    pause()
+    keep("wizard-making")
+    let create = app.buttons["Create"].firstMatch
+    let ready = NSPredicate { _, _ in create.isEnabled && !all.exists }
+    wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 60)
+    keep("wizard-made")
+    create.tap()
+    pause()
+    keep("characters-after")
+  }
+
+  func testSettings() {
+    open("Settings")
+    keep("settings")
+    for page in ["Appearance", "Models", "Notifications", "Stats"] {
+      tap(page)
+      pause()
+      keep("settings-\(page.lowercased())")
+      back()
+    }
+    app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.tap()
+    pause()
+    keep("settings-account")
+  }
+
+  func testAdministration() {
+    open("Settings")
+    app.swipeUp()
+    tap("Administration")
+    XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 15))
+    XCTAssert(app.webViews.buttons.firstMatch.waitForExistence(timeout: 20))
+    pause()
+    keep("administration")
+  }
+
+  // MARK: Getting about
+
+  private func open(_ place: String) {
+    app.launch()
+    let server = app.textFields["server"]
+    let gallery = app.scrollViews["gallery"]
+    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
+    if server.exists {
+      server.tap()
+      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
+      XCTAssert(gallery.waitForExistence(timeout: 20))
+    }
+    if place == "Settings" { tap("Account") }
+    let tab = app.buttons[place].firstMatch
+    XCTAssert(tab.waitForExistence(timeout: 5))
+    tab.tap()
+    pause()
+  }
+
+  private func tap(_ label: String) {
+    let button = app.buttons[label].firstMatch
+    XCTAssert(button.waitForExistence(timeout: 5), label)
+    button.tap()
+  }
+
+  private func back() {
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+  }
+
+  private func pause() { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: 1) }
+
+  private func keep(_ name: String) {
+    guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+    try? app.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+  }
+}

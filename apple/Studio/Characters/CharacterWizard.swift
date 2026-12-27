@@ -113,6 +113,7 @@ private struct StartStep: View {
         )
         .labelsHidden()
         .lineLimit(6...10)
+        .accessibilityLabel("Description")
       }
       .padding(.vertical, 4)
       // A picture already says who they are.
@@ -137,6 +138,8 @@ private struct DetailsStep: View {
   var body: some View {
     Section {
       TextField("Name", text: maker.binding(\.name), prompt: Text(maker.writing ? "Writing…" : "Mara"))
+        .accessibilityLabel("Name")
+        .accessibilityIdentifier("character-name")
         .onChange(of: maker.making?.name) { maker.nameChanged() }
     } header: {
       Text("Name")
@@ -151,6 +154,8 @@ private struct DetailsStep: View {
       )
       .labelsHidden()
       .lineLimit(5...14)
+      .accessibilityLabel("Appearance")
+      .accessibilityIdentifier("character-appearance")
       if maker.writes {
         AsyncButton {
           await maker.improve()

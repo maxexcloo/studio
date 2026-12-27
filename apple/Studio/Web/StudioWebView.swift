@@ -30,7 +30,7 @@ struct StudioWebView: View {
     #endif
     .toolbar {
       ToolbarItem {
-        Button("Reload", systemImage: "arrow.clockwise") { Task { await web?.load() } }
+        Button("Reload", systemImage: "arrow.clockwise") { web?.load() }
           .keyboardShortcut("r")
           .disabled(web == nil)
       }
@@ -41,16 +41,20 @@ struct StudioWebView: View {
       made.follow = { openURL($0) }
       made.report = { session.problem = $0 }
       web = made
-      await made.load()
+      made.load()
     }
     .onChange(of: web?.page.url) { leave() }
-    .onDisappear { web?.settle() }
+    .onAppear { router.immersed = true }
+    .onDisappear {
+      router.immersed = false
+      web?.settle()
+    }
     .modifier(WebAsking(web: web, answer: $answer))
   }
 
   @ViewBuilder private func standIn(_ web: WebPageController) -> some View {
     if let failure = web.failure {
-      LoadFailure(message: failure) { await web.load() }.background(.background)
+      LoadFailure(message: failure) { web.load() }.background(.background)
     } else if !web.shown {
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
     }
@@ -168,10 +172,15 @@ final class WebPageController {
     delegate.controller = self
   }
 
-  func load() async {
+  func load() {
     failure = nil
+    // Its own task, so the view being drawn again never stops the page part way.
+    Task { await follow(page.load(URLRequest(url: page.url ?? address))) }
+  }
+
+  private func follow(_ events: some AsyncSequence<WebKit.WebPage.NavigationEvent, any Error>) async {
     do {
-      for try await event in page.load(URLRequest(url: page.url ?? address)) where event == .committed { shown = true }
+      for try await event in events where event == .committed { shown = true }
     } catch is CancellationError {
     } catch {
       if !shown || page.url == nil { failure = "Can't reach Studio. Try again in a moment." }

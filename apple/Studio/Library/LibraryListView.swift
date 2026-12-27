@@ -32,7 +32,7 @@ struct LibraryListView: View {
     }
     .overlay { standIn }
     .navigationTitle(title)
-    .searchable(text: $filter.search, prompt: "Search \(title)")
+    .searchable(text: $filter.search, placement: .alwaysShown, prompt: "Search \(title)")
     .toolbar { toolbar }
     .sheet(isPresented: $filtering) {
       LibraryFilterView(filter: $filter, choices: LibraryGroup.choices(rows, ratings: library.ratings))
@@ -232,6 +232,17 @@ extension LibraryRow {
     var query = GalleryQuery(kind: kind)
     if group == .models { query.models = [id] } else { query.loras = [id] }
     return query
+  }
+}
+
+extension SearchFieldPlacement {
+  /// Under the title rather than waiting for a pull, where a list is long enough to search first.
+  static var alwaysShown: Self {
+    #if os(iOS)
+      .navigationBarDrawer(displayMode: .always)
+    #else
+      .automatic
+    #endif
   }
 }
 
