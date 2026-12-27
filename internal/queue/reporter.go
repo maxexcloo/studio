@@ -26,6 +26,8 @@ type Reporter struct {
 	checked   time.Time
 	// failedLoads counts the times this hold found the model's last load failed, guarded by run.mu.
 	failedLoads int
+	// part is which of a long clip's parts is being made, from 0; parts is 0 for a clip made in one go.
+	part, parts int
 }
 
 // started moves a job that waits for Radiance to start it to running. The caller holds r.run.mu.
@@ -58,6 +60,9 @@ func (r *Reporter) Loading(model string) {
 
 func (r *Reporter) Progress(progress int) error {
 	r.run.hear()
+	if r.parts > 0 {
+		progress = (100*r.part + progress) / r.parts
+	}
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
@@ -257,11 +262,16 @@ func (r *Reporter) SaveFrom(ctx context.Context, record store.Media, open func()
 	})
 }
 
-// Kept has drop delete the generator's copy of the result once Studio has kept its own.
+// Kept has drop delete the generator's copy of the result once Studio has kept its own, which for a
+// long clip's part it has already.
 func (r *Reporter) Kept(drop func(context.Context) error) {
 	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	if r.parts > 0 {
+		r.queue.dropRemote(r.run.job.ID, drop)
+		return
+	}
 	r.run.kept = drop
-	r.run.mu.Unlock()
 }
 
 // stage adds a result to the run's batch, a PNG with its prompt and settings written into it as
@@ -270,6 +280,14 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	r.run.mu.Lock()
 	job := r.run.job
 	r.run.mu.Unlock()
+	if r.parts > 0 {
+		defer input.Body.Close()
+		if err := r.queue.files.SavePart(job.ID, r.part, job.RadianceID, input.Body); err != nil {
+			return err
+		}
+		r.run.hear()
+		return nil
+	}
 	if job.Action == "extend" && job.ParentID != nil && input.Record.Kind == "video" {
 		var err error
 		if input, err = r.queue.files.JoinExtension(ctx, *job.ParentID, input); errors.Is(err, media.ErrJoin) {

@@ -355,7 +355,7 @@ func (r *sentRadiance) sent(path string) (map[string]json.RawMessage, map[string
 	return r.fields[path], r.files[path]
 }
 
-func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
+func TestKeyframesWithReferencesReachRadiance(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	var gotFields map[string]string
@@ -387,10 +387,10 @@ func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
 			gotFields, gotParts = fields, parts
 			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"45.00","size":"1344x768"}`)
+			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"14.00","size":"1344x768"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/v-long":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"45.00","size":"1344x768"}`)
+			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"14.00","size":"1344x768"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/v-long/content":
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = io.WriteString(w, "mp4")
@@ -416,15 +416,16 @@ func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
 	face, faceData := picture("face-long")
 	ref, refData := picture("ref-long")
 
+	// A length made in parts needs a text model to write them, which this Radiance lacks.
 	tooLong := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs",
-		`{"kind":"video","model":"h3-long","request":{"prompt":"x","seconds":61}}`, nil, 400))
+		`{"kind":"video","model":"h3-long","request":{"prompt":"x","seconds":45}}`, nil, 400))
 	if tooLong["field"] != "request.seconds" {
-		t.Fatalf("expected request.seconds refusal past maxLongFrames, got %v", tooLong)
+		t.Fatalf("expected request.seconds refusal of a clip nothing can write the parts of, got %v", tooLong)
 	}
 
 	events := apitest.Stream(t, f, "")
 	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-		`{"kind":"video","model":"h3-long","request":{"prompt":"walk through town","seconds":45,"references":[{"id":%d,"role":"start"},{"id":%d,"role":"reference"}]}}`,
+		`{"kind":"video","model":"h3-long","request":{"prompt":"walk through town","seconds":14,"references":[{"id":%d,"role":"start"},{"id":%d,"role":"reference"}]}}`,
 		face.ID, ref.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
 		if ev.Kind == "job.failed" {
@@ -434,7 +435,7 @@ func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
 	})
 	mu.Lock()
 	defer mu.Unlock()
-	if gotFields["task"] != "ref2va" || gotFields["seconds"] != "45" {
+	if gotFields["task"] != "ref2va" || gotFields["seconds"] != "14" {
 		t.Fatalf("unexpected fields sent to Radiance: %v", gotFields)
 	}
 	if !bytes.Equal(gotParts["first_frame"], faceData) || !bytes.Equal(gotParts["ref_image_1"], refData) {
