@@ -252,6 +252,18 @@ enum GalleryScope: Hashable {
     }
   }
 
+  /// A view by its name in the web app's addresses.
+  init?(link name: String) {
+    let parts = name.split(separator: ":").map(String.init)
+    if parts.count == 2, parts[0] == "collection" {
+      self = .collection(id: parts[1], name: "Collection")
+    } else if let view = (Self.grouped + Self.kept + Self.brought).first(where: { $0.title.lowercased() == name }) {
+      self = view
+    } else {
+      return nil
+    }
+  }
+
   var collection: String? {
     if case .collection(let id, _) = self { id } else { nil }
   }

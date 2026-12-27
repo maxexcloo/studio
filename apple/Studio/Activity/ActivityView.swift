@@ -70,7 +70,8 @@ struct ActivityView: View {
 
   @ViewBuilder private var notices: some View {
     if session.offline {
-      Label("Offline. Activity updates when you reconnect.", systemImage: "icloud.slash").foregroundStyle(.secondary)
+      Label("Offline. What this device last saw still opens, and Activity updates when you reconnect.", systemImage: "icloud.slash")
+        .foregroundStyle(.secondary)
     }
     if queue.state?.paused == true {
       HStack {
@@ -243,7 +244,7 @@ private struct RunRows: View {
 
   @ViewBuilder private var menu: some View {
     if let origin = run.first.origin(in: session) {
-      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+      Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
     }
     if section.part == .waiting {
       if section.runs.count > 1 {

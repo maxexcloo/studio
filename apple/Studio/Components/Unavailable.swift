@@ -46,17 +46,6 @@ extension AsyncButton where Label == Text {
   }
 }
 
-/// A screen a later part of the app fills in.
-struct Unbuilt: View {
-  let title: String
-  let symbol: String
-
-  var body: some View {
-    ContentUnavailableView(title, systemImage: symbol, description: Text("Not in the app yet."))
-      .navigationTitle(title)
-  }
-}
-
 /// Puts text on the clipboard.
 func copy(_ text: String) {
   #if os(iOS)

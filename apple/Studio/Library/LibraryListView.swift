@@ -296,7 +296,6 @@ struct LibraryRating: View {
 /// What can be done with a model or LoRA, the same from its row and its page.
 struct LibraryItemMenu: View {
   @Environment(Router.self) private var router
-  @Environment(\.openURL) private var openURL
   let row: LibraryRow
 
   var body: some View {
@@ -312,7 +311,7 @@ struct LibraryItemMenu: View {
         Button("Copy Trigger Words", systemImage: "doc.on.doc") { Pasteboard.copy(row.triggers.joined(separator: ", ")) }
       }
       if let source = row.source {
-        Button("Open Source Page", systemImage: "arrow.up.right.square") { openURL(source) }
+        SourceLink("Open Source Page", symbol: "arrow.up.right.square", to: source)
       }
     }
   }

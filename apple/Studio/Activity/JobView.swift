@@ -153,7 +153,7 @@ private struct JobMenu: View {
       Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
-      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+      Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
     }
     if entry.queued {
       let held = session.queue.state?.heldGroups.contains(job.groupId) == true
@@ -299,7 +299,7 @@ struct JobView: View {
       Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
-      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+      Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
     }
     SpeedMenu(job: job)
     if entry.failed {

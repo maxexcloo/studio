@@ -132,6 +132,12 @@ struct ItemMenuRows {
         router.open(.review(query))
       })
     }
+    if item.origin == "chat", let chat = item.originRef, item.kind != "audio", item.hidden != true, session.has(plugin: "chat") {
+      organising.append(.button("Review Chat", "bubble.left.and.text.bubble.right") {
+        let kind = GalleryQuery.Kind(rawValue: item.kind) ?? .image
+        router.open(.review(GalleryQuery(kind: kind, view: .source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat"))))
+      })
+    }
     if item.kind == "image" {
       organising.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) })
     }

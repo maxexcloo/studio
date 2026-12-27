@@ -97,7 +97,8 @@ enum Route: Hashable {
     case .storyboards, .storyboard: "storyboard"
     case .shares, .itemLinks: "shares"
     case .settingsPage(let page): page.plugin
-    case .gallery, .review, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
+    case .gallery(let query), .review(let query): query.view.plugin
+    case .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
     // Taste's tidy-ups show there too, with or without Dream.
     case .dreamSuggestions: nil
     }

@@ -23,6 +23,11 @@ struct GalleryView: View {
   @State private var selection: Set<Int>?
   @State private var deleting: [Int]?
 
+  /// When the app was left, and what finished before it returned, newest first.
+  @State private var left: Date?
+  @State private var arrived: [Int] = []
+  @Environment(\.scenePhase) private var phase
+
   /// Whether it is the Gallery itself, rather than a list opened from elsewhere.
   private let root: Bool
 
@@ -36,7 +41,12 @@ struct GalleryView: View {
   private func grid(_ list: MediaList) -> some View {
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
       .safeAreaBar(edge: .top, spacing: 0) {
-        if root, selection == nil { views } else if !query.similar.isEmpty, selection == nil { closeness }
+        if root, selection == nil {
+          VStack(spacing: 0) {
+            views
+            if !query.search.trimmed.isEmpty { SearchElsewhere(search: query.search.trimmed) }
+          }
+        } else if !query.similar.isEmpty, selection == nil { closeness }
       }
       .dropDestination(for: Incoming.self) { incoming, _ in session.bring(incoming) }
       .onChange(of: session.brought) {
@@ -83,6 +93,13 @@ struct GalleryView: View {
         if changes > 0, (try? await Task.sleep(for: .seconds(1))) == nil { return }
         await count()
       }
+      .onChange(of: phase) {
+        if phase == .background { left = .now } else if phase == .active, let since = left {
+          left = nil
+          Task { await welcome(since: since) }
+        }
+      }
+      .onChange(of: query) { arrived = [] }
       .onStudioEvent { event in
         switch event {
         case .mediaCreated, .mediaDeleted, .mediaMarked, .reset: changes += 1
@@ -119,6 +136,22 @@ struct GalleryView: View {
       } message: { _ in
         Text("This can't be undone.")
       }
+  }
+
+  /// Finds what finished while the app was away, told only over the plain gallery it lands in.
+  private func welcome(since: Date) async {
+    arrived = []
+    let plain = GalleryQuery(kind: query.kind)
+    guard root, query == plain, router.place == .gallery, router[.gallery].isEmpty else { return }
+    let page = try? await session.send(
+      API.getMedia(from: String(Int(since.timeIntervalSince1970 * 1000)), kind: plain.kind.rawValue, limit: "100"))
+    guard query == plain else { return }
+    withAnimation { arrived = (page?.items ?? []).filter { $0.origin != "dream" }.map(\.id) }
+  }
+
+  private var arrivedTitle: String {
+    let noun = query.kind == .audio ? "New Audio Clip" : query.kind == .video ? "New Video" : "New Image"
+    return "\(arrived.count) \(noun)\(arrived.count == 1 ? "" : "s")"
   }
 
   private var title: String {
@@ -235,6 +268,15 @@ struct GalleryView: View {
     HStack(spacing: 8) {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
+          if !arrived.isEmpty {
+            Button(arrivedTitle, systemImage: "sparkles") {
+              var new = GalleryQuery(kind: query.kind)
+              new.ids = arrived
+              arrived = []
+              router.open(.gallery(new))
+            }
+            .tint(.accentColor)
+          }
           if let day = query.day {
             Button { query.day = nil } label: {
               HStack(spacing: 5) {
@@ -503,24 +545,6 @@ private struct Chip: View {
     }
     .tint(on ? .accentColor : .secondary)
     .accessibilityAddTraits(on ? .isSelected : [])
-  }
-}
-
-/// The account's own menu: its work, its settings, and Administration.
-private struct AccountMenu: View {
-  @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
-
-  var body: some View {
-    Menu("Account", systemImage: session.offline ? "icloud.slash" : "person.crop.circle") {
-      if session.offline {
-        Section("Offline. Showing what this device last saw.") {}
-      }
-      Button("Settings", systemImage: "gear") { router.open(.settings) }
-      if session.administrator {
-        Button("Administration", systemImage: "wrench.and.screwdriver") { router.open(.web(.administration)) }
-      }
-    }
   }
 }
 
