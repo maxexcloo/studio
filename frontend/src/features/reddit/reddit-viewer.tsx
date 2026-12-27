@@ -1,7 +1,9 @@
-import { createMemo, createSignal, untrack } from "solid-js";
+import { ArrowBigUp, MessageSquare } from "lucide";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { ago } from "../../lib/format";
+import { ago, compact } from "../../lib/format";
+import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useGrowingList } from "../browse/growing-list";
 import type { Reddit } from "./reddit-actions";
@@ -34,9 +36,27 @@ export function PostsViewer(props: {
       width: media.width,
       height: media.height,
       title: post.title,
-      subtitle: `r/${post.subreddit} · u/${post.author} · ${ago(post.created * 1000)}${
-        (post.media?.length ?? 0) > 1 ? ` · ${index + 1} of ${post.media!.length}` : ""
-      }`,
+      subtitle: () => (
+        <>
+          <span class="min-w-0 truncate">r/{post.subreddit}</span>
+          <Show when={post.score !== undefined}>
+            <span class="inline-flex shrink-0 items-center gap-0.5" title="Upvotes">
+              <Icon of={ArrowBigUp} class="size-3.5" />
+              {compact(post.score!)}
+            </span>
+          </Show>
+          <span class="inline-flex shrink-0 items-center gap-0.5" title="Comments">
+            <Icon of={MessageSquare} class="size-3" />
+            {compact(post.comments)}
+          </span>
+          <span class="shrink-0">{ago(post.created * 1000)}</span>
+          <Show when={(post.media?.length ?? 0) > 1}>
+            <span class="shrink-0">
+              {index + 1} / {post.media!.length}
+            </span>
+          </Show>
+        </>
+      ),
     })),
   );
   const first = () =>

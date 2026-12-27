@@ -145,10 +145,10 @@ test("Recreate With AI recreates a browsed video with a video model @shared", as
   const card = browser(page).locator("article[data-post=heron1]");
   await card.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Recreate");
-  await pick(page, "Recreate With AI");
-  await expect(page.getByRole("menuitem", { name: "Recreate Image First" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Recreate Image With AI" })).toBeVisible();
+  await pick(page, "Recreate Video With AI");
   await expect(page.getByRole("menuitem", { name: "Prompt & Start Frame" })).toBeVisible();
-  await pick(page, "Video Prompt Only");
+  await pick(page, "Prompt Only");
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "A heron takes off from calm water at dawn as mist drifts past.",
