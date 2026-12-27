@@ -11,6 +11,7 @@ struct MatrixGrid<Cell: View>: View {
   let name: (String) -> String
   @ViewBuilder let cell: (Side, _ width: Double) -> Cell
 
+  @Environment(\.dynamicTypeSize) private var type
   @State private var dropped: Set<String> = []
 
   private let gap = 10.0
@@ -60,12 +61,17 @@ struct MatrixGrid<Cell: View>: View {
   @ViewBuilder private func heading(_ model: String) -> some View {
     Group {
       if resume != nil, matrix.held[model] != nil {
-        Toggle(isOn: Binding { !dropped.contains(model) } set: { keep in
-          if keep { dropped.remove(model) } else { dropped.insert(model) }
-        }) { Text(name(model)).lineLimit(2) }
-        .toggleStyle(.switch)
-        .controlSize(.mini)
-        .accessibilityLabel("Keep \(name(model))")
+        // Large names sit over their switches, which would leave them no width.
+        let stack = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+        stack {
+          Text(name(model)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+          Toggle("Keep \(name(model))", isOn: Binding { !dropped.contains(model) } set: { keep in
+            if keep { dropped.remove(model) } else { dropped.insert(model) }
+          })
+          .labelsHidden()
+          .toggleStyle(.switch)
+          .controlSize(.mini)
+        }
       } else {
         Text(name(model)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -78,9 +84,10 @@ struct MatrixGrid<Cell: View>: View {
   private var scouting: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("Keep the models worth more images, then run the rest.").font(.subheadline)
-      HStack {
+      let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+      row {
         AsyncButton("Stop Here") { await resume?([]) }.buttonStyle(.bordered)
-        Spacer()
+        if !type.isAccessibilitySize { Spacer() }
         AsyncButton(left > 0 ? "Run Remaining · \(count(left, "Image"))" : "Run Remaining") { await resume?(kept) }
           .buttonStyle(.borderedProminent)
           .disabled(left == 0)
