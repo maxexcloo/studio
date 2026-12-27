@@ -163,6 +163,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "GET", Path: "/models", Handler: handle(200, s.models)},
 			{Method: "POST", Path: "/assistant", Handler: handle(200, s.assistant)},
 			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.inspect)},
+			{Method: "POST", Path: "/assistant/moodboard", Handler: handle(200, s.moodboard)},
 			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[trailStepInput, trailStepStarted]("json", s.trailStep)},
 			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[nextStepsQuery, nextStepsAnswer]("json", s.savedNextSteps)},
 			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[recreateQuery, recreateAnswer]("json", s.recreate)},
@@ -535,7 +536,7 @@ func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 		return false
 	}
 	switch name {
-	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "edit", "more_like_this":
+	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "moodboard", "edit", "more_like_this":
 		return a.Access.Features["promptAssistant"]
 	case "suggest_loras":
 		return a.Access.Features["promptAssistant"] && a.Access.Features["loras"]

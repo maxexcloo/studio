@@ -295,7 +295,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	}
 	var similar []int64
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		similar, _, _ = d.service.Similar(t.Context(), 1, items[0], "close")
+		similar, _, _ = d.service.Similar(t.Context(), 1, items[:1], "close")
 		if len(similar) == 2 || time.Now().After(deadline) {
 			break
 		}

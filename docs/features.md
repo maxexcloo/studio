@@ -51,6 +51,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 - **Prompt Ideas:** with an empty prompt, AI Tools suggests prompts informed by your Taste profile.
 - **More Like This:** writes fresh variations of an item's prompt and runs them.
 - **Similar:** finds visually and semantically similar items in your gallery, from close to loose, using either a local embedding model or a cloud gateway embedding model.
+- **Moodboard:** select 3 to 10 images and pick **Moodboard** from the selection's `⋯` to see the look they share, with the model and LoRAs most of them used. Edit its new prompt and open it in the composer, find what looks like all of them together with **Similar**, or start a Dream project from its brief, styles and images with **Dream From This…**.
 - **From Elsewhere:** any image or video on Civitai or Reddit can be imported, animated, used as a reference or recreated, keeping its original prompt where available.
 
 ## Refine a Result
