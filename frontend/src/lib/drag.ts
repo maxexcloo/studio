@@ -301,6 +301,7 @@ const PULL_IGNORE = "input, textarea, select, [contenteditable], [data-no-pull]"
 export function pullDown(
   el: HTMLElement,
   h: { start: () => void; move: (d: Drag) => void; end: (d: Drag) => void; cancel: () => void },
+  signal?: AbortSignal,
 ) {
   let press: AbortController | undefined,
     pulling = false,
@@ -310,6 +311,7 @@ export function pullDown(
   const speed = speedometer();
   const d: Drag = { axis: "y", x: 0, y: 0, vx: 0, vy: 0 };
   const atTop = (target: EventTarget | null) => {
+    if (el === document.documentElement && scrollY > 0) return false;
     for (let n = target as Element | null; n; n = n === el ? null : n.parentElement)
       if (n.scrollTop > 0) return false;
     return true;
@@ -378,12 +380,13 @@ export function pullDown(
       target.addEventListener("touchend", end as EventListener, { signal, passive: false });
       target.addEventListener("touchcancel", cancel, { signal });
     },
-    { passive: true },
+    { passive: true, signal },
   );
   // Only arm the non-passive sentinel while scrolled to the top, so scrolled sheets scroll natively on the compositor.
   let sentinel: AbortController | undefined;
   const syncSentinel = () => {
-    const need = hasTouch() && el.scrollTop <= 0;
+    const atZero = el === document.documentElement ? scrollY <= 0 : el.scrollTop <= 0;
+    const need = !signal?.aborted && hasTouch() && atZero;
     if (need === !!sentinel) return;
     if (need) {
       sentinel = new AbortController();
@@ -393,7 +396,13 @@ export function pullDown(
       sentinel = undefined;
     }
   };
-  el.addEventListener("scroll", syncSentinel, { passive: true });
+  const scrollTarget: EventTarget = el === document.documentElement ? window : el;
+  scrollTarget.addEventListener("scroll", syncSentinel, { passive: true, signal });
+  signal?.addEventListener("abort", () => {
+    stop();
+    sentinel?.abort();
+    sentinel = undefined;
+  });
   syncSentinel();
 }
 

@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ExternalLink, Play, RotateCw, Square, Trash2, X } from "lucide";
 import { createEffect, For, Show } from "solid-js";
@@ -20,7 +21,13 @@ export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");
 /** A download by its Library record's or source's name, else its file's. */
 const titleOf = (d: LibraryTitledDownload) => d.title || fileTitle(d.name);
 
-/** A download or upload: its name and state over a progress bar and a detail line, then its icon actions, as a job's row has. */
+/** Where a finished download's record opens for review in Administration. */
+const reviewPath = (d: LibraryTitledDownload) =>
+  d.directory === "models"
+    ? `/administration/models?model=${encodeURIComponent(fileTitle(d.name))}`
+    : `/administration/loras?lora=${encodeURIComponent(fileTitle(d.name))}`;
+
+/** A download or upload: its name and state over a progress bar and a detail line, then its aligned actions. */
 function TransferRow(props: {
   name: string;
   state: string;
@@ -51,7 +58,7 @@ function TransferRow(props: {
         <Show when={props.progress}>{(p) => <Progress value={p().value} label={p().label} />}</Show>
         <p class="truncate text-xs text-muted tabular-nums">{props.detail}</p>
       </div>
-      {props.children}
+      <div class="flex shrink-0 items-center gap-1">{props.children}</div>
     </div>
   );
 }
@@ -84,6 +91,7 @@ function useAgain() {
 }
 
 function DownloadRow(props: { download: LibraryTitledDownload }) {
+  const navigate = useNavigate();
   const stop = useStopDownload();
   const again = useAgain();
   const d = () => props.download;
@@ -165,6 +173,11 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
               </>
             }
           >
+            <Show when={!d().from}>
+              <Button size="sm" variant="secondary" onClick={() => navigate(reviewPath(d()))}>
+                Review
+              </Button>
+            </Show>
             <Button size="sm" variant="ghost" label="Clear" onClick={() => stop.mutate(d().id)}>
               <Icon of={X} />
             </Button>
@@ -209,6 +222,7 @@ function UploadRow(props: { upload: Upload }) {
 
 /** Tells of a download or move seen running that finishes or fails, wherever the person is. It renders nothing. */
 export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
+  const navigate = useNavigate();
   const again = useAgain();
   const running = new Set<string>();
   createEffect(
@@ -218,7 +232,11 @@ export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
         if (transferring(d)) running.add(d.id);
         else if (running.delete(d.id)) {
           if (d.state === "done")
-            toast.success(d.from ? `${titleOf(d)} moved` : `${titleOf(d)} is ready`);
+            toast.success(d.from ? `${titleOf(d)} moved` : `${titleOf(d)} is ready`, {
+              action: d.from
+                ? undefined
+                : { label: "Review", onClick: () => navigate(reviewPath(d)) },
+            });
           if (d.state === "failed")
             toast.error(`${titleOf(d)} didn't ${d.from ? "move" : "download"}`, {
               action: { label: "Retry", onClick: () => again(d) },

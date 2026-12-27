@@ -105,7 +105,9 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await (await search(page)).fill(`https://www.reddit.com/r/${birds}/`);
   await (await search(page)).press("Enter");
   await expect(post(page, "A heron at dawn")).toBeVisible();
-  await expect(browser(page).getByText("Birds of every feather")).toBeVisible();
+  await browser(page).getByRole("button", { name: "About", exact: true }).click();
+  await expect(page.getByText("Birds of every feather")).toBeVisible();
+  await page.keyboard.press("Escape");
   await (await placeAction(page, "Add to Feed")).click();
   await page.getByRole("menu").last().getByRole("menuitem", { name: "New Feed…" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
@@ -266,15 +268,11 @@ test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked
   await expect(sortButton(page)).toHaveText("Hot");
   await sortButton(page).click();
   const times = ["Past Hour", "Today", "This Week", "This Month", "This Year", "All Time"];
-  await expect(page.getByRole("menuitemradio")).toHaveText([
-    "Hot",
-    "New",
-    ...times.map((t) => `Controversial – ${t}`),
-    "Rising",
-    ...times.map((t) => `Top – ${t}`),
-  ]);
-  // One pick sets both.
-  await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();
+  const want = ["Hot", "New", "Controversial", "Rising", "Top", ...times];
+  await expect(page.getByRole("menuitemradio")).toHaveText(want);
+  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
+  await sortButton(page).click();
+  await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
   await expect(sortButton(page)).toHaveText("Top – This Month");
 });
@@ -476,8 +474,8 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await page.goto("/browse/reddit/r/birds/search?q=heron&sort=new&t=all");
-  await expect(await search(page)).toHaveValue("heron");
   await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(await search(page)).toHaveValue("heron");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/search\?q=heron&sort=new&t=all$/);
   await page.goBack();
   await expect(browser(page)).toHaveCount(0);

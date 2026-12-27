@@ -71,8 +71,9 @@ export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Red
 export async function expectCompact(page: Page) {
   const header = browser(page).locator("header").first();
   const box = (await header.boundingBox())!;
-  // The top bar's 60 px and a toolbar line of 48 px, or 56 on desktop.
-  expect(box.height).toBeLessThanOrEqual(isPhone(page) ? 108 : 116);
+  // The top bar's 60 px and a toolbar line of 48 px (or 56 on desktop), plus a phone search row when open.
+  const searchRow = isPhone(page) && (await header.locator("input").count()) > 0;
+  expect(box.height).toBeLessThanOrEqual(isPhone(page) ? (searchRow ? 160 : 108) : 116);
   const width = page.viewportSize()!.width;
   const edges = await header
     .locator("button, a, input")
@@ -99,8 +100,9 @@ export async function civitaiPictures(page: Page) {
 
 /** Civitai's and Reddit's pages, in the top bar as Studio's, once the browser shows. */
 async function browsePages(page: Page) {
-  await browser(page).getByRole("button", { name: "Refresh", exact: true }).waitFor();
-  return browser(page).getByRole("navigation", { name: /^(Civitai|Reddit)$/ });
+  const nav = browser(page).getByRole("navigation", { name: /^(Civitai|Reddit)$/ });
+  await nav.waitFor();
+  return nav;
 }
 
 /** Shows one of the kinds of item a browser lists. */
@@ -121,29 +123,28 @@ export const sortButton = (page: Page) =>
     .getByRole("button", { name: /^Sort: / });
 
 /**
- * Picks a sort, with its time where it ranks one: a row of its own on desktop (`Top – This Week`); a
- * phone opens the sort's times from its row.
+ * Picks a sort, and optionally its time period, from the single-level Sort menu.
  */
 export async function pickSort(page: Page, sort: string, time?: string) {
   await sortButton(page).click();
-  if (!time) return page.getByRole("menuitemradio", { name: sort, exact: true }).click();
-  if (!isPhone(page))
-    return page.getByRole("menuitemradio", { name: `${sort} – ${time}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: sort, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: sort, exact: true }).click();
+  if (!time) return;
+  await sortButton(page).click();
   await page.getByRole("menuitemradio", { name: time, exact: true }).click();
 }
 
 /** The dropdown of where a browser is looking, named by the place shown. */
 export const places = (page: Page) => browser(page).getByRole("button", { name: /^Places: / });
 
-/** A browser's search field, opened over a phone's toolbar from its icon. */
+/** A browser's search field, opened on a phone's search row from its icon. */
 export async function searchBox(page: Page, name: string) {
   const box = browser(page).getByRole("textbox", { name, exact: true });
-  if (isPhone(page) && !(await box.isVisible()))
-    await browser(page)
+  if (isPhone(page) && !(await box.isVisible())) {
+    const toggle = browser(page)
       .getByRole("button", { name: /^Search / })
-      .first()
-      .click();
+      .first();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
   return box;
 }
 

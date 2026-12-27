@@ -1,10 +1,14 @@
 import type { JSX } from "@solidjs/web";
+import { createSignal } from "solid-js";
 
+import { documentScroller } from "../lib/document-scroll";
+import { desktop } from "../lib/viewport";
 import { Page } from "./page";
+import { PullIndicator, usePullToRefresh } from "./pull-to-refresh";
 import { Controls, type ToolbarSlots } from "./toolbar";
 
 /** A list beside its detail, as Chat's and Iterate's: its search and controls on one row, then the list scrolling under them. */
-export const SidebarList = (
+export function SidebarList(
   props: ToolbarSlots & {
     /** The list's accessible name. */
     label: string;
@@ -12,19 +16,37 @@ export const SidebarList = (
     children: JSX.Element;
     /** Below the list, such as a selection bar. */
     footer?: JSX.Element;
+    onRefresh?: () => unknown | Promise<unknown>;
   },
-) => (
-  <div class="flex min-h-0 flex-1 flex-col gap-2">
-    <div class="flex shrink-0 items-center gap-1">
-      {props.search}
-      <Controls {...props} />
+) {
+  const [nav, setNav] = createSignal<HTMLElement>();
+  const pull = usePullToRefresh(
+    () => (desktop() ? nav() : documentScroller()),
+    () => props.onRefresh?.(),
+    () => !props.onRefresh,
+  );
+  return (
+    <div class="flex min-h-0 flex-1 flex-col gap-2">
+      <div class="flex shrink-0 items-center gap-1">
+        {props.search}
+        <Controls {...props} />
+      </div>
+      <nav
+        ref={setNav}
+        aria-label={props.label}
+        class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2"
+      >
+        <PullIndicator
+          distance={pull.distance()}
+          ready={pull.ready()}
+          refreshing={pull.refreshing()}
+        />
+        {props.children}
+      </nav>
+      {props.footer}
     </div>
-    <nav aria-label={props.label} class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
-      {props.children}
-    </nav>
-    {props.footer}
-  </div>
-);
+  );
+}
 
 /** The detail's frosted header, held under the top bar: any Back, its title, then its actions. */
 export const DetailHeader = (props: {

@@ -11,8 +11,11 @@ export const tile = (page: Page, id: number) => page.locator(`a[data-id="${id}"]
 
 /** The gallery search field; phones open it from a button. */
 export async function searchGallery(page: Page, text: string) {
-  if (isPhone(page)) await page.getByRole("button", { name: "Search Images", exact: true }).click();
   const field = page.getByRole("textbox", { name: "Search Images", exact: true });
+  if (isPhone(page) && !(await field.isVisible())) {
+    const toggle = page.getByRole("button", { name: "Search Images", exact: true });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
   await field.fill(text);
   return field;
 }
