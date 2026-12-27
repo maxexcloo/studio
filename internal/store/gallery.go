@@ -570,6 +570,18 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		))) = ?`, *filter.Video)
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
+		// The index leaves out most symbols, such as & and —, so beside words one counts only if it holds it.
+		symbols := []string{}
+		for _, word := range words {
+			if !strings.ContainsFunc(word, wordRune) {
+				symbols = append(symbols, word)
+			}
+		}
+		if len(symbols) == len(words) {
+			symbols = nil
+		} else {
+			words = slices.DeleteFunc(words, func(word string) bool { return !strings.ContainsFunc(word, wordRune) })
+		}
 		terms, values := make([]string, len(words)), []any{}
 		for i, word := range words {
 			// Each word matches as the start of one, so a search finds as it is typed.
@@ -587,7 +599,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 					WHERE length(term) BETWEEN ? AND ? AND typo(?, term)), ?) END`
 			values = append(values, lower, lower+"\U0010FFFF", exact, n-typos, n+typos, lower, exact)
 		}
-		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+strings.Join(terms, " || ' AND ' || ")+")", values...)
+		match := strings.Join(terms, " || ' AND ' || ")
+		for _, symbol := range symbols {
+			match += ` || CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ? ELSE '' END`
+			values = append(values, symbol, symbol+"\U0010FFFF", ` AND "`+strings.ReplaceAll(symbol, `"`, `""`)+`"*`)
+		}
+		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+match+")", values...)
 	}
 
 	return where, args

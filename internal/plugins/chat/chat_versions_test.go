@@ -61,6 +61,13 @@ func TestChatKeepsVersions(t *testing.T) {
 	expect("fixture:reply A., A. (2 of 2)")
 	apitest.Request(t, f, "POST", fmt.Sprintf("%s/messages/%d/version", path, first[1].ID), "", nil, 200).Body.Close()
 	expect("fixture:reply A., A. (1 of 2), fixture:reply B., B.")
+	// A search names the version on show, not the newer one saying the same.
+	found := apitest.ReadJSON[struct {
+		Items []struct{ Match struct{ MessageID int64 } }
+	}](t, apitest.Request(t, f, "GET", base+"?q=A.", "", nil, 200))
+	if len(found.Items) != 1 || found.Items[0].Match.MessageID != first[1].ID {
+		t.Fatalf("search found %+v, want message %d", found, first[1].ID)
+	}
 
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, first[2].ID), `{"content":"fixture:history"}`, nil, 202).Body.Close()
 	idle()

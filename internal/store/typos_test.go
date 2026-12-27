@@ -20,7 +20,7 @@ func TestGallerySearchForgivesTypos(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {
-		for i, prompt := range []string{"a portrait at dusk", "the lighthouse keeper", "a night market", "a light rain"} {
+		for i, prompt := range []string{"a portrait at dusk", "the lighthouse keeper", "a night market", "a light rain", "black & white", "a 🦊 in snow"} {
 			if _, err := tx.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin)
 				VALUES (?,'image',?,1024,1024,0,'image/png',?,'model',?,'composer')`, account.ID, fmt.Sprint("m/", i), prompt, i+1); err != nil {
 				return err
@@ -36,6 +36,9 @@ func TestGallerySearchForgivesTypos(t *testing.T) {
 		"lighthuose keeper": 1, "lighthose": 1,
 		// A word the index holds, or starts, matches only itself.
 		"light": 2, "night": 1, "nigth": 1,
+		// A symbol the index leaves out is passed over beside words, but not an emoji it holds.
+		"black & white": 1, "Balck — white": 1, "white , \" black": 1, "&": 0,
+		"🦊": 1, "🦊 snow": 1, "🦊 white": 0, "🐈 white": 1,
 		// A short word allows no typo.
 		"dsuk": 0,
 	} {

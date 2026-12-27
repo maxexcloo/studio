@@ -50,8 +50,8 @@ type Conversation struct {
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
 	Cover   int64  `json:"cover,omitempty"`
-	// Match is, in a search, the newest message or reply containing the query, with the line it
-	// appears on; nil when only the title matches.
+	// Match is, in a search, the newest message or reply containing the query, of those on show if
+	// any do, with the line it appears on; nil when only the title matches.
 	Match *Match `json:"match,omitempty"`
 	// Unsent is the message the person is writing, read only when the conversation opens.
 	Unsent string `json:"unsent,omitempty"`
@@ -261,6 +261,20 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 		if err == nil && len(out) > limit {
 			out = out[:limit]
 			next = keys[limit-1] + "." + out[limit-1].ID
+		}
+		// The version on show comes before a newer one, as opening the result shows the one it names.
+		for _, c := range out {
+			if c.Match == nil || err != nil {
+				continue
+			}
+			var content string
+			err = tx.QueryRowContext(ctx, branch+`SELECT id,content FROM chat_messages WHERE conversation_id=?1 AND id IN branch
+				AND role IN ('user','assistant') AND content LIKE ?2 ESCAPE '\' ORDER BY id DESC LIMIT 1`, c.ID, pattern).Scan(&c.Match.MessageID, &content)
+			if err == nil {
+				c.Match.Line = matchedLine(content, l.Query)
+			} else if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
 		}
 		return err
 	})

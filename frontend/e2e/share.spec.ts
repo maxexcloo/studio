@@ -44,3 +44,9 @@ test("A share link opens its picture on a page of its own @shared", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("img")).toBeVisible();
 });
+
+test("A link that opens nothing says so on a page @shared", async ({ page }) => {
+  const response = await page.goto("/share/unknown");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "This Link No Longer Works" })).toBeVisible();
+});

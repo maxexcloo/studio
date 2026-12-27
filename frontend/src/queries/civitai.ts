@@ -12,6 +12,7 @@ import {
   type CivitaiModelQuery,
 } from "../data/plugins/civitai/queries";
 import { queryClient, useRollback } from "./client";
+import { onEvent } from "./events";
 import { useObserved, useObservedPages } from "./observed";
 
 /** Records read by ID, whatever listing they came from. */
@@ -200,9 +201,8 @@ export const useDisconnectCivitai = () =>
     mutationFn: () => api.request("DELETE /api/plugins/civitai/sync"),
     onSuccess: () => void queryClient.setQueryData(civitaiKeys.sync, { syncing: false }),
   }));
-/** Marks an item imported in every listing on hand, so none asks Civitai again for it. */
-function markImported(id: number, mediaId: number) {
-  const mark = (i: CivitaiItem) => (i.id === id ? { ...i, mediaId } : i);
+/** Changes an item in every listing on hand, so none asks Civitai again for it. */
+function patchItems(mark: (i: CivitaiItem) => CivitaiItem) {
   queryClient.setQueriesData<InfiniteData<CivitaiMediaPage>>(
     { queryKey: [...civitaiKeys.all, "media"] },
     (data) =>
@@ -216,12 +216,16 @@ function markImported(id: number, mediaId: number) {
     (items) => items?.map(mark),
   );
 }
+const forget = (ids: number[]) =>
+  patchItems((i) => (i.mediaId && ids.includes(i.mediaId) ? { ...i, mediaId: undefined } : i));
+onEvent("media.deleted", ({ id }) => forget([id]));
+onEvent("gallery.purged", ({ ids }) => forget(ids ?? []));
 /** Saves an image or video to Uploads. */
 export const importCivitaiMedia = async (id: number) => {
   const saved = await api.request("POST /api/plugins/civitai/media/{id}/import", {
     params: { id: String(id) },
   });
-  markImported(id, saved.id);
+  patchItems((i) => (i.id === id ? { ...i, mediaId: saved.id } : i));
   return saved;
 };
 /** Installs a LoRA version; `replaces` names the Library record it updates, which moves to it. */
