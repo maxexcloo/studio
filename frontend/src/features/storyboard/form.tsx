@@ -2,12 +2,17 @@ import { createSignal, Show } from "solid-js";
 
 import type { StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
+import { useMediaModels } from "../../queries/models";
 import { useSaveStoryboard } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
+import { Labelled } from "../../ui/group";
 import { DialogFooter } from "../../ui/modal";
+import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
+import { ASPECTS } from "../composer/profile";
+import { ModelSelect } from "../settings/model-select";
 import { CastField } from "./cast-field";
 
 /** What the form starts from: a storyboard to edit, or what a new one begins with. */
@@ -16,10 +21,20 @@ export type StoryboardDraft = {
   title?: string;
   brief?: string;
   characters?: number[];
+  aspect?: string;
+  imageModel?: string;
+  /** Whether it has stills, which a new aspect puts out of date. */
+  stills?: boolean;
 };
-const blank = { title: "", brief: "", characters: [] as number[] };
+const blank = {
+  title: "",
+  brief: "",
+  characters: [] as number[],
+  aspect: "16:9",
+  imageModel: "",
+};
 
-/** New Storyboard and Edit Storyboard: its title, the story its shots tell and who it is about. */
+/** New Storyboard and Edit Storyboard: its title, the story its shots tell and who it is about and how its stills look. */
 export function StoryboardForm(props: {
   /** Opens the form; undefined closes it. */
   from?: StoryboardDraft;
@@ -27,6 +42,7 @@ export function StoryboardForm(props: {
   onSaved?: (b: StoryboardStoryboard) => void;
 }) {
   const save = useSaveStoryboard();
+  const models = useMediaModels();
   const [form, setForm] = createSignal(() => ({ ...blank, ...props.from }));
   const set = (patch: Partial<typeof blank>) => setForm((f) => ({ ...f, ...patch }));
   const id = () => props.from?.id;
@@ -35,11 +51,13 @@ export function StoryboardForm(props: {
     props.onClose();
   };
   const submit = () => {
-    const { title, brief, characters } = form();
-    void save.mutate({ id: id(), input: { title, brief, characters } }).then((b) => {
-      close();
-      props.onSaved?.(b);
-    }, noop);
+    const { title, brief, characters, aspect, imageModel } = form();
+    void save
+      .mutate({ id: id(), input: { title, brief, characters, aspect, imageModel } })
+      .then((b) => {
+        close();
+        props.onSaved?.(b);
+      }, noop);
   };
   // A new one may leave its title to the text model; it needs something to be known by.
   const ready = () => !!form().title.trim() || (!id() && !!form().brief.trim());
@@ -75,7 +93,29 @@ export function StoryboardForm(props: {
           placeholder="The story or idea the shots tell"
           onChange={(brief) => set({ brief })}
         />
-        <CastField value={form().characters} onChange={(characters) => set({ characters })} />
+        <CastField
+          value={form().characters}
+          most={20}
+          onChange={(characters) => set({ characters })}
+        />
+        <Select
+          label="Aspect"
+          value={form().aspect}
+          options={[...ASPECTS.video]}
+          onChange={(aspect) => set({ aspect })}
+        />
+        <Show when={props.from?.stills && form().aspect !== props.from.aspect}>
+          <p class="text-sm text-muted">Every still needs making again in the new aspect.</p>
+        </Show>
+        <Labelled label="Image Model">
+          <ModelSelect
+            label="Image Model"
+            models={models.list("image")}
+            value={form().imageModel || undefined}
+            unset="Automatic"
+            onChange={(id) => set({ imageModel: id ?? "" })}
+          />
+        </Labelled>
         <Show when={save.error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>
       </div>
     </Sheet>

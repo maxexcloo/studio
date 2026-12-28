@@ -721,7 +721,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 }
 
 // ArchiveUnrated archives up to limit composer and MCP results made before `before` that nobody
-// rated, reviewed, kept or used: no collection, comparison, trail, character, job or pinned reference, or version holds
+// rated, reviewed, kept or used: no collection, comparison, trail, storyboard, character, job or pinned reference, or version holds
 // them. Archived items leave the gallery but for its Archived view, and a rating brings one back.
 // It returns the archived IDs by account.
 func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (map[int64][]int64, error) {
@@ -730,7 +730,7 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 		rows, err := tx.QueryContext(ctx, `UPDATE media SET review='archived' WHERE id IN (
 			SELECT id FROM media WHERE review='pending' AND verdict='neutral' AND hidden=0 AND deleted_at IS NULL
 				AND origin IN ('composer','mcp') AND created_at > 0 AND created_at < ?1
-				AND origin_ref NOT LIKE 'trail:%'
+				AND origin_ref NOT LIKE 'trail:%' AND origin_ref NOT LIKE 'storyboard:%'
 				AND NOT EXISTS (SELECT 1 FROM gallery_collection_media c WHERE c.media_id=media.id)
 				AND NOT EXISTS (SELECT 1 FROM job_references r WHERE r.media_id=media.id)
 				AND NOT EXISTS (SELECT 1 FROM reference_assets r WHERE r.media_id=media.id)

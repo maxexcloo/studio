@@ -9,9 +9,9 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
 import { mediaLoraNames, plainModelName } from "../viewer/facts";
+import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
-import { ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 
 /** What Undo takes back: one verdict, or the rest marked viewed in one go. */

@@ -4,8 +4,9 @@ import { usePageHere } from "../browse/page";
 import { trailPath } from "../iterate/shown";
 
 /**
- * Where an item or job came from, as a page to open: its chat, comparison, Dream project or Iterate
- * trail here, or its post or page on the web, which `open` shows inside Studio where it can.
+ * Where an item or job came from, as a page to open: its chat, comparison, Dream project, Iterate
+ * trail or storyboard here, or its post or page on the web, which `open` shows inside Studio where
+ * it can.
  */
 export function useOriginThread() {
   const me = useMe();
@@ -16,6 +17,8 @@ export function useOriginThread() {
     const ref = m.originRef ?? "";
     const web = /^https?:\/\//.test(ref) ? ref : undefined;
     if (ref.startsWith("trail:")) return { label: "Open Session", href: trailPath(ref) };
+    if (ref.startsWith("storyboard:") && hasPlugin(me, "storyboard"))
+      return { label: "Open Storyboard", href: `/storyboard/${ref.slice("storyboard:".length)}` };
     if (m.origin === "chat" && ref && hasPlugin(me, "chat"))
       return { label: "Open Chat", href: `/chat/${ref}` };
     if (m.origin === "compare" && ref && hasPlugin(me, "compare"))

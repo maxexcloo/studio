@@ -51,6 +51,7 @@ export function Storyboards(props: { back: () => void }) {
                 {(b) => (
                   <RecordRow
                     name={nameOf(b())}
+                    cover={b().cover}
                     meta={`${lengthOf(b().shots, b().seconds)} · ${ago(b().updatedAt)}`}
                     onOpen={() => navigate(`/storyboard/${b().id}`)}
                     menu={() => [deleteItem(b())]}

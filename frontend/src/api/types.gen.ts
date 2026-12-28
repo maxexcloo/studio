@@ -2681,6 +2681,14 @@ export interface StudioRoutes {
     response: StoryboardStoryboard;
     transport: "json";
   };
+  "POST /api/plugins/storyboard/storyboards/{id}/stills": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardStillsFormInput;
+    response: StoryboardStoryboard;
+    transport: "json";
+  };
   "POST /api/plugins/storyboard/storyboards/{id}/write": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3191,6 +3199,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: PluginHideFormInput;
     response: PluginHiddenList;
+    transport: "json";
+  };
+  "PUT /api/plugins/storyboard/storyboards/{id}/approval": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoryboardApprovalFormInput;
+    response: StoryboardStoryboard;
     transport: "json";
   };
   "PUT /api/plugins/storyboard/storyboards/{id}/order": {
@@ -4423,17 +4439,21 @@ export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": strin
 
 export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
+export type StoryboardApprovalFormInput = { "stills": Array<number> | null; "withdraw"?: boolean; };
+
 export type StoryboardChange = { "id": number; };
 
-export type StoryboardCreateFormInput = { "brief"?: string; "characters"?: Array<number> | null; "shots"?: Array<StoryboardShotInputInput> | null; "title"?: string; };
+export type StoryboardCreateFormInput = { "aspect"?: string; "brief"?: string; "characters"?: Array<number> | null; "imageModel"?: string; "shots"?: Array<StoryboardShotInputInput> | null; "title"?: string; };
 
-export type StoryboardEditFormInput = { "brief"?: string | null; "characters"?: Array<number> | null; "title"?: string | null; };
+export type StoryboardEditFormInput = { "aspect"?: string | null; "brief"?: string | null; "characters"?: Array<number> | null; "imageModel"?: string | null; "title"?: string | null; };
 
 export type StoryboardOrderFormInput = { "shots": Array<number> | null; };
 
 export type StoryboardPerson = { "id": number; "name": string; };
 
-export type StoryboardShot = { "camera": string; "characters": Array<StoryboardPerson> | null; "id": number; "prompt": string; "seconds": number; };
+export type StoryboardPicture = { "height": number; "id": number; "width": number; };
+
+export type StoryboardShot = { "approved": boolean; "camera": string; "characters": Array<StoryboardPerson> | null; "id": number; "job"?: StoryboardStillJob; "prompt": string; "seconds": number; "stale": boolean; "still"?: StoryboardPicture; };
 
 export type StoryboardShotFormInput = { "camera"?: string | null; "characters"?: Array<number> | null; "prompt"?: string | null; "seconds"?: number | null; };
 
@@ -4441,9 +4461,13 @@ export type StoryboardShotInputInput = { "camera"?: string; "characters"?: Array
 
 export type StoryboardShotsFormInput = { "shots": Array<StoryboardShotInputInput> | null; };
 
-export type StoryboardStoryboard = { "brief": string; "characters": Array<StoryboardPerson> | null; "createdAt": number; "id": number; "shots": Array<StoryboardShot> | null; "title": string; "updatedAt": number; "writing": boolean; };
+export type StoryboardStillJob = { "error"?: string; "first": number; "id": number; "status": string; };
 
-export type StoryboardSummary = { "brief": string; "id": number; "seconds": number; "shots": number; "title": string; "updatedAt": number; };
+export type StoryboardStillsFormInput = { "shots"?: Array<number> | null; };
+
+export type StoryboardStoryboard = { "aspect": string; "brief": string; "characters": Array<StoryboardPerson> | null; "createdAt": number; "id": number; "imageModel": string; "shots": Array<StoryboardShot> | null; "title": string; "updatedAt": number; "writing": boolean; };
+
+export type StoryboardSummary = { "brief": string; "cover"?: number; "id": number; "seconds": number; "shots": number; "title": string; "updatedAt": number; };
 
 export type StoryboardWriteFormInput = { "count"?: number; "replace"?: boolean; };
 

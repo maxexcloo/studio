@@ -1,8 +1,10 @@
 package storyboard
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -26,7 +28,7 @@ const (
 // save changes one of the account's storyboards and answers it as it then stands.
 func (s *service) save(ctx context.Context, a store.Account, id int64, apply func(tx *sql.Tx) error) (storyboard, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "UPDATE storyboards SET updated_at=? WHERE account_id=? AND id=? RETURNING id",
+		if err := tx.QueryRowContext(ctx, "UPDATE storyboards SET updated_at=max(?,updated_at+1) WHERE account_id=? AND id=? RETURNING id",
 			time.Now().UnixMilli(), a.ID, id).Scan(&id); err != nil {
 			return err
 		}
@@ -44,6 +46,10 @@ type createForm struct {
 	Brief      string      `json:"brief,omitempty"`
 	Characters []int64     `json:"characters,omitempty"`
 	Shots      []shotInput `json:"shots,omitempty"`
+	// Aspect is the shape its stills share, 16:9 when left out.
+	Aspect string `json:"aspect,omitempty"`
+	// ImageModel makes its stills, empty for the account's default.
+	ImageModel string `json:"imageModel,omitempty"`
 }
 
 func (s *service) create(ctx context.Context, a store.Account, in createForm) (storyboard, error) {
@@ -54,17 +60,21 @@ func (s *service) create(ctx context.Context, a store.Account, in createForm) (s
 	if err := within("brief", brief, maxBrief); err != nil {
 		return storyboard{}, err
 	}
+	aspect := cmp.Or(in.Aspect, aspects[0])
+	if err := pictured(aspect, in.ImageModel); err != nil {
+		return storyboard{}, err
+	}
 	var id int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
-		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboards(account_id,title,brief,created_at,updated_at) VALUES (?,?,?,?,?) RETURNING id",
-			a.ID, title, brief, now, now).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboards(account_id,title,brief,aspect,image_model,created_at,updated_at) VALUES (?,?,?,?,?,?,?) RETURNING id",
+			a.ID, title, brief, aspect, in.ImageModel, now, now).Scan(&id); err != nil {
 			return err
 		}
 		if err := setCast(ctx, tx, a.ID, id, in.Characters); err != nil {
 			return err
 		}
-		return insertShots(ctx, tx, a.ID, id, in.Shots)
+		return s.insertShots(ctx, tx, a.ID, id, in.Shots)
 	})
 	if err != nil {
 		return storyboard{}, err
@@ -78,6 +88,8 @@ type editForm struct {
 	Title      *string  `json:"title,omitempty"`
 	Brief      *string  `json:"brief,omitempty"`
 	Characters *[]int64 `json:"characters,omitempty"`
+	Aspect     *string  `json:"aspect,omitempty"`
+	ImageModel *string  `json:"imageModel,omitempty"`
 }
 
 func (s *service) edit(ctx context.Context, a store.Account, in editForm) (storyboard, error) {
@@ -103,11 +115,44 @@ func (s *service) edit(ctx context.Context, a store.Account, in editForm) (story
 				return err
 			}
 		}
+		if in.Aspect != nil || in.ImageModel != nil {
+			var aspect, model string
+			if err := tx.QueryRowContext(ctx, "SELECT aspect,image_model FROM storyboards WHERE id=?", in.ID).Scan(&aspect, &model); err != nil {
+				return err
+			}
+			was := aspect
+			if in.Aspect != nil {
+				aspect = *in.Aspect
+			}
+			if in.ImageModel != nil {
+				model = *in.ImageModel
+			}
+			if err := pictured(aspect, model); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE storyboards SET aspect=?,image_model=? WHERE id=?", aspect, model, in.ID); err != nil {
+				return err
+			}
+			// No still is the new shape.
+			if aspect != was {
+				if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL WHERE storyboard_id=?", in.ID); err != nil {
+					return err
+				}
+			}
+		}
 		if in.Characters != nil {
 			return setCast(ctx, tx, a.ID, in.ID, *in.Characters)
 		}
 		return nil
 	})
+}
+
+// pictured refuses a shape no video has, or a model name too long to be one.
+func pictured(aspect, model string) error {
+	if !slices.Contains(aspects, aspect) {
+		return plugin.InputError("Choose an aspect of " + strings.Join(aspects, ", "))
+	}
+	return within("model", model, 256)
 }
 
 func (s *service) remove(ctx context.Context, a store.Account, in named) (plugin.None, error) {
@@ -127,6 +172,8 @@ type shotInput struct {
 	Camera     string  `json:"camera,omitempty"`
 	Seconds    int     `json:"seconds,omitempty"`
 	Characters []int64 `json:"characters,omitempty"`
+	// history is the steps that led to its words, where the text model wrote them.
+	history store.PromptHistory
 }
 
 type shotsForm struct {
@@ -139,7 +186,7 @@ func (s *service) addShots(ctx context.Context, a store.Account, in shotsForm) (
 	if len(in.Shots) == 0 {
 		return storyboard{}, plugin.InputError("Give the shots to add")
 	}
-	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error { return insertShots(ctx, tx, a.ID, in.ID, in.Shots) })
+	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error { return s.insertShots(ctx, tx, a.ID, in.ID, in.Shots) })
 }
 
 type namedShot struct {
@@ -155,14 +202,20 @@ type shotForm struct {
 	Characters *[]int64 `json:"characters,omitempty"`
 }
 
-// editShot changes what it is given of one shot, leaving the rest of it and every other shot.
+// editShot changes what it is given of one shot, leaving the rest of it and every other shot. A
+// change to what its still shows takes back the still's approval.
 func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (storyboard, error) {
 	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error {
 		var next shotInput
-		if err := tx.QueryRowContext(ctx, "SELECT prompt,camera,seconds FROM storyboard_shots WHERE storyboard_id=? AND id=?", in.ID, in.Shot).
-			Scan(&next.Prompt, &next.Camera, &next.Seconds); err != nil {
+		var history []byte
+		if err := tx.QueryRowContext(ctx, "SELECT prompt,camera,seconds,history FROM storyboard_shots WHERE storyboard_id=? AND id=?", in.ID, in.Shot).
+			Scan(&next.Prompt, &next.Camera, &next.Seconds, &history); err != nil {
 			return err
 		}
+		if err := json.Unmarshal(history, &next.history); err != nil {
+			return err
+		}
+		was := next
 		if in.Prompt != nil {
 			next.Prompt = *in.Prompt
 		}
@@ -175,14 +228,35 @@ func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (s
 		if err := next.tidy(); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET prompt=?,camera=?,seconds=? WHERE id=?",
-			next.Prompt, next.Camera, next.Seconds, in.Shot); err != nil {
+		redrawn := next.Prompt != was.Prompt || next.Camera != was.Camera
+		if redrawn {
+			next.history = s.reworded(ctx, was, next)
+		}
+		if history, err := json.Marshal(next.history); err != nil {
+			return err
+		} else if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET prompt=?,camera=?,seconds=?,history=? WHERE id=?",
+			next.Prompt, next.Camera, next.Seconds, string(history), in.Shot); err != nil {
 			return err
 		}
-		if in.Characters == nil {
+		if in.Characters != nil {
+			before, err := shotCast(ctx, tx, in.Shot)
+			if err != nil {
+				return err
+			}
+			if err := setShotCast(ctx, tx, a.ID, in.Shot, *in.Characters); err != nil {
+				return err
+			}
+			after, err := shotCast(ctx, tx, in.Shot)
+			if err != nil {
+				return err
+			}
+			redrawn = redrawn || !slices.Equal(before, after)
+		}
+		if !redrawn {
 			return nil
 		}
-		return setShotCast(ctx, tx, a.ID, in.Shot, *in.Characters)
+		_, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL WHERE id=?", in.Shot)
+		return err
 	})
 }
 
@@ -230,6 +304,26 @@ func (s *service) order(ctx context.Context, a store.Account, in orderForm) (sto
 	})
 }
 
+// words are what a shot asks of a model, before its characters.
+func words(prompt, camera string) string { return strings.TrimSpace(prompt + "\n\n" + camera) }
+
+// reworded is the steps that led to a shot's words once next takes the place of was.
+func (s *service) reworded(ctx context.Context, was, next shotInput) store.PromptHistory {
+	to := words(next.Prompt, next.Camera)
+	history := was.history
+	if !history.Began() {
+		// One from before steps were kept.
+		history = store.PromptHistory{{Step: store.StepAsked, Prompt: words(was.Prompt, was.Camera)}}
+	}
+	for _, step := range s.Queue.Beginning(ctx, to, "") {
+		if step.Step == store.StepTyped {
+			step.Step = store.StepEdited
+		}
+		history = history.With(step)
+	}
+	return history
+}
+
 // tidy trims a shot and refuses one that can't be kept.
 func (t *shotInput) tidy() error {
 	t.Prompt, t.Camera = strings.TrimSpace(t.Prompt), strings.TrimSpace(t.Camera)
@@ -255,7 +349,7 @@ func within(name, text string, most int) error {
 	return nil
 }
 
-func insertShots(ctx context.Context, tx *sql.Tx, account, id int64, shots []shotInput) error {
+func (s *service) insertShots(ctx context.Context, tx *sql.Tx, account, id int64, shots []shotInput) error {
 	var have, last int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*),coalesce(max(position),0) FROM storyboard_shots WHERE storyboard_id=?", id).Scan(&have, &last); err != nil {
 		return err
@@ -270,9 +364,16 @@ func insertShots(ctx context.Context, tx *sql.Tx, account, id int64, shots []sho
 		if err := t.tidy(); err != nil {
 			return err
 		}
+		if !t.history.Began() {
+			t.history = s.Queue.Beginning(ctx, words(t.Prompt, t.Camera), "")
+		}
+		history, err := json.Marshal(t.history)
+		if err != nil {
+			return err
+		}
 		var added int64
-		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboard_shots(storyboard_id,position,prompt,camera,seconds) VALUES (?,?,?,?,?) RETURNING id",
-			id, last+i+1, t.Prompt, t.Camera, t.Seconds).Scan(&added); err != nil {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboard_shots(storyboard_id,position,prompt,camera,seconds,history) VALUES (?,?,?,?,?,?) RETURNING id",
+			id, last+i+1, t.Prompt, t.Camera, t.Seconds, string(history)).Scan(&added); err != nil {
 			return err
 		}
 		if err := setShotCast(ctx, tx, account, added, t.Characters); err != nil {
@@ -295,6 +396,14 @@ func setCast(ctx context.Context, tx *sql.Tx, account, id int64, characters []in
 		}
 	}
 	return nil
+}
+
+func shotCast(ctx context.Context, tx *sql.Tx, shot int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT character_id FROM storyboard_shot_characters WHERE shot_id=? ORDER BY character_id", shot)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 func setShotCast(ctx context.Context, tx *sql.Tx, account, shot int64, characters []int64) error {

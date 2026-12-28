@@ -2,15 +2,15 @@ import { createSignal, Show } from "solid-js";
 
 import type { StoryboardShot } from "../../api/types.gen";
 import { noop } from "../../queries/client";
-import { useDeleteShot, useSaveShot } from "../../queries/storyboard";
+import { useSaveShot } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
-import { confirmAction } from "../../ui/dialogs";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { Stepper } from "../../ui/stepper";
 import { TextArea, TextField } from "../../ui/text-field";
 import { CastField } from "./cast-field";
+import { useDropShot } from "./menu";
 
 const formOf = (shot?: StoryboardShot) => ({
   prompt: shot?.prompt ?? "",
@@ -27,7 +27,7 @@ export function ShotForm(props: {
   onClose: () => void;
 }) {
   const save = useSaveShot();
-  const remove = useDeleteShot();
+  const drop = useDropShot();
   const [form, setForm] = createSignal(() => formOf(props.editing?.shot));
   const set = (patch: Partial<ReturnType<typeof formOf>>) => setForm((f) => ({ ...f, ...patch }));
   const shot = () => props.editing?.shot;
@@ -37,14 +37,6 @@ export function ShotForm(props: {
   };
   const submit = () =>
     void save.mutate({ id: props.storyboard, shot: shot()?.id, input: form() }).then(close, noop);
-  const drop = (id: number) =>
-    confirmAction({
-      title: "Delete Shot",
-      action: "Delete",
-      body: "The shot is deleted for good; the others stay as they are.",
-      danger: true,
-      run: () => void remove.mutate({ id: props.storyboard, shot: id }).then(close, noop),
-    });
   return (
     <Sheet
       open={!!props.editing}
@@ -56,7 +48,11 @@ export function ShotForm(props: {
           leading={
             <Show when={shot()}>
               {(s) => (
-                <Button variant="tertiary" tone="danger" onClick={() => drop(s().id)}>
+                <Button
+                  variant="tertiary"
+                  tone="danger"
+                  onClick={() => drop(props.storyboard, s().id, close)}
+                >
                   Delete
                 </Button>
               )}

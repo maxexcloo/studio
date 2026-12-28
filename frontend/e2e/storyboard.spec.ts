@@ -39,7 +39,7 @@ test("A storyboard starts from Videos, and its shots are written, edited and kep
 
   await rows
     .nth(1)
-    .getByRole("button", { name: /view 2/ })
+    .getByRole("button", { name: /^(?!More for ).*view 2/ })
     .click();
   const edit = page.getByRole("dialog", { name: "Edit Shot", exact: true });
   await edit.getByRole("textbox", { name: "Prompt", exact: true }).fill("Gulls lift off the pier");
@@ -80,7 +80,7 @@ test("Shots are rearranged and deleted, leaving the others as they were @shared"
   await expect(rows.nth(0)).toContainText("Shot three");
   await rows
     .nth(1)
-    .getByRole("button", { name: /Shot one/ })
+    .getByRole("button", { name: /^Shot one/ })
     .click();
   await page
     .getByRole("dialog", { name: "Edit Shot", exact: true })
@@ -94,4 +94,53 @@ test("Shots are rearranged and deleted, leaving the others as they were @shared"
   const kept = (await (await request.get(`${API}/${made.id}`)).json()) as StoryboardStoryboard;
   const [, two, three] = made.shots!;
   expect(kept.shots).toEqual([three, two]);
+});
+
+test("Stills are made, approved one after another and redone alone, and stay so through a reload", async ({
+  page,
+  request,
+}) => {
+  const made = (await (
+    await request.post(API, {
+      data: {
+        title: unique("Harbor"),
+        shots: ["one", "two"].map((n) => ({ prompt: `Harbor view ${n}` })),
+      },
+    })
+  ).json()) as StoryboardStoryboard;
+  await open(page, `/storyboard/${made.id}`);
+  const board = screen(page);
+  await board.getByRole("button", { name: "Make Stills", exact: true }).click();
+  await board.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/storyboard/${made.id}/review$`));
+  const act = (name: string) => board.getByRole("button", { name, exact: true }).last();
+  await expect(board.getByText("Shot 1 · Harbor view one", { exact: true })).toBeVisible();
+  await act("Approve").click();
+  await expect(board.getByText(/1 of 2 Approved/)).toBeVisible();
+  // Undo deals the still again.
+  await act("Undo").click();
+  await expect(board.getByText(/0 of 2 Approved/)).toBeVisible();
+  await act("Approve").click();
+  await expect(board.getByText(/1 of 2 Approved/)).toBeVisible();
+  await act("Approve").click();
+  await expect(board.getByText("All Approved", { exact: true })).toBeVisible();
+  await board.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(board.getByText(/2 of 2 Approved/)).toBeVisible();
+
+  // Back from a still finds the storyboard as it was.
+  await board.getByRole("button", { name: "Open Still 2", exact: true }).click();
+  await expect(page).toHaveURL(/\/images\/\d+/);
+  await page.goBack();
+  const second = board
+    .getByRole("list", { name: "Shots", exact: true })
+    .getByRole("listitem")
+    .nth(1);
+  await second.getByRole("button", { name: /^More for/ }).click();
+  await pick(page, "Redo Still");
+  await expect(board.getByRole("button", { name: "Review", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(board.getByText(/1 of 2 Approved/)).toBeVisible();
+  const rows = board.getByRole("list", { name: "Shots", exact: true }).getByRole("listitem");
+  await expect(rows.nth(0)).toContainText("Approved");
+  await expect(rows.nth(1)).not.toContainText("Approved");
 });

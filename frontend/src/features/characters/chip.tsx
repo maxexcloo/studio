@@ -24,6 +24,10 @@ export function CharactersChip(props: {
   onCharacters: (ids: number[], c: StoreCharacter, add: boolean) => void;
   /** Named and sized as the composer's other chips. */
   composer?: boolean;
+  /** A form's field, which shows every name, and None. */
+  field?: boolean;
+  /** The most it takes, four unless given. */
+  most?: number;
   /** One line on how they are used. */
   note?: string;
   pictures?: ComponentProps<typeof CharacterGrid>["pictures"];
@@ -32,31 +36,34 @@ export function CharactersChip(props: {
   const listed = () => ready(saved) ?? [];
   const kept = () => props.characters.flatMap((id) => listed().find((c) => c.id === id) ?? []);
   const ids = () => kept().map((c) => c.id);
-  const full = () => kept().length >= MOST_CHARACTERS;
+  const full = () => kept().length >= (props.most ?? MOST_CHARACTERS);
+  const names = () =>
+    kept()
+      .map((c) => c.name)
+      .join(", ");
   const [q, setQ] = createSignal("");
   return (
     <PickerChip
       label="Characters"
       size={props.composer ? "sm" : "md"}
       tall
-      panel
+      panel={!props.field}
       shrink
-      active={!!kept().length}
+      active={!props.field && !!kept().length}
+      select={props.field}
       text={
-        props.composer ? (
+        props.field ? (
+          names() || "None"
+        ) : props.composer ? (
           `Characters${kept().length ? ` · ${kept().length}` : ""}`
         ) : desktop() && kept().length ? (
-          <span class="block max-w-28 truncate">
-            {kept()
-              .map((c) => c.name)
-              .join(", ")}
-          </span>
+          <span class="block max-w-28 truncate">{names()}</span>
         ) : kept().length > 1 ? (
           kept().length
         ) : undefined
       }
       icon={
-        <Show when={kept().length} fallback={<Icon of={UserRound} />}>
+        <Show when={kept().length} fallback={!props.field && <Icon of={UserRound} />}>
           <span class="flex shrink-0 -space-x-2">
             <For each={desktop() ? kept() : kept().slice(0, 1)} keyed={(c) => c.id}>
               {(c) => (

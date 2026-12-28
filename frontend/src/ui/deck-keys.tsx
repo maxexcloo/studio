@@ -13,6 +13,8 @@ export type Keys = {
   upscale?: () => void;
   /** Review: S skips in place of A accepting, and D dislikes rather than passing. */
   review?: boolean;
+  /** A storyboard's stills: A approves and D makes another. */
+  approval?: boolean;
   /** Escape shows the chrome again after Full Screen. */
   back: () => void;
   chrome: () => void;
@@ -27,15 +29,20 @@ export type Keys = {
 
 /** The deck's keys while its page is showing. */
 export function DeckKeys(props: Keys) {
-  const { review, details } = untrack(() => ({
+  const { approval, review, details } = untrack(() => ({
+    approval: props.approval,
     review: props.review,
     details: props.details,
   }));
   const k = SHORTCUTS.Deck;
   useShortcuts("Deck", () => [
-    { ...(review ? k.skip : k.accept), run: () => props.accept() },
+    { ...(review ? k.skip : approval ? k.approve : k.accept), run: () => props.accept() },
     { ...k.like, run: () => props.like() },
-    { ...k.dislike, ...(review && { label: "Dislike" }), run: () => props.dislike() },
+    {
+      ...(approval ? k.redo : k.dislike),
+      ...(review && { label: "Dislike" }),
+      run: () => props.dislike(),
+    },
     { ...k.undo, run: () => props.undo() },
     ...(props.canUpscale?.() ? [{ ...k.upscale, run: () => props.upscale?.() }] : []),
     { ...k.alone, run: () => props.chrome() },

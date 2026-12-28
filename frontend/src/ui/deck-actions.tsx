@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Undo2 } from "lucide";
+import { Check, RefreshCw, Undo2 } from "lucide";
 import { Show } from "solid-js";
 
 import { SHORTCUTS } from "../lib/shortcut-keys";
@@ -28,12 +28,31 @@ export function DeckActions(props: {
   like: () => void;
   dislike: () => void;
   /** What holding or right-clicking Dislike offers. */
-  dislikeItems: () => MenuItem[];
+  dislikeItems?: () => MenuItem[];
   accept: () => void;
   /** Skip in place of Accept. */
   review?: boolean;
+  /** A storyboard's stills: Approve in place of Accept, and Redo in place of Dislike. */
+  approval?: boolean;
   more?: JSX.Element;
 }) {
+  const dislike = () => (
+    <ActionButton
+      label={props.approval ? "Redo" : "Dislike"}
+      keys={SHORTCUTS.Deck.dislike.keys}
+      disabled={props.disabled}
+      on={props.approval ? undefined : props.disliked}
+      mark={!props.approval}
+      class="relative"
+      onClick={() => props.dislike()}
+    >
+      <Light to="left" class="inset-0 bg-danger/25" />
+      <Icon
+        of={props.approval ? RefreshCw : DISLIKE}
+        class={["relative", { "pop fill-danger text-danger": props.disliked }]}
+      />
+    </ActionButton>
+  );
   return (
     // Phones spread one row across the width; the tools narrow first, the circles keep 44 px. With no
     // result to make from, the bar is only as wide as the verdicts.
@@ -73,25 +92,11 @@ export function DeckActions(props: {
             <Light to="down" class="inset-0 bg-star/25" />
             <Icon of={LIKE} class={["relative", { "pop fill-star text-star": props.liked }]} />
           </ActionButton>
-          <ContextMenu items={() => props.dislikeItems()}>
-            <ActionButton
-              label="Dislike"
-              keys={SHORTCUTS.Deck.dislike.keys}
-              disabled={props.disabled}
-              on={props.disliked}
-              mark
-              class="relative"
-              onClick={() => props.dislike()}
-            >
-              <Light to="left" class="inset-0 bg-danger/25" />
-              <Icon
-                of={DISLIKE}
-                class={["relative", { "pop fill-danger text-danger": props.disliked }]}
-              />
-            </ActionButton>
-          </ContextMenu>
+          <Show when={props.dislikeItems} fallback={dislike()}>
+            {(items) => <ContextMenu items={() => items()()}>{dislike()}</ContextMenu>}
+          </Show>
           <ActionButton
-            label={props.review ? "Skip" : "Accept"}
+            label={props.review ? "Skip" : props.approval ? "Approve" : "Accept"}
             keys={props.review ? SHORTCUTS.Deck.skip.keys : SHORTCUTS.Deck.accept.keys}
             disabled={props.disabled || !!props.acceptDisabled}
             class="relative"

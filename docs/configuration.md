@@ -172,7 +172,7 @@ Every plugin has a `plugins.<name>.enabled` switch (editable in Administration �
 | `cloud`      | Off     | —       | OpenAI-compatible cloud image, video, text and embedding gateways                         |
 | `mcp`        | Off     | —       | Streamable HTTP MCP server (`/mcp`) and outside MCP servers for Chat                      |
 | `reddit`     | Off     | —       | Browse Reddit through Redlib and import posts                                             |
-| `storyboard` | Off     | —       | Shot lists for planning a video, written by hand or by Chat's text model                  |
+| `storyboard` | Off     | —       | Shot lists for planning a video, by hand or by Chat, with a still of each to approve      |
 
 ### Civitai (`plugins.civitai`)
 

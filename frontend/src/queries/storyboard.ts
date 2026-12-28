@@ -79,6 +79,30 @@ export const useDeleteShot = () =>
       }),
     onSuccess: keep,
   }));
+/** One after another, as a deck's quick verdicts would find the storyboard just changed. */
+const scope = { id: "storyboard" };
+/** Makes a new still for each of `shots`, or for every shot lacking one that matches it. */
+export const useMakeStills = () =>
+  useMutation(() => ({
+    scope,
+    mutationFn: ({ id, shots }: { id: number; shots?: number[] }) =>
+      api.request("POST /api/plugins/storyboard/storyboards/{id}/stills", {
+        params: param(id),
+        body: { shots },
+      }),
+    onSuccess: keep,
+  }));
+/** Approves stills as shots' own, or withdraws that. */
+export const useApproveStills = () =>
+  useMutation(() => ({
+    scope,
+    mutationFn: ({ id, ...body }: { id: number; stills: number[]; withdraw?: boolean }) =>
+      api.request("PUT /api/plugins/storyboard/storyboards/{id}/approval", {
+        params: param(id),
+        body,
+      }),
+    onSuccess: keep,
+  }));
 export const useOrderShots = () =>
   useMutation(() => ({
     mutationFn: ({ id, shots }: { id: number; shots: number[] }) =>

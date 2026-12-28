@@ -85,7 +85,7 @@ export async function ownAppearance(page: Page, appearance: object = {}) {
 }
 
 /** Waits for Studio to finish work it started; seeding is the only place that waits on it. */
-async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
+export async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
   for (let attempt = 0; attempt < 500; attempt++) {
     const value = await read();
     if (done(value)) return value;

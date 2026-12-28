@@ -1,7 +1,8 @@
 // Seeds what the tour shows beyond the shared seed, once, before any of its screens open.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
-import { chatRuns, generate, test as setup } from "./fixtures";
+import type { StoryboardStoryboard } from "../src/api/types.gen";
+import { chatRuns, generate, test as setup, until } from "./fixtures";
 import { TOUR_DIR, type TourSeed } from "./tour";
 
 setup("Seed the tour", async ({ request, seeded }) => {
@@ -58,6 +59,14 @@ setup("Seed the tour", async ({ request, seeded }) => {
       ],
     },
   });
+  const board = `/api/plugins/storyboard/storyboards/${((await storyboard.json()) as { id: number }).id}`;
+  await request.post(`${board}/stills`, { data: {} });
+  // One still approved and the rest to review.
+  const drawn = await until(
+    async () => (await (await request.get(board)).json()) as StoryboardStoryboard,
+    (b) => !!b.shots?.every((s) => s.still && !s.job),
+  );
+  await request.put(`${board}/approval`, { data: { stills: [drawn.shots![0]!.still!.id] } });
   await request.put(`/api/media/${seeded.media[0]}/verdict`, { data: { verdict: "star" } });
   const chat = await chatRuns(request, "Tour Lighthouses", [
     "A headland beacon in silhouette against a violet dusk",
@@ -73,7 +82,7 @@ setup("Seed the tour", async ({ request, seeded }) => {
     comparison: ((await compared.json()) as { id: number }).id,
     image: made["A white lighthouse with a red lantern room at dusk"]!,
     lastMedia: latest.items?.[0]?.id ?? Math.max(...Object.values(made), video!, audio!),
-    storyboard: ((await storyboard.json()) as { id: number }).id,
+    storyboard: drawn.id,
     video: video!,
   };
   // A screen that has gone leaves no screenshot behind.

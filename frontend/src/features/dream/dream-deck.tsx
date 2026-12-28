@@ -14,6 +14,7 @@ import { LoadingState } from "../../ui/empty";
 import { ROLES } from "../characters/making";
 import { page } from "../shell/pages";
 import { mediaLoraNames } from "../viewer/facts";
+import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, headingOf, lorasOf, sideDetail, sideOf } from "./card";
 import { loadAhead } from "./clip-ahead";
@@ -23,7 +24,7 @@ import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { takeCard, undoLast } from "./deck-head";
 import { prefs } from "./deck-prefs";
-import { Details, ReviewDetails } from "./details";
+import { Details } from "./details";
 import { useDeckMenus } from "./menus";
 import {
   frontOf,
