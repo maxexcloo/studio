@@ -11,7 +11,7 @@ final class BrowseTests: XCTestCase {
   func testCivitai() {
     open("Civitai")
     keep("civitai-models")
-    app.buttons["Filters"].firstMatch.tap()
+    options("Filters…")
     pause()
     keep("civitai-filters")
     app.buttons["Done"].firstMatch.tap()
@@ -185,17 +185,13 @@ final class BrowseTests: XCTestCase {
     open("Reddit")
     app.segmentedControls.buttons["All"].tap()
     pause(2)
-    app.buttons["View"].firstMatch.tap()
-    pause()
-    app.buttons["Feed"].firstMatch.tap()
+    options("Feed")
     pause(2)
     keep("feed")
     app.swipeUp()
     pause(3)
     keep("feed-scrolled")
-    app.buttons["View"].firstMatch.tap()
-    pause()
-    app.buttons["Default"].firstMatch.tap()
+    options("Default")
     pause()
     app.buttons["places"].firstMatch.tap()
     pause()
@@ -239,12 +235,6 @@ final class BrowseTests: XCTestCase {
     open("Reddit")
     app.segmentedControls.buttons["Media"].tap()
     pause(2)
-    // In view where there is room, else in the menu.
-    if !app.buttons["Select"].exists {
-      app.buttons["View"].firstMatch.tap()
-      pause()
-      keep("reddit-view-menu")
-    }
     app.buttons["Select"].firstMatch.tap()
     tiles.element(boundBy: 0).tap()
     tiles.element(boundBy: 1).tap()
@@ -295,7 +285,7 @@ final class BrowseTests: XCTestCase {
   func testSavedSearch() {
     open("Civitai")
     let name = "Saved \(Int(Date.now.timeIntervalSince1970))"
-    for _ in 0..<5 where app.buttons["Delete Search…"].exists { deleteSearch() }
+    for _ in 0..<5 where offers("Delete Search…") { deleteSearch() }
     place("Saved Searches", "Save Search…")
     let field = app.alerts.textFields.firstMatch
     field.tap()
@@ -305,7 +295,7 @@ final class BrowseTests: XCTestCase {
     pause()
     place("Saved Searches", name)
     keep("search-saved")
-    app.buttons["Rename Search…"].firstMatch.tap()
+    place("Rename Search…")
     pause()
     field.typeText(" Again")
     app.alerts.buttons["Rename"].tap()
@@ -321,7 +311,7 @@ final class BrowseTests: XCTestCase {
   }
 
   private func deleteSearch() {
-    app.buttons["Delete Search…"].firstMatch.tap()
+    place("Delete Search…")
     pause()
     keep("search-deleting")
     app.buttons["Delete"].firstMatch.tap()
@@ -338,7 +328,7 @@ final class BrowseTests: XCTestCase {
     app.typeText("u/alice\n")
     pause(3)
     keep("user")
-    app.buttons["Comments"].firstMatch.tap()
+    place("Comments")
     XCTAssert(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
     pause()
     keep("user-comments")
@@ -391,7 +381,7 @@ final class BrowseTests: XCTestCase {
       if name != "paste-creator" { back() }
       pause(2)
     }
-    XCTAssert(app.staticTexts["4 models"].exists, "Nothing says how many models marlow has")
+    XCTAssert(app.buttons["places"].firstMatch.value as? String == "4 models", "Nothing says how many models marlow has")
     // Followed or not by a run before.
     let follow = app.buttons["Follow marlow"].firstMatch, unfollow = app.buttons["Unfollow marlow"].firstMatch
     if unfollow.exists { unfollow.tap() }
@@ -440,7 +430,7 @@ final class BrowseTests: XCTestCase {
     pause(2)
     place("Collections", name)
     pause()
-    app.buttons["Rename Collection…"].firstMatch.tap()
+    place("Rename Collection…")
     answer(name + " Again", "Rename")
     pause()
     keep("collection-renamed")
@@ -458,7 +448,7 @@ final class BrowseTests: XCTestCase {
     closeDetails()
     back()
     pause()
-    app.buttons["Delete Collection…"].firstMatch.tap()
+    place("Delete Collection…")
     pause()
     app.buttons["Delete"].firstMatch.tap()
     pause()
@@ -507,7 +497,7 @@ final class BrowseTests: XCTestCase {
     keep("feed-imported")
     place(name)
     pause(2)
-    app.buttons["Edit Feed…"].firstMatch.tap()
+    place("Edit Feed…")
     pause()
     keep("feed-editing")
     app.cells.containing(NSPredicate(format: "label CONTAINS 'analog'")).firstMatch.swipeLeft()
@@ -515,9 +505,8 @@ final class BrowseTests: XCTestCase {
     app.buttons["Save"].firstMatch.tap()
     pause(2)
     keep("feed-edited")
-    XCTAssert(app.buttons["Edit Feed…"].exists, "It left the feed")
-    for _ in 0..<4 where app.buttons["Delete Feed"].firstMatch.frame.maxX > app.frame.maxX { app.buttons["Edit Feed…"].firstMatch.swipeLeft() }
-    app.buttons["Delete Feed"].firstMatch.tap()
+    XCTAssert(offers("Edit Feed…"), "It left the feed")
+    place("Delete Feed")
     pause()
     keep("feed-deleted")
     XCTAssert(app.buttons["Undo"].exists)
@@ -620,6 +609,23 @@ final class BrowseTests: XCTestCase {
       app.buttons[name].firstMatch.tap()
       pause()
     }
+  }
+
+  /// Chooses something in the menu of order, filters and layout.
+  private func options(_ name: String) {
+    app.buttons["sort-filter"].firstMatch.tap()
+    pause()
+    app.buttons[name].firstMatch.tap()
+  }
+
+  /// Whether the menu of places has something, closing it again.
+  private func offers(_ name: String) -> Bool {
+    app.buttons["places"].firstMatch.tap()
+    pause()
+    let found = app.buttons[name].firstMatch.exists
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.9)).tap()
+    pause()
+    return found
   }
 
   private func open(_ site: String) {

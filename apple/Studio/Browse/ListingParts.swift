@@ -124,72 +124,97 @@ private struct FindSelectionActions: View {
   }
 }
 
-extension EnvironmentValues {
-  /// Whether a listing's tools sit in a row above it, as on iPad, whose tabs leave its toolbar little room.
-  var toolsInHeader: Bool {
-    #if os(iOS)
-      horizontalSizeClass == .regular
-    #else
-      false
-    #endif
+/// A listing's kinds, as symbols where they leave room for the rest, or by name on the Mac.
+struct ListingKinds<Kind: Hashable>: View {
+  let all: [Kind]
+  @Binding var kind: Kind
+  let title: (Kind) -> String
+  let symbol: (Kind) -> String
+
+  var body: some View {
+    Picker("Kind", selection: $kind) {
+      ForEach(all, id: \.self) { kind in
+        #if os(iOS)
+          Image(systemName: symbol(kind)).accessibilityLabel(title(kind))
+        #else
+          Text(title(kind))
+        #endif
+      }
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
   }
 }
 
-/// A listing's kinds, and beside them on iPad its tools.
-struct ListingHeader<Kinds: View, Tools: View>: View {
-  @Environment(\.toolsInHeader) private var beside
-  let root: Bool
+/// The one row over a listing, which scrolls away with its tiles: its search, kinds, Review and what narrows it,
+/// then its order and filters in one menu, and Select.
+struct ListingBar<Kinds: View, Chips: View, Options: View>: View {
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  let search: String
+  let filters: Int
+  let empty: Bool
+  let unsearch: () -> Void
+  /// Deals the listing one at a time, where it can be.
+  let review: (() -> Void)?
+  let select: () -> Void
   @ViewBuilder let kinds: Kinds
-  @ViewBuilder let tools: Tools
+  @ViewBuilder let chips: Chips
+  @ViewBuilder let options: Options
+
+  private var narrow: Bool { sizeClass == .compact }
 
   var body: some View {
-    if beside {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) {
-          if root { SitePicker().fixedSize() }
-          kinds.pickerStyle(.segmented).labelsHidden().fixedSize()
-          Spacer(minLength: 0)
-          buttons
-        }
-        VStack(alignment: .leading, spacing: 8) {
-          HStack(spacing: 10) {
-            if root { SitePicker().fixedSize() }
-            Spacer(minLength: 0)
-            buttons
+    HStack(spacing: 0) {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          if !search.isEmpty { FilterChip(label: "Search: \(search)", remove: unsearch) }
+          kinds
+          if let review {
+            Button(action: review) {
+              if narrow { Image(systemName: "rectangle.stack") } else { Label("Review", systemImage: "rectangle.stack") }
+            }
+            .accessibilityLabel("Review")
+            .help("Review These One at a Time")
           }
-          kinds.pickerStyle(.segmented).labelsHidden()
+          chips
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(minHeight: 44)
       }
-      .padding(.horizontal, 12)
-    } else {
-      Group {
-        if root { SitePicker() }
-        kinds.pickerStyle(.segmented).labelsHidden()
+      .scrollIndicators(.hidden)
+      Menu { options } label: {
+        HStack(spacing: 4) {
+          Image(systemName: filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+          if filters > 0 { Text(filters, format: .number).monospacedDigit() }
+          if !narrow { Text("Sort & Filter") }
+        }
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(.rect)
       }
-      .frame(maxWidth: 480)
-      .padding(.horizontal, 12)
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .buttonStyle(.borderless)
+      .fixedSize()
+      .accessibilityLabel("Sort & Filter")
+      .accessibilityValue(filters > 0 ? BrowseStore.count(filters, "filter") : "")
+      .accessibilityIdentifier("sort-filter")
+      .padding(.trailing, 8)
+      Button(action: select) {
+        Group { if narrow { Image(systemName: "checkmark.circle") } else { Text("Select") } }
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel("Select")
+      .disabled(empty)
+      .padding(.trailing, narrow ? 4 : 16)
     }
-  }
-
-  private var buttons: some View {
-    HStack(spacing: 8) { tools }.chip().menuStyle(.button).fixedSize()
-  }
-}
-
-/// A place's own actions, in view above its tiles.
-struct PlaceActions<Content: View>: View {
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) { content }
-        .labelStyle(.titleAndIcon)
-        .chip()
-        .menuStyle(.button)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-    }
-    .scrollIndicators(.hidden)
+    .chip()
+    .font(.subheadline)
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    .padding(.vertical, 4)
   }
 }
 
@@ -209,6 +234,7 @@ struct FindFooter: View {
         case .ready, .done: EmptyView()
         }
       }
+      if list.searched { Text("Found by search, as this profile lists no posts.") }
       if list.missing > 0 {
         Text("\(list.missing) liked \(list.missing == 1 ? "item is" : "items are") no longer available on Civitai.")
       }
@@ -239,37 +265,31 @@ struct FilterChip: View {
       }
     }
     .chip()
-    .controlSize(.small)
     .accessibilityLabel("Remove \(label)")
   }
 }
 
-/// A place's title, whose menu goes elsewhere.
+/// A place's title and what is known of it, whose menu goes elsewhere.
 struct PlacesLabel: View {
   let title: String
+  var facts = ""
+  var picture: String?
 
   var body: some View {
-    HStack(spacing: 4) {
-      Text(title).font(.headline).lineLimit(1)
+    HStack(spacing: 6) {
+      if let picture, !picture.isEmpty { RemoteImage(address: picture, size: CGSize(width: 24, height: 24)).clipShape(.circle).accessibilityHidden(true) }
+      VStack(spacing: 0) {
+        Text(title).font(.headline).lineLimit(1)
+        if !facts.isEmpty { Text(facts).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1) }
+      }
       #if os(iOS)
         Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
       #endif
     }
     .foregroundStyle(.primary)
-  }
-}
-
-extension LabelStyle where Self == ToolbarLabelStyle {
-  /// Names a toolbar's tools on a Mac, whose window has room for them.
-  static var toolbar: ToolbarLabelStyle { ToolbarLabelStyle() }
-}
-
-struct ToolbarLabelStyle: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    #if os(macOS)
-      Label(configuration).labelStyle(.titleAndIcon)
-    #else
-      Label(configuration)
-    #endif
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(title)
+    .accessibilityValue(facts)
   }
 }

@@ -4,8 +4,6 @@ import SwiftUI
 /// Reddit's places, feeds and searches, and the posts the account liked.
 struct RedditScreen: View {
   @Environment(Session.self) private var session
-  @Environment(\.toolsInHeader) private var toolsInHeader
-  @Environment(\.dynamicTypeSize) private var type
   private let root: Bool
   private let opens: String?
 
@@ -30,14 +28,6 @@ struct RedditScreen: View {
   }
 
   private var browse: BrowseStore { session.browse }
-  /// Whether Select fits in view beside the other tools.
-  private var roomy: Bool {
-    #if os(iOS)
-      toolsInHeader
-    #else
-      true
-    #endif
-  }
   private var reddit: RedditStore { browse.reddit }
   private var query: RedditQuery { chosen ?? reddit.choices.query(opens ?? reddit.choices.home) }
   private var list: FindList { browse.list(.reddit(query)) }
@@ -59,7 +49,9 @@ struct RedditScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
-    .toolbar(removing: namesItself ? .title : nil)
+    #if os(macOS)
+      .toolbar(removing: .title)
+    #endif
     .toolbar { toolbar(list) }
     .searchable(text: $search, isPresented: $searching, prompt: query.liked ? "Search Liked" : "Search Reddit or Paste a Link")
     .findable()
@@ -154,7 +146,7 @@ struct RedditScreen: View {
     }
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows above the tiles.
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -213,63 +205,47 @@ struct RedditScreen: View {
   // MARK: Header
 
   private func header(_ list: FindList) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if placesAbove { goPlaces.padding(.horizontal, 12) }
-      if case .post = query.source {} else {
-        ListingHeader(root: root) {
-          Picker("Kind", selection: Binding { query.kind } set: { kind in
-            reddit.choices.kind = kind
-            change { $0.kind = kind }
-          }) { ForEach(RedditQuery.Kind.allCases) { Text($0.title) } }
-        } tools: {
-          tools
+    ListingBar(
+      search: searched, filters: reddit.choices.filters, empty: list.items.isEmpty, unsearch: unsearch,
+      review: query.kind != .posts && !query.liked ? { session.router.open(.find(.review(.reddit(query)))) } : nil, select: { selection = [] }
+    ) {
+      if !isPost {
+        let kind = Binding { query.kind } set: { kind in
+          reddit.choices.kind = kind
+          change { $0.kind = kind }
+        }
+        ListingKinds(all: RedditQuery.Kind.allCases, kind: kind, title: \.title, symbol: \.symbol)
+      }
+    } chips: {
+      EmptyView()
+    } options: {
+      Section { Button("Filters…", systemImage: "line.3.horizontal.decrease") { filtering = true } }
+      if query.source == .listing, !query.listing.search.isEmpty, query.listing.searchable {
+        Section("Search In") {
+          Picker("Search In", selection: Binding { query.listing.everywhere } set: { on in change { $0.listing.everywhere = on } }) {
+            Text(title).tag(false)
+            Text("All of Reddit").tag(true)
+          }
+          .pickerStyle(.inline)
+          .labelsHidden()
         }
       }
-      if hasOwn { PlaceActions { own } }
-      if query.source == .listing, !query.listing.search.isEmpty {
-        HStack(spacing: 8) {
-          FilterChip(label: "Search: \(query.listing.search)") {
-            search = ""
-            change { $0.listing.search = "" }
-          }
-          if query.listing.searchable {
-            Menu {
-              Picker("Search In", selection: Binding { query.listing.everywhere } set: { on in change { $0.listing.everywhere = on } }) {
-                Text(title).tag(false)
-                Text("All of Reddit").tag(true)
-              }
-              .pickerStyle(.inline)
-            } label: {
-              Label(query.listing.everywhere ? "All of Reddit" : title, systemImage: "scope").font(.subheadline).lineLimit(1)
-            }
-          }
-        }
-        .padding(.horizontal, 12)
-      } else if let info = list.about {
-        Button { about = true } label: {
-          HStack(spacing: 10) {
-            if let icon = info.icon, !icon.isEmpty {
-              RemoteImage(address: icon, size: CGSize(width: 32, height: 32)).clipShape(.circle).accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-              Text(info.count).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-              if !info.description.isEmpty { Text(info.description).font(.caption).lineLimit(1) }
-            }
-            Spacer()
-            Image(systemName: "info.circle").foregroundStyle(.secondary)
-          }
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("About \(title)")
-        .padding(.horizontal, 16)
-      }
-      if list.searched {
-        Text("Found by search, as this profile lists no posts.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
-      }
+      Section("Sort") { sorts }
+      Section("Layout") { FindArrangementMenu() }
     }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 8)
+    .disabled(selection != nil)
+  }
+
+  private var isPost: Bool { if case .post = query.source { true } else { false } }
+
+  /// What the listing is searched for.
+  private var searched: String { query.liked ? query.search : query.source == .listing ? query.listing.search : "" }
+
+  private func unsearch() {
+    search = ""
+    change {
+      if $0.liked { $0.search = "" } else { $0.listing.search = "" }
+    }
   }
 
   @ViewBuilder private func placeholder(_ list: FindList) -> some View {
@@ -310,50 +286,25 @@ struct RedditScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      if !placesAbove { ToolbarItem(placement: .principal) { goPlaces } }
-      ToolbarItemGroup(placement: .primaryAction) {
-        if !toolsInHeader { tools.labelStyle(.toolbar) }
-        Menu("View", systemImage: "ellipsis") {
-          if !roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
-          Section { FindArrangementMenu() }
-          goTo
-        }
-        .accessibilityIdentifier("view-menu")
-      }
+      ToolbarItem(placement: .principal) { goPlaces(list) }
+      if let member, query.listing.search.isEmpty { ToolbarItem(placement: .primaryAction) { follow(member) } }
     }
   }
 
-  /// Whether the places menu sits above the tiles: large type, or a back button on iPhone, leaves the toolbar no room for it.
-  private var placesAbove: Bool {
-    #if os(iOS)
-      type.isAccessibilitySize || !root && !toolsInHeader
-    #else
-      type.isAccessibilitySize
-    #endif
-  }
-
-  /// Whether the places menu shows the title in full.
-  private var namesItself: Bool {
-    #if os(iOS)
-      placesAbove
-    #else
-      true
-    #endif
-  }
-
-  /// Goes elsewhere, from the title or above the tiles.
-  private var goPlaces: some View {
-    Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
-  }
-
-  /// What is done to a listing most.
-  @ViewBuilder private var tools: some View {
-    Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(reddit.choices.filters)
-    Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts }
-    if query.kind != .posts, !query.liked {
-      Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
+  /// Goes elsewhere, from the title.
+  private func goPlaces(_ list: FindList) -> some View {
+    let known = query.source == .listing && query.listing.search.isEmpty
+    let info = known ? list.about : nil
+    return Menu {
+      if root { SitePicker() }
+      if info != nil { Section { Button("About \(title)", systemImage: "info.circle") { about = true } } }
+      own
+      goTo
+      places
+    } label: {
+      PlacesLabel(title: title, facts: known && list.searched ? "Found by Search" : info?.count ?? "", picture: info?.icon)
     }
-    if roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
+    .accessibilityIdentifier("places")
   }
 
   @ViewBuilder private var sorts: some View {
@@ -469,6 +420,12 @@ struct RedditScreen: View {
     }
   }
 
+  private func follow(_ member: RedditListing.Member) -> some View {
+    let follows = reddit.follows(member)
+    return Button(follows ? "Unfollow" : "Follow", systemImage: follows ? "person.badge.minus" : "person.badge.plus") { reddit.toggleFollow(member) }
+      .help(follows ? "Unfollow" : "Follow")
+  }
+
   @ViewBuilder private var own: some View {
     if case .liked(let name?) = query.source, name != RedditStore.liked {
       Section {
@@ -488,8 +445,7 @@ struct RedditScreen: View {
       let place = query.listing.place
       Section {
         if let member {
-          let follows = reddit.follows(member)
-          Button(follows ? "Unfollow" : "Follow", systemImage: follows ? "person.badge.minus" : "person.badge.plus") { reddit.toggleFollow(member) }
+          follow(member)
           switch member {
           case .subreddit(let name): Menu("Add to Feed", systemImage: "text.badge.plus") { MenuGroups(groups: FindRows.feeds(name, session)) }
           case .user(let name): Button("Comments", systemImage: "bubble.left.and.bubble.right") { browse.sheet = .userComments(name) }
@@ -586,15 +542,22 @@ private struct AboutPlace: View {
 
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-          if !info.count.isEmpty { Text(info.count).foregroundStyle(.secondary) }
-          Text(PlainHTML.markdown(info.description)).textSelection(.enabled)
+      Form {
+        Section {
+          HStack(spacing: 12) {
+            if let icon = info.icon, !icon.isEmpty {
+              RemoteImage(address: icon, size: CGSize(width: 44, height: 44)).clipShape(.circle).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+              Text(title).font(.headline)
+              if !info.count.isEmpty { Text(info.count).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+            }
+          }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        if !info.description.isEmpty { Section { Text(PlainHTML.markdown(info.description)).textSelection(.enabled) } }
       }
-      .navigationTitle(title)
+      .formStyle(.grouped)
+      .navigationTitle("About")
       .inlineTitle()
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }

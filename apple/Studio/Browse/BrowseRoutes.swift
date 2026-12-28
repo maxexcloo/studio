@@ -45,16 +45,14 @@ private struct BrowseHome: View {
   }
 }
 
-/// Moves between the sites, where more than one is on.
+/// Moves between the sites, where more than one is on, at the top of the menu of places.
 struct SitePicker: View {
   @Environment(Session.self) private var session
   @AppStorage("browse.site") private var site = Site.civitai
 
   var body: some View {
     if session.sites.count > 1 {
-      Picker("Site", selection: $site) { ForEach(session.sites) { Text($0.title) } }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+      Picker("Site", selection: $site) { ForEach(session.sites) { Text($0.title) } }.pickerStyle(.inline).labelsHidden()
     }
   }
 }
