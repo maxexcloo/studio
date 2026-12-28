@@ -1,6 +1,7 @@
-import { fileUrl } from "../../api/media";
+import { displayUrl, fileUrl, placeholderUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import type { DeckMedia } from "../../ui/deck-card";
 
 // Clips held whole, oldest first: bounded tighter on phones to prevent iOS WebContent jetsam reloads.
 const keepLimit = () => (desktop() ? 8 : 3);
@@ -14,7 +15,7 @@ let wanted: StoreMedia[] = [],
   slow = false;
 
 /** Where a clip plays from: the copy loaded ahead, else Studio. */
-export const clipUrl = (m: Pick<StoreMedia, "id">) => held.get(m.id) ?? fileUrl(m);
+const clipUrl = (m: Pick<StoreMedia, "id">) => held.get(m.id) ?? fileUrl(m);
 
 /** Keeps a clip's blob URL alive while a card has it mounted. */
 export function pinClip(id: number) {
@@ -27,12 +28,29 @@ export function pinClip(id: number) {
 }
 
 /** Drops a broken preloaded blob URL so playback can fall back to the server file URL. */
-export function dropClip(id: number) {
+function dropClip(id: number) {
   const url = held.get(id);
   if (!url) return;
   URL.revokeObjectURL(url);
   held.delete(id);
 }
+
+/** A gallery item as a card shows it, its clip from the copy loaded ahead by the time it mounts. */
+export const deckMedia = (m: StoreMedia): DeckMedia => ({
+  kind: m.kind,
+  title: m.title,
+  width: m.width,
+  height: m.height,
+  still: m.kind === "image" ? displayUrl(m) : posterUrl(m),
+  placeholder: placeholderUrl(m),
+  get clip() {
+    return clipUrl(m);
+  },
+  lost: () => {
+    dropClip(m.id);
+    return fileUrl(m);
+  },
+});
 
 /**
  * Loads the clips coming up, one after another behind whatever plays, in place of those asked for

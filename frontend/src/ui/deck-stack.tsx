@@ -211,3 +211,17 @@ const Stamp = (props: { to: Fling; class: string; children: string }) => (
     {props.children}
   </span>
 );
+
+/**
+ * A verdict's light, which a drag toward it shows on its button: in it, under the icon. Only its opacity changes, so lighting it repaints nothing.
+ */
+export const Light = (props: { to: Fling; class: string }) => (
+  <span
+    data-fling={props.to}
+    aria-hidden="true"
+    class={[
+      "pointer-events-none absolute rounded-(--field-radius) opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
+      props.class,
+    ]}
+  />
+);

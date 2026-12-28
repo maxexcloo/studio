@@ -271,6 +271,11 @@ func (s *service) runs(kind string, provider store.Provider) bool {
 	return limit > 0 && (len(s.DreamModels) == 0 || len(s.models(kind, provider)) > 0)
 }
 
+// cloudAllowed reports whether an account's cards may run in the cloud.
+func (s *service) cloudAllowed(a store.Account) bool {
+	return s.Enabled("cloud") && a.Access.Features["cloudModels"]
+}
+
 // models are the kind's models Dream may use on the provider, from the one list that holds the
 // local and cloud models of both kinds: the cloud's of the kind, or every local one, which
 // Radiance's catalogue tells apart when Dream picks from it. Unset, Dream uses every local model and

@@ -1,14 +1,16 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Hash, Layers, ScanSearch, Sparkles } from "lucide";
+import { Hash, ImagePlus, Layers, ScanSearch, Sparkles } from "lucide";
+import { flush } from "solid-js";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
+import { firstReady } from "../../data/models";
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
-import { useMediaModels } from "../../queries/models";
+import { offered, useMediaModels } from "../../queries/models";
 import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
@@ -19,10 +21,14 @@ import { setBrowsing } from "../browse/open";
 import {
   addItemReference,
   animate,
+  applyRecipe,
+  chooseModel,
+  composer,
   editPicture,
   randomSeed,
   recreate,
   referenceFailed,
+  switchKind,
   takeLoras,
   updateDraft,
 } from "../composer/draft";
@@ -217,6 +223,34 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     ];
   };
 
+  // A song joins the video draft as its soundtrack, which moves to a model that takes one where its
+  // own doesn't; no row while no model does.
+  const songRow = (m: StoreMedia) => {
+    if (m.kind !== "audio") return [];
+    const own = composer.video.model;
+    const takers = offered(models.loaded("video"), own).filter((x) => x.caps.song);
+    const model =
+      takers.find((x) => x.id === own) ??
+      takers.find((x) => x.id === choices.videoModel(m)) ??
+      firstReady(takers);
+    if (!model) return [];
+    return [
+      {
+        id: "reference",
+        label: "Reference in Composer",
+        description: "Plays as a video's soundtrack.",
+        icon: <Icon of={ImagePlus} />,
+        onSelect: () =>
+          compose(() => {
+            switchKind("video");
+            flush();
+            if (model.id !== own) chooseModel(model);
+            updateDraft({ song: [m.id], guideFrame: undefined });
+          }),
+      },
+    ];
+  };
+
   const menus = {
     animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
@@ -293,9 +327,23 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     // An item's menus list this as a row of its own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
       ...reviewRow(m),
+      ...songRow(m),
       {
         id: "recipe",
-        ...saveAsRecipe({ kind: m.kind, model: m.model, settings: m.settings }),
+        ...saveAsRecipe(
+          { kind: m.kind, model: m.model, settings: m.settings },
+          {
+            use: (saved) => {
+              const kind = m.kind as Kind;
+              const model = models.loaded(kind).find((x) => x.id === saved.model);
+              if (!model) return;
+              switchKind(kind);
+              flush();
+              applyRecipe(saved, model);
+              openComposer();
+            },
+          },
+        ),
         disabled: !models.loaded(m.kind as Kind).some((x) => x.id === m.model),
       },
       {

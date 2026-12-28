@@ -72,6 +72,7 @@ export function ChatList() {
   return (
     <SidebarList
       label="Chats"
+      place="chat:list"
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] })}
       search={
         <SearchField

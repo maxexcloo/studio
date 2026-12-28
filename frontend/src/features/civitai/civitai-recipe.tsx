@@ -100,7 +100,7 @@ function Made(props: RecipeProps) {
             >
               {(t) => (
                 <Chip size="sm" onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>
-                  {t.name}
+                  <span class="truncate">{t.name}</span>
                 </Chip>
               )}
             </TagList>

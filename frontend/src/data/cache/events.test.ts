@@ -358,7 +358,7 @@ test("a saved collection refreshes its own media and the collection list, not ot
   client.setQueryData(keys.collections, []);
   client.setQueryData(keys.views, []);
   send(client, {
-    payload: { count: 1, id: "a", name: "A" },
+    payload: { count: 1, kinds: { image: 1 }, id: "a", name: "A" },
     type: "gallery.collection.saved",
   });
   const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;

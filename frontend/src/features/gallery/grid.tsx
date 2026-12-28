@@ -31,7 +31,7 @@ import type { Motion } from "./deal";
 import { openRename } from "./dialogs";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
-import { createHeldPlace } from "./hold-place";
+import { createHeldPlace, type Place } from "./hold-place";
 import {
   BAND,
   HEADING,
@@ -82,6 +82,8 @@ type GridProps = {
   onStart?: () => void;
   /** A date jump's day: the grid lands on it once laid out, holding its place even at the top while items load above it. */
   jump?: string;
+  /** The tile a reload comes back to, and where it was. */
+  back?: Place;
   /** Exposes the rows, for the date scrubber's jumps and thumb. */
   ref?: (api: GridApi) => void;
   /** Opens an item in place of its own viewer address, as a list the gallery holds back does. */
@@ -101,6 +103,8 @@ export type GridApi = {
   scrollToDay: (day: string) => boolean;
   /** The day at a scroll offset and how far through it the view is. */
   place: (scrolled: number) => { day: string; f: number } | undefined;
+  /** The tile whose place the grid holds; none at its top. */
+  held: () => Place | undefined;
 };
 type Placed = { item: StoreMedia; box: Box };
 const EMPTY = layout([], 0, 1, 0);
@@ -190,11 +194,13 @@ export function Grid(props: GridProps) {
     const text = width >= LINE_MIN_WIDTH ? lines().get(id) : undefined;
     return text ? { text, height: lineRows(text, width) * scaled(LINE) } : undefined;
   };
-  const pin = createHeldPlace(
+  const { pin, place: held } = createHeldPlace(
     () => props.scroller(),
     margin,
     () => props.jump,
     built,
+    shown,
+    untrack(() => props.back),
   );
   // Releases held seams once the user scrolls back up to a seam (or reaches the top), so gaps
   // left above a held seam close cleanly instead of staying frozen on screen.
@@ -340,6 +346,7 @@ export function Grid(props: GridProps) {
       },
       // A line sliding from the view's top to its foot as it scrolls from the start to the end, so
       // the first and last days are reached.
+      held,
       place: (scrolled) => {
         const s = props.scroller(),
           end = s.scrollHeight - s.clientHeight,

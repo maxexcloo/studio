@@ -11,7 +11,7 @@ import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { openLink } from "../browse/open";
-import { civitaiLink } from "../civitai/civitai-link";
+import { sourceOf } from "../browse/page";
 import { hasView } from "./link";
 import { sendEach } from "./send-each";
 import { choose, setTransient, type Kind } from "./state";
@@ -46,9 +46,7 @@ export function useImport(kind: () => Kind) {
   };
   const url = (url: string) => {
     // A link to a Reddit or Civitai page isn't a file: it opens there, where its media imports.
-    const source = /^https?:\/\/(?:(?:[\w-]+\.)?reddit\.com|redd\.it)\//i.test(url)
-      ? "reddit"
-      : civitaiLink(url) && "civitai";
+    const source = sourceOf(url);
     if (source && hasPlugin(me, source)) return openLink(source, url);
     void fromUrl.mutate(url).then(show, noop);
   };
