@@ -169,8 +169,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if strings.Contains(string(input.Messages[0].Content), "prompt that recreates a picture") {
 		parts = []string{`{"prompt":"A small synthetic landscape with a bright foreground, soft daylight","negative":"blurry"}`}
 	}
-	// Dream's idea writer gets a new idea each time, as it turns a repeat away.
-	if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
+	// Dream's idea writer names no concepts, and gets a new idea each time, as it turns a repeat away.
+	if strings.Contains(content, "Don't write the prompt yet.") {
+		parts = []string{`{"concepts":[]}`}
+	} else if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
 		n := ideas.Add(1)
 		scenes := []string{
 			"sunlit terraced vineyard above misty river valley",

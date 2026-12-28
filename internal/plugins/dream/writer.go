@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -33,13 +34,13 @@ const sampledTaste = 12
 // The idea writer's bounds: how much history it reads and shows, and how long it may take.
 const (
 	recentIdeas    = 100
-	shownIdeas     = 4
-	shownSubjects  = 12
-	shownDisliked  = 10
-	shownMotifs    = 7
+	recentTitles   = 12
+	recentDisliked = 10
+	repeatedMotifs = 7
+	namedConcepts  = 6
 	shownNotes     = 2
 	shownSaved     = 12
-	motifImages    = 20
+	motifImages    = 12
 	motifRepeats   = 4
 	projectIdeas   = 8
 	ideaCharacters = 320
@@ -77,11 +78,13 @@ type writing struct {
 	saved []string
 	// characters are the saved characters a project's idea shows people from.
 	characters []store.Character
-	// recent are the account's latest idea prompts, which the writer must not repeat.
-	recent                     []string
-	subjects, disliked, motifs []string
-	projectIdeas               []string
-	sources                    []string
+	// recent are the account's latest idea prompts, which the written one must not repeat.
+	recent []string
+	// titles are those of the latest ideas and the project's own, disliked those of what they lately
+	// passed on, and motifs the tags the latest images repeat. The idea's concept is chosen apart from
+	// them (choose); the writer never sees them, as one shown recent work to avoid copies it.
+	titles, disliked, motifs []string
+	sources                  []string
 	// change is a change card's template instruction or a revisit's new scene, applied to its source
 	// prompt; mode is remake, edit, recreate or revisit.
 	change, source, mode string
@@ -156,11 +159,17 @@ func (b builder) history(w *writing) error {
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, recentIdeas); err != nil {
 		return err
 	}
+	const titled = `SELECT inputs->>'title' FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
+		AND status!='withdrawn' AND inputs->>'title'!=''`
+	if w.titles, err = column(b.ctx, b.tx, titled+" ORDER BY id DESC LIMIT ?", b.account.ID, recentTitles); err != nil {
+		return err
+	}
 	if w.project != nil {
-		if w.projectIdeas, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND project_id=? AND source='project'
-			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, w.project.ID, projectIdeas); err != nil {
+		own, err := column(b.ctx, b.tx, titled+" AND project_id=? ORDER BY id DESC LIMIT ?", b.account.ID, w.project.ID, projectIdeas)
+		if err != nil {
 			return err
 		}
+		w.titles = append(w.titles, own...)
 		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
 			return err
 		}
@@ -176,39 +185,33 @@ func (b builder) history(w *writing) error {
 		UNION ALL
 		SELECT x.title,x.created_at AS at FROM media x
 		WHERE x.account_id=?1 AND x.verdict='hide' AND x.deleted_at IS NULL AND x.title!=''
-	) ORDER BY at DESC LIMIT ?2`, b.account.ID, shownDisliked*3, time.Now().Add(-similarPause).UnixMilli())
+	) ORDER BY at DESC LIMIT ?2`, b.account.ID, recentDisliked*3, time.Now().Add(-similarPause).UnixMilli())
 	if err != nil {
 		return err
 	}
-	w.disliked = distinct(disliked, nil, shownDisliked)
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.title,x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+	w.disliked = distinct(disliked, recentDisliked)
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
 		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND c.source!='character' AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
-		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, shownSubjects)
+		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, motifImages)
 	if err != nil {
 		return err
 	}
-	var titles []string
 	tags := map[string]int{}
-	for n := 0; rows.Next(); n++ {
-		var title string
+	for rows.Next() {
 		var raw []byte
-		if err := rows.Scan(&title, &raw); err != nil {
+		if err := rows.Scan(&raw); err != nil {
 			rows.Close()
 			return err
 		}
-		titles = append(titles, title)
 		var list []string
 		_ = json.Unmarshal(raw, &list)
 		for _, tag := range list {
-			if n < motifImages {
-				tags[strings.ToLower(strings.TrimSpace(tag))]++
-			}
+			tags[strings.ToLower(strings.TrimSpace(tag))]++
 		}
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
-	w.subjects = distinct(titles, w.disliked, shownSubjects)
 	// Suppress over-repeated motifs across both taste and explore ideas, exempting only traits
 	// explicitly pinned in Taste's Always rules.
 	for _, ref := range b.steering.Always.Refs {
@@ -222,11 +225,12 @@ func (b builder) history(w *writing) error {
 		}
 	}
 	slices.SortFunc(w.motifs, func(x, y string) int { return cmp.Or(tags[y]-tags[x], strings.Compare(x, y)) })
-	w.motifs = w.motifs[:min(len(w.motifs), shownMotifs)]
+	w.motifs = w.motifs[:min(len(w.motifs), repeatedMotifs)]
 	return nil
 }
 
-// messages are the writer's instruction and what it is given, all bounded.
+// messages are the writer's instruction and what it is given, all bounded, but for what it is asked
+// for (naming, then writes), which ends the last one so both calls share the rest.
 func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage {
 	// What never changes comes first and what changes with each idea last, so providers' prefix
 	// caches hold the start of every writer call.
@@ -253,11 +257,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear action already under way; Studio writes the clip's motion and format from it afterwards.",
 			prompts.Footage)
 	}
-	system = append(system, `Plan before you write: in "concepts", name three distinct candidate concepts in a few words each, then write the prompt for the strongest one that suits their taste and drawn choices.`,
-		`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
-		`In "title", name the idea in two to five Title Case words (e.g. "Street Food at Dusk"), without medium, camera or style.`,
-		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
-		prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
+	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
 	system = append(system, "Write for the "+w.kind+" model "+w.model+".")
 	if w.kind != "video" {
 		system = append(system, guide)
@@ -272,17 +272,12 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	case w.project == nil:
 		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
 	default:
-		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination unlike the project's recent ideas. Taste and liked prompts only fill in what the brief leaves open.")
-	}
-	shape := `{"concepts": ["<three concepts>"], "hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
-	if len(w.offered) > 0 {
-		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
+		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination. Taste and liked prompts only fill in what the brief leaves open.")
 	}
 	if w.basis != "" {
 		idea = append(idea, "Where the idea shows a person, make up someone new, with a face, hair and build of their own inside what their taste and the basis say of people, never the basis's own person.")
 	}
 	if len(w.characters) > 0 {
-		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
 		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters, whichever suit it, and list their names in "characters". The model knows no one by name, so describe each with the age, face, hair, build and marks given, never changing them; clothing may suit the scene. Open the prompt with the moment rather than their appearance.`)
 	}
 	var user []string
@@ -301,7 +296,6 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		add("Project brief ("+p.Name+"):", p.Brief.lines(), 2000)
 		add("The project's saved characters:", describe(w.characters), 2000)
 		add("What was added to the project to start from:", w.sources, likeCharacters)
-		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
 	}
 	if len(w.liked) == 0 && w.aim == "" {
 		user = append(user, "Liked prompts: (none yet)")
@@ -320,13 +314,6 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	}
 	add("Liked prompts:", examples, likeCharacters)
 	add("People they saved as characters, whom nobody in this idea may be or look like:", w.saved, ideaCharacters)
-	add("Recent Dream ideas; choose another subject and scene, never another take on one of these:", append(slices.Clone(w.subjects), w.recent[:min(len(w.recent), shownIdeas)]...), ideaCharacters)
-	if len(w.motifs) > 0 {
-		user = append(user, "Recently repeated motifs to leave out this time: "+strings.Join(w.motifs, ", ")+".")
-	}
-	if len(w.disliked) > 0 {
-		user = append(user, "Disliked subjects to avoid: "+strings.Join(w.disliked, " | "))
-	}
 	if loras := prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about), "ideas"); loras != "" {
 		user = append(user, loras)
 	}
@@ -375,8 +362,39 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		idea = append(idea, "Give the idea a surprising twist, still one coherent scene: "+l.Twist+".")
 	}
 	user = append(user, idea...)
-	user = append(user, prompts.JSON(shape+"}"))
 	return []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: strings.Join(user, "\n")}}
+}
+
+// naming asks for the concepts Studio chooses the idea from (choose).
+var naming = prompts.Lines(fmt.Sprintf("Don't write the prompt yet. First name %d candidate concepts for it that suit their taste and what is asked for above, the strongest first. In at most 20 words each, say who or what it shows, what they are doing and where. Make them as different from one another as what is asked for allows; where a brief offers several subjects or styles, spread them over the concepts.", namedConcepts),
+	prompts.JSON(`{"concepts": ["<concept>"]}`))
+
+// choose is the concept least like the latest ideas, what they lately passed on and the motifs that
+// keep coming back, the earlier of two that tie; none their taste rules out, and "" without any left.
+func (w writing) choose(concepts []string) string {
+	concepts = slices.DeleteFunc(concepts, func(concept string) bool { return strings.TrimSpace(concept) == "" || w.unwanted(concept) != "" })
+	for _, i := range prompts.LeastAlike(concepts, slices.Concat(w.titles, w.disliked, []string{strings.Join(w.motifs, " ")}), "", 1) {
+		return radiance.Line(concepts[i], ideaCharacters)
+	}
+	return ""
+}
+
+// writes asks for the prompt of the chosen concept, or of the writer's own without one.
+func (w writing) writes(concept string) string {
+	shape := `{"hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
+	if len(w.offered) > 0 {
+		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
+	}
+	if len(w.characters) > 0 {
+		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
+	}
+	if concept != "" {
+		concept = "Write the prompt of exactly this idea, keeping its subject, action and place: " + concept
+	}
+	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
+		`In "title", name the idea in two to five Title Case words (e.g. "Street Food at Dusk"), without medium, camera or style.`,
+		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
+		concept, prompts.JSON(shape+"}"))
 }
 
 // label is a format's section label, such as "integrated_multimodal_description:".
@@ -408,16 +426,10 @@ func (w writing) problem(prompt string) string {
 	if found := prompts.RefersBack(prompt); found != "" {
 		return `Your prompt refers to another prompt ("` + found + `"); write it to stand on its own.`
 	}
-	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
-		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
+	if why := w.unwanted(prompt); why != "" {
+		return why
 	}
 	people := strings.Join(describe(w.characters), " ")
-	if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
-		return excluded(prompt, []string{phrase}) &&
-			(w.project == nil || !excluded(w.project.Brief.Description+" "+w.project.Brief.Styles+" "+people, []string{phrase}))
-	}); i >= 0 {
-		return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes.`
-	}
 	own := normalised(prompt)
 	for _, l := range w.liked {
 		if normalised(l.Prompt) == own {
@@ -430,6 +442,22 @@ func (w writing) problem(prompt string) string {
 		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && prompts.Overlap(own, other, people) >= 0.42) {
 			return "You repeated a recent idea."
 		}
+	}
+	return ""
+}
+
+// unwanted says what their taste rules out of a text, but for what they dislike and the project's
+// brief names, or "".
+func (w writing) unwanted(prompt string) string {
+	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
+		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
+	}
+	people := strings.Join(describe(w.characters), " ")
+	if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
+		return excluded(prompt, []string{phrase}) &&
+			(w.project == nil || !excluded(w.project.Brief.Description+" "+w.project.Brief.Styles+" "+people, []string{phrase}))
+	}); i >= 0 {
+		return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes.`
 	}
 	return ""
 }
@@ -472,8 +500,8 @@ func opening(text string) string {
 }
 
 // writeIdea replaces a new idea's template with one a chat model writes, off the GPU path
-// (writerReply). An unusable reply is rewritten once; it fails without a chat model, or with a
-// second one.
+// (writerReply), from the concept Studio chooses of those it names first. An unusable reply is
+// rewritten once; it fails without a chat model, or with a second one.
 func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
 		return radiance.ErrNoModel
@@ -491,6 +519,17 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, append(names(w.offered), w.loras...))
 	messages := w.messages(a, prompts.Guide(w.model, guides))
+	asked := func(ask string) []radiance.ChatMessage {
+		return []radiance.ChatMessage{messages[0], {Role: "user", Content: messages[1].Content + "\n" + ask}}
+	}
+	named, err := write(ctx, s, a, models, asked(naming), func(*struct{ Concepts []string }) string { return "" })
+	// A refusal is final, and unusable too.
+	if err != nil && (!errors.Is(err, radiance.ErrUnusable) || errors.Is(err, radiance.ErrRefused)) {
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's idea writer failed", "error", err)
+		}
+		return err
+	}
 	retry := "Choose a different concept, changing subject or subject role, scene, action and composition; do not paraphrase the rejected idea."
 	if w.basis != "" {
 		retry = "Keep the basis's kind of subject and its medium and look, and choose a different scene, action and composition; do not paraphrase the rejected idea."
@@ -498,7 +537,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	if w.project != nil {
 		retry = "Keep what the brief describes and its styles and choose a different scene, action and composition; do not paraphrase the rejected idea."
 	}
-	written, err := write(ctx, s, a, models, messages, func(written *struct {
+	written, err := write(ctx, s, a, models, asked(w.writes(w.choose(named.Concepts))), func(written *struct {
 		Prompt string
 		Title  string
 		Aspect string
@@ -1253,12 +1292,9 @@ func column(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]strin
 	})
 }
 
-// distinct keeps up to limit non-empty values, each once and none of skip, ignoring case and punctuation.
-func distinct(values, skip []string, limit int) []string {
+// distinct keeps up to limit non-empty values, each once, ignoring case and punctuation.
+func distinct(values []string, limit int) []string {
 	seen := map[string]bool{}
-	for _, value := range skip {
-		seen[normalised(value)] = true
-	}
 	var out []string
 	for _, value := range values {
 		key := normalised(value)
