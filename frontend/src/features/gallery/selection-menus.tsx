@@ -1,13 +1,24 @@
 import { useNavigate } from "@solidjs/router";
-import { BookmarkX, ListVideo, Plus } from "lucide";
+import { BookmarkX, FolderPlus, ListVideo, Plus } from "lucide";
+import { createSignal } from "solid-js";
 
-import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
+import type {
+  HttpapiCollectionMediaFormInput,
+  StoreCollection,
+  StoreMedia,
+} from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { noop } from "../../queries/client";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
+import {
+  markHolding,
+  useAddToCollection,
+  useCollections,
+  useCollectionsHolding,
+  useRemoveFromCollection,
+} from "../../queries/views";
 import { askText, chooseModels, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -15,6 +26,7 @@ import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
 import { JOIN_MOST, openJoin } from "./dialogs";
+import { keptSeed } from "./recreate-menu";
 import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
@@ -87,7 +99,19 @@ export const animateItems = (sel: Applied): MenuItem[] =>
   agreed(
     sel.actions.menus.animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep }),
     others(sel).map((m) => sel.actions.menus.animate(m, false)),
-  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
+  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Check Prompt)/.test(i.label));
+
+/** What Animate's own label runs on several items at once, where the assistant can write their motion. */
+export const animateDefault = (sel: Applied): Partial<MenuItem> => {
+  const { animate } = sel.actions.menus;
+  return sel.picked[0] && animate.canRunAll(sel.picked[0])
+    ? {
+        description: ABOUT.animateEach,
+        split: true,
+        onSelect: () => animate.runAll({ items: sel.picked, done: sel.keep }),
+      }
+    : {};
+};
 
 /** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
 export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] => {
@@ -103,7 +127,7 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
       (i) =>
         (i.label === REFERENCE && sel.picked[0]?.kind === "image") ||
         (i.label !== REFERENCE &&
-          !i.label.startsWith("Review Prompt") &&
+          !i.label.startsWith("Check Prompt") &&
           !i.label.includes("Composer") &&
           i.label !== "Custom…" &&
           i.label !== "Paint Mask…"),
@@ -213,7 +237,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           ...runAgain,
           split: true,
           disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m)),
+          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
           items: runAgain.items.map((i) =>
             i.label === "Choose…" ? { ...i, ...chooseModels("Run", models) } : row(i),
           ),
@@ -223,7 +247,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           description: ABOUT.runAgain,
           icon: iconOf("Run Again"),
           disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m)),
+          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
         },
   ];
 };
@@ -246,19 +270,49 @@ export function useCompareSelected() {
 }
 
 /**
- * The collections to add the media to, then a new one; given the selection's kind, Remove From
- * Collection in a collection's view.
+ * Add to Collection, whose rows are the collections, with a box after those holding every item, then
+ * a new one; given the selection's kind, Remove From Collection in a collection's view. Items chosen
+ * by a query, or too many to ask about at once, show no boxes.
  */
 export function useCollectionItems() {
+  /** The items to tick by: up to the hundred one request takes. */
+  const named = ({ ids }: HttpapiCollectionMediaFormInput) => (ids && ids.length <= 100 ? ids : []);
   const addTo = useAddToCollection(),
     removeFrom = useRemoveFromCollection(),
     collections = useCollections();
-  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
-    ...[...(collections.isSuccess ? (collections.data ?? []) : [])].sort(byName).map((c) => ({
-      label: c.name,
-      hint: String(c.count),
-      onSelect: () => void addTo.mutate({ collection: c.id, media }).catch(noop),
-    })),
+  // One hook serves a whole listing's menus, so it reads what the open one asks about.
+  const [asked, setAsked] = createSignal<number[]>([], { ownedWrite: true });
+  const holding = useCollectionsHolding(asked);
+  const holds = (ids: number[], id: string) =>
+    asked().join() === ids.join() && holding.isSuccess && !!holding.data?.includes(id);
+  const toggle = (c: StoreCollection, ids: number[], kind?: Kind): void => {
+    const media = { ids };
+    const on = holds(ids, c.id);
+    const change = (add: boolean) => {
+      markHolding(ids, c.id, add);
+      return (add ? addTo : removeFrom).mutate({ collection: c.id, media });
+    };
+    const undoMark = () => markHolding(ids, c.id, on);
+    if (!on) return void change(true).catch(undoMark);
+    void change(false).then(() => {
+      if (kind && choices(kind).view === `collection:${c.id}`) setSelection(kind, []);
+      undoable(`Removed from ${c.name}`, () => void change(true).catch(noop));
+    }, undoMark);
+  };
+  const rows = (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
+    ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
+      .sort(byName)
+      .map((c): MenuItem => {
+        const ids = named(media);
+        const add = (): void => void addTo.mutate({ collection: c.id, media }).catch(noop);
+        const press = (): void => (ids.length ? toggle(c, ids, kind) : add());
+        return {
+          label: c.name,
+          hint: String(c.count),
+          ...(ids.length > 0 && { checked: holds(ids, c.id), toggle: true }),
+          onSelect: press,
+        };
+      }),
     {
       divider: true,
       label: "New Collection…",
@@ -300,4 +354,12 @@ export function useCollectionItems() {
         ]
       : []),
   ];
+  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem => ({
+    label: "Add to Collection",
+    icon: <Icon of={FolderPlus} />,
+    onOpen: () => setAsked(named(media)),
+    get items() {
+      return rows(media, kind);
+    },
+  });
 }

@@ -3,9 +3,9 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -13,9 +13,19 @@ import (
 // DeleteGallery purges every item of an account with its files, a batch at a time, telling
 // the account which items went with each batch. It returns how many items it took.
 func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64, error) {
+	return f.purge(ctx, account, func() ([]store.PurgedMedia, error) { return f.db.PurgeGalleryBatch(ctx, actor, account, 500) })
+}
+
+// EraseGallery is DeleteGallery for a deleted account being erased.
+func (f *Files) EraseGallery(ctx context.Context, account int64) error {
+	_, err := f.purge(ctx, account, func() ([]store.PurgedMedia, error) { return f.db.EraseGalleryBatch(ctx, account, 500) })
+	return err
+}
+
+func (f *Files) purge(ctx context.Context, account int64, next func() ([]store.PurgedMedia, error)) (int64, error) {
 	var total int64
 	for {
-		batch, err := f.db.PurgeGalleryBatch(ctx, actor, account, 500)
+		batch, err := next()
 		if err != nil || len(batch) == 0 {
 			return total, err
 		}
@@ -92,12 +102,19 @@ func (f *Files) MeasureDimensions(ctx context.Context) {
 		sizes := map[int64][2]int{}
 		for _, item := range items {
 			after = item.ID
-			probed, err := probeMedia(ctx, filepath.Join(f.root, item.Path))
-			if err != nil || probed.width <= 0 || probed.height <= 0 {
+			var width, height int
+			if item.MIME == "image/jpeg" {
+				width, height, err = jpegSize(f.original(item))
+			} else {
+				var probed videoInfo
+				probed, err = probeMedia(ctx, f.original(item))
+				width, height = probed.width, probed.height
+			}
+			if err != nil || width <= 0 || height <= 0 {
 				slog.Warn("measure media dimensions", "id", item.ID, "error", err)
 				continue
 			}
-			sizes[item.ID] = [2]int{probed.width, probed.height}
+			sizes[item.ID] = [2]int{width, height}
 		}
 		if err := f.db.SetMediaDimensions(ctx, sizes); err != nil {
 			if ctx.Err() == nil {
@@ -115,6 +132,20 @@ func (f *Files) Writable() error {
 		return err
 	}
 	return errors.Join(file.Close(), os.Remove(file.Name()))
+}
+
+// minRoom is the free space Studio keeps clear, enough for its largest result and what is made from it.
+const minRoom = 512 << 20
+
+// Room reports whether Studio can keep new results: its storage is writable and has minRoom free.
+func (f *Files) Room() error {
+	if err := f.Writable(); err != nil {
+		return err
+	}
+	if left, ok := free(f.root); ok && left < minRoom {
+		return fmt.Errorf("only %d MiB is free", left>>20)
+	}
+	return nil
 }
 
 // Scratch makes a folder in Studio's storage for files on their way in; the caller removes it.

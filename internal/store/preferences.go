@@ -69,7 +69,7 @@ type Preferences struct {
 	SeenVideos *int64 `json:"seenVideos,omitempty"`
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
-	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
+	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes, to check it before it runs."`
 	// TileActions, TileBadges, TileCaptions and TileDifferences are how gallery tiles show their
 	// menu and buttons, their badges, their captions and what sets them apart from their run; unset
 	// takes the gallery's default.
@@ -253,16 +253,12 @@ func (Motion) Choices() []Motion {
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
-// DraftThreshold returns the minimum image count to draft at ~1K (0 when off) and the upgrade mode.
-func (p Preferences) DraftThreshold() (int, DraftMode) {
-	if p.DraftBulkMin == nil || *p.DraftBulkMin <= 0 {
-		return 0, DraftModeOff
+// DraftThreshold returns the minimum image count to draft at ~1K, 0 when off.
+func (p Preferences) DraftThreshold() int {
+	if p.DraftBulkMin == nil {
+		return 0
 	}
-	mode := DraftModeUpscale
-	if p.DraftBulkImages != nil && *p.DraftBulkImages == DraftModeRemake {
-		mode = DraftModeRemake
-	}
-	return *p.DraftBulkMin, mode
+	return *p.DraftBulkMin
 }
 
 func draftMinValid(v *int) bool {

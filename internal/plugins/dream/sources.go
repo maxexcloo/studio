@@ -107,8 +107,14 @@ func (s *service) addSource(ctx context.Context, a store.Account, in sourceInput
 		return source{}, plugin.ToolError{Message: "Give a source's kind, where it came from, and its items or its LoRA or model"}
 	}
 	if len(in.Media) > 0 {
-		if _, err := s.Store.VisibleMedia(ctx, a.ID, in.Media); err != nil {
+		items, err := s.Store.VisibleMedia(ctx, a.ID, in.Media)
+		if err != nil {
 			return source{}, plugin.Missing(err, "Item not found")
+		}
+		// An upscaled copy adds the item it belongs to.
+		in.Media = in.Media[:0]
+		for _, item := range items {
+			in.Media = append(in.Media, item.ID)
 		}
 	}
 	var saved source

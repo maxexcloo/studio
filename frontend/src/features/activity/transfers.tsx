@@ -21,8 +21,8 @@ export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");
 /** A download by its Library record's or source's name, else its file's. */
 const titleOf = (d: LibraryTitledDownload) => d.title || fileTitle(d.name);
 
-/** Where a finished download's record opens for review in Administration. */
-const reviewPath = (d: LibraryTitledDownload) =>
+/** Where a finished download's record opens in Administration. */
+const recordPath = (d: LibraryTitledDownload) =>
   d.directory === "models"
     ? `/administration/models?model=${encodeURIComponent(fileTitle(d.name))}`
     : `/administration/loras?lora=${encodeURIComponent(fileTitle(d.name))}`;
@@ -174,8 +174,8 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
             }
           >
             <Show when={!d().from}>
-              <Button size="sm" variant="secondary" onClick={() => navigate(reviewPath(d()))}>
-                Review
+              <Button size="sm" variant="secondary" onClick={() => navigate(recordPath(d()))}>
+                Open
               </Button>
             </Show>
             <Button size="sm" variant="ghost" label="Clear" onClick={() => stop.mutate(d().id)}>
@@ -235,7 +235,7 @@ export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
             toast.success(d.from ? `${titleOf(d)} moved` : `${titleOf(d)} is ready`, {
               action: d.from
                 ? undefined
-                : { label: "Review", onClick: () => navigate(reviewPath(d)) },
+                : { label: "Open", onClick: () => navigate(recordPath(d)) },
             });
           if (d.state === "failed")
             toast.error(`${titleOf(d)} didn't ${d.from ? "move" : "download"}`, {

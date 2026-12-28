@@ -13,7 +13,9 @@ import {
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { offsetOf, programmaticScroll } from "../../lib/document-scroll";
+import { dayLabel } from "../../lib/format";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
+import { today } from "../../lib/today";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useRating } from "../../queries/media";
@@ -27,9 +29,9 @@ import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
 import type { Motion } from "./deal";
 import { openRename } from "./dialogs";
-import type { Differs } from "./differences";
+import { type Differs, lineOf } from "./differences";
 import { useGridInput } from "./grid-input";
-import { createHeldPlace } from "./hold-place";
+import { createHeldPlace, type Place } from "./hold-place";
 import {
   BAND,
   HEADING,
@@ -80,6 +82,8 @@ type GridProps = {
   onStart?: () => void;
   /** A date jump's day: the grid lands on it once laid out, holding its place even at the top while items load above it. */
   jump?: string;
+  /** The tile a reload comes back to, and where it was. */
+  back?: Place;
   /** Exposes the rows, for the date scrubber's jumps and thumb. */
   ref?: (api: GridApi) => void;
   /** Opens an item in place of its own viewer address, as a list the gallery holds back does. */
@@ -99,6 +103,8 @@ export type GridApi = {
   scrollToDay: (day: string) => boolean;
   /** The day at a scroll offset and how far through it the view is. */
   place: (scrolled: number) => { day: string; f: number } | undefined;
+  /** The tile whose place the grid holds; none at its top. */
+  held: () => Place | undefined;
 };
 type Placed = { item: StoreMedia; box: Box };
 const EMPTY = layout([], 0, 1, 0);
@@ -184,15 +190,24 @@ export function Grid(props: GridProps) {
   });
   const rows = () => built().rows;
   // A tile's Differences line, as tall as the layout made room for under its picture.
-  const lineOf = (id: number, width: number) => {
+  const tileLine = (id: number, width: number) => {
     const text = width >= LINE_MIN_WIDTH ? lines().get(id) : undefined;
     return text ? { text, height: lineRows(text, width) * scaled(LINE) } : undefined;
   };
-  const pin = createHeldPlace(
+  /** What a tile's Differences say, under it or in a phone's badge. */
+  const said = (id: number, width: number) => {
+    const d = differs().get(id);
+    if (props.reasons?.has(id)) return undefined;
+    if (desktop()) return tileLine(id, width) && d?.parts;
+    return show().differences === "never" ? undefined : d?.badge;
+  };
+  const { pin, place: held } = createHeldPlace(
     () => props.scroller(),
     margin,
     () => props.jump,
     built,
+    shown,
+    untrack(() => props.back),
   );
   // Releases held seams once the user scrolls back up to a seam (or reaches the top), so gaps
   // left above a held seam close cleanly instead of staying frozen on screen.
@@ -338,6 +353,7 @@ export function Grid(props: GridProps) {
       },
       // A line sliding from the view's top to its foot as it scrolls from the start to the end, so
       // the first and last days are reached.
+      held,
       place: (scrolled) => {
         const s = props.scroller(),
           end = s.scrollHeight - s.clientHeight,
@@ -485,7 +501,7 @@ export function Grid(props: GridProps) {
                             : { left: `${h.left}px`, width: `${h.width}px` }),
                         }}
                       >
-                        <span class="truncate">{h.label}</span>
+                        <span class="truncate">{h.label ?? (today(), dayLabel(h.at))}</span>
                       </h2>
                     )}
                   </For>
@@ -504,7 +520,10 @@ export function Grid(props: GridProps) {
                 show={show()}
                 // A run's tile is told by the run: its title, and its notes where it has them.
                 title={inRuns(t().item) ? t().item.setTitle : undefined}
-                detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
+                detail={
+                  (inRuns(t().item) && t().item.setNotes) ||
+                  tileDetail(t().item, models(), t().box.width, said(t().item.id, t().box.width))
+                }
                 runTime={tileTime(t().item)}
                 byDay={props.days}
                 selecting={selecting(props.kind)}
@@ -513,8 +532,8 @@ export function Grid(props: GridProps) {
                 upscale={upscaling().get(t().item.id)}
                 held={rating.held(t().item)}
                 reason={props.reasons?.get(t().item.id)}
-                badge={differs().get(t().item.id)?.badge}
-                line={lineOf(t().item.id, t().box.width)}
+                badge={lineOf(differs().get(t().item.id)?.badge ?? [])}
+                line={tileLine(t().item.id, t().box.width)}
                 onStar={(m) =>
                   props.onAccept
                     ? void Promise.resolve(props.onAccept(m)).then(() => rating.star(m))

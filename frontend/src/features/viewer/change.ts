@@ -4,7 +4,7 @@ import { askAssistant } from "../../queries/composer";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 
-/** Review Prompt: on, a change opens the assistant's proposal for review; off, an image change queues at once. */
+/** Check Prompt First: on, a change opens the assistant's proposal for review; off, an image change queues at once. */
 export function useReviewFirst() {
   const preferences = usePreferences(),
     save = useSavePreferences();

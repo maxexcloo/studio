@@ -137,7 +137,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatalf("upscales = %v, want %v", got, want)
 	}
 
-	// A refusal fails the job with Radiance's reason, without asking again.
+	// A refusal fails the job in Studio's words, without asking again.
 	mu.Lock()
 	starts = 0
 	refusal = &struct {
@@ -150,7 +150,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	mu.Lock()
 	sent = starts
 	mu.Unlock()
-	if !strings.Contains(failed, `"error":"the restoration exceeds the model's pixel limit"`) || sent != 1 {
+	if !strings.Contains(failed, `"error":"The generator refused this run — check its settings"`) || sent != 1 {
 		t.Fatalf("after %d starts: %s", sent, failed)
 	}
 

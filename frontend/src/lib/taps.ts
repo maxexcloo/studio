@@ -30,13 +30,13 @@ export function burst(x: number, y: number, on: boolean) {
 }
 
 const tops = new WeakMap<HTMLElement, number>();
-/** Whether `el` is mid-way through a smooth scroll back to its top. */
+/** Whether `el` is on its way back to its top, by a tap. */
 export const goingTop = (el: HTMLElement) => (tops.get(el) ?? 0) > performance.now();
 /** Scrolls to the top, smoothly unless motion is reduced. */
-export const scrollTop = (el: HTMLElement | undefined) => {
+export const scrollTop = (el: HTMLElement | undefined, smooth = !reducedMotion.matches) => {
   if (!el) return;
-  if (!reducedMotion.matches) tops.set(el, performance.now() + 800);
-  el.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
+  tops.set(el, performance.now() + (smooth ? 800 : 100));
+  el.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
 };
 /**
  * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. Found by where the

@@ -413,12 +413,7 @@ func (s *service) broken(ctx context.Context, account int64, text string) (never
 
 var errArea = errors.New("Unknown taste area")
 
-// SteeringFor reads an account's steering for one area (chats, dream, suggestions or writing).
-func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (taste.Steering, error) {
-	s := &service{Store: db}
-	return s.steering(ctx, account, area)
-}
-
+// steering reads an account's steering for one area (chats, dream, suggestions or writing).
 func (s *service) steering(ctx context.Context, account int64, area string) (taste.Steering, error) {
 	if area != "" && !slices.Contains(areaNames, area) {
 		return taste.Steering{}, errArea

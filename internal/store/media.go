@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -154,7 +155,8 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	}
 	metadata := cmp.Or(string(m.SourceMetadata), "{}")
 	// An item without a title of its own takes its parent's, which the describer then keeps, else its
-	// run's, else a placeholder, which are marked as written so a better one replaces them.
+	// run's, else a placeholder, which are marked as written so a better one replaces them. So is
+	// Dream's, which names the picture or idea a result came from.
 	if err := tx.QueryRowContext(ctx, `
 		WITH parent AS (SELECT title FROM media WHERE id = ?13 AND account_id = ?1 AND title <> ''),
 			run AS (SELECT title FROM sets WHERE id = ?14 AND title <> '')
@@ -162,7 +164,7 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 			set_id, created_at, title, title_auto, notes, hidden, bytes, origin, origin_ref, origin_detail, action, thumbhash)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
 			coalesce(nullif(?16, ''), (SELECT title FROM parent), (SELECT title FROM run), ?25),
-			?16 = '' AND NOT EXISTS (SELECT 1 FROM parent),
+			?20 = 'dream' OR ?16 = '' AND NOT EXISTS (SELECT 1 FROM parent),
 			?17, ?18, nullif(?19, 0), ?20, ?21, ?22, ?23, ?24) RETURNING id, verdict, review, title`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(settings), metadata, m.Fallback, m.ParentID,
 		m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash,
@@ -233,30 +235,50 @@ func ValidSelection(ids []int64) bool {
 	return true
 }
 
-// VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing or hidden.
+// visibleIDs gives the visible items a selection stands for, once each and in order: an upscaled copy
+// stands for the item it belongs to. It fails with sql.ErrNoRows if any is missing or hidden.
+func visibleIDs(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT v.id FROM json_each(?1) j
+		JOIN media m ON m.id = j.value AND m.account_id = ?2 AND m.deleted_at IS NULL
+		JOIN media v ON v.id = CASE WHEN m.hidden = 1 AND m.action = 'upscale' THEN m.parent_id ELSE m.id END
+			AND v.account_id = ?2 AND v.deleted_at IS NULL AND v.hidden = 0
+		ORDER BY j.key`, jsonIDs(ids), account)
+	if err != nil {
+		return nil, err
+	}
+	found, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		return id, rows.Scan(&id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(found) != len(ids) {
+		return nil, sql.ErrNoRows
+	}
+	seen := make(map[int64]bool, len(found))
+	return slices.DeleteFunc(found, func(id int64) bool {
+		again := seen[id]
+		seen[id] = true
+		return again
+	}), nil
+}
+
+// VisibleMedia reads the visible items the account's selection stands for (see visibleIDs).
 func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL AND media.hidden = 0",
-		jsonIDs(ids), account)
-	if err != nil {
-		return nil, err
-	}
-	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
-	if err != nil {
-		return nil, err
-	}
-	byID := make(map[int64]Media, len(found))
-	for _, m := range found {
-		byID[m.ID] = m
-	}
-	items := make([]Media, 0, len(ids))
-	for _, id := range ids {
-		m, ok := byID[id]
-		if !ok {
-			return nil, sql.ErrNoRows
+	var items []Media
+	err := s.Read(ctx, func(tx *sql.Tx) error {
+		ids, err := visibleIDs(ctx, tx, account, ids)
+		if err != nil {
+			return err
 		}
-		items = append(items, m)
-	}
-	return items, nil
+		byID, err := MediaByID(ctx, tx, account, ids)
+		for _, id := range ids {
+			items = append(items, byID[id])
+		}
+		return err
+	})
+	return items, err
 }
 
 // MediaByID reads the account's media in one query, keyed by ID; missing items are absent.

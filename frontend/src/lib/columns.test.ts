@@ -1,7 +1,5 @@
 import { expect, test, vi } from "vitest";
 
-import { columnRange, columnsOn, withColumns } from "./columns";
-
 const screen = vi.hoisted(() => ({
   desktop: true,
   sideways: false,
@@ -12,6 +10,10 @@ vi.mock("./viewport", () => ({
   sideways: () => screen.sideways,
   wide: () => screen.wide,
 }));
+// Test files share modules, so one may have loaded these with the real screen.
+vi.resetModules();
+const { columnRange, columnsOn, withColumns } = await import("./columns");
+
 const on = (desktop: boolean, sideways = false, wide = desktop) =>
   Object.assign(screen, { desktop, sideways, wide });
 

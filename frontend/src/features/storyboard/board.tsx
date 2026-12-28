@@ -108,9 +108,12 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <Page width="reading" class="flex flex-1 flex-col gap-3 pb-8">
           <Show when={b().brief}>
-            <LongText of={b().id} class="whitespace-pre-wrap">
-              {b().brief}
-            </LongText>
+            {/* Held by a box of its own, as it grows to fill a column. */}
+            <div>
+              <LongText of={b().id} class="whitespace-pre-wrap">
+                {b().brief}
+              </LongText>
+            </div>
           </Show>
           <Show when={names(b().characters)}>
             {(cast) => <p class="text-sm text-muted">{cast()}</p>}

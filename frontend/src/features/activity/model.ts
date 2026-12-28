@@ -4,6 +4,7 @@ import { duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
 import {
   marks,
+  paceLeft,
   setWantedJob,
   stale,
   summary,
@@ -77,8 +78,10 @@ export type Entry = {
   done: number;
   total: number;
   ids: number[];
-  /** Whether its jobs run one request on different models. */
+  /** Whether its jobs were asked of different models; one that switched after a failure compares nothing. */
   comparison: boolean;
+  /** The model its heading names. */
+  model: string;
   /** Whether its jobs were asked for different things, so its heading can't name what it makes. */
   varied: boolean;
 };
@@ -101,7 +104,8 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       section = sectionOf(run[0]),
       shown = seen.get(group)!,
       listed = byGroup.get(group)!.length,
-      total = Math.max(shown.size, listed + (done?.[group] ?? 0));
+      total = Math.max(shown.size, listed + (done?.[group] ?? 0)),
+      asked = [...shown.values()].filter((j) => !j.fallback).map((j) => j.model);
     return {
       id: `${section} ${group}`,
       section,
@@ -112,7 +116,8 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       done: total - listed,
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
-      comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
+      comparison: new Set(asked).size > 1,
+      model: asked[0] ?? run[0].model,
       varied: new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
@@ -183,12 +188,12 @@ export type SectionGroup = {
  * Groups entries into Status sections (Running, Waiting, Failed), and inside each section
  * separates generation types (Images, Videos, Audio, Upscales) and Dream (always last).
  * Non-Dream buckets follow the queue order of their earliest job so whatever runs next shows first.
+ * Counts cover every row; only the first `listed` rows, and `limit` jobs, are laid out.
  */
-export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
+export function groupSections(rows: Entry[], limit: number, listed = rows.length): SectionGroup[] {
   const out: SectionGroup[] = [];
   let left = limit;
-  for (const e of rows) {
-    if (left <= 0) break;
+  for (const [i, e] of rows.entries()) {
     let sec = out.find((s) => s.section === e.section);
     if (!sec) out.push((sec = { section: e.section, jobs: 0, buckets: [] }));
     let bucket = sec.buckets.find((b) => b.bucket === e.bucket);
@@ -206,7 +211,7 @@ export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
       if (!e.dream && dreamAt >= 0) sec.buckets.splice(dreamAt, 0, bucket);
       else sec.buckets.push(bucket);
     }
-    bucket.blocks.push({ entry: e, rows: left });
+    if (left > 0 && i < listed) bucket.blocks.push({ entry: e, rows: left });
     bucket.jobs += e.jobs.length;
     for (const j of e.jobs) if (j.status === "queued") bucket.waitingIds.push(j.id);
     sec.jobs += e.jobs.length;
@@ -235,15 +240,7 @@ const typicalMs = (job: StoreJob, times?: Record<string, number>) =>
 /** Estimated milliseconds remaining for a running job, using pace marks when available else typical run time. */
 function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) {
   const seen = marks.get(job.id);
-  if (job.progress > 0 && seen && seen.length >= 4) {
-    const paces = seen
-      .slice(1)
-      .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
-      .sort((a, b) => a - b);
-    const end = seen.at(-1)!;
-    const pace = paces[Math.floor(paces.length / 2)];
-    return Math.max(0, (100 - end.progress) * pace - (at - end.at));
-  }
+  if (job.progress > 0 && seen && seen.length >= 4) return Math.max(0, paceLeft(seen, at));
   const usual = typicalMs(job, times);
   return job.startedAt ? Math.max(0, usual - (at - job.startedAt)) : usual;
 }
@@ -342,72 +339,6 @@ export function runState(
   return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, ran, left]
     .filter(Boolean)
     .join(" · ");
-}
-
-/** Whether a job failed for want of memory, which a smaller size may fit. */
-export const outOfMemory = (job: { error?: string }) =>
-  /out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/i.test(
-    job.error ?? "",
-  );
-
-/** A failure in one plain sentence explaining why, without exposing raw provider errors. */
-export function failure(job: { kind: string; error?: string }) {
-  const what = { audio: "clip", video: "video" }[job.kind] ?? "image";
-  const err = (job.error ?? "").toLowerCase();
-  if (!err) return `Couldn't make this ${what}.`;
-  if (
-    /moderat|policy|safety|nsfw|inappropriate|violat|content.*(block|filter|reject)|blocked by/.test(
-      err,
-    )
-  )
-    return "Blocked by content moderation.";
-  if (/quota|billing|credit|rate limit|too many requests|daily limit|usage limit|429|402/.test(err))
-    return "Usage limit reached. Try again later.";
-  // Radiance names what it refuses first ("loras: …", "num_inference_steps: …", "size: …").
-  if (/no local adapter named/.test(err)) return "A LoRA in this request isn't installed.";
-  if (/adapters' modules|\blora\b.*\b(fit|match|compatib|rank|shape)/.test(err))
-    return "A LoRA in this request is made for another model.";
-  if (/not supported on this machine/.test(err))
-    return "This model can't run on this machine. Try another model.";
-  if (/not a size this model makes/.test(err))
-    return `This model doesn't make that size. Try another size.`;
-  const setting = /\b(num_inference_steps|guidance_scale|scheduler|num_images)\s*:/.exec(err)?.[1];
-  if (setting)
-    return `This model doesn't take that ${{ num_inference_steps: "step count", guidance_scale: "guidance", scheduler: "scheduler", num_images: "count" }[setting]}.`;
-  if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
-    return "That model isn't available right now. Try another model.";
-  if (outOfMemory(job)) return "Not enough memory right now. Try again shortly, or a smaller size.";
-  if (/too long to load|timed out|timeout|deadline|expired|reported nothing/.test(err))
-    return `Timed out before this ${what} finished. Try again or switch models.`;
-  if (/restarting|shutting down|stopping the model/.test(err))
-    return "The model is restarting. Try again shortly.";
-  if (/is busy|overloaded/.test(err)) return "The generator is busy right now. Try again shortly.";
-  if (/stopped waiting/.test(err)) return `Stopped waiting to start this ${what}. Try again.`;
-  if (/status cancell?ed|cloud video cancell?ed|was cancelled|was stopped|canceled/.test(err))
-    return `Stopped before this ${what} finished.`;
-  if (
-    /502|503|504|gateway|unavailable|offline|unreachable|could not reach|connection|not serving|failed to load|could not be loaded/.test(
-      err,
-    )
-  )
-    return "Generator is temporarily unavailable. Try again shortly.";
-  if (/access the media file|process the media file/.test(err))
-    return `Couldn't read or process the source file for this ${what}.`;
-  if (/\blora\b/.test(err) && /fit|match|compatib|rank|shape|unsupported|invalid/.test(err))
-    return "A LoRA doesn't fit this model.";
-  if (
-    /invalid|unsupported|check its settings|too long|too large|too small|aspect|duration|dimensions|resolution|reference|prompt.*empty|missing.*prompt|bad request/.test(
-      err,
-    )
-  )
-    return `Prompt, size, reference or length isn't supported for this ${what}.`;
-  if (
-    /status failed|status error|cloud video (failed|error)|internal error|\b500\b|returned an error|could not complete/.test(
-      err,
-    )
-  )
-    return `The service failed to finish this ${what}. Try again or switch models.`;
-  return `Couldn't make this ${what}.`;
 }
 
 /**

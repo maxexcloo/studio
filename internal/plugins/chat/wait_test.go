@@ -134,7 +134,7 @@ func TestLocalReplyWaitsForMemory(t *testing.T) {
 		}
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for a Graphics Card Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 }
@@ -245,7 +245,7 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for a Graphics Card Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 	end, _, _ = localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {

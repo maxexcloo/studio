@@ -2,7 +2,7 @@ import { Ellipsis, Eye, RefreshCw, Trash2, Volume2, VolumeX, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { reorder } from "../../lib/drag";
+import { reorder } from "../../lib/reorder";
 import { fetchItem } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";

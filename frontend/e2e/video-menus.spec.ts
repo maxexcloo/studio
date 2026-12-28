@@ -20,7 +20,7 @@ test("A clip's Animate is Extend, and its Edit changes it on a video model that 
   await expect(motion.getByRole("button", { name: "Extend", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Review Prompt is on by default, so the change waits for Run.
+  // Check Prompt is on by default, so the change waits for Run.
   await page.route("**/api/plugins/chat/assistant", (route) =>
     route.fulfill({ json: { patch: { prompt: "A creek in snow" } } }),
   );
@@ -32,7 +32,7 @@ test("A clip's Animate is Extend, and its Edit changes it on a video model that 
   await change.getByRole("button", { name: "Edit", exact: true }).click();
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/jobs") && r.method() === "POST");
   await page
-    .getByRole("dialog", { name: "Review Prompt" })
+    .getByRole("dialog", { name: "Check Prompt" })
     .getByRole("button", { name: "Run", exact: true })
     .click();
   expect((await sent).postDataJSON()).toMatchObject({

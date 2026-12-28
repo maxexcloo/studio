@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"crypto/rand"
+	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -30,4 +32,17 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	c := NewClient("http://"+listener.Addr().String(), cfg.Key)
 	c.local = true
 	return c, nil
+}
+
+// Stops reports whether stopping Studio now would cut off a download or move: one studio-agent run
+// inside Studio has under way, as one beside Radiance carries on by itself.
+func (c *Client) Stops(ctx context.Context) bool {
+	if c == nil || !c.local {
+		return false
+	}
+	listing, err := c.List(ctx)
+	if err != nil {
+		slog.Warn("Studio could not list its downloads before an update", "error", err)
+	}
+	return slices.ContainsFunc(listing.Downloads, Download.Active)
 }

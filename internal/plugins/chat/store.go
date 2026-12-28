@@ -50,8 +50,8 @@ type Conversation struct {
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
 	Cover   int64  `json:"cover,omitempty"`
-	// Match is, in a search, the newest message or reply containing the query, with the line it
-	// appears on; nil when only the title matches.
+	// Match is, in a search, the newest message or reply containing the query, of those on show if
+	// any do, with the line it appears on; nil when only the title matches.
 	Match *Match `json:"match,omitempty"`
 	// Unsent is the message the person is writing, read only when the conversation opens.
 	Unsent string `json:"unsent,omitempty"`
@@ -66,6 +66,8 @@ type Message struct {
 	// Files are the PDFs and text files a user message attaches.
 	Files []File `json:"files,omitempty"`
 	Stats *Stats `json:"stats,omitempty"`
+	// TimeZone is the browser's a user message was sent from.
+	TimeZone string `json:"timeZone,omitempty"`
 	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
@@ -262,6 +264,20 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 			out = out[:limit]
 			next = keys[limit-1] + "." + out[limit-1].ID
 		}
+		// The version on show comes before a newer one, as opening the result shows the one it names.
+		for _, c := range out {
+			if c.Match == nil || err != nil {
+				continue
+			}
+			var content string
+			err = tx.QueryRowContext(ctx, branch+`SELECT id,content FROM chat_messages WHERE conversation_id=?1 AND id IN branch
+				AND role IN ('user','assistant') AND content LIKE ?2 ESCAPE '\' ORDER BY id DESC LIMIT 1`, c.ID, pattern).Scan(&c.Match.MessageID, &content)
+			if err == nil {
+				c.Match.Line = matchedLine(content, l.Query)
+			} else if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
+		}
 		return err
 	})
 	return out, next, err
@@ -435,10 +451,11 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		rest.Content = ""
 		data, err := json.Marshal(struct {
 			radiance.ChatMessage
-			Images []int64 `json:"images,omitempty"`
-			Files  []File  `json:"files,omitempty"`
-			Stats  *Stats  `json:"stats,omitempty"`
-		}{rest, m.Images, m.Files, m.Stats})
+			Images   []int64 `json:"images,omitempty"`
+			Files    []File  `json:"files,omitempty"`
+			Stats    *Stats  `json:"stats,omitempty"`
+			TimeZone string  `json:"timeZone,omitempty"`
+		}{rest, m.Images, m.Files, m.Stats, m.TimeZone})
 		if err != nil {
 			return nil, err
 		}

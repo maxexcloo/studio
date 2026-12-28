@@ -13,8 +13,11 @@ import { setWriter } from "./trail";
 const [prefs, savePrefs] = persisted("iterate", { writer: "" });
 let mounted = 0;
 
-/** Picks the chat model that rewrites a change, and hands it to the trail; mounted only while Chat runs. */
-export function WriterChip() {
+/**
+ * Picks the chat model that rewrites a change, and hands it to the trail; mounted only while Chat
+ * runs. `bare` shows its icon alone.
+ */
+export function WriterChip(props: { bare?: boolean }) {
   const models = useChatModels();
   const standard = useAssistantModel();
   const listed = (id: string) =>
@@ -32,7 +35,7 @@ export function WriterChip() {
       label="Writing Model"
       shrink
       icon={<Icon of={Bot} />}
-      text={listed(model())?.name ?? "Model"}
+      text={props.bare ? undefined : (listed(model())?.name ?? "Model")}
       useDefault={{ differs: !!picked(), reset: () => savePrefs({ writer: "" }) }}
     >
       {(close) => (

@@ -18,6 +18,9 @@ func init() {
 	})
 }
 
+// wordRune is a letter or number, which every word the search index is sure to hold has.
+func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+
 // allowedTypos is how many typos a search word may hold, as search engines commonly allow: none
 // in a short word, where one would match too many others, one from five letters and two from nine.
 func allowedTypos(word string) int {

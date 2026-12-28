@@ -222,7 +222,7 @@ func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
 		}
 		cards = append(cards, card{ID: int64(100 - i), Kind: kind, Source: "explore"})
 	}
-	deck := mixedDeck(cards, 20)
+	deck := pickMixed(cards, 20, func(c card) string { return c.Kind })
 	if len(deck) != 20 {
 		t.Fatalf("the deck should hold 20: %d", len(deck))
 	}
@@ -554,7 +554,7 @@ func TestProjectResultsRequiresID(t *testing.T) {
 	}
 }
 
-func TestCardsSetAsideFilterAndModelNames(t *testing.T) {
+func TestCardsLeaveWhatDreamSetAsideToDiscards(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
@@ -606,24 +606,23 @@ func TestCardsSetAsideFilterAndModelNames(t *testing.T) {
 	if ready.Total != 1 || len(ready.Cards) != 1 || ready.Cards[0].ID != readyID {
 		t.Fatalf("default deck should hold only ready cards: %+v", ready)
 	}
-	if ready.Facets == nil || ready.Facets.SetAside != 1 || ready.Facets.ModelNames["flux-2-klein"] != "Flux 2 Klein" {
-		t.Fatalf("facets should report setAside and model display names: %+v", ready.Facets)
+	if ready.Facets == nil || ready.Facets.ModelNames["flux-2-klein"] != "Flux 2 Klein" {
+		t.Fatalf("facets should report model display names: %+v", ready.Facets)
 	}
 	if ready.Cards[0].Jobs[0].ModelName != "Flux 2 Klein" {
 		t.Fatalf("job modelName should resolve display name: %+v", ready.Cards[0].Jobs[0])
 	}
-	held := fetch("status=discarded")
-	if held.Total != 1 || len(held.Cards) != 1 || held.Cards[0].ID != setAsideID {
-		t.Fatalf("status=discarded should hold Dream-set-aside cards: %+v", held)
+	past, err := s.past(ctx, a, pastQuery{Choice: "discarded"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Judging a set-aside card confirms the verdict under the user and removes it from setAside.
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := s.decide(ctx, tx, a.ID, setAsideID, feedback{Action: "keep"})
-		return err
-	}); err != nil {
-		t.Fatalf("judging a set-aside card failed: %v", err)
+	if len(past.Results) != 1 || past.Results[0].Reason != "glitch" || !past.Results[0].Hidden {
+		t.Fatalf("Discards should list what Dream set aside with why: %+v", past)
 	}
-	if after := fetch("status=discarded"); after.Total != 0 || after.Facets.SetAside != 0 {
-		t.Fatalf("judged set-aside card should leave the set-aside queue: %+v", after)
+	if _, err := s.acceptDiscard(ctx, a, named{past.Results[0].MediaID}); err != nil {
+		t.Fatalf("accepting what Dream set aside failed: %v", err)
+	}
+	if past, err = s.past(ctx, a, pastQuery{Choice: "discarded"}); err != nil || len(past.Results) != 0 {
+		t.Fatalf("an accepted result should leave Discards: %+v %v", past, err)
 	}
 }

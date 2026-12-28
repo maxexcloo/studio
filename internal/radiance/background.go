@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,7 +68,8 @@ type Window struct {
 	Location *time.Location
 }
 
-func (w Window) open(now time.Time) bool {
+// Open reports whether the window is open at now.
+func (w Window) Open(now time.Time) bool {
 	if w.Location == nil || w.From == w.To {
 		return true
 	}
@@ -79,9 +81,9 @@ func (w Window) open(now time.Time) bool {
 	return at >= w.From || at < w.To
 }
 
-// next is when the window next opens, or zero while it is open or unset.
-func (w Window) next(now time.Time) time.Time {
-	if w.open(now) {
+// Next is when the window next opens, or zero while it is open or unset.
+func (w Window) Next(now time.Time) time.Time {
+	if w.Open(now) {
 		return time.Time{}
 	}
 	local := now.In(w.Location)
@@ -106,14 +108,27 @@ func (w Window) lastClose(now time.Time) time.Time {
 	return end
 }
 
+// lane is background work that takes turns, one request at a time, and backs off together.
+type lane struct {
+	turn    chan struct{}
+	backoff Backoff
+	until   time.Time
+}
+
+func newLane() lane {
+	return lane{turn: make(chan struct{}, 1), backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64}}
+}
+
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
-// request at a time, only to a model the fleet shows resident while no model is loading, waiting
-// for room or waited for (vision also only while no model runs anything, and inside the window or
-// once nobody has used Studio for the idle time), at most the rate cap, and backing off while
-// Radiance is busy. A model that failed to load holds nothing, whatever waits for it. Only an
-// embedding or vision model may load, and only while that evicts nothing, except that inside a set
-// window vision work may have Radiance park idle models for it. It waits while the fleet can't be
-// read. Work for a cloud model goes through cloud instead, which has its own turn, rate cap and
+// embedding request and one of anything else at a time, so a vector never waits out a caption, only
+// to a model the fleet shows resident while no model is loading, waiting for room or waited for
+// (vision also only while no model runs anything, and inside the window or once nobody has used
+// Studio for the idle time), at most the rate cap between them, and each backing off while Radiance
+// is busy. A model that failed to load holds nothing, whatever waits for it. Only an embedding or
+// vision model may load, and only while that evicts nothing, except that inside a set window vision
+// work may have Radiance park idle models for it. Inside a task's hours it also takes turns with
+// Dream (takeTurn), which otherwise keeps the fleet busy without end. It waits while the fleet can't
+// be read. Work for a cloud model goes through cloud instead, which has its own turns, rate cap and
 // backoff and no fleet to wait for.
 type Background struct {
 	load   func(context.Context) (Fleet, error)
@@ -123,23 +138,84 @@ type Background struct {
 	idle    atomic.Int64
 	touched atomic.Int64
 	spacing time.Duration
-	backoff Backoff
 	// poll is the longest wait before looking again: at a busy fleet, or for the window to open.
 	poll time.Duration
 	now  func() time.Time
-	turn chan struct{}
 
-	mu    sync.Mutex
-	last  time.Time
-	until time.Time
-	blind bool
+	// mu guards what follows, but not the lanes' turns.
+	mu           sync.Mutex
+	embeds, rest lane
+	// embedder is the model that last made embeddings, whose moments vision work doesn't wait out.
+	embedder string
+	last     time.Time
+	blind    bool
 	// wake closes and swaps when a GPU job finishes so fleet-blocked background work retries at once.
 	wake chan struct{}
 	// held is why each model's background work of each kind last waited, until it goes again.
 	held map[heldKey]string
 	// refusal is why the last request failed for anything but a busy server; "" once one succeeds.
 	refusal string
+
+	// Between holds Dream's next run and waits out its current one, until release
+	// (queue.BetweenDream); nil never does.
+	Between func(ctx context.Context) (release func(), ok bool)
+	// hours are the tasks' own windows; a task without one keeps window.
+	hours map[Task]Window
+	// waiting are the requests in Do, and running the tasks whose request Radiance has.
+	waiting map[*waiter]bool
+	running map[Task]bool
+	// ranTask is the task whose request last ended.
+	ranTask Task
+	// asking is set while a turn waits out Dream's run, and release ends one taken. nextTurn is when
+	// the next may be asked for, and lapse ends a turn nothing has used for poll.
+	asking   bool
+	release  func()
+	nextTurn time.Time
+	lapse    *time.Timer
+	// catching opens every task's hours until nothing waits (CatchUp).
+	catching bool
 }
+
+// Task is a part of Upkeep with hours of its own.
+type Task string
+
+const (
+	Embeddings   Task = "embeddings"
+	DreamReviews Task = "dream-reviews"
+	Captions     Task = "captions"
+)
+
+// order is how tasks share a turn: embeddings take seconds, and a review of a Dream image writes
+// its caption too, so captions come last and never describe one twice.
+var order = []Task{Embeddings, DreamReviews, Captions}
+
+// taskOf is the task a request belongs to, "" for one with no hours, as text has.
+func taskOf(ctx context.Context, work Work) Task {
+	if work == Embedding {
+		return Embeddings
+	}
+	switch Job(ctx) {
+	case "caption":
+		return Captions
+	case "quality", "dream-review":
+		return DreamReviews
+	}
+	return ""
+}
+
+type waiter struct {
+	task   Task
+	vision bool
+	// stuck is set while the model can't run at all, so nothing waits behind it.
+	stuck bool
+}
+
+// Dream has the fleet for turnEvery after a turn that left nothing waiting, and for retryEvery after
+// one Radiance kept from finishing.
+const (
+	turnEvery  = 15 * time.Minute
+	retryEvery = 5 * time.Minute
+)
 
 func NewBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
 	b := newBackground(load, window, perMinute)
@@ -152,9 +228,17 @@ func newBackground(load func(context.Context) (Fleet, error), window Window, per
 	perMinute = max(perMinute, 1)
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
-		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), wake: make(chan struct{}), held: map[heldKey]string{},
+		embeds: newLane(), rest: newLane(),
+		poll: 30 * time.Second, now: time.Now, wake: make(chan struct{}), held: map[heldKey]string{}, running: map[Task]bool{},
 	}
+}
+
+// lane is the lane work goes in.
+func (b *Background) lane(work Work) *lane {
+	if work == Embedding {
+		return &b.embeds
+	}
+	return &b.rest
 }
 
 // Wake nudges background workers waiting on a busy Radiance fleet so they re-check immediately
@@ -181,36 +265,43 @@ func (b *Background) wakeChan() <-chan struct{} {
 }
 
 // Do runs call, one request of background work for model, once it may go. It returns
-// call's error, or ctx's while waiting. It holds the turn while it reads the fleet, so the fleet
-// never shows its own requests, but not while it waits.
+// call's error, or ctx's while waiting. It holds its lane's turn while it reads the fleet, so the
+// fleet never shows that lane's own requests, but not while it waits.
 func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	if b.cloud != nil && CloudModel(model) {
 		return b.cloud.Do(ctx, work, model, call)
 	}
+	lane := b.lane(work)
+	w := b.join(ctx, work)
+	defer b.leave(w)
 	for {
 		select {
-		case b.turn <- struct{}{}:
+		case lane.turn <- struct{}{}:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		wait, why := b.wait(work)
-		fleetWait := false
-		if wait == 0 && b.load != nil {
+		wake := b.wakeChan()
+		wait, why := b.wait(ctx, work)
+		paced := wait > 0
+		if paced {
+			// Pacing and a closed window end by themselves, or by CatchUp.
+		} else if wait, why = b.behind(w); wait == 0 && b.load != nil {
 			wait, why = b.check(ctx, work, model)
-			fleetWait = wait > 0
+			b.mu.Lock()
+			w.stuck = stuck(why)
+			b.mu.Unlock()
 		}
 		if wait == 0 {
 			break
 		}
-		var wake <-chan struct{}
-		if fleetWait {
-			wake = b.wakeChan()
-		}
-		<-b.turn
+		<-lane.turn
 		if why != "" {
 			b.hold(model, work, why)
 		}
-		timer := time.NewTimer(min(wait, b.poll))
+		if !paced && !w.stuck && b.takeTurn(ctx, w.task) {
+			continue
+		}
+		timer := time.NewTimer(min(wait, b.look()))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -220,10 +311,18 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		case <-timer.C:
 		}
 	}
-	defer func() { <-b.turn }()
+	defer func() { <-lane.turn }()
 	b.hold(model, work, "")
+	b.mu.Lock()
+	if work == Embedding {
+		b.embedder = model
+	}
+	if w.task != "" {
+		b.running[w.task] = true
+	}
+	b.mu.Unlock()
 	err := call(WithBackground(ctx))
-	b.finish(err)
+	b.finish(lane, w.task, err)
 	return err
 }
 
@@ -238,7 +337,7 @@ func (b *Background) Now(ctx context.Context, model string, call func(context.Co
 		return b.cloud.Now(ctx, model, call)
 	}
 	b.mu.Lock()
-	backing := b.until.After(b.now())
+	backing := b.embeds.until.After(b.now())
 	b.mu.Unlock()
 	if backing {
 		return ErrHeld
@@ -255,6 +354,144 @@ func (b *Background) Now(ctx context.Context, model string, call func(context.Co
 	return err
 }
 
+func (b *Background) join(ctx context.Context, work Work) *waiter {
+	w := &waiter{task: taskOf(ctx, work), vision: work == Vision}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.waiting == nil {
+		b.waiting = map[*waiter]bool{}
+	}
+	b.waiting[w] = true
+	return w
+}
+
+// leave takes a request out and wakes those behind it.
+func (b *Background) leave(w *waiter) {
+	b.mu.Lock()
+	delete(b.waiting, w)
+	behind := len(b.waiting) > 0 && w.task != ""
+	b.mu.Unlock()
+	if behind {
+		b.Wake()
+	}
+}
+
+// look is the longest wait before looking again, shorter during a turn, which holds Dream.
+func (b *Background) look() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.release != nil {
+		return b.poll / 6
+	}
+	return b.poll
+}
+
+// behind is how long w waits for a task before its own in order: one with a request waiting, or that
+// just ended one and may ask for the next. Embeddings go first only during a turn, as outside one
+// they may wait for room a loaded vision model doesn't need.
+func (b *Background) behind(w *waiter) (time.Duration, string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	place := slices.Index(order, w.task)
+	if place < 0 {
+		return 0, ""
+	}
+	now := b.now()
+	for other := range b.waiting {
+		if i := slices.Index(order, other.task); i >= 0 && i < place && !other.stuck &&
+			(other.task == Embeddings && b.release != nil || other.vision && b.open(now, other.task)) {
+			return b.poll, string(other.task) + " go first"
+		}
+	}
+	if settled := b.last.Add(b.poll / 15); b.release != nil && now.Before(settled) && slices.Index(order, b.ranTask) < place {
+		return settled.Sub(now), string(b.ranTask) + " go first"
+	}
+	return 0, ""
+}
+
+// takeTurn holds Dream for task's work inside its hours, reporting whether it now does. The turn
+// serves every task whose hours are open and ends once nothing has used it for poll.
+func (b *Background) takeTurn(ctx context.Context, task Task) bool {
+	b.mu.Lock()
+	if b.Between == nil || task == "" || b.asking || b.release != nil || !b.due(task) || b.now().Before(b.nextTurn) {
+		b.mu.Unlock()
+		return false
+	}
+	b.asking = true
+	b.mu.Unlock()
+	release, ok := b.Between(ctx)
+	b.mu.Lock()
+	b.asking = false
+	if ok {
+		b.release = release
+		b.lapseLocked()
+	} else {
+		b.nextTurn = b.now().Add(b.poll)
+	}
+	b.mu.Unlock()
+	if ok {
+		slog.Info("Upkeep takes a turn before Dream", "task", task)
+		b.Wake()
+	}
+	return ok
+}
+
+// lapseLocked starts the wait for the next use of a turn, or of catching up, afresh; b.mu is held.
+func (b *Background) lapseLocked() {
+	if b.lapse != nil {
+		b.lapse.Stop()
+	}
+	b.lapse = time.AfterFunc(b.poll, b.endTurn)
+}
+
+// endTurn gives Dream the fleet back, unless a request is under way.
+func (b *Background) endTurn() {
+	b.mu.Lock()
+	if len(b.running) > 0 || b.asking {
+		b.lapseLocked()
+		b.mu.Unlock()
+		return
+	}
+	left := false
+	for w := range b.waiting {
+		left = left || w.task != "" && b.due(w.task)
+	}
+	if !left {
+		b.catching = false
+	}
+	release := b.release
+	if b.release = nil; release != nil {
+		b.nextTurn = b.now().Add(turnEvery)
+		if left {
+			b.nextTurn = b.now().Add(retryEvery)
+		}
+	}
+	b.mu.Unlock()
+	if release != nil {
+		slog.Info("Upkeep's turn ends", "left", left)
+		release()
+	}
+}
+
+// CatchUp opens every task's hours now, until nothing waits.
+func (b *Background) CatchUp() {
+	b.mu.Lock()
+	b.catching, b.nextTurn = true, time.Time{}
+	b.lapseLocked()
+	b.mu.Unlock()
+	b.Wake()
+}
+
+// stuck reports whether check's reason is that the model can't run at all.
+func stuck(why string) bool {
+	return why == unread || strings.HasSuffix(why, missing) || strings.HasSuffix(why, " is failed")
+}
+
+const (
+	unread  = "Radiance's fleet can't be read"
+	missing = " is not in Radiance's fleet"
+)
+
 // CloudRefusal is why the cloud gateway refused its last background request, in words for an
 // administrator; "" once it answers one.
 func (b *Background) CloudRefusal() string {
@@ -263,22 +500,96 @@ func (b *Background) CloudRefusal() string {
 	return b.cloud.refusal
 }
 
-// NextOpen is when the window next opens, or zero while it is open or unset.
-func (b *Background) NextOpen() time.Time {
-	return b.window.next(b.now())
+// SetHours gives task a window of its own.
+func (b *Background) SetHours(task Task, window Window) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.hours == nil {
+		b.hours = map[Task]Window{}
+	}
+	b.hours[task] = window
 }
 
-// LastClose is when the window last closed, or the last midnight while it is always open.
-func (b *Background) LastClose() time.Time {
-	if b == nil {
-		return Window{}.lastClose(time.Now())
+// hoursOf is the window task keeps; b.mu is held.
+func (b *Background) hoursOf(task Task) Window {
+	if window, ok := b.hours[task]; ok {
+		return window
 	}
-	return b.window.lastClose(b.now())
+	return b.window
+}
+
+// due reports whether task's hours are open now, when its work goes before Dream's; b.mu is held.
+func (b *Background) due(task Task) bool {
+	return b.catching || b.hoursOf(task).Open(b.now())
+}
+
+// Due reports whether task's hours are open now, when its work goes before Dream's.
+func (b *Background) Due(task Task) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.due(task)
+}
+
+// TaskState is what a task is doing now.
+type TaskState struct {
+	// Running is whether Radiance has one of its requests, Asking whether its turn waits out Dream's
+	// run, and Stuck whether its model can't run at all.
+	Running, Asking, Stuck bool
+	// Next is when its hours next open, zero while they are open.
+	Next time.Time
+}
+
+// State is what task is doing now on model. A cloud model needs no hours for embeddings.
+func (b *Background) State(task Task, model string) TaskState {
+	if b.cloud != nil && CloudModel(model) {
+		state := b.cloud.State(task, "")
+		if task != Embeddings {
+			state.Next = b.State(task, "").Next
+		}
+		return state
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	state := TaskState{Running: b.running[task]}
+	if !b.due(task) {
+		state.Next = b.hoursOf(task).Next(b.now())
+	}
+	for w := range b.waiting {
+		if w.task == task {
+			state.Asking, state.Stuck = b.asking && b.due(task), w.stuck
+		}
+	}
+	return state
+}
+
+// NextOpen is when the window next opens, or zero while it is open or unset.
+func (b *Background) NextOpen() time.Time {
+	return b.window.Next(b.now())
+}
+
+// LastClose is when the night's work last ended: of the window and dream, Dream's own hours, the close
+// with the longer wait until the other opens, which is the later where they overlap. Hours that never
+// close don't count, and with neither set it is the last midnight.
+func (b *Background) LastClose(dream Window) time.Time {
+	var window Window
+	now := time.Now()
+	if b != nil {
+		window, now = b.window, b.now()
+	}
+	closed, dreamClosed := window.lastClose(now), dream.lastClose(now)
+	if dream.From == dream.To {
+		return closed
+	}
+	// Next is the zero time while the other is still open, which makes the wait negative.
+	if window.From == window.To || window.Next(dreamClosed).Sub(dreamClosed) > dream.Next(closed).Sub(closed) {
+		return dreamClosed
+	}
+	return closed
 }
 
 // InWindow reports whether a window is set and open.
 func (b *Background) InWindow() bool {
-	return b.window.Location != nil && b.window.From != b.window.To && b.window.open(b.now())
+	return b.window.Location != nil && b.window.From != b.window.To && b.window.Open(b.now())
 }
 
 // SetIdle sets how long Studio must be unused before vision work runs outside the window.
@@ -299,11 +610,11 @@ func (b *Background) IdleFor(d time.Duration) bool {
 	return b.now().Sub(time.Unix(0, b.touched.Load())) >= d
 }
 
-// open reports whether vision work may run now: inside the window, or once Studio has been unused
-// for the idle time.
-func (b *Background) open(now time.Time) bool {
+// open reports whether task's vision work may run now: inside its hours, or once Studio has been
+// unused for the idle time; b.mu is held.
+func (b *Background) open(now time.Time, task Task) bool {
 	idle := time.Duration(b.idle.Load())
-	return b.window.open(now) || idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= idle
+	return b.catching || b.hoursOf(task).Open(now) || idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= idle
 }
 
 type heldKey struct {
@@ -329,12 +640,16 @@ func (b *Background) hold(model string, work Work, why string) {
 }
 
 // wait is how long work has to wait before it may ask the fleet, and why when it is not pacing.
-func (b *Background) wait(work Work) (time.Duration, string) {
+func (b *Background) wait(ctx context.Context, work Work) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	wait := max(b.until.Sub(now), b.last.Add(b.spacing).Sub(now), 0)
-	if work == Vision && !b.open(now) {
+	wait := max(b.lane(work).until.Sub(now), 0)
+	// A turn holds Dream, so its requests follow each other at once.
+	if b.release == nil {
+		wait = max(wait, b.last.Add(b.spacing).Sub(now))
+	}
+	if work == Vision && !b.open(now, taskOf(ctx, work)) {
 		return max(wait, b.poll), "outside the window"
 	}
 	return wait, ""
@@ -352,12 +667,13 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		slog.Info("Studio reads Radiance's fleet again")
 		b.blind = false
 	}
+	embedder := b.embedder
 	b.mu.Unlock()
 	switch {
 	case ctx.Err() != nil:
 		return b.poll, ""
 	case err != nil:
-		return max(b.poll, b.spacing), "Radiance's fleet can't be read"
+		return max(b.poll, b.spacing), unread
 	}
 	var target *FleetModel
 	for i := range fleet.Models {
@@ -368,9 +684,9 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		}
 	}
 	if target == nil {
-		return b.poll, model + " is not in Radiance's fleet"
+		return b.poll, model + missing
 	}
-	if target.State != "resident" && !b.parks(*target, work) && (work == Text || !fleet.room(*target, work)) {
+	if target.State != "resident" && !b.parks(ctx, *target, work) && (work == Text || !fleet.room(*target, work)) {
 		return b.poll, target.ID + " is " + target.State
 	}
 	if target.Waiting > 0 {
@@ -390,17 +706,24 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 				why += " for " + m.WaitingFor
 			}
 			return b.poll, why
-		case work == Vision && m.InFlight > 0:
+		case work == Vision && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
 			return b.poll, m.ID + " is running"
 		}
 	}
 	return 0, ""
 }
 
-// parks reports whether work may load m though Radiance parks idle models for it: vision work inside
-// a set window, once check finds nothing running or waited for. Studio being idle isn't enough.
-func (b *Background) parks(m FleetModel, work Work) bool {
-	return work == Vision && b.InWindow() && (m.State == "cold" || m.State == "parked")
+// parks reports whether work may load m though Radiance parks idle models for it: any task's during a
+// turn, and vision work inside set hours, once check finds nothing running or waited for. Studio
+// being idle isn't enough.
+func (b *Background) parks(ctx context.Context, m FleetModel, work Work) bool {
+	if work == Text || m.State != "cold" && m.State != "parked" {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	hours := b.hoursOf(taskOf(ctx, work))
+	return b.release != nil || work == Vision && (b.catching || hours.Location != nil && hours.From != hours.To && hours.Open(b.now()))
 }
 
 // embeddingRoom is the free memory a card needs before background work loads an embedding model
@@ -427,10 +750,15 @@ func (f Fleet) room(m FleetModel, work Work) bool {
 	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= need })
 }
 
-func (b *Background) finish(err error) {
+func (b *Background) finish(lane *lane, task Task, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.last = b.now()
+	b.ranTask = task
+	delete(b.running, task)
+	if b.release != nil || b.catching {
+		b.lapseLocked()
+	}
 	server := "Radiance"
 	if b.load == nil {
 		server = "The cloud gateway"
@@ -441,14 +769,14 @@ func (b *Background) finish(err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 	case Busy(err):
-		starting := b.backoff.step == 0
-		delay := b.backoff.Fail(err)
-		b.until = b.last.Add(delay)
+		starting := lane.backoff.step == 0
+		delay := lane.backoff.Fail(err)
+		lane.until = b.last.Add(delay)
 		if starting {
 			slog.Warn(server+" can't take background AI work now; it backs off", "error", err, "retry", delay)
 		}
 	default:
-		if b.backoff.Reset() {
+		if lane.backoff.Reset() {
 			slog.Info(server + " has room again; background AI work resumes")
 		}
 	}

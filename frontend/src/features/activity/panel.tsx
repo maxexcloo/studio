@@ -1,9 +1,19 @@
 import { useQuery } from "@tanstack/solid-query";
 import { Cpu, Pause, Play, RotateCw, Square, X } from "lucide";
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
 import { settingsQueries } from "../../data/core";
 import { GPU_USES } from "../../lib/speed";
+import { desktop } from "../../lib/viewport";
 import {
   useClearFailed,
   useMove,
@@ -21,10 +31,9 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
-import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
-import { createReorder, MoveButtons, type MoveActions } from "../../ui/reorder";
+import { createReorder, type MoveActions } from "../../ui/reorder";
 import { pauseAll } from "./about";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
@@ -36,15 +45,17 @@ import {
   movable,
   movableIds,
   placedBlock,
+  setWantedJob,
   useNow,
   waitSeconds,
   wantedJob,
-  type BucketGroup,
   type Entry,
-  type SectionGroup,
+  type Section,
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
+import { SectionBox } from "./section";
 import { Transfers } from "./transfers";
+import { arranged, reslotted, sameKeys, saveView, view } from "./view";
 
 const ROWS_A_FRAME = 4;
 // Finished jobs listed at first and per step as the end nears, a few screens' worth.
@@ -106,6 +117,14 @@ export default function QueuePanel(props: { close: () => void }) {
         if (!next.delete(id)) next.add(id);
         return next;
       }),
+    folded: (key) => view.folded.includes(key),
+    fold: (key) => {
+      // Runs that have left the list are forgotten.
+      const kept = view.folded.filter((k) => !/ \d+$/.test(k) || base().some((e) => e.id === k));
+      saveView({
+        folded: kept.includes(key) ? kept.filter((k) => k !== key) : [...kept, key],
+      });
+    },
   };
   const move = useMove();
   const base = createMemo(() => (ready() ? entries(jobs.data ?? [], state.data?.done) : []));
@@ -115,7 +134,7 @@ export default function QueuePanel(props: { close: () => void }) {
   });
   const entryOf = (id: string) => base().find((e) => e.id === id)!;
   /** Every row with the movable ones in `order`, in their own slots; the rest stay put. */
-  const arranged = (order: string[]) => {
+  const placed = (order: string[]) => {
     const next = [...order];
     return base().map((e) => (movable(e) ? entryOf(next.shift()!) : e));
   };
@@ -144,7 +163,7 @@ export default function QueuePanel(props: { close: () => void }) {
   createEffect(ids, () => reorder.reset());
   const rows = createMemo(() => {
     const order = reorder.order();
-    return order ? arranged(order) : base();
+    return order ? placed(order) : base();
   });
   // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
   // opening and closing cost the same however long the queue is.
@@ -192,7 +211,9 @@ export default function QueuePanel(props: { close: () => void }) {
   // Group entries by status (Running, Waiting, Failed), and inside each section separate
   // generation types (Images, Videos, Audio, Upscales) and Dream.
   const sections = createMemo(() =>
-    ready() ? groupSections(rows().slice(0, listed()), shown()) : [],
+    ready()
+      ? arranged(groupSections(rows(), shown(), listed()), (s) => s.section, view.sections)
+      : [],
   );
   const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
   const entryMove = (e: Entry): MoveActions | undefined => {
@@ -211,27 +232,26 @@ export default function QueuePanel(props: { close: () => void }) {
       onBack: () => go(last),
     };
   };
-  const bucketMove = (sec: SectionGroup, bucket: BucketGroup): MoveActions | undefined => {
-    if (sec.section !== "Waiting" || bucket.dream) return undefined;
-    const movableBuckets = sec.buckets.filter((b) => !b.dream && b.waitingIds.length > 0);
-    const at = movableBuckets.findIndex((b) => b.bucket === bucket.bucket);
-    if (at < 0 || movableBuckets.length <= 1) return undefined;
-    const swap = (targetIndex: number) => {
-      const target = movableBuckets[targetIndex]!;
-      const placement = placedBlock(
-        line(),
-        bucket.waitingIds,
-        targetIndex < at ? { before: target.waitingIds } : { after: target.waitingIds },
-      );
-      void move.mutate(placement).catch(() => {});
-    };
-    return {
-      canUp: at > 0,
-      canDown: at < movableBuckets.length - 1,
-      onUp: () => at > 0 && swap(at - 1),
-      onDown: () => at < movableBuckets.length - 1 && swap(at + 1),
-    };
+  const sectionKeys = createMemo(() => sections().map((s) => s.section), { equals: sameKeys });
+  const dropSection = (order: string[]) => {
+    saveView({ sections: reslotted(view.sections, order as Section[]) });
+    sectionOrder.reset();
   };
+  const sectionOrder = createReorder(sectionKeys, () => true, dropSection);
+  const laid = createMemo(() => arranged(sections(), (s) => s.section, sectionOrder.order()));
+  // A job opened from elsewhere shows, whatever it was folded under.
+  createEffect(
+    () => {
+      const e = base().find((e) => e.jobs.some((j) => j.id === wantedJob()));
+      return e && [e.section, `${e.section} ${e.bucket}`, e.id].join("\n");
+    },
+    (keys) => {
+      const over = keys?.split("\n") ?? [];
+      if (over.some((k) => view.folded.includes(k)))
+        saveView({ folded: view.folded.filter((k) => !over.includes(k)) });
+    },
+  );
+  onCleanup(() => setWantedJob(undefined));
   return (
     <>
       <Notices close={props.close} />
@@ -247,30 +267,32 @@ export default function QueuePanel(props: { close: () => void }) {
         >
           <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
             {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
-            <For each={sections()} keyed={(s) => s.section}>
-              {(s) => (
-                <div role="listitem">
-                  <Group
-                    title={s().section}
-                    note={s().jobs}
-                    action={
-                      s().section === "Failed" ? (
-                        <>
+            <For each={laid()} keyed={(s) => s.section}>
+              {(s) => {
+                const handle = sectionOrder.drag(untrack(() => s().section));
+                return (
+                  <div role="listitem" data-order={handle.at()}>
+                    <SectionBox
+                      section={s()}
+                      ctx={ctx}
+                      drag={sectionKeys().length > 1 ? handle : undefined}
+                      action={
+                        <Show when={s().section === "Failed"}>
                           <Show when={failedJobs().some((j) => j.retryable)}>
                             <Button
                               variant="ghost"
                               size="sm"
-                              class="gap-1 px-1.5 text-xs"
+                              label="Retry Failed"
                               onClick={() => retry.mutate(undefined)}
                             >
-                              <Icon of={RotateCw} class="size-3.5" />
-                              Retry Failed
+                              <Icon of={RotateCw} />
                             </Button>
                           </Show>
                           <Button
                             variant="ghost"
                             size="sm"
-                            class="gap-1 px-1.5 text-xs"
+                            label={desktop() ? undefined : "Clear Failed"}
+                            class={desktop() ? "gap-1.5 px-1.5 text-xs" : undefined}
                             onClick={() =>
                               confirmAction({
                                 title: "Clear Failed",
@@ -281,65 +303,48 @@ export default function QueuePanel(props: { close: () => void }) {
                               })
                             }
                           >
-                            <Icon of={X} class="size-3.5" />
-                            Clear Failed
+                            <Icon of={X} class={desktop() ? "size-3.5" : undefined} />
+                            {desktop() && "Clear Failed"}
                           </Button>
-                        </>
-                      ) : undefined
-                    }
-                  >
-                    <For each={s().buckets} keyed={(b) => b.bucket}>
-                      {(bucket) => {
-                        const showHead = () => s().buckets.length > 1 || bucket().dream;
-                        const bMove = () => bucketMove(s(), bucket());
-                        return (
-                          <div class={showHead() ? "py-1 first:pt-0 last:pb-0" : undefined}>
-                            <Show when={showHead()}>
-                              <div class="flex min-h-8 items-center justify-between gap-2 border-b border-separator/60 py-1">
-                                <span class="text-xs font-medium tracking-wide text-muted uppercase">
-                                  {bucket().label}
-                                  <span class="ml-1.5 font-normal tabular-nums">
-                                    {bucket().jobs}
-                                  </span>
-                                </span>
-                                <MoveButtons label={bucket().label} move={bMove()} />
-                              </div>
+                        </Show>
+                      }
+                    >
+                      {(bucket) => (
+                        <For each={bucket().blocks} keyed={(b) => b.entry.id}>
+                          {(b) => (
+                            <Show
+                              when={b().entry.total > 1}
+                              fallback={
+                                <JobRow
+                                  job={b().entry.jobs[0]!}
+                                  ctx={ctx}
+                                  drag={drag(b().entry)}
+                                  move={entryMove(b().entry)}
+                                />
+                              }
+                            >
+                              <RunGroup
+                                entry={b().entry}
+                                rows={b().rows}
+                                ctx={ctx}
+                                drag={drag(b().entry)}
+                                move={entryMove(b().entry)}
+                              />
                             </Show>
-                            <div class="divide-y divide-separator">
-                              <For each={bucket().blocks} keyed={(b) => b.entry.id}>
-                                {(b) => (
-                                  <Show
-                                    when={b().entry.total > 1}
-                                    fallback={
-                                      <JobRow
-                                        job={b().entry.jobs[0]!}
-                                        ctx={ctx}
-                                        drag={drag(b().entry)}
-                                        move={entryMove(b().entry)}
-                                      />
-                                    }
-                                  >
-                                    <RunGroup
-                                      entry={b().entry}
-                                      rows={b().rows}
-                                      ctx={ctx}
-                                      drag={drag(b().entry)}
-                                      move={entryMove(b().entry)}
-                                    />
-                                  </Show>
-                                )}
-                              </For>
-                            </div>
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </Group>
-                </div>
-              )}
+                          )}
+                        </For>
+                      )}
+                    </SectionBox>
+                  </div>
+                );
+              }}
             </For>
           </div>
-          <Show when={shown() >= listedJobs() && listed() < rows().length}>
+          <Show
+            when={
+              shown() >= listedJobs() && listed() < rows().length && !view.folded.includes("Failed")
+            }
+          >
             <div ref={(el) => setEnd(el)} />
           </Show>
         </Show>
@@ -348,7 +353,7 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** Compact GPU Use indicator and switcher shown beside the queue menu for administrators. */
+/** Compact GPU Use indicator and switcher shown right of the queue menu, at the row's end, for administrators. */
 export function GpuUseBadge() {
   const me = useMe();
   const gpuUse = useQuery(() => ({

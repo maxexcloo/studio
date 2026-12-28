@@ -4,7 +4,8 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { play, releaseVideo } from "../../lib/play";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { useShortcuts } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { useVideoLoading } from "../../ui/loading-sign";
@@ -55,6 +56,8 @@ export type ExternalAction = {
   run: () => unknown;
   /** Its choices, which a press opens in place of `run`, as the main viewer's create menus. */
   items?: () => MenuItem[];
+  /** A press runs it though it has choices, which then open with a hold or a right click. */
+  direct?: boolean;
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
@@ -326,9 +329,7 @@ export function ExternalViewer(props: {
               },
             ]
           : []),
-        ...(offer()?.collections[0]?.onSelect
-          ? [{ ...k.like, run: () => offer()?.collections[0]?.onSelect?.() }]
-          : []),
+        ...(offer() ? [{ ...k.like, run: () => offer()?.like() }] : []),
         ...(offer() ? [{ ...k.dislike, run: () => offer() && hideItem(offer()!) }] : []),
         { ...k.previous, run: () => pswp?.prev() },
         { ...k.next, run: () => pswp?.next() },

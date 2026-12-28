@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -362,7 +363,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		// Someone writing in the composer or Chat is here as much as their last job.
 		v.peopleJob = max(v.peopleJob, s.Queue.Attended())
-		if v.run, err = readRun(ctx, tx, account); err != nil {
+		if v.run, err = s.readRun(ctx, tx, account); err != nil {
 			return err
 		}
 		if v.othersBusy, err = peopleBusy(ctx, tx); err != nil {
@@ -461,7 +462,14 @@ func ordered(kinds []string, share func(string) float64, r run, local func(strin
 	return kinds
 }
 
+// step does an account's next piece of work, trying the other kind where the first has nothing to make.
 func (s *service) step(ctx context.Context, id int64) error {
+	return s.stepWithout(ctx, id, nil, false)
+}
+
+// stepWithout is a step that leaves out the kinds already found to have nothing to make, tight where
+// one of them had only a card too large for what today allows.
+func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tight bool) error {
 	if err := s.reconcile(ctx, id); err != nil {
 		return err
 	}
@@ -490,6 +498,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream Access Is Off", time.Time{})
+	}
+	// What Dream has started finishes; only new work waits for its hours.
+	if opens := s.hours.Next(time.Now()); !opens.IsZero() {
+		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
@@ -545,6 +557,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 	} else {
 		unseen = "Waiting on " + counted(comparisonUnseen, "Comparison") + " to Judge"
 	}
+	// Judging what waits lets a kind with nothing else to make go on.
+	blocked := comparisonsFull && state.Effective.MixComparisons > 0 || slices.ContainsFunc(kinds, kindFull)
 	if comparisonsFull || state.Effective.MixComparisons == 0 {
 		open := slices.DeleteFunc(slices.Clone(kinds), kindFull)
 		if len(kinds) > 0 && len(open) == 0 {
@@ -554,6 +568,20 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	if len(v.pending)+len(loves) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "Every Mix Source Is Off", time.Time{})
+	}
+	if len(bare) > 0 {
+		kinds = slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool { return slices.Contains(bare, kind) })
+		switch {
+		case len(kinds) > 0:
+		case ahead:
+			return nil
+		case blocked:
+			return s.transition(ctx, id, state.Version, waiting, unseen, time.Time{})
+		case tight:
+			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
+		default:
+			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make From Your Mix")
+		}
 	}
 	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
 	// run keeps its kind first.
@@ -658,18 +686,23 @@ func (s *service) step(ctx context.Context, id int64) error {
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
 	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
-	if writer, away := s.awayWriter(ctx); away && !radiance.CloudModel(writer) && !ahead && provider == store.ProviderRadiance {
+	if writer := s.localWriter(ctx, a); writer != "" && !ahead && provider == store.ProviderRadiance {
 		written := 0
 		for _, c := range v.pending {
 			if fits(c) {
 				written++
 			}
 		}
-		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
+		// The run's model is chosen as it is written, so the one that needs the longest run decides.
+		want := shortestRun
+		for _, model := range selected {
+			want = max(want, s.runLength(ctx, kind, model))
+		}
+		if s.writesRun(id, kind, written, min(want, allowance.available()), now) {
 			_, err := propose(card{})
 			if err == nil {
 				s.signal(id)
-				message := "Writing Ideas on " + s.writerName(ctx, a, writer) + " (Away)"
+				message := "Writing Ideas on " + s.writerName(ctx, a, writer)
 				if mix, err := s.sessionMix(ctx, id, v.peopleJob); err != nil {
 					return err
 				} else if mix != "" {
@@ -682,7 +715,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 			s.endPhase(id)
 			if errors.Is(err, errUnwritten) && written == 0 {
-				return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 			}
 		}
 	}
@@ -707,7 +740,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	} else {
 		pending, err = propose(card{})
-		if ahead && (errors.Is(err, errNothing) || errors.Is(err, errUnwritten)) {
+		if ahead && errors.Is(err, errUnwritten) {
 			return nil
 		}
 		if errors.Is(err, errNothing) || errors.Is(err, errUnwritten) {
@@ -717,13 +750,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 		}
 		if errors.Is(err, errUnwritten) {
-			return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
-		}
-		if errors.Is(err, errNothing) && (kindFull(kind) || comparisonsFull) {
-			return s.transition(ctx, id, state.Version, waiting, unseen, time.Time{})
+			return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 		}
 		if errors.Is(err, errNothing) {
-			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
+			large := func(c card) bool { return c.Kind == kind && c.Members > allowance.available() }
+			return s.stepWithout(ctx, id, append(bare, kind), tight || errors.Is(err, errTight) || slices.ContainsFunc(v.pending, large))
 		}
 		if err != nil {
 			return err
@@ -731,7 +762,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if ahead && provider != store.ProviderCloud {
 			var in inputs
 			if json.Unmarshal(pending.Inputs, &in) == nil && in.Model != "" && s.Queue != nil {
-				s.Queue.Preload(ctx, in.Model)
+				s.Queue.Preload(radiance.WithBackground(ctx), in.Model)
 			}
 			// The other kind may write ahead too.
 			s.signal(id)
@@ -755,7 +786,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		models = cloudModels
 	}
 	if pending.Source == "love" && pending.Kind == "image" {
-		if err := s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases()); err != nil {
+		if err := s.writeLovePrompts(ctx, a, &pending, models, lean.steering); err != nil {
 			return err
 		}
 	} else if pending.Source == "love" {
@@ -999,6 +1030,11 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if !rested.IsZero() {
 			return "", "", nil, nil, s.wait(ctx, id, state.Version, rested, "Resting a Model That Kept Failing")
 		}
+		if limit == cloudLimit && cloudResets.IsZero() {
+			// The provider doesn't say when its quota resets, so nor does Dream.
+			s.schedule(id, resets)
+			return "", "", nil, nil, s.transition(ctx, id, state.Version, quotaReached, limit, time.Time{})
+		}
 		if !resets.IsZero() {
 			return "", "", nil, nil, s.limited(ctx, id, state.Version, resets, limit)
 		}
@@ -1011,6 +1047,9 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	}
 	return kind, provider, selected, lean, nil
 }
+
+// bareRetry is how soon Dream looks again once its mix has nothing to make.
+const bareRetry = 10 * time.Minute
 
 // writerRetry is how soon Dream asks its idea writer again after it wrote no usable idea.
 const writerRetry = time.Minute
@@ -1028,12 +1067,40 @@ func (s *service) slots(ctx context.Context) int {
 	return max(1, len(fleet.Cards))
 }
 
-// awayWriter is the away assistant model and whether it writes Dream's ideas now.
-func (s *service) awayWriter(ctx context.Context) (string, bool) {
-	if s.Assistant == nil {
-		return "", false
+// unwritten is errUnwritten with why the writer failed, where that is known.
+func unwritten(cause error) error {
+	if cause == nil {
+		return errUnwritten
 	}
-	return s.Assistant.For(radiance.WithBackground(ctx))
+	return fmt.Errorf("%w: %w", errUnwritten, cause)
+}
+
+// unwrittenStatus says why Dream has no new idea to make now.
+func unwrittenStatus(err error) string {
+	switch {
+	case errors.Is(err, radiance.ErrNoModel):
+		return "Waiting for a Text Model"
+	case errors.Is(err, radiance.ErrRefused):
+		return "The Text Model Refused an Idea · Trying Another"
+	case errors.Is(err, radiance.ErrUnusable):
+		return "The Text Model's Idea Wasn't Usable · Trying Another"
+	case err != errUnwritten:
+		return "The Text Model Failed · Trying Again"
+	}
+	return "Writing New Ideas"
+}
+
+// localWriter is the Radiance model that writes Dream's ideas while nobody is here, which it may
+// load then; "" while someone is or another model writes.
+func (s *service) localWriter(ctx context.Context, a store.Account) string {
+	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) || s.namedWriter(a) != "" {
+		return ""
+	}
+	model, _ := s.Assistant.For(radiance.WithSteadyModel(radiance.WithBackground(ctx)))
+	if radiance.CloudModel(model) {
+		return ""
+	}
+	return model
 }
 
 // sessionMix is what Dream made the account since people's work last changed, such as
@@ -1092,7 +1159,7 @@ func admissionRefused(err error) bool {
 	_, feature := errors.AsType[store.FeatureError](err)
 	return errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) ||
 		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
-		errors.Is(err, radiance.ErrRefused) || feature
+		errors.Is(err, radiance.ErrRefused) || errors.Is(err, safety.ErrRefused) || feature
 }
 
 // admissionFailed counts a failed admission against its card, failing the card after

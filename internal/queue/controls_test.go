@@ -330,7 +330,7 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	job, err := db.Job(ctx, account.ID, id)
-	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs cloud.image work: the plugin that ran it isn't enabled" {
+	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs this kind of work" {
 		t.Fatalf("job of a plugin that is off: %+v %v", job, err)
 	}
 }

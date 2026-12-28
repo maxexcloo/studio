@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Listener = { fn: (e: unknown) => void; signal?: AbortSignal };
 
@@ -140,6 +140,9 @@ let now = 1000;
 
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
 vi.stubGlobal("innerWidth", 390);
+// A touch screen, whatever window another test file left behind.
+vi.stubGlobal("window", { ontouchstart: null });
+afterAll(() => void vi.unstubAllGlobals());
 vi.stubGlobal("getComputedStyle", (el: MockElement) => ({
   overflowX: el.overflowX,
   touchAction: el.touchAction,

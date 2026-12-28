@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -100,6 +101,7 @@ func (s *service) draftOf(id string) *draft {
 
 var (
 	conversationChanged = events.Of[Conversation]("chat.conversation.changed")
+	draftDropped        = events.Of[droppedDraft]("chat.draft.dropped")
 	messageSaved        = events.Of[threadMessage]("chat.message")
 	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
 	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
@@ -124,6 +126,11 @@ type deletedMessages struct {
 // removedAfter says a thread drops every message after one, as another branch takes their place.
 type removedAfter struct {
 	After          int64  `json:"after"`
+	ConversationID string `json:"conversationId"`
+}
+
+// droppedDraft says a reply is being written again, so what it had streamed no longer counts.
+type droppedDraft struct {
 	ConversationID string `json:"conversationId"`
 }
 
@@ -156,7 +163,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
+		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
 		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.shots},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
 		Tasks:   tasks,
@@ -324,6 +331,8 @@ func answer(err error) error {
 		return queue.FieldError{Field: "images", Err: err}
 	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
 		return queue.FieldError{Field: "files", Err: err}
+	case errors.Is(err, radiance.ErrRefused):
+		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
 	case errors.Is(err, errReply):
 		return plugin.Refuse(http.StatusBadGateway, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
@@ -481,7 +490,7 @@ func failed(err error) string {
 		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case isHeld:
 		return held.Error()
-	case errors.Is(err, errModel), errors.Is(err, errBlank):
+	case errors.Is(err, errModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"
@@ -608,11 +617,11 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		if picked.id == "" {
 			continue
 		}
-		if queue.ReusedProvider(picked.kind, picked.id) == store.ProviderCloud &&
+		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}
-		out.WriteString("\n" + picked.label + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
+		out.WriteString("\n" + picked.label + " run on " + radiance.NameOfModel(ctx, s.Store, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)

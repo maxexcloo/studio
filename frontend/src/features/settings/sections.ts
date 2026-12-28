@@ -17,8 +17,6 @@ import {
   Keyboard,
   Layers,
   LayoutTemplate,
-  ListChecks,
-  Lightbulb,
   MessageSquare,
   Palette,
   Plug,
@@ -33,6 +31,8 @@ import {
 } from "lucide";
 import { type Component, lazy } from "solid-js";
 
+import { keys, settingsKeys } from "../../data/core";
+
 export type Section = {
   id: string;
   title: string;
@@ -41,10 +41,6 @@ export type Section = {
   /** After a divider, apart from the list above. */
   apart?: boolean;
   icon: IconNode;
-  /** A list with its own toolbar, filling the width, rather than a column of settings under a title. */
-  wide?: boolean;
-  /** Its toolbar's row leads with its title on a wide screen, so the layer adds no heading above it. */
-  toolbar?: boolean;
   /** Studio-agent's files, listed only where the deployment runs it. */
   agent?: boolean;
   /** Hidden from a group without this feature. */
@@ -55,6 +51,8 @@ export type Section = {
   plugins?: string[];
   /** Hidden on touch screens, which have no keyboard to use it with. */
   keyboard?: boolean;
+  /** What it shows that events don't keep current: read again each time it shows and the window comes back. */
+  reads?: readonly (readonly string[])[];
   view: Component;
 };
 
@@ -84,7 +82,6 @@ export const SETTINGS: Section[] = [
     title: "Characters",
     group: "",
     icon: Contact,
-    wide: true,
     view: of(
       () => import("../characters/characters"),
       (m) => m.Characters,
@@ -138,14 +135,6 @@ export const SETTINGS: Section[] = [
     plugins: ["push"],
   },
   {
-    id: "prompt-rules",
-    title: "Prompt Rules",
-    group: "",
-    icon: ListChecks,
-    plugins: ["taste"],
-    view: lazy(() => import("./sections/prompt-rules")),
-  },
-  {
     id: "shortcuts",
     title: "Keyboard Shortcuts",
     group: "",
@@ -178,7 +167,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Connections",
     group: "Administration",
     icon: Cable,
-    toolbar: true,
     view: lazy(() => import("./sections/connections")),
   },
   {
@@ -201,7 +189,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Groups",
     group: "Administration",
     icon: UsersRound,
-    wide: true,
     accounts: true,
     view: lazy(() => import("./sections/groups")),
   },
@@ -224,7 +211,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Users",
     group: "Administration",
     icon: User,
-    wide: true,
     accounts: true,
     view: lazy(() => import("./sections/users")),
   },
@@ -233,7 +219,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Files",
     group: "Library",
     icon: HardDrive,
-    wide: true,
     agent: true,
     view: of(
       () => import("../library/files"),
@@ -245,7 +230,6 @@ export const ADMINISTRATION: Section[] = [
     title: "LoRAs",
     group: "Library",
     icon: Layers,
-    wide: true,
     feature: "loras",
     view: of(
       () => import("../library/loras"),
@@ -257,7 +241,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Models",
     group: "Library",
     icon: Cpu,
-    wide: true,
     view: of(
       () => import("../library/models"),
       (m) => m.Models,
@@ -268,7 +251,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Templates",
     group: "Library",
     icon: LayoutTemplate,
-    wide: true,
     view: of(
       () => import("../library/templates"),
       (m) => m.Templates,
@@ -297,7 +279,6 @@ export const ADMINISTRATION: Section[] = [
     title: "Radiance",
     group: "Monitoring",
     icon: Activity,
-    toolbar: true,
     view: lazy(() => import("./sections/radiance")),
   },
   {
@@ -305,7 +286,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Usage",
     group: "Monitoring",
     icon: ChartColumn,
-    toolbar: true,
+    reads: [settingsKeys.usage],
     view: lazy(() => import("./sections/usage")),
   },
   {
@@ -313,7 +294,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Workers",
     group: "Monitoring",
     icon: Server,
-    toolbar: true,
+    reads: [settingsKeys.jobs, settingsKeys.cards, keys.services],
     view: lazy(() => import("./sections/workers")),
   },
   {
@@ -326,14 +307,13 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste and its suggestions alone. */
+/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
 export const DREAM: Section[] = [
   {
     id: "discards",
     title: "Discards",
     group: "",
     icon: ArchiveRestore,
-    wide: true,
     plugins: ["dream"],
     view: of(
       () => import("../dream/discards"),
@@ -345,21 +325,11 @@ export const DREAM: Section[] = [
     title: "Projects",
     group: "",
     icon: FolderKanban,
-    wide: true,
     plugins: ["dream"],
     view: of(
       () => import("../dream/projects"),
       (m) => m.Projects,
     ),
-  },
-  {
-    id: "suggestions",
-    title: "Suggestions",
-    group: "",
-    icon: Lightbulb,
-    wide: true,
-    plugins: ["dream", "taste"],
-    view: lazy(() => import("./sections/suggestions")),
   },
   {
     id: "taste",

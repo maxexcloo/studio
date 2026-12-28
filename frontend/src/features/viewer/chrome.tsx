@@ -3,7 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { shown as variant } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
@@ -89,6 +89,7 @@ export function ViewerChrome(props: {
       ui={props.ui && shown()}
       panel={props.wide}
       heading={<Heading item={it()} models={props.models} />}
+      threeLines
       position={runPosition() ?? props.position}
       phoneHeaderTools={
         // A phone's tap on the media is its Full Screen, so its header offers Thumbnails instead,

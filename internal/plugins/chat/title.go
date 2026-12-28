@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,6 +31,9 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 	}
 	if err != nil {
 		slog.Warn("Read a chat to title it", "conversation", c.ID, "error", err)
+		return
+	}
+	if safety.Refused(first) {
 		return
 	}
 	var line string
@@ -68,7 +72,7 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 	ctx = radiance.WithBackground(ctx)
 	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check)
-		if err == nil || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
 		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {

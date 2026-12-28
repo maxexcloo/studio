@@ -1,17 +1,21 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, For, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import { leave } from "../../lib/back";
+import { documentScroller } from "../../lib/document-scroll";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame, useVisited } from "../../lib/reveal";
-import { desktop, touchOnly } from "../../lib/viewport";
+import { desktop, inApp, touchOnly } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { Layer, NavItem, SectionMenu } from "../../ui/layer";
+import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
+import { SectionHeading, SectionTitle, Toolbar } from "../../ui/toolbar";
 import { browsing } from "../browse/open";
 import { beneath, setLayerTitle } from "../shell/pages";
 import { MOVED, useMoved } from "./moved";
@@ -31,9 +35,11 @@ export function Sections(props: {
   first: string;
   /** A bar under the header. */
   notice?: JSX.Element;
+  /** Reads what the section shows again when pulled down on a touch screen. */
+  onRefresh?: () => Promise<unknown>;
   children?: JSX.Element;
 }) {
-  const bodies = new Map<string, HTMLElement>();
+  const [bodies, setBodies] = createSignal<Record<string, HTMLElement>>({});
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   useMoved();
@@ -85,6 +91,24 @@ export function Sections(props: {
       return () => setLayerTitle(undefined);
     },
   );
+  createEffect(current, (section) => {
+    const reads = section?.reads;
+    if (!reads) return;
+    const read = () => {
+      if (document.hidden) return;
+      for (const queryKey of reads) void queryClient.invalidateQueries({ queryKey });
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  });
+  const body = () => bodies()[current()?.id ?? ""];
+  const pull = usePullToRefresh(
+    () => (desktop() ? body() : documentScroller()),
+    () => props.onRefresh?.(),
+    () => !props.onRefresh || !!browsing(),
+    body,
+  );
   // A section mounts a frame after the layer, in a task of its own.
   const framed = useFirstFrame();
   const { seen, visit } = useVisited(() => current()?.id);
@@ -109,7 +133,7 @@ export function Sections(props: {
         )
       }
       onClose={() => leave(() => navigate(beneath(), { replace: true }))}
-      scroller={() => bodies.get(current()?.id ?? "")}
+      scroller={body}
       place={() => current()?.id ?? ""}
       covered={!!browsing()}
       notice={props.notice}
@@ -132,6 +156,8 @@ export function Sections(props: {
                   <div
                     class={[
                       "space-y-0.5",
+                      // Clear of the layer's title, as the headings after it are of the rows above them.
+                      run()[0]!.group && "first:pt-2",
                       run()[0]!.apart ? "border-t border-separator pt-2" : "mb-4",
                     ]}
                   >
@@ -158,39 +184,45 @@ export function Sections(props: {
             {(s) => (
               <Show when={framed() && seen(s().id)}>
                 <div
-                  ref={(el) => bodies.set(s().id, el)}
+                  ref={(el) => setBodies((all) => ({ ...all, [s().id]: el }))}
                   class={[
                     "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
-                    !s().wide && "pt-4 md:pt-0",
+                    "not-has-[[data-section-toolbar]]:pt-4 md:not-has-[[data-section-toolbar]]:pt-0",
+                    HEADER_ROW,
                     current()?.id === s().id ? "flex" : "hidden",
                   ]}
                 >
-                  {/* Plays again each time its section shows. */}
-                  <Show
-                    when={!s().wide}
-                    fallback={
-                      <Page class="flex flex-1 animate-view-enter flex-col">
-                        <Guard what={s().title}>
-                          <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
-                            <Dynamic component={s().view} />
-                          </Loading>
-                        </Guard>
-                      </Page>
-                    }
+                  <Show when={current()?.id === s().id}>
+                    <PullIndicator
+                      distance={pull.distance()}
+                      ready={pull.ready()}
+                      refreshing={pull.refreshing()}
+                    />
+                  </Show>
+                  {/* The dialog is as wide as a column reads, so every section shares its edges there. */}
+                  <Page
+                    width={desktop() && !inApp ? "full" : "reading"}
+                    class="flex flex-1 flex-col"
                   >
-                    <Page width="reading" class="flex flex-1 flex-col">
-                      <div class="flex flex-1 animate-view-enter flex-col space-y-5">
-                        <Show when={!s().toolbar}>
-                          <h2 class="hidden text-lg font-medium md:block">{s().title}</h2>
-                        </Show>
+                    {/* Plays again each time its section shows. Its one gap parts every page's boxes. */}
+                    <div class="group/section flex flex-1 animate-view-enter flex-col space-y-5">
+                      {/* A section without a toolbar, or still loading, shows the same row with its title alone. */}
+                      <Show when={desktop()}>
+                        <Toolbar
+                          noun={s().title}
+                          class="group-has-[[data-section-toolbar]]/section:hidden"
+                          start={<SectionHeading>{s().title}</SectionHeading>}
+                        />
+                      </Show>
+                      <SectionTitle value={() => s().title}>
                         <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
                           <Guard what={s().title}>
                             <Dynamic component={s().view} />
                           </Guard>
                         </Loading>
-                      </div>
-                    </Page>
-                  </Show>
+                      </SectionTitle>
+                    </div>
+                  </Page>
                 </div>
               </Show>
             )}

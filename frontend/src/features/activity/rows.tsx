@@ -1,7 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  ArrowDownToLine,
-  ArrowUpToLine,
   AudioLines,
   CircleAlert,
   Film,
@@ -17,6 +15,7 @@ import { For, Show } from "solid-js";
 
 import type { StoreHeldModel, StoreJob } from "../../api/types.gen";
 import { duration, elapsed } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import {
   useCancel,
   usePauseGroup,
@@ -31,17 +30,18 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Progress } from "../../ui/progress";
-import { Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import { Grip, MoveButtons, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
+import { TextLink } from "../../ui/text-link";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
+import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import {
-  failure,
   heading,
   jobTitle,
-  outOfMemory,
   runJobTitle,
   runState,
   runTime,
@@ -64,6 +64,9 @@ export type RowContext = {
   /** Which rows are open, kept by the panel so a row its group remounts stays open. */
   open: (id: number) => boolean;
   toggle: (id: number) => void;
+  /** Which sections, headings and runs are folded, by key, and folding or unfolding one. */
+  folded: (key: string) => boolean;
+  fold: (key: string) => void;
 };
 
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
@@ -121,6 +124,8 @@ export function JobRow(props: {
   job: StoreJob;
   ctx: RowContext;
   run?: Entry;
+  /** Whether the run's jobs share GPUs in different ways, so each says its own. */
+  mixed?: boolean;
   drag?: Drag;
   move?: MoveActions;
 }) {
@@ -153,6 +158,8 @@ export function JobRow(props: {
     job().provider === "cloud" &&
     job().kind === "video" &&
     models.data?.some((m) => makes(m, "video"));
+  const shrinks = () =>
+    failed() && job().retryable && job().requestSummary?.size && job().errorCode === "memory";
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
   const name = () => named(job().model);
@@ -161,29 +168,41 @@ export function JobRow(props: {
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
+  const canStart = () => queued() && !held() && !stuck() && !props.ctx.paused;
   const waitIn = () => {
-    if (!queued() || held() || stuck() || props.ctx.paused) return undefined;
+    if (!canStart()) return undefined;
     const secs = props.ctx.wait.get(job().id);
     return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
   };
-  const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
+  // Closed, a phone's waiting row keeps to one detail line, but a reason to wait still shows whole.
+  const brief = () => queued() && !desktop() && !open();
+  const usual = () => canStart() && !brief() && typical() && `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
-  const asker = () =>
-    props.run ? [] : [job().origin === "dream" ? "" : heading(job()), job().originDetail];
+  const from = () => [job().origin === "dream" ? "" : heading(job()), job().originDetail];
+  const originThread = useOriginThread();
+  // It opens where it was made, as a run's heading does, from a line of its own.
+  const thread = () => {
+    const t = props.run ? undefined : originThread(job());
+    return t?.href.startsWith("/") ? t : undefined;
+  };
+  const asker = () => (props.run || thread() ? [] : from());
   const line = (parts: (string | number | false | undefined)[]) =>
     parts.filter(Boolean).join(" · ");
   const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
   const meta = () =>
     line([
-      // A run names its model in its heading, or in each row's title where it compares models; a
-      // reason to wait takes the model's place, so a phone shows it whole.
-      !props.run && !reason() && name(),
+      // A run names its model in its heading, or in each row's title where it compares models, so
+      // only a job that switched names its own; a reason to wait takes the model's place, so a
+      // phone shows it whole.
+      (!props.run || (!props.run.comparison && job().model !== props.run.model)) &&
+        !reason() &&
+        name(),
       reason(),
       waitIn(),
-      !props.run && gpuMode(),
+      (!props.run || props.mixed) && gpuMode(),
       queued() && (held() || stuck()) && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      ...(usual() ? [] : asker()),
+      ...(usual() || (brief() && reason()) ? [] : asker()),
     ]);
   // With how long it usually takes, one line is too long, so that and who asked take a second.
   const about = () => usual() && line([usual(), ...asker()]);
@@ -210,32 +229,11 @@ export function JobRow(props: {
     queued()
       ? [
           ...editItem(),
-          ...(props.move?.onFront && props.move.canUp
-            ? [
-                {
-                  label: "Move to Front",
-                  icon: <Icon of={ArrowUpToLine} />,
-                  divider: editItem().length > 0,
-                  onSelect: props.move.onFront,
-                },
-              ]
-            : []),
-          ...(props.move?.onBack && props.move.canDown
-            ? [
-                {
-                  label: "Move to Back",
-                  icon: <Icon of={ArrowDownToLine} />,
-                  onSelect: props.move.onBack,
-                },
-              ]
-            : []),
+          ...(editItem().length ? group(moveItems(props.move)) : moveItems(props.move)),
           {
             // A job of its own is no run.
             label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
-            divider:
-              editItem().length > 0 ||
-              !!(props.move?.onFront && props.move.canUp) ||
-              !!(props.move?.onBack && props.move.canDown),
+            divider: editItem().length > 0 || moveItems(props.move).length > 0,
             description: pauseRun(held()),
             icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
@@ -278,8 +276,11 @@ export function JobRow(props: {
         <Show
           when={failed()}
           fallback={
-            <div class="flex shrink-0 items-center">
-              <MoveButtons label="Job" move={props.move} />
+            // A phone's grip has room of its own around it, so the name takes the gaps beside it.
+            <div class="flex shrink-0 items-center max-md:-mr-1 max-md:-ml-3">
+              <Show when={desktop()}>
+                <MoveButtons label="Job" move={props.move} />
+              </Show>
               <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             </div>
           }
@@ -318,8 +319,15 @@ export function JobRow(props: {
         name={title()}
         meta={
           <>
-            <span class="block empty:hidden">{meta()}</span>
+            <span class={["block empty:hidden", brief() && !reason() && "truncate"]}>{meta()}</span>
             <span class="block empty:hidden">{about()}</span>
+            <Show when={failed()}>
+              <span class="block text-danger">{job().error}</span>
+            </Show>
+            <span class="block empty:hidden">{job().fallback}</span>
+            <Show when={job().enhanceSkipped}>
+              <span class="block">Enhance failed, so the prompt ran as written.</span>
+            </Show>
             <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
           </>
         }
@@ -337,12 +345,21 @@ export function JobRow(props: {
         menu={menu()}
       />
       <div class="space-y-1.5 pb-2 pl-13 empty:hidden">
+        <Show when={thread()}>
+          {(t) => (
+            <p class="truncate text-xs text-muted">
+              <TextLink href={t().href} title={t().label} onClick={() => props.ctx.close()}>
+                {line(from()) || t().label}
+              </TextLink>
+            </p>
+          )}
+        </Show>
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
           <p class="text-xs text-muted tabular-nums">
             {job().status === "cancelling"
               ? "Stopping"
-              : job().progress <= 0 && job().waiting
+              : job().waiting && (job().progress <= 0 || job().waiting === "Waiting for Storage")
                 ? job().waiting
                 : runState(
                     job().progress,
@@ -371,10 +388,9 @@ export function JobRow(props: {
             </div>
           </Show>
         </Show>
-        <Show when={failed()}>
+        <Show when={shrinks() || localVideo()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p class="text-xs wrap-break-word text-danger">{failure(job())}</p>
-            <Show when={job().retryable && job().requestSummary?.size && outOfMemory(job())}>
+            <Show when={shrinks()}>
               <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
                 Retry Smaller
               </Button>
@@ -385,12 +401,6 @@ export function JobRow(props: {
               </Button>
             </Show>
           </div>
-        </Show>
-        <Show when={job().fallback}>
-          <p class="text-xs text-muted">{job().fallback}</p>
-        </Show>
-        <Show when={job().enhanceSkipped}>
-          <p class="text-xs text-muted">Enhance failed, so the prompt ran as written.</p>
         </Show>
         <Show when={open()}>
           <Show when={live() && previews()[0]}>

@@ -120,10 +120,8 @@ export default function Connections() {
     <>
       <Toolbar
         noun="Connections"
-        start={<h2 class="hidden text-lg font-medium md:block">Connections</h2>}
         primary={
           <Button
-            size="sm"
             variant="secondary"
             pending={testingAll()}
             disabled={!list.data?.length}

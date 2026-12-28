@@ -119,6 +119,24 @@ func (q *Queue) loadSeconds(model string) float64 {
 	return 20
 }
 
+// LoadTime is how long Radiance last took to load model, the slowest of a pool's members, or 0
+// before it has.
+func (q *Queue) LoadTime(model string) time.Duration {
+	if q == nil {
+		return 0
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.view == nil {
+		return 0
+	}
+	var seconds float64
+	for _, m := range modelRows(q.view.fleet, q.view.cards, model) {
+		seconds = max(seconds, m.LoadSeconds)
+	}
+	return time.Duration(seconds * float64(time.Second))
+}
+
 // placement is the pool member a job would run on, empty to leave the choice to Radiance, and
 // whether it runs side by side with text.
 type placement struct {
@@ -176,8 +194,8 @@ func (q *Queue) place(job store.Job) (store.Job, bool) {
 	return job, placed.side
 }
 
-// Annotate marks active and queued jobs that run on one card beside local text, so Activity can
-// say so in words.
+// Annotate adds what only the queue knows to jobs as they are shown: which run on one card beside
+// local text, and about how long the run that a job waits for has left.
 func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
 	var at []int
 	var queued []store.Job
@@ -191,6 +209,7 @@ func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
 			r.mu.Unlock()
 		} else if job.Status == "queued" {
 			at, queued = append(at, i), append(queued, job)
+			jobs[i].Waiting += q.waitLeft(job)
 		}
 	}
 	if len(queued) == 0 {
@@ -225,6 +244,7 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 	if err != nil {
 		return nil, err
 	}
+	q.Annotate(ctx, jobs)
 	for _, job := range jobs {
 		store.JobProgress.Publish(q.hub.Publish, account, job)
 	}
@@ -266,7 +286,8 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	}
 	q.ensureFleet(ctx)
 	q.mu.Lock()
-	if q.draining || q.view == nil || time.Since(q.view.at) > fleetStale {
+	// While text or Upkeep holds Dream's next run, loading its model would take theirs away.
+	if q.draining || q.textHolds > 0 && radiance.InBackground(ctx) || q.view == nil || time.Since(q.view.at) > fleetStale {
 		q.mu.Unlock()
 		return
 	}

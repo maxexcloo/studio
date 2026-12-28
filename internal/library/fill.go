@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -28,45 +28,14 @@ type Filled struct {
 	Suggested []string `json:"suggested"`
 }
 
-// headerBases are the Civitai/Radiance base models a safetensors header's training metadata points
-// to, by words its ss_base_model_version, modelspec.architecture or ss_sd_model_name hold; the
-// first whose words all appear decides, and only a base some card takes is offered.
-var headerBases = []struct {
-	words []string
-	base  string
-}{
-	{[]string{"flux", "2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux.2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux2", "klein"}, "Flux.2 Klein"},
-	{[]string{"flux", "2"}, "Flux.2 D"},
-	{[]string{"flux.2"}, "Flux.2 D"},
-	{[]string{"flux2"}, "Flux.2 D"},
-	{[]string{"flux", "schnell"}, "Flux.1 S"},
-	{[]string{"flux"}, "Flux.1 D"},
-	{[]string{"qwen", "image"}, "Qwen-Image"},
-	{[]string{"qwen"}, "Qwen-Image"},
-	{[]string{"wan", "2.2"}, "Wan 2.2"},
-	{[]string{"wan", "2.1"}, "Wan 2.1"},
-	{[]string{"ltx", "2"}, "LTX-2"},
-	{[]string{"ltxv", "2"}, "LTX-2"},
-	{[]string{"ltxv2"}, "LTX-2"},
-	{[]string{"ltx"}, "LTX-Video"},
-	{[]string{"minimax", "h3", "image"}, "MiniMax H3 Image"},
-	{[]string{"minimax", "h3"}, "MiniMax H3"},
-	{[]string{"fasth3"}, "MiniMax H3"},
-	{[]string{"z", "image"}, "Z-Image"},
-	{[]string{"zimage"}, "Z-Image"},
-	{[]string{"moss"}, "MOSS"},
-	{[]string{"chroma"}, "Chroma"},
-	{[]string{"hidream"}, "HiDream"},
-	{[]string{"sana"}, "Sana"},
-	{[]string{"noobai"}, "NoobAI"},
-	{[]string{"pony"}, "Pony"},
-	{[]string{"illustrious"}, "Illustrious"},
-	{[]string{"sd", "3.5"}, "SD 3.5"},
-	{[]string{"xl"}, "SDXL 1.0"},
-	{[]string{"sd", "v1"}, "SD 1.5"},
-	{[]string{"diffusion", "v1"}, "SD 1.5"},
+// headerNames are the trainers' names for a base model that say too little to match a card's.
+var headerNames = map[string]string{
+	"flux.1":                   "Flux.1 D",
+	"flux.2":                   "Flux.2 D",
+	"flux1":                    "Flux.1 D",
+	"flux2":                    "Flux.2 D",
+	"sd_v1":                    "SD 1.5",
+	"stable-diffusion-v1/lora": "SD 1.5",
 }
 
 // fillLora fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
@@ -245,40 +214,41 @@ func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 }
 
 // matchBase maps a LoRA base model name to a Radiance card's lora_base_models key and family,
-// preferring an exact match and otherwise the first sorted card base that BaseSuits accepts.
+// preferring an exact match and otherwise the most specific card base that BaseSuits accepts.
 func matchBase(base string, bases map[string]string) (string, string) {
-	if base == "" {
-		return "", ""
-	}
 	if family, ok := bases[base]; ok {
 		return base, family
 	}
-	var keys []string
-	for k := range bases {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, taken := range keys {
-		if radiance.BaseSuits(base, taken) {
-			return taken, bases[taken]
+	best := ""
+	for _, taken := range slices.Sorted(maps.Keys(bases)) {
+		if radiance.BaseSuits(base, taken) && (best == "" || !radiance.BaseSuits(best, taken)) {
+			best = taken
 		}
 	}
-	return "", ""
+	return best, bases[best]
 }
 
-// headerBase is the base model a header's training metadata names, among those the cards take.
+// headerBase is the base model a header's training metadata names, among those the cards take: the
+// checkpoint trained on says most, then the architecture and the version.
 func headerBase(header map[string]string, bases map[string]string) string {
-	words := strings.FieldsFunc(strings.ToLower(strings.Join([]string{header["ss_base_model_version"], header["modelspec.architecture"], header["ss_sd_model_name"]}, " ")),
-		func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' })
-	for _, h := range headerBases {
-		if !slices.ContainsFunc(h.words, func(w string) bool {
-			return !slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, w) })
-		}) {
-			matched, _ := matchBase(h.base, bases)
-			return matched
+	checkpoint, architecture, version := header["ss_sd_model_name"], header["modelspec.architecture"], header["ss_base_model_version"]
+	// LoRAs of these SDXL finetunes say SDXL everywhere but in the checkpoint's name.
+	for _, finetune := range []string{"NoobAI", "Pony", "Illustrious"} {
+		if strings.Contains(strings.ToLower(checkpoint), strings.ToLower(finetune)) {
+			base, _ := matchBase(finetune, bases)
+			return base
 		}
 	}
-	return ""
+	for _, field := range []string{checkpoint, architecture, version} {
+		// A path ends with what says most: Qwen/Qwen-Image-2.1.
+		for _, name := range slices.Backward(strings.FieldsFunc(field, func(r rune) bool { return strings.ContainsRune(`/\:`, r) })) {
+			if base, _ := matchBase(name, bases); base != "" {
+				return base
+			}
+		}
+	}
+	base, _ := matchBase(headerNames[strings.ToLower(firstOf(architecture, version))], bases)
+	return base
 }
 
 func firstOf(values ...string) string {
@@ -320,28 +290,78 @@ func (l library) fill(ctx context.Context, a store.Account, in loraID) (Filled, 
 	return filled, plugin.DownloadError(err)
 }
 
-// recordNewLora saves a record for a LoRA file that arrived without one, filled in from its
-// metadata and header, so its trigger words, base model and family apply from the start.
+// recordNewLora saves a record for a LoRA file that arrived without one, so a run can name it at
+// once, then fills it in from its metadata and header, which can wait a long time for the text model.
 func (l library) recordNewLora(ctx context.Context, file string) {
 	id := strings.TrimSuffix(file, ".safetensors")
 	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
-	filled, err := l.fillLora(radiance.WithBackground(ctx), Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")})
-	var saved Entry
+	saved, err := l.keepLora(ctx, l.bareLora(ctx, id))
+	if err != nil {
+		slog.Warn("Studio could not record a new LoRA", "file", file, "error", err)
+		return
+	}
+	filled, err := l.fillLora(radiance.WithBackground(ctx), saved)
 	if err == nil {
-		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-			var err error
-			saved, err = save(ctx, tx, filled.Entry, 0)
-			return err
-		})
+		// What was found is kept where Studio stopped the text model.
+		saved, err = l.keepLora(context.WithoutCancel(ctx), filled.Entry)
+	}
+	// Someone's own change to the record meanwhile stays as they made it.
+	if errors.Is(err, errConflict) {
+		return
 	}
 	if err != nil {
 		slog.Warn("Studio could not fill in a new LoRA's record", "file", file, "error", err)
 		return
 	}
-	l.changed(ctx, itemSaved, saved)
 	l.applyBase(ctx, saved)
+}
+
+// bareLora is a new LoRA's record with only what its source said of it: its name, which version it
+// is and whether it is uncensored.
+func (l library) bareLora(ctx context.Context, id string) Entry {
+	e := Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
+	listing, err := l.Agent.List(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read a new LoRA's metadata", "lora", id, "error", err)
+	}
+	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
+	if i < 0 {
+		return e
+	}
+	source := sourceOf(listing.Files[i].Metadata)
+	if source == nil {
+		return e
+	}
+	data := map[string]any{}
+	if source.ModelID > 0 {
+		data["modelId"] = source.ModelID
+	}
+	if source.VersionID > 0 {
+		data["versionId"] = source.VersionID
+	}
+	if name := truncateBytes(strings.TrimSpace(source.Name), MaxEntryName); name != "" {
+		e.Name = name
+		data["filled"] = map[string]any{"name": map[string]any{"by": "found", "value": name}}
+	}
+	e.Uncensored = source.Uncensored
+	e.Data, _ = json.Marshal(data)
+	return e
+}
+
+// keepLora saves a LoRA's record as Studio's own and tells everyone who sees it.
+func (l library) keepLora(ctx context.Context, e Entry) (Entry, error) {
+	var saved Entry
+	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		saved, err = save(ctx, tx, e, 0)
+		return err
+	})
+	if err == nil {
+		l.changed(ctx, itemSaved, saved)
+	}
+	return saved, err
 }
 
 // applyBase writes an installed LoRA record's base model into its file's metadata, where Radiance

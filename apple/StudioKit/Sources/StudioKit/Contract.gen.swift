@@ -130,6 +130,9 @@ public enum API {
   public static func deleteSharesChats(chat: String) -> StudioRequest<Nothing> {
     StudioRequest("DELETE", "/api/plugins/shares/chats/\(Wire.segment(chat))")
   }
+  public static func deleteSharesLinks(link: String) -> StudioRequest<Nothing> {
+    StudioRequest("DELETE", "/api/plugins/shares/links/\(Wire.segment(link))")
+  }
   public static func deleteSharesMedia(id: Int, share: String) -> StudioRequest<Nothing> {
     StudioRequest("DELETE", "/api/plugins/shares/media/\(Wire.segment(id))/\(Wire.segment(share))")
   }
@@ -232,6 +235,9 @@ public enum API {
   public static func getGalleryCollections() -> StudioRequest<[StoreCollection]> {
     StudioRequest("GET", "/api/gallery/collections")
   }
+  public static func getGalleryCollectionsHolding(id: [String] = []) -> StudioRequest<[String]> {
+    StudioRequest("GET", "/api/gallery/collections/holding", query: [Wire.query("id", id)])
+  }
   public static func getGalleryCounts(kind: String? = nil) -> StudioRequest<StoreGalleryCounts> {
     StudioRequest("GET", "/api/gallery/counts", query: [Wire.query("kind", kind)])
   }
@@ -271,8 +277,8 @@ public enum API {
   public static func getLibraryDuplicates(kind: String) -> StudioRequest<[String: [LibraryEntry]?]> {
     StudioRequest("GET", "/api/library/duplicates/\(Wire.segment(kind))")
   }
-  public static func getLibraryExport(kind: String, after: String? = nil, q: String? = nil) -> StudioRequest<LibraryExported> {
-    StudioRequest("GET", "/api/library/export/\(Wire.segment(kind))", query: [Wire.query("after", after), Wire.query("q", q)])
+  public static func getLibraryExport(kind: String) -> StudioRequest<LibraryExported> {
+    StudioRequest("GET", "/api/library/export/\(Wire.segment(kind))")
   }
   public static func getLibraryFiles() -> StudioRequest<LibraryFileListing> {
     StudioRequest("GET", "/api/library/files")
@@ -454,14 +460,17 @@ public enum API {
   public static func getDreamAccountsState(id: Int) -> StudioRequest<DreamPausedState> {
     StudioRequest("GET", "/api/plugins/dream/accounts/\(Wire.segment(id))/state")
   }
-  public static func getDreamCards(aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil, status: String? = nil) -> StudioRequest<DreamCardPage> {
-    StudioRequest("GET", "/api/plugins/dream/cards", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source), Wire.query("status", status)])
+  public static func getDreamCards(aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil) -> StudioRequest<DreamCardPage> {
+    StudioRequest("GET", "/api/plugins/dream/cards", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source)])
   }
   public static func getDreamChats() -> StudioRequest<DreamAttachedChats> {
     StudioRequest("GET", "/api/plugins/dream/chats")
   }
   public static func getDreamCount() -> StudioRequest<DreamDeckCounts> {
     StudioRequest("GET", "/api/plugins/dream/count")
+  }
+  public static func getDreamEstimate(window: String? = nil) -> StudioRequest<DreamEstimate> {
+    StudioRequest("GET", "/api/plugins/dream/estimate", query: [Wire.query("window", window)])
   }
   public static func getDreamInbox(status: String? = nil) -> StudioRequest<DreamProposalList> {
     StudioRequest("GET", "/api/plugins/dream/inbox", query: [Wire.query("status", status)])
@@ -484,8 +493,8 @@ public enum API {
   public static func getDreamProjectsChanges(id: Int) -> StudioRequest<DreamProjectHistory> {
     StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/changes")
   }
-  public static func getDreamProjectsResults(id: Int, aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil, status: String? = nil) -> StudioRequest<DreamCardPage> {
-    StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/results", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source), Wire.query("status", status)])
+  public static func getDreamProjectsResults(id: Int, aspect: String? = nil, cursor: String? = nil, family: String? = nil, format: String? = nil, kind: String? = nil, length: String? = nil, lora: String? = nil, model: String? = nil, project: String? = nil, seed: String? = nil, sort: String? = nil, source: String? = nil) -> StudioRequest<DreamCardPage> {
+    StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/results", query: [Wire.query("aspect", aspect), Wire.query("cursor", cursor), Wire.query("family", family), Wire.query("format", format), Wire.query("kind", kind), Wire.query("length", length), Wire.query("lora", lora), Wire.query("model", model), Wire.query("project", project), Wire.query("seed", seed), Wire.query("sort", sort), Wire.query("source", source)])
   }
   public static func getDreamProjectsSources(id: Int) -> StudioRequest<DreamSourceList> {
     StudioRequest("GET", "/api/plugins/dream/projects/\(Wire.segment(id))/sources")
@@ -559,6 +568,9 @@ public enum API {
   public static func getSharesChats() -> StudioRequest<[SharesChatLink]> {
     StudioRequest("GET", "/api/plugins/shares/chats")
   }
+  public static func getSharesLinks() -> StudioRequest<[SharesSharedLink]> {
+    StudioRequest("GET", "/api/plugins/shares/links")
+  }
   public static func getSharesMedia(id: Int) -> StudioRequest<[SharesListed]> {
     StudioRequest("GET", "/api/plugins/shares/media/\(Wire.segment(id))")
   }
@@ -585,12 +597,6 @@ public enum API {
   }
   public static func getReady() -> StudioRequest<HttpapiReadiness> {
     StudioRequest("GET", "/api/ready")
-  }
-  public static func getReferenceAssets(cursor: String? = nil, limit: String? = nil) -> StudioRequest<HttpapiListPageStoreMedia> {
-    StudioRequest("GET", "/api/reference-assets", query: [Wire.query("cursor", cursor), Wire.query("limit", limit)])
-  }
-  public static func getReferenceAssetsFile(id: String) -> StudioRequest<Data> {
-    StudioRequest("GET", "/api/reference-assets/\(Wire.segment(id))/file")
   }
   public static func getServicesStatus() -> StudioRequest<[HttpapiServiceDiagnostic]> {
     StudioRequest("GET", "/api/services/status")
@@ -1126,9 +1132,6 @@ public enum API {
   public static func putDreamAllocation(body: DreamAllocationInput) -> StudioRequest<DreamAllocation> {
     StudioRequest("PUT", "/api/plugins/dream/allocation", body: .json(body))
   }
-  public static func putDreamCardsNotes(id: Int, body: DreamNoteFormInput) -> StudioRequest<Nothing> {
-    StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/notes", body: .json(body))
-  }
   public static func putDreamCardsVerdict(id: Int, body: DreamFeedbackInput) -> StudioRequest<Nothing> {
     StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/verdict", body: .json(body))
   }
@@ -1196,6 +1199,7 @@ public enum StudioEvent: Equatable, Sendable {
   case chatConversationChanged(ChatConversation)
   case chatConversationDeleted(StoreRemoved)
   case chatDelta(ChatStreamedText)
+  case chatDraftDropped(ChatDroppedDraft)
   case chatMessage(ChatThreadMessage)
   case chatMessagesDeleted(ChatDeletedMessages)
   case chatMessagesRemoved(ChatRemovedAfter)
@@ -1272,6 +1276,7 @@ public enum StudioEvent: Equatable, Sendable {
   case sharesChatChanged(SharesChatChange)
   case sharesCreated(SharesLinkChange)
   case sharesRevoked(SharesLinkChange)
+  case sharesRunChanged(SharesRunChange)
   case storyboardChanged(StoryboardChange)
   case tasteChanged(PluginTasteChange)
   case tasteRefreshing
@@ -1287,6 +1292,7 @@ public enum StudioEvent: Equatable, Sendable {
     case "chat.conversation.changed": self = .chatConversationChanged(try Wire.decode(ChatConversation.self, from: data))
     case "chat.conversation.deleted": self = .chatConversationDeleted(try Wire.decode(StoreRemoved.self, from: data))
     case "chat.delta": self = .chatDelta(try Wire.decode(ChatStreamedText.self, from: data))
+    case "chat.draft.dropped": self = .chatDraftDropped(try Wire.decode(ChatDroppedDraft.self, from: data))
     case "chat.message": self = .chatMessage(try Wire.decode(ChatThreadMessage.self, from: data))
     case "chat.messages.deleted": self = .chatMessagesDeleted(try Wire.decode(ChatDeletedMessages.self, from: data))
     case "chat.messages.removed": self = .chatMessagesRemoved(try Wire.decode(ChatRemovedAfter.self, from: data))
@@ -1363,6 +1369,7 @@ public enum StudioEvent: Equatable, Sendable {
     case "shares.chat.changed": self = .sharesChatChanged(try Wire.decode(SharesChatChange.self, from: data))
     case "shares.created": self = .sharesCreated(try Wire.decode(SharesLinkChange.self, from: data))
     case "shares.revoked": self = .sharesRevoked(try Wire.decode(SharesLinkChange.self, from: data))
+    case "shares.run.changed": self = .sharesRunChanged(try Wire.decode(SharesRunChange.self, from: data))
     case "storyboard.changed": self = .storyboardChanged(try Wire.decode(StoryboardChange.self, from: data))
     case "taste.changed": self = .tasteChanged(try Wire.decode(PluginTasteChange.self, from: data))
     case "taste.refreshing": self = .tasteRefreshing
@@ -1678,6 +1685,10 @@ public struct ChatDraft: Codable, Equatable, Sendable {
   public var turn: String
 }
 
+public struct ChatDroppedDraft: Codable, Equatable, Sendable {
+  public var conversationId: String
+}
+
 public struct ChatEditInputInput: Codable, Equatable, Sendable {
   public var change: String?
   public var context: String?
@@ -1711,12 +1722,14 @@ public struct ChatEditedMessageInput: Codable, Equatable, Sendable {
   public var files: [Int]?
   public var images: [Int]?
   public var model: String?
+  public var timeZone: String?
 
-  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil) {
+  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, timeZone: String? = nil) {
     self.content = content
     self.files = files
     self.images = images
     self.model = model
+    self.timeZone = timeZone
   }
 }
 
@@ -1761,6 +1774,7 @@ public struct ChatLoraPick: Codable, Equatable, Sendable {
   public var name: String
   public var reason: String
   public var strength: Double
+  public var title: String?
 }
 
 public struct ChatMatch: Codable, Equatable, Sendable {
@@ -1776,6 +1790,7 @@ public struct ChatMessage: Codable, Equatable, Sendable {
   public var queue: String?
   public var role: String
   public var stats: ChatStats?
+  public var timeZone: String?
   public var toolCallId: String?
   public var toolCalls: [RadianceChatCall]
   public var turn: String
@@ -1789,6 +1804,7 @@ public struct ChatMessage: Codable, Equatable, Sendable {
     case queue
     case role
     case stats
+    case timeZone
     case toolCallId = "tool_call_id"
     case toolCalls = "tool_calls"
     case turn
@@ -1854,13 +1870,15 @@ public struct ChatNewMessageInput: Codable, Equatable, Sendable {
   public var images: [Int]?
   public var model: String?
   public var steer: Bool?
+  public var timeZone: String?
 
-  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, steer: Bool? = nil) {
+  public init(content: String, files: [Int]? = nil, images: [Int]? = nil, model: String? = nil, steer: Bool? = nil, timeZone: String? = nil) {
     self.content = content
     self.files = files
     self.images = images
     self.model = model
     self.steer = steer
+    self.timeZone = timeZone
   }
 }
 
@@ -2690,7 +2708,6 @@ public struct DreamCard: Codable, Equatable, Sendable {
   public var jobs: [DreamCardJob]
   public var kind: String
   public var members: Int
-  public var notes: String?
   public var parent: StoreMedia?
   public var parentCardId: Int?
   public var passReason: String?
@@ -2808,7 +2825,6 @@ public struct DreamDeckFacets: Codable, Equatable, Sendable {
   public var modelNames: [String: String]
   public var models: [String]
   public var projects: [Int]
-  public var setAside: Int?
   public var sources: [String]
 }
 
@@ -2819,6 +2835,14 @@ public struct DreamDeleted: Codable, Equatable, Sendable {
 public struct DreamDismissed: Codable, Equatable, Sendable {
   public var dismissed: Int
   public var ids: [Int]
+}
+
+public struct DreamEstimate: Codable, Equatable, Sendable {
+  public var accounts: Int
+  public var images: Int
+  public var known: Bool
+  public var upkeep: Bool
+  public var videos: Int
 }
 
 public struct DreamFeedbackInput: Codable, Equatable, Sendable {
@@ -2932,14 +2956,6 @@ public struct DreamMorning: Codable, Equatable, Sendable {
   public var unliked: [DreamUnlikedModel]
 }
 
-public struct DreamNoteFormInput: Codable, Equatable, Sendable {
-  public var text: String
-
-  public init(text: String) {
-    self.text = text
-  }
-}
-
 public struct DreamPastPage: Codable, Equatable, Sendable {
   public var nextCursor: String
   public var results: [DreamPastResult]
@@ -2992,6 +3008,7 @@ public struct DreamProject: Codable, Equatable, Sendable {
   public var id: Int
   public var localTaste: Bool
   public var name: String
+  public var noModel: Bool
   public var stats: DreamProjectStats
   public var tryOff: Bool
   public var unseen: Int
@@ -3294,8 +3311,17 @@ public struct GalleryStatus: Codable, Equatable, Sendable {
   public var failed: Int
   public var nextRun: String?
   public var refusal: String?
+  public var tasks: [GalleryTask]
   public var vectors: Int
   public var vectorsOn: Bool
+}
+
+public struct GalleryTask: Codable, Equatable, Sendable {
+  public var id: String
+  public var lastRun: String?
+  public var nextRun: String?
+  public var state: String?
+  public var waiting: Int
 }
 
 public struct HttpapiAccountEditInput: Codable, Equatable, Sendable {
@@ -3412,6 +3438,7 @@ public struct HttpapiBulkFormInput: Codable, Equatable, Sendable {
 public struct HttpapiBulkResult: Codable, Equatable, Sendable {
   public var error: String?
   public var id: Int
+  public var was: String?
 }
 
 public struct HttpapiCard: Codable, Equatable, Sendable {
@@ -3693,11 +3720,6 @@ public struct HttpapiListPageStoreGallerySet: Codable, Equatable, Sendable {
 
 public struct HttpapiListPageStoreJob: Codable, Equatable, Sendable {
   public var items: [StoreJob]
-  public var nextCursor: String?
-}
-
-public struct HttpapiListPageStoreMedia: Codable, Equatable, Sendable {
-  public var items: [StoreMedia]
   public var nextCursor: String?
 }
 
@@ -4101,7 +4123,6 @@ public struct LibraryEntryVersion: Codable, Equatable, Sendable {
 
 public struct LibraryExported: Codable, Equatable, Sendable {
   public var entries: [LibraryEntry]
-  public var nextCursor: String
 }
 
 public struct LibraryFileListing: Codable, Equatable, Sendable {
@@ -4748,7 +4769,6 @@ public struct PluginDreamCard: Codable, Equatable, Sendable {
   public var galleryAdded: [Int]?
   public var galleryRemoved: [Int]?
   public var id: Int
-  public var notes: String?
   public var reviewed: Int?
   public var status: String?
   public var tasteChanged: Bool?
@@ -5236,6 +5256,7 @@ public struct RedditPostMedia: Codable, Equatable, Sendable {
   public var kind: String
   public var mediaId: Int?
   public var path: String
+  public var shape: Double?
   public var stream: String?
   public var thumbnail: String
   public var width: Int?
@@ -5248,17 +5269,19 @@ public struct RedditPostMediaInput: Codable, Equatable, Sendable {
   public var kind: String
   public var mediaId: Int?
   public var path: String
+  public var shape: Double?
   public var stream: String?
   public var thumbnail: String
   public var width: Int?
 
-  public init(caption: String? = nil, file: String, height: Int? = nil, kind: String, mediaId: Int? = nil, path: String, stream: String? = nil, thumbnail: String, width: Int? = nil) {
+  public init(caption: String? = nil, file: String, height: Int? = nil, kind: String, mediaId: Int? = nil, path: String, shape: Double? = nil, stream: String? = nil, thumbnail: String, width: Int? = nil) {
     self.caption = caption
     self.file = file
     self.height = height
     self.kind = kind
     self.mediaId = mediaId
     self.path = path
+    self.shape = shape
     self.stream = stream
     self.thumbnail = thumbnail
     self.width = width
@@ -5316,6 +5339,7 @@ public struct SharesChatChange: Codable, Equatable, Sendable {
 public struct SharesChatLink: Codable, Equatable, Sendable {
   public var chatId: String
   public var createdAt: Int
+  public var id: String
   public var title: String
   public var url: String?
 }
@@ -5337,6 +5361,10 @@ public struct SharesNewLink: Codable, Equatable, Sendable {
   public var url: String
 }
 
+public struct SharesRunChange: Codable, Equatable, Sendable {
+  public var id: String
+}
+
 public struct SharesSharedChat: Codable, Equatable, Sendable {
   public var messages: [SharesSharedMessage]
   public var title: String
@@ -5347,6 +5375,18 @@ public struct SharesSharedItem: Codable, Equatable, Sendable {
   public var id: Int
   public var kind: String
   public var width: Int
+}
+
+public struct SharesSharedLink: Codable, Equatable, Sendable {
+  public var chatId: String?
+  public var createdAt: Int
+  public var endsAt: Int?
+  public var id: String
+  public var kind: String
+  public var media: [Int]
+  public var mediaKind: String?
+  public var title: String
+  public var url: String?
 }
 
 public struct SharesSharedMessage: Codable, Equatable, Sendable {
@@ -5376,6 +5416,7 @@ public struct StoreAccess: Codable, Equatable, Sendable {
   public var allModels: Bool
   public var features: [String: Bool]
   public var models: [String]
+  public var off: [String]
 }
 
 public struct StoreAccessChange: Codable, Equatable, Sendable {
@@ -5400,6 +5441,7 @@ public struct StoreAccountJob: Codable, Equatable, Sendable {
   public var detail: String?
   public var enhanceSkipped: Bool?
   public var error: String?
+  public var errorCode: String?
   public var fallback: String?
   public var groupId: Int
   public var id: Int
@@ -5638,6 +5680,7 @@ public struct StoreCleared: Codable, Equatable, Sendable {
 public struct StoreCollection: Codable, Equatable, Sendable {
   public var count: Int
   public var id: String
+  public var kinds: [String: Int]
   public var name: String
 }
 
@@ -5855,6 +5898,7 @@ public struct StoreJob: Codable, Equatable, Sendable {
   public var createdAt: Int
   public var enhanceSkipped: Bool?
   public var error: String?
+  public var errorCode: String?
   public var fallback: String?
   public var groupId: Int
   public var id: Int

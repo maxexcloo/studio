@@ -1,9 +1,13 @@
+import type { HttpapiBulkResult } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import { noop } from "../../queries/client";
-import { cachedMedia, useBulk } from "../../queries/media";
+import { useBulk } from "../../queries/media";
+import { toast } from "../../ui/toast";
 import { chosen, selection, setSelecting, setSelection } from "./selection-state";
 import { type Kind } from "./state";
+
+const DONE = { star: "liked", hide: "disliked", neutral: "unrated", delete: "deleted" };
 
 /**
  * The selection's bulk actions. Like and Undo Like keep the selection as it is; Dislike and Delete
@@ -13,36 +17,36 @@ export function useBulkRun(kind: () => Kind) {
   const bulk = useBulk();
   // Media IDs, loaded or not (Select All reaches past the loaded pages).
   const media = () => [...selection(kind())];
-  // Undo gives each item the verdict it had, in one call per verdict and hundred items.
-  const rate = (list: number[]) => {
+  // Undo gives each item the verdict Studio says it had, one action per verdict.
+  const back = (rated: HttpapiBulkResult[]) => () => {
     const was = new Map<string, number[]>();
-    for (const id of list) {
-      const verdict = cachedMedia(id)?.verdict || "neutral";
-      was.set(verdict, [...(was.get(verdict) ?? []), id]);
-    }
-    return () =>
-      was.forEach((ids, action) => {
-        for (let i = 0; i < ids.length; i += 100)
-          void bulk.mutate({ action, ids: ids.slice(i, i + 100) });
-      });
+    for (const r of rated) was.set(r.was!, [...(was.get(r.was!) ?? []), r.id]);
+    was.forEach((ids, action) => void bulk.mutate({ action, ids }).catch(noop));
   };
-  const run = (action: "star" | "hide" | "neutral" | "delete") => {
-    const list = media();
+  const run = (action: keyof typeof DONE) => {
     const sel = chosen(kind());
-    const back = rate(list);
     void bulk.mutate({ action, ...sel }).then((results) => {
-      const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
+      const done = results.filter((r) => !r.error),
+        failed = results.filter((r) => r.error);
       const params = sel.query ? new URLSearchParams(sel.query) : undefined;
       // Rating items selected by a rating-filtered query moves them out of that query, so it can't
       // stand for them again on a follow-up action.
       const stale = !!params && (params.has("verdict") || params.has("review"));
       const keeps = (action === "star" || action === "neutral") && !stale;
-      if (!keeps) setSelection(kind(), failed);
-      if (action === "star") undoable(`${count(list.length, "item")} liked`, back);
-      // A selection's verdicts can't be put back one by one, so its Dislike keeps Undo.
-      if (action === "hide") undoable(`${count(list.length, "item")} disliked`, back);
-      if (action === "neutral") undoable(`${count(list.length, "item")} unrated`, back);
-      if (!failed.length && !keeps) setSelecting(kind(), false);
+      // One deleted meanwhile has left the selection, and stays out.
+      const left = failed.map((r) => r.id).filter((id) => selection(kind()).has(id));
+      if (!keeps) setSelection(kind(), left);
+      const missed =
+        failed.length &&
+        `${count(failed.length, "item")} couldn't be ${DONE[action]}: ${failed[0]!.error}`;
+      // The page holds one notification, so what failed shares it with Undo.
+      if (action !== "delete" && done.length)
+        undoable(
+          [`${count(done.length, "item")} ${DONE[action]}`, missed].filter(Boolean).join(". "),
+          back(done.filter((r) => r.was !== action)),
+        );
+      else if (missed) toast.error(missed);
+      if (!left.length && !keeps) setSelecting(kind(), false);
     }, noop);
   };
   return { media, run, remove: () => run("delete"), busy: () => bulk.isPending };

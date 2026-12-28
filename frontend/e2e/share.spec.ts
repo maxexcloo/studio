@@ -1,4 +1,4 @@
-import { expect, isPhone, open, test } from "./fixtures";
+import { expect, isPhone, open, test, unique, upload } from "./fixtures";
 import { action, viewerAction, viewerReady } from "./helpers";
 
 test("Download saves an upload under the name it came with @shared", async ({ page, seeded }) => {
@@ -43,4 +43,28 @@ test("A share link opens its picture on a page of its own @shared", async ({
   await open(page, `/share/${url.split("/").at(-1)}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("img")).toBeVisible();
+});
+
+test("A link that opens nothing says so on a page @shared", async ({ page }) => {
+  const response = await page.goto("/share/unknown");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "This Link No Longer Works" })).toBeVisible();
+});
+
+test("Settings lists what is shared, and Revoke ends its link at once @shared", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Shared Jetty");
+  const id = await upload(request, "shared-jetty.png", [60, 120, 90]);
+  expect((await request.patch(`/api/media/${id}`, { data: { title } })).ok()).toBe(true);
+  const made = await request.post(`/api/plugins/shares/media/${id}`);
+  const path = new URL(((await made.json()) as { url: string }).url).pathname;
+  expect((await request.get(path)).status()).toBe(200);
+  await open(page, "/settings/account");
+  const row = page.getByRole("link", { name: title });
+  await expect(row).toHaveAttribute("href", `/images/${id}`);
+  await page.getByRole("button", { name: `Revoke ${title}`, exact: true }).click();
+  await expect(row).toHaveCount(0);
+  expect((await request.get(path)).status()).toBe(404);
 });

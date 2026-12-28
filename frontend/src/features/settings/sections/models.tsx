@@ -15,6 +15,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { EveryonesPresets } from "./chat-presets";
 import { DefaultRows } from "./default-rows";
+import { DreamEstimate } from "./dream-estimate";
 import { Placed } from "./plugins";
 
 const DRAFT_MINS: Array<{ value: string; label: string; description: string }> = [
@@ -47,7 +48,7 @@ export default function Models() {
           <>
             <Row
               label="Images Bulk Draft"
-              hint="Runs batches of at least this many images at ~1K and upgrades the ones you like."
+              hint="Runs batches this big at ~1K, then upgrades your likes."
               stack
               onDefault={
                 draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined
@@ -104,7 +105,15 @@ export function Assistant() {
 
 /** Administration › Dream: how Dream makes cards for everyone, while it runs. */
 export function StudioDream() {
-  return <Placed section="dream" groupOf={() => ""} />;
+  return (
+    <Placed
+      section="dream"
+      groupOf={() => ""}
+      note={(key, value) =>
+        key === "plugins.dream.window" && <DreamEstimate hours={value as string | undefined} />
+      }
+    />
+  );
 }
 
 /** Administration › Generation: what everyone's new work starts with until they choose their own, then how Studio runs, retries and pauses it. */

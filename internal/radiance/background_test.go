@@ -6,8 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,15 +44,15 @@ func TestBackoffGrowsCapsAndHonoursRetryAfter(t *testing.T) {
 func TestWindowCrossesMidnight(t *testing.T) {
 	w := Window{From: 22 * time.Hour, To: 6 * time.Hour, Location: time.UTC}
 	for hour, open := range map[int]bool{21: false, 22: true, 2: true, 6: false, 12: false} {
-		if w.open(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC)) != open {
+		if w.Open(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC)) != open {
 			t.Fatalf("window open at %02d:00 should be %v", hour, open)
 		}
 	}
-	if !(Window{}).open(time.Now()) {
+	if !(Window{}).Open(time.Now()) {
 		t.Fatal("no window should mean any time")
 	}
 	for hour, want := range map[int]int{12: 22, 23: 0, 2: 0} {
-		next := w.next(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC))
+		next := w.Next(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC))
 		if hour == 12 && next.Hour() != want || hour == 12 && next.Day() != 6 {
 			t.Fatalf("window after %02d:00 opens at %v", hour, next)
 		}
@@ -58,7 +60,7 @@ func TestWindowCrossesMidnight(t *testing.T) {
 			t.Fatalf("window open at %02d:00 has no next opening: %v", hour, next)
 		}
 	}
-	if next := (Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}).next(time.Date(2026, 12, 6, 5, 0, 0, 0, time.UTC)); next.Day() != 7 || next.Hour() != 1 {
+	if next := (Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}).Next(time.Date(2026, 12, 6, 5, 0, 0, 0, time.UTC)); next.Day() != 7 || next.Hour() != 1 {
 		t.Fatalf("window opens tomorrow at %v", next)
 	}
 }
@@ -69,14 +71,14 @@ func TestVisionRunsOutsideTheWindowOnceStudioIsIdle(t *testing.T) {
 	b.now = func() time.Time { return now }
 	b.SetIdle(15 * time.Minute)
 	b.Touch()
-	if b.open(now.Add(14 * time.Minute)) {
+	if b.open(now.Add(14*time.Minute), Captions) {
 		t.Fatal("vision work ran while Studio was in use")
 	}
-	if !b.open(now.Add(15 * time.Minute)) {
+	if !b.open(now.Add(15*time.Minute), Captions) {
 		t.Fatal("vision work waited for the window although Studio was idle")
 	}
 	b.SetIdle(0)
-	if b.open(now.Add(time.Hour)) {
+	if b.open(now.Add(time.Hour), Captions) {
 		t.Fatal("no idle time should keep vision work to the window")
 	}
 }
@@ -87,7 +89,9 @@ func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Clie
 	client := New(server.URL, "fixture")
 	b := NewBackground(client.FleetLoad, Window{}, 60000)
 	b.poll = 5 * time.Millisecond
-	b.backoff.Min, b.backoff.Max = 5*time.Millisecond, 20*time.Millisecond
+	for _, lane := range []*lane{&b.embeds, &b.rest} {
+		lane.backoff.Min, lane.backoff.Max = 5*time.Millisecond, 20*time.Millisecond
+	}
 	return b, client
 }
 
@@ -104,7 +108,7 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	var workers sync.WaitGroup
 	for i := range 6 {
 		workers.Go(func() {
-			if err := b.Do(t.Context(), Work(i%2), radiancefake.EmbedModel, embed(client)); err != nil {
+			if err := b.Do(t.Context(), []Work{Vision, Text}[i%2], radiancefake.EmbedModel, embed(client)); err != nil {
 				t.Error(err)
 			}
 		})
@@ -112,6 +116,35 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	workers.Wait()
 	if served, peak := fleet.Served(); served != 6 || peak != 1 {
 		t.Fatalf("served %d with %d at once", served, peak)
+	}
+}
+
+// A caption can take a minute, which vectors don't wait out, nor their backoff vision's; vision work
+// goes beside an embedding, which takes a moment.
+func TestEmbeddingsAndVisionWorkGoApart(t *testing.T) {
+	embedding := FleetModel{ID: "embed", State: "resident"}
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{embedding, {ID: "vision", State: "resident"}}}, nil
+	}, Window{}, 60000)
+	within, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := b.Do(within, Vision, "vision", func(context.Context) error {
+		return b.Do(within, Embedding, "embed", func(context.Context) error { return nil })
+	}); err != nil {
+		t.Fatalf("an embedding waited for vision work: %v", err)
+	}
+	embedding.InFlight = 1
+	if wait, why := b.check(t.Context(), Vision, "vision"); wait != 0 {
+		t.Fatalf("vision work waits because %q", why)
+	}
+	if err := b.Do(within, Vision, "vision", func(context.Context) error { return &HTTPError{Status: 503} }); !Busy(err) {
+		t.Fatal(err)
+	}
+	if wait, _ := b.wait(t.Context(), Vision); wait < 10*time.Second {
+		t.Fatalf("vision work goes again in %v", wait)
+	}
+	if wait, _ := b.wait(t.Context(), Embedding); wait > time.Second {
+		t.Fatalf("an embedding waits %v for vision's backoff", wait)
 	}
 }
 
@@ -198,7 +231,7 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 func TestNowGoesAtOnceOrNotAtAll(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
-	b.turn <- struct{}{}
+	b.embeds.turn <- struct{}{}
 	if err := b.Now(t.Context(), radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatal(err)
 	}
@@ -262,30 +295,30 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	if !errors.As(err, &response) || !Busy(err) || response.RetryAfter != 7*time.Second {
 		t.Fatalf("admission refusal: %v", err)
 	}
-	if wait, _ := b.wait(Embedding); wait < 6*time.Second {
+	if wait, _ := b.wait(t.Context(), Embedding); wait < 6*time.Second {
 		t.Fatalf("Retry-After ignored: next request in %v", wait)
 	}
 	fleet.Full(true, 0)
-	b.until = time.Time{}
+	b.embeds.until = time.Time{}
 	for range 3 {
 		b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client))
 	}
-	if b.backoff.step != b.backoff.Max {
-		t.Fatalf("backoff at %v after four refusals, want the cap", b.backoff.step)
+	if b.embeds.backoff.step != b.embeds.backoff.Max {
+		t.Fatalf("backoff at %v after four refusals, want the cap", b.embeds.backoff.step)
 	}
 	fleet.Full(false, 0)
-	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil || b.backoff.step != 0 {
-		t.Fatalf("an answer did not end the backoff: %v %v", err, b.backoff.step)
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil || b.embeds.backoff.step != 0 {
+		t.Fatalf("an answer did not end the backoff: %v %v", err, b.embeds.backoff.step)
 	}
 }
 
 func TestBackgroundWaitsForTheFleet(t *testing.T) {
 	b := NewBackground(func(context.Context) (Fleet, error) { return Fleet{}, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 0, 30, 0, 0, time.UTC) }
-	if wait, _ := b.wait(Vision); wait == 0 {
+	if wait, _ := b.wait(t.Context(), Vision); wait == 0 {
 		t.Fatal("the window should hold vision work")
 	}
-	if wait, _ := b.wait(Embedding); wait != 0 {
+	if wait, _ := b.wait(t.Context(), Embedding); wait != 0 {
 		t.Fatal("the window should hold only vision work")
 	}
 	// Without the fleet Studio can't tell a model is resident, so nothing is asked.
@@ -352,7 +385,7 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	if err := ask(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b := &Background{turn: make(chan struct{}, 1), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
+	b := &Background{rest: newLane(), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
 		return Fleet{Models: []FleetModel{{ID: "chat", State: "resident"}}}, nil
 	}}
 	if err := b.Do(t.Context(), Text, "chat", ask); err != nil {
@@ -453,5 +486,135 @@ func TestWindowLastClose(t *testing.T) {
 		if !got.Equal(test.want) {
 			t.Errorf("%v at %v: closed %v, want %v", test.window, test.now, got, test.want)
 		}
+	}
+}
+
+// The night ends once both Upkeep's and Dream's hours have, whichever closes last.
+func TestLastCloseWaitsForUpkeepAndDream(t *testing.T) {
+	t.Parallel()
+	hours := func(from, to int) Window {
+		return Window{From: time.Duration(from) * time.Hour, To: time.Duration(to) * time.Hour, Location: time.UTC}
+	}
+	for _, test := range []struct {
+		upkeep, dream      Window
+		now, day, wantHour int
+	}{
+		{hours(1, 7), hours(0, 0), 8, 5, 7},
+		{hours(0, 0), hours(22, 9), 10, 5, 9},
+		// Dream goes on past Upkeep, so the night before is the last to have ended.
+		{hours(1, 7), hours(22, 9), 8, 4, 9},
+		{hours(1, 7), hours(22, 9), 10, 5, 9},
+		{hours(1, 7), hours(22, 5), 6, 4, 7},
+		{hours(1, 7), hours(20, 23), 0, 4, 7},
+		{hours(1, 7), hours(20, 23), 8, 5, 7},
+	} {
+		b := NewBackground(nil, test.upkeep, 60)
+		b.now = func() time.Time { return time.Date(2026, 3, 5, test.now, 0, 0, 0, time.UTC) }
+		if got, want := b.LastClose(test.dream), time.Date(2026, 3, test.day, test.wantHour, 0, 0, 0, time.UTC); !got.Equal(want) {
+			t.Errorf("Upkeep %v and Dream %v at %d: closed %v, want %v", test.upkeep, test.dream, test.now, got, want)
+		}
+	}
+}
+
+// Inside Upkeep's hours a request Dream's runs keep out holds Dream, goes on in order with what else
+// waits, and gives Dream the fleet back once nothing does. Outside them it never holds Dream.
+func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
+	var mu sync.Mutex
+	hour, dreaming, holds := 12, true, 0
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		dream := FleetModel{ID: "dream", State: "resident", TP: 2}
+		if dreaming {
+			dream.InFlight = 1
+		}
+		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []FleetCard{{}, {}}}, nil
+	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
+	started := time.Now()
+	b.now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC).Add(time.Since(started))
+	}
+	b.poll = 60 * time.Millisecond
+	released := make(chan struct{})
+	b.Between = func(context.Context) (func(), bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		dreaming = false
+		holds++
+		return func() {
+			mu.Lock()
+			dreaming = true
+			mu.Unlock()
+			close(released)
+		}, true
+	}
+	var went []Task
+	var asked sync.WaitGroup
+	for task, job := range map[Task]string{Captions: "caption", DreamReviews: "quality", Embeddings: "embed"} {
+		work, model := Vision, "vision"
+		if task == Embeddings {
+			work, model = Embedding, "embed"
+		}
+		asked.Go(func() {
+			if err := b.Do(WithJob(t.Context(), job), work, model, func(context.Context) error {
+				mu.Lock()
+				went = append(went, task)
+				mu.Unlock()
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	time.Sleep(150 * time.Millisecond)
+	mu.Lock()
+	early := holds + len(went)
+	hour = 2
+	mu.Unlock()
+	if early != 0 {
+		t.Error("Upkeep held Dream or ran outside its hours")
+	}
+	asked.Wait()
+	<-released
+	mu.Lock()
+	defer mu.Unlock()
+	if holds != 1 || !slices.Equal(went, []Task{Embeddings, DreamReviews, Captions}) {
+		t.Fatalf("held Dream %d times and ran %v", holds, went)
+	}
+}
+
+// Catch Up opens the hours until nothing waits, and a model Radiance doesn't offer never holds Dream.
+func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}}}, nil
+	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
+	b.now = func() time.Time { return time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC) }
+	b.poll = 20 * time.Millisecond
+	var held atomic.Int32
+	b.Between = func(context.Context) (func(), bool) { held.Add(1); return func() {}, true }
+	ctx := WithJob(t.Context(), "caption")
+	b.CatchUp()
+	missing, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	defer cancel()
+	if err := b.Do(missing, Vision, "gone", func(context.Context) error { return nil }); err == nil || held.Load() != 0 {
+		t.Fatalf("a missing model held Dream: %v", err)
+	}
+	b.CatchUp()
+	if err := b.Do(ctx, Vision, "vision", func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); b.Due(Captions); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("still catching up with nothing left")
+		}
+	}
+	if next := b.State(Captions, "vision").Next; next.Hour() != 1 || next.Day() != 7 {
+		t.Fatalf("runs next at %v", next)
+	}
+	b.SetHours(Captions, Window{From: 11 * time.Hour, To: 13 * time.Hour, Location: time.UTC})
+	if !b.Due(Captions) || b.Due(DreamReviews) {
+		t.Fatal("captions' own hours should apply to captions alone")
 	}
 }

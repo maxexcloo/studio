@@ -101,19 +101,19 @@ test("The message box offers only Model, Attach, Characters, Chat Settings and S
   await expect(send(page)).toBeVisible();
 });
 
-test("Chat looks at gallery images through Review Images @shared", async ({ page, request }) => {
+test("Chat looks at gallery images through Look at Images @shared", async ({ page, request }) => {
   const id = await upload(request, `${unique("Review")}.png`, [90, 160, 60]);
   await openChat(page, await createChat(request, "Review"));
   await say(page, `fixture:tool review {"ids":[${id}]}`);
   // The call folds its arguments and what it found under its name and count.
-  const call = log(page).getByText("Review Images", { exact: true });
+  const call = log(page).getByText("Look at Images", { exact: true });
   await expect(call).toBeVisible();
   await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
   await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(0);
   await call.click();
   // In its own card: an ID is a small number, which a count or a time elsewhere can show too.
   const fold = log(page).locator("details", {
-    has: page.getByText("Review Images", { exact: true }),
+    has: page.getByText("Look at Images", { exact: true }),
   });
   await expect(fold.getByText(String(id), { exact: true })).toBeVisible();
   await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(1);
@@ -121,7 +121,7 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
   // Reopened, the chat sends only what was found's IDs, and the card reads them when unfolded.
   await page.reload();
-  await log(page).getByText("Review Images", { exact: true }).click();
+  await log(page).getByText("Look at Images", { exact: true }).click();
   await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
@@ -184,7 +184,7 @@ test("A chat attaches to a project from its menu, and the project lists it with 
   const { id, title } = await createChat(request, "Attached");
   await openChat(page, { id, title });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await pick(page, "Project");
+  await pick(page, "Dream Project");
   await page.getByRole("menuitemradio", { name: "Coastal Light", exact: true }).click();
 
   await open(page, `/dream-settings/projects?project=${seeded.project}`);
@@ -257,13 +257,17 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Animate Liked" })).toBeDisabled();
-  await pick(page, "Animate All");
+  await page.getByRole("menuitem", { name: "More in Animate All", exact: true }).click();
   await page
     .getByRole("menu", { name: "Animate All" })
     .getByText("Everyday", { exact: true })
     .click();
   await pick(page, "Come Alive");
   await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);
+  // Its label runs on them all at once.
+  await actions.getByRole("button", { name: "Animate", exact: true }).click();
+  await pick(page, "Animate All");
+  await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2, 2]);
 });
 
 test("A chat result's tile shows its rating only once it has one, and takes F and D while focused", async ({

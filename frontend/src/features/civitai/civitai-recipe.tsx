@@ -1,4 +1,3 @@
-import { Repeat2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { CivitaiItem, MediaAIMetadata } from "../../api/types.gen";
@@ -6,10 +5,8 @@ import { dateTime, duration } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
 import { ready } from "../../queries/client";
-import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { Icon } from "../../ui/icon";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
 import {
@@ -20,7 +17,7 @@ import {
   type Fact,
 } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
-import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
+import { refsOf, useInstalls } from "./civitai-actions";
 import { Clone } from "./civitai-clone";
 import { Comments } from "./civitai-comments";
 import { InlineInstall, InstallMissing } from "./civitai-install";
@@ -33,7 +30,6 @@ import { mediaName } from "./civitai-tiles";
 type RecipeProps = {
   item: CivitaiItem;
   mine: Mine;
-  handoff: Handoff;
   /** Opens a model at a version. */
   onModel: (id: number, version: number, name: string) => void;
   /** Leaves the viewer for a listing of the creator's or a tag's. */
@@ -104,7 +100,7 @@ function Made(props: RecipeProps) {
             >
               {(t) => (
                 <Chip size="sm" onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>
-                  {t.name}
+                  <span class="truncate">{t.name}</span>
                 </Chip>
               )}
             </TagList>
@@ -210,7 +206,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
         : fallbackModel
           ? `Runs on ${fallbackModel}`
           : !canInstall && m
-            ? "Not Served Here"
+            ? (props.mine.works(m.type, [m.baseModel ?? ""]) ?? "Won't Run Here")
             : "";
       return {
         // Civitai's API leaves out the models only its own generator runs.
@@ -265,16 +261,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       <div class="space-y-2 empty:hidden">
         <InstallMissing versions={[...new Set(missing())]} />
         <Show when={made()?.prompt}>
-          <Button
-            variant="accent"
-            class="w-full"
-            disabled={props.handoff.busy()}
-            onClick={() => void props.handoff.usePrompt(props.item)}
-          >
-            <Icon of={Repeat2} />
-            Recreate in Composer
-          </Button>
-          <Clone item={props.item} mine={props.mine} />
+          <Clone item={props.item} />
         </Show>
       </div>
     </>

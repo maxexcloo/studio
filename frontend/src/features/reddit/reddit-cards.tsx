@@ -45,7 +45,7 @@ const MAX_SHAPES = 1000;
 const shapes = new Map<string, number>();
 const [shapeTick, setShapeTick] = createSignal(0);
 let shapeFrame = 0;
-const rememberShape = (path: string, ratio: number) => {
+export const rememberShape = (path: string, ratio: number) => {
   const prev = shapes.get(path);
   if (prev !== undefined) shapes.delete(path);
   else if (shapes.size >= MAX_SHAPES) shapes.delete(shapes.keys().next().value!);
@@ -59,7 +59,7 @@ const rememberShape = (path: string, ratio: number) => {
 };
 export const shapeVersion = () => shapeTick();
 export const shapeOf = (m?: RedditPostMedia) =>
-  m ? (m.width && m.height ? m.width / m.height : shapes.get(m.path)) : undefined;
+  m ? (m.width && m.height ? m.width / m.height : (shapes.get(m.path) ?? m.shape)) : undefined;
 const domain = (link: string) =>
   URL.canParse(link) ? new URL(link).hostname.replace(/^www\./, "") : link;
 

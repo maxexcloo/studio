@@ -27,6 +27,11 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 		f.mu.Unlock()
 		return err
 	}
+	copies, err := f.db.Upscales(ctx, account, id)
+	if err != nil {
+		f.mu.Unlock()
+		return err
+	}
 	paths, err := drop(ctx, account, id)
 	if err != nil {
 		f.mu.Unlock()
@@ -39,6 +44,9 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 	}
 	f.mu.Unlock()
 	store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: id})
+	for _, upscale := range copies {
+		store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: upscale.ID})
+	}
 	// The image an upscaled copy belongs to may now show another copy, or none.
 	if item.Action == "upscale" && item.ParentID != nil {
 		if parent, err := f.db.Media(ctx, account, *item.ParentID); err == nil {

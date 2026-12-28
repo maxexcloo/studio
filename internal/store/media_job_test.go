@@ -71,6 +71,33 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 	}
 }
 
+// Bulk drafts made before images remembered being one are marked by the account's setting then, and no
+// other account's or smaller run's are.
+func TestEarlierBulkDraftsAreMarked(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := Open(ctx, databaseBefore(t, "144", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+		`INSERT INTO account_preferences VALUES (1,'{"draftBulkMin":10}'),(2,'{"draftBulkMin":0}')`,
+		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,group_id) VALUES
+			(1,1,'image','m','{"n":10}','done',0,0,NULL),(2,1,'image','m','{"n":6}','done',0,0,2),(3,1,'image','m','{"n":4}','done',0,0,2),
+			(4,1,'image','m','{"n":4}','done',0,0,NULL),(5,2,'image','m','{"n":10}','done',0,0,NULL)`,
+		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id)
+			SELECT id,account_id,'image',id||'.png',1,1,0,'image/png','','',0,id FROM jobs`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for id, want := range map[int64]bool{1: true, 2: true, 3: true, 4: false, 5: false} {
+		account := int64(1)
+		if id == 5 {
+			account = 2
+		}
+		if got, err := db.IsDraft(ctx, account, id); err != nil || got != want {
+			t.Errorf("image %d: draft %v, %v; want %v", id, got, err, want)
+		}
+	}
+}
+
 // databaseBefore makes a database migrated only up to the core migration named before, holding
 // the given statements.
 func databaseBefore(t *testing.T, before string, statements ...string) string {

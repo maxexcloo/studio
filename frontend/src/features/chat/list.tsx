@@ -9,7 +9,8 @@ import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
+import { FilterFacets, ModelChoices } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SelectionBar } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
@@ -71,6 +72,7 @@ export function ChatList() {
   return (
     <SidebarList
       label="Chats"
+      place="chat:list"
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] })}
       search={
         <SearchField

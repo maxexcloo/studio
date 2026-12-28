@@ -58,6 +58,8 @@ type postMedia struct {
 	Thumbnail string `json:"thumbnail"`
 	Width     int    `json:"width,omitempty"`
 	Height    int    `json:"height,omitempty"`
+	// Shape is its still's width over height, where Studio has made that already.
+	Shape float64 `json:"shape,omitempty"`
 	// Caption is a gallery image's own, which only the post's page carries.
 	Caption string `json:"caption,omitempty"`
 	// MediaID is the account's gallery item, once imported.
@@ -329,6 +331,9 @@ func (s *service) listing(ctx context.Context, a store.Account, in listingQuery)
 	for _, each := range page.Items {
 		if shown := each.Media; len(shown) > 0 && shown[0].still != "" {
 			stills = append(stills, shown[0].still)
+			if w, h := s.Media.RemoteThumbSize(shown[0].still); h > 0 {
+				shown[0].Shape = float64(w) / float64(h)
+			}
 		}
 	}
 	if err := s.markImported(ctx, a, page.Items); err != nil {

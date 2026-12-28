@@ -167,7 +167,8 @@ export function readAddress(address: string): Address {
 export type Link =
   | { post: { id: string; subreddit?: string } }
   | { share: { subreddit: string; code: string } }
-  | { place: string; sort?: Sort; period?: Period; q?: string };
+  | { place: string; sort?: Sort; period?: Period }
+  | { place: string; q: string; everywhere: boolean; searchSort?: SearchSort; period?: Period };
 
 /** A Reddit path on the Redlib Studio links to, else on reddit.com. */
 export const redditUrl = (redlib: string | undefined, path: string) =>
@@ -209,14 +210,20 @@ export function redditLink(text: string, redlib?: string): Link | undefined {
       },
     };
   const period = key(PERIODS, url.searchParams.get("t"));
-  const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
-  if (sub)
+  const q = url.searchParams.get("q")?.trim();
+  const search = q && /^(?:\/r\/([\w+-]+))?\/search(?:\/|$)/i.exec(path);
+  if (search) {
+    const place = search[1] ? `/r/${search[1]}` : "";
     return {
-      place: `/r/${sub[1]}`,
-      sort: key(SORTS, sub[2]?.toLowerCase()),
+      place,
+      q,
+      everywhere: !searchable(place),
+      searchSort: key(SEARCH_SORTS, url.searchParams.get("sort")),
       period,
-      ...(sub[2] === "search" && { q: url.searchParams.get("q") ?? "" }),
     };
+  }
+  const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
+  if (sub) return { place: `/r/${sub[1]}`, sort: key(SORTS, sub[2]?.toLowerCase()), period };
   const user = /^\/u(?:ser)?\/([\w-]{1,20})/i.exec(path)?.[1];
   if (user)
     return {
@@ -266,21 +273,28 @@ export function feedId(name: string, taken: string[]) {
 
 /**
  * Feeds read from lines such as `Name: a+b+c`, a Redlib or Reddit link to several subreddits, or a
- * bare `a+b+c`, which is named for its first subreddits. A line naming a feed there already adds to it.
+ * bare `a+b+c`, which is named for its first subreddits. A line naming a feed there already adds to it, and one of a user followed
+ * already changes nothing.
  */
 export function importFeeds(text: string, feeds: RedditFeed[]) {
   const next = feeds.map((f) => ({ ...f }));
   let read = 0;
   for (const line of text.split("\n")) {
-    const named = /^\s*([^:]{1,80}?)\s*:\s*(?!\/\/)(.+)$/.exec(line);
+    // The last colon ends the name, which may hold others; a link's own never does.
+    const named = /^\s*((?:(?!:\/\/).){1,80}\S|\S)\s*:\s*(?!\/\/)(.+)$/.exec(line);
     const user = /^u\/([\w-]{1,20})$/.exec(named?.[2]?.trim() ?? "")?.[1];
     const subreddits = user ? [] : names(named?.[2] ?? line);
     if (!user && !subreddits.length) continue;
     const name = named?.[1] ?? subreddits.slice(0, 2).join(" & ");
     read++;
-    const same = next.find((f) => f.name.toLowerCase() === name.toLowerCase() && !f.user && !user);
-    if (same) same.subreddits = [...new Set([...(same.subreddits ?? []), ...subreddits])];
-    else
+    if (user && next.some((f) => f.user?.toLowerCase() === user.toLowerCase())) continue;
+    const there = next.filter((f) => f.name.toLowerCase() === name.toLowerCase() && !f.user);
+    const lacks = (f: RedditFeed) =>
+      subreddits.filter((s) => !f.subreddits?.some((had) => had.toLowerCase() === s));
+    if (!user && there.length) {
+      if (there.every((f) => lacks(f).length))
+        there[0]!.subreddits = [...(there[0]!.subreddits ?? []), ...lacks(there[0]!)];
+    } else
       next.push({
         id: feedId(
           name,

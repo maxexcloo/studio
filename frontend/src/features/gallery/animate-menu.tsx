@@ -68,8 +68,8 @@ function useAnimateSettings() {
 }
 
 /**
- * How the assistant animates an item: at once, or, with Review Prompt on, from the motion prompt it
- * writes in the Review Prompt dialog. Without the assistant a motion runs as written.
+ * How the assistant animates an item: at once, or, with Check Prompt on, from the motion prompt it
+ * writes in the Check Prompt dialog. Without the assistant a motion runs as written.
  */
 export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
   const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;
@@ -190,5 +190,8 @@ export function useAnimateMenu(
   };
   const canCompose = (m: StoreMedia) => animating.videoModels(m).length > 0;
   const inComposer = (m: StoreMedia) => void (canCompose(m) && compose(m));
-  return Object.assign(menu, { canCompose, inComposer });
+  // The assistant finds each item's motion in its picture, which needs no template chosen.
+  const canRunAll = (m: StoreMedia) => writing() && canCompose(m);
+  const runAll = (batch: Batch) => animating.runAll(batch, {}, "");
+  return Object.assign(menu, { canCompose, inComposer, canRunAll, runAll });
 }

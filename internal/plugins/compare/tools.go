@@ -110,16 +110,16 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			}
 			args.Prompt = cmp.Or(strings.TrimSpace(args.Prompt), item.Prompt)
 			if args.Vary != nil {
-				inherit(&args.Vary.Base, item, s.providerFor)
+				inherit(&args.Vary.Base, item, s.Queue.ProviderOf)
 			}
 			if args.Matrix != nil {
-				inherit(&args.Matrix.Base, item, s.providerFor)
+				inherit(&args.Matrix.Base, item, s.Queue.ProviderOf)
 				if len(args.Matrix.Prompts) == 0 && args.Prompt != "" {
 					args.Matrix.Prompts = []string{args.Prompt}
 				}
 			}
 			for i := range args.Variants {
-				inherit(&args.Variants[i], item, s.providerFor)
+				inherit(&args.Variants[i], item, s.Queue.ProviderOf)
 			}
 		}
 		if err := s.namedModels(ctx, a, args.Variants, args.Vary); err != nil {

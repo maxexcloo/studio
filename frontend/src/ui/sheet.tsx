@@ -3,8 +3,9 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
+import { holdHeight } from "../lib/held";
 import { createSheetMotion } from "../lib/sheet";
-import { desktop } from "../lib/viewport";
+import { desktop, keyboard } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -22,8 +23,10 @@ type SheetProps = {
   actions?: JSX.Element;
   /** Where the panel sits on desktop, right being a centred modal; phones always use a bottom sheet. */
   placement?: "bottom" | "right";
-  /** Full height rather than fitting its content. */
+  /** Never shrinks while open, so a search narrowing its list leaves it be; on the right, a desktop's modal is of fixed height. */
   tall?: boolean;
+  /** Of fixed height, for content that fills it: the height it had or, while the keyboard is up, all the room above that. */
+  fill?: boolean;
   /** No title row: the title names it for assistive tech alone. */
   untitled?: boolean;
   /** Its route opens and closes it, so Back already does. */
@@ -134,7 +137,13 @@ function Panel(
       class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
-        ref={props.motion.panel}
+        ref={[
+          props.motion.panel,
+          holdHeight(
+            () => !!props.tall,
+            () => !!props.fill,
+          ),
+        ]}
         {...backdropped}
         onInteractOutside={topOnly(() => frame)}
         // On phones the panel rather than its first field, so the keyboard stays closed.
@@ -145,6 +154,11 @@ function Panel(
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:rounded-3xl",
           { "pointer-events-none": props.exiting },
+          props.fill
+            ? keyboard()
+              ? "h-[calc(var(--visual-viewport-height)-2.5rem)]"
+              : "h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]"
+            : props.tall && "min-h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]",
           props.wide ? "md:max-w-(--composer-width)" : "md:max-w-xl",
         ]}
       >

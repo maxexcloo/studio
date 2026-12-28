@@ -1,5 +1,4 @@
-import { writeBrief } from "../../queries/dream-projects";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useWrites, writeBrief } from "../../queries/dream-projects";
 import { WrittenArea } from "../../ui/written-area";
 
 /** One text of a project's brief, which Studio writes from the project's name and Brief. */
@@ -12,8 +11,10 @@ export function BriefField(props: {
   onChange: (value: string) => void;
   rows: number;
   placeholder: string;
+  /** Being written from elsewhere. */
+  pending?: boolean;
 }) {
-  const me = useMe();
+  const writes = useWrites();
   const write = async () => {
     const sent = { name: props.name, brief: props.brief, value: props.value };
     const text = await writeBrief(props.field, sent);
@@ -26,7 +27,8 @@ export function BriefField(props: {
       onChange={props.onChange}
       rows={props.rows}
       placeholder={props.placeholder}
-      write={hasPlugin(me, "chat") ? write : undefined}
+      write={writes() ? write : undefined}
+      pending={props.pending}
       disabled={!(props.name.trim() || props.brief.trim() || props.value.trim())}
     />
   );

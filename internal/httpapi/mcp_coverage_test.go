@@ -183,7 +183,6 @@ var reach = map[string]string{
 	"POST /api/plugins/dream/visit":                            "no: marks Dream seen, the page's own state",
 	"PUT /api/plugins/dream/allocation":                        "judge_dream",
 	"POST /api/plugins/dream/reset-limit":                      "judge_dream",
-	"PUT /api/plugins/dream/cards/{id}/notes":                  "judge_dream",
 	"PUT /api/plugins/dream/cards/{id}/verdict":                "judge_dream",
 	"DELETE /api/plugins/dream/cards/{id}/verdict":             "judge_dream",
 	"POST /api/plugins/dream/cards/{id}/more":                  "judge_dream",
@@ -261,9 +260,10 @@ var reach = map[string]string{
 	"POST /api/plugins/reddit/posts/{id}/import":       "reddit_save",
 
 	"POST /api/plugins/shares/chats/{chat}":         "share",
-	"DELETE /api/plugins/shares/chats/{chat}":       "share",
+	"DELETE /api/plugins/shares/chats/{chat}":       "shared_links",
+	"DELETE /api/plugins/shares/links/{link}":       "shared_links",
 	"POST /api/plugins/shares/media/{id}":           "share",
-	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
+	"DELETE /api/plugins/shares/media/{id}/{share}": "shared_links",
 
 	"POST /api/plugins/storyboard/storyboards":                     "storyboard",
 	"PATCH /api/plugins/storyboard/storyboards/{id}":               "storyboard",

@@ -328,7 +328,8 @@ export default function Reddit() {
             onImport={pictured().some((p) => !allImported(p)) ? importSelected : undefined}
             importing={importing()}
             liked={reddit.liked(chosen())}
-            collections={() => reddit.likeItems(chosen())}
+            onLike={() => reddit.toggleLike(chosen())}
+            collections={() => reddit.collectionItems(chosen())}
             hides={() => chosen().map(reddit.hideOf)}
             project={pictured().length ? toProject(reddit.postsToAdd(pictured())) : []}
             onDone={() => setSelected(undefined)}
@@ -348,9 +349,8 @@ export default function Reddit() {
               posts={posts()}
               scope={`${path()} ${spot().show}`}
               active={!viewing() && !linked() && !reading()}
-              hasMore={!!listing.hasNextPage && !dry()}
+              pages={{ more: listing, paused: !!listing.hasNextPage && dry() }}
               reddit={reddit}
-              onLow={more}
               onUndoReady={(run) => setReviewUndo(() => run)}
               onZoom={(p) => openPost(p)}
               onLeave={() => setReviewing(false)}

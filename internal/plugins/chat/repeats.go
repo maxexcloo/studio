@@ -122,7 +122,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
-	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(len(positions))), 1)
+	ctx = radiance.WithPrompts(ctx, len(positions))
 	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
@@ -142,12 +142,6 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 		return nil, err
 	}
 	return withPrompts(args, prompts)
-}
-
-// rewriteTokens caps a reply rewriting count prompts, which a reasoning model spends partly on
-// thinking.
-func rewriteTokens(count int) int {
-	return min(16000, max(2000, 500+count*350))
 }
 
 // chatSchema offers generate's repeat and scenes arguments, which only Chat reads, words count for

@@ -15,13 +15,15 @@ import type { StoreJob } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
+import { leftAt, onLeave } from "../../lib/left";
 import { desktop } from "../../lib/viewport";
-import { shared } from "../../queries/client";
+import { queryClient, ready, shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { useObserved, useObservedPages } from "../../queries/observed";
 import { useMe, usePreferences } from "../../queries/settings";
+import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { page, TABS } from "../shell/pages";
@@ -29,6 +31,7 @@ import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { filterOf, meaningFilter, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
+import type { Place } from "./hold-place";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Review } from "./review-preload";
@@ -37,12 +40,14 @@ import { Skeleton } from "./skeleton";
 import {
   byDay,
   choices,
+  GALLERIES,
   columnsOf,
   pile,
   setPile,
   setTransient,
   transient,
   type Kind,
+  type Transient,
   galleryPage,
 } from "./state";
 import { galleryShow } from "./view-menu";
@@ -50,6 +55,20 @@ import { galleryShow } from "./view-menu";
 // The scrubber shows only on long lists by date, so its code waits for one.
 const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
+/** A list as a reload finds it again: the tile it held, how much had loaded, and any date jump. */
+type Left = Place & { list: string; loaded: number; jump: Transient["jump"] };
+/** The list without a date jump, which moves where it starts rather than what it holds. */
+const whole = (kind: Kind) =>
+  filterOf(kind, choices(kind), { ...transient(kind), jump: undefined });
+// A date jump the page was left in goes back before any list is read.
+const lefts = new Map(
+  (Object.keys(GALLERIES) as Kind[]).map((kind) => {
+    const left = leftAt<Left>(kind);
+    if (left?.jump && left.list === JSON.stringify(whole(kind)))
+      setTransient(kind, { ...transient(kind), jump: left.jump });
+    return [kind, left] as const;
+  }),
+);
 const ACTIVE = ["queued", "running", "cancelling"];
 
 /** Active upscale jobs shared across mounted galleries so non-upscale job ticks never wake them. */
@@ -74,20 +93,31 @@ export function Results(props: {
   days: { period: string; items: number }[] | undefined;
 }) {
   const c = () => choices(props.kind);
+  // Once, for the list the page was left on.
+  const back = untrack(() => {
+    const left = lefts.get(props.kind);
+    lefts.delete(props.kind);
+    return left?.list === JSON.stringify(whole(props.kind)) ? left : undefined;
+  });
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
+  const review = () => c().view === "review";
   const label = () => TABS[galleryPage(props.kind)].label;
+  const collections = useCollections();
+  const collectionGone = () =>
+    c().view.startsWith("collection:") &&
+    ready(collections)?.every((x) => `collection:${x.id}` !== c().view);
   // Items before a date jump in the list's order, read backwards from the jump; without a jump this is the main list's own (cached) query.
-  const newer = useMediaList(() => {
-    const t = transient(props.kind);
+  const newerFilter = (t: Transient) => {
     if (!t.jump) return filterOf(props.kind, c(), t);
-    const rest = filterOf(props.kind, c(), { ...t, jump: undefined });
+    const rest = whole(props.kind);
     return c().sort === "oldest"
       ? { ...rest, until: String(t.jump.from), sort: "newest" }
       : { ...rest, from: String(t.jump.until), sort: "oldest" };
-  });
+  };
+  const newer = useMediaList(() => newerFilter(transient(props.kind)));
   const me = useMe();
   const upscales = activeUpscales(),
     prefs = usePreferences(),
@@ -104,6 +134,27 @@ export function Results(props: {
   };
   const dealt = useMediaList(() =>
     opened() ? pileFilter(opened()!) : filterOf(props.kind, c(), transient(props.kind)),
+  );
+  // After a reload the list loads as far as the tile it was left at before any show, with a page after
+  // it as had loaded, or the view couldn't scroll there; or a page past what had, should it have gone.
+  const reach = ({ id, loaded }: Left) => {
+    const at = listedItems().findIndex((m) => m.id === id);
+    return at < 0 ? loaded + 100 : Math.min(loaded, at + 100);
+  };
+  const returning = createMemo<boolean>(
+    (was = !!back) =>
+      was &&
+      !review() &&
+      // A date picked meanwhile leaves the place for another list.
+      jumped()?.day === back!.jump?.day &&
+      // First, as reading the items waits for the first page, before which there is no next.
+      listedItems().length < reach(back!) &&
+      list.hasNextPage &&
+      !list.isFetchNextPageError,
+  );
+  createEffect(
+    () => returning() && !list.isFetchingNextPage,
+    (on) => void (on && more()),
   );
   // Its items follow its tile, all but the one the tile shows.
   const fanned = createMemo(() => {
@@ -124,7 +175,6 @@ export function Results(props: {
     () => !!opened(),
     () => setPile(props.kind),
   );
-  const review = () => c().view === "review";
   // What the search describes follows what its words find, once all of that has loaded, so it never
   // holds that up.
   const meaning = createMemo(
@@ -160,6 +210,18 @@ export function Results(props: {
         .map((item) => ({ type: "media" as const, item, under: "Similar" })),
     ];
   });
+  createEffect(
+    () => props.kind,
+    (kind) =>
+      onLeave(kind, () => {
+        const at = !review() && shown() && (returning() ? back : grid?.held());
+        // On its way to another day, the tile held is still the last list's.
+        if (!at || jumping()) return;
+        const { id, top } = at;
+        const list = JSON.stringify(whole(kind));
+        return { id, top, list, loaded: listedItems().length, jump: jumped() } satisfies Left;
+      }),
+  );
   // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
   // other pages' code and data are fetched, so they don't compete with the first screen.
   const [thumbs, setThumbs] = createSignal(false);
@@ -206,6 +268,7 @@ export function Results(props: {
   // that list arrives the one before it still shows, so a day picked there must replace the jump
   // on its way rather than scroll what it is about to take the place of.
   let restart: string | undefined;
+  let jumps: { day: string; queryKey: readonly unknown[] }[] = [];
   const jump = (day: string) => {
     if ((!restart || grid?.hasDay(restart)) && grid?.scrollToDay(day)) return;
     restart = undefined;
@@ -216,16 +279,35 @@ export function Results(props: {
     }
     restart = day;
     const [y, m, d] = day.split("-").map(Number);
-    setTransient(props.kind, {
+    const to = {
       ...transient(props.kind),
       jump: {
         day,
         from: new Date(y, m - 1, d).getTime(),
         until: new Date(y, m - 1, d + 1).getTime(),
       },
-    });
+    };
+    setTransient(props.kind, to);
+    jumps = jumps.filter((j) => j.day !== day);
+    for (const filter of [filterOf(props.kind, c(), to), newerFilter(to)])
+      jumps.push({ day, queryKey: queries.media(filter).queryKey });
     props.scroller().scrollTo({ top: 0 });
   };
+  const jumping = () => {
+    const day = jumped()?.day;
+    return !!day && !grid?.hasDay(day) && list.isFetching && !list.isFetchingNextPage;
+  };
+  // A day's lists go once another day's have taken their place: a long look by date passes many.
+  createEffect(
+    () => jumped()?.day,
+    (day) => {
+      jumps = jumps.filter((j) => {
+        if (j.day === day || j.day === restart) return true;
+        queryClient.removeQueries({ exact: true, queryKey: j.queryKey, type: "inactive" });
+        return !!queryClient.getQueryState(j.queryKey);
+      });
+    },
+  );
   return (
     <Show
       when={c().view !== "review"}
@@ -260,6 +342,10 @@ export function Results(props: {
             </Match>
             <Match when={meaning() && described.isLoading}>
               <LoadingState label="Searching" />
+            </Match>
+            {/* A saved view outlives the collection it was saved in. */}
+            <Match when={collectionGone()}>
+              <Empty>Collection Deleted</Empty>
             </Match>
             <Match when={narrowed(props.kind)}>
               <Empty>No Matches</Empty>
@@ -299,7 +385,7 @@ export function Results(props: {
       >
         {/* The grid waits for the timeline: the scrubber it may bring narrows the grid. */}
         <Show
-          when={props.days}
+          when={props.days && !returning()}
           fallback={
             <Skeleton
               columns={columnsOf(c())}
@@ -345,6 +431,7 @@ export function Results(props: {
               pile={opened()?.id}
               dealtEnd={fanned().length ? { id: fanned().at(-1)!.id, load: moreDealt } : undefined}
               jump={jumped()?.day}
+              back={back}
               ref={(g) => (grid = g)}
             />
           </div>
@@ -373,6 +460,7 @@ export function Results(props: {
             shown={shown()}
             place={(top) => grid?.place(top)}
             jump={jump}
+            jumping={jumping}
           />
         </Loading>
       </Show>

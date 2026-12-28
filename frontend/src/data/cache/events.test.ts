@@ -264,7 +264,7 @@ test("a read of several jobs follows each job after the job's own entry has gone
 test("a cloud fallback updates the job with its message", () => {
   const client = new QueryClient();
   client.setQueryData(keys.job(4), job(4, { updatedAt: 10 }));
-  const message = "Switched to Flux 2 at the cloud limit";
+  const message = "Switched from Flux 2 at the cloud limit";
   send(client, {
     payload: job(4, { fallback: message, model: "qwen-image", updatedAt: 20 }),
     type: "job.fallback",
@@ -356,12 +356,14 @@ test("media changes refresh gallery facets once they settle", () => {
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {
   const client = seed([{}, { collection: "a" }, { collection: "b" }], pages([[media(1)]]));
   client.setQueryData(keys.collections, []);
+  client.setQueryData(keys.views, []);
   send(client, {
-    payload: { count: 1, id: "a", name: "A" },
+    payload: { count: 1, kinds: { image: 1 }, id: "a", name: "A" },
     type: "gallery.collection.saved",
   });
   const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
   expect(stale(keys.collections)).toBe(true);
+  expect(stale(keys.views)).toBe(true);
   expect(stale(keys.media({ collection: "a" }))).toBe(true);
   expect(stale(keys.media({ collection: "b" }))).toBe(false);
   expect(stale(keys.media({}))).toBe(false);

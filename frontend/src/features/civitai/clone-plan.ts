@@ -6,8 +6,9 @@ import type {
   StoreCharacter,
   StoreJobInputInput,
 } from "../../api/types.gen";
+import { askAssistant } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
-import { matchInstalledLora, stripLoraTags } from "../browse/prompt";
+import { isLora, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { referencesOf, withCharacter } from "../composer/character-prompt";
 import { OFF } from "../composer/enhance";
 import { aspectOf, dimensions, slots, usualPixels } from "../composer/profile";
@@ -23,8 +24,6 @@ export type CloneLora = {
   triggers?: string[];
 };
 
-const LORA = /^(lora|locon|dora|lyco)/i;
-
 /** The LoRAs an item used, matched to those installed here by Civitai version, else by name. */
 export function cloneLoras(
   made: CivitaiGeneration | undefined,
@@ -34,7 +33,7 @@ export function cloneLoras(
   return (made?.resources ?? []).flatMap((r, i) => {
     const ref = String(r.versionId ?? r.hash ?? "");
     const model = ref ? named.find((n) => n.ref === ref) : undefined;
-    if (!LORA.test(model?.type ?? r.type ?? "")) return [];
+    if (!isLora(model?.type ?? r.type)) return [];
     const own = model
       ? library.find((l) => l.installed && l.id === model.libraryId)
       : matchInstalledLora(r.name, library);
@@ -52,6 +51,31 @@ export function cloneLoras(
       triggers: model?.triggers?.length ? model.triggers : undefined,
     };
   });
+}
+
+/** The prompt with a character in place of whoever it shows, as `writer` rewrites it for the model. */
+export async function recast(
+  c: StoreCharacter,
+  prompt: string,
+  generationModel: string,
+  writer: string,
+  signal?: AbortSignal,
+) {
+  const out = await askAssistant(
+    {
+      action: "ask-change",
+      change: `Replace the main subject with the character below, leaving nothing of the original subject's identity, face, hair or body. Keep the pose, action, setting, framing, style, any clothing the character's description doesn't mention and any trigger words. The character: ${c.appearance.trim()}`,
+      generationModel,
+      mode: "recreate",
+      model: writer,
+      prompt,
+    },
+    signal,
+  );
+  const next = out.patch?.prompt;
+  if (typeof next !== "string" || !next.trim())
+    throw new Error(`Couldn't put ${c.name} in this prompt. Try again.`);
+  return next;
 }
 
 /** Studio's request for an item on a model: its prompt and shape, and its steps and guidance where `same` model made it. */

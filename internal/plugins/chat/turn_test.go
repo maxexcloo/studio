@@ -140,9 +140,8 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
 	}
 	if !strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "split them into sequential generate calls") ||
-		!strings.Contains(r.system, "call taste first") {
-		t.Fatalf("the assistant was not told to batch generate calls, read taste first, and call LoRA tools only before generate: %q", r.system)
+		!strings.Contains(r.system, "split them into sequential generate calls") {
+		t.Fatalf("the assistant was not told to batch generate calls and call LoRA tools only before generate: %q", r.system)
 	}
 }
 
@@ -601,8 +600,8 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	}
 }
 
-// Chat mentions Civitai and Reddit in its system instruction only while those plugins are on.
-func TestChatInstructionMentionsCivitaiAndRedditOnlyWhenEnabled(t *testing.T) {
+// Chat mentions a plugin's tools in its system instruction only while that plugin is on.
+func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	check := func(enabled ...string) string {
 		s := &service{Services: plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}}
@@ -611,6 +610,10 @@ func TestChatInstructionMentionsCivitaiAndRedditOnlyWhenEnabled(t *testing.T) {
 	none := strings.ToLower(check())
 	if strings.Contains(none, "civitai") || strings.Contains(none, "reddit") {
 		t.Fatalf("disabled plugins were mentioned in instruction: %q", none)
+	}
+	// Taste's tool isn't offered while Taste is off.
+	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
+		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
 	}
 	onlyCivitai := check("civitai")
 	if !strings.Contains(onlyCivitai, "civitai_look") || !strings.Contains(onlyCivitai, "civitai_install") || strings.Contains(strings.ToLower(onlyCivitai), "reddit") {
@@ -986,5 +989,54 @@ func TestChoreModelRouting(t *testing.T) {
 	s.Radiance = radiance.New(srv.URL, "")
 	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
 		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
+	}
+}
+
+// Chat is told the day where the person is and runs its tools in that time zone, which the message
+// carries, so a queued or resumed turn keeps it.
+func TestChatKnowsThePersonsDay(t *testing.T) {
+	t.Parallel()
+	asked := make(chan string, 8)
+	turns := make(chan plugin.ChatTurn, 16)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if messages[len(messages)-1].Role == "user" && strings.HasPrefix(messages[0].Content, "You are the Studio assistant.") {
+			asked <- messages[len(messages)-1].Content
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "search", Arguments: "{}"}}}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Two pictures."}, nil
+	}, func(kind string, value any) {
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
+		}
+	})
+	zones := make(chan string, 1)
+	s.Tools = map[string]plugin.Tool{"search": {InputSchema: json.RawMessage(`{"type":"object"}`),
+		Call: func(ctx context.Context, _ store.Account, _ json.RawMessage) (any, error) {
+			zones <- s.Zone(ctx).String()
+			return []string{}, nil
+		}}}
+	// 14 hours ahead of UTC, it is already tomorrow there for most of the day.
+	const zone = "Pacific/Kiritimati"
+	there, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := func() string { return time.Now().In(there).Format("Monday, 2 January 2006") }
+	before := day()
+	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make today?"}, TimeZone: zone}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for turn := range turns {
+		if turn.Status != "running" {
+			break
+		}
+	}
+	if said := <-asked; !strings.Contains(said, before) && !strings.Contains(said, day()) {
+		t.Errorf("Chat was not told it is %s: %q", before, said)
+	}
+	if got := <-zones; got != zone {
+		t.Errorf("the tool ran in %s", got)
 	}
 }

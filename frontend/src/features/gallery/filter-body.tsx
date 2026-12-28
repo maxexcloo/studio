@@ -4,7 +4,8 @@ import type { StoreFacetValue } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Empty, LoadingState } from "../../ui/empty";
-import { FacetChoices, type FilterFacet, RATING_OPTIONS } from "../../ui/filter-popup";
+import { FacetChoices, type FilterFacet } from "../../ui/filter-facets";
+import { RATING_OPTIONS } from "../../ui/filter-popup";
 import { Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { FacetValues } from "./facet-values";
@@ -174,9 +175,10 @@ export function FilterBody(props: { kind: Kind }) {
       <Guard compact what="the other filters">
         <facets.Failure />
       </Guard>
+      {/* The fade at its foot sits in the panel's own padding, adding no height. */}
       <div
         aria-hidden="true"
-        class="pointer-events-none sticky -bottom-4 -mx-4 h-6 bg-linear-to-t from-overlay to-transparent"
+        class="pointer-events-none sticky -bottom-4 -mx-4 -my-4 h-6 bg-linear-to-t from-overlay to-transparent"
       />
     </Show>
   );

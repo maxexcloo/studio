@@ -1,9 +1,11 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -63,22 +65,23 @@ func userError(err error) error {
 	switch {
 	case radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
 		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return errors.New(radiance.BillingErrorMessage)
+		return queue.Reason{Text: radiance.BillingErrorMessage}
 	case upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504:
 		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return errors.New(radiance.GatewayErrorMessage)
+		return queue.Reason{Text: radiance.GatewayErrorMessage}
 	case upstream.Status == 401:
 		slog.Warn("Cloud provider authentication error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return errors.New("The cloud provider refused Studio's credentials")
+		return queue.Reason{Text: "The cloud provider refused Studio's credentials"}
 	case upstream.Status >= 500:
 		slog.Warn("Cloud provider error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return errors.New("The cloud provider could not complete this request")
+		return queue.Reason{Text: "The cloud provider could not complete this request"}
 	case upstream.Status >= 400 && upstream.Status < 500:
-		if safe := radiance.SafeMessage(upstream.Message); safe != "" {
-			return errors.New("The provider refused this: " + radiance.Truncate(safe, 240))
+		said := cmp.Or(radiance.Truncate(radiance.SafeMessage(upstream.Message), 240), "no reason given")
+		if refusal(err) == queue.FallbackRefused {
+			return fmt.Errorf("%w: %s", queue.ErrContent, said)
 		}
 		slog.Warn("Cloud provider refusal", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return errors.New("The cloud provider refused this request")
+		return queue.Reason{Text: "The cloud provider refused this request — check its settings", Err: errors.New(said)}
 	}
 	return err
 }

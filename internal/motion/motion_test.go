@@ -161,6 +161,41 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	}
 }
 
+// Slow wording is refused by name in a clip's action alone, unless the request asks for it.
+func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
+	t.Parallel()
+	h3 := func(action string) string {
+		return "integrated_multimodal_description: [Shot 1] " + action + "\n\noverall_soundscape: Waves slowly lap the pier.\n\nnon_diegetic_music: A slow drift of strings."
+	}
+	for _, c := range []struct {
+		name   string
+		brief  Brief
+		prompt string
+		// want are the words the refusal names, none for a prompt that passes.
+		want []string
+	}{
+		{"names each word once", Brief{}, "She turns slowly, then slowly lingers.", []string{`"slowly"`, `"lingers"`}},
+		{"enclosing quotes", Brief{}, `"She turns slowly."`, []string{`"slowly"`}},
+		{"good wording", Brief{}, "She gently sets the cup down while the cat stays still, then it leaps.", nil},
+		{"frozen background", Brief{}, "She runs while the background stays still.", []string{`"background stays still"`}},
+		{"speech", Brief{}, `The coach says, "Now breathe in slowly." and claps.`, nil},
+		{"sound", Brief{}, "He opens the door as the music slowly swells.", nil},
+		{"H3 speech and sound", Brief{Family: H3Family}, h3("The coach (S1) says: <d>[English] Go slowly.</d>"), nil},
+		{"H3 action", Brief{Family: H3Family}, h3("The coach rises slowly."), []string{`"slowly"`}},
+		{"asked in the instruction", Brief{Theme: "Instruction: she walks off slowly"}, "She walks away slowly in slow motion.", nil},
+		{"the request's own wording", Brief{Theme: "The camera lingers on her hands."}, "The camera, lingering on her hands, slowly tilts.", []string{`"slowly"`}},
+		{"ruled out", Brief{Theme: "Dance. Avoid slow motion or bullet time."}, "She spins in slow motion.", []string{`"slow motion"`}},
+		{"ruled out by a modifier", Brief{Modifiers: []string{"Real-time speed, no slow motion"}}, "She spins slowly.", []string{`"slowly"`}},
+		{"asked beside another exclusion", Brief{Theme: "No music, play it in slow motion."}, "She spins in slow motion.", nil},
+		{"only in the context", Brief{Context: "User request in chat: the slowly sinking ship"}, "She turns slowly.", []string{`"slowly"`}},
+	} {
+		got := c.brief.Check(&Written{Prompt: c.prompt})
+		if len(c.want) == 0 && got != "" || len(c.want) > 0 && !strings.Contains(got, "says "+strings.Join(c.want, ", ")+", but") {
+			t.Errorf("%s: got %q, want %v refused", c.name, got, c.want)
+		}
+	}
+}
+
 // A long clip is a scene of several beats, with more shots and words than a moment holds, and
 // must never contradict multi-beat progression with single-take rules.
 func TestLongClipsAreScenes(t *testing.T) {
@@ -274,5 +309,23 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	noEnd := "integrated_multimodal_description: [Shot 1] The keeper shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	if got := bridge.Check(&Written{Prompt: noEnd}); !strings.Contains(got, "<Picture 2>") {
 		t.Errorf("H3 bridge without <Picture 2> should be rejected, got %q", got)
+	}
+}
+
+// Beats grow with the clip, at about one every 2 to 3 seconds, and an instruction brings its own.
+func TestBeatsFollowTheLengthAndTheInstruction(t *testing.T) {
+	t.Parallel()
+	for seconds, want := range map[float64][2]int{4: {2, 2}, 5: {2, 3}, 8: {2, 3}, 10: {3, 4}, 15: {4, 5}, 30: {4, 6}, 40: {6, 8}} {
+		if least, most := Beats(seconds); [2]int{least, most} != want {
+			t.Errorf("a %g second clip holds %d to %d beats, want %v", seconds, least, most, want)
+		}
+	}
+	told := Brief{Model: "LTX", Seconds: 10, Opening: &store.Media{Kind: "image"}, Theme: "Instruction: A gull lands. He slips.", Directed: true}
+	if got := told.Instruction(); !strings.Contains(got, "Build every event the person's instruction names, in its order") || !strings.Contains(got, "up to 4 connected") {
+		t.Errorf("a directed clip's instruction:\n%s", got)
+	}
+	told.Directed = false
+	if got := told.Instruction(); strings.Contains(got, "every event the person's instruction names") {
+		t.Errorf("a template's clip should build its own beats:\n%s", got)
 	}
 }

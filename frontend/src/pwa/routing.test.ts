@@ -17,6 +17,7 @@ test("navigations use the shell, hashed assets the cache and everything else the
     "/admin/radiance",
     "/admin/radiance/",
     "/admin/radiance/history",
+    "/api/auth/return?to=%2Fchat",
     "/api/events",
     "/api/media/1/file",
     "/share/abc",
@@ -25,10 +26,7 @@ test("navigations use the shell, hashed assets the cache and everything else the
   ]) {
     expect(
       strategy(
-        request(
-          path,
-          path === "/share/abc" || path.startsWith("/admin/radiance") ? "navigate" : "cors",
-        ),
+        request(path, /^\/(share|admin\/radiance|api\/auth)/.test(path) ? "navigate" : "cors"),
         origin,
       ),
     ).toBeUndefined();

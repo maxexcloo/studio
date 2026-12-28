@@ -570,6 +570,18 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		))) = ?`, *filter.Video)
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
+		// The index leaves out most symbols, such as & and —, so beside words one counts only if it holds it.
+		symbols := []string{}
+		for _, word := range words {
+			if !strings.ContainsFunc(word, wordRune) {
+				symbols = append(symbols, word)
+			}
+		}
+		if len(symbols) == len(words) {
+			symbols = nil
+		} else {
+			words = slices.DeleteFunc(words, func(word string) bool { return !strings.ContainsFunc(word, wordRune) })
+		}
 		terms, values := make([]string, len(words)), []any{}
 		for i, word := range words {
 			// Each word matches as the start of one, so a search finds as it is typed.
@@ -587,7 +599,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 					WHERE length(term) BETWEEN ? AND ? AND typo(?, term)), ?) END`
 			values = append(values, lower, lower+"\U0010FFFF", exact, n-typos, n+typos, lower, exact)
 		}
-		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+strings.Join(terms, " || ' AND ' || ")+")", values...)
+		match := strings.Join(terms, " || ' AND ' || ")
+		for _, symbol := range symbols {
+			match += ` || CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ? ELSE '' END`
+			values = append(values, symbol, symbol+"\U0010FFFF", ` AND "`+strings.ReplaceAll(symbol, `"`, `""`)+`"*`)
+		}
+		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+match+")", values...)
 	}
 
 	return where, args
@@ -643,13 +660,47 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 
 // A nil verdict undoes the latest change for this item.
 func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string) (Media, error) {
-	var item Media
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	item, _, err := s.Rate(ctx, account, id, verdict)
+	return item, err
+}
+
+// Rate is Verdict, also answering the verdict the item had, which a bulk Undo gives back.
+func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {
+			return err
+		}
 		var err error
 		item, err = SetVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
-	return item, err
+	return item, was, err
+}
+
+// LikeImported likes an item imported from something its account liked, unless the account rated it
+// already. The outside like taught Taste, so this one doesn't teach it again.
+func (s *Store) LikeImported(ctx context.Context, account, id int64) (Media, bool, error) {
+	liked := false
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches)
+			SELECT id,verdict,?,0 FROM media WHERE id=? AND account_id=? AND verdict='neutral' AND deleted_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM media_verdicts WHERE media_id=media.id)`, time.Now().UnixMilli(), id, account)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		liked = true
+		_, err = tx.ExecContext(ctx, "UPDATE media SET verdict='star' WHERE id=?", id)
+		return err
+	})
+	if err != nil {
+		return Media{}, false, err
+	}
+	item, err := s.Media(ctx, account, id)
+	return item, liked, err
 }
 
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.
@@ -795,23 +846,19 @@ func namedSet(ctx context.Context, db interface {
 	return id, err
 }
 
-// IsBulkImage reports whether media was made by a bulk image run (a batch of more than one image
-// job, or a single image job that asked for more than one image).
-func (s *Store) IsBulkImage(ctx context.Context, account, id int64, minImages int) (bool, error) {
-	if minImages <= 0 {
-		return false, nil
-	}
-	var bulk bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
-		WHERE m.id = ?1 AND m.account_id = ?2 AND j.kind = 'image'
-		  AND (
-			coalesce(json_extract(j.request, '$.n'), 1) >= ?3
-			OR (SELECT coalesce(sum(coalesce(json_extract(j2.request, '$.n'), 1)), 0)
-				FROM jobs j2 WHERE j2.account_id = j.account_id AND j2.group_id = j.group_id AND j2.kind = 'image') >= ?3
-		  )
-	)`, id, account, minImages).Scan(&bulk)
-	return bulk, err
+// IsDraft reports whether an image was made small by a bulk run, whatever the account's setting is now.
+func (s *Store) IsDraft(ctx context.Context, account, id int64) (bool, error) {
+	var draft bool
+	err := s.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE id = ? AND account_id = ?", id, account).Scan(&draft)
+	return draft, err
+}
+
+// MaskedImage reports whether an image was made by an edit within a painted mask.
+func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
+	var masked bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
+	return masked, err
 }
 
 // HasDraftUpgrade reports whether an image already has a queued, running or finished upgrade of

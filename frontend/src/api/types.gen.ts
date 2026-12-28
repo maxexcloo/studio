@@ -345,6 +345,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/shares/links/{link}": {
+    params: { "link": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -601,6 +609,14 @@ export interface StudioRoutes {
     response: void;
     transport: "redirect";
   };
+  "GET /api/auth/return": {
+    params: Record<string, never>;
+    query: { "to"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "redirect";
+  };
   "GET /api/characters": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -639,6 +655,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreCollection> | null;
+    transport: "json";
+  };
+  "GET /api/gallery/collections/holding": {
+    params: Record<string, never>;
+    query: { "id"?: string | string[]; };
+    headers: Record<string, never>;
+    request: void;
+    response: Array<string> | null;
     transport: "json";
   };
   "GET /api/gallery/counts": {
@@ -747,7 +771,7 @@ export interface StudioRoutes {
   };
   "GET /api/library/export/{kind}": {
     params: { "kind": string; };
-    query: { "after"?: string; "q"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: LibraryExported;
@@ -1235,7 +1259,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1255,6 +1279,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamDeckCounts;
+    transport: "json";
+  };
+  "GET /api/plugins/dream/estimate": {
+    params: Record<string, never>;
+    query: { "window"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamEstimate;
     transport: "json";
   };
   "GET /api/plugins/dream/inbox": {
@@ -1315,7 +1347,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1513,6 +1545,14 @@ export interface StudioRoutes {
     response: Array<SharesChatLink> | null;
     transport: "json";
   };
+  "GET /api/plugins/shares/links": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesSharedLink> | null;
+    transport: "json";
+  };
   "GET /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1584,22 +1624,6 @@ export interface StudioRoutes {
     request: void;
     response: HttpapiReadiness;
     transport: "json";
-  };
-  "GET /api/reference-assets": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "limit"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; };
-    transport: "json";
-  };
-  "GET /api/reference-assets/{id}/file": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: { "Range"?: string; };
-    request: void;
-    response: Blob;
-    transport: "binary";
   };
   "GET /api/services/status": {
     params: Record<string, never>;
@@ -3089,14 +3113,6 @@ export interface StudioRoutes {
     response: DreamAllocation;
     transport: "json";
   };
-  "PUT /api/plugins/dream/cards/{id}/notes": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: DreamNoteFormInput;
-    response: void;
-    transport: "json";
-  };
   "PUT /api/plugins/dream/cards/{id}/verdict": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3258,6 +3274,7 @@ export interface StudioEventMap {
   "chat.conversation.changed": ChatConversation;
   "chat.conversation.deleted": StoreRemoved;
   "chat.delta": ChatStreamedText;
+  "chat.draft.dropped": ChatDroppedDraft;
   "chat.message": ChatThreadMessage;
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
@@ -3334,6 +3351,7 @@ export interface StudioEventMap {
   "shares.chat.changed": SharesChatChange;
   "shares.created": SharesLinkChange;
   "shares.revoked": SharesLinkChange;
+  "shares.run.changed": SharesRunChange;
   "storyboard.changed": StoryboardChange;
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
@@ -3348,6 +3366,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.conversation.changed",
   "chat.conversation.deleted",
   "chat.delta",
+  "chat.draft.dropped",
   "chat.message",
   "chat.messages.deleted",
   "chat.messages.removed",
@@ -3424,6 +3443,7 @@ export const STUDIO_EVENT_NAMES = [
   "shares.chat.changed",
   "shares.created",
   "shares.revoked",
+  "shares.run.changed",
   "storyboard.changed",
   "taste.changed",
   "taste.refreshing",
@@ -3509,11 +3529,13 @@ export type ChatDeletedMessages = { "conversationId": string; "ids": Array<numbe
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
+export type ChatDroppedDraft = { "conversationId": string; };
+
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; };
 
-export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; };
+export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "timeZone"?: string; };
 
 export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
 
@@ -3525,11 +3547,11 @@ export type ChatInspection = { "issue"?: string; "reason"?: string; "status": st
 
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
 
-export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
+export type ChatLoraPick = { "name": string; "reason": string; "strength": number; "title"?: string; };
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
-export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
+export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
 export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
 
@@ -3541,7 +3563,7 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 
 export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
 
-export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; };
+export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 
@@ -3723,7 +3745,7 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
+export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
 export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "modelName"?: string; "progress": number; "status": string; };
 
@@ -3745,11 +3767,13 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
 export type DreamDeleted = { "deleted": number; };
 
 export type DreamDismissed = { "dismissed": number; "ids": Array<number> | null; };
+
+export type DreamEstimate = { "accounts": number; "images": number; "known": boolean; "upkeep": boolean; "videos": number; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
@@ -3775,8 +3799,6 @@ export type DreamModelQuality = { "adherence": number; "anatomy": number; "artef
 
 export type DreamMorning = { "builtAt": number; "cards": Array<DreamCard> | null; "learnt": Array<DreamLesson> | null; "unliked": Array<DreamUnlikedModel> | null; };
 
-export type DreamNoteFormInput = { "text": string; };
-
 export type DreamPastPage = { "nextCursor": string; "results": Array<DreamPastResult> | null; };
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; "reason"?: string; };
@@ -3785,7 +3807,7 @@ export type DreamPausedState = { "paused": boolean; };
 
 export type DreamPersonal = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
+export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "noModel": boolean; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
 export type DreamProjectAction = { "action": string; "id": number; };
 
@@ -3847,7 +3869,9 @@ export type DreamVisited = { "since": number | null; };
 
 export type DreamWithdrawn = { "withdrawn": number; };
 
-export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "tasks": Array<GalleryTask> | null; "vectors": number; "vectorsOn": boolean; };
+
+export type GalleryTask = { "id": string; "lastRun"?: string; "nextRun"?: string; "state"?: string; "waiting": number; };
 
 export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 
@@ -3863,7 +3887,7 @@ export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runn
 
 export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
-export type HttpapiBulkResult = { "error"?: string; "id": number; };
+export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
 
 export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: number; "waiting"?: number; };
 
@@ -4009,7 +4033,7 @@ export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "descrip
 
 export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryExported = { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+export type LibraryExported = { "entries": Array<LibraryEntry> | null; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; "modelDirs": Array<string> | null; };
 
@@ -4137,7 +4161,7 @@ export type PluginAppSetting = { "default"?: JSONValue; "description": string; "
 
 export type PluginChatTurn = { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
 
-export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "notes"?: string; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
+export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
 
 export type PluginDreamSettings = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
@@ -4241,9 +4265,9 @@ export type RedditPost = { "author": string; "comments": number; "created": numb
 
 export type RedditPostInput = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMediaInput> | null; "metadata"?: MediaAIMetadataInput | null; "nsfw"?: boolean; "preview"?: string; "score"?: number | null; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 
-export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
-export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "shape"?: number; "stream"?: string; "thumbnail": string; "width"?: number; };
 
 export type RedditPostMetadata = { "metadata": MediaAIMetadata | null; };
 
@@ -4263,7 +4287,7 @@ export type RedditSubredditStanding = { "status": string; };
 
 export type SharesChatChange = { "chatId": string; };
 
-export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
+export type SharesChatLink = { "chatId": string; "createdAt": number; "id": string; "title": string; "url"?: string; };
 
 export type SharesLinkChange = { "id": string; "mediaId": number; };
 
@@ -4271,21 +4295,25 @@ export type SharesListed = { "createdAt": number; "id": string; "url"?: string; 
 
 export type SharesNewLink = { "createdAt": number; "id": string; "url": string; };
 
+export type SharesRunChange = { "id": string; };
+
 export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
 
 export type SharesSharedItem = { "height": number; "id": number; "kind": string; "width": number; };
+
+export type SharesSharedLink = { "chatId"?: string; "createdAt": number; "endsAt"?: number; "id": string; "kind": string; "media"?: Array<number>; "mediaKind"?: string; "title": string; "url"?: string; };
 
 export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "role": string; "text": string; };
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
-export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
+export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; "off"?: Array<string>; };
 
 export type StoreAccessChange = { "accountId": number; "groupId": string; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -4317,7 +4345,7 @@ export type StoreChatReadInput = { "at": number; "message": number; };
 
 export type StoreCleared = { "cleared": number; };
 
-export type StoreCollection = { "count": number; "id": string; "name": string; };
+export type StoreCollection = { "count": number; "id": string; "kinds": Record<string, number> | null; "name": string; };
 
 export type StoreColourScheme = "auto" | "black" | "dark" | "light";
 
@@ -4347,7 +4375,7 @@ export type StoreHeldModel = { "error": string; "group": number; "model": string
 
 export type StoreIDs = { "ids": Array<number> | null; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "strength"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 

@@ -3,17 +3,18 @@ import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } fr
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useDismiss } from "../../lib/back";
-import { drag, flung } from "../../lib/drag";
 import { burst } from "../../lib/taps";
 import { useRating } from "../../queries/media";
+import { CardFace, Still } from "../../ui/deck-card";
+import { Clip } from "../../ui/deck-clip";
+import { pinch, pullDetails } from "../../ui/deck-gestures";
 import { DeckKeys } from "../../ui/deck-keys";
 import type { Fling } from "../../ui/deck-release";
 import { DEPTH, Stack, type Role, type StackControl } from "../../ui/deck-stack";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
-import { CardFace, Still } from "./card";
-import { Clip } from "./clip";
+import { deckMedia, pinClip } from "./clip-ahead";
 import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { warmDeckImages } from "./image-ahead";
@@ -30,6 +31,8 @@ export type DeckCard = {
   kind: string;
   title: string;
   caption: string;
+  /** Its LoRAs, strength first; "" without any. */
+  loras: string;
   /** The card's one result, or none once it was deleted. */
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
@@ -37,6 +40,7 @@ export type DeckCard = {
   /** The original item's heading and metadata line while Original is toggled on. */
   parentTitle?: string;
   parentCaption?: string;
+  parentLoras?: string;
   /** Why Dream made it, for its mix badge; Review's items have none. */
   source?: string;
   /** A comparison's sides, for its switch. */
@@ -61,8 +65,6 @@ export type Judged = {
 
 /** How long (ms) a tap waits for a second one, which likes, before it turns Full Screen on or off. */
 const DOUBLE_TAP = 250;
-/** How far (px) two fingers spread before the picture opens to zoom. */
-const PINCH = 40;
 
 /**
  * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept. The
@@ -173,31 +175,6 @@ export function Deck(props: {
     const m = shownMedia();
     if (m?.kind === "image") openViewer(m);
   };
-  /** Two fingers spreading on the card zoom it. */
-  const pinch = (el: HTMLDivElement) => {
-    const fingers = new Map<number, { x: number; y: number }>();
-    let span = 0;
-    const gap = () => {
-      const [a, b] = [...fingers.values()];
-      return Math.hypot(a!.x - b!.x, a!.y - b!.y);
-    };
-    const at = (e: PointerEvent) => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    el.addEventListener("pointerdown", (e) => {
-      // A finger lifted off the card is never heard, so a new touch starts afresh.
-      if (e.isPrimary) fingers.clear();
-      at(e);
-      if (fingers.size === 2) span = gap();
-    });
-    el.addEventListener("pointermove", (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      at(e);
-      if (fingers.size !== 2 || gap() - span < PINCH) return;
-      fingers.clear();
-      zoom();
-    });
-    for (const end of ["pointerup", "pointercancel"] as const)
-      el.addEventListener(end, (e) => fingers.delete(e.pointerId));
-  };
   /** Shows the comparison's unjudged side before or after the one shown, stopping at the ends. */
   const side = (by: number) => {
     const s = card()?.sides;
@@ -234,24 +211,6 @@ export function Deck(props: {
     },
     (ahead) => warmDeckImages(ahead),
   );
-  const pullDetails = (el: HTMLDivElement) => {
-    bar = el;
-    drag(el, {
-      start: () => !!card() && !!props.details,
-      // The bar follows an upward pull a little, then settles back as it lets go.
-      move: (d) => {
-        el.style.transition = "none";
-        el.style.translate = d.axis === "y" && d.y < 0 ? `0 ${d.y / 4}px` : "";
-      },
-      end: (d) => {
-        el.style.transition = el.style.translate = "";
-        if (d.axis === "y" && d.y < 0 && flung(d.y, d.vy, 40)) setDetails(true);
-      },
-      cancel: () => {
-        el.style.transition = el.style.translate = "";
-      },
-    });
-  };
   const report = () => {
     const m = shownMedia();
     if (!m) return;
@@ -279,6 +238,18 @@ export function Deck(props: {
     const loaded = createMemo<boolean>(
       (was) => props.active && (!!was || (!moving() && (top() || (role() === "next" && rested())))),
     );
+    // Copies loaded ahead stay while a mounted clip may play them.
+    createEffect(
+      () => (loaded() ? [c().media?.id, c().parent?.id] : []),
+      (ids) => {
+        const drops = ids.flatMap((id) => (id === undefined ? [] : [pinClip(id)]));
+        return () => {
+          for (const drop of drops) drop();
+        };
+      },
+    );
+    const shown = createMemo(() => c().media && deckMedia(c().media!));
+    const parentShown = createMemo(() => c().parent && deckMedia(c().parent!));
     const asOriginal = () => top() && original() && !!c().parent;
     return (
       <CardFace
@@ -287,7 +258,8 @@ export function Deck(props: {
         priority={top() ? "high" : "low"}
         title={asOriginal() ? (c().parentTitle ?? c().title) : c().title}
         caption={asOriginal() ? (c().parentCaption ?? "") : c().caption}
-        media={c().media}
+        loras={asOriginal() ? (c().parentLoras ?? "") : c().loras}
+        media={shown()}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
         controls={controls()}
@@ -295,7 +267,7 @@ export function Deck(props: {
         onWhy={() => setDetails(true)}
       >
         {/* The original stays decoded over the result, so Original shows it at once; video originals play only while shown. */}
-        <Show when={c().parent}>
+        <Show when={parentShown()}>
           {(p) => (
             <div
               class={[
@@ -340,7 +312,7 @@ export function Deck(props: {
     <div class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
       {/* Full Screen takes the whole screen, over Studio's own bars. */}
       <div
-        ref={pinch}
+        ref={(el) => pinch(el, zoom)}
         class={[
           "flex min-h-0 flex-1 flex-col",
           bare() && card()
@@ -388,7 +360,13 @@ export function Deck(props: {
         </Show>
       </div>
       <div
-        ref={pullDetails}
+        ref={(el) => {
+          bar = el;
+          pullDetails(el, {
+            start: () => !!card() && !!props.details,
+            open: () => setDetails(true),
+          });
+        }}
         data-page-swipe
         class={[
           "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",

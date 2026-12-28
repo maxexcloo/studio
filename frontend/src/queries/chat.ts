@@ -166,7 +166,6 @@ export const useDeleteSharedPreset = () =>
     onSuccess: (list) => queryClient.setQueryData(chatKeys.presets, list),
   }));
 /** Text and reasoning streaming in for each conversation's running turn. */
-export const useDrafts = () => useQuery(() => chatQueries.drafts());
 /** Text and reasoning streaming in for one conversation alone, so other chats' deltas never wake it. */
 export const useDraft = (id: () => string) =>
   useObserved(() => ({ ...chatQueries.drafts(), select: (drafts) => drafts[id()] }));
@@ -191,6 +190,11 @@ onEvent("chat.delta", ({ conversationId }) =>
     const r = t[conversationId];
     if (r && r.secs === undefined)
       r.secs = Math.max(1, Math.round((Date.now() - r.started) / 1000));
+  }),
+);
+onEvent("chat.draft.dropped", ({ conversationId }) =>
+  setTiming((t) => {
+    delete t[conversationId];
   }),
 );
 onEvent("chat.message", ({ conversationId, message }) => {
@@ -222,6 +226,8 @@ export const createChat = async (model: string, title: string) => {
   );
   return c;
 };
+/** The browser's time zone, in which Chat reads the person's days. */
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
@@ -235,7 +241,7 @@ export const sendMessage = (
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
-    body,
+    body: { ...body, timeZone: timeZone() },
   });
 
 export const useStop = () =>
@@ -308,6 +314,7 @@ export const useEditMessage = (onSuccess?: () => void) =>
           images: v.message.images,
           files: v.message.files?.map((f) => f.id),
           model: v.model,
+          timeZone: timeZone(),
         },
       }),
   }));

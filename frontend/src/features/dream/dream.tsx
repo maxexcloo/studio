@@ -1,13 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  ArchiveRestore,
-  Ellipsis,
-  FolderKanban,
-  Lightbulb,
-  Settings,
-  Sparkles,
-  Sunrise,
-} from "lucide";
+import { ArchiveRestore, Ellipsis, FolderKanban, Settings, Sparkles, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -15,7 +7,7 @@ import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { queryClient, ready } from "../../queries/client";
 import { recordVisit, useMorning } from "../../queries/dream";
-import { useSuggestionCount } from "../../queries/dream-projects";
+import { useSuggestionCounts } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
@@ -30,15 +22,18 @@ import { page, resets, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
+import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import { DreamDeck } from "./dream-deck";
 import { morningCards, MorningPicks, openMorning } from "./morning-picks";
-import { activeFilters, lastJudged, NO_FILTERS, prefs, randomSeed, savePrefs } from "./state";
+import { activeFilters, lastJudged, NO_FILTERS } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
   const status = useStatusActions();
-  const suggestions = useSuggestionCount();
+  const waiting = useSuggestionCounts();
+  const suggestions = () => waiting().projects + waiting().taste;
+  const hint = (n: number) => (n ? String(n) : undefined);
   const morning = useMorning();
   return (
     <>
@@ -62,7 +57,7 @@ function DreamMenu() {
             ...actions,
             {
               label: "Discards",
-              description: "Results you disliked.",
+              description: "What Dream didn't keep.",
               icon: <Icon of={ArchiveRestore} />,
               divider: actions.length > 0,
               onSelect: () => navigate("/dream-settings/discards"),
@@ -80,21 +75,16 @@ function DreamMenu() {
             {
               label: "Projects",
               description: "What Dream works towards.",
+              hint: hint(waiting().projects),
               icon: <Icon of={FolderKanban} />,
               onSelect: () => navigate("/dream-settings/projects"),
-            },
-            {
-              label: "Suggestions",
-              description: "Changes to accept or decline.",
-              hint: suggestions() ? String(suggestions()) : undefined,
-              icon: <Icon of={Lightbulb} />,
-              onSelect: () => navigate("/dream-settings/suggestions"),
             },
             ...(hasPlugin(me, "taste")
               ? [
                   {
                     label: "Taste",
                     description: "What you like and avoid.",
+                    hint: hint(waiting().taste),
                     icon: <Icon of={Sparkles} />,
                     onSelect: () => navigate("/dream-settings/taste"),
                   },

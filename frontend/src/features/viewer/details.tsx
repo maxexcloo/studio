@@ -17,14 +17,7 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
-import {
-  choose,
-  clearFilters,
-  GALLERIES,
-  setTransient,
-  showFacet,
-  type Kind,
-} from "../gallery/state";
+import { GALLERIES, showFacet, showFiltered, type Kind } from "../gallery/state";
 import {
   FactSection,
   FileSection,
@@ -38,10 +31,11 @@ import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { useUpscaleNames } from "./upscale";
 
-/** The item's details, once its versions first land, so nothing moves down when they do. */
+/** The item's details, once its versions and file first land, so nothing moves when they do. */
 export function Details(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
-  const settled = createMemo<boolean>((was) => !!was || !versions.isPending);
+  const detail = useDetail(() => props.item.id);
+  const settled = createMemo<boolean>((was) => !!was || (!versions.isPending && !detail.isPending));
   return (
     <Show when={settled()}>
       <Body item={props.item} />
@@ -79,12 +73,7 @@ function Body(props: { item: StoreMedia }) {
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
   const kind = () => props.item.kind as Kind;
-  const searchTag = (tag: string) => {
-    setTransient(kind(), {});
-    choose(kind(), { view: "all" });
-    clearFilters(kind(), tag);
-    navigate(GALLERIES[kind()]);
-  };
+  const searchTag = (tag: string) => showFiltered(navigate, kind(), { q: tag });
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
   const embedded = () => {
     const m = props.item.sourceMetadata as
@@ -209,7 +198,7 @@ function Body(props: { item: StoreMedia }) {
             >
               {(t) => (
                 <Chip size="sm" onClick={() => searchTag(t)}>
-                  {t}
+                  <span class="truncate">{t}</span>
                 </Chip>
               )}
             </TagList>

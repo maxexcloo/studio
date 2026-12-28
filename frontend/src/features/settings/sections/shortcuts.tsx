@@ -1,4 +1,4 @@
-import { allShortcuts } from "../../../lib/shortcuts";
+import { allShortcuts } from "../../../lib/shortcut-keys";
 import { sortedBy } from "../../../lib/sort";
 import { ShortcutGroups } from "../../shell/shortcut-list";
 

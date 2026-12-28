@@ -49,6 +49,7 @@ type Queue struct {
 	hub         *events.Hub
 	prepareHook Prepare
 	expandHook  Prepare
+	cloudKind   func(model string) string
 	providers   map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
 	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,
@@ -98,6 +99,9 @@ type Queue struct {
 	// turns is when a model of each account's last took a turn.
 	turns    map[int64]time.Time
 	deferred map[int64]deferral
+	// runWaits are the jobs last found waiting for another model's run, whose time left Annotate
+	// adds to the reason the database keeps.
+	runWaits map[int64]runWait
 	// stopped counts how often each Dream job gave way after Radiance started it (yieldDream).
 	stopped map[int64]int
 	wg      sync.WaitGroup
@@ -105,6 +109,11 @@ type Queue struct {
 	// next run waits out (TextTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
 	textHolds int
 	textWake  chan struct{}
+	// storage is set while Studio can't write to its data folder, and closes once it can (keep), looking
+	// every storagePoll; q.mu guards it. saveDelays are the waits between tries at keeping a result.
+	storage     chan struct{}
+	storagePoll time.Duration
+	saveDelays  []time.Duration
 	// preloaded remembers when each concrete model was last asked to preload (Preload).
 	preloaded map[string]time.Time
 }
@@ -113,7 +122,10 @@ type run struct {
 	// paced, dream, own, model and member (the pool member it runs on, place) are the job's as it
 	// launched, readable under q.mu alone; paced clears once Radiance has finished the request,
 	// while Studio still saves its results.
-	paced      bool
+	paced bool
+	// resting, guarded by q.mu, says the run waits to be sent again once its model may find memory
+	// (Reporter.rest), so other models' work needn't wait for it.
+	resting    bool
 	dream      bool
 	own        bool
 	model      string
@@ -131,7 +143,8 @@ type run struct {
 	expansion *expansion
 	finishing bool
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
-	// GPUs for, or a video Radiance hasn't started while an image waits.
+	// GPUs for, a video Radiance hasn't started while an image waits, or one not sent when Studio's
+	// storage failed.
 	requeue bool
 	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
 	// but hasn't started.
@@ -147,6 +160,8 @@ type run struct {
 	saved time.Time
 	// heard is when Radiance last reported on the run, in Unix nanoseconds.
 	heard atomic.Int64
+	// kept, when set, drops the generator's copy of the result once Studio has kept it.
+	kept func(context.Context) error
 	// lapsed ends once the run goes its deadline without a word from Radiance, or Studio stops; a
 	// submit outlives a cancel, to learn the ID to cancel, but not the deadline.
 	lapsed context.Context
@@ -166,8 +181,9 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), preloaded: map[string]time.Time{}}
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{},
+		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
+		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
 
 func (q *Queue) Resume() error {
@@ -177,6 +193,13 @@ func (q *Queue) Resume() error {
 	}
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(q.ctx)
+	}
+	ids := make([]int64, len(jobs))
+	for i, job := range jobs {
+		ids[i] = job.ID
+	}
+	if err := q.files.KeepParts(ids); err != nil {
+		slog.Warn("remove settled jobs' parts", "error", err)
 	}
 	// Runs already at Radiance take their models before waiting jobs ask for them; queued jobs follow affinity.
 	var active, queued []store.Job
@@ -204,7 +227,7 @@ func (q *Queue) Resume() error {
 			err = q.update(&run{job: job}, job, store.JobCancelled)
 		case q.providers[job.Route()] == nil:
 			job.Status = "failed"
-			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Route())
+			job.Error = "Studio no longer runs this kind of work"
 			err = q.update(&run{job: job}, job, store.JobFailed)
 		case job.Status == "running" && job.RadianceID == "":
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
@@ -213,7 +236,7 @@ func (q *Queue) Resume() error {
 				q.launch(job)
 			} else if err == nil {
 				job.Status = "failed"
-				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Route())
+				job.Error = "Studio restarted twice during this run — try again"
 				err = q.update(&run{job: job}, job, store.JobFailed)
 			}
 		default:
@@ -398,7 +421,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 			switch {
 			case h.soon:
 			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWaits([]store.Job{job}, why+q.finishesIn(h.model))
+				q.showWait(job, why, h.model)
 			default:
 				q.showWaits([]store.Job{job}, why)
 			}
@@ -437,6 +460,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 			delete(q.stopped, job.ID)
 		}
 		delete(q.deferred, job.ID)
+		delete(q.runWaits, job.ID)
 		delete(q.active, job.ID)
 		close(active.done)
 		q.wakeTextLocked()
@@ -786,7 +810,7 @@ func (q *Queue) otherModelBusy(job store.Job) bool {
 // only someone's own work when own is set, or empty for none; q.mu is held.
 func (q *Queue) otherModel(job store.Job, own bool) string {
 	for _, other := range q.active {
-		if other.paced && other.model != job.Model && (!own || other.own) {
+		if other.paced && !other.resting && other.model != job.Model && (!own || other.own) {
 			return other.model
 		}
 	}
@@ -891,12 +915,23 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err != nil {
 		return err
 	}
+	defer q.dropParts(active)
 	// One Studio's stop cut resumes as it was, keeping its charge.
 	provider := q.providers[job.Route()]
 	var batch *media.Batch
 	var reporter *Reporter
 	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
-		batch, err = q.files.NewBatch()
+		if batch, err = q.files.NewBatch(); err != nil && job.RadianceID == "" && q.storageBack() != nil {
+			// Not sent yet, so it goes back to wait with the rest.
+			active.mu.Lock()
+			active.requeue = true
+			active.mu.Unlock()
+		} else if err != nil {
+			err = q.keep(ctx, active, func() (err error) {
+				batch, err = q.files.NewBatch()
+				return err
+			})
+		}
 		if err == nil {
 			defer batch.Close()
 			if active.expansion != nil {
@@ -960,10 +995,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		}
 		if job.Status == "running" || job.Status == "queued" {
 			job.Status, job.Temporary = "failed", true
-			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
+			job.Error = fmt.Sprintf("The generator reported nothing on this run for %.0f minutes", deadlines[job.Route()].Minutes())
 			if err != nil {
 				slog.Warn("stop a timed-out job", "id", job.ID, "error", err)
-				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed.", deadlines[job.Route()].Minutes())
+				job.Error = fmt.Sprintf("The generator reported nothing on this run for %.0f minutes, and stopping it failed", deadlines[job.Route()].Minutes())
 			}
 			return q.fail(active, job, nil)
 		}
@@ -989,14 +1024,26 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	q.freeModel(active)
 	upscale := job.UpscaleAfter != nil
 	if err == nil {
-		job, err = q.files.Commit(ctx, job, batch)
+		err = q.keep(ctx, active, func() error {
+			done, err := q.files.Commit(ctx, job, batch)
+			if err == nil {
+				job = done
+			} else if !errors.Is(err, media.ErrNoMedia) {
+				err = storageError{err}
+			}
+			return err
+		})
 	}
 	active.mu.Lock()
+	kept := active.kept
 	if err == nil {
 		active.job = job
 		active.finishing = false
 		active.mu.Unlock()
 		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
+		if kept != nil {
+			q.dropRemote(job.ID, kept)
+		}
 		q.succeeded(job.Model)
 		q.settled(job)
 		if upscale {
@@ -1010,7 +1057,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
-	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), !permanent(err)
+	job.Status, job.ErrorDetail, job.Temporary = "failed", radiance.Truncate(err.Error(), 2000), !permanent(err)
+	job.Error, job.ErrorCode = userJobError(err)
 	return q.fail(active, job, err)
 }
 
@@ -1043,9 +1091,10 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 }
 
 // sample records how long the run's current provider took, or that it failed; active.mu is held.
-// A run resumed after a restart, or refused before it was sent, has no time to record.
+// A run resumed after a restart, or refused before it was sent, has no time to record, and one
+// whose result Studio couldn't keep didn't fail.
 func (q *Queue) sample(active *run, err error) {
-	if active.sent.IsZero() || err != nil && Refusal(err) {
+	if active.sent.IsZero() || err != nil && (Refusal(err) || storageFault(err)) {
 		return
 	}
 	job := active.job
@@ -1053,50 +1102,67 @@ func (q *Queue) sample(active *run, err error) {
 		Duration: time.Since(active.sent), Succeeded: err == nil})
 }
 
-// outOfMemory and restarting match how Radiance and its engines word the two commonest failures.
+// outOfMemory, restarting and unknownModel match how Radiance and its engines word failures it gives no code.
 var (
-	outOfMemory = regexp.MustCompile(`(?i)out[ _-]?of[ _-]?memory`)
-	restarting  = regexp.MustCompile(`(?i)\b(?:stopping|restarting|shutting down)\b`)
+	outOfMemory  = regexp.MustCompile(`(?i)out[ _-]?of[ _-]?memory`)
+	restarting   = regexp.MustCompile(`(?i)\b(?:stopping|restarting|shutting down)\b`)
+	unknownModel = regexp.MustCompile(`(?i)\b(?:no|unknown) model\b`)
 )
 
-// userJobError turns a failed run's error into a plain message safe for everyday screens,
-// stripping raw HTTP status lines, network addresses and filesystem paths while keeping
-// refusal reasons and Radiance load failures intact.
-func userJobError(err error) string {
+// Reason is a failure in Studio's own words, which everyday screens show as they are; Err is what
+// was reported, for administrators alone.
+type Reason struct {
+	Text string
+	Err  error
+}
+
+func (r Reason) Error() string {
+	if r.Err == nil {
+		return r.Text
+	}
+	return r.Text + ": " + r.Err.Error()
+}
+func (r Reason) Unwrap() error { return r.Err }
+
+// ErrContent is a prompt or result a provider refused for its content.
+var ErrContent error = Reason{Text: "The provider refused this for its content"}
+
+// userJobError turns a failed run's error into a plain sentence safe for everyday screens and the
+// code of a failure the app acts on. A server's own words never show: what isn't known here is
+// worded generally, and its report kept for administrators.
+func userJobError(err error) (reason, code string) {
+	response, answered := errors.AsType[*radiance.HTTPError](err)
+	switch {
+	case errors.Is(err, ErrContent):
+		code = store.ErrorContent
+	case memoryWait(err) || answered && outOfMemory.MatchString(response.Message):
+		code = store.ErrorMemory
+	}
+	return jobReason(err, response), code
+}
+
+func jobReason(err error, response *radiance.HTTPError) string {
+	if reason, ok := errors.AsType[Reason](err); ok {
+		return reason.Text
+	}
 	if radiance.Refused(err) {
 		return radiance.LoadRefusal
 	}
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		if reason := radiance.LoadFailure(response.Code); reason != "" {
-			return reason
-		}
-		if response.Status == http.StatusTooManyRequests {
-			return "The generator is busy right now"
-		}
-		message := radiance.SafeMessage(response.Message)
-		if response.Status < 500 {
-			return cmp.Or(message, "The generator refused this run — check its settings")
-		}
-		switch {
-		case outOfMemory.MatchString(response.Message):
-			return "Out of memory — other models may hold it; try again shortly"
-		case restarting.MatchString(response.Message):
-			return "The model is restarting — try again"
-		case response.Status >= http.StatusBadGateway && response.Status <= http.StatusGatewayTimeout:
-			return "The generator is temporarily unavailable — try again"
-		case message != "" && len(message) <= 160 && !strings.Contains(message, "\n"):
-			return "The generator could not complete this run: " + message
-		}
-		return "The generator returned an error — try again or switch models"
+	if response != nil {
+		return responseReason(response)
 	}
 	if held, ok := errors.AsType[HeldError](err); ok {
 		return held.Error()
 	}
 	switch {
+	case errors.Is(err, media.ErrParts):
+		return media.ErrParts.Error()
 	case errors.Is(err, media.ErrJoin):
 		return media.ErrJoin.Error()
+	case errors.Is(err, ErrUnknownModel):
+		return noModel
 	case Refusal(err):
-		return err.Error()
+		return cmp.Or(radiance.SafeMessage(err.Error()), refusedRun)
 	// These satisfy net.Error, or come wrapped in one, so they go before lost connections.
 	case radiance.FileError(err):
 		return "Studio could not access the media file"
@@ -1111,14 +1177,68 @@ func userJobError(err error) string {
 		return "Studio could not access the media file"
 	case hasErr[*exec.Error](err), hasErr[*exec.ExitError](err):
 		return "Studio could not process the media file"
-	default:
-		return err.Error()
 	}
+	return "Studio could not finish this run — try again or switch models"
+}
+
+const (
+	noModel    = "That model isn't available right now — try another model"
+	refusedRun = "The generator refused this run — check its settings"
+)
+
+// refusedSettings word a request Radiance refuses by the setting it names first, as in
+// "size: 640x480 is not a size this model makes".
+var refusedSettings = map[string]string{
+	"guidance_scale":      "This model doesn't take that guidance",
+	"loras":               "This model doesn't take one of these LoRAs",
+	"num_images":          "This model doesn't make that many images at once",
+	"num_inference_steps": "This model doesn't take that step count",
+	"scheduler":           "This model doesn't take that scheduler",
+	"size":                "This model doesn't make that size — try another size",
+}
+
+// responseReason words an error Radiance answered with.
+func responseReason(response *radiance.HTTPError) string {
+	setting, detail, _ := strings.Cut(response.Message, ":")
+	switch {
+	case radiance.LoadFailure(response.Code) != "":
+		return radiance.LoadFailure(response.Code)
+	case response.Status == http.StatusTooManyRequests:
+		return "The generator is busy right now"
+	case outOfMemory.MatchString(response.Message):
+		return "Out of memory — other models may hold it; try again shortly"
+	case response.Status < 500 && setting == "loras" && strings.Contains(detail, "no local adapter named"):
+		return "A LoRA in this request isn't installed"
+	case response.Status < 500 && setting == "loras" && strings.Contains(detail, "adapters' modules"):
+		return "A LoRA in this request is made for another model"
+	case response.Status < 500 && refusedSettings[setting] != "":
+		return refusedSettings[setting]
+	case response.Status == http.StatusNotFound && unknownModel.MatchString(response.Message):
+		return noModel
+	case response.Status < 500:
+		return refusedRun
+	case restarting.MatchString(response.Message):
+		return "The model is restarting — try again"
+	case response.Status >= http.StatusBadGateway && response.Status <= http.StatusGatewayTimeout:
+		return "The generator is temporarily unavailable — try again"
+	}
+	return "The generator returned an error — try again or switch models"
 }
 
 func hasErr[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
 	return ok
+}
+
+// dropRemote has drop delete the generator's copy of what Studio has kept of a job.
+func (q *Queue) dropRemote(job int64, drop func(context.Context) error) {
+	q.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+		defer cancel()
+		if err := drop(ctx); err != nil {
+			slog.Warn("delete a saved result from the generator", "job", job, "error", err)
+		}
+	})
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {

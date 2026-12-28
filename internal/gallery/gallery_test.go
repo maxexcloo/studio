@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -117,5 +118,60 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 	}
 	if due, err := db.NextRetry(ctx); err != nil || time.Until(due) <= 0 {
 		t.Fatalf("the refused picture waits for no retry: %v %v", due, err)
+	}
+}
+
+type captioner struct {
+	Radiance
+	calls int
+}
+
+func (c *captioner) VisionReply(context.Context, string, string, []string) (string, error) {
+	c.calls++
+	return `{"title":"Gums","caption":"Gum trees at dusk.","tags":["gum"]}`, nil
+}
+
+// A picture another pass is captioning, or has captioned while this one waited its turn, isn't
+// captioned again.
+func TestAPictureIsCaptionedOnce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "local", "Studio", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	item, err := files.Ingest(ctx, "gums", media.Input{Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(&picture)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &captioner{}
+	s := New(db, files, client, radiance.NewBackground(nil, radiance.Window{}, 60000), hub, config.Models{Vision: "vis"}, config.Background{Captions: true}, nil)
+	done, ok := s.Claim(ctx, item.ID)
+	if !ok {
+		t.Fatal("couldn't claim a picture without a caption")
+	}
+	for _, step := range []struct {
+		name  string
+		calls int
+	}{{"while another pass writes its caption", 0}, {"once that pass gave up", 1}, {"after it has one", 1}} {
+		if err := s.describe(ctx, item); err != nil || client.calls != step.calls {
+			t.Fatalf("%s: %d captions, want %d (%v)", step.name, client.calls, step.calls, err)
+		}
+		done()
 	}
 }

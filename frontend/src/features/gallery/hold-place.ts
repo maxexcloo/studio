@@ -5,18 +5,24 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { goingTop } from "../../lib/taps";
 import { BAND, type Layout } from "./layout";
 
+/** A tile and how far down the view its top is. */
+export type Place = { id: number; top: number };
+
 /**
  * Holds the grid's place as results arrive or leave above the view: the view moves by as much as
  * the first tile in it moved, in the same frame, or before it shows again for those that came while
  * its page was hidden. Appended pages move nothing, so a fling keeps going. A date jump lands on its
  * day once that is laid out, even if newer items arrived with it, and holds its place even at the
- * top. Returns `pin`, which keeps an item's tile where it is through the next change.
+ * top. A grid come back to by a reload first shows with `back` where it was. Returns `pin`, which
+ * keeps an item's tile where it is through the next change, and `place`, the tile it holds.
  */
 export function createHeldPlace(
   scroller: Accessor<HTMLElement>,
   margin: Accessor<number>,
   jump: Accessor<string | undefined>,
   built: Accessor<Layout>,
+  shown: Accessor<boolean>,
+  back?: Place,
 ) {
   let anchor: { key: number; top: number } | undefined;
   let recorded = 0,
@@ -76,9 +82,25 @@ export function createHeldPlace(
     moveBy(scroller(), y - a.top);
     recorded = offsetOf(scroller());
   });
+  createEffect(
+    () => (back && shown() ? built() : undefined),
+    (next) => {
+      if (!back || !next?.rows.length) return;
+      const { id, top } = back;
+      back = undefined;
+      const y = next.tops.get(id);
+      if (y === undefined) return;
+      moveBy(scroller(), y + margin() - top - offsetOf(scroller()));
+      remember(offsetOf(scroller()), next);
+    },
+  );
   createEffect(scroller, (el) => onScrollFrame(el, remember));
-  return (id: number) => {
-    const top = built().tops.get(id);
-    if (top !== undefined) anchor = { key: id, top };
+  return {
+    pin: (id: number) => {
+      const top = built().tops.get(id);
+      if (top !== undefined) anchor = { key: id, top };
+    },
+    place: (): Place | undefined =>
+      anchor && { id: anchor.key, top: anchor.top + margin() - offsetOf(scroller()) },
   };
 }

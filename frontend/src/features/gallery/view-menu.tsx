@@ -2,12 +2,11 @@ import { useNavigate } from "@solidjs/router";
 import { BookmarkPlus, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
-import type { StoreGalleryFilterInput, StorePreferences } from "../../api/types.gen";
+import type { StoreCollection, StorePreferences } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
-import { noop, ready } from "../../queries/client";
+import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
-import { useFamilyName, useModelName } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import {
   useCollections,
@@ -15,30 +14,18 @@ import {
   useDeleteView,
   useRenameCollection,
   useSaveView,
-  useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
-import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
-import { TABS } from "../shell/pages";
-import { RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
-import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "./link";
+import { narrowed, openView, viewFilters } from "./filters";
+import { hasView, IMPORTED_VIEWS, VIEWS } from "./link";
 import { preloadReview } from "./review-preload";
-import {
-  choices,
-  choose,
-  clearFilters,
-  filtersChanged,
-  setTransient,
-  viewIsRating,
-  type Kind,
-  type Scope,
-  galleryPage,
-} from "./state";
+import { useGalleryViews, useSaveViewAs } from "./save-view";
+import { choices, choose, setTransient, showAll, type Kind, type Scope } from "./state";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>
@@ -122,9 +109,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
     navigate = useNavigate(),
-    familyName = useFamilyName(),
-    modelName = useModelName(),
-    views = useViews(),
+    // Each gallery lists the views saved in it.
+    mine = useGalleryViews(() => props.kind),
+    saveAs = useSaveViewAs(() => props.kind),
     collections = useCollections(),
     renameCollection = useRenameCollection(),
     deleteCollection = useDeleteCollection(),
@@ -136,51 +123,39 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     // Leaving a saved view keeps it as the one Update saves to.
     choose(props.kind, { view, saved: undefined, edited: c().saved ?? c().edited });
   };
-  // Each gallery lists the views saved in it.
-  const mine = () =>
-    ready(views)?.filter(
-      (v) => ((v.filters as StoreGalleryFilterInput).kind ?? props.kind) === props.kind,
-    );
   const saved = () => mine()?.find((v) => v.id === c().saved);
   // The view Update saves to: the open one, or the one the filters have since moved away from.
   const updating = () => saved() ?? mine()?.find((v) => v.id === c().edited);
-  const noun = () => TABS[galleryPage(props.kind)].label;
+  // What this page lists of a collection, which may hold other kinds too.
+  const held = (x: StoreCollection) => x.kinds?.[props.kind] ?? 0;
   const total = () => {
     const v = c().view;
     if (v === "review" || props.count !== undefined) return props.count;
     if (c().saved) return saved()?.count;
-    if (v.startsWith("collection:"))
-      return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
+    if (v.startsWith("collection:")) return collection() && held(collection()!);
     const page = VIEWS.find(([id]) => id === v)?.[2];
     return page ? ready(pages)?.[page] : undefined;
   };
   const label = () => {
+    if (saved()) return saved()!.name;
     if (c().view.startsWith("collection:"))
       return (
         ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name ?? "Collection"
       );
     // All counts everything; narrowed, it counts only what matches.
     if (c().view === "all" && !c().saved && narrowed(props.kind)) return "Found";
-    return saved()?.name ?? VIEWS.find(([v]) => v === c().view)?.[1] ?? "All";
+    return VIEWS.find(([v]) => v === c().view)?.[1] ?? "All";
   };
-  const collection = () => ready(collections)?.find((x) => `collection:${x.id}` === c().view);
-  const autoName = () =>
-    [
-      ...c().family.map(familyName),
-      ...c().model.map(modelName),
-      ratingOf(c()) ? RATINGS[ratingOf(c()) as keyof typeof RATINGS] : "",
-      c().date ? RANGES[c().date as keyof typeof RANGES].label : "",
-      c().q,
-    ]
-      .filter(Boolean)
-      .join(" · ") || noun();
+  // A saved view in a collection has its own Rename and Delete in place of the collection's.
+  const collection = () =>
+    saved() ? undefined : ready(collections)?.find((x) => `collection:${x.id}` === c().view);
   const viewRow = ([v, l, page]: (typeof VIEWS)[number]): MenuItem => ({
     label: l,
     hint: ready(pages)?.[page!]?.toString(),
     checked: c().view === v && !c().saved,
     onSelect: () => {
       go(v);
-      if (v === "all") clearFilters(props.kind);
+      if (v === "all") showAll(props.kind);
     },
   });
   // How the list groups, then ratings/Dream/Review/Archived, then imported views.
@@ -213,11 +188,15 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ];
   };
   const rest = (): MenuItem[] => [
-    ...sortedBy(ready(collections), (c) => c.name).map((x, i) => ({
+    // One holding only other kinds is left to their pages; an empty one is on every page.
+    ...sortedBy(
+      ready(collections)?.filter((x) => held(x) || !x.count || c().view === `collection:${x.id}`),
+      (c) => c.name,
+    ).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
-      hint: String(x.count),
-      checked: c().view === `collection:${x.id}`,
+      hint: String(held(x)),
+      checked: c().view === `collection:${x.id}` && !c().saved,
       onSelect: () => go(`collection:${x.id}`),
     })),
     ...sortedBy(mine(), (v) => v.name).map((v, i) => ({
@@ -269,30 +248,19 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           },
         ]
       : []),
-    {
-      divider: !collection() && !saved(),
-      label: "Save View…",
-      icon: <Icon of={BookmarkPlus} />,
-      disabled:
-        !filtersChanged(props.kind) &&
-        !c().q &&
-        c().sort === "newest" &&
-        !isImportedView(c().view) &&
-        !viewIsRating(c()),
-      onSelect: () =>
-        askText({
-          title: "Save View",
-          label: "Name",
-          action: "Save",
-          initial: autoName(),
-          refuse: taken(mine()),
-          run: (name) =>
-            void saveView
-              .mutate({ name, filters: viewFilters(props.kind, c()) })
-              .then((v) => choose(props.kind, { saved: v.id, edited: undefined }), noop),
-        }),
-    },
-    ...(updating()
+    ...(saveAs.offered()
+      ? [
+          {
+            divider: !collection() && !saved(),
+            label: "Save View…",
+            icon: <Icon of={BookmarkPlus} />,
+            disabled: !saveAs.ready(),
+            description: saveAs.ready() ? undefined : "Filter or sort first.",
+            onSelect: saveAs.ask,
+          },
+        ]
+      : []),
+    ...(updating() && saveAs.offered()
       ? [
           {
             label: saved() ? "Update View" : `Update ${updating()!.name}`,

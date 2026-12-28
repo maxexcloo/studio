@@ -1,7 +1,7 @@
 import { Undo2 } from "lucide";
 import { createSignal } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { RATING_KEYS } from "../../lib/shortcuts";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { Page } from "../shell/pages";
@@ -27,7 +27,7 @@ export const DeckUndo = (props: { run?: () => void }) => (
   <Button
     variant="ghost"
     label="Undo"
-    keys={SHORTCUTS.Deck.undo.keys}
+    keys={RATING_KEYS.undo}
     disabled={!props.run}
     onClick={() => props.run?.()}
   >

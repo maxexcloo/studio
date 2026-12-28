@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -143,7 +145,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	empty()
 	publish("job.failed", job)
 	flush()
-	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation Failed" || sent[1].URL != "/images" {
+	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation Failed" || sent[1].URL != "/images?job=20" {
 		t.Fatalf("bad failure notification: %+v", sent)
 	}
 	if sent[0].Badge != 1 || sent[1].Badge != 2 {
@@ -152,13 +154,15 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if err = rec.clearUnread(ctx, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, state := range []string{"quota_reached", "paused"} {
-		publish("dream.state", plugin.DreamState{Status: state})
+	resets := time.Date(2030, 1, 4, 9, 30, 0, 0, time.Local)
+	for _, state := range []plugin.DreamState{
+		{Status: "quota_reached", Error: "Waiting for the Cloud Quota to Reset", ResumesAt: resets.UnixMilli()}, {Status: "paused"}} {
+		publish("dream.state", state)
 		flush()
-		publish("dream.state", plugin.DreamState{Status: state})
+		publish("dream.state", state)
 		empty()
 	}
-	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream Paused" ||
+	if len(sent) != 4 || sent[2].Body != "Waiting for the Cloud Quota to Reset · Resumes Fri 4 Jan, 09:30" || sent[2].URL != "/dream" || sent[3].Title != "Dream Paused" ||
 		sent[2].Badge != 0 {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
@@ -223,4 +227,57 @@ func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
 	if err != nil || result != (Result{Status: http.StatusCreated}) {
 		t.Fatalf("fake Web Push returned %+v %v", result, err)
 	}
+}
+
+// Signing a device out from elsewhere ends its notifications, and leaves the others'.
+func TestNotificationsEndWithTheirSession(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testsqlite.OpenStore(t)
+	rec := records{db}
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"fixture-phone", "fixture-laptop", "fixture-tablet"} {
+		if err := db.SaveSession(ctx, a.ID, "session-"+id, id); err != nil {
+			t.Fatal(err)
+		}
+		sub := testSubscription(t, id)
+		sub.Session = "session-" + id
+		if _, err := rec.save(ctx, a.ID, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A single-user Studio's devices belong to no session.
+	if _, err := rec.save(ctx, a.ID, testSubscription(t, "fixture-single")); err != nil {
+		t.Fatal(err)
+	}
+	left := func(want ...string) {
+		t.Helper()
+		devices, err := rec.list(ctx, a.ID)
+		var got []string
+		for _, device := range devices {
+			got = append(got, device.ID)
+		}
+		if slices.Sort(got); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("devices %v, want %v: %v", got, want, err)
+		}
+	}
+	sessions, err := db.SessionDevices(ctx, a.ID, "session-fixture-laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range sessions {
+		if session.UserAgent == "fixture-phone" {
+			if _, err := db.RevokeSessionDevice(ctx, a.ID, session.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	left("fixture-laptop", "fixture-single", "fixture-tablet")
+	if _, err := db.RevokeOtherSessions(ctx, a.ID, "session-fixture-laptop"); err != nil {
+		t.Fatal(err)
+	}
+	left("fixture-laptop", "fixture-single")
 }

@@ -19,6 +19,8 @@
 
   /* A list row: a 40px thumbnail and two lines (min-h-row). */
   --spacing-row: calc(var(--spacing) * 14);
+  /* A title over two fainter lines, all leading-snug: headers keep it so what is below never moves. */
+  --spacing-three-lines: calc((var(--text-sm) + 2 * var(--text-xs)) * 1.375);
   /* Touch targets, 44px: touch screens keep them at least that at every density and size. */
   --spacing-11: calc(var(--spacing) * 11);
   --spacing-12: calc(var(--spacing) * 12);
@@ -247,8 +249,8 @@
   --dock-floor: var(--page-inset);
   --dock-bottom: max(var(--dock-floor), max(0px, calc(env(safe-area-inset-bottom) - var(--kb))));
   --dock-clear: calc(4.5rem + var(--dock-bottom));
-  /* Chat's and Create's composers alike, wide enough for chips and actions on one line. */
-  --composer-width: 56rem;
+  /* Chat's and Create's composers alike, wide enough for chips, short model names and actions on one line. */
+  --composer-width: 58rem;
 
   --backdrop: rgb(0 0 0 / 0.5);
   --blur-surface: 12px;

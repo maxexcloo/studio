@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { RemoveButton } from "./chips";
-import type { FilterFacet } from "./filter-popup";
+import type { FilterFacet } from "./filter-facets";
 import { Menu, type MenuItem } from "./menu";
+import { RemoveButton } from "./remove-button";
 
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
 export function FilterChip(props: { label: string; onRemove: () => void; menu?: MenuItem[] }) {
@@ -36,6 +36,7 @@ export function ActiveFilters(props: {
   children: JSX.Element;
   /** In the toolbar's row, scrolling sideways rather than wrapping under it. */
   inline?: boolean;
+  class?: string;
 }) {
   return (
     <Show when={props.active}>
@@ -45,6 +46,7 @@ export function ActiveFilters(props: {
           props.inline
             ? "min-w-0 items-center overflow-x-auto no-scrollbar"
             : "flex-wrap pb-3 pointer-coarse:gap-y-3",
+          props.class,
         ]}
       >
         {props.children}
@@ -53,9 +55,9 @@ export function ActiveFilters(props: {
   );
 }
 
-/** A Filters panel's chosen facets as chips, in the panel's order. */
+/** A Filters panel's chosen facets as chips, in the panel's order, right under a Settings section's toolbar. */
 export const FacetChips = (props: { facets: FilterFacet[] }) => (
-  <ActiveFilters active={props.facets.some((f) => f.value)}>
+  <ActiveFilters active={props.facets.some((f) => f.value)} class="-mt-5 pb-0">
     <For each={props.facets.filter((f) => f.value)} keyed={(f) => f.title}>
       {(f) => (
         <FilterChip

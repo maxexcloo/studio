@@ -385,14 +385,14 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("suggestions: %+v", suggested)
 	}
 
-	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"action","label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"action","label":"Leaves Fall","beats":["A leaf drifts down.","It lands on a sleeping dog."]}]}`)
 	next := func(extra string, status int) draft {
 		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
 	}
 	if steps := next("", 200); len(steps.Steps) != 1 || steps.Steps[0].Label != "Add Rain" || steps.Motion != nil {
 		t.Fatalf("next steps: %+v", steps)
 	}
-	if motion := next(`,"mode":"animate"`, 200); len(motion.Motion) != 1 || motion.Motion[0].Request != "A leaf drifts down and lands." || motion.Steps != nil {
+	if motion := next(`,"mode":"animate"`, 200); len(motion.Motion) != 1 || motion.Motion[0].Request != "A leaf drifts down. It lands on a sleeping dog." || motion.Steps != nil {
 		t.Fatalf("animate next steps: %+v", motion)
 	}
 	if edits := next(`,"mode":"edit"`, 200); len(edits.Steps) != 1 || edits.Motion != nil {
@@ -493,6 +493,58 @@ func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
 	if len(instructions) != 2 || strings.Contains(instructions[0], "Already offered") ||
 		!strings.Contains(instructions[1], "Already offered, so suggest genuinely different directions instead: Add Rain.") {
 		t.Fatalf("instructions %q, want the first grounded and the second to avoid Add Rain", instructions)
+	}
+}
+
+// Motion ideas are paced to the length the Animate menu holds, and a chosen one's beats reach the
+// motion writer in order.
+func TestMotionIdeasFollowTheLengthAndReachTheWriter(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	system := ""
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			var body struct{ Messages []struct{ Content string } }
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			mu.Lock()
+			system = body.Messages[0].Content
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	item := generated(t, f, `fixture:reply {"motion":[{"approach":"chain","label":"Leaves Fall","beats":["A branch snaps.","It drops on a kettle.","Steam scatters the birds."]}]}`)
+	idea := ""
+	for seconds, beats := range map[int]string{5: "2 or 3", 10: "3 or 4"} {
+		apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"videoSeconds":%d}`, seconds), nil, 200).Body.Close()
+		// Its own picture each time, as an idea already shown isn't offered again.
+		item := item
+		if seconds == 10 {
+			item = generated(t, f, `fixture:reply {"motion":[{"approach":"chase","label":"Hat Gone","beats":["Wind takes a hat.","A boy sprints after it.","He dives into a hedge."]}]}`)
+		}
+		draft := apitest.ReadJSON[struct{ Motion []struct{ Request string } }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant",
+			fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":"animate"}`, radiancefake.ChatModel, item.ID), nil, 200))
+		mu.Lock()
+		asked := system
+		mu.Unlock()
+		if !strings.Contains(asked, fmt.Sprintf("a %d second video clip", seconds)) || !strings.Contains(asked, `"beats": `+beats+" in time order") {
+			t.Errorf("ideas for %d seconds asked with:\n%s", seconds, asked)
+		}
+		if len(draft.Motion) != 1 {
+			t.Fatalf("ideas for %d seconds: %+v", seconds, draft)
+		}
+		idea = draft.Motion[0].Request
+	}
+	body, _ := json.Marshal(map[string]any{"ids": []int64{item.ID}, "model": radiancefake.ChatModel, "generationModel": radiancefake.VideoModel, "theme": "custom", "instruction": idea, "seconds": 10})
+	apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", string(body), nil, 200).Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(system, "Instruction: "+idea) || !strings.Contains(system, "Build every event the person's instruction names, in its order") {
+		t.Errorf("the writer's brief for %q:\n%s", idea, system)
 	}
 }
 
@@ -666,9 +718,10 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 			ideas = append(ideas, fmt.Sprintf(`{"label":"Idea %d","request":"Change %d."}`, i, i))
 		}
 		if menu == "motion" {
-			ideas = []string{`{"approach":"dialogue","label":"Cup Lifts","request":"She lifts the cup and says, \"Too hot.\""}`,
-				`{"approach":"action","label":"Leap","request":"The dancer leaps across the wet stage."}`,
-				`{"approach":"camera","label":"Push In","request":"The camera pushes in on the rain-streaked window."}`}
+			ideas = []string{`{"approach":"dialogue","label":"Cup Lifts","beats":["She lifts the cup.","He warns her, \"Too hot.\""]}`,
+				`{"approach":"action","label":"Leap","beats":["The dancer leaps across the wet stage.","Water sprays the front row."]}`,
+				`{"approach":"twist","label":"Lights Out","beats":["The lamps fail.","A torch finds the piano on fire."]}`,
+				`{"approach":"camera","label":"Out the Door","beats":["The waiter runs outside.","A taxi soaks his apron."],"camera":"The camera tracks behind him."}`}
 		}
 		reply, _ := json.Marshal("<think>Four {ideas}.</think>```json\n{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}\n```")
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
@@ -678,7 +731,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	if steps, motion := ask("edit", 200); !slices.Equal(steps, four) || motion != nil {
 		t.Fatalf("edit next steps %v, motion %v, want four steps", steps, motion)
 	}
-	if steps, motion := ask("animate", 200); steps != nil || len(motion) != 3 {
+	if steps, motion := ask("animate", 200); steps != nil || len(motion) != 4 {
 		t.Fatalf("animate next steps %v, motion %v, want one motion idea per approach", steps, motion)
 	}
 	mu.Lock()

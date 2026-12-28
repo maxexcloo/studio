@@ -12,14 +12,16 @@ import { useModelName } from "../../queries/models";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
+import { mediaLoraNames } from "../viewer/facts";
 import { mediaCaption, titleOf } from "./caption";
-import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
+import { axisOf, captionOf, headingOf, lorasOf, sideDetail, sideOf } from "./card";
 import { loadAhead } from "./clip-ahead";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { takeCard, undoLast } from "./deck-head";
+import { prefs } from "./deck-prefs";
 import { Details, ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 import {
@@ -30,7 +32,6 @@ import {
   lastJudged,
   memberReasonsOf,
   membersOf,
-  prefs,
   pushJudged,
   revive,
   revivedShown,
@@ -56,7 +57,7 @@ export function DreamDeck() {
   let showing: DreamCard[] = [];
   let order = "";
   const shown = createMemo(() => {
-    const nextOrder = `${prefs.status}:${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
+    const nextOrder = `${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
     if (nextOrder !== order) {
       showing = [];
       order = nextOrder;
@@ -117,6 +118,7 @@ export function DreamDeck() {
       kind: e.card.kind,
       title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
       caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
+      loras: lorasOf(e.card, modelName, loraTitle, e.media, e.several),
       media: e.media,
       source: e.card.source,
       parent,
@@ -125,9 +127,9 @@ export function DreamDeck() {
         ? mediaCaption(
             parent,
             modelName(parent.model) || named(parent.model, parent.modelName) || "",
-            loraTitle,
           )
         : undefined,
+      parentLoras: parent && mediaLoraNames(parent, loraTitle).join(" · "),
       sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
     };
   };

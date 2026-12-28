@@ -7,7 +7,6 @@ type Mix = { label: string; icon: IconNode };
 const GALLERY: Mix = { label: "From Your Gallery", icon: Images };
 /** The sources outside New Ideas, grouped as Dream's Mix settings do; a Like's follow-up is its own. */
 const MIXES: Record<string, Mix> = {
-  animate: GALLERY,
   change: GALLERY,
   comparison: { label: "Comparison", icon: Columns2 },
   extend: GALLERY,

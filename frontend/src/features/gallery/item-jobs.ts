@@ -398,7 +398,7 @@ export const withChange = (prompt: string, change: string) => {
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
  * `pick` lists every runnable model (including the item's own when runnable), then Original Model
- * and Choose… (to run several) after a divider.
+ * and Choose… (to run several) after a divider, the row's own label running the item's own model.
  */
 function useRerun() {
   const local = useModels(),
@@ -436,6 +436,7 @@ function useRerun() {
     const choose = pick && (runsAsIs || others[1]);
     return {
       ...row,
+      ...(runsAsIs && { split: true, onSelect: () => run() }),
       items: [
         ...rows,
         original,

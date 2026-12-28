@@ -65,6 +65,9 @@ test("A single-choice menu closes on pick @shared", async ({ page, request }) =>
   await generate(request, { prompt: unique("A quiet pond") });
   await open(page, "/images");
   await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Liked First", exact: true })).toContainText(
+    "What you've already liked.",
+  );
   await pick(page, "Oldest First");
   await expect(page.getByRole("menu")).toBeHidden();
 });
@@ -299,4 +302,24 @@ test("On a slow link, the gallery's own pictures load before anything for later,
   // The viewer shows while its file is still on its way.
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`), { timeout: 2000 });
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2000 });
+});
+
+test("A collection is ticked for what it holds, and a second press takes it out @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A ticked gannet");
+  const name = unique("Gannets");
+  const [media] = (await generate(request, { prompt })).results;
+  await request.post("/api/gallery/collections", { data: { name, mediaIds: [media!] } });
+  await openResults(page, prompt);
+  await tile(page, media!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
+  const row = page.getByRole("menuitemcheckbox", { name, exact: true });
+  await expect(row).toHaveAttribute("aria-checked", "true");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText(`Removed from ${name}`)).toBeVisible();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-checked", "true");
 });

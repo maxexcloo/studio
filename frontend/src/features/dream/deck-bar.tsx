@@ -1,10 +1,10 @@
 import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { ActionBar, ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
-import type { Fling } from "../../ui/deck-release";
+import { Light } from "../../ui/deck-stack";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
@@ -24,20 +24,6 @@ const MODES = {
   recreate: "recreate",
   upscale: undefined,
 } as const;
-
-/**
- * A verdict's light, which a drag toward it shows on its button: in it, under the icon. Only its opacity changes, so lighting it repaints nothing.
- */
-const Light = (props: { to: Fling; class: string }) => (
-  <span
-    data-fling={props.to}
-    aria-hidden="true"
-    class={[
-      "pointer-events-none absolute rounded-(--field-radius) opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
-      props.class,
-    ]}
-  />
-);
 
 /**
  * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on

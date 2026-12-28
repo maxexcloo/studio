@@ -1,7 +1,7 @@
 import StudioKit
 import SwiftUI
 
-/// Why Dream made a card, notes for it to learn from, and what can be asked of it, above the shown
+/// Why Dream made a card and what can be asked of it, above the shown
 /// result's own details.
 struct CardDetails: View {
   @Environment(Session.self) private var session
@@ -15,7 +15,6 @@ struct CardDetails: View {
       DetailsView(item: item) {
         if original == nil {
           why
-          CardNotes(card: entry.card)
         }
         Section {
           Button("Open", systemImage: "arrow.up.right") { open(item) }
@@ -26,7 +25,6 @@ struct CardDetails: View {
     } else {
       List {
         why
-        CardNotes(card: entry.card)
         if !entry.card.prompt.isEmpty { Section("Prompt") { Text(entry.card.prompt).textSelection(.enabled) } }
       }
     }
@@ -163,46 +161,8 @@ extension DreamCard {
       "dreamCard": .number(Double(id)), "kind": .string(kind), "format": .string(format), "ideaSource": .string(source),
       "comparisonQuestion": question.map(JSONValue.string), "prompt": .string(prompt), "whyShown": .string(reason),
       "howItWasMade": inputs, "dreamProject": projectId.map { .number(Double($0)) }, "personVerdict": verdict.map(JSONValue.string),
-      "personPassReason": passReason.map(JSONValue.string), "personNotes": notes.map(JSONValue.string), "results": .array(results),
+      "personPassReason": passReason.map(JSONValue.string), "results": .array(results),
     ])
     return (try? JSONEncoder().encode(all)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-  }
-}
-
-/// Notes on a card, saved as they are written.
-private struct CardNotes: View {
-  @Environment(Session.self) private var session
-  let card: DreamCard
-  @State private var text: String
-  @State private var saved: String
-
-  init(card: DreamCard) {
-    self.card = card
-    _text = State(initialValue: card.notes ?? "")
-    _saved = State(initialValue: card.notes ?? "")
-  }
-
-  var body: some View {
-    Section("Card Notes") {
-      TextField("Card Notes", text: $text, prompt: Text("Tell Dream what to change next time"), axis: .vertical)
-        .labelsHidden()
-        .accessibilityLabel("Card Notes")
-        .lineLimit(2...8)
-    }
-    .task(id: text) {
-      guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
-      // Its own task, as leaving or typing on would stop one already on its way.
-      Task { await save() }
-    }
-    // Leaving before the pause is up still keeps what was written.
-    .onDisappear { Task { await save() } }
-  }
-
-  private func save() async {
-    let (text, before) = (text, saved)
-    guard text != before else { return }
-    saved = text
-    let sent = await session.perform { _ = try await session.send(API.putDreamCardsNotes(id: card.id, body: DreamNoteFormInput(text: text))) }
-    if !sent, saved == text { saved = before }
   }
 }

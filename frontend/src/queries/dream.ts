@@ -25,10 +25,7 @@ export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (view: () => DeckView) =>
   useQuery(() => ({
     ...dreamQueries.cards(view()),
-    select: (r) =>
-      view().status === "discarded"
-        ? (r.cards ?? [])
-        : (r.cards ?? []).filter((c) => c.status === "ready"),
+    select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
 /** What the deck's ready cards differ by, for its Filters. */
 export const useDeckFacets = (view: () => DeckView) =>
@@ -164,14 +161,6 @@ export const useVariations = () =>
       api.request("POST /api/plugins/dream/cards/{id}/variations", {
         params: { id: String(card.id) },
         body: { count: 4, mediaId },
-      }),
-  }));
-export const useCardNotes = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, text }: { id: number; text: string }) =>
-      api.request("PUT /api/plugins/dream/cards/{id}/notes", {
-        params: { id: String(id) },
-        body: { text },
       }),
   }));
 

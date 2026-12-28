@@ -31,7 +31,11 @@ func (s *service) runLink(ctx context.Context, account, group int64) (string, er
 			store.TokenHash(token), account, group, now.UnixMilli())
 		return err
 	})
-	return s.url(token), err
+	if err != nil {
+		return "", err
+	}
+	runChanged.Publish(s.Publish, account, runChange{store.TokenHash(token)})
+	return s.url(token), nil
 }
 
 // run reads the results a run's link shows, oldest first, while the link lasts and their owner's

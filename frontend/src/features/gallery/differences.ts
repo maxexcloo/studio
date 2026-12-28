@@ -1,15 +1,15 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
 // settings that differ within its run, in a fixed order. Desktop writes them under the tile
-// ("Detail 0.8 · CFG 4"); a phone tile shows the shortest of them as a badge.
+// ("0.8 Detail · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../api/types.gen";
-import { stepsLabel } from "../../lib/format";
+import { stepsLabel, strengthFirst } from "../../lib/format";
 import type { Cell } from "./layout";
 
-/** What a tile differs in from its run, and its phone badge. */
-export type Differs = { parts: Part[]; badge: string };
+/** What a tile differs in from its run, and those of it its phone badge has room for. */
+export type Differs = { parts: Part[]; badge: Part[] };
 
-/** A setting a tile differs in: its name, its value, how a line writes it and the badge's shorter form. */
-export type Part = { label: string; value: string; text: string; short: string };
+/** A setting a tile differs in: its name, its value, how a line writes it, the badge's shorter form and the LoRA it names. */
+export type Part = { label: string; value: string; text: string; short: string; lora?: string };
 const part = (label: string, value: string, text: string, short = text): Part => ({
   label,
   value,
@@ -38,7 +38,7 @@ type Facts = {
 };
 const known = new WeakMap<StoreMedia, Facts>();
 
-function factsOf(item: StoreMedia): Facts {
+export function factsOf(item: StoreMedia): Facts {
   let facts = known.get(item);
   if (facts) return facts;
   const p = item.settings;
@@ -58,8 +58,11 @@ function factsOf(item: StoreMedia): Facts {
     loras: loras.length
       ? loras.map((l): [string, Part] => {
           const name = item.loraNames?.[l.name] ?? l.name.replace(/\.safetensors$/i, "");
-          const value = `${name} ${Number(Number(l.strength).toFixed(2))}`;
-          return [`lora:${l.name}`, part("LoRA", value, `LoRA ${value}`, value)];
+          const value = strengthFirst(name, l.strength);
+          return [
+            `lora:${l.name}`,
+            { ...part("LoRA", value, `LoRA ${value}`, value), lora: l.name },
+          ];
         })
       : [["lora", part("LoRA", "None", "No LoRA")]],
     rest: [
@@ -86,7 +89,7 @@ function factsOf(item: StoreMedia): Facts {
 }
 
 /** The settings a variant can differ in, by key. */
-function settings(f: Facts) {
+export function settings(f: Facts) {
   const name = f.model,
     steps = stepsLabel(f.steps, name);
   const entries: [string, Part | undefined][] = [
@@ -164,8 +167,12 @@ function runDiffers(items: Facts[]): [number, Differs][] {
   });
 }
 
-/** The line under a desktop tile, each difference as its value ("Kromoss · detail 0.8 · CFG 4"). */
+/** The line under a desktop tile or in a phone's badge, each difference as its value ("Kromoss · 0.8 Detail · CFG 4"). */
 export const lineOf = (parts: Part[]) => parts.map((p) => p.short).join(" · ");
+
+/** An item's LoRAs but those its Differences already name (`said`), for its tile's caption. */
+export const unsaidLoras = (item: StoreMedia, said: Part[] = []) =>
+  (item.settings?.loras ?? []).filter((l) => !said.some((p) => p.lora === l.name));
 
 /** Characters a phone badge holds before it truncates. */
 const BADGE = 22;
@@ -182,35 +189,5 @@ function badgeOf(parts: Part[], shared: number[]) {
     if (kept.length && next.map((n) => parts[n].short).join(" · ").length > BADGE) continue;
     kept.splice(0, kept.length, ...next);
   }
-  return kept.map((n) => parts[n].short).join(" · ");
-}
-
-/** Where a fact sits among the others, by its key's kind, so labels read in a fixed order. */
-const ORDER = ["word", "model", "lora", "steps", "cfg", "size", "seed"];
-const rank = (key: string) => ORDER.indexOf(key.split(":")[0]);
-
-/** Text cut short enough to name a side. */
-const cut = (text: string) => (text.length > 32 ? `${text.slice(0, 31)}…` : text);
-
-/**
- * What items set side by side differ in: the settings' labels ("Prompt", "Model", … "Seed"), each
- * item's name by its own values (its title or the words only its prompt has first, its seed only
- * where nothing else differs; "" where nothing sets it apart) and each item's differences in full.
- */
-export function contrast(items: StoreMedia[]) {
-  const all = items.map((m) => settings(factsOf(m)));
-  const keys = [...new Set(all.flatMap((s) => [...s.keys()]))];
-  const varied = keys
-    .filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1)
-    .sort((a, b) => rank(a) - rank(b));
-  const named = varied.some((k) => k !== "seed") ? varied.filter((k) => k !== "seed") : varied;
-  const labels = varied.map((k) => all.find((s) => s.has(k))!.get(k)!.label);
-  const parts = all.map((s) => varied.flatMap((k) => s.get(k) ?? []));
-  const names = items.map((m, i) => {
-    const own = named.flatMap((k) => all[i].get(k) ?? []);
-    const words = own.filter((p) => p.label === "Prompt").map((p) => p.short);
-    const prompt = !words.length ? [] : [m.title || cut(words.join(", "))];
-    return [...prompt, ...own.filter((p) => p.label !== "Prompt").map((p) => p.short)].join(" · ");
-  });
-  return { labels: [...new Set(labels)], names, parts };
+  return kept.map((n) => parts[n]);
 }

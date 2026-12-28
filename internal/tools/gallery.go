@@ -98,8 +98,8 @@ func (s services) searchSchema() json.RawMessage {
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
 "collection":{"type":"string","description":"Only one collection, by name."},
-"from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
-"until":{"type":"string","description":"Made before YYYY-MM-DD."},
+"from":{"type":"string","description":"Made on or after YYYY-MM-DD, a day in the person's time zone."},
+"until":{"type":"string","description":"Made on or before YYYY-MM-DD, that day included; the same day as from asks for that day alone."},
 "days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
 "min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
 "max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
@@ -119,7 +119,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"action":{"enum":["get","versions","export"],"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
 "everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
@@ -132,7 +132,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"collect, uncollect, rename_collection and delete_collection: the collection's name."},
 "name":{"type":"string","description":"rename_collection and rename_view: the new name."},
 "view":{"type":"string","description":"save_view, rename_view and delete_view: the view's name; saving replaces a view of that name."},
-"filters":{"type":"object","description":"save_view: search's filter arguments to keep."},
+"filters":{"type":"object","description":"save_view: search's filter arguments to keep, without set, from or until."},
 "set":{"type":"integer","minimum":1,"description":"set: the result set."},
 "pinned":{"type":"boolean","description":"set: pin or unpin the set."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
@@ -141,7 +141,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
 			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), join videos into one, and manage collections, saved views, or result sets."},
-		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
+		"review": {Title: "Look at Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
 		"delete_media": {Title: "Delete Media", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteMedia, InputSchema: plugin.Schema(galleryIDs, `"ids"`),
@@ -213,7 +213,7 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(args, views, collections)
+	filter, err := s.filter(ctx, args, views, collections)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s services) addDescribed(ctx context.Context, a store.Account, filter stor
 }
 
 // filter is the gallery filter search's arguments name, on top of the saved view they name.
-func (s services) filter(args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
+func (s services) filter(ctx context.Context, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
 	filter := store.GalleryFilter{}
 	if args.View != "" {
 		found := false
@@ -407,16 +407,20 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	if args.MaxSeconds != nil {
 		filter.MaxDuration = args.MaxSeconds
 	}
-	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
+	// Until runs to the end of its day, the next one's start.
+	for i, value := range []string{args.From, args.Until} {
 		if value == "" {
 			continue
 		}
-		day, err := time.Parse(time.DateOnly, value)
+		day, err := time.ParseInLocation(time.DateOnly, value, s.Zone(ctx))
 		if err != nil {
 			return filter, invalid("give dates as YYYY-MM-DD")
 		}
-		ms := day.UnixMilli()
-		*target = &ms
+		ms := day.AddDate(0, 0, i).UnixMilli()
+		*[]**int64{&filter.From, &filter.Until}[i] = &ms
+	}
+	if filter.Collection != "" && !slices.ContainsFunc(collections, func(c store.Collection) bool { return c.ID == filter.Collection }) {
+		return filter, invalid("the collection " + args.View + " was saved in is deleted")
 	}
 	if !filter.Valid(s.enabled("compare")) {
 		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
@@ -540,6 +544,10 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
 			return nil, invalid("show original or upscale")
 		}
+		collections, err := s.Store.Collections(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
 			switch {
@@ -554,7 +562,19 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 					item, err = s.Store.Media(ctx, a.ID, *item.ParentID)
 				}
 			}
-			return plugin.MediaLinks(item), err
+			if err != nil {
+				return nil, err
+			}
+			held, err := s.Store.CollectionsHolding(ctx, a.ID, []int64{item.ID})
+			names := []string{}
+			for _, c := range collections {
+				if slices.Contains(held, c.ID) {
+					names = append(names, c.Name)
+				}
+			}
+			out := plugin.MediaLinks(item)
+			out["collections"] = names
+			return out, err
 		})
 	}
 	return nil, plugin.Choose([]string{"get", "versions", "export"})
@@ -638,10 +658,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 
 func (s services) galleryAction(ctx context.Context, a store.Account, id int64, args galleryArgs) (any, error) {
 	verdict := func(value *string) (any, error) {
-		item, err := s.Store.Verdict(ctx, a.ID, id, value)
-		if err == nil {
-			store.MediaVerdict.Publish(s.Publish, a.ID, item)
-		}
+		item, _, err := s.Queue.Rate(ctx, a, id, value)
 		return brief(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {
@@ -851,9 +868,19 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(search, views, collections)
+	filter, err := s.filter(ctx, search, views, collections)
 	if err != nil {
 		return nil, err
+	}
+	// The gallery opens on one of these at a time.
+	opens := 0
+	for _, on := range []bool{filter.Collection != "", filter.Review != "", filter.Imported, filter.Uploads} {
+		if on {
+			opens++
+		}
+	}
+	if search.Set > 0 || search.From != "" || search.Until != "" || filter.Review != "" && filter.Review != "archived" || opens > 1 {
+		return nil, invalid("save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads")
 	}
 	if view.Filters, err = json.Marshal(filter); err != nil {
 		return nil, err

@@ -32,6 +32,11 @@ test("A storyboard starts from Videos, and its shots are written, edited and kep
   const rows = board.getByRole("list", { name: "Shots", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(5);
 
+  // The shots follow the brief, with no empty stretch between.
+  const brief = (await board.getByText("A ferry leaves at dawn", { exact: true }).boundingBox())!;
+  const add = (await board.getByRole("button", { name: "New Shot", exact: true }).boundingBox())!;
+  expect(add.y - brief.y - brief.height).toBeLessThan(60);
+
   await rows
     .nth(1)
     .getByRole("button", { name: /view 2/ })

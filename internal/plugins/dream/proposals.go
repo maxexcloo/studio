@@ -156,8 +156,9 @@ func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (
 
 // proposalCounts answers the account's pending proposals and those Dream made today.
 func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, today int, err error) {
+	start, _ := localDay(time.Now())
 	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN status='pending' THEN 1 END),count(CASE WHEN created_at>=? AND key!='' THEN 1 END)
-		FROM dream_proposals WHERE account_id=?`, time.Now().UTC().Truncate(24*time.Hour).UnixMilli(), account).Scan(&pending, &today)
+		FROM dream_proposals WHERE account_id=?`, start.UnixMilli(), account).Scan(&pending, &today)
 	return pending, today, err
 }
 
@@ -750,7 +751,7 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 // checked by check (radiance.Write). What the account never wants is ruled out of every draft.
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return *new(T), errNoWriter
+		return *new(T), radiance.ErrNoModel
 	}
 	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
 	if err != nil {
@@ -760,21 +761,22 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 		instruction = never + "\n" + instruction
 	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err
 	}
 	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.assistantReply(ctx, models, messages)
+		return s.writerReply(ctx, a, models, messages)
 	}, check)
 }
 
 // Reviews: a result whose review keeps failing is set aside after reviewAttempts, retrying after
-// a doubling delay; results older than a day are backfilled at most reviewBackfill a day per account.
+// a doubling delay; results older than reviewFresh, which
+// leaves Upkeep a missed night to catch up on, are backfilled at most reviewBackfill a day per account.
 const (
 	reviewAttempts = 3
 	reviewBackfill = 20
+	reviewFresh    = 3 * 24 * time.Hour
 )
 
 // unreviewed lists the members still waiting for a review, as a SQL condition on c (card), r
@@ -821,13 +823,13 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var backfilled int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			WHERE c.account_id=? AND m.ai_reviewed_at>=? AND c.created_at<?`, account, day.UnixMilli(), now.Add(-24*time.Hour).UnixMilli()).Scan(&backfilled); err != nil {
+			WHERE c.account_id=? AND m.ai_reviewed_at>=? AND c.created_at<?`, account, day.UnixMilli(), now.Add(-reviewFresh).UnixMilli()).Scan(&backfilled); err != nil {
 			return err
 		}
 		// Past results wait for tomorrow's budget once today's is spent; new ones go ahead.
 		oldest := int64(0)
 		if backfilled >= reviewBackfill {
-			oldest = now.Add(-24 * time.Hour).UnixMilli()
+			oldest = now.Add(-reviewFresh).UnixMilli()
 		}
 		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid,p.options FROM dream_cards c
 			JOIN dream_projects p ON p.id=c.project_id JOIN dream_jobs d ON d.card_id=c.id AND d.active

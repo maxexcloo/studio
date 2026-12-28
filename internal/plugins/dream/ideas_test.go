@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -62,6 +65,94 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 	if c, _, _ = change([]string{"other"}, nil); c.Prompt != "" {
 		t.Fatalf("a change needs an editing model or the image's own: %+v", c)
+	}
+}
+
+// Revisiting a liked image has its prompt rewritten as a new scene, so Dream doesn't repeat it.
+func TestARevisitIsWrittenAsAFreshScene(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A brass lantern swings from a tram at noon."}`)
+	s.Taste = tasted(s.Store, nil)
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a brass lantern in fog','maker',0,'star')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var c card
+	var draft writing
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}.existing()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Source != "revisit" || draft.source != "a brass lantern in fog" {
+		t.Fatalf("the liked image should be revisited: %+v %+v", c, draft)
+	}
+	if err := s.writeChange(ctx, a, &c, draft); err != nil {
+		t.Fatal(err)
+	}
+	if c.Prompt != "A brass lantern swings from a tram at noon." || !strings.Contains((*sent)[0], radiance.Line(draft.change, 60)) {
+		t.Fatalf("the writer should make the prompt anew: %q, sent %v", c.Prompt, *sent)
+	}
+}
+
+func TestMostRerunsMoveAndAFewStay(t *testing.T) {
+	t.Parallel()
+	rng, moves := seeded(), 0
+	scene, p := prompts.Scene{Place: "a boathouse", Activity: "coiling a rope"}, &project{Brief: brief{Description: "Portraits of sailors"}}
+	for range 200 {
+		change, moved := rerun(rng, scene, p)
+		if strings.Contains(change, "a boathouse") != moved || !strings.Contains(change, "any place or activity it names instead") || !strings.Contains(change, "of sailors") {
+			t.Fatalf("a rerun should name its scene only when it moves, and keep the brief's: %v %q", moved, change)
+		}
+		if moved {
+			moves++
+		}
+	}
+	if moves < 140 || moves > 180 {
+		t.Errorf("%d of 200 reruns moved", moves)
+	}
+	p.Brief.Description = "Portraits in a lighthouse"
+	for range 50 {
+		if _, moved := rerun(rng, scene, p); moved {
+			t.Fatal("a rerun left the place its project's brief names")
+		}
+	}
+}
+
+func TestASeriesDrawsItsPlaces(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a brass lantern in fog','maker',0,'star')`, a.ID); err != nil {
+			return err
+		}
+		var draft writing
+		b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", kindCount: 49, available: seriesLength,
+			steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}
+		b.settings.MixExisting = 100
+		c, err := b.series()
+		if err != nil {
+			return err
+		}
+		places := map[string]bool{}
+		for _, shot := range draft.shots {
+			place, _, _ := strings.Cut(strings.TrimPrefix(shot, "Move the scene to "), ",")
+			places[place] = true
+		}
+		if c.Source != "series" || len(places) != seriesLength {
+			t.Errorf("each shot should have a place of its own: %+v %v", c, draft.shots)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -408,6 +499,29 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 	if c.Source != "animate" || *c.SourceID != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
 		t.Fatalf("a liked edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
+	}
+	// Once either picture was animated, outside Dream too, or a waiting card animates it, it isn't again.
+	for name, animate := range map[string]string{
+		"source": `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id) VALUES (900,?1,'video','v',1,1,5,'video/mp4','v','m',0,?2)`,
+		"edit":   `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id) VALUES (900,?1,'video','v',1,1,5,'video/mp4','v','m',0,?3)`,
+		"card": `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (900,?1,'single','video','pending','x','x',0,'animate',?2,json_object('referenceIds',json_array(?2)))`,
+	} {
+		if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, animate, a.ID, source, edit); return err }); err != nil {
+			t.Fatal(err)
+		}
+		if c, _ := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}}); c.Prompt != "" {
+			t.Errorf("%s: an animated picture was used again: %+v", name, c)
+		}
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM media WHERE id=900")
+			if err == nil {
+				_, err = tx.ExecContext(ctx, "DELETE FROM dream_cards WHERE id=900")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -835,5 +949,43 @@ func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {
 			!slices.Equal(stack, []lora{{"grain", 0.6}}) || !draft.sized {
 			t.Fatalf("the idea should run on the recipe: %+v", in)
 		}
+	}
+}
+
+// A project limited to another kind's models takes no turn of this one.
+func TestProjectTurnsKeepToKindsTheirModelsMake(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	add := func(name, options string) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,local_taste,favoured,enabled)
+				VALUES (?,?,'a reef','','',?,0,0,1)`, a.ID, name, options)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := func(models ...string) (p project) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+			p, err = enabledProject(ctx, tx, a.ID, models)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	add("Clips", `{"constraints":{"models":["clips"]}}`)
+	if p := turn("pictures"); p.ID != 0 {
+		t.Errorf("an image turn went to %s, which allows only a video model", p.Name)
+	}
+	if p := turn("clips"); p.Name != "Clips" {
+		t.Errorf("a video turn went to %q, want Clips", p.Name)
+	}
+	add("Any", `{}`)
+	if p := turn("pictures"); p.Name != "Any" {
+		t.Errorf("an image turn went to %q, want Any", p.Name)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/maxexcloo/studio/internal/safety"
 )
 
 // Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
@@ -33,9 +36,10 @@ type Config struct {
 	Models     Models            `yaml:"models" doc:"The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts, captions and gallery searches off this server."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
-	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
+	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside its hours each task goes before Dream and may load its model in place of idle ones."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, templates and guides."`
+	Safety     Safety            `yaml:"safety" doc:"The check that refuses sexual work plainly naming someone under 18; nothing turns it off."`
 	Updates    Updates           `yaml:"updates" doc:"How standalone binaries check for and install new releases; ignored in containers."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the rest once enabled."`
 }
@@ -114,8 +118,8 @@ type Gallery struct {
 }
 
 type Background struct {
-	Window       string `yaml:"window" doc:"When background work runs; 00:00-00:00, always." default:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
+	Window       string `yaml:"window" options:"hours" doc:"When Upkeep goes before Dream; 00:00-00:00, any hour." default:"01:00-07:00" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The time zone of Upkeep's and Dream's hours; unset, the server's." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" min:"0" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
@@ -124,6 +128,10 @@ type Background struct {
 	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar and by meaning." default:"true" app:"true"`
 	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
 	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
+	// Each task below keeps hours of its own, or the window's while unset.
+	CaptionsWindow     string `yaml:"captions-window" options:"hours" unset:"background.window" doc:"When captions run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
+	EmbeddingsWindow   string `yaml:"embeddings-window" options:"hours" unset:"background.window" doc:"When embeddings go before Dream; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
+	DreamReviewsWindow string `yaml:"dream-reviews-window" options:"hours" needs:"dream" unset:"background.window" doc:"When Dream reviews run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
@@ -137,6 +145,10 @@ type Benchmarks struct {
 
 type Library struct {
 	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
+type Safety struct {
+	WordsFile string `yaml:"words-file" doc:"Optional file changing the check's words, relative to this one; see docs/setup.md." example:"safety.yaml"`
 }
 
 type Updates struct {
@@ -308,8 +320,9 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 }
 
 // ResolveEdit validates a candidate configuration while editing key in-app, deferring cross-field
-// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir) so one
-// half can be saved before the other while still checking conflicts, bounds and types.
+// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir, or single
+// sign-on) so one half can be saved before the other, and other settings meanwhile, while still
+// checking conflicts, bounds and types. Resolve checks the rest before Studio restarts.
 func (f File) ResolveEdit(settings []Setting, stored map[string]json.RawMessage, key string) (Config, error) {
 	return f.resolve(settings, stored, key)
 }
@@ -345,6 +358,10 @@ func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, edi
 	}
 	if err := checkBounds(settings, tree); err != nil {
 		return c, err
+	}
+	// Beside studio.yaml, wherever Studio starts.
+	if words := c.Safety.WordsFile; words != "" && f.Path() != "" && !filepath.IsAbs(words) {
+		c.Safety.WordsFile = filepath.Join(filepath.Dir(f.Path()), words)
 	}
 	return c, c.validate(editingKey)
 }
@@ -459,12 +476,15 @@ func (c *Config) validate(editingKey string) error {
 	if c.Server.PublicURL == "" {
 		c.Server.PublicURL = "http://localhost:" + strconv.Itoa(c.Server.Port)
 	}
+	if _, err := safety.Read(c.Safety.WordsFile); err != nil {
+		return fmt.Errorf("safety.words-file: %w", err)
+	}
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
 	case "single-user", "local":
 	case "oidc":
-		if !strings.HasPrefix(editingKey, "auth.") {
+		if editingKey == "" {
 			fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 				field{"auth.client-id", c.Auth.ClientID})
 		}
@@ -494,7 +514,7 @@ func (c *Config) validate(editingKey string) error {
 					fields = append(fields, field{"agent.lora-dir", a.LoRADir})
 				}
 			}
-		case editingKey == "" || !strings.HasPrefix(editingKey, "agent."):
+		case editingKey == "":
 			fields = append(fields, field{"agent.url", a.URL})
 		}
 	}
@@ -510,11 +530,11 @@ func (c *Config) validate(editingKey string) error {
 	if err == nil && c.Radiance.TextAPIKeyEnv != "" && editingKey != "radiance.text-api-key-env" {
 		c.Radiance.TextAPIKey, err = secret("radiance.text-api-key-env", c.Radiance.TextAPIKeyEnv)
 	}
-	if err == nil && c.Auth.Mode == "oidc" && !strings.HasPrefix(editingKey, "auth.") {
+	if err == nil && c.Auth.Mode == "oidc" && editingKey == "" {
 		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)
 	}
 	if a := c.Agent; err == nil && a != nil {
-		if a.URL != "" && !strings.HasPrefix(editingKey, "agent.") {
+		if a.URL != "" && editingKey == "" {
 			a.APIKey, err = secret("agent.api-key-env", a.APIKeyEnv)
 		}
 		if err == nil && a.HFTokenEnv != "" && editingKey != "agent.hf-token-env" {
@@ -534,29 +554,44 @@ func (b *Background) parse() error {
 	if b.MaxPerMinute <= 0 {
 		return fmt.Errorf("background.max-per-minute: expected a positive number")
 	}
-	if b.Window == "" {
-		return nil
-	}
-	from, to, ok := strings.Cut(b.Window, "-")
-	start, fromErr := time.Parse("15:04", strings.TrimSpace(from))
-	end, toErr := time.Parse("15:04", strings.TrimSpace(to))
-	if !ok || fromErr != nil || toErr != nil {
-		return fmt.Errorf("background.window: expected a daily span such as 01:00-07:00")
-	}
-	if start.Equal(end) {
-		return nil
-	}
-	b.From, b.To = time.Duration(start.Hour())*time.Hour+time.Duration(start.Minute())*time.Minute,
-		time.Duration(end.Hour())*time.Hour+time.Duration(end.Minute())*time.Minute
-	if b.Timezone == "" {
-		b.Location = time.Local
-		return nil
+	b.Location = time.Local
+	if b.Timezone != "" {
+		var err error
+		if b.Location, err = time.LoadLocation(b.Timezone); err != nil {
+			return fmt.Errorf("background.timezone: expected a time zone such as UTC")
+		}
 	}
 	var err error
-	if b.Location, err = time.LoadLocation(b.Timezone); err != nil {
-		return fmt.Errorf("background.timezone: expected a time zone such as UTC")
+	if b.From, b.To, err = Hours("background.window", b.Window); err != nil {
+		return err
+	}
+	for key, window := range map[string]string{"captions": b.CaptionsWindow, "dream-reviews": b.DreamReviewsWindow, "embeddings": b.EmbeddingsWindow} {
+		if _, _, err := Hours("background."+key+"-window", window); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// Hours reads the daily span of the setting key, such as 01:00-07:00, as times after midnight. An
+// empty span, or one that ends as it starts, is any hour.
+func Hours(key, span string) (from, to time.Duration, err error) {
+	if span == "" {
+		return 0, 0, nil
+	}
+	first, last, ok := strings.Cut(span, "-")
+	start, fromErr := time.Parse("15:04", strings.TrimSpace(first))
+	end, toErr := time.Parse("15:04", strings.TrimSpace(last))
+	if !ok || fromErr != nil || toErr != nil {
+		return 0, 0, fmt.Errorf("%s: expected a daily span such as 01:00-07:00", key)
+	}
+	if start.Equal(end) {
+		return 0, 0, nil
+	}
+	after := func(t time.Time) time.Duration {
+		return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
+	}
+	return after(start), after(end), nil
 }
 
 // secret reads the environment variable that the setting key names, or its Variable.

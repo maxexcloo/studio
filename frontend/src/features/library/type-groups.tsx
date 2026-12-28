@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, type Accessor } from "solid-js";
+import { createMemo, For, Show, type Accessor } from "solid-js";
 
 import { useRevealed } from "../../lib/reveal";
 import { collate } from "../../lib/sort";
@@ -18,12 +18,16 @@ export const typeTitle = (type: string) =>
 
 type Family<T> = { family: string; id: string; rows: T[]; type: string };
 
-/** Models or LoRAs in one collapsible box per type and family, their order kept within it. */
+/**
+ * Models or LoRAs in one collapsible box per type and family, their order kept within it. `after`
+ * shows beneath once every row has, so the rows don't push it down as they mount.
+ */
 export function TypeGroups<T extends { id: string }>(props: {
   rows: T[];
   typeOf: (row: T) => string;
   familyOf: (row: T) => string | undefined;
   children: (row: Accessor<T>) => JSX.Element;
+  after?: JSX.Element;
 }) {
   const families = createMemo(() => {
     const all = new Map<string, Family<T>>();
@@ -44,8 +48,9 @@ export function TypeGroups<T extends { id: string }>(props: {
       ? `${typeTitle(f.type)} · ${f.family}`
       : typeTitle(f.type);
   const revealed = useRevealed(families, (f) => f.rows, 12);
+  const done = createMemo((was?: boolean) => was || revealed.done());
   return (
-    <div class="space-y-5 pt-5">
+    <>
       <For each={revealed.groups()} keyed={(f) => f.id}>
         {(f) => (
           <Group collapsible title={heading(f())} note={f().rows.length}>
@@ -55,6 +60,7 @@ export function TypeGroups<T extends { id: string }>(props: {
           </Group>
         )}
       </For>
-    </div>
+      <Show when={done()}>{props.after}</Show>
+    </>
   );
 }

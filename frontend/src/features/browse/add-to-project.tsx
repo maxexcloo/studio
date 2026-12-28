@@ -1,30 +1,37 @@
-// Add to Project: a Civitai, Reddit or gallery item, or a LoRA or model, as a source of a Dream project.
+// Add to Dream Project: a Civitai, Reddit or gallery item, or a LoRA or model, as a source of a Dream project.
 import { useNavigate } from "@solidjs/router";
 import { FolderKanban, Plus } from "lucide";
 
 import { api } from "../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
-import { useProjects, saveProject } from "../../queries/dream-projects";
+import { briefFrom, useProjects, useWrites } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { BOARD } from "../gallery/dialogs";
+import { openNewProject, plainDraft, type Written } from "./new-project";
 
 /**
  * What a pick adds: the sources, read only once a project is picked as they may import or install
  * first; a project with Add & Try by Itself off installs nothing.
  */
 export type ToAdd = {
-  /** A new project's name and brief to start from. */
+  /** A new project's name and brief where Studio can't write them. */
   title: string;
+  /** What a new project's brief is written from: the pictures' prompts, or titles. */
+  prompts: string[];
+  /** Gallery images, whose shared look writes the brief once there are enough. */
+  images?: number[];
   sources: (project: { tryOff?: boolean }) => Promise<DreamSourceInputInput[]>;
 };
 
 /** Gallery items to add to a project. */
 export const galleryToAdd = (items: StoreMedia[]): ToAdd => ({
   title: items[0]?.title ?? "",
+  prompts: items.map((m) => m.prompt || m.title),
+  images: items.filter((m) => m.kind === "image").map((m) => m.id),
   sources: () =>
     Promise.resolve(
       items.map((m) => ({
@@ -60,37 +67,44 @@ export function useAddSources() {
   };
 }
 
-/** Add to Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
+/** A new project's brief from what it starts with: a moodboard's reading of enough images, else their prompts. */
+async function briefOf({ images = [], prompts }: ToAdd): Promise<Written> {
+  if (images.length >= BOARD.min) {
+    const found = await api.request("POST /api/plugins/chat/assistant/moodboard", {
+      body: { ids: images.slice(0, BOARD.max) },
+    });
+    return {
+      name: found.name,
+      description: found.brief,
+      styles: found.look,
+      loras: found.loras?.map((l) => l.name),
+    };
+  }
+  const list = prompts.filter(Boolean).slice(0, BOARD.max);
+  return {
+    description: await briefFrom(
+      `More pictures like these:\n${list.map((p) => `- ${p.slice(0, 1000)}`).join("\n")}`,
+    ),
+  };
+}
+
+/** Add to Dream Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
 export function useAddToProject() {
   const me = useMe();
   const projects = useProjects(() => hasPlugin(me, "dream"));
   const add = useAddSources();
+  const writes = useWrites();
   const create = (what: ToAdd) =>
-    askText({
-      title: "New Project",
-      label: "Name",
-      action: "Create",
-      initial: what.title.slice(0, 100),
-      refuse: taken(projects.data),
-      run: (name) =>
-        void saveProject({
-          input: {
-            name,
-            enabled: true,
-            brief: { description: what.title || name },
-            constraints: {},
-          },
-        }).then(
-          (p) => add(p, what),
-          (e: unknown) =>
-            toast.error(e instanceof Error ? e.message : "Couldn't create the project"),
-        ),
+    openNewProject({
+      draft: writes() ? plainDraft() : plainDraft(what.title.slice(0, 100), what.title),
+      write: writes() ? () => briefOf(what) : undefined,
+      onCreated: (p) => void add(p, what),
     });
   return (what: ToAdd): MenuItem[] =>
     hasPlugin(me, "dream")
       ? [
           {
-            label: "Add to Project",
+            label: "Add to Dream Project",
             icon: <Icon of={FolderKanban} />,
             items: [
               ...(projects.data ?? []).toSorted(byName).map((p) => ({

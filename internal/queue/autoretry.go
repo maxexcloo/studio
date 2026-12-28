@@ -25,8 +25,8 @@ func (e Permanent) Error() string { return e.Err.Error() }
 func (e Permanent) Unwrap() error { return e.Err }
 
 // permanent reports the failures Studio never runs again by itself, as they would only recur: a
-// prompt a provider refused or a source it can't read (Permanent), and a request Studio or the
-// generator refused as asked. Every other failure runs again.
+// prompt a provider refused or a source it can't read (Permanent), a result Studio couldn't keep,
+// and a request Studio or the generator refused as asked. Every other failure runs again.
 func permanent(err error) bool {
 	status := 0
 	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
@@ -35,8 +35,7 @@ func permanent(err error) bool {
 		// The cloud's, whose moderation refusals its provider has already moved to a local model.
 		status = response.Status
 	}
-	_, isPermanent := errors.AsType[Permanent](err)
-	return isPermanent || Refusal(err) ||
+	return hasErr[Permanent](err) || storageFault(err) || Refusal(err) ||
 		status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity
 }
 
@@ -191,7 +190,7 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job, all
 		resize(card, params)
 		moved.Request, _ = json.Marshal(params)
 		if moved, ok := q.fits(ctx, a, moved); ok {
-			return q.Switched(moved, AfterFailure), true
+			return q.Switched(moved, job.Model, AfterFailure), true
 		}
 	}
 	return job, false
@@ -255,10 +254,15 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 	return ids
 }
 
-// Switched says on a job which model it switched to, by the name its card gives it, and why where
-// there is a reason: "Switched to Flux 2 after a failure".
-func (q *Queue) Switched(job store.Job, why string) store.Job {
-	job.Fallback = strings.TrimSpace("Switched to " + q.modelName(job.Model) + " " + why)
+// Switched says on a job which model it switched from, by the name its card gives it, and why:
+// "Switched from Flux 2 after a failure". Its own model shows beside it. Without from, as for a
+// default no longer served, it says which model it switched to.
+func (q *Queue) Switched(job store.Job, from, why string) store.Job {
+	said := "Switched to " + q.modelName(job.Model)
+	if from != "" {
+		said = "Switched from " + q.modelName(from)
+	}
+	job.Fallback = strings.TrimSpace(said + " " + why)
 	return job
 }
 

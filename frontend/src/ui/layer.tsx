@@ -1,15 +1,16 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { type IconNode, X } from "lucide";
-import { createEffect, Loading, onSettled } from "solid-js";
+import { createEffect, Loading, onSettled, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { recall, remember } from "../lib/entry";
+import { leftAt, onLeave } from "../lib/left";
 import { follow } from "../lib/link";
 import { onScrollFrame } from "../lib/scroll-frame";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
-import { desktop } from "../lib/viewport";
+import { desktop, inApp } from "../lib/viewport";
 import { fadeOut } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -34,9 +35,18 @@ type LayerProps = {
 };
 
 /**
+ * Lifts what a layer shows, which starts with its title or toolbar, onto the header's row on a wide
+ * screen, left of Close. The native app's layer has no such row.
+ */
+export const HEADER_ROW =
+  !inApp &&
+  "lg:-mt-12 lg:rounded-tr-xl lg:[--toolbar-end:--spacing(12)] lg:[--toolbar-height:--spacing(12)]";
+
+/**
  * Settings' and Administration's frame: a large modal on desktop and a full-screen layer on phones, over
  * the current page. Escape and the backdrop close it. It sits below the modal and sheet overlay
- * layer, so its menus, sheets and dialogs open above it.
+ * layer, so its menus, sheets and dialogs open above it. Inside the native app it fills the page, and
+ * the app's own bar names and closes it.
  */
 export function Layer(props: LayerProps) {
   let frame: HTMLDivElement | undefined, overlay: HTMLElement | undefined;
@@ -76,7 +86,8 @@ export function Layer(props: LayerProps) {
     () => props.place?.() ?? "",
     (place) => {
       const key = `scroll:${props.label}:${place}`;
-      const target = recall<number>(key) ?? 0;
+      const target = recall<number>(key) ?? leftAt<number>(key) ?? 0;
+      const forget = onLeave(key, () => scroller()?.scrollTop || undefined);
       let frame = 0,
         tries = 90,
         stop = () => {};
@@ -94,6 +105,7 @@ export function Layer(props: LayerProps) {
       return () => {
         cancelAnimationFrame(frame);
         stop();
+        forget();
         for (const type of ["touchstart", "wheel"]) removeEventListener(type, taken);
       };
     },
@@ -109,11 +121,17 @@ export function Layer(props: LayerProps) {
       <Dialog.Portal>
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
-          class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer items-center justify-center bg-backdrop motion-safe:animate-[fade_var(--duration-open)_var(--ease-out)] md:flex"
+          class={[
+            "fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer items-center justify-center bg-backdrop motion-safe:animate-[fade_var(--duration-open)_var(--ease-out)]",
+            !inApp && "md:flex",
+          ]}
         />
         <div
           ref={frame}
-          class="layer pointer-events-none fixed inset-0 z-(--layer-overlay) flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-4 lg:p-10"
+          class={[
+            "layer pointer-events-none fixed inset-0 z-(--layer-overlay) flex h-(--visual-viewport-height)",
+            !inApp && "md:items-center md:justify-center md:p-4 lg:p-10",
+          ]}
         >
           <Dialog.Content
             aria-label={props.label}
@@ -124,23 +142,39 @@ export function Layer(props: LayerProps) {
             onCloseAutoFocus={closeFocus}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
-            class="layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
+            class={[
+              "layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none",
+              !inApp &&
+                "motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay",
+            ]}
           >
             <header
-              class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4"
+              class={[
+                "layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4",
+                // Over the title or toolbar beneath, whose presses it lets through.
+                !inApp &&
+                  "lg:pointer-events-none lg:relative lg:z-(--layer-dock) lg:[&_button]:pointer-events-auto",
+                // Its notices still show here, over a page already named by the app's bar.
+                inApp && "md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-1",
+              ]}
               ref={tapToTop(scroller)}
             >
               <NoticeSlot class="flex-1 px-2">
-                <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
+                <Dialog.Title
+                  as="div"
+                  class={["flex shrink-0 items-center pr-2 pl-2 page-title", inApp && "md:sr-only"]}
+                >
                   {props.title}
                 </Dialog.Title>
               </NoticeSlot>
-              <Button variant="ghost" label="Close" class="ml-auto" onClick={close}>
-                <Icon of={X} />
-              </Button>
+              <Show when={!inApp}>
+                <Button variant="ghost" label="Close" class="ml-auto" onClick={close}>
+                  <Icon of={X} />
+                </Button>
+              </Show>
             </header>
             <div class="pt-1 empty:hidden">{props.notice}</div>
-            <div class="flex min-h-0 flex-1 md:pb-3">{props.children}</div>
+            <div class={["flex min-h-0 flex-1 md:pb-3", inApp && "md:pt-4"]}>{props.children}</div>
           </Dialog.Content>
         </div>
       </Dialog.Portal>

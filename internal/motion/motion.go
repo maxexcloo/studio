@@ -36,6 +36,9 @@ type Brief struct {
 	// and Guides are the model's prompting guides.
 	Theme, Context    string
 	Modifiers, Guides []string
+	// Directed is a Theme that is the person's own instruction or a chosen idea, whose events are
+	// the clip's beats.
+	Directed bool
 	// Seeing is true when the opening image itself is attached to the request.
 	Seeing bool
 	// Opening is the picture the clip starts from: an image, or a clip it continues from its last
@@ -110,7 +113,14 @@ var (
 	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
-	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gently|gradually|linger(?:s|ing)?|creeping|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:remains?|holds?|stays?) still)\b`)
+	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gradually|linger(?:s|ing)?|creeping|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:background|surroundings|scene|world|crowd|room|everything(?: else)?) (?:remains?|holds?|stays?) still)\b`)
+	// spoken is a prompt's speech, in H3's tags or in quotes.
+	spoken = regexp.MustCompile(`(?is)<d>.*?</d>|"[^"]*"|“[^”]*”`)
+	// clauseBreak ends a clause; listed joins one named thing to the next.
+	clauseBreak  = regexp.MustCompile(`(?i)[.,;:!?\n]|\b(?:and|but|then)\b`)
+	listed       = regexp.MustCompile(`(?i)^[\s,]*(?:(?:or|and|nor)\s+)?$`)
+	ruledOut     = regexp.MustCompile(`(?i)\b(?:no|not|never|avoid(?:s|ing)?|without|\w+n['’]t|instead of|rather than)\b`)
+	heard        = regexp.MustCompile(`(?i)\b(?:sounds?|music|melody|score|voices?|says|speaks|whispers|hums?|echo(?:es)?|ambien(?:t|ce))\b`)
 	h3SaysTag    = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
 	h3ValidTag   = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
 	h3DoubleSays = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
@@ -199,7 +209,8 @@ func (b Brief) Instruction() string {
 		add(b.budget(seconds))
 	}
 	if seconds >= LongSeconds {
-		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 5 seconds, each a new visible event rather than more of the last. The model makes it in overlapping stretches from this one prompt, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", max(3, shots-2), max(4, shots)))
+		least, most := Beats(seconds)
+		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 3 to 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
 	}
 	switch {
 	case shots == 1:
@@ -392,9 +403,28 @@ func actionsIn(seconds float64) int {
 	}
 }
 
-// beats is how many beats the clip builds.
+// Beats is the fewest and most events a clip of seconds shows clearly, about one every 2 to 3
+// seconds, and in a long clip's scene every 3 to 5.
+func Beats(seconds float64) (least, most int) {
+	switch {
+	case seconds >= LongSeconds:
+		shots := Shots(seconds)
+		return max(4, shots-2), max(5, shots)
+	case seconds > 8:
+		return 3, 4
+	case seconds > 4:
+		return 2, 3
+	default:
+		return 2, 2
+	}
+}
+
+// beats is what the clip builds: the events its instruction names, or how many of its own.
 func (b Brief) beats(seconds float64) string {
 	switch {
+	case b.Directed:
+		_, most := Beats(seconds)
+		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat that sets off the next (up to %d connected physical beats where it names only one),", most)
 	case seconds <= 6:
 		return "1 to 2 connected physical beats that develop cleanly"
 	case seconds <= 10:
@@ -533,8 +563,8 @@ func (b Brief) Check(w *Written) string {
 	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
 		return "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue."
 	}
-	if !b.wantsSlow() && slowCue.MatchString(text) {
-		return "Your prompt uses slow-motion, lagging, or frozen-stillness phrasing when normal real-time speed and live motion are wanted; rewrite the motion at crisp, natural 1x speed with active movement throughout the frame."
+	if slow := b.unaskedSlow(text); len(slow) > 0 {
+		return "Your prompt says " + strings.Join(slow, ", ") + ", but normal real-time speed and live motion are wanted; rewrite without those words, with the motion at crisp, natural 1x speed and active movement throughout the frame."
 	}
 	if len(b.Never) > 0 {
 		descriptive := h3.Descriptive(text)
@@ -588,16 +618,62 @@ func (b Brief) avoids(option string) bool {
 	return false
 }
 
-func (b Brief) wantsSlow() bool {
-	if slowAsk.MatchString(b.Theme) || slowAsk.MatchString(b.Context) {
-		return true
+// cue is a phrase found in a text, with its clause up to it; a phrase listed after another shares
+// that one's.
+type cue struct{ phrase, lead string }
+
+func cues(re *regexp.Regexp, text string) []cue {
+	var out []cue
+	end := 0
+	for _, at := range re.FindAllStringIndex(text, -1) {
+		lead := text[end:at[0]]
+		if len(out) > 0 && listed.MatchString(lead) {
+			lead = out[len(out)-1].lead
+		} else if breaks := clauseBreak.FindAllStringIndex(lead, -1); len(breaks) > 0 {
+			lead = lead[breaks[len(breaks)-1][1]:]
+		}
+		out, end = append(out, cue{strings.ToLower(text[at[0]:at[1]]), lead}), at[1]
 	}
-	for _, m := range b.Modifiers {
-		if slowAsk.MatchString(m) {
-			return true
+	return out
+}
+
+// requested are re's phrases the clip's theme, with the person's instruction, or its modifiers ask
+// for, leaving out those they rule out ("no slow motion"). Context is only background: a chat or
+// brief that mentions slowness doesn't ask for it.
+func (b Brief) requested(re *regexp.Regexp) []string {
+	var out []string
+	for _, text := range append([]string{b.Theme}, b.Modifiers...) {
+		for _, c := range cues(re, text) {
+			if !ruledOut.MatchString(c.lead) {
+				out = append(out, c.phrase)
+			}
 		}
 	}
-	return false
+	return out
+}
+
+func (b Brief) wantsSlow() bool { return len(b.requested(slowAsk)) > 0 }
+
+// unaskedSlow quotes the slow or frozen wording of a written prompt's action that the request
+// doesn't use itself; speech and sound may be slow.
+func (b Brief) unaskedSlow(prompt string) []string {
+	if b.wantsSlow() {
+		return nil
+	}
+	// Finish drops quotes around the whole prompt, which are no speech.
+	action, _, _ := strings.Cut(b.Finish(prompt), h3Sections[1])
+	stem := func(phrase string) string { return strings.TrimSuffix(strings.TrimSuffix(phrase, "ing"), "s") }
+	asked := map[string]bool{}
+	for _, phrase := range b.requested(slowCue) {
+		asked[stem(phrase)] = true
+	}
+	var out []string
+	for _, c := range cues(slowCue, spoken.ReplaceAllString(action, ".")) {
+		if quoted := `"` + c.phrase + `"`; !asked[stem(c.phrase)] && !heard.MatchString(c.lead) && !slices.Contains(out, quoted) {
+			out = append(out, quoted)
+		}
+	}
+	return out
 }
 
 // Finish readies the writer's reply for the video model: it drops enclosing quotes and leads an

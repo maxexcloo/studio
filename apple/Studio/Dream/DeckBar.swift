@@ -317,12 +317,6 @@ struct DeckFilters: View {
             choose("Made From", \.source, named(facets.sources))
             choose("Model", \.model, facets.models.map { ($0, session.dream.model($0, facets.modelNames[$0])) })
             choose("Project", \.project, facets.projects.map { (String($0), session.dream.project($0)?.name ?? "") }, least: 1)
-            if (facets.setAside ?? 0) > 0 || deck.view.setAside {
-              Picker("Status", selection: $deck.view.setAside) {
-                Text("Ready").tag(false)
-                Text("Set Aside").tag(true)
-              }
-            }
           }
         } else {
           Section { ProgressView().frame(maxWidth: .infinity) }

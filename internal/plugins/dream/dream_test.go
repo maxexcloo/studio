@@ -2,6 +2,7 @@ package dream_test
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,11 +103,18 @@ var dreamIdeas atomic.Int64
 // they turn repeats away, and finds no other chat.
 func dreamWriter(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	if !strings.Contains(string(body), "You write one new ") && !strings.Contains(string(body), "This continues an existing clip") {
+	if !dreamWrites(body) && !strings.Contains(string(body), "This continues an existing clip") {
 		http.NotFound(w, r)
 		return
 	}
 	apitest.ChatReply(w, dreamIdea())
+}
+
+// dreamWrites reports whether a chat asks for a new idea or an existing prompt written anew, other
+// than for a wording comparison, so comparisons are always of models.
+func dreamWrites(body []byte) bool {
+	return !bytes.Contains(body, []byte("Describe the same picture in new words")) && slices.ContainsFunc([]string{"You write one new ", "Return the whole prompt rewritten", "following its prompting guide below"},
+		func(asked string) bool { return bytes.Contains(body, []byte(asked)) })
 }
 
 func dreamIdea() string {
@@ -441,7 +450,7 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 			first := len(models) == 1
 			mu.Unlock()
 			if first {
-				http.Error(w, `{"error":{"message":"model could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
+				http.Error(w, `{"error":{"message":"model could not be loaded","code":"weights_unavailable"}}`, http.StatusInternalServerError)
 				return
 			}
 			dreamImage(w)
@@ -509,7 +518,13 @@ func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
 			apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 			events := apitest.Stream(t, f, "")
 			apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-			waitDream(t, events, "dream.card", end)
+			// Another card, written ahead, may end before the one followed here.
+			for ran := 0; ran < 3; {
+				waitDream(t, events, "dream.card", end)
+				mu.Lock()
+				ran = len(models)
+				mu.Unlock()
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if len(models) != 3 || models[0] != models[1] || models[1] == models[2] {
@@ -519,19 +534,15 @@ func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
 	}
 }
 
-func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
-	t.Parallel()
-	var starts []bool
-	var mu sync.Mutex
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// clipUpstream is a Radiance whose clips run 12 seconds, telling started of each and whether it opens on a picture.
+func clipUpstream(started func(pictured bool)) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
 			dreamModels(w)
 		case "POST /v1/videos":
 			body, _ := io.ReadAll(r.Body)
-			mu.Lock()
-			starts = append(starts, strings.Contains(string(body), "input_reference"))
-			mu.Unlock()
+			started(strings.Contains(string(body), "input_reference"))
 			io.WriteString(w, `{"id":"fixture-video-job","status":"queued"}`)
 		case "GET /v1/videos/fixture-video-job":
 			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"12","size":"16x16"}`)
@@ -545,6 +556,17 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
+}
+
+func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
+	t.Parallel()
+	var starts []bool
+	var mu sync.Mutex
+	upstream := clipUpstream(func(pictured bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		starts = append(starts, pictured)
+	})
 	defer upstream.Close()
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-video"}, "daily-limit-videos": 5}},
@@ -577,6 +599,29 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	defer mu.Unlock()
 	if len(starts) != 3 || starts[0] || !starts[1] || starts[2] {
 		t.Fatalf("only the continuation should start from the kept clip's last frame: %v", starts)
+	}
+}
+
+// With images on but nothing to make of them, Dream continues the clip it can.
+func TestDreamMakesTheOtherKindWhereOneHasNothing(t *testing.T) {
+	t.Parallel()
+	upstream := clipUpstream(func(bool) {})
+	defer upstream.Close()
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-video"}, "daily-limit-images": 50, "daily-limit-videos": 5}},
+		"taste": {Enabled: true},
+	})
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"mixNew":100,"mixComparisons":0,"mixExisting":0,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	clip := dreamCards(t, f)[0]
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"images":true,"mixNew":0,"mixExisting":100,"targetLength":20}`, nil, 200).Body.Close()
+	waitState(t, f, "waiting", "Waiting on 1 Video to Judge")
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, clip.ID), `{"action":"keep"}`, nil, 204).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	if cards := dreamCards(t, f); len(cards) != 1 || !strings.HasPrefix(cards[0].Reason, "Continuing a clip you kept") {
+		t.Fatalf("Dream should continue the kept clip: %+v", cards)
 	}
 }
 

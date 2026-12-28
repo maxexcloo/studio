@@ -1,15 +1,7 @@
-import {
-  ArrowDownToLine,
-  ArrowUpToLine,
-  ChevronDown,
-  Pause,
-  Play,
-  RotateCw,
-  Square,
-  X,
-} from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import {
   useGroupCancelWaiting,
   useGroupClearFailed,
@@ -24,12 +16,19 @@ import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
-import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import {
+  createReorder,
+  Grip,
+  MoveButtons,
+  moveItems,
+  type Drag,
+  type MoveActions,
+} from "../../ui/reorder";
 import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { failure, placedBlock, runTitle, type Entry } from "./model";
+import { placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -65,36 +64,30 @@ export function RunGroup(props: {
   // A run on one model names it here rather than on each of its jobs. What it is sits on the first
   // line and its progress and GPU mode on the second so neither crowds the other on narrow screens.
   const what = () =>
-    [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
+    [runTitle(props.entry), !props.entry.comparison && named(props.entry.model)]
       .filter(Boolean)
       .join(" · ");
-  const gpuMode = () => {
+  const gpuModes = () => {
     const active = props.entry.jobs.filter((j) => j.status === "running" || j.status === "queued");
-    const modes = [
+    return [
       ...new Set(
         active
           .map((j) => speedLabel(j, !!models.data?.find((m) => m.id === j.model)?.twoWays))
           .filter(Boolean),
       ),
     ];
-    return modes.length === 1 ? modes[0] : undefined;
   };
+  // A run whose jobs share GPUs in different ways says so on each of them instead.
+  const mixed = () => gpuModes().length > 1;
   const state = () =>
-    [`${props.entry.done} of ${props.entry.total} Done`, gpuMode(), held() && "Paused"]
+    [
+      `${props.entry.done} of ${props.entry.total} Done`,
+      !mixed() && gpuModes()[0],
+      held() && "Paused",
+    ]
       .filter(Boolean)
       .join(" · ");
-  const title = (linked: boolean) => (
-    <span class="flex min-w-0 flex-col leading-snug">
-      <span class="flex min-w-0 items-center text-foreground">
-        <span class="truncate">{what()}</span>
-        <Show when={linked}>
-          <LinkIcon />
-        </Show>
-      </span>
-      <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
-    </span>
-  );
-  const [open, setOpen] = createSignal(true);
+  const open = () => !props.ctx.folded(props.entry.id);
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   // Waiting jobs inside a multi-job set can also be reordered individually by click or drag.
   const waitingIds = createMemo(
@@ -148,28 +141,8 @@ export function RunGroup(props: {
       onBack: () => swap("back"),
     };
   };
-  const moveMenuItems = (): MenuItem[] => [
-    ...(props.move?.onFront && props.move.canUp
-      ? [
-          {
-            label: "Move to Front",
-            icon: <Icon of={ArrowUpToLine} />,
-            onSelect: props.move.onFront,
-          },
-        ]
-      : []),
-    ...(props.move?.onBack && props.move.canDown
-      ? [
-          {
-            label: "Move to Back",
-            icon: <Icon of={ArrowDownToLine} />,
-            onSelect: props.move.onBack,
-          },
-        ]
-      : []),
-  ];
   const menuItems = (): MenuItem[] => {
-    const moveRows = moveMenuItems();
+    const moveRows = moveItems(props.move);
     if (props.entry.dream) return moveRows;
     return [
       ...moveRows,
@@ -227,14 +200,15 @@ export function RunGroup(props: {
   };
   return (
     <div data-order={props.drag?.at()}>
-      <div class="flex min-h-11 items-center gap-2 py-2">
+      <div class="relative flex min-h-11 items-center gap-2 py-2">
         <button
           type="button"
           aria-expanded={open() ? "true" : "false"}
           aria-label={open() ? "Collapse Run" : "Expand Run"}
           title={open() ? "Collapse Run" : "Expand Run"}
-          onClick={() => setOpen((o) => !o)}
-          class="flex size-7 shrink-0 cursor-pointer touch-target items-center justify-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
+          onClick={() => props.ctx.fold(props.entry.id)}
+          // Pressed anywhere on the header but its link and buttons, which sit above.
+          class="shrink-0 cursor-pointer rounded-md text-muted outline-none after:absolute after:inset-0 hover:text-foreground focus-visible:status-focused"
         >
           <Icon
             of={ChevronDown}
@@ -244,38 +218,47 @@ export function RunGroup(props: {
             ]}
           />
         </button>
-        <div class="min-w-0 grow text-xs font-medium">
-          <Show when={thread()} fallback={title(false)}>
+        <div class="flex min-w-0 grow flex-col text-xs leading-snug font-medium">
+          <Show
+            when={thread()}
+            fallback={
+              <span class="truncate" title={what()}>
+                {what()}
+              </span>
+            }
+          >
             {(t) => (
               <a
                 href={t().href}
                 title={t().label}
                 onClick={() => props.ctx.close()}
-                class="block min-w-0 hover:underline"
+                class="relative flex max-w-full items-center self-start hover:underline"
               >
-                {title(true)}
+                <span class="truncate">{what()}</span>
+                <LinkIcon />
               </a>
             )}
           </Show>
+          <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
         </div>
-        <div class="flex shrink-0 items-center">
-          <MoveButtons label="Run" move={props.move} />
-          <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+        <div class="relative flex shrink-0 items-center gap-3">
+          <div class="flex items-center empty:hidden max-md:-mr-1">
+            <Show when={desktop()}>
+              <MoveButtons label="Run" move={props.move} />
+            </Show>
+            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+          </div>
           <Show when={menuItems().length}>
-            <Menu
-              label="More"
-              trigger={(p) => <MoreButton {...p} size="sm" />}
-              items={menuItems()}
-            />
+            <Menu label="More" trigger={(p) => <MoreButton {...p} />} items={menuItems()} />
           </Show>
         </div>
       </div>
       <Show when={heldModels().length}>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-9">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-6">
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">
-                {`${named(h().model)} failed twice, so the rest wait. ${failure({ kind: props.entry.jobs[0].kind, error: h().error })}`}
+                {`${named(h().model)} failed twice, so the rest wait. ${h().error}.`}
               </p>
             )}
           </For>
@@ -306,6 +289,7 @@ export function RunGroup(props: {
                 job={job()}
                 ctx={props.ctx}
                 run={props.entry}
+                mixed={mixed()}
                 drag={canReorderChildren() ? childReorder.drag(String(job().id)) : undefined}
                 move={childMove(job().id)}
               />

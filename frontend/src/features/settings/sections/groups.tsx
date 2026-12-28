@@ -58,7 +58,7 @@ export default function Groups() {
         noun="Groups"
         q={q()}
         onQ={setQ}
-        count={count(groups().length, "Group")}
+        count={groups().length ? count(groups().length, "Group") : undefined}
         primary={
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Icon of={Plus} />

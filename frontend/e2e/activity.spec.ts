@@ -1,20 +1,9 @@
-import type { Page } from "@playwright/test";
-
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { openActivity } from "./helpers";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
 // seeded failure and leave it in place. Another spec's `fixture:fail` can list above it for a moment,
 // so they read the last, oldest, failure.
-
-/** Opens the header's Queue popover. */
-async function openActivity(page: Page) {
-  // WebKit's phone load can be interrupted by the app's own reload to the same address.
-  await expect(() => open(page, "/images")).toPass();
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
-  const queue = page.getByRole("dialog", { name: /^Activity/ });
-  await expect(queue).toBeVisible();
-  return queue;
-}
 
 test("The queue lists a failure plainly without leaking raw errors", async ({ page }) => {
   await open(page, "/images");
@@ -28,7 +17,9 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
     .getByRole("button", { name: /^fixture:fail/ })
     .last();
   await expect(failure).toBeVisible();
-  await expect(queue.getByText("Couldn't make this image.").last()).toBeVisible();
+  await expect(
+    queue.getByText("The generator refused this run — check its settings").last(),
+  ).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
@@ -137,7 +128,7 @@ test.describe(() => {
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
     await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
-    await expect(queue.getByText(/ink-wash \(0\.8\)/)).toBeVisible();
+    await expect(queue.getByText(/0\.8 ink-wash/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
 
@@ -223,15 +214,17 @@ test.describe(() => {
     await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
+    const grip = (id: number) =>
+      queue.locator(`[data-activity-job="${id}"]`).getByRole("button", { name: "Reorder" });
     // The video, first among videos, stays there; the second image goes ahead of the first, past the video between them.
-    await queue.getByRole("button", { name: "Reorder" }).nth(2).focus();
+    await grip(5).focus();
     await page.keyboard.press("ArrowUp");
-    await queue.getByRole("button", { name: "Reorder" }).nth(1).focus();
+    await grip(2).focus();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moved).toEqual([{ ids: [2], position: 0 }]);
   });
 
-  test("Waiting separates Images, Videos and Dream and lets groups, sets and jobs move by clicking @shared", async ({
+  test("Waiting separates Images, Videos and Dream and lets groups and jobs move without a drag @shared", async ({
     page,
   }) => {
     const job = (
@@ -280,7 +273,14 @@ test.describe(() => {
     await expect(queue.getByText(/^Videos\s*1$/)).toBeVisible();
     await expect(queue.getByText(/^Dream\s*1$/)).toBeVisible();
     // Moving the Videos group up places its waiting job ahead of Images.
-    await queue.getByRole("button", { name: "Move Videos Up", exact: true }).click();
+    await queue
+      .locator("[data-order]")
+      .filter({ has: page.getByRole("heading", { name: /^Videos/ }) })
+      .last()
+      .getByRole("button", { name: "Reorder" })
+      .first()
+      .focus();
+    await page.keyboard.press("ArrowUp");
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [20], position: 0 });
     // Inside the 2-image set, moving the second image up reorders it ahead of the first.
     await queue.getByRole("button", { name: "Move Job Up", exact: true }).nth(1).click();
@@ -326,7 +326,7 @@ test.describe(() => {
     const job = (id: number, status: string) => ({
       action: "",
       createdAt: id,
-      error: status === "failed" ? "num_inference_steps: must be 8 or less" : "",
+      error: status === "failed" ? "This model doesn't take that step count" : "",
       groupId: 70,
       id,
       kind: "image",
@@ -354,7 +354,7 @@ test.describe(() => {
           held: false,
           heldGroups: [],
           heldModels: [
-            { error: "num_inference_steps: must be 8 or less", group: 70, model: "fixture-image" },
+            { error: "This model doesn't take that step count", group: 70, model: "fixture-image" },
           ],
           paused: false,
           queued: 1,
@@ -396,6 +396,75 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     await expect(queue.getByText("Paused by an administrator.")).toBeVisible();
+  });
+
+  test("On a phone a waiting name shows whole, moves from its menu and, held, gives no time", async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), "a computer keeps the arrows beside the name");
+    const name = "Lighthouse Above a Cove";
+    const job = (id: number, title: string) => ({
+      createdAt: id,
+      groupId: id,
+      id,
+      kind: "image",
+      line: id,
+      model: "fixture-image",
+      origin: "composer",
+      progress: 0,
+      prompt: title,
+      title,
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "queued",
+      updatedAt: id,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({ json: { items: [job(1, "Harbour at Dusk"), job(2, name)] } }),
+    );
+    await page.route("**/api/models/times", (route) =>
+      route.fulfill({ json: { "fixture-image": 4300 } }),
+    );
+    await page.route("**/api/queue", (route) =>
+      route.fulfill({
+        json: {
+          done: null,
+          failed: 0,
+          held: true,
+          heldGroups: [],
+          heldModels: [],
+          paused: false,
+          queued: 2,
+          running: 0,
+        },
+      }),
+    );
+    await page.route("**/api/services/status", async (route) => {
+      const services: { id: string }[] = await (await route.fetch()).json();
+      await route.fulfill({
+        json: services.map((s) => ({ ...s, queued: s.id === "text" ? 0 : 2, running: 0 })),
+      });
+    });
+    const moves: unknown[] = [];
+    await page.route("**/api/queue/position", (route) => {
+      moves.push(route.request().postDataJSON());
+      return route.fulfill({ json: [] });
+    });
+    const queue = await openActivity(page);
+    const title = queue.getByText(name, { exact: true });
+    await expect(title).toBeVisible();
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(queue.getByText(/^Images · Paused/)).toBeVisible();
+    await expect(queue.getByText(/Busy|Usually|Starts in/)).toHaveCount(0);
+    await expect(queue.getByRole("button", { name: "Move Job Up", exact: true })).toHaveCount(0);
+    await queue
+      .locator('[data-activity-job="2"]')
+      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
+    await expect.poll(() => moves).toEqual([{ ids: [2], position: 0 }]);
   });
 });
 
@@ -449,6 +518,33 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
       (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
     ),
   ).toBe(true);
+});
+
+test("A run sharing GPUs in two ways says which on each of its jobs @shared", async ({ page }) => {
+  const job = (id: number, speed: string) => ({
+    createdAt: 96,
+    groupId: 96,
+    id,
+    kind: "image",
+    model: "fixture-image",
+    origin: "composer",
+    progress: 0,
+    prompt: "Harbour at dusk",
+    title: "Harbour at dusk",
+    provider: "radiance",
+    results: null,
+    retryable: true,
+    speed,
+    status: "queued",
+    updatedAt: 96,
+  });
+  await page.route("**/api/jobs?*", (route) =>
+    route.fulfill({ json: { items: [job(96, "full-speed"), job(97, "side-by-side")] } }),
+  );
+  const queue = await openActivity(page);
+  await expect(queue.locator('[data-activity-job="96"]')).toContainText("Full Speed");
+  await expect(queue.locator('[data-activity-job="97"]')).toContainText("Side by Side");
+  await expect(queue.getByText("Full Speed")).toHaveCount(1);
 });
 
 test("A download shows its name, speed and time left, Reconnecting, and a refused file's page", async ({

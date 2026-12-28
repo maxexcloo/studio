@@ -237,7 +237,7 @@ test("Show Run goes back to the viewer in one step, and the gallery beneath is w
   await expect(chip).toBeHidden();
 });
 
-test("Details' model filters the gallery, Back returns to the viewer, and a tag then searches it whole @shared", async ({
+test("Details' model filters the gallery, Back returns to the viewer over the gallery as it was, and a tag then searches it whole @shared", async ({
   page,
   request,
 }) => {
@@ -254,6 +254,7 @@ test("Details' model filters the gallery, Back returns to the viewer, and a tag 
     await route.fulfill({ response, json });
   });
   await open(page, "/images");
+  await searchFor(page, prompt, 1);
   await tile(page, id!).click();
   await viewerReady(page);
   const model = page.getByTitle("Show in Gallery", { exact: true });
@@ -264,6 +265,13 @@ test("Details' model filters the gallery, Back returns to the viewer, and a tag 
   await expect(chip).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+  await viewerReady(page);
+  // The gallery beneath is as it was left.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(chip).toBeHidden();
+  await expect(page.getByRole("button", { name: "Found 1", exact: true })).toBeVisible();
+  await expect(tile(page, id!)).toBeVisible();
+  await tile(page, id!).click();
   await viewerReady(page);
   // A tag searches the whole gallery, whatever it was filtered to.
   await page.getByRole("button", { name: "weir", exact: true }).click();

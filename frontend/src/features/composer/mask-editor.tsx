@@ -14,7 +14,7 @@ import {
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../api/media";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
 import { useModels } from "../../queries/models";

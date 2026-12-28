@@ -81,10 +81,10 @@ func TestPollErrorPreservesReasonAndSanitisesBilling(t *testing.T) {
 	if got := pollError("failed", json.RawMessage(`{"message":"Insufficient credits at https://billing.example.test"}`)).Error(); got != radiance.BillingErrorMessage {
 		t.Fatalf("billing error not sanitised: %q", got)
 	}
-	if got := pollError("expired", nil).Error(); got != "cloud video ended with status expired" {
+	if got := pollError("expired", nil).Error(); got != "The cloud provider ran out of time on this video — try again: cloud video ended with status expired" {
 		t.Fatalf("fallback status lost: %q", got)
 	}
-	if got := pollError("failed", json.RawMessage(`{"message":"upstream 10.0.0.5:8080 failed at https://internal.example.test"}`)).Error(); got != "cloud video ended with status failed" {
+	if got := pollError("failed", json.RawMessage(`{"message":"upstream 10.0.0.5:8080 failed at https://internal.example.test"}`)).Error(); got != "The cloud provider could not finish this video — try again or switch models: cloud video ended with status failed" {
 		t.Fatalf("internal poll error leaked: %q", got)
 	}
 }

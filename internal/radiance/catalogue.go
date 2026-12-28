@@ -51,119 +51,137 @@ type Model struct {
 		// LoRABaseModels are the adapter base_model values a generator takes; none without it.
 		LoRABaseModels []string `json:"lora_base_models"`
 	} `json:"metadata"`
-	Capabilities struct {
-		Image     bool `json:"image_generation"`
-		ImageEdit bool `json:"image_edit"`
-		// ImageMask says whether an edit model's edits take a mask, which instruction edits don't;
-		// nil while Radiance's card does not say, when the image limits below are 0.
-		ImageMask *bool `json:"image_edit_mask"`
-		// ImageEditStrength says whether an edit may start from its first picture at a strength below
-		// 1; ImageMaskFeather and ImageMaskCrop whether a masked edit softens the mask's edge and
-		// makes only the box around the mask, putting it back at the picture's own size.
-		ImageEditStrength bool `json:"image_edit_strength"`
-		ImageMaskFeather  bool `json:"image_edit_mask_feather"`
-		ImageMaskCrop     bool `json:"image_edit_mask_crop"`
-		// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
-		// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
-		ImageMaxRefs      float64 `json:"image_max_ref_images"`
-		ImageMaxPixels    int     `json:"image_max_output_pixels"`
-		ImageSizeMultiple int     `json:"image_size_multiple"`
-		// ImageDefaultSize and VideoDefaultSize are the "WxH" a model makes when a request names
-		// no size, its request defaults included; empty while the card doesn't say.
-		ImageDefaultSize string `json:"image_default_size"`
-		VideoDefaultSize string `json:"video_default_size"`
-		// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.
-		ImageMaxBatch int `json:"image_max_batch"`
-		// ImageTransparent says whether an image model makes a transparent background; false
-		// while the card doesn't say.
-		ImageTransparent bool `json:"image_transparent"`
-		// ImageNegative says whether an image model applies a negative prompt, nil while the card
-		// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
-		// ImageGuidanceOff is the scale at which guidance turns off; ImageRebalance lists the
-		// rebalance values the model accepts (booleans and preset names); ImageFixedSteps is the
-		// only step count a distilled model takes, else ImageDefaultSteps its default.
-		ImageNegative     *bool    `json:"image_negative_prompt"`
-		ImageGuidance     *float64 `json:"image_default_guidance"`
-		ImageGuidanceOff  *float64 `json:"image_guidance_off,omitempty"`
-		ImageRebalance    []any    `json:"image_rebalance,omitempty"`
-		ImageFixedSteps   int      `json:"image_fixed_steps"`
-		ImageDefaultSteps int      `json:"image_default_steps"`
-		Video             bool     `json:"video_generation"`
-		// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
-		// sounds a video model reads under ref2va.
-		VideoMaxRefs      int `json:"video_max_ref_images"`
-		VideoMaxRefVideos int `json:"video_max_ref_videos"`
-		VideoMaxRefAudios int `json:"video_max_ref_audios"`
-		// VideoGuideAudio says whether a video model takes a song as its soundtrack (guide_audio).
-		VideoGuideAudio bool `json:"video_guide_audio"`
-		// VideoFixedSteps is the only step count a distilled video model takes, else
-		// VideoDefaultSteps is its default and VideoMaxSteps its most; all 0 while the card doesn't say.
-		VideoFixedSteps   int `json:"video_fixed_steps"`
-		VideoDefaultSteps int `json:"video_default_steps"`
-		VideoMaxSteps     int `json:"video_max_steps"`
-		// VideoImageCond says whether a video model starts from a picture (input_reference);
-		// nil while Radiance's card does not say.
-		VideoImageCond *bool `json:"video_image_cond"`
-		// VideoKeyframes says whether a video model reads first_frame and last_frame file parts;
-		// nil while Radiance's card does not say. VideoKeyframesWithRefs says whether those
-		// keyframes can be combined with ref_* reference media in the same request.
-		VideoKeyframes         *bool `json:"video_keyframes"`
-		VideoKeyframesWithRefs bool  `json:"video_keyframes_with_refs"`
-		// A video model makes VideoMinFrames to VideoMaxFrames frames in one window, and up to
-		// VideoMaxLongFrames frames via rolling-window continuation, in steps of VideoFrameStep at
-		// VideoFPSNum/VideoFPSDen frames a second; all 0 while Radiance's card does not say.
-		VideoMinFrames     int      `json:"video_min_frames"`
-		VideoMaxFrames     int      `json:"video_max_frames"`
-		VideoMaxLongFrames int      `json:"video_max_long_frames"`
-		VideoFrameStep     int      `json:"video_frame_step"`
-		VideoFPSNum        int      `json:"video_fps_num"`
-		VideoFPSDen        int      `json:"video_fps_den"`
-		VideoMaxText       int      `json:"video_max_text"`
-		VideoSamplers      []string `json:"video_samplers"`
-		VideoAudioShift    *float64 `json:"video_audio_shift"`
-		Chat               bool     `json:"chat"`
-		// ImageInput is a chat model that reads images.
-		ImageInput bool `json:"image"`
-		Tools      bool `json:"tools"`
-		// Documents is a chat model that reads PDFs and text files as file parts.
-		Documents bool `json:"documents"`
-		// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
-		Reasoning bool `json:"reasoning"`
-		// Grammar is a chat model that holds its reply to a JSON object on request (response_format).
-		Grammar   bool `json:"grammar"`
-		Embedding bool `json:"embedding"`
-		Rerank    bool `json:"rerank"`
-		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
-		// UpscaleScales. VideoUpscale, nil while the card doesn't say, is one that also upscales
-		// clips of up to UpscaleMaxFrames frames on /v1/videos, making each side at most
-		// UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
-		ImageUpscale        bool  `json:"image_upscale"`
-		VideoUpscale        *bool `json:"video_upscale"`
-		UpscaleScales       []int `json:"upscale_scales"`
-		UpscaleMaxFrames    int   `json:"upscale_max_frames"`
-		UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
-		UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
-		// Mask is a model that masks a picture's subject on /v1/images/mask.
-		Mask bool `json:"image_mask"`
-		// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.
-		// MaxLoRARank is the rank its LoRA combination is sized for, past which Radiance truncates.
-		LoRAs       *bool `json:"loras"`
-		MaxLoRARank int   `json:"max_lora_rank"`
-		// VideoLatentUpscaleMax and VideoUpscaleRefineSteps are a video model's latent upscaler
-		// largest scale factor and default refine steps; 0 while the card doesn't say.
-		VideoLatentUpscaleMax   float64 `json:"video_latent_upscale_max,omitempty"`
-		VideoUpscaleRefineSteps int     `json:"video_upscale_refine_steps,omitempty"`
-		// The Recommended ranges are the [low, high] steps and guidance an image model works well
-		// in, and a video model's steps; nil while the card doesn't say, and guidance for an unguided model.
-		ImageRecommendedSteps    []float64 `json:"image_recommended_steps"`
-		ImageRecommendedGuidance []float64 `json:"image_recommended_guidance"`
-		VideoRecommendedSteps    []float64 `json:"video_recommended_steps"`
-		AudioCapabilities
-	} `json:"capabilities"`
+	Capabilities Capabilities `json:"capabilities"`
 	// RequestDefaults is what Radiance fills into a request that leaves a field out, such as
 	// num_inference_steps and guidance_scale; a field the request sends wins.
 	RequestDefaults map[string]json.RawMessage `json:"request_defaults"`
 	Card            json.RawMessage            `json:"-"`
+}
+
+// Capabilities is what a model's card says it can do.
+type Capabilities struct {
+	Image     bool `json:"image_generation"`
+	ImageEdit bool `json:"image_edit"`
+	// ImageMask says whether an edit model's edits take a mask, which instruction edits don't;
+	// nil while Radiance's card does not say, when the image limits below are 0.
+	ImageMask *bool `json:"image_edit_mask"`
+	// ImageEditStrength says whether an edit may start from its first picture at a strength below
+	// 1; ImageMaskFeather and ImageMaskCrop whether a masked edit softens the mask's edge and
+	// makes only the box around the mask, putting it back at the picture's own size.
+	ImageEditStrength bool `json:"image_edit_strength"`
+	ImageMaskFeather  bool `json:"image_edit_mask_feather"`
+	ImageMaskCrop     bool `json:"image_edit_mask_crop"`
+	// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
+	// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
+	ImageMaxRefs      float64 `json:"image_max_ref_images"`
+	ImageMaxPixels    int     `json:"image_max_output_pixels"`
+	ImageSizeMultiple int     `json:"image_size_multiple"`
+	// ImageDefaultSize and VideoDefaultSize are the "WxH" a model makes when a request names
+	// no size, its request defaults included; empty while the card doesn't say.
+	ImageDefaultSize string `json:"image_default_size"`
+	VideoDefaultSize string `json:"video_default_size"`
+	// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.
+	ImageMaxBatch int `json:"image_max_batch"`
+	// ImageTransparent says whether an image model makes a transparent background; false
+	// while the card doesn't say.
+	ImageTransparent bool `json:"image_transparent"`
+	// ImageNegative says whether an image model applies a negative prompt, nil while the card
+	// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
+	// ImageGuidanceOff is the scale at which guidance turns off; ImageRebalance lists the
+	// rebalance values the model accepts (booleans and preset names); ImageFixedSteps is the
+	// only step count a distilled model takes, else ImageDefaultSteps its default.
+	ImageNegative     *bool    `json:"image_negative_prompt"`
+	ImageGuidance     *float64 `json:"image_default_guidance"`
+	ImageGuidanceOff  *float64 `json:"image_guidance_off,omitempty"`
+	ImageRebalance    []any    `json:"image_rebalance,omitempty"`
+	ImageFixedSteps   int      `json:"image_fixed_steps"`
+	ImageDefaultSteps int      `json:"image_default_steps"`
+	Video             bool     `json:"video_generation"`
+	// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
+	// sounds a video model reads under ref2va.
+	VideoMaxRefs      int `json:"video_max_ref_images"`
+	VideoMaxRefVideos int `json:"video_max_ref_videos"`
+	VideoMaxRefAudios int `json:"video_max_ref_audios"`
+	// VideoGuideAudio says whether a video model takes a song as its soundtrack (guide_audio).
+	VideoGuideAudio bool `json:"video_guide_audio"`
+	// VideoFixedSteps is the only step count a distilled video model takes, else
+	// VideoDefaultSteps is its default and VideoMaxSteps its most; all 0 while the card doesn't say.
+	VideoFixedSteps   int `json:"video_fixed_steps"`
+	VideoDefaultSteps int `json:"video_default_steps"`
+	VideoMaxSteps     int `json:"video_max_steps"`
+	// VideoImageCond says whether a video model starts from a picture (input_reference);
+	// nil while Radiance's card does not say.
+	VideoImageCond *bool `json:"video_image_cond"`
+	// VideoKeyframes says whether a video model reads first_frame and last_frame file parts;
+	// nil while Radiance's card does not say. VideoKeyframesWithRefs says whether those
+	// keyframes can be combined with ref_* reference media in the same request.
+	VideoKeyframes         *bool `json:"video_keyframes"`
+	VideoKeyframesWithRefs bool  `json:"video_keyframes_with_refs"`
+	// A video model makes VideoMinFrames to VideoMaxFrames frames in one window, and up to
+	// VideoMaxLongFrames frames via rolling-window continuation, in steps of VideoFrameStep at
+	// VideoFPSNum/VideoFPSDen frames a second; all 0 while Radiance's card does not say.
+	VideoMinFrames     int      `json:"video_min_frames"`
+	VideoMaxFrames     int      `json:"video_max_frames"`
+	VideoMaxLongFrames int      `json:"video_max_long_frames"`
+	VideoFrameStep     int      `json:"video_frame_step"`
+	VideoFPSNum        int      `json:"video_fps_num"`
+	VideoFPSDen        int      `json:"video_fps_den"`
+	VideoMaxText       int      `json:"video_max_text"`
+	VideoSamplers      []string `json:"video_samplers"`
+	VideoAudioShift    *float64 `json:"video_audio_shift"`
+	// Chat is a model that answers as text, never one that only transcribes (UnmarshalJSON).
+	Chat bool `json:"chat"`
+	// AudioInput is a chat or speech recognition model that reads audio.
+	AudioInput bool `json:"audio"`
+	// ImageInput is a chat model that reads images.
+	ImageInput bool `json:"image"`
+	Tools      bool `json:"tools"`
+	// Documents is a chat model that reads PDFs and text files as file parts.
+	Documents bool `json:"documents"`
+	// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
+	Reasoning bool `json:"reasoning"`
+	// Grammar is a chat model that holds its reply to a JSON object on request (response_format).
+	Grammar   bool `json:"grammar"`
+	Embedding bool `json:"embedding"`
+	Rerank    bool `json:"rerank"`
+	// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
+	// UpscaleScales. VideoUpscale, nil while the card doesn't say, is one that also upscales
+	// clips of up to UpscaleMaxFrames frames on /v1/videos, making each side at most
+	// UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
+	ImageUpscale        bool  `json:"image_upscale"`
+	VideoUpscale        *bool `json:"video_upscale"`
+	UpscaleScales       []int `json:"upscale_scales"`
+	UpscaleMaxFrames    int   `json:"upscale_max_frames"`
+	UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
+	UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
+	// Mask is a model that masks a picture's subject on /v1/images/mask.
+	Mask bool `json:"image_mask"`
+	// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.
+	// MaxLoRARank is the rank its LoRA combination is sized for, past which Radiance truncates.
+	LoRAs       *bool `json:"loras"`
+	MaxLoRARank int   `json:"max_lora_rank"`
+	// VideoLatentUpscaleMax and VideoUpscaleRefineSteps are a video model's latent upscaler
+	// largest scale factor and default refine steps; 0 while the card doesn't say.
+	VideoLatentUpscaleMax   float64 `json:"video_latent_upscale_max,omitempty"`
+	VideoUpscaleRefineSteps int     `json:"video_upscale_refine_steps,omitempty"`
+	// The Recommended ranges are the [low, high] steps and guidance an image model works well
+	// in, and a video model's steps; nil while the card doesn't say, and guidance for an unguided model.
+	ImageRecommendedSteps    []float64 `json:"image_recommended_steps"`
+	ImageRecommendedGuidance []float64 `json:"image_recommended_guidance"`
+	VideoRecommendedSteps    []float64 `json:"video_recommended_steps"`
+	AudioCapabilities
+}
+
+// UnmarshalJSON reads a card's capabilities, taking chat from a speech recognition model: Radiance
+// says it of any model with a chat template. A model that hears audio but takes neither tools nor
+// documents only transcribes.
+func (c *Capabilities) UnmarshalJSON(raw []byte) error {
+	type card Capabilities
+	if err := json.Unmarshal(raw, (*card)(c)); err != nil {
+		return err
+	}
+	c.Chat = c.Chat && (!c.AudioInput || c.Tools || c.Documents)
+	return nil
 }
 
 // defaultModelsTTL bounds how long GET /v1/models is reused when Fits is set and ModelsTTL is 0;
@@ -235,7 +253,7 @@ func isMediaCard(m Model) bool {
 
 func isTextCard(m Model) bool {
 	c := m.Capabilities
-	return c.Chat || c.Embedding || c.Rerank
+	return c.Chat || c.AudioInput || c.Embedding || c.Rerank
 }
 
 // mergeModels combines media models from radiance.url with text and embedding models from

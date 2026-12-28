@@ -38,7 +38,7 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	local.EnhanceAddOns, local.ResultTitle = job.EnhanceAddOns, job.ResultTitle
+	local.EnhanceAddOns, local.ResultTitle, local.Draft = job.EnhanceAddOns, job.ResultTitle, job.Draft
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
 	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
@@ -59,7 +59,7 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		}
 		// The provider gave the reason; the job says where it went with it.
 		if moved, ok := q.fits(ctx, a, trial); ok {
-			return q.Switched(moved, moved.Fallback), true
+			return q.Switched(moved, job.Model, moved.Fallback), true
 		}
 	}
 	return job, false

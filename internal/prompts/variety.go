@@ -14,30 +14,15 @@ type Axis struct {
 	Values []string
 }
 
-// The axes new prompts draw from. Dream learns how each value keeps, so a value's words stay as
+// The axes new prompts draw from; every person in one is an adult. Dream learns how each value keeps, so a value's words stay as
 // they are once used.
 var (
 	Subjects = Axis{"subject", []string{
-		"a person at work at their craft", "a group sharing one moment", "an animal in its element", "a child absorbed in play",
-		"an elderly person with a lifetime in their hands", "a crowd seen as one shape", "a still life of everyday objects",
+		"an adult at work at their craft", "a group of adult friends sharing one moment", "an animal in its element", "an adult absorbed in a pastime",
+		"an elderly person with a lifetime in their hands", "a crowd of adults seen as one shape", "a still life of everyday objects",
 		"a building or interior with no one in it", "a vehicle or machine in use", "a landscape shaped by weather",
-		"a creature from folklore", "two strangers meeting", "food being made or shared", "a performer mid-performance",
+		"a creature from folklore", "two adult strangers meeting", "adults making or sharing food", "an adult performer mid-performance",
 	}}
-	Settings = Axis{"setting", []string{
-		"a rain-soaked night market", "a sunlit kitchen in the morning", "an empty swimming pool", "a mountain hut in snow",
-		"a crowded train carriage", "a greenhouse full of plants", "a desert roadside diner", "a library after hours",
-		"a harbor at low tide", "a rooftop garden in the city", "a forest clearing in fog", "a laundromat at midnight",
-		"a seaside fairground", "a workshop full of tools", "a flooded street", "a theater backstage",
-		"a ferry deck in wind", "a corner store at closing time", "a hotel corridor", "a school gym after class",
-		"a bus stop in heavy rain", "a hillside vineyard", "a hair salon", "a bowling alley", "a parking garage rooftop",
-		"a narrow bookshop", "a riverside campsite", "a ski lift in bright sun", "a tiled public bathhouse",
-		"a flower market at dawn", "a karaoke room", "an airport gate before boarding", "a kitchen garden in summer",
-		"a museum hall", "a stairwell with one window", "a pier at dusk", "a tailor's fitting room", "a cliff-top path",
-		"a wedding marquee", "a subway platform", "a record store", "a suburban backyard pool", "a hospital waiting room",
-		"an orchard at harvest", "a basement music venue", "a frozen lake", "a street food stall", "a sleeper train cabin",
-	}}
-	// Actions are what the subject is caught doing, so a writer left to itself doesn't stand everyone
-	// still looking at the camera.
 	// Expressions are a face and a small gesture with it, balanced across neutral, quiet, intense
 	// and restrained warm registers.
 	Expressions = Axis{"expression", []string{
@@ -56,20 +41,6 @@ var (
 		"looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action",
 		"looking at someone just out of frame", "eyes on what their hands are doing", "looking off into the distance",
 		"eyes closed", "looking up toward the light",
-	}}
-	Actions = Axis{"action", []string{
-		"tying a shoelace", "laughing at something out of frame", "running to catch something", "carrying more than they can hold",
-		"climbing over a railing", "dancing with no one watching", "eating with their hands", "shaking off an umbrella",
-		"reaching for a high shelf", "pulling a sweater over their head", "leaning out of a window", "blowing on a hot drink",
-		"mid-jump off a low wall", "wringing out wet hair", "counting coins into a palm", "squinting into the sun",
-		"asleep where they sat down", "arguing a point with both hands", "fixing something with a tool", "balancing along a curb",
-		"waving to someone far away", "wiping a fogged window", "kneeling to look closely at something", "catching a thrown object",
-		"spinning so their clothes flare out", "pushing a heavy door open", "yawning and stretching", "hauling a bag onto a shoulder",
-		"whispering to someone beside them", "crouching to pet an animal", "writing on a steamed-up mirror", "struggling with a map in the wind",
-		"biting into fruit", "walking away, glancing back over a shoulder", "lying flat on the ground looking up", "peeling off a wet jacket",
-		"singing along with eyes closed", "shielding a flame with cupped hands", "hopping on one foot to pull on a shoe",
-		"bracing against a strong gust", "dozing against a window", "sorting through a box of old things", "stepping over a puddle",
-		"losing a hat to the wind", "pouring something carefully", "chasing a rolling object", "stretching up on tiptoe", "shrugging mid-conversation",
 	}}
 	Lighting = Axis{"lighting", []string{
 		"golden-hour sunlight", "blue-hour twilight", "neon light at night", "soft overcast daylight",
@@ -142,7 +113,7 @@ var examples = []string{
 	"A night-shift baker dusts flour across a steel counter, caught mid-throw as the powder hangs in a shaft of fluorescent light, steam rising from racks of bread behind her, shot on 35mm with deep shadows and a warm-cool palette.",
 	"An overhead view of a fisherman's hands untangling a bright orange net on wet gray planks, rain beading on the rope, a gull's shadow crossing the frame, muted tones with one saturated accent.",
 	"A watercolor of a crowded tram at dusk, passengers' faces lit by phone screens, the city a blur of violet and amber through fogged windows, loose wet-on-wet washes and crisp ink lines.",
-	"A low-angle shot of a boy leaping between two hay bales against a towering storm front, his shirt snapping in the wind, hard late sun lighting him gold against a slate-blue sky.",
+	"A low-angle shot of a farmhand leaping between two hay bales against a towering storm front, his shirt snapping in the wind, hard late sun lighting him gold against a slate-blue sky.",
 	"A paper-cut diorama of a fox reading a newspaper in a tiny cafe, layered card shapes casting soft shadows, warm tungsten light from a matchbox lamp, a teacup steaming beside it.",
 	"A cinematic film still of two climbers sharing a thermos on a narrow ledge at blue hour, their breath visible, a valley of lights far below, anamorphic lens flare from a headlamp.",
 	"A linocut print of a lighthouse keeper hauling a lamp up spiral stairs, bold carved lines, a two-color palette of ink black and signal red, waves curling at the base like teeth.",
@@ -189,6 +160,18 @@ func Overlap(a, b, base string) float64 {
 		}
 	}
 	return float64(shared) / float64(len(x)+len(y)-shared)
+}
+
+// Added is how many content words text has that base doesn't.
+func Added(text, base string) int {
+	words, known := contentWords(text), contentWords(base)
+	n := 0
+	for w := range words {
+		if !known[w] {
+			n++
+		}
+	}
+	return n
 }
 
 var commonWords = map[string]bool{

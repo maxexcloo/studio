@@ -4,7 +4,6 @@ import type { StoreJob } from "../../api/types.gen";
 import {
   bucketOf,
   entries,
-  failure,
   groupSections,
   linePositions,
   movableIds,
@@ -128,74 +127,6 @@ test("waiting jobs are numbered in the server's line, a job just sent last", () 
   ]);
 });
 
-test("failure explains common causes plainly without leaking raw provider errors", () => {
-  expect(
-    failure(
-      job(1, 1, "failed", {
-        kind: "video",
-        error: "The provider refused this: Generated video rejected by content moderation.",
-      }),
-    ),
-  ).toBe("Blocked by content moderation.");
-  expect(
-    failure(job(2, 2, "failed", { kind: "video", error: "cloud video ended with status expired" })),
-  ).toBe("Timed out before this video finished. Try again or switch models.");
-  expect(
-    failure(job(3, 3, "failed", { kind: "video", error: "cloud video ended with status failed" })),
-  ).toBe("The service failed to finish this video. Try again or switch models.");
-  expect(
-    failure(
-      job(4, 4, "failed", { kind: "image", error: "no model 'kromafine' is served here (404)" }),
-    ),
-  ).toBe("That model isn't available right now. Try another model.");
-  expect(
-    failure(
-      job(5, 5, "failed", {
-        kind: "image",
-        error: "The generator refused this run — check its settings",
-      }),
-    ),
-  ).toBe("Prompt, size, reference or length isn't supported for this image.");
-  expect(
-    failure(job(6, 6, "failed", { kind: "image", error: "The model took too long to load" })),
-  ).toBe("Timed out before this image finished. Try again or switch models.");
-  expect(
-    failure(
-      job(7, 7, "failed", {
-        kind: "image",
-        error: "Out of memory — other models may hold it; try again shortly",
-      }),
-    ),
-  ).toBe("Not enough memory right now. Try again shortly, or a smaller size.");
-  expect(
-    failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
-  ).toBe("Couldn't make this image.");
-});
-
-test("failure words what Radiance refuses by the setting it names", () => {
-  const said = (error: string) => failure({ kind: "image", error });
-  expect(said("Radiance returned HTTP 400: loras: no local adapter named 'ink-wash'")).toBe(
-    "A LoRA in this request isn't installed.",
-  );
-  expect(
-    said(
-      "Radiance returned HTTP 400: loras: none of the adapters' modules is a module of this model",
-    ),
-  ).toBe("A LoRA in this request is made for another model.");
-  expect(said("Not supported on this machine")).toBe(
-    "This model can't run on this machine. Try another model.",
-  );
-  expect(said("Radiance returned HTTP 400: size: 640x480 is not a size this model makes")).toBe(
-    "This model doesn't make that size. Try another size.",
-  );
-  expect(said("Radiance returned HTTP 400: num_inference_steps: must be at most 8")).toBe(
-    "This model doesn't take that step count.",
-  );
-  expect(said("Radiance returned HTTP 400: guidance_scale: this model takes no guidance")).toBe(
-    "This model doesn't take that guidance.",
-  );
-});
-
 test("before its pace is known a running job counts down its model's usual time, and says how long it has run", () => {
   const started = job(301, 300, "running", { progress: 0, startedAt: 10_000 });
   expect(timeLeft(started, 30_000, 60_000)).toBe("About 40 s Left");
@@ -232,6 +163,20 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
 });
 
+test("a run whose job switched model after a failure is no comparison", () => {
+  const switched = { model: "b", fallback: "Switched from A after a failure" };
+  const run = entries([
+    job(441, 440, "failed", { kind: "video", model: "a" }),
+    job(442, 440, "failed", { kind: "video", ...switched }),
+  ])[0]!;
+  expect([run.comparison, run.model, runTitle(run)]).toEqual([false, "a", "2 Videos"]);
+  const asked = entries([
+    job(451, 450, "failed", { model: "a" }),
+    job(452, 450, "failed", { model: "b" }),
+  ])[0]!;
+  expect(asked.comparison).toBe(true);
+});
+
 test("movableIds lists waiting rows as their buckets show them", () => {
   const jobs = [
     job(1, 10, "running"),
@@ -246,6 +191,13 @@ test("movableIds lists waiting rows as their buckets show them", () => {
     "Waiting 30",
     "Waiting 50",
   ]);
+});
+
+test("groupSections counts every job, laying out only those asked for", () => {
+  const jobs = [1, 2, 3].map((id) => job(id, id * 10, "failed"));
+  const [failed] = groupSections(entries(jobs), Infinity, 1);
+  expect([failed!.jobs, failed!.buckets[0]!.jobs]).toEqual([3, 3]);
+  expect(failed!.buckets[0]!.blocks).toHaveLength(1);
 });
 
 test("groupSections separates Images, Videos, Upscales, Audio and Dream within each status section", () => {

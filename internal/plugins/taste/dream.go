@@ -16,7 +16,7 @@ import (
 // none while the area's taste is off, and none naming a word or tag disliked as never. What they
 // liked from anywhere else comes before what Dream made for them, so Dream builds on their choices
 // rather than its own work, and a prompt weighs as its best result however many results share it.
-// Likes and Dislikes text is for text writers (SteeringFor), never added to these prompts.
+// Likes and Dislikes text is for text writers (steering), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -78,8 +78,17 @@ func Applies(ctx context.Context, tx *sql.Tx, account int64, area string) (bool,
 }
 
 // unrate takes back an account's ratings.
-func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error {
+func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error {
 	for _, id := range ratings {
+		for _, item := range media {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM taste_choices WHERE media_id=? AND rating_id IN
+				(SELECT id FROM taste_ratings WHERE id=? AND account_id=?)`, item, id, account); err != nil {
+				return err
+			}
+		}
+		if len(media) > 0 {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE id=? AND account_id=?", id, account); err != nil {
 			return err
 		}

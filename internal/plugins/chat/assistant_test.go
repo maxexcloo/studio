@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -220,6 +221,59 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 	}
 }
 
+// A picture brings the requests that led to it and the reply that made it, not the chat's latest.
+func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
+	t.Parallel()
+	s, a, _ := replying(t)
+	ctx := t.Context()
+	var made, edited store.Media
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var asked, retried int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'image','m','{}','failed',0,0) RETURNING id`, a.ID).Scan(&asked); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,retry_of)
+			VALUES (?,'image','m','{}','done',0,0,?) RETURNING id`, a.ID, asked).Scan(&retried); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id)
+			VALUES (?,'image','x',1,1,0,'image/png','p','m',0,?) RETURNING id`, a.ID, retried).Scan(&made.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id)
+			VALUES (?,'image','y',1,1,0,'image/png','p','m',0,?) RETURNING id`, a.ID, made.ID).Scan(&edited.ID); err != nil {
+			return err
+		}
+		for _, turn := range []struct {
+			id       string
+			messages []radiance.ChatMessage
+		}{
+			{"t1", []radiance.ChatMessage{{Role: "user", Content: "Harbours at dawn"}, {Role: "assistant", Content: "Harbours it is."}}},
+			{"t2", []radiance.ChatMessage{{Role: "user", Content: "Add a red boat"}, {Role: "assistant"},
+				{Role: "tool", Content: fmt.Sprintf(`{"jobs":[{"id":%d,"status":"queued"}]}`, asked)}, {Role: "assistant", Content: "Queued the red boat."}}},
+			{"t3", []radiance.ChatMessage{{Role: "user", Content: "Now a desert"}, {Role: "assistant", Content: "Queued a desert."}}},
+		} {
+			for _, m := range turn.messages {
+				if _, err := appendMessages(ctx, tx, Conversation{ID: "c", Turn: turn.id}, Message{ChatMessage: m}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []store.Media{made, edited} {
+		item.Origin, item.OriginRef = "chat", "c"
+		got := strings.Join(s.chatOrigin(ctx, a.ID, item, item), "\n")
+		want := "Source chat: Talk\nUser request in chat: Harbours at dawn\nUser request in chat: Add a red boat\nAssistant context in chat: Queued the red boat."
+		if got != want {
+			t.Errorf("the picture's context = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 	t.Parallel()
 	s, a, _ := replying(t)
@@ -229,7 +283,7 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 		Model: "cloud/talker",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			if strings.Contains(messages[0].Content, `"motion"`) {
-				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","request":"She pushes the door open and steps outside."}]}`, nil
+				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","beats":["She pushes the door open.","A gust sweeps leaves inside."],"camera":"The camera follows her out."}]}`, nil
 			}
 			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
 		},

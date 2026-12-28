@@ -27,7 +27,7 @@ test("Taste adds, edits and removes a note @shared", async ({ page }) => {
   await expect(page.getByText(edited, { exact: true })).toBeHidden();
 });
 
-/** One of the lists: Always and Never on Prompt Rules, Likes and Dislikes on Taste. */
+/** One of Taste's lists: Always, Never, Likes or Dislikes. */
 const list = (page: Page, name: string) =>
   page
     .locator("section")
@@ -53,8 +53,17 @@ const close = async (page: Page) => {
   await expect(popup(page)).toBeHidden();
 };
 
-test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ page }) => {
-  await open(page, "/settings/prompt-rules");
+test("Taste leads with Always and Never, apart from Likes and Dislikes @shared", async ({
+  page,
+}) => {
+  await open(page, "/dream-settings/taste");
+  await expect(page.getByRole("heading", { level: 3 }).filter({ visible: true })).toContainText([
+    "Always",
+    "Never",
+    "Use Taste In",
+    "Likes",
+    "Dislikes",
+  ]);
   // Only a prompt can always include something, so Always takes words alone.
   const always = list(page, "Always");
   await expect(always.getByRole("button", { name: /^Add/ })).toHaveText(["Add Word"]);
@@ -76,15 +85,13 @@ test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ pag
   const shape = never.getByRole("button", { name: "Remove Portrait", exact: true });
   await expect(shape).toBeVisible();
   // Adding it to Dislikes moves it there: a value sits in one list.
-  await open(page, "/dream-settings/taste");
   await addKind(page, "Dislikes", "Shape");
   await value(page, "Portrait").click();
   await close(page);
+  await expect(shape).toBeHidden();
   await list(page, "Dislikes")
     .getByRole("button", { name: "Remove Portrait", exact: true })
     .click();
-  await open(page, "/settings/prompt-rules");
-  await expect(shape).toBeHidden();
 });
 
 test("Taste adds a model to Likes by family and takes it off again @shared", async ({ page }) => {
@@ -185,4 +192,28 @@ test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Remove With LoRAs", exact: true })).toBeHidden();
   await chip.click();
   await expect(chip).toBeHidden();
+});
+
+test("A suggestion about a rule names Never, where it lists @shared", async ({ page }) => {
+  const suggestion = {
+    change: { dislikes: { remove: [{ id: "sea mist", kind: "words", never: true }] }, likes: {} },
+    createdAt: 1,
+    id: 9801,
+    kind: "loosen",
+    preview: 3,
+    status: "pending",
+    title: "Stop Never Including “sea mist”",
+    why: "You liked most results with it.",
+  };
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), suggestions: [suggestion] },
+    });
+  });
+  await open(page, "/dream-settings/taste");
+  const card = page.getByRole("article").filter({ hasText: "sea mist" });
+  await expect(card.getByText("Never", { exact: true })).toBeVisible();
+  await expect(card.getByText("Dislikes", { exact: true })).toHaveCount(0);
 });

@@ -2,7 +2,9 @@ package reddit
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,6 +58,10 @@ func testRedditService(t *testing.T, blocked map[string]bool) (*service, store.A
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { files.Close() })
+	migrations, _ := fs.Sub(contents, "migrations")
+	if err := db.MigratePlugin(t.Context(), "reddit", migrations); err != nil {
+		t.Fatal(err)
+	}
 	client, err := remote.New(redlib.URL, "", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +74,7 @@ func testRedditService(t *testing.T, blocked map[string]bool) (*service, store.A
 		blocked = map[string]bool{}
 	}
 	s := &service{
-		Services: plugin.Services{Store: db, Media: files, Context: context.Background()},
+		Services: plugin.Services{Store: db, Media: files, Context: context.Background(), Publish: events.New().Publish, Enabled: func(string) bool { return false }},
 		client:   client,
 		files:    redlib.Client(),
 		redgifs:  newRedgifs(),
@@ -145,8 +151,17 @@ func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 		t.Fatal(err)
 	}
 	var single store.Media
-	if err := json.Unmarshal(raw, &single); err != nil || single.ID == 0 || single.Origin != "reddit" {
+	if err := json.Unmarshal(raw, &single); err != nil || single.ID == 0 || single.Origin != "reddit" || single.Verdict != "neutral" {
 		t.Fatalf("single index import returned %s (%v)", raw, err)
+	}
+	// A rating the account gave stays; the rest of a post liked since arrive liked, without teaching Taste again.
+	for _, verdict := range []string{"hide", "neutral"} {
+		if _, err := s.Store.Verdict(t.Context(), account.ID, single.ID, &verdict); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.save(t.Context(), account, saveForm{place: place{Kind: "post", ID: "1ybrmel"}}); err != nil {
+		t.Fatal(err)
 	}
 
 	// Omitting index on a multi-image post imports every media item into the post's set.
@@ -157,5 +172,14 @@ func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 	items := all.(map[string]any)["items"].([]store.Media)
 	if len(items) != 2 || items[0].ID == 0 || items[1].ID != single.ID || items[0].SetID == nil || *items[0].SetID != *items[1].SetID {
 		t.Fatalf("whole post import returned %+v", items)
+	}
+	if items[0].Verdict != "star" || items[1].Verdict != "neutral" {
+		t.Fatalf("a liked post's media arrived %q and %q", items[0].Verdict, items[1].Verdict)
+	}
+	var teaches bool
+	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT teaches FROM media_verdicts WHERE media_id=?", items[0].ID).Scan(&teaches)
+	}); err != nil || teaches {
+		t.Fatalf("the brought like teaches = %v (%v)", teaches, err)
 	}
 }

@@ -173,9 +173,10 @@ export function tasteInfo(
     });
   }
   if (!isRecord(value)) return undefined;
-  const likes = formatTasteSide(value.likes, resolve);
-  const dislikes = formatTasteSide(value.dislikes, resolve);
-  const areas = strings(value.areas).map(toolTitle);
+  const prefs = isRecord(value.preferences) ? value.preferences : {};
+  const likes = formatTasteSide(prefs.likes, resolve);
+  const dislikes = formatTasteSide(prefs.dislikes, resolve);
+  const areas = strings(prefs.areas).map(toolTitle);
   const notes = list(value.notes)
     .map((n) => (isRecord(n) ? str(n.text) || str(n.note) : str(n)))
     .filter(Boolean);
@@ -185,7 +186,7 @@ export function tasteInfo(
   const suggestions = list(value.suggestions)
     .map((s) => (isRecord(s) ? str(s.title) : ""))
     .filter(Boolean);
-  const cast = strings(value.cast);
+  const cast = strings(prefs.cast);
   const badgeParts = [
     likes.count ? count(likes.count, "Like") : "",
     dislikes.count ? count(dislikes.count, "Avoid") : "",
@@ -231,30 +232,25 @@ export function dreamInfo(
     });
   }
   if (action === "status") {
-    const img = isRecord(value.image) ? value.image : {};
-    const vid = isRecord(value.video) ? value.video : {};
-    const ready = (num(img.ready) ?? 0) + (num(vid.ready) ?? 0);
-    const paused = value.paused === true || value.running === false;
-    const fmt = (k: Record<string, unknown>) => {
-      const r = num(k.ready);
-      const t = num(k.today);
-      const lim = num(k.limit);
+    const paused = value.paused === true;
+    const counts = isRecord(value.counts) ? value.counts : {};
+    const line = (kind: "image" | "video") => {
+      const deck = counts[kind];
+      const quota = value[kind];
       return [
-        r !== undefined ? `${r} Ready` : "",
-        t !== undefined ? (lim !== undefined ? `${t} of ${lim} Today` : `${t} Today`) : "",
+        isRecord(deck) ? `${num(deck.ready) ?? 0} Ready` : "",
+        isRecord(quota) ? `${num(quota.used) ?? 0} of ${num(quota.limit) ?? 0} Today` : "",
       ]
         .filter(Boolean)
         .join(" · ");
     };
-    const inbox = num(value.inbox) ?? list(value.proposals).length;
     return finish({
       context: "Status",
-      badge: paused ? "Paused" : `${ready} Ready`,
+      badge: paused ? "Paused" : `${num(value.ready) ?? 0} Ready`,
       lines: [
         ["State", paused ? "Paused" : "Running"],
-        ["Images", fmt(img)],
-        ["Videos", fmt(vid)],
-        ["Inbox", inbox ? count(inbox, "Suggestion") : ""],
+        ["Images", line("image")],
+        ["Videos", line("video")],
       ],
     });
   }

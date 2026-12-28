@@ -57,6 +57,8 @@ type library struct {
 	// titles are the names of what the downloads Studio started bring, by download ID, from their
 	// source's metadata, until a Library record names them.
 	titles *sync.Map
+	// following holds the IDs of the downloads being followed, so none is followed twice.
+	following *sync.Map
 	// hub is Hugging Face's API, which New's search reads.
 	hub *remote.Client
 	bg  *bgTasks
@@ -89,7 +91,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub, bg: &bgTasks{}, loaded: &atomic.Value{}}
+	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, following: &sync.Map{}, hub: hub, bg: &bgTasks{}, loaded: &atomic.Value{}}
 	shared := &plugin.Library{Export: l.export}
 	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
@@ -138,7 +140,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, Entry]("json", l.putItem)},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
-			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[recordQuery, exported]("json", l.export)},
+			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[collection, exported]("json", l.export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
 			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.previewNormalise)},

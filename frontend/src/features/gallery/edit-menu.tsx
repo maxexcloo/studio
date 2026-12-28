@@ -14,7 +14,8 @@ import {
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
-import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint } from "../../lib/shortcuts";
 import { noop } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../queries/models";
@@ -86,8 +87,8 @@ export function useClipEditor() {
 }
 
 /**
- * An item's Edit menu. An image: Model and Review Prompt; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer and Iterate. A video: Review Prompt, the change templates and
+ * An item's Edit menu. An image: Model and Check Prompt; the change templates A–Z and Custom…; the assistant's
+ * suggestions and Refresh; then the composer and Iterate. A video: Check Prompt, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {

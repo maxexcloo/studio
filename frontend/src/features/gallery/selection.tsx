@@ -3,7 +3,6 @@ import {
   Columns2,
   Download,
   Ellipsis,
-  FolderPlus,
   LayoutDashboard,
   MessageSquare,
   type IconNode,
@@ -11,12 +10,12 @@ import {
   Trash2,
   X,
 } from "lucide";
-import { For, onCleanup, Show } from "solid-js";
+import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { chatAbout } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
-import { useItems } from "../../queries/media";
+import { useShownItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -27,8 +26,10 @@ import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
+import { keptSeed } from "./recreate-menu";
 import { selectAll } from "./select-all";
 import {
+  animateDefault,
   animateItems,
   editItems,
   recreateItems,
@@ -59,11 +60,16 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const ids = [...selection(props.kind)].filter((id) => !have.has(id));
     return ids.length <= 100 ? ids : [];
   };
-  const read = useItems(beyond);
-  const picked = () =>
-    [...props.items, ...(read.isSuccess ? (read.data ?? []) : [])].filter((m) =>
-      selection(props.kind).has(m.id),
+  const read = useShownItems(beyond);
+  // A new result can push a chosen item off the loaded pages; it stays picked while it is read again,
+  // so what acts on it, and any menu open from there, stays too.
+  const picked = createMemo<StoreMedia[]>((was = []) => {
+    const now = [...props.items, ...(read.data ?? [])];
+    const have = new Set<number>();
+    return [...now, ...was].filter(
+      (m) => selection(props.kind).has(m.id) && !have.has(m.id) && have.add(m.id),
     );
+  });
   const loaded = () => picked().length === selection(props.kind).size;
   const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {
@@ -122,7 +128,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               {
                 ...createAction("recreate"),
                 split: true,
-                onSelect: each((m) => m.prompt && actions.again(m)),
+                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
                 items: recreateItems(sel(), each),
               },
             ]
@@ -135,6 +141,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 undefined,
                 picked().every((m) => m.kind === "video"),
               ),
+              ...animateDefault(sel()),
               items: animateItems(sel()),
             },
             ...(props.kind === "image" || picked().every((m) => m.kind === "video")
@@ -153,7 +160,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ...createAction("recreate"),
               ...(picked().some((m) => m.prompt) && {
                 split: true,
-                onSelect: each((m) => m.prompt && actions.again(m)),
+                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
               }),
               items: recreateItems(sel(), each),
             },
@@ -191,11 +198,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       ...(loaded() && compareSelected(sel())
         ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
         : []),
-      {
-        label: "Add to Collection",
-        icon: icon(FolderPlus),
-        items: collectionItems(chosen(props.kind), props.kind),
-      },
+      collectionItems(chosen(props.kind), props.kind),
       ...(loaded() ? chatItems() : []),
       ...(loaded() ? boardItems() : []),
       ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),

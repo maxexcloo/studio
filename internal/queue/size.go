@@ -94,7 +94,8 @@ func (q *Queue) dropLoRAs(ctx context.Context, job *store.Job, params map[string
 }
 
 // checkSeconds refuses a video job longer than its model makes, once the model's card states its
-// lengths, counting frames as Radiance does. A shorter one gets the model's shortest clip.
+// lengths, counting frames as Radiance does. A shorter one gets the model's shortest clip. One longer
+// than it makes in one go needs Chat to write its parts, unless it plays to a song.
 func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	seconds, err := requestSeconds(params["seconds"])
 	if job.Route() != "video" || err != nil {
@@ -106,7 +107,10 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 	}
 	length := videoLength(card)
 	if length != nil {
-		limit := max(length.MaxFrames, length.MaxLongFrames)
+		limit := length.MaxFrames
+		if job.InParts || hasSong(job) {
+			limit = max(limit, length.MaxLongFrames)
+		}
 		if math.Ceil(seconds*length.FPS-1e-9) > float64(limit) {
 			return fmt.Errorf("%w: this model makes clips up to %.2f seconds", ErrInvalidJob, float64(limit)/length.FPS)
 		}

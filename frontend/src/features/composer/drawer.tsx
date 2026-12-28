@@ -66,7 +66,7 @@ export function ComposerDrawer(props: {
       onOpenChange={(open) => !open && props.onClose()}
       title="Composer"
       untitled={!desktop()}
-      tall={typing()}
+      fill={typing()}
       routed={!props.over}
       wide
     >

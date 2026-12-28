@@ -18,6 +18,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isMedia = (value: unknown): value is StoreMedia =>
   isRecord(value) && typeof value.id === "number" && typeof value.kind === "string";
 
+/** The page of the kind a collection holds most of, Images where none leads. */
+const mostly = (kinds: unknown) => {
+  const n = (kind: string) => Number(isRecord(kinds) && kinds[kind]) || 0;
+  const [first] = ["image", "video", "audio"].sort((a, b) => n(b) - n(a));
+  return first === "video" ? "/videos" : first === "audio" ? "/audio" : "/images";
+};
+
 const EMPTY_OUTCOME: ToolOutcome = { media: [], more: false, jobs: [] };
 // Bounded cache so Messages, Tools and Tool never JSON.parse the same tool payload repeatedly.
 const outcomeCache = new Map<string, ToolOutcome>();
@@ -156,7 +163,7 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
     typeof value.name === "string" &&
     typeof value.count === "number"
   )
-    return [{ label: value.name, href: `/images?view=collection:${value.id}` }];
+    return [{ label: value.name, href: `${mostly(value.kinds)}?view=collection:${value.id}` }];
   if (name === "civitai") {
     const models = (Array.isArray(value.items) ? value.items : [value]).filter(
       (r): r is { id: number; name: string; type: string } =>
@@ -196,7 +203,7 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
     return [{ label: "Taste", href: "/dream-settings/taste" }];
   if (name === "dream") {
     if (Array.isArray(value.proposals))
-      return [{ label: "Suggestions", href: "/dream-settings/suggestions" }];
+      return [{ label: "Projects", href: "/dream-settings/projects" }];
     if (Array.isArray(value.cards) || isRecord(value.image) || isRecord(value.video))
       return [{ label: "Open Dream", href: "/dream" }];
   }

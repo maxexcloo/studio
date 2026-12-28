@@ -9,7 +9,7 @@ import { Button } from "../../ui/button";
 import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
-import { animateItems } from "../gallery/selection-menus";
+import { animateDefault, animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
 import { useOpenViewer } from "../viewer/link";
 import { showVersions } from "../viewer/strip";
@@ -128,14 +128,18 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
       icon: JSX.Element,
       picked: StoreMedia[],
       divider?: boolean,
-    ): MenuItem => ({
-      label,
-      icon,
-      divider,
-      hint: picked.length ? String(picked.length) : undefined,
-      disabled: !picked.length,
-      items: picked.length ? animateItems({ picked, actions: props.actions, keep: () => {} }) : [],
-    });
+    ): MenuItem => {
+      const sel = { picked, actions: props.actions, keep: () => {} };
+      return {
+        label,
+        icon,
+        divider,
+        hint: picked.length ? String(picked.length) : undefined,
+        disabled: !picked.length,
+        ...animateDefault(sel),
+        items: picked.length ? animateItems(sel) : [],
+      };
+    };
     return [
       ...menus().animate(props.m),
       ...(images.length > 1

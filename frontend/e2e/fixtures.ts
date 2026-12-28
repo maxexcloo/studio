@@ -48,8 +48,11 @@ export const test = base.extend<{ seeded: Seeded }>({
 });
 // oxlint-enable no-empty-pattern
 
-export function open(page: Page, path: string) {
-  return page.goto(path);
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  // A phone's composer opens once its controls can show; until then its bar holds a prompt that takes no typing.
+  if (path.startsWith("/create") && isPhone(page))
+    await expect(page.getByRole("dialog", { name: "Composer", exact: true })).toBeVisible();
 }
 
 /**

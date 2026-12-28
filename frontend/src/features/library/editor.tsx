@@ -18,7 +18,7 @@ import {
   type LibraryFilled,
 } from "../../api/types.gen";
 import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/library";
-import { isAdmin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
@@ -70,7 +70,7 @@ export const blank = (kind: string, from?: LibraryEntry): LibraryEntry => ({
   uncensored: from?.uncensored ?? false,
 });
 
-/** The record editor: Name, ID, Description, the kind's form and Advanced JSON. Records the account may not change open read-only. */
+/** The record editor: Name, ID, Description, the kind's form and Advanced JSON. */
 export function Editor() {
   // Kept while its sheet slides away.
   const shown = createMemo((prev?: Request) => request() ?? prev);
@@ -121,19 +121,18 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
     ].filter(Boolean);
   };
   const isNew = () => !!props.request.isNew;
-  const editable = () => isAdmin(me);
   const id = () => entry.id || slug(entry.name);
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
   const ready = () => !!entry.name.trim() && !taken() && !save.isPending;
   // What an administrator writes by hand is reviewed, so saving a reviewed record keeps it so;
   // one waiting (never reviewed, or changed since) stays waiting until Save & Mark Reviewed.
-  const reviewing = () => !isNew() && editable() && waiting(props.request.entry);
+  const reviewing = () => !isNew() && waiting(props.request.entry);
   const submit = (review = isNew() ? !props.request.imported : !waiting(props.request.entry)) => {
     if (ready())
       void save.mutate({ ...snapshot(entry), id: id(), review }).then(props.onClose, () => {});
   };
-  const verb = () => (isNew() ? "New" : editable() ? "Edit" : "");
+  const verb = () => (isNew() ? "New" : "Edit");
   const title = () => `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
   return (
     <Sheet
@@ -145,7 +144,6 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
       footer={
         <DialogFooter
           leading={
-            editable() &&
             !isNew() &&
             props.request.entry.version > 1 && (
               <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
@@ -155,40 +153,37 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             )
           }
         >
-          <Show when={editable()} fallback={<Button onClick={() => props.onClose()}>Close</Button>}>
-            <Button variant="tertiary" onClick={() => props.onClose()}>
-              Cancel
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="record-editor"
+            variant={reviewing() ? "secondary" : "primary"}
+            disabled={!ready()}
+          >
+            {isNew() ? "Create" : "Save"}
+          </Button>
+          <Show when={reviewing()}>
+            <Button disabled={!ready()} onClick={() => submit(true)}>
+              Save & Mark Reviewed
             </Button>
-            <Button
-              type="submit"
-              form="record-editor"
-              variant={reviewing() ? "secondary" : "primary"}
-              disabled={!ready()}
-            >
-              {isNew() ? "Create" : "Save"}
-            </Button>
-            <Show when={reviewing()}>
-              <Button disabled={!ready()} onClick={() => submit(true)}>
-                Save & Mark Reviewed
-              </Button>
-            </Show>
           </Show>
         </DialogFooter>
       }
     >
       <form
         id="record-editor"
-        // A gap rather than margins, which the fieldset's `contents` would keep from its fields.
         class="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (editable()) submit();
+          submit();
         }}
       >
         <Show when={save.error}>
           {(error) => <ErrorMessage boxed>{error().message}</ErrorMessage>}
         </Show>
-        <Show when={editable() && props.request.entry.version > 0}>
+        <Show when={props.request.entry.version > 0}>
           <p class="text-sm text-muted">{reviewedLine(props.request.entry)}</p>
         </Show>
         <Show when={props.request.filled}>
@@ -230,83 +225,74 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             }}
           />
         </Show>
-        <fieldset disabled={!editable()} class="contents">
+        <TextField
+          label="Name"
+          maxLength={MAX_ENTRY_NAME}
+          value={entry.name}
+          onChange={(name) =>
+            setEntry((e) => {
+              e.name = name;
+            })
+          }
+        />
+        <div class="space-y-1">
           <TextField
-            label="Name"
-            maxLength={MAX_ENTRY_NAME}
-            value={entry.name}
-            onChange={(name) =>
+            label="ID"
+            maxLength={MAX_ENTRY_ID}
+            value={id()}
+            readOnly={!props.request.isNew}
+            error={taken() ? "This ID already exists." : undefined}
+            onChange={(id) =>
               setEntry((e) => {
-                e.name = name;
+                e.id = slug(id);
               })
             }
           />
-          <Show when={isNew() || isAdmin(me)}>
-            <div class="space-y-1">
-              <TextField
-                label="ID"
-                maxLength={MAX_ENTRY_ID}
-                value={id()}
-                readOnly={!props.request.isNew}
-                error={taken() ? "This ID already exists." : undefined}
-                onChange={(id) =>
-                  setEntry((e) => {
-                    e.id = slug(id);
-                  })
-                }
-              />
-              <Show when={props.request.isNew && !taken()}>
-                <p class="text-xs text-muted">
-                  Matches the name until edited. Can't be changed later.
-                </p>
-              </Show>
-            </div>
+          <Show when={props.request.isNew && !taken()}>
+            <p class="text-xs text-muted">Matches the name until edited. Can't be changed later.</p>
           </Show>
-          <TextField
-            label="Description"
-            maxLength={MAX_ENTRY_DESCRIPTION}
-            value={entry.description}
-            onChange={(description) =>
+        </div>
+        <TextField
+          label="Description"
+          maxLength={MAX_ENTRY_DESCRIPTION}
+          value={entry.description}
+          onChange={(description) =>
+            setEntry((e) => {
+              e.description = description;
+            })
+          }
+        />
+        {/* A cloud model has no switch: its provider moderates it. */}
+        <Show
+          when={
+            me.data?.access.features?.uncensoredModels &&
+            !(entry.kind === "models" && cloudKind(entry.id))
+          }
+        >
+          <SwitchRow
+            label="Uncensored"
+            hint="Shown only to accounts allowed uncensored models."
+            checked={entry.uncensored}
+            onChange={(on) =>
               setEntry((e) => {
-                e.description = description;
+                e.uncensored = on;
               })
             }
           />
-          {/* A cloud model has no switch: its provider moderates it. */}
-          <Show
-            when={
-              isAdmin(me) &&
-              me.data?.access.features?.uncensoredModels &&
-              !(entry.kind === "models" && cloudKind(entry.id))
-            }
-          >
-            <SwitchRow
-              label="Uncensored"
-              hint="Shown only to accounts allowed uncensored models."
-              checked={entry.uncensored}
-              onChange={(on) =>
+        </Show>
+        <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
+        <Group collapsible defaultOpen={false} title="Advanced JSON">
+          <div class="py-3">
+            <Json
+              value={entry.data}
+              onChange={(v) =>
                 setEntry((e) => {
-                  e.uncensored = on;
+                  e.data = v;
                 })
               }
             />
-          </Show>
-          <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
-          <Show when={isAdmin(me)}>
-            <Group collapsible defaultOpen={false} title="Advanced JSON">
-              <div class="py-3">
-                <Json
-                  value={entry.data}
-                  onChange={(v) =>
-                    setEntry((e) => {
-                      e.data = v;
-                    })
-                  }
-                />
-              </div>
-            </Group>
-          </Show>
-        </fieldset>
+          </div>
+        </Group>
       </form>
     </Sheet>
   );

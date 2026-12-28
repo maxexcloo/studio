@@ -4,7 +4,7 @@ import { lazy } from "solid-js";
 import type { PluginUI } from "../../data/plugins/define";
 import { dreamQueries } from "../../data/plugins/dream/queries";
 import { queryClient } from "../../queries/client";
-import { prefs } from "./state";
+import { prefs } from "./deck-prefs";
 
 export default {
   id: "dream",

@@ -21,7 +21,8 @@ import { Sheet } from "../../ui/sheet";
 import { PILL, TileButton, TileFoot, TileHead } from "../../ui/tile-corners";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
-import { bringBack, isOff, lastJudgedOf, NO_FILTERS, pushJudged, savePrefs } from "./state";
+import { savePrefs } from "./deck-prefs";
+import { bringBack, isOff, lastJudgedOf, NO_FILTERS, pushJudged } from "./state";
 
 /** The summary whose bar was dismissed, by when it was built. */
 const [seen, saveSeen] = persisted("dream:morning", { dismissed: 0 });

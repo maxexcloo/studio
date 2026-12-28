@@ -134,17 +134,16 @@ const slideFrom = (el: HTMLElement, at: string) =>
     () => {},
   );
 
-function resize(el: HTMLElement, sides: ("height" | "width")[]) {
+function resize(el: HTMLElement) {
   let depths = new Map<HTMLElement, number>();
-  let last: Record<string, number> | undefined,
+  let last: number | undefined,
     running = false,
     screen = "";
   const observer = new ResizeObserver(([entry]) => {
     // Its own animation resizes it too; skip DOM reads when motion is off.
     if (running || reducedMotion.matches) return;
     const from = last;
-    const { blockSize: height, inlineSize: width } = entry!.borderBoxSize[0]!;
-    const to = (last = { height, width });
+    const height = (last = entry!.borderBoxSize[0]!.blockSize);
     const before = depths;
     depths = new Map(
       [...el.querySelectorAll<HTMLElement>("[data-rides]")]
@@ -154,11 +153,15 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
     // Hidden or already closing, it has no size to move from or to.
-    if (!from?.height || !height || was !== screen || el.closest("[data-closed], [inert]")) return;
-    const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
+    if (!from || !height || was !== screen || el.closest("[data-closed], [inert]")) return;
     // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
     // still opening takes its content's size at once, so it arrives whole rather than growing.
-    if (!moved.length || el.getAnimations({ subtree: true }).some(sizing) || arriving(el)) return;
+    if (
+      Math.abs(height - from) < 1 ||
+      el.getAnimations({ subtree: true }).some(sizing) ||
+      arriving(el)
+    )
+      return;
     running = true;
     for (const [part, y] of depths) {
       const was = before.get(part);
@@ -166,16 +169,16 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
         slideFrom(part, `translate(0px, ${was - y}px)`);
     }
     // What has yet to fit is clipped as the box opens over it, but for a focus ring's width.
-    const { height: h, width: w, overflow, overflowClipMargin } = el.style;
+    const { height: h, overflow, overflowClipMargin } = el.style;
     el.style.overflow = "clip";
     el.style.overflowClipMargin = "0.25rem";
     const done = () => {
-      Object.assign(el.style, { height: h, width: w, overflow, overflowClipMargin });
+      Object.assign(el.style, { height: h, overflow, overflowClipMargin });
       running = false;
     };
     animate(
       el,
-      Object.fromEntries(moved.map((side) => [side, [`${from[side]}px`, `${to[side]}px`]])),
+      { height: [`${from}px`, `${height}px`] },
       { duration: BASE, easing: OUT },
     ).finished.then(done, done);
   });
@@ -189,10 +192,7 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
  * itself resizes, which the box follows at once. A part marked `data-rides`, such as the row at a
  * composer's foot, slides along from where it was rather than jumping or being cut off.
  */
-export const fluid = () => attached((el: HTMLElement) => resize(el, ["height"]));
-
-/** As `fluid`, for a box that sets its own width too, as a popup does. */
-export const fluidBox = () => attached((el: HTMLElement) => resize(el, ["height", "width"]));
+export const fluid = () => attached(resize);
 
 /**
  * Eases a row's items to their new places as others arrive, leave or change length, as `ref={glide()}`: those

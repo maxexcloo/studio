@@ -24,16 +24,18 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 type newMessage struct {
 	conversationPath
-	Content string  `json:"content"`
-	Images  []int64 `json:"images,omitempty"`
-	Files   []int64 `json:"files,omitempty"`
-	Model   string  `json:"model,omitempty"`
-	Steer   bool    `json:"steer,omitempty"`
+	Content  string  `json:"content"`
+	Images   []int64 `json:"images,omitempty"`
+	Files    []int64 `json:"files,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	Steer    bool    `json:"steer,omitempty"`
+	TimeZone string  `json:"timeZone,omitempty"`
 }
 
 // start answers a new message, on another model when the form names one, such as when the
@@ -44,6 +46,7 @@ func (s *service) start(ctx context.Context, a store.Account, in newMessage) (Co
 	if err != nil {
 		return Conversation{}, err
 	}
+	user.TimeZone = in.TimeZone
 	s.Queue.Attend()
 	// A sent message is no longer the conversation's unsent one.
 	sent := func(c Conversation) (Conversation, error) {
@@ -196,10 +199,11 @@ func (s *service) steered(ctx context.Context, account int64, c Conversation) ([
 
 type editedMessage struct {
 	messagePath
-	Content string  `json:"content"`
-	Images  []int64 `json:"images,omitempty"`
-	Files   []int64 `json:"files,omitempty"`
-	Model   string  `json:"model,omitempty"`
+	Content  string  `json:"content"`
+	Images   []int64 `json:"images,omitempty"`
+	Files    []int64 `json:"files,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	TimeZone string  `json:"timeZone,omitempty"`
 }
 
 // resend answers an edited user message as a new version beside it, which the thread then follows,
@@ -209,6 +213,7 @@ func (s *service) resend(ctx context.Context, a store.Account, in editedMessage)
 	if err != nil {
 		return Conversation{}, err
 	}
+	user.TimeZone = in.TimeZone
 	return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var role string
 		var before int64
@@ -557,7 +562,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, loading))
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
-		last, err := s.turn(work, a.ID, c, chosen)
+		last, err := s.turn(queue.WithRequest(work), a.ID, c, chosen)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
@@ -698,8 +703,10 @@ func (s *service) instruction() string {
 		targets = append(targets, "project")
 	}
 	confirmList := strings.Join(targets[:len(targets)-1], ", ") + " or " + targets[len(targets)-1]
+	tasteFirst := ""
 	tasteNote := "Anything they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
 	if s.Enabled("taste") {
+		tasteFirst = "When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. "
 		tasteNote = "Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
 	}
 	browseNote := ""
@@ -712,8 +719,8 @@ func (s *service) instruction() string {
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
-		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
-		"When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. " +
+		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title and total so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
+		tasteFirst +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given) without repeating earlier prompts unless asked for the same prompt word for word. " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
 		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
@@ -735,6 +742,13 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	records, err := s.records(ctx, account, c.ID, 0, true)
 	if err != nil {
 		return nil, err
+	}
+	asked, err := withhold(records)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range records {
+		ctx = plugin.WithZone(ctx, m.TimeZone)
 	}
 	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
 	if err != nil {
@@ -774,7 +788,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
 		keeps = keptHolds
 	}
-	varied, subjects, err := s.varied(ctx, account, c)
+	varied, choices, err := s.varied(ctx, account, c)
 	if err != nil {
 		return nil, err
 	}
@@ -793,10 +807,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
-	live := subjects + work
+	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
+	live := today + choices + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content, live = own+noTools+steering, ""
+		system.Content, live = own+noTools+steering, today
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
@@ -820,6 +835,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank, continued := false, false, false, false
+	// streamed is whether the reply under way has shown any text or reasoning.
+	streamed := false
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
 	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
 		if len(records[i].Calls) > 0 {
@@ -846,6 +863,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return nil, err
 		}
 		for _, m := range steered {
+			if asked = m.Content; safety.Refused(asked) {
+				return nil, safety.ErrRefused
+			}
 			if model.Capabilities.ImageInput {
 				if m.ChatMessage.Images, err = s.ImageURLs(ctx, account, m.Images); err != nil {
 					return nil, err
@@ -999,6 +1019,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var written strings.Builder
 		var begun atomic.Bool
 		for attempt := 0; ; attempt++ {
+			// What the last attempt streamed leaves the open thread as this one starts.
+			if streamed {
+				draftDropped.Publish(s.Publish, account, droppedDraft{c.ID})
+			}
 			deltas := batchDeltas(func(text string) {
 				s.stream(account, c, replyStreamed, text)
 			})
@@ -1017,15 +1041,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-			asked := ctx
+			replying := ctx
 			if c.Thinking != "" && model.Capabilities.Reasoning {
-				asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+				replying = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 			}
-			asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+			replying = radiance.WithoutCap(radiance.WithThinking(replying, func(text string) {
 				reasoned = true
 				piece()
 				thinking.add(text)
-			}), radiance.Uncapped)
+			}))
 			write := func(text string) {
 				piece()
 				if reasoned && firstAnswer.IsZero() {
@@ -1049,18 +1073,19 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						}
 					}
 				})
-				reply, err = s.chat(asked, c.Model, history, offered, write)
+				reply, err = s.chat(replying, c.Model, history, offered, write)
 				close(done)
 				slow.Wait()
 				s.wait(account, c.ID, "")
 			} else {
-				reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
+				reply, err = s.localReply(replying, account, c, open, held, history, offered, write, &begun)
 				open = open || err == nil
 			}
 			thinking.close()
 			deltas.close()
 			// Dropped before the reply is saved, so a thread never reads it beside its saved message.
 			s.mu.Lock()
+			streamed = s.drafts[c.ID] != nil
 			delete(s.drafts, c.ID)
 			s.mu.Unlock()
 			stats = &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
@@ -1238,7 +1263,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result = map[string]string{"error": errScenes.Error()}
 				} else if unwritten != nil {
 					result = map[string]string{"error": unwritten.Error()}
-				} else if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
+				} else if result, err = s.callTool(ctx, a, c, asked, name, tool, args); err != nil {
 					return nil, err
 				}
 			}
@@ -1393,4 +1418,22 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
+}
+
+// withhold is the person's latest message, or safety.ErrRefused when Studio refuses it; earlier
+// ones it refused are kept from the model.
+func withhold(records []Message) (asked string, err error) {
+	refused := false
+	for i, m := range records {
+		if m.Role != "user" {
+			continue
+		}
+		if asked, refused = m.Content, safety.Refused(m.Content); refused {
+			records[i].Content = "(Studio refused this message.)"
+		}
+	}
+	if refused {
+		return "", safety.ErrRefused
+	}
+	return asked, nil
 }

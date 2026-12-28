@@ -89,6 +89,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 	made := finished(t, jobs)
 	say(id, `{"content":"fixture:tool search {\"query\":\"jetty\"}"}`)
 	say(id, fmt.Sprintf(`{"content":"fixture:reply Planted **wattles** ![fern](/api/media/%d/file).","images":[%d]}`, private, attached))
+	say(id, `{"content":"fixture:tool ask {\"question\":\"Which bed first?\",\"choices\":[\"Front\",\"Back\"]}"}`)
 	say(id, fmt.Sprintf(`{"content":"Read this","files":[%d]}`, notes))
 	say(id, `{"content":"fixture:reply Early draft"}`)
 	thread := apitest.ReadJSON[struct {
@@ -119,7 +120,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 			media = append(media, item.ID)
 		}
 	}
-	if shown.Title != "Garden <Plans>" || !slices.Contains(texts, "Planted **wattles** fern.") || !slices.Contains(texts, "Final answer") {
+	if shown.Title != "Garden <Plans>" || !slices.Contains(texts, "Planted **wattles** fern.") || !slices.Contains(texts, "Final answer") || !slices.Contains(texts, "Which bed first?") {
 		t.Fatalf("the page misses the chat's messages: %s", raw)
 	}
 	if want := []int64{made, attached}; !slices.Equal(media, want) {
@@ -184,11 +185,20 @@ func TestSharedChatIsASnapshotUntilUpdatedAndGoesWithItsLinkChatAndAccount(t *te
 		}
 		return out
 	}
+	read := func(page string) string {
+		response := apitest.Request(t, guest, "GET", page, "", nil, 404)
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		return response.Header.Get("Content-Type") + string(body)
+	}
 	gone := func(api, why string) {
 		t.Helper()
 		page := strings.TrimSuffix(strings.Replace(api, "/api/shares/", "/share/", 1), "/chat")
 		if a, p := status(t, guest, api).StatusCode, status(t, guest, page).StatusCode; a != 404 || p != 404 {
 			t.Errorf("%s: the chat answers %d and its page %d, want 404", why, a, p)
+		}
+		if got, unknown := read(page), read("/share/unknown"); got != unknown || !strings.Contains(got, "This Link No Longer Works") {
+			t.Errorf("%s: the page reads %q, an unknown link's %q", why, got, unknown)
 		}
 	}
 

@@ -15,7 +15,8 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
-import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
+import { FilterFacets, ModelChoices } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem, newTab } from "../../ui/menu";
@@ -248,6 +249,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   return (
     <SidebarList
       label="Iterate"
+      place="iterate:list"
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ["sets"] })}
       search={
         <SearchField

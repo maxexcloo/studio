@@ -8,8 +8,6 @@ nonisolated struct DeckView: Codable, Equatable {
 
   /// Empty shows both, as a project's own cards do.
   var kind = "image"
-  /// Shows what Dream set aside itself rather than what is ready.
-  var setAside = false
   var aspect = "", family = "", format = "", length = "", lora = "", model = "", project = "", source = ""
   var sort = Sort.mixed
   var seed = DeckView.newSeed()
@@ -20,16 +18,15 @@ nonisolated struct DeckView: Codable, Equatable {
     \.aspect, \.family, \.format, \.length, \.lora, \.model, \.project, \.source,
   ]
 
-  var filtered: Int { Self.filters.count { !self[keyPath: $0].isEmpty } + (setAside ? 1 : 0) }
+  var filtered: Int { Self.filters.count { !self[keyPath: $0].isEmpty } }
 
   mutating func clear() {
     for filter in Self.filters { self[keyPath: filter] = "" }
-    setAside = false
   }
 
   /// Whether a card is one the deck shows now.
   func fits(_ card: DreamCard) -> Bool {
-    guard card.status == (setAside ? "decided" : "ready"), kind.isEmpty || card.kind == kind,
+    guard card.status == "ready", kind.isEmpty || card.kind == kind,
       format.isEmpty || card.format == format, source.isEmpty || card.sourceGroup == source,
       family.isEmpty || card.jobs.contains(where: { $0.family == family }),
       model.isEmpty || card.jobs.contains(where: { $0.model == model }),
@@ -143,8 +140,7 @@ final class Deck {
         API.getDreamCards(
           aspect: some(view.aspect), family: some(view.family), format: some(view.format), kind: some(view.kind),
           length: some(view.length), lora: some(view.lora), model: some(view.model), project: some(view.project),
-          seed: view.sort == .mixed ? view.seed : nil, sort: view.sort.rawValue, source: some(view.source),
-          status: view.setAside ? "discarded" : nil))
+          seed: view.sort == .mixed ? view.seed : nil, sort: view.sort.rawValue, source: some(view.source)))
     }
     page.arrived = { [weak self] in
       guard let self else { return }
@@ -159,7 +155,7 @@ final class Deck {
 
   private func viewChanged(from old: DeckView) {
     UserDefaults.standard.set(try? JSONEncoder().encode(view), forKey: key)
-    if view.sort != old.sort || view.setAside != old.setAside || (view.sort == .mixed && view.seed != old.seed) { showing = [] }
+    if view.sort != old.sort || (view.sort == .mixed && view.seed != old.seed) { showing = [] }
     loaded = false
     fetched = nil
     deal(from: [])
@@ -169,7 +165,7 @@ final class Deck {
   /// Orders the cards again: those Undo brought back, those already showing in their places, then
   /// Studio's order, so one arriving waits behind the ones on screen.
   private func deal(from answer: [DreamCard]? = nil) {
-    let cards = (answer ?? page.value?.cards ?? []).filter { view.setAside || $0.status == "ready" }
+    let cards = (answer ?? page.value?.cards ?? []).filter { $0.status == "ready" }
     let dealt = Self.deal(
       cards: loaded ? cards : [], revived: revived.filter(view.fits), showing: showing.filter(view.fits),
       sort: view.sort, gone: gone
@@ -407,7 +403,7 @@ final class Deck {
     if let status = card.status {
       if status == "ready" { gone.remove(card.id) } else { gone.insert(card.id) }
     }
-    if card.status == "decided", !view.setAside {
+    if card.status == "decided" {
       page.value.map { page in
         guard page.cards.contains(where: { $0.id == card.id }) else { return }
         self.page.edit { $0.cards.removeAll { $0.id == card.id } }

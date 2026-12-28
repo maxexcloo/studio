@@ -181,3 +181,28 @@ func TestTidyRunsForAnAccountWithNoEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGoneModelsAndLoRAsGoByTheirLibraryNames(t *testing.T) {
+	t.Parallel()
+	s, a := tasteStore(t)
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'loras','kept','Kept','','{}',0,1)`)
+		return err
+	})
+	if err := s.Store.ReplaceLibraryNames(t.Context(), []store.LibraryName{{Kind: "lora", Alias: "dtl_v2", ID: "dtl_v2", Name: "Detail Tweaker"}}); err != nil {
+		t.Fatal(err)
+	}
+	setPreferences(t, s, a.ID, preferenceEdit{Likes: &taste.Side{Refs: []taste.Ref{{Kind: "loras", ID: "dtl_v2"}, {Kind: "loras", ID: "old-grain"}}}})
+	if err := s.tidy(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, sg := range pending(t, s, a.ID) {
+		titles = append(titles, sg.Title)
+	}
+	slices.Sort(titles)
+	if want := []string{"Remove “Detail Tweaker”", "Remove “Old Grain”"}; !slices.Equal(titles, want) {
+		t.Fatalf("suggestions = %q, want %q", titles, want)
+	}
+}

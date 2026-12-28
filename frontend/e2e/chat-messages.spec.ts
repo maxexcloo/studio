@@ -403,3 +403,28 @@ test("The message box stays put while the thread scrolls", async ({ page, reques
   });
   expect(places).toHaveLength(1);
 });
+
+test("A reload partway up a chat comes back to the message being read, and at its end to its end", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Reading");
+  await openChat(page, { id, title });
+  for (const turn of [1, 2, 3, 4]) {
+    const lines = Array.from({ length: 30 }, (_, line) => `Line ${turn}.${line + 1}`);
+    await say(page, `fixture:reply ${lines.join("\n\n")}\n\nReply ${turn} end.`);
+    await expect(log(page).getByText(`Reply ${turn} end.`, { exact: true })).toBeInViewport();
+  }
+  const newest = log(page).getByText("Reply 4 end.", { exact: true });
+  await page.reload();
+  await expect(newest).toBeInViewport();
+
+  const read = log(page).getByText("Line 2.15", { exact: true });
+  await read.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.getByRole("button", { name: "Newest", exact: true })).toBeVisible();
+  const place = () => read.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await place();
+  await page.reload();
+  await expect(read).toBeInViewport();
+  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
+});

@@ -90,7 +90,7 @@ export const writes = (level: string, addOns: string[]) =>
   level !== OFF || addOns.some((a) => a !== GUIDES);
 
 /**
- * With Review Prompt on, Generate first puts the enhanced prompt, and any negative prompt Enhance
+ * With Check Prompt First on, Generate first puts the enhanced prompt, and any negative prompt Enhance
  * wrote, in their fields, with Undo; the next Generate sends them as shown. True when it wrote
  * one, so nothing should run yet.
  */

@@ -86,13 +86,13 @@ const progress = () =>
 /** Above the LoRAs while details wait with the dialog closed: how far it is, and the way back. */
 export const FillProgress = () => (
   <Show when={rows.list.length && !open()}>
-    <div class="flex items-center gap-3 pb-3 text-sm">
+    <div class="flex items-center gap-3 text-sm">
       <span class="shrink-0 text-muted">{progress()}</span>
       <div class="min-w-0 flex-1">
         <Progress label="Details Read" value={(100 * done()) / rows.list.length} />
       </div>
       <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        Review Details
+        Check Details
       </Button>
     </div>
   </Show>

@@ -32,12 +32,34 @@ func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) 
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
+// LastSampled is when a request of each kind last succeeded, over the samples kept (sampleDays).
+func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	for _, kind := range kinds {
+		var at sql.NullInt64
+		if err := s.read.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			out[kind] = time.UnixMilli(at.Int64)
+		}
+	}
+	return out, nil
+}
+
 // Unembedded lists the newest visible or staged pictures and videos without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
 	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND kind <> 'audio' AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
 		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
+}
+
+// Described is the caption version an item was described under, empty without one, and sql.ErrNoRows once
+// it is deleted.
+func (s *Store) Described(ctx context.Context, id int64) (version string, err error) {
+	err = s.read.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ? AND deleted_at IS NULL", id).Scan(&version)
+	return version, err
 }
 
 type Description struct {
@@ -57,7 +79,7 @@ func (s *Store) Describe(ctx context.Context, id int64, version string, d Descri
 		m, err = scanMedia(tx.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2, described = ?3,
 			title = CASE WHEN title = '' OR title_auto THEN ?4 ELSE title END,
 			title_auto = CASE WHEN title = '' OR title_auto THEN ?4 <> '' ELSE 0 END WHERE id = ?5 RETURNING `+mediaColumns,
-			d.Caption, string(tags), version, d.Title, id))
+			d.Caption, string(tags), version, titleCase(d.Title), id))
 		if err != nil {
 			return err
 		}
@@ -78,7 +100,7 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2,
 		title = iif((title = '' OR title_auto) AND ?3 <> '', ?3, title), title_auto = iif((title = '' OR title_auto) AND ?3 <> '', 1, title_auto)
 		WHERE id = ?4 AND described = '' AND caption = '' RETURNING `+mediaColumns,
-		d.Caption, string(tags), d.Title, id))
+		d.Caption, string(tags), titleCase(d.Title), id))
 }
 
 // SaveVector keeps a unit-length vector for an item, returning sql.ErrNoRows if the item was deleted.

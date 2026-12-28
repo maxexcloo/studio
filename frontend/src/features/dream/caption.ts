@@ -1,5 +1,4 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { named } from "../../data/core";
 import { dateTime, duration } from "../../lib/format";
 
 /** H3's description section, which holds what the clip shows; its other sections are sound. */
@@ -42,34 +41,18 @@ export function sideLabel(axis: string | undefined, label: string, name: (id: st
   return id ? `${lead} ${name(id)}` : label.split(" + ").map(name).join(" + ");
 }
 
-/** The Library names (with strength) of any LoRAs `media` used, skipping unnamed raw IDs. */
-export const mediaLoraNames = (
-  media?: StoreMedia,
-  loraTitle?: (id: string) => string | undefined,
-) =>
-  (media?.settings?.loras ?? [])
-    .map((l) => {
-      const name = named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]);
-      if (!name) return "";
-      const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
-      return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
-    })
-    .filter(Boolean);
+/** A side's label unless it is only a model's ID, as older cards label theirs. */
+export const ownLabel = (label?: string, sides?: { model?: string }[]) =>
+  sides?.some((s) => s.model === label) ? undefined : label;
 
-/** Consistent metadata line for a deck card: model, LoRAs, clip length, and when it was made. */
+/** Consistent metadata line for a deck card: model, clip length, and when it was made. */
 export const mediaCaption = (
   media: StoreMedia | undefined,
   model: string | undefined,
-  loraTitle?: (id: string) => string | undefined,
   createdAt?: number,
 ) => {
   const time = media?.createdAt || createdAt || 0;
-  return [
-    model,
-    ...mediaLoraNames(media, loraTitle),
-    media?.duration ? duration(media.duration) : "",
-    time > 0 ? dateTime(time) : "",
-  ]
+  return [model, media?.duration ? duration(media.duration) : "", time > 0 ? dateTime(time) : ""]
     .filter(Boolean)
     .join(" · ");
 };

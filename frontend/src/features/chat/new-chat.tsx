@@ -1,6 +1,6 @@
 import { MessageSquarePlus } from "lucide";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { useOpenChat } from "./rows";

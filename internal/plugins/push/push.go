@@ -79,6 +79,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		return plugin.Contribution{}, errors.New("Push has no plugin settings")
 	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
+	s.singleUser = services.SingleUser
 	chatOn, dreamOn := services.Enabled("chat"), services.Enabled("dream")
 	props := []string{`"jobDone":{"type":"boolean"}`, `"jobFailed":{"type":"boolean"}`}
 	about := []string{"a job done or failed"}
@@ -123,6 +124,7 @@ type Service struct {
 	records records
 	// connected reports whether an account has an open event stream.
 	connected  func(account int64) bool
+	singleUser bool
 	send       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
@@ -199,9 +201,9 @@ func (s *Service) job(account int64, kind string, value any) {
 	case "audio":
 		gallery = "/audio"
 	}
-	msg := Notification{Title: "Generation Failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
+	msg := Notification{Title: "Generation Failed", Body: "Open Studio to check this job.", URL: fmt.Sprintf("%s?job=%d", gallery, job.ID), Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
-		msg.Title, msg.Body = "Generation Finished", "Your generation is ready in Studio."
+		msg.Title, msg.Body, msg.URL = "Generation Finished", "Your generation is ready in Studio.", gallery
 		if len(job.ResultIDs) > 0 {
 			msg.URL = fmt.Sprintf("%s/%d", gallery, job.ResultIDs[0])
 			if job.Kind != "audio" {
@@ -226,10 +228,18 @@ func (s *Service) dream(account int64, value any) {
 	}
 	switch state.Status {
 	case "quota_reached":
-		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: "Dream reached today's limit. More tomorrow.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: limitReason(state), URL: "/dream"}})
 	case "paused":
-		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to review or resume it.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to check or resume it.", URL: "/dream"}})
 	}
+}
+
+// limitReason is why Dream waits and, where known, when it resumes, as its page says it.
+func limitReason(state plugin.DreamState) string {
+	if state.ResumesAt == 0 {
+		return state.Error
+	}
+	return state.Error + " · Resumes " + time.UnixMilli(state.ResumesAt).Format("Mon 2 Jan, 15:04")
 }
 
 // chat tells of a chat reply that finished; a stopped or failed one says nothing.

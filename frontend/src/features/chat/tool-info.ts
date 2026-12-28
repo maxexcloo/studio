@@ -1,4 +1,4 @@
-import { count } from "../../lib/format";
+import { count, strengthFirst } from "../../lib/format";
 import {
   civitaiInfo,
   clip,
@@ -102,7 +102,7 @@ function lorasInfo(args: Record<string, unknown>, value: unknown, resolve: ToolR
       rows: stacks.map((s) => {
         const loras = list(s.loras)
           .filter(isRecord)
-          .map((l) => [resolve.lora(str(l.name)), num(l.strength)].filter(Boolean).join(" "));
+          .map((l) => strengthFirst(resolve.lora(str(l.name)), num(l.strength)));
         const liked = num(s.liked);
         return {
           title: str(s.name) || "Often Liked Together",
@@ -392,7 +392,7 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
     });
   }
   if (name === "suggest_prompt") {
-    const picks = list(value.steps).filter(isRecord);
+    const picks = list(value.motion ?? value.steps).filter(isRecord);
     return finish({
       badge: picks.length ? count(picks.length, "Idea") : undefined,
       rows: picks.map((s) => ({

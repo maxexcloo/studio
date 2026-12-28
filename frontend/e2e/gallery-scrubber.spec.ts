@@ -1,36 +1,40 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, open, test } from "./fixtures";
+import { expect, isPhone, open, test } from "./fixtures";
+import { shown, touchDrag } from "./helpers";
 
-// Forty days of fifteen items, newest first, each day between 11:00 and 19:00 in Sydney.
-const DAYS = 40;
-const items = Array.from({ length: DAYS * 15 }, (_, i) => {
-  const at = Date.UTC(2026, 1, 20 - Math.floor(i / 15), 8) - (i % 15) * 1_800_000;
-  return {
-    id: 900_000 + i,
-    kind: "image",
-    width: [512, 768, 640][i % 3],
-    height: [768, 512, 640][i % 3],
-    duration: 0,
-    mime: "image/png",
-    prompt: `Scrubbed ${i}`,
-    model: "",
-    settings: {},
-    title: "",
-    notes: "",
-    review: "pending",
-    verdict: "neutral",
-    origin: "composer",
-    createdAt: at,
-  };
-});
+/** Days of fifteen items, newest first, each day between 11:00 and 19:00 in Sydney. */
+const made = (days: number) =>
+  Array.from({ length: days * 15 }, (_, i) => {
+    const at = Date.UTC(2026, 1, 20 - Math.floor(i / 15), 8) - (i % 15) * 1_800_000;
+    return {
+      id: 900_000 + i,
+      kind: "image",
+      width: [512, 768, 640][i % 3],
+      height: [768, 512, 640][i % 3],
+      duration: 0,
+      mime: "image/png",
+      prompt: `Scrubbed ${i}`,
+      model: "",
+      settings: {},
+      title: "",
+      notes: "",
+      review: "pending",
+      verdict: "neutral",
+      origin: "composer",
+      createdAt: at,
+    };
+  });
+const items = made(40);
 const period = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** Serves the gallery's list and timeline from `items`, a page of 45 at a time. */
-async function serve(page: Page) {
+/** Serves the gallery's list and timeline from `items`, or as many as given, a page of 45 at a time. */
+async function serve(page: Page, all = items) {
+  // Held back, the event stream can't add other specs' new results above these days.
+  await page.route(/\/api\/events/, () => {});
   await page.route("**/api/gallery/timeline?*", (route) => {
-    const days = Array.from({ length: DAYS }, (_, d) => ({
-      period: period(items[d * 15]!.createdAt),
+    const days = Array.from({ length: all.length / 15 }, (_, d) => ({
+      period: period(all[d * 15]!.createdAt),
       items: 15,
     }));
     const oldest = new URL(route.request().url()).searchParams.get("sort") === "oldest";
@@ -41,7 +45,7 @@ async function serve(page: Page) {
     if (url.searchParams.has("ids")) return route.continue();
     const p = url.searchParams;
     const oldest = p.get("sort") === "oldest";
-    const list = (oldest ? [...items].reverse() : items).filter(
+    const list = (oldest ? [...all].reverse() : all).filter(
       (m) =>
         (!p.has("until") || m.createdAt < Number(p.get("until"))) &&
         (!p.has("from") || m.createdAt >= Number(p.get("from"))),
@@ -214,4 +218,81 @@ test("End scrolls the gallery before anything in it is clicked @shared", async (
   await expect(first).toBeInViewport();
   await page.keyboard.press("End");
   await expect(first).not.toBeInViewport();
+});
+
+test("On a phone only the scrubber's thumb takes a finger, not the tiles under its track", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A desktop's track takes clicks");
+  await serve(page);
+  await open(page, "/images");
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const track = (await scrubber.boundingBox())!;
+  const thumb = (await scrubber.locator("div").boundingBox())!;
+  const under = (y: number) =>
+    page.evaluate(
+      ([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[role=slider]"),
+      [track.x + 4, y],
+    );
+  expect(await under(thumb.y + thumb.height / 2)).toBe(true);
+  expect(await under(track.y + track.height / 2)).toBe(false);
+});
+
+test("Dragging the thumb over hundreds of days keeps it under the finger and reads only the day it stops on", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A finger drags only a phone's thumb");
+  test.slow();
+  await serve(page, made(300));
+  // Each jump starts two lists, one from its day on and one before it; their later pages carry a cursor.
+  const lists: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/media\?(?!.*cursor=)(.*&)?(from|until)=/.test(r.url())) lists.push(r.url());
+  });
+  await open(page, "/images");
+  const tiles = page.locator(`a[data-id]${shown}`);
+  await expect(tiles.first()).toBeVisible();
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const thumb = scrubber.locator("> div");
+  const track = (await scrubber.boundingBox())!;
+  const start = (await gallery.getByRole("heading").first().boundingBox())!.y;
+  const middle = async () => {
+    const box = (await thumb.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  /** Drags the thumb along the track, lets go, and waits for its day to land where a list starts. */
+  const drag = async (to: number, steps?: number) => {
+    await expect(thumb).toBeInViewport();
+    const { x, width } = (await thumb.boundingBox())!,
+      y = track.y + track.height * to;
+    const lift = await touchDrag(
+      page,
+      [x + width / 2, await middle()],
+      [x + width / 2, y],
+      true,
+      steps,
+    );
+    // The list landing under a finger still down never takes the thumb from it.
+    for (let i = 0; i < 8; i++) {
+      expect(Math.abs((await middle()) - y)).toBeLessThan(24);
+      await page.waitForTimeout(50);
+    }
+    await lift();
+    const day = (await scrubber.getAttribute("aria-valuetext"))!;
+    const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
+    await expect
+      .poll(async () => Math.abs(((await heading.boundingBox()) ?? { y: Infinity }).y - start))
+      .toBeLessThan(2);
+    await expect(scrubber).toHaveAttribute("aria-valuetext", day);
+  };
+  // More moves than the days they pass.
+  await drag(0.9, 320);
+  expect(lists.length, lists.join("\n")).toBeLessThanOrEqual(4);
+  // Back and forth, each drag reads as little as the first and leaves no more pictures behind.
+  const pictures = await tiles.count();
+  for (let i = 0; i < 10; i++) await drag(i % 2 ? 0.9 : 0.2 + i / 50);
+  expect(lists.length, lists.join("\n")).toBeLessThanOrEqual(44);
+  expect(await tiles.count()).toBeLessThanOrEqual(pictures * 2);
 });

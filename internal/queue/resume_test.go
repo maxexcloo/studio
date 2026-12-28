@@ -127,7 +127,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 	interrupt(again.ID)
 	_, stop = start()
 	defer stop()
-	if got := status(again.ID); got.Status != "failed" || got.Error != "image generation was interrupted by a Studio restart again after starting over once" {
+	if got := status(again.ID); got.Status != "failed" || got.Error != "Studio restarted twice during this run — try again" {
 		t.Fatalf("after a second restart the job is %s (%q), want failed", got.Status, got.Error)
 	}
 }

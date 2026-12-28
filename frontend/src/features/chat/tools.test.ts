@@ -32,6 +32,9 @@ describe("toolLinks", () => {
     expect(toolLinks("gallery", '{"id":"QX7","name":"Gums","count":3}')).toEqual([
       { label: "Gums", href: "/images?view=collection:QX7" },
     ]);
+    expect(
+      toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
+    ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
   it("opens Taste and Dream from their tool calls", () => {
@@ -40,7 +43,7 @@ describe("toolLinks", () => {
     ]);
     expect(toolLinks("dream", '{"cards":[]}')).toEqual([{ label: "Open Dream", href: "/dream" }]);
     expect(toolLinks("dream", '{"proposals":[]}')).toEqual([
-      { label: "Suggestions", href: "/dream-settings/suggestions" },
+      { label: "Projects", href: "/dream-settings/projects" },
     ]);
   });
   it("opens Civitai models and inspected Reddit posts", () => {
@@ -149,18 +152,20 @@ describe("toolInfo", () => {
       "taste",
       "{}",
       JSON.stringify({
-        likes: {
-          text: "warm harbour light",
-          refs: [
-            { kind: "models", id: "flux-2" },
-            { kind: "words", id: "film grain", always: true },
-          ],
+        preferences: {
+          likes: {
+            text: "warm harbour light",
+            refs: [
+              { kind: "models", id: "flux-2" },
+              { kind: "words", id: "film grain", always: true },
+            ],
+          },
+          dislikes: {
+            text: "",
+            refs: [{ kind: "loras", id: "glow", never: true }],
+          },
+          areas: ["dream", "chats"],
         },
-        dislikes: {
-          text: "",
-          refs: [{ kind: "loras", id: "glow", never: true }],
-        },
-        areas: ["dream", "chats"],
       }),
       resolve,
     );
@@ -176,13 +181,22 @@ describe("toolInfo", () => {
       '{"action":"status"}',
       JSON.stringify({
         paused: false,
-        image: { ready: 7, today: 12, limit: 30 },
-        video: { ready: 2, today: 3, limit: 10 },
+        status: "running",
+        ready: 9,
+        pending: 3,
+        counts: { image: { ready: 7, pending: 2 }, video: { ready: 2, pending: 1 } },
+        image: { used: 12, limit: 30 },
+        video: { used: 3, limit: 10 },
+        today: {
+          image: { new: 12, comparison: 0, existing: 0 },
+          video: { new: 3, comparison: 0, existing: 0 },
+        },
       }),
       resolve,
     );
     expect(dream.badge).toBe("9 Ready");
     expect(dream.lines).toContainEqual(["Images", "7 Ready · 12 of 30 Today"]);
+    expect(dream.lines).toContainEqual(["Videos", "2 Ready · 3 of 10 Today"]);
 
     const activity = toolInfo(
       "queue",
@@ -241,6 +255,13 @@ describe("toolInfo", () => {
         { steps: [{ label: "Dawn", request: "Move it to dawn" }] },
       ).rows,
     ).toEqual([{ title: "Dawn", detail: "Move it to dawn" }]);
+    expect(
+      info(
+        "suggest_prompt",
+        { animate: 4 },
+        { motion: [{ label: "Gull Steals Cap", request: "A gull lands." }] },
+      ).rows,
+    ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
   });
 
   it("lists LoRA stacks, comparisons, Dream's cards and its discards", () => {
@@ -254,8 +275,8 @@ describe("toolInfo", () => {
         },
       ).rows,
     ).toEqual([
-      { title: "Night", badges: undefined, detail: "Ink Wash 0.8" },
-      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, Soft Glow 1" },
+      { title: "Night", badges: undefined, detail: "0.8 Ink Wash" },
+      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, 1 Soft Glow" },
     ]);
     expect(
       info(

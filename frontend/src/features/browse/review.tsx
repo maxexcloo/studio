@@ -1,27 +1,25 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Expand, Info, Shrink, Undo2 } from "lucide";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { Check, Undo2 } from "lucide";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { useDismiss } from "../../lib/back";
-import { drag, flung } from "../../lib/drag";
-import { play, releaseVideo } from "../../lib/play";
-import { attached } from "../../lib/ref";
-import { watchSeen } from "../../lib/seen";
-import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
-import { saveSound, sound } from "../../lib/sound";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import { ActionBar, ActionButton, BarDivider } from "../../ui/action-bar";
+import { ContextMenu } from "../../ui/context-menu";
+import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck-card";
+import { pinch, pullDetails } from "../../ui/deck-gestures";
 import { DeckKeys } from "../../ui/deck-keys";
 import type { Fling } from "../../ui/deck-release";
-import { DEPTH, Stack, type Role, type StackControl } from "../../ui/deck-stack";
+import { DEPTH, Light, Stack, type Role, type StackControl } from "../../ui/deck-stack";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
-import { MEDIA_CONTROL, VideoControls } from "../../ui/video-controls";
 import { BarAction } from "./bar-action";
-import { firstPart, reviewMoreRows, type Offer } from "./offer";
+import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
+import { ReviewEnd } from "./review-end";
+import { type ReviewPages, useReviewPages } from "./review-pages";
 import { warmImages } from "./warm";
 
 type Action = "like" | "dislike" | "skip";
@@ -43,220 +41,21 @@ export type BrowseCard = {
   hidden: boolean;
 };
 
-const FILL_CROP = 0.15;
-const PINCH = 40;
-const fills = (card: Pick<BrowseCard, "width" | "height">, box: number) => {
-  const ratio = card.width && card.height ? card.width / card.height : 0;
-  return box > 0 && ratio > 0 && 1 - Math.min(ratio / box, box / ratio) <= FILL_CROP;
-};
-
-const revealed = (on: boolean) =>
-  on
-    ? "transition-opacity duration-(--duration-base)"
-    : "pointer-events-none opacity-0 transition-opacity duration-(--duration-base) group-has-focus-visible/media:pointer-events-auto group-has-focus-visible/media:opacity-100";
-
-const Light = (props: { to: Fling; class: string }) => (
-  <span
-    data-fling={props.to}
-    aria-hidden="true"
-    class={[
-      "pointer-events-none absolute rounded-(--field-radius) opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
-      props.class,
-    ]}
-  />
-);
-
-/** A video on a Browse Review card, sharing mute and play-while-seen with Dream and the viewer. */
-function BrowseClip(props: {
-  card: BrowseCard;
-  active: boolean;
-  controls: boolean;
-  fill?: boolean;
-  alone?: boolean;
-}) {
-  let video!: HTMLVideoElement;
-  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined);
-  const [framed, setFramed] = createSignal(false);
-  const [seen, setSeen] = createSignal(true);
-  const on = createMemo(() => props.active && seen());
-  const load = useLoading();
-  createEffect(
-    () => [props.card.url, props.card.stream] as const,
-    ([url, stream], was) => {
-      const native = !!stream && !!video.canPlayType("application/vnd.apple.mpegurl");
-      video.src = native ? stream : url;
-      if (was && untrack(on)) play(video);
-    },
-  );
-  onCleanup(() => releaseVideo(video));
-  createEffect(on, (now) => {
-    if (now) {
-      if (video.currentTime) video.currentTime = 0;
-      play(video);
-    } else video.pause();
-  });
-  return (
-    <>
-      <video
-        ref={attached((v: HTMLVideoElement) => {
-          video = v;
-          setMounted(v);
-          load.video(v);
-          return watchSeen(v, setSeen);
-        })}
-        preload="auto"
-        muted={sound.muted}
-        loop
-        playsinline
-        onPlaying={() => setFramed(true)}
-        class={[
-          "absolute inset-0 size-full",
-          props.fill ? "object-cover" : "object-contain",
-          { "opacity-0": !framed() },
-        ]}
-      />
-      <Show when={on() && load.loading()}>
-        <LoadingSign class="top-3 right-3" />
-      </Show>
-      <Show when={mounted()}>
-        {(v) => (
-          <VideoControls
-            video={v()}
-            muted={sound.muted}
-            onMute={(muted) => saveSound({ muted })}
-            skipTaps={false}
-            class={revealed(props.controls)}
-            lift={props.alone ? "mb-(--safe-bottom)" : undefined}
-          />
-        )}
-      </Show>
-    </>
-  );
-}
-
-/** A card face matching Dream and Gallery Review: header with Details, smart-fit media and Full Screen toggle. */
-function BrowseCardFace(props: {
-  card: BrowseCard;
-  top: boolean;
-  playing: boolean;
-  loaded: boolean;
-  bare: boolean;
-  alone: boolean;
-  controls: boolean;
-  onTap: () => void;
-  onDetails: () => void;
-  onToggleAlone: () => void;
-}) {
-  const [box, setBox] = createSignal(0);
-  let sizes: ResizeObserver | undefined;
-  const measure = (el: HTMLDivElement) => {
-    if (el.clientHeight) setBox(el.clientWidth / el.clientHeight);
-    sizes = new ResizeObserver(([e]) => {
-      const { inlineSize, blockSize } = e!.contentBoxSize[0]!;
-      setBox(blockSize ? inlineSize / blockSize : 0);
-    });
-    sizes.observe(el);
+/** A browsed item's addresses as the shared card takes them: a video plays its stream where the browser can. */
+const deckMedia = (c: BrowseCard): DeckMedia => {
+  const native =
+    !!c.stream && !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
+  const still = c.kind === "image" ? c.url : c.thumbnail;
+  return {
+    kind: c.kind,
+    title: c.title,
+    width: c.width,
+    height: c.height,
+    still,
+    thumbnail: c.thumbnail === still ? undefined : c.thumbnail,
+    clip: native ? c.stream! : c.url,
   };
-  onCleanup(() => sizes?.disconnect());
-  const load = useLoading();
-  const fill = () => fills(props.card, box());
-  const full = () => (props.card.kind === "image" ? props.card.url : props.card.thumbnail);
-  return (
-    <div class="flex size-full flex-col gap-1">
-      <button
-        type="button"
-        aria-label="Details"
-        data-page-swipe
-        onClick={() => props.onDetails()}
-        class={[
-          "flex min-h-10 w-full shrink-0 items-center gap-2 rounded-sm py-1 pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
-          { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
-        ]}
-      >
-        <span class="min-w-0 flex-1">
-          <span class="block truncate font-semibold">{props.card.title}</span>
-          <Show when={props.card.subtitle}>
-            <span class="block truncate text-xs text-muted">{props.card.subtitle}</span>
-          </Show>
-        </span>
-        <Icon of={Info} class="size-5 shrink-0 text-muted" />
-      </button>
-      <div
-        ref={measure}
-        class={[
-          "group/media relative min-h-0 flex-1 overflow-hidden",
-          props.alone ? "bg-media" : "bg-surface shadow-raised md:rounded-lg",
-        ]}
-      >
-        <div class="absolute inset-0" onClick={() => props.onTap()}>
-          {/* Thumbnail stays under the full picture so cards never flash blank while loading. */}
-          <Show when={props.card.thumbnail && props.card.thumbnail !== full()}>
-            <img
-              src={props.card.thumbnail}
-              alt=""
-              aria-hidden="true"
-              draggable="false"
-              class={[
-                "pointer-events-none absolute inset-0 size-full select-none",
-                fill() ? "object-cover" : "object-contain",
-              ]}
-            />
-          </Show>
-          <img
-            ref={(img) => {
-              if (img.complete && img.naturalWidth > 0) load.image.onLoad();
-            }}
-            onLoad={(e) => {
-              load.image.onLoad();
-              void e.currentTarget.decode().catch(() => {});
-            }}
-            onError={(e) => {
-              load.image.onError();
-              e.currentTarget.hidden = true;
-            }}
-            src={full()}
-            alt={props.card.title}
-            draggable="false"
-            decoding="async"
-            fetchpriority={props.top ? "high" : "low"}
-            class={["relative size-full select-none", fill() ? "object-cover" : "object-contain"]}
-          />
-          <Show when={props.top && props.card.kind === "image" && load.loading()}>
-            <LoadingSign class={props.alone ? "top-3 right-3" : "top-3 right-16"} />
-          </Show>
-          <Show when={props.card.kind === "video" && props.loaded}>
-            <BrowseClip
-              card={props.card}
-              active={props.playing}
-              controls={props.controls}
-              fill={fill()}
-              alone={props.alone}
-            />
-          </Show>
-        </div>
-        <Show when={props.top}>
-          <button
-            type="button"
-            data-no-swipe
-            aria-label={props.alone ? "Leave Full Screen" : "Full Screen"}
-            title={withKeys(
-              props.alone ? "Leave Full Screen" : "Full Screen",
-              SHORTCUTS.Deck.alone.keys,
-            )}
-            onClick={() => props.onToggleAlone()}
-            class={[
-              MEDIA_CONTROL,
-              "absolute top-3 right-3 z-(--layer-raised)",
-              revealed(props.controls),
-            ]}
-          >
-            <Icon of={props.alone ? Shrink : Expand} class="size-5" />
-          </button>
-        </Show>
-      </div>
-    </div>
-  );
-}
+};
 
 /**
  * Shared swipe-deck Review for Civitai and Reddit listings. Deals unjudged items from the active
@@ -267,9 +66,8 @@ export function BrowseReview<T extends BrowseCard>(props: {
   items: T[];
   /** Listing scope: changing it clears session skips and Undo history. */
   scope: string;
-  empty: JSX.Element;
+  pages: ReviewPages;
   active: boolean;
-  onLow?: () => void;
   onTop?: (item: T | undefined) => void;
   onLike: (item: T) => void;
   onUnlike: (item: T) => void;
@@ -306,12 +104,9 @@ export function BrowseReview<T extends BrowseCard>(props: {
   });
   const card = () => cards()[0];
 
-  // Also watch props.items.length so a fetched page with 0 unjudged items still asks for the next page.
-  createEffect(
-    () => [cards().length, props.items.length] as const,
-    ([n]) => {
-      if (n < 15) props.onLow?.();
-    },
+  useReviewPages(
+    () => cards().length,
+    () => props.pages,
   );
   createEffect(card, (top) => void props.onTop?.(top));
   onCleanup(() => props.onTop?.(undefined));
@@ -371,46 +166,6 @@ export function BrowseReview<T extends BrowseCard>(props: {
     const c = card();
     if (c?.kind === "image") props.onZoom?.(c);
   };
-  const pinch = (el: HTMLDivElement) => {
-    const fingers = new Map<number, { x: number; y: number }>();
-    let span = 0;
-    const gap = () => {
-      const [a, b] = [...fingers.values()];
-      return Math.hypot(a!.x - b!.x, a!.y - b!.y);
-    };
-    const at = (e: PointerEvent) => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    el.addEventListener("pointerdown", (e) => {
-      if (e.isPrimary) fingers.clear();
-      at(e);
-      if (fingers.size === 2) span = gap();
-    });
-    el.addEventListener("pointermove", (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      at(e);
-      if (fingers.size !== 2 || gap() - span < PINCH) return;
-      fingers.clear();
-      zoom();
-    });
-    for (const end of ["pointerup", "pointercancel"] as const)
-      el.addEventListener(end, (e) => fingers.delete(e.pointerId));
-  };
-  const pullDetails = (el: HTMLDivElement) => {
-    bar = el;
-    drag(el, {
-      start: () => !!card(),
-      move: (d) => {
-        el.style.transition = "none";
-        el.style.translate = d.axis === "y" && d.y < 0 ? `0 ${d.y / 4}px` : "";
-      },
-      end: (d) => {
-        el.style.transition = el.style.translate = "";
-        if (d.axis === "y" && d.y < 0 && flung(d.y, d.vy, 40)) setDetails(true);
-      },
-      cancel: () => {
-        el.style.transition = el.style.translate = "";
-      },
-    });
-  };
 
   const topOffer = createMemo(() => {
     const c = card();
@@ -425,26 +180,32 @@ export function BrowseReview<T extends BrowseCard>(props: {
     const loaded = createMemo<boolean>(
       (was) => !!was || (!moving() && (top() || (role() === "next" && isRested()))),
     );
+    const shown = createMemo(() => deckMedia(c()));
     return (
-      <BrowseCardFace
-        card={c()}
-        top={top()}
+      <CardFace
+        media={shown()}
+        title={c().title}
+        caption={c().subtitle}
+        priority={top() ? "high" : "low"}
         playing={playing()}
         loaded={loaded()}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
         controls={controls()}
-        onTap={() => setBare((b) => !b)}
-        onDetails={() => setDetails(true)}
-        onToggleAlone={() => setBare((b) => !b)}
-      />
+        onImageTap={() => setBare((b) => !b)}
+        onWhy={() => setDetails(true)}
+      >
+        <Show when={top()}>
+          <FullScreen alone={bare()} controls={controls()} onToggle={() => setBare((b) => !b)} />
+        </Show>
+      </CardFace>
     );
   };
 
   return (
     <div class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
       <div
-        ref={pinch}
+        ref={(el) => pinch(el, zoom)}
         class={[
           "flex min-h-0 flex-1 flex-col",
           bare() && card()
@@ -453,7 +214,9 @@ export function BrowseReview<T extends BrowseCard>(props: {
         ]}
         style={{ "container-type": "size" }}
       >
-        <Show when={!card()}>{props.empty}</Show>
+        <Show when={!card()}>
+          <ReviewEnd pages={props.pages} />
+        </Show>
         <Stack
           cards={cards()}
           control={(c) => (stack = c)}
@@ -478,7 +241,10 @@ export function BrowseReview<T extends BrowseCard>(props: {
         </Sheet>
       </div>
       <div
-        ref={pullDetails}
+        ref={(el) => {
+          bar = el;
+          pullDetails(el, { start: () => !!card(), open: () => setDetails(true) });
+        }}
         data-page-swipe
         class={[
           "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
@@ -523,17 +289,19 @@ export function BrowseReview<T extends BrowseCard>(props: {
                     <Light to="down" class="inset-0 bg-star/25" />
                     <Icon of={LIKE} class="relative" />
                   </ActionButton>
-                  <ActionButton
-                    label="Dislike"
-                    keys={SHORTCUTS.Deck.dislike.keys}
-                    disabled={!card()}
-                    mark
-                    class="relative"
-                    onClick={() => judge("dislike")}
-                  >
-                    <Light to="left" class="inset-0 bg-danger/25" />
-                    <Icon of={DISLIKE} class="relative" />
-                  </ActionButton>
+                  <ContextMenu class="contents" items={() => dislikeRows(offer())}>
+                    <ActionButton
+                      label="Dislike"
+                      keys={SHORTCUTS.Deck.dislike.keys}
+                      disabled={!card()}
+                      mark
+                      class="relative"
+                      onClick={() => judge("dislike")}
+                    >
+                      <Light to="left" class="inset-0 bg-danger/25" />
+                      <Icon of={DISLIKE} class="relative" />
+                    </ActionButton>
+                  </ContextMenu>
                   <ActionButton
                     label="Skip"
                     keys={SHORTCUTS.Deck.skip.keys}
@@ -544,7 +312,7 @@ export function BrowseReview<T extends BrowseCard>(props: {
                     <Light to="right" class="inset-0 bg-warning/25" />
                     <Icon of={Check} class="relative" />
                   </ActionButton>
-                  <MoreMenu items={() => reviewMoreRows(offer())} />
+                  <MoreMenu items={() => moreRows(offer())} />
                 </div>
               </ActionBar>
             </div>
