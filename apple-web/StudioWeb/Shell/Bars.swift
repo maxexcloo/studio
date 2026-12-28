@@ -16,6 +16,8 @@
       for item in state.items {
         // A level's own bar has room for what it does alone.
         if !root, item.role == .account || item.role == .activity { continue }
+        // Nothing to filter or sort yet.
+        if item.disabled == true, item.role == nil { continue }
         let made = button(item, page: page)
         kept[item.id] = (item, made)
         if item.role == .account { leading.append(made) } else { trailing.append(made) }
@@ -26,7 +28,8 @@
       let right = Array(trailing.reversed())
       if bar.rightBarButtonItems ?? [] != right { bar.rightBarButtonItems = right }
 
-      let title = state.title.isEmpty && root ? Host.Place.label(state.place) : state.title
+      // The tab already names its first level, whose buttons need the room.
+      let title = root ? "" : state.title
       if bar.title != title { bar.title = title }
       if let menu = state.titleMenu {
         bar.titleMenuProvider = { _ in UIMenu(children: [Menus.deferred(menu, page: page)]) }

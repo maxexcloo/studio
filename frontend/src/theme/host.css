@@ -67,6 +67,10 @@
 :root[data-hosted] {
   -webkit-touch-callout: none;
 }
+/* The system's own face comes in one width. */
+:root[data-hosted] * {
+  font-stretch: normal;
+}
 
 /* The Studio theme takes the system's colours, so the page and the app's bars and sheets are one. */
 :root[data-hosted][data-preset="studio"] {

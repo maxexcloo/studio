@@ -23,6 +23,13 @@
       switch words.first {
       case "tab": shell.select(words[1])
       case "back": (shell.selectedTab?.viewController as? UINavigationController)?.popViewController(animated: true)
+      case "views":
+        var view: UIView? = shell.page.view
+        answer = "\(shell.page.phase) \(shell.state)\n"
+        while let next = view {
+          answer += "\(type(of: next)) \(next.frame) \(next.alpha) \(next.isHidden) \(next.next.map { "\(type(of: $0))" } ?? "")\n"
+          view = next.superview
+        }
       case "press":
         if let item = shell.page.state.items.first(where: { $0.label == words[1] }) { shell.page.press(item) } else { answer = "none" }
       default:

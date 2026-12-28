@@ -83,6 +83,7 @@ final class StudioPage: NSObject {
   func load(kept: Bool = true) {
     phase = .opening
     overdue?.cancel()
+    overdue = nil
     let address = account.session.server.url
     let request = URLRequest(url: address.appending(path: place))
     guard kept, let shell = Document(at: Self.document) else {
@@ -249,6 +250,7 @@ final class StudioPage: NSObject {
       overdue?.cancel()
       if let path = pending { open(path) }
       pending = nil
+    case "stale": if phase == .opening, overdue != nil { load(kept: false) }
     case "painted": shell?.painted()
     case "menu": if let menu = Host.decode(Host.Menu.self, body) { shell?.menu(menu) }
     case "ask": if let question = Host.decode(Host.Question.self, body) { return await shell?.ask(question) ?? false }
@@ -272,6 +274,11 @@ final class StudioPage: NSObject {
   /// Remembers what a page's download links call their files, which a navigation doesn't say.
   private static let naming = """
     (() => {
+      // A kept page whose own scripts have gone from the server.
+      addEventListener("error", (event) => {
+        if (event.target.matches?.('script[src], link[rel="stylesheet"]'))
+          webkit.messageHandlers.studio.postMessage({ type: "stale" });
+      }, true);
       window.studioDownloads = {};
       const keep = (link) => { if (link?.download) window.studioDownloads[link.href] = link.download; };
       addEventListener("click", (event) => keep(event.target.closest?.("a[download]")), true);

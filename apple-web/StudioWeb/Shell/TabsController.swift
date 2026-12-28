@@ -15,13 +15,14 @@
   final class TabsController: UITabBarController, UITabBarControllerDelegate, UINavigationControllerDelegate, PageShell {
     private static let create = "create"
     let page: StudioPage
-    private var state: Host.State
+    private(set) var state: Host.State
     /// Runs once the page has drawn where it last said it was.
     private var drawn: (() -> Void)?
     private var overdue: DispatchWorkItem?
     /// Set while the app itself opens a level or tab, which the page follows rather than leads.
     private var levels: [String: [String]] = [:]
     private var notice: NoticeView?
+    private var tabsHeight: CGFloat = 83
     private lazy var press = UIImpactFeedbackGenerator(style: .medium, view: view)
     private lazy var tick = UISelectionFeedbackGenerator(view: view)
     private lazy var outcome = UINotificationFeedbackGenerator(view: view)
@@ -38,12 +39,14 @@
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func viewDidLoad() {
-      super.viewDidLoad()
+    /// Its view loads before its tabs are made, so what shows first takes the page as it arrives.
+    override func viewIsAppearing(_ animated: Bool) {
+      super.viewIsAppearing(animated)
+      guard page.view.superview == nil else { return }
       view.backgroundColor = page.look.background
-      // The page is only ever in one place, so what shows first takes it before anything is said.
       selectedTab = tab(state.place) ?? tabs.first
       top?.take(page.view)
+      settle(state)
       top?.show(state)
       place()
       watch()
@@ -132,6 +135,7 @@
         top?.take(page.view)
         settle(next)
         place()
+        wait { [weak self] in self?.top?.uncover() }
       } else {
         move(to: next)
       }
@@ -211,17 +215,17 @@
     // MARK: Bars
 
     private func place() {
-      let hidden = !(state.tabs && (stack?.viewControllers.count ?? 1) == 1)
+      let hidden = !(state.tabs && state.cover == .none && (stack?.viewControllers.count ?? 1) == 1)
       if isTabBarHidden != hidden { setTabBarHidden(hidden, animated: true) }
     }
 
     private func cover(_ cover: Host.Cover) {
       let alpha: CGFloat = cover == .none ? 1 : 0
       UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) { [self] in
-        tabBar.alpha = alpha
         for tab in tabs { (tab.viewController as? UINavigationController)?.navigationBar.alpha = alpha }
       }
       setNeedsStatusBarAppearanceUpdate()
+      place()
     }
 
     private func measure() {
@@ -229,7 +233,8 @@
       let bar = stack.navigationBar
       let top = bar.convert(bar.bounds, to: view).maxY
       // The bar's own place while it shows, whether or not it does now, so nothing in the page moves as it goes.
-      let foot = traitCollection.horizontalSizeClass == .compact ? max(tabBar.bounds.height, window.safeAreaInsets.bottom) : window.safeAreaInsets.bottom
+      if !isTabBarHidden, traitCollection.horizontalSizeClass == .compact { tabsHeight = tabBar.bounds.height }
+      let foot = traitCollection.horizontalSizeClass == .compact ? max(tabsHeight, window.safeAreaInsets.bottom) : window.safeAreaInsets.bottom
       page.inset(top: top.rounded(), tabs: foot.rounded())
     }
 
@@ -253,12 +258,13 @@
 
     /// A menu can only be opened by a press, so an unseen button where the page's own is takes one.
     func menu(_ menu: Host.Menu) {
-      let button = UIButton(frame: menu.rect.cg)
+      guard view.window != nil else { return }
+      let button = UIButton(frame: view.convert(menu.rect.cg, from: page.view))
       button.showsMenuAsPrimaryAction = true
       button.menu = Menus.menu(menu.rows, of: menu.id, page: page)
       button.preferredMenuElementOrder = .fixed
       button.isAccessibilityElement = false
-      page.view.addSubview(button)
+      view.addSubview(button)
       anchor?.removeFromSuperview()
       anchor = button
       button.performPrimaryAction()
