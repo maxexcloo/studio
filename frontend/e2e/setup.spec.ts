@@ -112,7 +112,11 @@ test("A new Studio's administrator is taken from an account to a first picture, 
     const foot = (await button(page, "Generate").boundingBox())!;
     expect(foot.y + foot.height).toBeLessThanOrEqual(420);
   }
-  await page.getByLabel("Prompt", { exact: true }).last().fill("A gum tree at dawn");
+  // The step's own, as the composer beneath has one too.
+  await page
+    .getByRole("dialog", { name: "Set Up Studio", exact: true })
+    .getByLabel("Prompt", { exact: true })
+    .fill("A gum tree at dawn");
   await button(page, "Generate").click();
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible({ timeout: 20_000 });

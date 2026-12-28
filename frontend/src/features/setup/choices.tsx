@@ -373,9 +373,8 @@ export function PluginsStep(props: StepProps) {
   const hasAgentSettings = () => !!settings.data?.some((s) => s.key.startsWith("agent."));
   const restart = async () => {
     await apply.mutate();
-    props.next();
     // The pages and events of the plugins that now run load with the page.
-    setTimeout(() => location.reload());
+    props.reloadNext();
   };
   const next = () => {
     if (!waiting()) return props.next();

@@ -10,6 +10,8 @@ export type StepProps = {
   /** Unset on the first step. */
   back?: () => void;
   next: () => void;
+  /** Goes on by loading Studio afresh, the next step showing only then, so nothing typed in it is lost. */
+  reloadNext: () => void;
   close: (to?: string) => Promise<void>;
   /** Direction of step transition for subtle slide + fade entry animation. */
   direction?: StepDirection;

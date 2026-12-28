@@ -3,7 +3,7 @@ import { Dynamic } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
-import { leave } from "../../lib/back";
+import { leave, pushEntry } from "../../lib/back";
 import { useShortcuts } from "../../lib/shortcuts";
 import { reportError } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -87,6 +87,13 @@ export default function Setup() {
     next: () => {
       setDirection("forward");
       navigate(`/setup/${STEPS[at() + 1]!.id}`);
+    },
+    reloadNext: () => {
+      pushEntry(
+        { _depth: (window.history.state?._depth ?? 0) + 1 },
+        `/setup/${STEPS[at() + 1]!.id}`,
+      );
+      window.location.reload();
     },
     close,
   };

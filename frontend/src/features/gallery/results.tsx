@@ -55,8 +55,8 @@ import { galleryShow } from "./view-menu";
 // The scrubber shows only on long lists by date, so its code waits for one.
 const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
-/** A list as a reload finds it again: the tile it held, how much had loaded, and any date jump. */
-type Left = Place & { list: string; loaded: number; jump: Transient["jump"] };
+/** A list as a reload finds it again: the tile it held, how much had loaded in all and from that tile on, and any date jump. */
+type Left = Place & { list: string; loaded: number; rest: number; jump: Transient["jump"] };
 /** The list without a date jump, which moves where it starts rather than what it holds. */
 const whole = (kind: Kind) =>
   filterOf(kind, choices(kind), { ...transient(kind), jump: undefined });
@@ -135,11 +135,12 @@ export function Results(props: {
   const dealt = useMediaList(() =>
     opened() ? pileFilter(opened()!) : filterOf(props.kind, c(), transient(props.kind)),
   );
-  // After a reload the list loads as far as the tile it was left at before any show, with a page after
-  // it as had loaded, or the view couldn't scroll there; or a page past what had, should it have gone.
-  const reach = ({ id, loaded }: Left) => {
+  // After a reload the list loads as far as the tile it was left at before any show, with as much after
+  // it as had loaded, up to a page, or the view couldn't scroll there, however many arrived above it
+  // meanwhile; or a page past what had, should it have gone.
+  const reach = ({ id, loaded, rest }: Left) => {
     const at = listedItems().findIndex((m) => m.id === id);
-    return at < 0 ? loaded + 100 : Math.min(loaded, at + 100);
+    return at < 0 ? loaded + 100 : at + Math.min(rest, 100);
   };
   const returning = createMemo<boolean>(
     (was = !!back) =>
@@ -211,12 +212,20 @@ export function Results(props: {
     () => props.kind,
     (kind) =>
       onLeave(kind, () => {
-        const at = !review() && shown() && (returning() ? back : grid?.held());
         // On its way to another day, the tile held is still the last list's.
-        if (!at || jumping()) return;
-        const { id, top } = at;
-        const list = JSON.stringify(whole(kind));
-        return { id, top, list, loaded: listedItems().length, jump: jumped() } satisfies Left;
+        if (review() || !shown() || jumping()) return;
+        // Left again before it is back, it still goes where it was going.
+        if (returning()) return back;
+        const held = grid?.held();
+        if (!held) return;
+        const all = listedItems();
+        return {
+          ...held,
+          list: JSON.stringify(whole(kind)),
+          loaded: all.length,
+          rest: all.length - all.findIndex((m) => m.id === held.id),
+          jump: jumped(),
+        } satisfies Left;
       }),
   );
   // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
@@ -420,6 +429,7 @@ export function Results(props: {
               shown={shown()}
               pane={props.pane}
               onEnd={more}
+              more={list.hasNextPage && !list.isFetching && !list.isFetchNextPageError}
               onStart={moreNewer}
               pile={opened()?.id}
               dealtEnd={fanned().length ? { id: fanned().at(-1)!.id, load: moreDealt } : undefined}
