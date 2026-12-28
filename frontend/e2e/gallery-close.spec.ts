@@ -8,7 +8,7 @@ test("Search lists its words as typed, then in any order, then Close Matches @sh
   const [rainy, street, night] = unique("Rainy street at night lamp").split(" ").slice(-3);
   const make = async (prompt: string) => (await generate(request, { prompt })).results[0]!;
   // The best match is the oldest, so the newest first would list them the other way round.
-  const typed = await make(`${rainy} ${street} ${night}`);
+  const typed = await make(`${rainy} ${street} at ${night}`);
   const every = await make(`${night} falls on a ${street}, ${rainy}`);
   const close = await make(`${street} by ${night}`);
   const one = await make(`${rainy} alone`);
