@@ -313,12 +313,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		if at := max(0, slices.Index(resolutions, item.Settings.Resolution)); at >= len(resolutions)-1 {
 			return false, nil
 		}
-		job, err := q.ReuseJob(item, Reuse{
+		job, err := q.ReuseJob(ctx, item, Reuse{
 			Prompt:   &prompt,
 			SameSeed: true,
 			Count:    1,
 			Enhance:  "off",
-			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg, References: item.Settings.References},
+			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg},
 		})
 		if err != nil {
 			return false, nil
@@ -345,12 +345,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if tw <= 0 || th <= 0 || tw*th <= item.Width*item.Height {
 		return false, nil
 	}
-	job, err := q.ReuseJob(item, Reuse{
+	job, err := q.ReuseJob(ctx, item, Reuse{
 		Prompt:   &prompt,
 		SameSeed: true,
 		Count:    1,
 		Enhance:  "off",
-		Settings: store.Settings{Size: targetSize, Negative: neg, References: item.Settings.References},
+		Settings: store.Settings{Size: targetSize, Negative: neg},
 	})
 	if err != nil {
 		return false, nil

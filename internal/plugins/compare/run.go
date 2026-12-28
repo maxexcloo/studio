@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ type runInput struct {
 	Vary     *variation     `json:"vary,omitempty"`
 	// Matrix runs every prompt on every model, instead of variants or one axis to vary.
 	Matrix *matrix `json:"matrix,omitempty"`
-	// MediaIDs compares existing images instead of generating variants.
+	// MediaIDs compares existing images instead of generating variants, or beside them.
 	MediaIDs []int64 `json:"mediaIds,omitempty"`
 }
 
@@ -76,7 +77,7 @@ type submission struct {
 }
 
 func (s *service) run(ctx context.Context, a store.Account, input runInput) (submission, error) {
-	if len(input.MediaIDs) > 0 {
+	if len(input.MediaIDs) > 0 && len(input.Variants) == 0 && input.Vary == nil {
 		out, err := s.fromMedia(ctx, a, input)
 		return out, plugin.Missing(err, notFound)
 	}
@@ -141,12 +142,8 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 	if len(prompt) > 16384 {
 		return submission{}, errInput
 	}
-	requests := make([]string, len(items))
-	for i, item := range items {
-		if item.Kind != "image" {
-			return submission{}, errInput
-		}
-		requests[i] = mediaRequest(item)
+	if slices.ContainsFunc(items, func(item store.Media) bool { return item.Kind != "image" }) {
+		return submission{}, errInput
 	}
 	out := submission{JobIDs: []int64{}}
 	var created bool
@@ -169,19 +166,24 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		if err != nil {
 			return err
 		}
-		for i, item := range items {
-			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, s.Queue.ProviderOf(item.Kind, item.Model), item.Model, requests[i], item.ID)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.insertMedia(ctx, tx, out.ID, items)
 	})
 	if err == nil && created {
 		s.changed(a.ID, out.ID, "created")
 	}
 	return out, err
+}
+
+// insertMedia adds existing items as a new comparison's first variants.
+func (s *service) insertMedia(ctx context.Context, tx *sql.Tx, id int64, items []store.Media) error {
+	for i, item := range items {
+		_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
+			VALUES (?,?,'',?,?,?,?,?)`, id, i, item.Kind, s.Queue.ProviderOf(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
@@ -206,7 +208,8 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		input.Variants, input.Vary = variants, nil
 	}
 	first := len(input.Variants)
-	if input.Matrix != nil {
+	held := input.Matrix != nil
+	if held {
 		if len(input.Variants) > 0 {
 			return submission{}, errInput
 		}
@@ -220,13 +223,25 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 	if input.Title == "" {
 		input.Title = "Comparison"
 	}
-	if input.Prompt == "" || utf8.RuneCountInString(input.Title) > 200 || len(input.Prompt) > 16384 || len(input.Variants) < 2 ||
-		(input.SourceID != nil && *input.SourceID <= 0) {
+	if input.Prompt == "" || utf8.RuneCountInString(input.Title) > 200 || len(input.Prompt) > 16384 ||
+		len(input.Variants) == 0 || len(input.Variants)+len(input.MediaIDs) < 2 || len(input.MediaIDs) > 0 && held || (input.SourceID != nil && *input.SourceID <= 0) {
 		return submission{}, errInput
 	}
 	jobs, asked, err := comparisonJobs(input)
 	if err != nil {
 		return submission{}, err
+	}
+	var items []store.Media
+	if len(input.MediaIDs) > 0 {
+		if !store.ValidSelection(input.MediaIDs) {
+			return submission{}, errInput
+		}
+		if items, err = s.Store.VisibleMedia(ctx, a.ID, input.MediaIDs); err != nil {
+			return submission{}, err
+		}
+		if slices.ContainsFunc(items, func(item store.Media) bool { return item.Kind != input.Variants[0].Kind }) {
+			return submission{}, errInput
+		}
 	}
 	out := submission{JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(queue.WithBatch(ctx, jobs), a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
@@ -235,7 +250,10 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if err != nil {
 			return err
 		}
-		if err := insertVariants(ctx, tx, &out, 0, asked, jobs, input.Variants); err != nil {
+		if err := s.insertMedia(ctx, tx, out.ID, items); err != nil {
+			return err
+		}
+		if err := insertVariants(ctx, tx, &out, len(items), asked, jobs, input.Variants); err != nil {
 			return err
 		}
 		return hold(ctx, tx, out.ID, first, asked[first:], input.Variants[first:])

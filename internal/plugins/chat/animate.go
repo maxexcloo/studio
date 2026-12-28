@@ -52,6 +52,8 @@ type AnimateInput struct {
 	switched bool
 	// Count is how many videos each item makes; one when unset.
 	Count int `json:"count,omitempty"`
+	// LoRAs run the clips.
+	LoRAs []store.LoRA `json:"loras,omitempty"`
 }
 
 type motionDraft struct {
@@ -484,7 +486,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			if brief.Seconds > 0 {
 				in.Seconds = &brief.Seconds
 			}
-			in.References = []store.Reference{{ID: item.ID}}
+			in.LoRAs, in.References = input.LoRAs, []store.Reference{{ID: item.ID}}
 			job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
 			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 			switch {

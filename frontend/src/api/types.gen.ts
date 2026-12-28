@@ -3469,7 +3469,7 @@ export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": A
 
 export type ChatAllowRequestInput = { "always": boolean; };
 
-export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "steps"?: Array<StorePromptStepInput> | null; "theme"?: string; "trail"?: string; };
+export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "loras"?: Array<StoreLoRAInput> | null; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "steps"?: Array<StorePromptStepInput> | null; "theme"?: string; "trail"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
@@ -3493,7 +3493,7 @@ export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatDroppedDraft = { "conversationId": string; };
 
-export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
+export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
 

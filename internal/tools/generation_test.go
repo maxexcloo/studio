@@ -72,13 +72,13 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	}
 	s := services{plugin.Services{Store: db}}
 	zero, half, over, far := 0.0, 0.5, 1.5, 2.5
-	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
+	args := generateArgs{Kind: "video", LoRAs: []LoRAArgument{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
 	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
 	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}, {Name: "slider", Strength: 0.6}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
 	// One refusal names every LoRA out of range.
-	args.LoRAs = []loraArgument{{"slider", &over}, {"full", &far}}
+	args.LoRAs = []LoRAArgument{{"slider", &over}, {"full", &far}}
 	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider, from -2 to 2 for full") {
 		t.Fatalf("strengths outside their ranges: %v", err)
 	}

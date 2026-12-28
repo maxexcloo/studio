@@ -62,7 +62,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
 "seconds":{"type":"number","description":"Video length in seconds."},
-"prompt":{"type":"string","description":"A finished motion prompt in the model's exact format for one item (skips the writer; prefer instruction so Studio formats it for the video model)."}`, `"ids"`),
+"prompt":{"type":"string","description":"A finished motion prompt in the model's exact format for one item (skips the writer; prefer instruction so Studio formats it for the video model)."},
+`+tools.LoRASchema, `"ids"`),
 			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a template or instruction."},
 		"edit": {Title: "Edit", Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery image or video."},
@@ -70,7 +71,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the item as a reference; recreate reruns its prompt with the same seed."},
 "generation_model":{"type":"string","description":"The model to run the change on; defaults to the Edit menu's model for an image's edit, else the item's model. A video's edit needs a video model that takes a clip (models' videoClips)."},
-"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."}`, `"id"`),
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."},
+`+tools.LoRASchema, `"id"`),
 			Description: "Change a gallery image or video with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the item or a recreation with its seed."},
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
@@ -182,6 +184,8 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		Seconds         float64  `json:"seconds"`
 		Prompt          string   `json:"prompt"`
 		Count           int      `json:"count"`
+
+		LoRAs []tools.LoRAArgument `json:"loras"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -204,11 +208,19 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return refused(nil, err)
 	}
-	if err := s.wantedAnimate(ctx, a, args.GenerationModel, args.IDs); err != nil {
+	named, err := tools.NamedLoRAs(ctx, s.Services, args.GenerationModel, args.LoRAs)
+	if err != nil {
+		return nil, err
+	}
+	var loras []store.LoRA
+	if named != nil {
+		loras = *named
+	}
+	if err := s.wantedAnimate(ctx, a, args.GenerationModel, args.IDs, loras); err != nil {
 		return refused(nil, err)
 	}
 	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, switched: switched, Theme: args.Theme,
-		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count}, true))
+		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count, LoRAs: loras}, true))
 }
 
 // clipModel is the video model that made every one of the items, so extending them stays on it,
@@ -241,6 +253,8 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 		Mode            string `json:"mode"`
 		GenerationModel string `json:"generation_model"`
 		Count           int    `json:"count"`
+
+		LoRAs []tools.LoRAArgument `json:"loras"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -249,11 +263,15 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
-	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, args.Mode != "recreate"); err != nil {
+	named, err := tools.NamedLoRAs(ctx, s.Services, args.GenerationModel, args.LoRAs)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, args.Mode != "recreate", named); err != nil {
 		return refused(nil, err)
 	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
-		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count}))
+		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named}))
 }
 
 func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -274,7 +292,7 @@ func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
-	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, false); err != nil {
+	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, false, nil); err != nil {
 		return refused(nil, err)
 	}
 	return refused(s.More(ctx, a, args))
@@ -295,17 +313,17 @@ func (s *service) modelCard(ctx context.Context, a store.Account, model string) 
 	return card
 }
 
-func (s *service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64) error {
+func (s *service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64, loras []store.LoRA) error {
 	card := s.modelCard(ctx, a, model)
 	if len(ids) == 0 {
-		return tools.WantedSettings(ctx, s.Services, a, model, store.Settings{}, card)
+		return tools.WantedSettings(ctx, s.Services, a, model, store.Settings{LoRAs: loras}, card)
 	}
 	for _, id := range ids {
 		item, err := s.Store.Media(ctx, a.ID, id)
 		if err != nil {
 			return err
 		}
-		var settings store.Settings
+		settings := store.Settings{LoRAs: loras}
 		if item.Width > 0 && item.Height > 0 && card.Kind != "" {
 			settings.Size = card.Fit(float64(item.Width)/float64(item.Height), card.Area())
 		}
@@ -316,7 +334,7 @@ func (s *service) wantedAnimate(ctx context.Context, a store.Account, model stri
 	return nil
 }
 
-func (s *service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool) error {
+func (s *service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool, loras *[]store.LoRA) error {
 	item, err := s.Store.Media(ctx, a.ID, id)
 	if err != nil {
 		return err
@@ -339,6 +357,9 @@ func (s *service) wantedItem(ctx context.Context, a store.Account, id int64, mod
 		if settings.Size == "" && item.Width > 0 && item.Height > 0 {
 			settings.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
 		}
+	}
+	if loras != nil {
+		settings.LoRAs = *loras
 	}
 	return tools.WantedSettings(ctx, s.Services, a, effModel, settings, s.modelCard(ctx, a, effModel))
 }
