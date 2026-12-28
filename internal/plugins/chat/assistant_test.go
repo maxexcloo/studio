@@ -108,6 +108,36 @@ func TestEditAndRecreateAreWrittenInTheirOwnFormFromTheGuide(t *testing.T) {
 	}
 }
 
+func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
+	t.Parallel()
+	const reply = `{"prompt":"A mirror selfie."}`
+	s, a, asked := replying(t, reply, reply, reply)
+	selfie, err := library.FindTemplate(t.Context(), nil, a, "change", "change:mirror-selfie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(mode changeAction, template library.Template) (assistantDraft, string) {
+		t.Helper()
+		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: mode, Prompt: "a woman",
+			Settings: map[string]json.RawMessage{"size": json.RawMessage(`"1536x1024"`)}, Change: "Change it.", template: template}, nil, queue.Capabilities{Kind: "image"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return draft, (*asked)[len(*asked)-1][0].Content
+	}
+	const told = "The result is a "
+	if draft, text := ask(actionRecreate, selfie); draft.Size == "" || !strings.Contains(text, told+"vertical 9:16 picture") {
+		t.Errorf("a recreation should be written for the shape it is made at, %q:\n%s", draft.Size, text)
+	}
+	// An edit, and a template without a shape, keep the picture's own.
+	if draft, text := ask(actionEdit, selfie); draft.Size != "" || strings.Contains(text, told) {
+		t.Errorf("an edit was told a shape, %q:\n%s", draft.Size, text)
+	}
+	if draft, text := ask(actionRecreate, library.Template{}); draft.Size != "" || strings.Contains(text, told) {
+		t.Errorf("a change without a shape was told one, %q:\n%s", draft.Size, text)
+	}
+}
+
 func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
 	t.Parallel()
 	const reply = `{"prompt":"Dress them in layered streetwear.","summary":"Streetwear: layers and trainers"}`

@@ -97,13 +97,17 @@ test("Models sorts by name either way and opens Civitai from its toolbar @shared
   page,
 }) => {
   await open(page, "/administration/models");
-  const names = page.getByRole("button", { name: /^Fixture / });
+  // Two models of one group, as the groups keep their order whichever way their models sort.
+  const order = async () =>
+    (await page.getByRole("button", { name: /^Fixture (Inpaint|Pool)/ }).allTextContents())
+      .map((row) => /^Fixture (Inpaint|Pool)/.exec(row)?.[1])
+      .filter((name, i, all) => all.indexOf(name) === i);
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name A–Z", exact: true }).click();
-  const first = await names.first().textContent();
+  await expect.poll(order).toEqual(["Inpaint", "Pool"]);
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
-  await expect(names.first()).not.toHaveText(first!);
+  await expect.poll(order).toEqual(["Pool", "Inpaint"]);
   await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Browse Civitai");
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();

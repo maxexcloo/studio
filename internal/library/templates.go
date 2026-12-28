@@ -140,17 +140,26 @@ var folders = map[string][]TemplateGroup{
 var errFolder error = plugin.InputError("Choose a folder for this template")
 
 // Shape is the size or aspect a template made for one screen asks an image model for on Recreate,
-// empty for any other.
-func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.Settings) {
+// and what to tell its writer of it, both empty for any other. The writer otherwise words the
+// picture it is shown.
+func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.Settings, words string) {
 	ratio, ok := queue.Ratio(t.aspect)
 	switch {
 	case !ok || c.Kind != "image":
+		return s, ""
 	case provider == store.ProviderCloud:
 		s.Aspect = t.aspect
 	default:
 		s.Size = c.Fit(ratio, c.Area())
 	}
-	return s
+	way := "square"
+	switch {
+	case ratio < 1:
+		way = "vertical"
+	case ratio > 1:
+		way = "horizontal"
+	}
+	return s, "The result is a " + way + " " + t.aspect + " picture, whatever shape the current picture or prompt has. Compose for that shape and never call it another."
 }
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to

@@ -1258,8 +1258,10 @@ func (b builder) change() (card, error) {
 				return card{}, err
 			}
 			if in.Mode == "recreate" {
-				if shape := template.Shape(b.cards[in.Model], b.provider); shape.Size != "" {
+				if shape, words := template.Shape(b.cards[in.Model], b.provider); shape.Size != "" {
 					in.Params["size"] = shape.Size
+					// First, as the writer is shown only the start of a long template.
+					direction = words + " " + direction
 				}
 			}
 			c := card{Source: "change", SourceID: &source.id, Reason: reason + template.Name,

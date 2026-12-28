@@ -144,11 +144,25 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	caps := queue.Capabilities{Kind: "image"}
-	if s := selfie.Shape(caps, store.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
+	if s, _ := selfie.Shape(caps, store.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
 		t.Fatalf("a cloud model takes the aspect: %+v", s)
 	}
-	if s := (Template{}).Shape(caps, store.ProviderCloud); s.Aspect != "" || s.Size != "" {
-		t.Fatalf("any other template keeps the picture's shape: %+v", s)
+	if s, words := (Template{}).Shape(caps, store.ProviderCloud); s.Aspect != "" || s.Size != "" || words != "" {
+		t.Fatalf("any other template keeps the picture's shape: %+v %q", s, words)
+	}
+	if s, words := selfie.Shape(queue.Capabilities{Kind: "video"}, store.ProviderRadiance); s.Size != "" || words != "" {
+		t.Fatalf("a clip keeps its shape: %+v %q", s, words)
+	}
+	ways := map[string]string{"9:16": "a vertical 9:16 picture", "16:9": "a horizontal 16:9 picture"}
+	for _, s := range systemTemplates {
+		if s.aspect == "" {
+			continue
+		}
+		for _, provider := range []store.Provider{store.ProviderCloud, store.ProviderRadiance} {
+			if _, words := s.Shape(caps, provider); ways[s.aspect] == "" || !strings.Contains(words, ways[s.aspect]) {
+				t.Errorf("%s doesn't tell its writer the shape it sets: %q", s.ID, words)
+			}
+		}
 	}
 }
 

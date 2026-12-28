@@ -68,6 +68,41 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 }
 
+func TestARecreationIsWrittenForItsTemplatesShape(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE kind='styles' AND id LIKE 'change:%' AND id<>'change:mirror-selfie'"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','maker',0,'star','{"seed":42,"size":"1216x832"}')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]queue.Capabilities{"maker": {Kind: "image"}}
+	var c card
+	var draft writing
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+		c, err = builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			models: []string{"maker"}, cards: cards, steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}.change()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	size, _ := in.Params["size"].(string)
+	if w, h := radiance.Size(size); w == 0 || w >= h || !strings.Contains(draft.change, "a vertical 9:16 picture") {
+		t.Fatalf("the writer should be told the shape made, %q: %q", size, draft.change)
+	}
+}
+
 // Revisiting a liked image has its prompt rewritten as a new scene, so Dream doesn't repeat it.
 func TestARevisitIsWrittenAsAFreshScene(t *testing.T) {
 	t.Parallel()
