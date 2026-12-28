@@ -31,6 +31,8 @@ struct ProjectForm: View {
 
   @State private var building = false
   @State private var form: DreamProjectInputInput
+  /// As it opened, so a tap outside the form can't lose what was written since.
+  @State private var began: DreamProjectInputInput
   @State private var recipes: [LibraryRecipe] = []
   @State private var failure: String?
 
@@ -46,6 +48,7 @@ struct ProjectForm: View {
     // An older project's template was saved as its words.
     form.animationTheme = form.animationTheme.map { dream.template($0)?.id ?? $0 }
     _form = State(initialValue: form)
+    _began = State(initialValue: form)
   }
 
   private var title: String {
@@ -96,6 +99,7 @@ struct ProjectForm: View {
         }
       }
     }
+    .interactiveDismissDisabled(form != began)
     .follows(dream.characters)
     .follows(dream.familyNames)
     .task { recipes = (try? await session.send(API.getLibraryRecipes()).items) ?? [] }

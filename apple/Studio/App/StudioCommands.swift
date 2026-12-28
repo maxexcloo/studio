@@ -40,12 +40,12 @@ struct StudioCommands: Commands {
     CommandMenu("Go") {
       if let session = app.session {
         ForEach(Array(session.places.enumerated()), id: \.element) { index, place in
-          Button(place.title) { session.router.place = place }
+          Button(place.title) { session.router.go(place) }
             .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
         }
         Divider()
         ForEach(Place.making.filter(session.has)) { place in
-          Button(place.title) { session.router.place = place }
+          Button(place.title) { session.router.go(place) }
         }
         Divider()
         Button("Activity") { session.router.sheet = .activity }

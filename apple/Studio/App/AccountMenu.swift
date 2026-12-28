@@ -16,11 +16,11 @@ struct AccountMenu: View {
       Section {
         // Where Dream runs, its own screens lead there.
         if session.offers(.taste), !session.has(.dream) {
-          Button("Taste", systemImage: "heart.text.square") { router.open(.taste) }
+          Button("Taste", systemImage: "heart.text.square") { router.leave(for: .taste) }
         }
-        Button("Settings", systemImage: "gear") { router.open(.settings) }
+        Button("Settings", systemImage: "gear") { router.leave(for: .settings) }
         if session.administrator {
-          Button("Administration", systemImage: "wrench.and.screwdriver") { router.open(.web(.administration)) }
+          Button("Administration", systemImage: "wrench.and.screwdriver") { router.leave(for: .web(.administration)) }
         }
       }
       Section {

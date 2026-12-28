@@ -152,8 +152,8 @@ extension Dream {
     view.kind = ""
     view.project = String(project.id)
     deck.view = view
-    router.place = .dream
-    router[.dream] = []
+    if !router.single { router[.dream] = [] }
+    router.go(.dream)
   }
 }
 
@@ -417,7 +417,7 @@ struct ProjectView: View {
   private func remove(_ chat: DreamAttachedChat) {
     withAnimation { chats.removeAll { $0.chatId == chat.chatId } }
     Task {
-      if await !session.perform({ _ = try await session.send(API.deleteDreamChats(chat: chat.chatId)) }) { chats.append(chat) }
+      if await !session.perform({ _ = try await session.send(API.deleteDreamChats(chat: chat.chatId)) }) { await load() }
     }
   }
 

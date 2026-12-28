@@ -16,6 +16,15 @@ final class Router {
   /// What iPad's panel works from, new each time something opens it.
   var composing = (id: UUID(), start: ComposerStart.blank)
 
+  /// Whether a sidebar shows, with rows for what is otherwise reached from Gallery.
+  @ObservationIgnored var sidebar = false
+  /// Whether its window shows one item and what is opened from it, without places to change between.
+  @ObservationIgnored let single: Bool
+  /// Brings its window to the front, as Activity and Create open things there from windows of their own on the Mac.
+  @ObservationIgnored var raise: () -> Void = {}
+
+  init(single: Bool = false) { self.single = single }
+
   subscript(place: Place) -> [Route] {
     get { paths[place] ?? [] }
     set { paths[place] = newValue }
@@ -37,6 +46,12 @@ final class Router {
   /// Opens a route on top of where the person is, so going back returns there.
   func open(_ route: Route) {
     self[place].append(route)
+    raise()
+  }
+
+  /// Turns to a place, or in a window of one item opens it there.
+  func go(_ place: Place) {
+    if single { leave(for: place.root) } else { self.place = place }
   }
 
   /// Opens a job in Activity, or Activity alone once the job has left it.
@@ -53,13 +68,15 @@ final class Router {
 
   /// Opens a route followed from outside the app, in the place it belongs to, on top of what was open there.
   func follow(_ route: Route) {
+    if single { return leave(for: route) }
     sheet = nil
-    place = route.place
+    place = sidebar ? route.row ?? route.place : route.place
     // Chat shows one chat at a time beside its list.
     var path = place == .chat ? [] : self[place]
     if route == place.root { path = [] } else if path.last != route { path.append(route) }
     paths[place] = path
     if !opened.contains(place) { followed = (place, path) }
+    raise()
   }
 
   /// The places shown so far, and where a link led in one before it was.

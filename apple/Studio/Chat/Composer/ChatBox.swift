@@ -198,7 +198,7 @@ final class ChatBox {
         found = [{ try BroughtFile(data, name: "Pasted.png").url }]
       }
     #endif
-    if found.isEmpty { session.notice = "The Clipboard Has No Image or File" }
+    if found.isEmpty { session.mention("The Clipboard Has No Image or File") }
     for file in found { Task { await session.perform { await attach(try file()) } } }
   }
 

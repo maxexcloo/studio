@@ -71,8 +71,9 @@ final class MediaList {
 
   private func start() async {
     listening = session.listen { [weak self] in self?.receive($0) }
-    if query == GalleryQuery() {
-      let kept = await session.account.cache.items().filter { query.holds($0) == true }
+    let cache = session.account.cache
+    if query == GalleryQuery(kind: query.kind) {
+      let kept = await cache.items().filter { query.holds($0) == true }
       if items.isEmpty, !kept.isEmpty { replace(kept.sorted { $0.createdAt > $1.createdAt }) }
     }
     await refresh()
@@ -93,6 +94,12 @@ final class MediaList {
       let cache = session.account.cache
       Task { await cache.save(page.items) }
     } catch {
+      if items.isEmpty, !query.ids.isEmpty {
+        // Items opened by themselves, as from a chat, open from what was last seen of them.
+        var kept: [StoreMedia] = []
+        for id in query.ids { if let item = await session.account.cache.item(id) { kept.append(item) } }
+        if items.isEmpty { replace(kept) }
+      }
       state = items.isEmpty ? .failed(error.localizedDescription) : .ready
     }
   }
@@ -113,6 +120,8 @@ final class MediaList {
       self.cursor = page.nextCursor
       append(page.items)
       describe()
+      let cache = session.account.cache
+      Task { await cache.save(page.items) }
     }
   }
 

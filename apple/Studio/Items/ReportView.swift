@@ -136,7 +136,7 @@ struct ReportView: View {
       await session.perform {
         let reported = try await session.send(API.postMediaReport(id: item.id, body: HttpapiReportFormInput(issue: said)))
         session.tell(.mediaUpdated(reported))
-        if fixing { await session.again(item, asking: fix) } else { session.notice = "Reported" }
+        if fixing { await session.again(item, asking: fix) } else { session.mention("Reported") }
       }
     }
     dismiss()

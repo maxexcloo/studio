@@ -10,7 +10,6 @@ struct StacksView: View {
 
   @State private var naming: StoreLoRAStack?
   @State private var name = ""
-  @State private var notice: UndoNotice?
 
   private var library: Library { session.library }
   private var saved: [StoreLoRAStack] { session.catalogue.preferences?.loraStacks ?? [] }
@@ -73,7 +72,6 @@ struct StacksView: View {
     .onChange(of: Arranging(saved: saved, liked: library.liked, loras: library.loras), initial: true) { arrange() }
     .navigationTitle("Stacks")
     .task { await library.start() }
-    .undoNotice($notice)
     .alert("Save Stack", isPresented: $naming.presence(), presenting: naming) { stack in
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
@@ -138,7 +136,7 @@ struct StacksView: View {
   private func delete(_ name: String) {
     let before = saved
     store(before.filter { $0.name != name })
-    notice = UndoNotice(text: "Stack deleted") { store(before) }
+    session.say("Stack deleted") { store(before) }
   }
 
   private func store(_ stacks: [StoreLoRAStack]) {

@@ -62,14 +62,15 @@ struct StudioWebView: View {
 
   /// A link in the page to a part of Studio the app has opens there.
   private func leave() {
-    guard let url = web?.page.url, let route = Route(link: url) else { return }
+    // Where the app has nothing for it, as with a part that is off, the page stays.
+    guard let url = web?.page.url, let route = session.route(within: url) else { return }
     switch route {
     // Administration's own pages, some at older addresses, stay here.
     case .web, .library, .libraryList: return
     default: break
     }
     router[router.place].removeAll { $0 == .web(page) }
-    if session.offers(route) { router.follow(route) }
+    router.follow(route)
   }
 }
 

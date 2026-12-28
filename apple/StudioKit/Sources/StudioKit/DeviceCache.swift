@@ -55,7 +55,8 @@ public actor DeviceCache {
     chatFiles.read(fileName(id)).flatMap { read($0) }
   }
 
-  /// Drops what an event deleted and updates what it changed, if it is kept.
+  /// Drops what an event deleted and updates what it changed, if it is kept. Each waits for the one before, whose
+  /// change it would otherwise write over.
   public func apply(_ event: StudioEvent) async {
     let before = last
     let taking = Task {
