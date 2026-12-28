@@ -26,8 +26,10 @@ type shot struct {
 	ID     int64  `json:"id"`
 	Prompt string `json:"prompt"`
 	// Camera is the framing and movement, empty for none given.
-	Camera     string   `json:"camera"`
+	Camera string `json:"camera"`
+	// Seconds is the length asked for, and Length what it comes out at (lengths.go).
 	Seconds    int      `json:"seconds"`
+	Length     float64  `json:"length"`
 	Characters []person `json:"characters"`
 	// Still is the shot's picture, absent until one is made.
 	Still *picture `json:"still,omitempty"`
@@ -64,6 +66,11 @@ type storyboard struct {
 	VideoError string `json:"videoError,omitempty"`
 	// Joining says every clip is made and they are being joined.
 	Joining bool `json:"joining"`
+	// Length is how long its shots run together, as they come out.
+	Length float64 `json:"length"`
+	// Lengths are what a shot asked for at 1, 2, 3 seconds and so on comes out at on its video model,
+	// up to the longest it makes; none while that isn't known.
+	Lengths []float64 `json:"lengths,omitempty"`
 	// Shots are in playing order.
 	Shots     []shot `json:"shots"`
 	CreatedAt int64  `json:"createdAt"`
@@ -74,41 +81,68 @@ type storyboard struct {
 
 // summary is a storyboard as the list shows it.
 type summary struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	Brief     string `json:"brief"`
-	Shots     int    `json:"shots"`
-	Seconds   int    `json:"seconds"`
-	UpdatedAt int64  `json:"updatedAt"`
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Brief string `json:"brief"`
+	Shots int    `json:"shots"`
+	// Length is how long its shots run together, as they come out.
+	Length    float64 `json:"length"`
+	UpdatedAt int64   `json:"updatedAt"`
 	// Cover is its first shot's still, 0 for none.
 	Cover int64 `json:"cover,omitempty"`
 }
 
 // list is the account's storyboards, the latest changed first.
 func (s *service) list(ctx context.Context, a store.Account, _ plugin.None) ([]summary, error) {
-	var out []summary
+	type timed struct {
+		summary
+		model string
+		shots []timedShot
+	}
+	var all []timed
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT b.id,b.title,b.brief,b.updated_at,count(t.id),coalesce(sum(t.seconds),0),
+		rows, err := tx.QueryContext(ctx, `SELECT b.id,b.title,b.brief,b.updated_at,b.video_model,
+			(SELECT json_group_array(json_object('seconds',t.seconds,'clip',iif(`+clipStale+`,0,
+				coalesce((SELECT duration FROM media WHERE id=coalesce(`+lastMade("clip")+`,`+kept("clip")+`)),0)))) FROM storyboard_shots t WHERE t.storyboard_id=b.id),
 			coalesce((SELECT coalesce(`+lastMade("still")+`,`+kept("still")+`) FROM storyboard_shots t WHERE t.storyboard_id=b.id ORDER BY t.position,t.id LIMIT 1),0)
-			FROM storyboards b LEFT JOIN storyboard_shots t ON t.storyboard_id=b.id
-			WHERE b.account_id=? GROUP BY b.id ORDER BY b.updated_at DESC,b.id DESC`, a.ID)
+			FROM storyboards b WHERE b.account_id=? ORDER BY b.updated_at DESC,b.id DESC`, a.ID)
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (b summary, err error) {
-			return b, rows.Scan(&b.ID, &b.Title, &b.Brief, &b.UpdatedAt, &b.Shots, &b.Seconds, &b.Cover)
+		all, err = store.Collect(rows, func(rows *sql.Rows) (b timed, err error) {
+			var shots []byte
+			if err := rows.Scan(&b.ID, &b.Title, &b.Brief, &b.UpdatedAt, &b.model, &shots, &b.Cover); err != nil {
+				return b, err
+			}
+			return b, json.Unmarshal(shots, &b.shots)
 		})
 		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	out := make([]summary, len(all))
+	lengths := map[string][]float64{}
+	for i, b := range all {
+		if _, known := lengths[b.model]; !known && len(b.shots) > 0 {
+			lengths[b.model] = s.lengths(ctx, a, b.model)
+		}
+		b.Shots, b.Length = len(b.shots), total(b.shots, lengths[b.model])
+		out[i] = b.summary
+	}
+	return out, nil
 }
 
 func (s *service) detail(ctx context.Context, a store.Account, in named) (storyboard, error) {
 	out, err := s.board(ctx, a.ID, in.ID)
+	if err != nil {
+		return out, plugin.Missing(err, notFound)
+	}
 	s.mu.Lock()
 	out.Writing = s.writing[in.ID]
 	s.mu.Unlock()
-	return out, plugin.Missing(err, notFound)
+	out.measure(s.lengths(ctx, a, out.VideoModel))
+	return out, nil
 }
 
 func (s *service) board(ctx context.Context, account, id int64) (out storyboard, err error) {
@@ -142,7 +176,7 @@ func read(ctx context.Context, tx *sql.Tx, account, id int64) (storyboard, error
 		stale OR still_job IS NOT NULL AND `+lastMade("still")+` IS NULL, coalesce(approved,0), history,
 		(SELECT `+pictureJSON+` FROM media WHERE id=coalesce(`+lastMade("clip")+`,`+kept("clip")+`)),
 		`+lastJob("clip")+`,
-		clip_stale OR clip_still IS NOT approved OR clip_job IS NOT NULL AND `+lastMade("clip")+` IS NULL
+		`+clipStale+`
 		FROM storyboard_shots t WHERE storyboard_id=? ORDER BY position,t.id`, id)
 	if err != nil {
 		return b, err
@@ -176,7 +210,10 @@ func read(ctx context.Context, tx *sql.Tx, account, id int64) (storyboard, error
 	return b, nil
 }
 
-const pictureJSON = "json_object('id',id,'width',width,'height',height)"
+const pictureJSON = "json_object('id',id,'width',width,'height',height,'duration',duration)"
+
+// clipStale selects from storyboard_shots t whether its clip is out of date or being made.
+var clipStale = "(t.clip_stale OR t.clip_still IS NOT t.approved OR t.clip_job IS NOT NULL AND " + lastMade("clip") + " IS NULL)"
 
 // optional reads JSON a query may find none of.
 func optional(raw []byte, into any) error {

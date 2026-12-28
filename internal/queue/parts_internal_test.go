@@ -14,6 +14,17 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+func TestALengthComesOutAtOneItsModelMakes(t *testing.T) {
+	t.Parallel()
+	h3 := VideoLength{MinFrames: 124, MaxFrames: 345, MaxLongFrames: 1450, FrameStep: 17, FPS: 24}
+	// 15 s is parts of 192 and 175 frames, one of them repeated.
+	for seconds, want := range map[float64]float64{4: 124, 5: 124, 6: 158, 15: 366} {
+		if got := h3.Made(seconds) * h3.FPS; math.Abs(got-want) > 1e-6 {
+			t.Errorf("%v s comes out at %v frames, want %v", seconds, got, want)
+		}
+	}
+}
+
 func TestPartLengths(t *testing.T) {
 	t.Parallel()
 	h3 := &VideoLength{MinFrames: 124, MaxFrames: 345, MaxLongFrames: 1450, FrameStep: 17, FPS: 24}

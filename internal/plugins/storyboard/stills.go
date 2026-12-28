@@ -23,6 +23,8 @@ type picture struct {
 	ID     int64 `json:"id"`
 	Width  int   `json:"width"`
 	Height int   `json:"height"`
+	// Duration is a clip's or the video's length in seconds.
+	Duration float64 `json:"duration,omitempty"`
 }
 
 // shotJob is the work on a shot's next still or clip, until it is done.

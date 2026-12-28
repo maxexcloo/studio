@@ -497,7 +497,7 @@ export function storyboardInfo(value: unknown) {
     badge: shots(rows.length),
     rows: rows.map((s) => ({
       title: clip(str(s.prompt), 120),
-      badges: [`${num(s.seconds) ?? 0} s`],
+      badges: [`${Math.round((num(s.length) ?? num(s.seconds) ?? 0) * 10) / 10} s`],
       detail: str(s.camera) || undefined,
     })),
   });

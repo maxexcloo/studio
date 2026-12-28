@@ -25,6 +25,9 @@ func (Plugin) Description() string {
 	return "Plans a video shot by shot, then makes it from stills you approve."
 }
 
+// On plans videos from the start; it makes nothing until asked.
+func (Plugin) On() bool { return true }
+
 type service struct {
 	plugin.Services
 	mu sync.Mutex

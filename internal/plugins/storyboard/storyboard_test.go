@@ -25,6 +25,7 @@ type shot struct {
 	Prompt     string
 	Camera     string
 	Seconds    int
+	Length     float64
 	Characters []struct {
 		ID   int64
 		Name string
@@ -48,6 +49,8 @@ type board struct {
 	ID      int64
 	Title   string
 	Shots   []shot
+	Length  float64
+	Lengths []float64
 	Writing bool
 	App     string
 
@@ -180,6 +183,10 @@ func TestMCPPlansAStoryboard(t *testing.T) {
 	made := call("storyboard", `{"action":"create","title":"Pier","characters":["mara"],"shots":[{"prompt":"A pier","characters":["Mara"]},{"prompt":"A gull","seconds":3}]}`, false)
 	if len(made.Shots) != 2 || made.Shots[0].Characters[0].Name != "Mara" || !strings.HasPrefix(made.App, "http") || !strings.HasSuffix(made.App, fmt.Sprintf("/storyboard/%d", made.ID)) {
 		t.Fatalf("made: %+v", made)
+	}
+	// The fake's default video model makes 3 s, 48 frames, as 49.
+	if made.Shots[1].Seconds != 3 || made.Shots[1].Length != 3.06 || made.Length <= 8 || made.Lengths != nil {
+		t.Fatalf("lengths: %+v", made)
 	}
 	call("storyboard", `{"action":"create","characters":["Nobody"]}`, true)
 	edited := call("storyboard", fmt.Sprintf(`{"action":"edit_shot","id":%d,"shot":%d,"camera":"wide, still"}`, made.ID, made.Shots[1].ID), false)

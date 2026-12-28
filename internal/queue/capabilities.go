@@ -130,6 +130,21 @@ func (l VideoLength) madeFrames(frames int) int {
 	return frames
 }
 
+// Made is how long a clip asked for at seconds runs: its frames rounded up to the next length the
+// model makes, in one go or in parts.
+func (l VideoLength) Made(seconds float64) float64 {
+	parts := partLengths(&l, seconds)
+	if len(parts) == 0 {
+		return float64(l.madeFrames(int(math.Ceil(seconds*l.FPS-1e-9)))) / l.FPS
+	}
+	// Each part after the first repeats a frame, which joining them drops.
+	made := -float64(len(parts)-1) / l.FPS
+	for _, part := range parts {
+		made += part
+	}
+	return made
+}
+
 func videoLength(m radiance.Model) *VideoLength {
 	c := m.Capabilities
 	if c.VideoMaxFrames <= 0 || c.VideoFrameStep <= 0 || c.VideoFPSNum <= 0 || c.VideoFPSDen <= 0 {

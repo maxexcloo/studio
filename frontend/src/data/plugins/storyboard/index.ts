@@ -1,5 +1,5 @@
 // Storyboard's events keep the list and an open storyboard current, as does a character one names
-// being renamed or deleted, a still's or clip's job starting again or settling and one leaving or coming
+// being renamed or deleted, a change of default models, a still's or clip's job starting again or settling and one leaving or coming
 // back. The keys are storyboardKeys', written out so these handlers load without the queries.
 import type { QueryClient } from "@tanstack/query-core";
 
@@ -35,12 +35,16 @@ export default {
     "job.done": job,
     "job.failed": job,
     "job.queued": job,
+    // The default video model or what it makes may be another, and so the shots' lengths.
+    "library.fleet.changed": refresh,
     "media.created": (m: StoreMedia, client) => {
       const [kind, id] = (m.originRef ?? "").split(":");
       if (kind === "storyboard") changed({ id: Number(id) }, client);
     },
     "media.deleted": ({ id }, client) =>
       holding(client, (s) => s.still?.id === id || s.clip?.id === id, id),
+    "preferences.changed": refresh,
+    "settings.work": refresh,
     "storyboard.changed": changed,
   },
   id: "storyboard",

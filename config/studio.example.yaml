@@ -285,7 +285,7 @@
 #     signing-key-env: STUDIO_SHARES_SIGNING_KEY
 #   storyboard:
 #     # Plans a video shot by shot, then makes it from stills you approve. (app)
-#     enabled: false
+#     enabled: true
 #   taste:
 #     # Learns what each person likes from their ratings. (app)
 #     enabled: true

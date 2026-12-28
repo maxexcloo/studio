@@ -4449,9 +4449,9 @@ export type StoryboardOrderFormInput = { "shots": Array<number> | null; };
 
 export type StoryboardPerson = { "id": number; "name": string; };
 
-export type StoryboardPicture = { "height": number; "id": number; "width": number; };
+export type StoryboardPicture = { "duration"?: number; "height": number; "id": number; "width": number; };
 
-export type StoryboardShot = { "approved": boolean; "camera": string; "characters": Array<StoryboardPerson> | null; "clip"?: StoryboardPicture; "clipJob"?: StoryboardShotJob; "clipStale": boolean; "id": number; "job"?: StoryboardShotJob; "prompt": string; "seconds": number; "stale": boolean; "still"?: StoryboardPicture; };
+export type StoryboardShot = { "approved": boolean; "camera": string; "characters": Array<StoryboardPerson> | null; "clip"?: StoryboardPicture; "clipJob"?: StoryboardShotJob; "clipStale": boolean; "id": number; "job"?: StoryboardShotJob; "length": number; "prompt": string; "seconds": number; "stale": boolean; "still"?: StoryboardPicture; };
 
 export type StoryboardShotFormInput = { "camera"?: string | null; "characters"?: Array<number> | null; "prompt"?: string | null; "seconds"?: number | null; };
 
@@ -4463,9 +4463,9 @@ export type StoryboardShotsFormInput = { "shots": Array<StoryboardShotInputInput
 
 export type StoryboardStillsFormInput = { "shots"?: Array<number> | null; };
 
-export type StoryboardStoryboard = { "aspect": string; "brief": string; "characters": Array<StoryboardPerson> | null; "createdAt": number; "id": number; "imageModel": string; "joining": boolean; "shots": Array<StoryboardShot> | null; "title": string; "updatedAt": number; "video"?: StoryboardPicture; "videoError"?: string; "videoModel": string; "videoStale": boolean; "writing": boolean; };
+export type StoryboardStoryboard = { "aspect": string; "brief": string; "characters": Array<StoryboardPerson> | null; "createdAt": number; "id": number; "imageModel": string; "joining": boolean; "length": number; "lengths"?: Array<number>; "shots": Array<StoryboardShot> | null; "title": string; "updatedAt": number; "video"?: StoryboardPicture; "videoError"?: string; "videoModel": string; "videoStale": boolean; "writing": boolean; };
 
-export type StoryboardSummary = { "brief": string; "cover"?: number; "id": number; "seconds": number; "shots": number; "title": string; "updatedAt": number; };
+export type StoryboardSummary = { "brief": string; "cover"?: number; "id": number; "length": number; "shots": number; "title": string; "updatedAt": number; };
 
 export type StoryboardVideoFormInput = { "shots"?: Array<number> | null; };
 

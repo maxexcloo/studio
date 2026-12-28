@@ -27,7 +27,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	shapes, _ := json.Marshal(aspects)
 	fields := fmt.Sprintf(`"prompt":{"type":"string","description":"What the shot shows and what happens in it, complete on its own, in American English."},
 "camera":{"type":"string","description":"Its framing and camera movement."},
-"seconds":{"type":"integer","minimum":1,"maximum":%d,"description":"Its length; %d for a new shot when omitted."}`, store.MaxVideoSeconds, defaultSeconds)
+"seconds":{"type":"integer","minimum":1,"maximum":%d,"description":"The length asked for; %d for a new shot when omitted. A video model makes only some lengths, so the result's length says how long the shot comes out, and the storyboard's how long they all run."}`, store.MaxVideoSeconds, defaultSeconds)
 	people := `{"type":"array","items":{"type":"string"},"description":"%s"}`
 	return map[string]plugin.Tool{
 		"storyboard": {Title: "Storyboard", Mutates: true, Call: s.call(actions), InputSchema: plugin.Schema(`
@@ -73,6 +73,7 @@ func open(b storyboard, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.Lengths = nil
 	return opened{storyboard: b, App: fmt.Sprintf("/storyboard/%d", b.ID)}, nil
 }
 
@@ -81,6 +82,7 @@ func queued(b storyboard, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.Lengths = nil
 	out := opened{storyboard: b, App: fmt.Sprintf("/storyboard/%d", b.ID)}
 	for _, t := range b.Shots {
 		if t.Job.open() {
