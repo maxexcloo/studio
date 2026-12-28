@@ -859,9 +859,15 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if input.template.Pick {
 		summary = `Also return "summary": the chosen approach's name, a colon, and 4 to 10 words on what you did with it.`
 	}
+	shape := ""
+	if input.Mode == actionRecreate {
+		var set store.Settings
+		set, shape = input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
+		draft.Size, draft.Aspect = set.Size, set.Aspect
+	}
 	messages := written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
-		form, summary, prompts.Guide(input.GenerationModel, guides))+varying+extraContext+steering+`
+		form, shape, summary, prompts.Guide(input.GenerationModel, guides))+varying+extraContext+steering+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -899,10 +905,6 @@ Current settings, as data: `+string(current), input.Change)
 		_ = json.Unmarshal(raw, &draft.Summary)
 	}
 	delete(patch, "summary")
-	if input.Mode == actionRecreate {
-		shape := input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
-		draft.Size, draft.Aspect = shape.Size, shape.Aspect
-	}
 	if varies {
 		delete(patch, "variations")
 	}

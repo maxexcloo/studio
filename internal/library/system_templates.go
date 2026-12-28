@@ -237,7 +237,7 @@ var systemTemplates = []Template{
 	{ID: "change:double-exposure", Name: "Double Exposure", Description: "A second scene inside their shape.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Make it a double exposure: the subject's clean silhouette filled with a second scene that belongs to them, its light and edges following their profile, against a plain pale background. ` + themselves},
 	{ID: "change:magazine-cover", Name: "Magazine Cover", Description: "A posed cover shot.", Kind: "change", Group: GroupSocial, Dynamic: true,
-		Instruction: `Make it a magazine cover photograph: a confident pose, a strong look straight at the lens, one bold background color, and crisp studio light, with clear space above the head for the masthead. ` + themselves + " " + titled},
+		Instruction: `Make it a magazine cover photograph: a confident pose, a strong look straight at the lens, one bold background color, and crisp studio light. Frame it from the chest up, with the whole head in the middle third of the picture's height and only that plain background filling the top quarter, where the masthead goes. ` + themselves + " " + titled},
 	{ID: "change:miniature-world", Name: "Miniature World", Description: "A tiny handmade model.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Rebuild the whole scene as a tiny handmade model on a tabletop: painted figures, card and foam buildings, bits of moss and wire, visible glue and brush marks, and shallow focus that gives its size away. Keep who and what is in it recognizable. ` + unlettered},
 	{ID: "change:movie-poster", Name: "Movie Poster", Description: "One dramatic scene from a film.", Kind: "change", Group: GroupSocial, Dynamic: true,
@@ -249,7 +249,7 @@ var systemTemplates = []Template{
 
 	// Edit & Recreate: Social & Creative, recreate only
 	{ID: "change:mirror-selfie", Name: "Mirror Selfie", Description: "Phone in hand, room and all.", Kind: "change", Actions: []string{"recreate"}, Group: GroupSocial, Dynamic: true, aspect: "9:16",
-		Instruction: `Make it a mirror selfie: the subject holds a phone at chest height and looks at its screen, seen in a mirror this place would have, with the room behind them, the mirror's edge in frame, and a few smudges on the glass. Show only one of them. ` + themselves + " " + unlettered},
+		Instruction: `Make it a mirror selfie, and say plainly that the whole picture is a reflection in a mirror this place would have. The mirror's frame runs around all four sides of the picture. Inside it the subject faces the glass and holds up a phone at chest height, its back and camera facing the lens and its screen turned toward them, their eyes on that screen, with the room reflected behind them and a few smudges on the glass. Show only one of them, and nobody in front of the mirror. ` + themselves + " " + unlettered},
 
 	// Edit & Recreate: Style, photographs
 	{ID: "change:black-and-white", Name: "Black & White Photo", Description: "Deep blacks, visible grain.", Kind: "change", Group: GroupStyle,
