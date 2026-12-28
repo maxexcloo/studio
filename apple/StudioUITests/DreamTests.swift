@@ -322,7 +322,6 @@ final class DreamTests: XCTestCase {
     pill("Suggestions")
     let light = app.staticTexts["Softer Light for Coastal Light"].firstMatch
     XCTAssert(light.waitForExistence(timeout: 5))
-    app.buttons["Decline"].firstMatch.press(forDuration: 1)
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decline With Reason'")).firstMatch.tap()
     let reason = app.alerts.textFields.firstMatch
     XCTAssert(reason.waitForExistence(timeout: 5))
