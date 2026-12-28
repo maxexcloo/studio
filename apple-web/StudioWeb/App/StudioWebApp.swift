@@ -6,13 +6,27 @@ struct StudioWebApp: App {
   @State private var app = AppModel()
 
   var body: some Scene {
-    WindowGroup {
-      RootView()
-        .environment(app)
-        .task { await app.start() }
-        .onOpenURL { app.open($0) }
+    main
+      .commands { StudioCommands(page: app.page) }
+    .onChange(of: phase) {
+      guard phase == .background else { return }
+      app.page?.keep()
+      app.page?.renew()
     }
-    .onChange(of: phase) { if phase == .background { app.page?.keep() } }
+  }
+
+  #if os(macOS)
+    /// One window, as there is one page.
+    private var main: some Scene { Window("Studio Web", id: "studio") { root }.defaultSize(width: 1280, height: 860) }
+  #else
+    private var main: some Scene { WindowGroup { root } }
+  #endif
+
+  private var root: some View {
+    RootView()
+      .environment(app)
+      .task { await app.start() }
+      .onOpenURL { app.open($0) }
   }
 }
 

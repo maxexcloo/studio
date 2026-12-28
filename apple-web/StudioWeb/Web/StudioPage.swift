@@ -32,6 +32,11 @@ final class StudioPage: NSObject {
   private(set) var plain = UserDefaults.standard.bool(forKey: "plain") {
     didSet { UserDefaults.standard.set(plain, forKey: "plain") }
   }
+  /// Why the server isn't answering, once it has been a moment. What is open stays usable meanwhile.
+  private(set) var lost: Host.Connection.Status?
+  @ObservationIgnored private var losing: Task<Void, Never>?
+  /// How much larger than drawn the page shows, for larger text.
+  @ObservationIgnored private(set) var zoom = 1.0
   /// What a finger last touched that has a menu.
   @ObservationIgnored private(set) var touch: Host.Touch?
   @ObservationIgnored let view: StudioWebView
@@ -45,8 +50,11 @@ final class StudioPage: NSObject {
   private static var last: Host.State {
     UserDefaults.standard.data(forKey: "state").flatMap { try? JSONDecoder().decode(Host.State.self, from: $0) } ?? Host.State()
   }
-  /// The page as it last was, shown until the page itself has drawn.
-  nonisolated static let picture = URL.cachesDirectory.appending(path: "page.jpg")
+  /// The page as it last was, shown until the page itself has drawn, for each size and scheme it was seen at.
+  nonisolated private static let pictures = URL.cachesDirectory.appending(path: "Pages")
+  nonisolated static func picture(_ size: CGSize, dark: Bool) -> URL {
+    pictures.appending(path: "\(Int(size.width))x\(Int(size.height))\(dark ? " dark" : "").jpg")
+  }
 
   init(session: StudioSession) {
     client = StudioClient(session)
@@ -84,6 +92,8 @@ final class StudioPage: NSObject {
   }
 
   func start() {
+    // Asked for while the web view's own store takes in the session.
+    fetching = newest()
     Task {
       if let cookie = client.cookie {
         await view.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
@@ -92,21 +102,27 @@ final class StudioPage: NSObject {
     }
   }
 
-  /// Opens the page kept on this device at once, whose scripts are kept beside it, and has the server's own
-  /// ready for the next launch. A kept page whose parts have gone gives way to the server's.
+  /// Opens the server's own page where it answers at once, else the one kept on this device, whose scripts are kept
+  /// beside it. A kept page whose parts have gone gives way to the server's.
   func load(kept: Bool = true) {
     phase = .opening
     overdue?.cancel()
     overdue = nil
-    let address = client.server.url
-    let request = URLRequest(url: address.appending(path: place))
+    let newest = fetching ?? newest()
+    fetching = nil
     guard kept, let shell = Document(at: Self.document) else {
-      view.load(request)
-      return refreshDocument()
+      view.load(URLRequest(url: client.server.url.appending(path: place)))
+      return
     }
-    let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: shell.headers)!
-    view.loadSimulatedRequest(request, response: response, responseData: shell.body)
-    refreshDocument()
+    opened = nil
+    Task {
+      guard let next = await newest.value, next.body != opened?.body else { return }
+      if phase == .opening { open(next) } else { outdated = true }
+    }
+    Task {
+      try? await Task.sleep(for: .seconds(0.3))
+      if opened == nil, phase == .opening { open(shell) }
+    }
     // Kept here, it opens without its server, which it would then wait for without a word.
     Task {
       if let why = await unreachable(), phase == .opening { phase = .failed(offline: why.code == .notConnectedToInternet) }
@@ -117,6 +133,16 @@ final class StudioPage: NSObject {
     }
   }
   @ObservationIgnored private var overdue: Task<Void, Never>?
+  @ObservationIgnored private var fetching: Task<Document?, Never>?
+  /// The document last opened here rather than by the web view.
+  @ObservationIgnored private var opened: Document?
+
+  private func open(_ document: Document) {
+    opened = document
+    let request = URLRequest(url: client.server.url.appending(path: place))
+    let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: document.headers)!
+    view.loadSimulatedRequest(request, response: response, responseData: document.body)
+  }
 
   /// The page's own document, with the headers it came with.
   private struct Document: Codable {
@@ -132,12 +158,13 @@ final class StudioPage: NSObject {
   }
   private static let document = URL.cachesDirectory.appending(path: "document.plist")
 
-  private func refreshDocument() {
+  /// The server's own document, kept for a launch without it.
+  private func newest() -> Task<Document?, Never> {
     let address = client.server.url
-    Task {
+    return Task {
       guard let (body, response) = try? await URLSession.shared.data(for: URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData)),
         let answer = response as? HTTPURLResponse, answer.statusCode == 200, answer.mimeType == "text/html"
-      else { return }
+      else { return nil }
       let headers = answer.allHeaderFields.reduce(into: [String: String]()) { kept, field in
         // The body is kept as decoded, so what described it on the way no longer holds.
         guard let name = field.key as? String, let value = field.value as? String,
@@ -145,8 +172,25 @@ final class StudioPage: NSObject {
         else { return }
         kept[name] = value
       }
-      try? PropertyListEncoder().encode(Document(headers: headers, body: body)).write(to: Self.document)
+      let document = Document(headers: headers, body: body)
+      try? PropertyListEncoder().encode(document).write(to: Self.document)
+      return document
     }
+  }
+
+  /// A newer version came too late for this launch.
+  @ObservationIgnored private var outdated = false
+
+  /// Takes up a newer version while no one is looking, where nothing is open to lose.
+  func renew() {
+    guard outdated, phase == .shown, state.cover == .none, state.stack.isEmpty else { return }
+    outdated = false
+    load()
+  }
+
+  func reload() {
+    place = view.url?.path() ?? place
+    load()
   }
 
   /// Where it was left, as the web app's own address for it.
@@ -159,11 +203,15 @@ final class StudioPage: NSObject {
   func keep() {
     guard phase == .shown else { return }
     place = view.url?.path() ?? ""
-    guard state.cover == .none else { return }
+    guard state.cover == .none, view.window != nil else { return }
     #if os(iOS)
+      let file = Self.picture(view.bounds.size, dark: view.traitCollection.userInterfaceStyle == .dark)
       view.takeSnapshot(with: nil) { image, _ in
         guard let image else { return }
-        Task.detached { try? image.jpegData(compressionQuality: 0.7)?.write(to: Self.picture, options: .completeFileProtection) }
+        Task.detached {
+          try? FileManager.default.createDirectory(at: Self.pictures, withIntermediateDirectories: true)
+          try? image.jpegData(compressionQuality: 0.7)?.write(to: file, options: .completeFileProtection)
+        }
       }
     #endif
   }
@@ -179,7 +227,7 @@ final class StudioPage: NSObject {
 
   func forget() async {
     for key in ["place", "plain", "state", "theme"] { UserDefaults.standard.removeObject(forKey: key) }
-    for file in [Self.document, Self.picture] { try? FileManager.default.removeItem(at: file) }
+    for file in [Self.document, Self.pictures] { try? FileManager.default.removeItem(at: file) }
     view.removeFromSuperview()
     view.configuration.userContentController.removeAllScriptMessageHandlers()
     await view.configuration.websiteDataStore.removeData(
@@ -214,7 +262,8 @@ final class StudioPage: NSObject {
   /// The menu for what is held.
   func held() async -> Host.Held? {
     let answer = try? await view.callAsyncJavaScript("return JSON.stringify(await studioHost.hold())", contentWorld: .page)
-    return (answer as? String).flatMap { try? JSONDecoder().decode(Host.Held.self, from: Data($0.utf8)) }
+    let held = (answer as? String).flatMap { try? JSONDecoder().decode(Host.Held.self, from: Data($0.utf8)) }
+    return held.map { Host.Held(id: $0.id, rows: Standard.arranged($0.rows)) }
   }
   func rows(of menu: String, under row: Int) async -> [Host.Row] { await rows("rows", [menu, row]) }
 
@@ -223,7 +272,7 @@ final class StudioPage: NSObject {
       "return JSON.stringify((await studioHost[name](...values)) ?? [])", arguments: ["name": name, "values": arguments],
       contentWorld: .page)
     guard let text = answer as? String else { return [] }
-    return (try? JSONDecoder().decode([Host.Row].self, from: Data(text.utf8))) ?? []
+    return Standard.arranged((try? JSONDecoder().decode([Host.Row].self, from: Data(text.utf8))) ?? [])
   }
 
   private func call(_ name: String, _ arguments: Any...) {
@@ -232,8 +281,12 @@ final class StudioPage: NSObject {
   }
 
   /// How far the bars reach in, which the page keeps clear of from its first paint on.
-  func inset(top: CGFloat, tabs: CGFloat) {
-    let style = "--app-top:\(top)px;--app-tabs:\(tabs)px"
+  func inset(top: CGFloat, tabs: CGFloat, zoom: Double = 1) {
+    if self.zoom != zoom {
+      self.zoom = zoom
+      view.pageZoom = zoom
+    }
+    let style = "--app-top:\((top / zoom).rounded())px;--app-tabs:\((tabs / zoom).rounded())px"
     guard style != insets else { return }
     insets = style
     let source = """
@@ -250,6 +303,9 @@ final class StudioPage: NSObject {
     view.evaluateJavaScript(source)
   }
   @ObservationIgnored private var insets = ""
+
+  /// Where something the page says is, in the web view.
+  func points(_ rect: Host.Rect) -> CGRect { rect.cg.applying(CGAffineTransform(scaleX: zoom, y: zoom)) }
 
   /// Opens a part of Studio by its address there or `studio-web://` and its path.
   func follow(_ url: URL) {
@@ -268,6 +324,10 @@ final class StudioPage: NSObject {
       guard let next = Host.decode(Host.State.self, body) else { break }
       if plain { plain = false }
       state = next
+      #if os(macOS)
+        // Quitting doesn't go to the background first.
+        place = view.url?.path() ?? place
+      #endif
       UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "state")
       shell?.show(next)
     case "theme":
@@ -282,9 +342,15 @@ final class StudioPage: NSObject {
     case "ready": shown()
     case "stale": if phase == .opening, overdue != nil { load(kept: false) }
     case "painted": shell?.painted()
-    case "menu": if let menu = Host.decode(Host.Menu.self, body) { shell?.menu(menu) }
+    case "menu":
+      if let menu = Host.decode(Host.Menu.self, body) {
+        shell?.menu(Host.Menu(id: menu.id, rect: menu.rect, rows: Standard.arranged(menu.rows)))
+      }
     case "ask": if let question = Host.decode(Host.Question.self, body) { return await shell?.ask(question) ?? false }
-    case "notice": if let notice = Host.decode(Host.Notice.self, body) { shell?.note(notice) }
+    case "notice":
+      // While the server is gone, that it couldn't refresh goes without saying.
+      if let notice = Host.decode(Host.Notice.self, body), lost == nil || notice.id != "refresh-failed" { shell?.note(notice) }
+    case "connection": if let connection = Host.decode(Host.Connection.self, body) { heard(connection.status) }
     case "touch": touch = Host.decode(Host.Touch.self, body)
     case "signedOut": ended()
     default: break
@@ -292,9 +358,25 @@ final class StudioPage: NSObject {
     return nil
   }
 
+  /// A drop shorter than a moment, as when waking, isn't worth a word.
+  private func heard(_ status: Host.Connection.Status) {
+    losing?.cancel()
+    guard status != .live else { return lost = nil }
+    if lost != nil { return lost = status }
+    losing = Task {
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { lost = status }
+    }
+  }
+
   private func shown() {
     phase = .shown
     overdue?.cancel()
+    // Its pictures have come by then, for a launch after one that never went to the background.
+    Task {
+      try? await Task.sleep(for: .seconds(3))
+      keep()
+    }
     if let path = pending { open(path) }
     pending = nil
   }

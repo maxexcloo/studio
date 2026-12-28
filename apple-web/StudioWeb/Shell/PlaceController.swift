@@ -25,12 +25,20 @@
     override func viewDidLoad() {
       super.viewDidLoad()
       view.backgroundColor = shell.page.look.background
-      if shell.page.phase == .opening, let image = UIImage(contentsOfFile: StudioPage.picture.path()) {
-        // The page as it was left, until it has drawn.
+    }
+
+    /// The page as it was left until it has drawn, or its shape where it hasn't been seen at this size.
+    override func viewIsAppearing(_ animated: Bool) {
+      super.viewIsAppearing(animated)
+      guard shell.page.phase == .opening, picture == nil else { return }
+      let file = StudioPage.picture(view.bounds.size, dark: traitCollection.userInterfaceStyle == .dark)
+      if let image = UIImage(contentsOfFile: file.path()) {
         let held = UIImageView(image: image)
-        held.contentMode = .top
-        held.clipsToBounds = true
+        held.contentMode = .scaleAspectFill
         cover(with: held)
+      } else {
+        let place = shell.state.place
+        cover(with: UIHostingConfiguration { Outline(place: place) }.margins(.all, 0).background(Color(shell.page.look.background)).makeContentView())
       }
     }
 
@@ -82,7 +90,10 @@
       standIn = nil
       switch page.phase {
       case .opening: break
-      case .shown: uncover()
+      case .shown:
+        guard let picture else { break }
+        self.picture = nil
+        UIView.animate(withDuration: 0.2) { picture.alpha = 0 } completion: { _ in picture.removeFromSuperview() }
       case .failed(let offline):
         uncover()
         let host = UIHostingController(rootView: Unreachable(page: page, offline: offline))
@@ -96,10 +107,12 @@
     }
 
     func show(_ next: Host.State) {
-      guard next != state else { return }
-      state = next
-      bars.draw(next, on: navigationItem, page: shell.page, search: self)
+      let creates = shell.creates && next.stack.isEmpty
+      guard next != state || creates != created else { return }
+      (state, created) = (next, creates)
+      bars.draw(next, on: navigationItem, page: shell.page, creates: creates, search: self)
     }
+    private var created = false
 
     // MARK: Search
 

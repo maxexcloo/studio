@@ -7,8 +7,9 @@
     private var segments: UISegmentedControl?
     private var shown: Host.Segments?
     private var searching: UISearchController?
+    private var create: UIBarButtonItem?
 
-    func draw(_ state: Host.State, on bar: UINavigationItem, page: StudioPage, search delegate: any UISearchBarDelegate) {
+    func draw(_ state: Host.State, on bar: UINavigationItem, page: StudioPage, creates: Bool, search delegate: any UISearchBarDelegate) {
       let root = state.stack.isEmpty
       var leading: [UIBarButtonItem] = []
       var trailing: [UIBarButtonItem] = []
@@ -25,12 +26,20 @@
       items = kept
       if bar.leftBarButtonItems ?? [] != leading { bar.leftBarButtonItems = leading }
       bar.leftItemsSupplementBackButton = true
-      let right = Array(trailing.reversed())
+      var right = Array(trailing.reversed())
+      if creates {
+        let made = create ?? UIBarButtonItem(primaryAction: UIAction(title: "Create", image: UIImage(systemName: "plus")) { _ in page.open("/create") })
+        made.style = .prominent
+        create = made
+        right.insert(made, at: 0)
+      }
       if bar.rightBarButtonItems ?? [] != right { bar.rightBarButtonItems = right }
 
       // The tab already names its first level, whose buttons need the room.
       let title = root ? "" : state.title
       if bar.title != title { bar.title = title }
+      let subtitle = root ? nil : state.subtitle
+      if bar.subtitle != subtitle { bar.subtitle = subtitle }
       if let menu = state.titleMenu {
         bar.titleMenuProvider = { _ in UIMenu(children: [Menus.deferred(menu, page: page)]) }
       } else {
@@ -81,7 +90,7 @@
       let kept = items[item.id]
       if let kept, kept.0 == item { return kept.1 }
       let button = kept?.1 ?? UIBarButtonItem()
-      let symbol = item.role == .account ? "person.crop.circle" : item.symbol
+      let symbol = item.role == .account ? "person.crop.circle" : Standard.symbol(item.label) ?? item.symbol
       let image = item.role == .activity ? Self.activity(item) : symbol.flatMap { UIImage(systemName: $0) }
       button.image = image
       button.title = image == nil ? item.text ?? item.label : nil

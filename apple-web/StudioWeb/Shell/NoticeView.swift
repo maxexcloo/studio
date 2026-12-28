@@ -1,7 +1,7 @@
 #if os(iOS)
   import UIKit
 
-  /// A notification from the web app, in glass under the bar.
+  /// A notification from the web app, in glass at the foot of the screen.
   final class NoticeView: UIVisualEffectView {
     private(set) var id: String
     private let icon = UIImageView()
@@ -36,7 +36,7 @@
         row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
       ])
-      addGestureRecognizer(UISwipeGestureRecognizer(target: self, action: #selector(leave)).up())
+      addGestureRecognizer(UISwipeGestureRecognizer(target: self, action: #selector(leave)).down())
       show(notice)
     }
 
@@ -47,25 +47,21 @@
       words.text = notice.message
       spinner.isHidden = notice.kind != "loading"
       if notice.kind == "loading" { spinner.startAnimating() }
-      icon.isHidden = !["error", "success"].contains(notice.kind)
-      icon.image = UIImage(systemName: notice.kind == "error" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-      icon.tintColor = notice.kind == "error" ? .systemRed : .systemGreen
+      icon.isHidden = !["error", "gone", "success"].contains(notice.kind)
+      icon.image = UIImage(systemName: ["error": "exclamationmark.triangle", "gone": "wifi.slash"][notice.kind] ?? "checkmark.circle")
+      icon.tintColor = ["error": .systemRed, "gone": .secondaryLabel][notice.kind] ?? .systemGreen
       button.isHidden = notice.action == nil
       button.configuration?.title = notice.action
       UIAccessibility.post(notification: .announcement, argument: notice.message)
     }
 
-    func arrive(in view: UIView, below bar: UIView?) {
-      translatesAutoresizingMaskIntoConstraints = false
-      view.addSubview(self)
-      NSLayoutConstraint.activate([
-        centerXAnchor.constraint(equalTo: view.centerXAnchor),
-        widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
-        widthAnchor.constraint(lessThanOrEqualToConstant: 480),
-        topAnchor.constraint(equalTo: view.topAnchor, constant: (bar.map { $0.convert($0.bounds, to: view).maxY } ?? 60) + 6),
-      ])
-      view.layoutIfNeeded()
-      transform = CGAffineTransform(translationX: 0, y: -24)
+    private var away: CGAffineTransform {
+      UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(translationX: 0, y: 24)
+    }
+
+    func arrive() {
+      superview?.layoutIfNeeded()
+      transform = away
       alpha = 0
       UIView.animate(springDuration: 0.35, bounce: 0.2) {
         self.transform = .identity
@@ -75,7 +71,7 @@
 
     @objc func leave() {
       UIView.animate(withDuration: 0.2) {
-        self.transform = CGAffineTransform(translationX: 0, y: -24)
+        self.transform = self.away
         self.alpha = 0
       } completion: { _ in
         self.removeFromSuperview()
@@ -84,8 +80,8 @@
   }
 
   extension UISwipeGestureRecognizer {
-    fileprivate func up() -> Self {
-      direction = .up
+    fileprivate func down() -> Self {
+      direction = .down
       return self
     }
   }

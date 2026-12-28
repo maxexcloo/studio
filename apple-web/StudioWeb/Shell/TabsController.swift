@@ -22,6 +22,28 @@
     /// Set while the app itself opens a level or tab, which the page follows rather than leads.
     private var levels: [String: [String]] = [:]
     private var notice: NoticeView?
+    private var gone: NoticeView?
+    /// What is said at the foot of the screen, over whatever bar is there.
+    private lazy var foot = {
+      let stack = UIStackView()
+      stack.axis = .vertical
+      stack.alignment = .center
+      stack.spacing = 8
+      stack.translatesAutoresizingMaskIntoConstraints = false
+      view.addSubview(stack)
+      let rest = stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
+      rest.priority = .defaultHigh
+      footing = rest
+      NSLayoutConstraint.activate([
+        rest,
+        stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+        stack.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
+        stack.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+        stack.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
+      ])
+      return stack
+    }()
+    private var footing: NSLayoutConstraint?
     private var tabsHeight: CGFloat = 83
     private lazy var tick = UISelectionFeedbackGenerator(view: view)
     private lazy var outcome = UINotificationFeedbackGenerator(view: view)
@@ -44,7 +66,11 @@
       guard page.view.superview == nil else { return }
       view.backgroundColor = page.look.background
       build(state.places)
-      registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.build(self.state.places) }
+      registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
+        self.build(self.state.places)
+        self.top?.show(self.state)
+      }
+      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.measure() }
       selectedTab = tab(state.place) ?? tabs.first
       top?.take(page.view)
       settle(state)
@@ -53,13 +79,19 @@
       watch()
       page.view.addInteraction(UIContextMenuInteraction(delegate: self))
       #if DEBUG && targetEnvironment(simulator)
-        Probe.listen(self)
+        Probe.listen(page) { [weak self] in self?.probe($0) }
       #endif
     }
 
     #if DEBUG && targetEnvironment(simulator)
+      private func probe(_ line: String) -> String? {
+        let words = line.split(separator: " ")
+        if words.first == "tab", words.count == 2 { select(String(words[1])) } else if line == "back" { stack?.popViewController(animated: true) } else { return nil }
+        return "ok"
+      }
+
       /// As a press on a tab does.
-      func select(_ id: String) {
+      private func select(_ id: String) {
         guard let tab = tab(id) ?? tabs.first(where: { $0.identifier == id }) else { return }
         let last = selectedTab
         guard tabBarController(self, shouldSelectTab: tab) else { return }
@@ -78,10 +110,10 @@
 
     // MARK: Tabs
 
+    /// Whether Create stands in the bar at the top, as a wide screen's tabs have no place apart for it.
+    var creates: Bool { traitCollection.horizontalSizeClass == .regular && !page.plain }
+
     private func build(_ places: [String]) {
-      // A narrow bar folds a sixth tab, Create, under More: Browse, which the account menu also opens, makes way.
-      let narrow = traitCollection.horizontalSizeClass == .compact && places.count > 4
-      let places = narrow ? places.filter { $0 != "browse" } : places
       let had = Dictionary(uniqueKeysWithValues: tabs.map { ($0.identifier, $0) })
       var list = places.map { id in
         had[id]
@@ -91,11 +123,13 @@
             return stack
           }
       }
-      list.append(
-        had[Self.create]
-          ?? UITab(title: "Create", image: UIImage(systemName: "plus"), identifier: Self.create) { _ in UIViewController() })
-      setTabs(list, animated: false)
-      prominentTabIdentifier = Self.create
+      if !creates {
+        list.append(
+          had[Self.create]
+            ?? UITab(title: "Create", image: UIImage(systemName: "plus"), identifier: Self.create) { _ in UIViewController() })
+      }
+      if list.map(\.identifier) != tabs.map(\.identifier) { setTabs(list, animated: false) }
+      prominentTabIdentifier = creates ? nil : Self.create
     }
 
     private func tab(_ place: String) -> UITab? { tabs.first { $0.identifier == place } }
@@ -229,6 +263,15 @@
       for tab in tabs { (tab.viewController as? UINavigationController)?.isNavigationBarHidden = bare }
       let hidden = bare || !(state.tabs && state.cover == .none && (stack?.viewControllers.count ?? 1) == 1)
       if isTabBarHidden != hidden { setTabBarHidden(hidden, animated: true) }
+      // A swipe across a page with others beside it goes to them; from the edge it still goes back.
+      stack?.interactiveContentPopGestureRecognizer?.isEnabled = state.segments == nil
+      stand()
+    }
+
+    /// Keeps what is said over the tabs, or the page's own box or bar where that reaches higher.
+    private func stand() {
+      let tabs = isTabBarHidden || traitCollection.horizontalSizeClass == .regular ? view.safeAreaInsets.bottom : tabsHeight
+      footing?.constant = -(max(tabs, (state.foot ?? 0) * page.zoom) + 8)
     }
 
     private func cover(_ cover: Host.Cover) {
@@ -252,7 +295,15 @@
       // The bar's own place while it shows, whether or not it does now, so nothing in the page moves as it goes.
       if !isTabBarHidden, traitCollection.horizontalSizeClass == .compact { tabsHeight = tabBar.bounds.height }
       let foot = traitCollection.horizontalSizeClass == .compact ? max(tabsHeight, window.safeAreaInsets.bottom) : window.safeAreaInsets.bottom
-      page.inset(top: top.rounded(), tabs: foot.rounded())
+      page.inset(top: top, tabs: foot, zoom: zoom)
+      stand()
+    }
+
+    /// How much larger the page shows for the person's text size, as far as its layout has room for.
+    private var zoom: Double {
+      let least = traitCollection.horizontalSizeClass == .compact ? 340.0 : 768
+      let wanted = UIFontMetrics(forTextStyle: .body).scaledValue(for: 100, compatibleWith: traitCollection) / 100
+      return max(1, min(wanted, view.bounds.width / least))
     }
 
     /// Keeps up with the page's colours and with whether it could be opened.
@@ -261,6 +312,7 @@
         _ = page.look
         _ = page.phase
         _ = page.plain
+        _ = page.lost
       } onChange: { [weak self] in
         Task { @MainActor in
           guard let self else { return }
@@ -271,6 +323,22 @@
         }
       }
       top?.stand(for: page)
+      tell(page.phase == .shown ? page.lost : nil)
+    }
+
+    /// Says that the server isn't answering for as long as it isn't.
+    private func tell(_ lost: Host.Connection.Status?) {
+      guard let lost else {
+        gone?.leave()
+        return gone = nil
+      }
+      let words = Host.Notice(id: "gone", message: lost == .offline ? "You're Offline" : "Can't Reach Studio. Trying Again…", kind: "gone")
+      if let gone { return gone.show(words) }
+      let made = NoticeView(words) {}
+      gone = made
+      foot.addArrangedSubview(made)
+      made.arrive()
+      view.bringSubviewToFront(foot)
     }
 
     // MARK: Menus, questions and notices
@@ -278,7 +346,7 @@
     /// A menu can only be opened by a press, so an unseen button where the page's own is takes one.
     func menu(_ menu: Host.Menu) {
       guard view.window != nil else { return }
-      let button = UIButton(frame: view.convert(menu.rect.cg, from: page.view))
+      let button = UIButton(frame: view.convert(page.points(menu.rect), from: page.view))
       button.showsMenuAsPrimaryAction = true
       button.menu = Menus.menu(menu.rows, of: menu.id, page: page)
       button.preferredMenuElementOrder = .fixed
@@ -294,7 +362,7 @@
     func contextMenuInteraction(
       _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
     ) -> UIContextMenuConfiguration? {
-      guard !page.plain, page.touch?.rect.cg.contains(location) == true else { return nil }
+      guard !page.plain, page.touch.map({ page.points($0.rect).contains(location) }) == true else { return nil }
       return UIContextMenuConfiguration(actionProvider: { [weak page] _ in
         UIMenu(children: [Menus.held(page)])
       })
@@ -310,12 +378,12 @@
 
     private func lifted() -> UITargetedPreview? {
       guard let touch = page.touch else { return nil }
-      let rect = touch.rect.cg.intersection(page.view.bounds)
+      let rect = page.points(touch.rect).intersection(page.view.bounds)
       guard !rect.isEmpty, page.view.window != nil,
         let shot = page.view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero)
       else { return nil }
       let look = UIPreviewParameters()
-      look.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: touch.radius)
+      look.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: touch.radius * page.zoom)
       return UITargetedPreview(
         view: shot, parameters: look, target: UIPreviewTarget(container: page.view, center: CGPoint(x: rect.midX, y: rect.midY)))
     }
@@ -363,7 +431,9 @@
       notice?.leave()
       let made = NoticeView(note) { [weak self] in self?.page.act() }
       notice = made
-      made.arrive(in: view, below: stack?.navigationBar)
+      foot.insertArrangedSubview(made, at: 0)
+      made.arrive()
+      view.bringSubviewToFront(foot)
     }
 
     private var front: UIViewController {

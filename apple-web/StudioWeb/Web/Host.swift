@@ -45,6 +45,7 @@ enum Host {
     var places = ["gallery"]
     var stack: [String] = []
     var title = ""
+    var subtitle: String?
     var titleMenu: String?
     var items: [Item] = []
     var search: Search?
@@ -52,6 +53,8 @@ enum Host {
     var badges: [String: Int] = [:]
     var cover = Cover.none
     var tabs = true
+    /// How much of the page's foot its own message box or bar takes.
+    var foot: Double?
   }
 
   struct Theme: Codable, Hashable {
@@ -112,6 +115,12 @@ enum Host {
     let message: String
     let kind: String
     var action: String?
+  }
+
+  /// Whether the server is answering, as the page's own stream from it finds.
+  struct Connection: Codable {
+    enum Status: String, Codable { case live, reconnecting, offline }
+    let status: Status
   }
 
   enum Place {
