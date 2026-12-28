@@ -305,6 +305,7 @@ struct DeckStrip: View {
 
 /// Something Taste suggests avoiding, asked once over the deck.
 struct AvoidBanner: View {
+  @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.dynamicTypeSize) private var type
   let dream: Dream
 
@@ -316,9 +317,9 @@ struct AvoidBanner: View {
           .lineLimit(type.isAccessibilitySize ? nil : 2)
           .frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 10) {
-          Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
+          Button("Dismiss") { withAnimation(calm ? nil : .default) { dream.dismiss(ask) } }
           Button("Confirm") {
-            withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
+            withAnimation(calm ? nil : .default) { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
           }
           .buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
