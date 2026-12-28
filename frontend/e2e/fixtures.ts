@@ -181,7 +181,7 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
     api.put(`/api/plugins/chat/conversations/${id}`, { data: { title, model: "fixture-chat" } }),
   );
   for (const prompt of prompts) {
-    const call = JSON.stringify({ title: prompt, prompt, models: ["fixture-image"] });
+    const call = JSON.stringify({ prompt, models: ["fixture-image"] });
     await json(
       api.post(`/api/plugins/chat/conversations/${id}/messages`, {
         data: { content: `fixture:tool generate ${call}` },
@@ -195,10 +195,15 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
       (value) => value.conversation.status !== "running",
     );
   }
-  await until(
-    () => json<{ items: unknown[] | null }>(api.get(`/api/sets?origin=chat&origin-ref=${id}`)),
+  const { items } = await until(
+    () =>
+      json<{ items: { id: number }[] | null }>(api.get(`/api/sets?origin=chat&origin-ref=${id}`)),
     (value) => value.items?.length === prompts.length,
   );
+  // Each run takes its prompt as its name, in place of the start of its request.
+  const runs = items!.map((run) => run.id).sort((a, b) => a - b);
+  for (const [i, prompt] of prompts.entries())
+    await json(api.put(`/api/sets/${runs[i]}`, { data: { title: prompt } }));
   return id;
 }
 
