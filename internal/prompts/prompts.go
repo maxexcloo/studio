@@ -38,9 +38,9 @@ const Edit = `The model receives the picture itself with this prompt and nothing
 // NewForm is how a changed prompt is written for a model other than the one it was written for.
 const NewForm = `The current prompt was written for another model. Write the whole prompt again in the form, order and length this model's guide asks for, with the change applied at full strength and nothing else lost: every subject, detail, style and quoted text stays, and nothing the change doesn't ask for is added.`
 
-// KeepSubject is whom or what a change is carried out with. Change templates speak of a face, a hand or
-// a pose whatever the picture shows, so this says once how they suit any subject.
-const KeepSubject = `Carry the change out with the subject the prompt or picture already has, whether a person, an animal, an object or a place, still doing what it does unless the change says otherwise. Where the change speaks of a face, a hand, a pose or clothing, do that as this subject can, and leave out what it can't do. When the change calls for a prop without naming one, use what is already there. Replace the subject, or add a person, only when the change itself asks for that.`
+// KeepSubject is how the subject carries out a change, typed or a template's. InPlace and Edit keep
+// what a change doesn't name, and a change template's direction says itself who its subject is.
+const KeepSubject = `The subject goes on doing what it does unless the change says otherwise. An animal does what the change says of a face, a hand, a pose or clothing in its own way. When the change calls for a prop without naming one, use what is already there.`
 
 // Menu shapes the items of a menu of ideas or changes.
 const Menu = `Give each item a crisp 2 to 4 word Title Case "label" naming the concrete result (never a generic template name such as "Dramatic Light", "Bold New Look" or "New Angle"), and a "brief" of 2 to 5 words (at most 28 characters) adding one crisp visual cue.`
