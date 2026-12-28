@@ -46,7 +46,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const was = cachedJob(client, event.payload.id)?.status;
       upsertJob(client, event.payload);
       for (const queryKey of affected(was, event.payload.status)) refreshSoon(client, queryKey);
-      if (event.type === "job.failed") invalidate(client, { queryKey: keys.failedJobs });
       break;
     }
     case "queue.state":
@@ -59,7 +58,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       for (const job of event.payload ?? []) upsertJob(client, job);
       break;
     case "queue.cleared":
-      for (const queryKey of [keys.failedJobs, keys.queue, keys.queueJobs, settingsKeys.jobs])
+      for (const queryKey of [keys.queue, keys.queueJobs, settingsKeys.jobs])
         invalidate(client, { queryKey });
       break;
     case "models.paused":
@@ -161,8 +160,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "set.updated": {
       // A set's title and notes show on its card, on each of its items and on its work's heading.
       const { id, title, notes } = event.payload;
-      for (const queryKey of [keys.queueJobs, keys.failedJobs, settingsKeys.jobs])
-        refreshSoon(client, queryKey);
+      for (const queryKey of [keys.queueJobs, settingsKeys.jobs]) refreshSoon(client, queryKey);
       invalidate(client, { queryKey: keys.sets });
       const titled = (item: StoreMedia) =>
         item.setId === id ? { ...item, setTitle: title, setNotes: notes } : item;

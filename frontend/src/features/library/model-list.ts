@@ -1,5 +1,6 @@
 import { createMemo, type Accessor } from "solid-js";
 
+import { whole } from "../../lib/format";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
@@ -89,7 +90,7 @@ export function useModelList(
     const u = useOf(id);
     if (!u) return [];
     return [
-      ["Runs", u.runs.toLocaleString("en-AU")],
+      ["Runs", whole(u.runs)],
       ["Failed", u.failed ? `${Math.round((u.failed / u.runs) * 100)}%` : undefined],
       ["Liked", u.marked ? `${Math.round((u.starred / u.marked) * 100)}%` : undefined],
     ];

@@ -188,6 +188,15 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
 });
 
+test("an audio run counts audio clips", () => {
+  const run = entries([
+    job(461, 460, "queued", { kind: "audio", title: "Rain on a tin roof" }),
+    job(462, 460, "queued", { kind: "audio", title: "Rain on a tin roof" }),
+  ])[0]!;
+  expect(runTitle(run)).toBe("Rain on a tin roof · 2 Audio Clips");
+  expect(runJobTitle(run, run.jobs[1]!, "Model")).toBe("Audio Clip 2");
+});
+
 test("a run whose job switched model after a failure is no comparison", () => {
   const switched = { model: "b", fallback: "Switched from A after a failure" };
   const run = entries([

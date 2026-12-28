@@ -1,4 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { isRecord } from "../../lib/is-record";
 
 /**
  * What a tool's reply holds for the person: its error, the media it returned, whether more match
@@ -11,9 +12,6 @@ type ToolOutcome = {
   jobs: number[];
   person?: boolean;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 const isMedia = (value: unknown): value is StoreMedia =>
   isRecord(value) && typeof value.id === "number" && typeof value.kind === "string";

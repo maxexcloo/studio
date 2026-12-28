@@ -229,37 +229,44 @@ export const useLibraryModels = () =>
 export const useDuplicates = (kind: () => string) =>
   useQuery(() => ({ ...libraryQueries.duplicates(kind()), select: (r) => r ?? {} }));
 
-/** Saving sends the version it was loaded at, so a change made elsewhere is refused, not lost; a form passes `inline` to show its own error. */
+/**
+ * What an administrator saves by hand keeps a reviewed record so; one waiting, never reviewed or
+ * changed since, stays waiting until it is read in the Library.
+ */
+const keptReviewed = (item: Pick<LibraryEntry, "reviewed">) =>
+  !!item.reviewed && !item.reviewed.changed;
+
+/** Saves a record at the version it was loaded at, so a change made elsewhere is refused, not lost. */
+export const saveItem = (item: LibraryEntry) =>
+  api.request("PUT /api/library/items/{kind}/{id...}", {
+    params: { kind: item.kind, id: item.id },
+    body: { ...item, review: item.review ?? keptReviewed(item) },
+  });
+/** A form passes `inline` to show its own error. */
 export const useSaveItem = (inline = false) =>
   useMutation(() => ({
     meta: { inlineError: inline },
-    mutationFn: (item: LibraryEntry) =>
-      api.request("PUT /api/library/items/{kind}/{id...}", {
-        params: { kind: item.kind, id: item.id },
-        body: item,
-      }),
+    mutationFn: saveItem,
     onSuccess: refresh,
   }));
 /** Saves a LoRA's default strength on its record as it stands now, leaving the rest of it. */
 export const useSaveStrength = () =>
   useMutation(() => ({
     mutationFn: async ({ name, strength }: { name: string; strength: number }) => {
-      const params = { kind: "loras", id: name };
-      const item = await api.request("GET /api/library/items/{kind}/{id...}", { params });
-      return api.request("PUT /api/library/items/{kind}/{id...}", {
-        params,
-        body: { ...item, data: { ...(item.data as object), strength } as JSONValue },
+      const item = await api.request("GET /api/library/items/{kind}/{id...}", {
+        params: { kind: "loras", id: name },
       });
+      return saveItem({ ...item, data: { ...(item.data as object), strength } as JSONValue });
     },
     onSuccess: refresh,
   }));
 /** Puts a built-in template's wording back on its record, keeping whether it is enabled. */
 export const useRestoreStyle = () =>
   useMutation(() => ({
-    mutationFn: (item: Pick<LibraryEntry, "id" | "version">) =>
+    mutationFn: (item: Pick<LibraryEntry, "id" | "reviewed" | "version">) =>
       api.request("POST /api/library/templates/restore/{id}", {
         params: { id: item.id },
-        body: { version: item.version },
+        body: { version: item.version, review: keptReviewed(item) },
       }),
     onSuccess: refresh,
   }));

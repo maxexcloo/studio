@@ -15,6 +15,7 @@ import {
   viewIsRating,
   type Choices,
   type DateRange,
+  type Facet,
   type Kind,
   type Length,
   type Transient,
@@ -37,6 +38,17 @@ export const LENGTHS: Record<
   long: { label: "11 to 19 s", min: 11, max: 19 },
   extended: { label: "More Than 19 s", min: 19 },
 };
+
+/** Each facet as saved views and the counts name it. */
+export const STORED = {
+  aspect: "aspects",
+  family: "families",
+  lora: "loras",
+  model: "models",
+  origin: "origins",
+  size: "sizes",
+  tag: "tags",
+} as const satisfies Record<Facet, string>;
 
 /** A range's start, to the hour, so the list's query key stays put. */
 const since = (d: Exclude<DateRange, "">) =>
@@ -154,15 +166,10 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   comparison: c.comparison || undefined,
   originals: c.originals || undefined,
-  models: c.model,
-  families: c.family,
-  loras: c.lora,
-  aspects: c.aspect,
-  sizes: c.size,
+  ...Object.fromEntries(FACETS.map((k) => [STORED[k], c[k]])),
   imported: c.view === "imported" || undefined,
   uploads: c.view === "uploads" || undefined,
-  origins: viewIsOrigin(c) ? [c.view] : c.origin,
-  tags: c.tag,
+  ...(viewIsOrigin(c) && { origins: [c.view] }),
   days: c.date ? RANGES[c.date].days : undefined,
   sort: c.sort === "newest" ? undefined : c.sort,
   minDuration: kind === "video" ? span(c.length).min : undefined,
@@ -191,13 +198,7 @@ export function openView(kind: Kind, view: StoreView) {
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
     originals: !!f.originals,
-    model: f.models ?? [],
-    family: f.families ?? [],
-    lora: f.loras ?? [],
-    aspect: f.aspects ?? [],
-    size: f.sizes ?? [],
-    origin: f.origins ?? [],
-    tag: f.tags ?? [],
+    ...Object.fromEntries(FACETS.map((k) => [k, f[STORED[k]] ?? []])),
     length:
       (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(
         (k) => LENGTHS[k].min === f.minDuration && LENGTHS[k].max === f.maxDuration,

@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 
 import { settingsQueries } from "../../data/core";
+import { lockReason } from "../../lib/locked";
 import { GPU_USES } from "../../lib/speed";
 import {
   useClearFailed,
@@ -374,7 +375,7 @@ export function GpuUseBadge() {
       setting: s,
       value,
       label: option.label,
-      locked: s.source === "env" || (s.source === "file" && !s.writable),
+      locked: !!lockReason(s),
     };
   };
   return (

@@ -19,6 +19,6 @@ export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   sort: "mixed",
   seed: "",
 });
-// First visit or upgrade from an older saved state: persist one seed and keep Dream on Images or Videos.
+// A first visit keeps the order it draws. Both kinds, as a project's Show in Dream deals them, last until a reload.
 if (!prefs.seed) savePrefs({ seed: randomSeed() });
 if (!prefs.kind) savePrefs({ kind: "image" });

@@ -3,7 +3,7 @@ import { createSignal, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/types.gen";
-import { dayLabel, timeLabel } from "../../../lib/format";
+import { dayLabel, timeLabel, whole } from "../../../lib/format";
 import { follow } from "../../../lib/link";
 import {
   useApplyUpdate,
@@ -22,7 +22,6 @@ import { confirmRestart } from "../../shell/restart";
 import Metadata from "./metadata";
 import { Placed } from "./plugins";
 
-const n = (v: number) => v.toLocaleString("en-AU");
 /** What Catch Up has to run. */
 const left = (u: GalleryStatus) =>
   (u.tasks ?? []).reduce((sum, t) => sum + t.waiting, 0) + u.failed;
@@ -66,10 +65,10 @@ const standing = (t: GalleryTask) => {
     !t.state
       ? "Runs as results arrive."
       : t.state === "running"
-        ? `Running now, ${n(t.waiting)} left.`
+        ? `Running now, ${whole(t.waiting)} left.`
         : t.state === "done"
           ? "Nothing waiting."
-          : `${n(t.waiting)} waiting ${waitsFor(t)}.`,
+          : `${whole(t.waiting)} waiting ${waitsFor(t)}.`,
     t.lastRun ? ran() : "",
     t.state === "done" && t.nextRun ? `Next at ${timeLabel(Date.parse(t.nextRun))}.` : "",
   ]
@@ -133,7 +132,7 @@ export default function Upkeep() {
           <>
             <Show when={u().failed}>
               <Row label="Couldn't Describe" hint="Catch Up tries these again.">
-                <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
+                <span class="text-sm text-muted tabular-nums">{whole(u().failed)}</span>
               </Row>
             </Show>
             <Row label="Catch Up" hint="Runs what's left now, before Dream.">

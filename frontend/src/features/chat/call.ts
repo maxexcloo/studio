@@ -1,6 +1,8 @@
 // A generation call's inputs as its card shows them and Edit & Run changes them, read from and
 // written back to the arguments of the tool it called.
 
+import { isRecord } from "../../lib/is-record";
+
 type Args = Record<string, unknown>;
 
 /** What a call made with: its prompts, model, count, aspect, LoRAs and the items it starts from. */
@@ -70,7 +72,7 @@ export const singleItem = (name: string) => FIELDS[name]?.items === "id";
 const parse = (json: string | undefined): Args => {
   try {
     const value: unknown = JSON.parse(json || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Args) : {};
+    return isRecord(value) ? value : {};
   } catch {
     return {};
   }
@@ -99,13 +101,8 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
       ? [text(a.prompt), ...list(a.prompts).map(text)].filter(Boolean)
       : [text(a[promptKey(name, a) ?? ""])].filter(Boolean);
   const loras = list(a.loras).flatMap((l) =>
-    l && typeof l === "object" && typeof (l as Args).name === "string"
-      ? [
-          {
-            name: (l as Args).name as string,
-            strength: (l as Args).strength as number | undefined,
-          },
-        ]
+    isRecord(l) && typeof l.name === "string"
+      ? [{ name: l.name, strength: l.strength as number | undefined }]
       : [],
   );
   return {

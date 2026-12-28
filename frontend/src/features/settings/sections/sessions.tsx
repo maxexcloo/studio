@@ -2,7 +2,8 @@ import { createSignal } from "solid-js";
 
 import { deviceName } from "../../../lib/device";
 import { dateTime } from "../../../lib/format";
-import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
+import { useSessions, useSignOutSession } from "../../../queries/account";
+import { signOut as signOutHere } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Preview } from "../../../ui/group";

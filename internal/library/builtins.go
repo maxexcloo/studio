@@ -168,6 +168,8 @@ func markCustomised(items []Entry) {
 type restoreForm struct {
 	ID      string `json:"-" path:"id"`
 	Version int64  `json:"version"`
+	// Review marks what is restored reviewed by whoever restores it.
+	Review bool `json:"review,omitempty"`
 }
 
 // restoreTemplate saves a built-in template's wording as its record's next version, or recreates a
@@ -192,7 +194,9 @@ func (l library) restoreTemplate(ctx context.Context, a store.Account, in restor
 		if record.Version != in.Version {
 			return errConflict
 		}
-		restored, err = save(ctx, tx, withWording(record, original), a.ID)
+		next := withWording(record, original)
+		next.Review = in.Review
+		restored, err = save(ctx, tx, next, a.ID)
 		return err
 	})
 	if err != nil {

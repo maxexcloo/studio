@@ -81,6 +81,8 @@ export const strengthFirst = (name: string, strength?: number) =>
 /** "16 Steps", unless the model's name already gives its steps, as Radiance names fixed-step models. */
 export const stepsLabel = (steps: number | undefined, model: string) =>
   steps && !/\d+ steps/i.test(model) ? `${steps} Steps` : "";
+/** "1,240". */
+export const whole = (n: number) => n.toLocaleString("en-AU");
 /** "1.2K". */
 export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 /** Capped badge counts, as on the tabs. */

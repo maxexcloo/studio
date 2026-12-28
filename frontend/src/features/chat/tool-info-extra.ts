@@ -1,4 +1,5 @@
 import { count } from "../../lib/format";
+import { isRecord } from "../../lib/is-record";
 import { toolTitle } from "./tools";
 
 export type ToolResolvers = {
@@ -24,9 +25,6 @@ export type ToolInfo = {
   /** Plain text for Copy. */
   copyText?: string;
 };
-
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 export const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
 export const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

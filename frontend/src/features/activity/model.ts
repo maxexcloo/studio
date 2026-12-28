@@ -1,6 +1,6 @@
 // The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
-import { duration } from "../../lib/format";
+import { count, duration } from "../../lib/format";
 import { originName, originOf } from "../gallery/origins";
 import {
   marks,
@@ -331,6 +331,9 @@ export const origin = (job: StoreJob) =>
 /** The heading a job of its own sits under: who asked for it. Neighbours share one, so it comes again wherever the list's order returns to them. */
 export const heading = (job: StoreJob) => originOf(job);
 
+/** What a run counts, one of it. */
+const made = (job: StoreJob) => ({ audio: "Audio Clip", video: "Video" })[job.kind] ?? "Image";
+
 /**
  * What a run is: who asked, what every one of its jobs makes, then a comparison, its action and
  * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images"); a run its maker
@@ -343,7 +346,7 @@ export function runTitle(e: Entry) {
     ? "Comparison"
     : action
       ? `${action} ×${e.total}`
-      : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
+      : count(e.total, made(job));
   const who =
     e.dream || (e.comparison && job.origin === "compare") ? job.originDetail : origin(job);
   return [who, job.setTitle || (!e.varied && job.title && jobTitle(job)), what]
@@ -355,7 +358,7 @@ export function runTitle(e: Entry) {
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
   (e.comparison && model) ||
   (e.varied && job.title && (e.told.get(job.id) ?? jobTitle(job))) ||
-  `${job.kind === "video" ? "Video" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
+  `${made(job)} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 const PHASES: Record<string, string> = { decoding: "Decoding", encoding: "Encoding" };
 

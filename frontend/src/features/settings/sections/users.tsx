@@ -31,18 +31,18 @@ import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { type Stat, Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
 import { AccountForm, type Dialog } from "./account-form";
+import { wholeOver } from "./measures";
 import { PersonSettings } from "./person";
 
-const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);
 /** The gallery's size and the last 30 days' work. */
 const usage = (o?: StoreOwnerStats): Stat[] =>
   o
     ? [
-        ["Images", number(o.images)],
-        ["Videos", number(o.videos)],
+        ["Images", wholeOver(o.images)],
+        ["Videos", wholeOver(o.videos)],
         ["Storage", o.bytes ? bytes(o.bytes) : undefined],
-        ["Last 30 Days", number(o.recent.images + o.recent.videos)],
-        ["Cloud Jobs", number(o.recent.cloudJobs)],
+        ["Last 30 Days", wholeOver(o.recent.images + o.recent.videos)],
+        ["Cloud Jobs", wholeOver(o.recent.cloudJobs)],
         ["GPU Time", o.recent.gpuMilliseconds ? long(o.recent.gpuMilliseconds) : undefined],
       ]
     : [];

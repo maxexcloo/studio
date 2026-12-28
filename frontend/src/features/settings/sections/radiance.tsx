@@ -5,7 +5,7 @@ import type {
   HttpapiRadianceHistoryCard,
   HttpapiRadianceHistoryModel,
 } from "../../../api/types.gen";
-import { long } from "../../../lib/format";
+import { long, whole } from "../../../lib/format";
 import { collate } from "../../../lib/sort";
 import { useRadianceHistory } from "../../../queries/admin";
 import { noop } from "../../../queries/client";
@@ -22,7 +22,8 @@ import { type Stat, StatTable, Stats } from "../../../ui/stat-table";
 import { toast } from "../../../ui/toast";
 import { Toolbar } from "../../../ui/toolbar";
 import { RadianceConfigDialog } from "../../library/radiance-config";
-import { gib } from "./measures";
+import { cardFill, FillCue } from "./card-memory";
+import { gib, wholeOver } from "./measures";
 
 const WINDOWS = [
   { value: "300", label: "5 Minutes" },
@@ -59,7 +60,6 @@ const BAR_TONES = {
 const GiB = 2 ** 30;
 const fmtGib = (bytes: number | undefined) =>
   bytes && bytes > 0 ? (bytes / GiB).toFixed(1) : undefined;
-const fmtInt = (n: number | undefined) => (n && n > 0 ? n.toLocaleString("en-AU") : undefined);
 const fmtSec = (s: number | undefined) =>
   s && s > 0 ? (s < 10 ? s.toFixed(1) : String(Math.round(s))) : undefined;
 
@@ -100,10 +100,10 @@ export default function Radiance() {
       ["Version", f.version || undefined],
       ["Uptime", f.uptimeSeconds ? long(f.uptimeSeconds * 1000) : undefined],
       ["Models Loaded", list.length ? `${loaded} of ${list.length}` : undefined],
-      ["Models Parked", fmtInt(parked)],
-      ["Models Failed", fmtInt(failed)],
-      ["Requests Running", fmtInt(active)],
-      ["Requests Waiting", fmtInt(waiting)],
+      ["Models Parked", wholeOver(parked)],
+      ["Models Failed", wholeOver(failed)],
+      ["Requests Running", wholeOver(active)],
+      ["Requests Waiting", wholeOver(waiting)],
       [
         "Model VRAM",
         modelVram > 0
@@ -141,8 +141,8 @@ export default function Radiance() {
             : undefined,
           (m.inFlight ?? 0) + (m.waiting ?? 0) || undefined,
         ],
-        ["Loads", fmtInt(m.loads), m.loads || undefined],
-        ["Parks", fmtInt(m.parks), m.parks || undefined],
+        ["Loads", wholeOver(m.loads), m.loads || undefined],
+        ["Parks", wholeOver(m.parks), m.parks || undefined],
         ["Last Load", fmtSec(m.loadSeconds), m.loadSeconds || undefined, "s"],
       ] as Stat[],
     })),
@@ -289,36 +289,14 @@ function AcceleratorCard(props: {
     }
     return 0;
   };
-  const usedPct = () => {
-    const total = c().vramBytes ?? 0;
-    return total > 0 ? Math.min(100, Math.round((usedBytes() / total) * 100)) : 0;
-  };
-  const tone = () => {
-    const total = c().vramBytes ?? 0;
-    if (total > 0 && usedPct() >= 95) return "danger" as const;
-    if (total > 0 && usedPct() >= 85) return "warning" as const;
-    return "default" as const;
-  };
-  const cue = () => {
-    const total = c().vramBytes ?? 0;
-    if (total > 0 && usedPct() >= 95) return "Full";
-    if (total > 0 && usedPct() >= 85) return "Tight";
-    return "";
-  };
+  const fill = () => cardFill(usedBytes(), c().vramBytes ?? 0);
   const note = () => {
     const card = c();
     if (card.vramBytes) {
       return (
         <>
           {gib(usedBytes() / GiB)} of {gib(card.vramBytes / GiB)}
-          <Show when={cue()}>
-            {(label) => (
-              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
-                {" "}
-                · {label()}
-              </span>
-            )}
-          </Show>
+          <FillCue {...fill()} />
         </>
       );
     }
@@ -398,7 +376,7 @@ function AcceleratorCard(props: {
       list.push({
         key: "sclk",
         label: "Clock",
-        value: `${Math.round(card.sclkMhz).toLocaleString("en-AU")} MHz`,
+        value: `${whole(Math.round(card.sclkMhz))} MHz`,
         series: col("sclk"),
       });
     }
@@ -418,7 +396,7 @@ function AcceleratorCard(props: {
                   label={`Card ${c().card} Memory Used`}
                   value={usedBytes()}
                   max={c().vramBytes!}
-                  tone={tone()}
+                  tone={fill().tone}
                 />
               }
             >
@@ -432,7 +410,7 @@ function AcceleratorCard(props: {
               >
                 <Show when={radiancePct() > 0}>
                   <div
-                    class={["h-full", BAR_TONES[tone()]]}
+                    class={["h-full", BAR_TONES[fill().tone]]}
                     style={{ width: `${radiancePct()}%` }}
                   />
                 </Show>

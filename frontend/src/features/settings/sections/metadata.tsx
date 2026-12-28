@@ -1,9 +1,8 @@
+import { whole } from "../../../lib/format";
 import { useNormalise } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Group, Preview } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-
-const n = (v: number) => v.toLocaleString("en-AU");
 
 /**
  * Normalise Metadata: what stored data names that no longer exists, and what each maps to where
@@ -17,7 +16,7 @@ export default function Metadata() {
   const found = (applied: boolean) => {
     const r = normalise.data;
     if (r?.applied !== applied) return undefined;
-    return `${applied ? "Mapped" : "Would map"} ${n(r.mapped?.length ?? 0)} · ${n(r.orphaned?.length ?? 0)} left orphaned`;
+    return `${applied ? "Mapped" : "Would map"} ${whole(r.mapped?.length ?? 0)} · ${whole(r.orphaned?.length ?? 0)} left orphaned`;
   };
   const running = (apply: boolean) => normalise.isPending && normalise.variables === apply;
   return (
@@ -51,7 +50,7 @@ export default function Metadata() {
         limit={0}
       >
         {(r) => (
-          <Row dense label={`${r.kind[0]!.toUpperCase()}${r.kind.slice(1)} · ${n(r.rows)}`}>
+          <Row dense label={`${r.kind[0]!.toUpperCase()}${r.kind.slice(1)} · ${whole(r.rows)}`}>
             <span class="font-mono">{r.to ? `${r.from} → ${r.to}` : r.from}</span>
           </Row>
         )}

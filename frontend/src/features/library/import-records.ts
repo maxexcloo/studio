@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import type { LibraryEntry } from "../../api/types.gen";
 import { libraryKeys } from "../../data/cache/library";
 import { count } from "../../lib/format";
+import { isRecord } from "../../lib/is-record";
 import { queryClient } from "../../queries/client";
 import { confirmAction } from "../../ui/dialogs";
 import { toast } from "../../ui/toast";
@@ -30,9 +31,7 @@ export async function readRecords(
 /** A value as text that doesn't depend on the order of its keys. */
 const settled = (value: unknown) =>
   JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : v,
+    isRecord(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
   );
 const content = (e: LibraryEntry) => settled([e.name, e.description, e.data, e.uncensored]);
 

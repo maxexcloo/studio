@@ -2,6 +2,8 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { PluginAppSetting } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
+import { lockReason } from "../../lib/locked";
+import { useRenameMe } from "../../queries/account";
 import { useSaveWorkDefaults } from "../../queries/admin";
 import { noop, reportError } from "../../queries/client";
 import { useModels } from "../../queries/models";
@@ -10,7 +12,6 @@ import {
   useAppSettings,
   useDeployment,
   useMe,
-  useRenameMe,
   useSaveSetting,
   useStudioDefaults,
 } from "../../queries/settings";
@@ -47,13 +48,6 @@ const SIGN_IN_OPTIONS = [
   { value: "local", label: "Studio Passwords", description: "Usernames & passwords." },
   { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider." },
 ];
-
-const lockReason = (s?: PluginAppSetting) => {
-  if (!s) return undefined;
-  if (s.source === "env") return `Set by ${s.envVar}`;
-  if (s.source === "file" && !s.writable) return "Set in read-only studio.yaml";
-  return undefined;
-};
 
 /** Inline text editor inside a setup row: shows text + Edit, expands to input + Save/Cancel. */
 function EditableRow(props: {
@@ -410,8 +404,8 @@ export function PluginsStep(props: StepProps) {
           </p>
           <Placed
             section="connections"
-            groupOf={(key) => (key.startsWith("agent.") ? "" : "__skip__")}
-            own={{ __skip__: () => null }}
+            only={(key) => key.startsWith("agent.")}
+            groupOf={() => ""}
           />
         </Group>
       </Show>

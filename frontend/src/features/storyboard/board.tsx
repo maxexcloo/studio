@@ -1,11 +1,10 @@
-import { useNavigate } from "@solidjs/router";
 import { MessageSquare, Pencil, Plus, Sparkles } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
 import { storyboardKeys } from "../../data/plugins/storyboard/queries";
 import { duration } from "../../lib/format";
-import { setHandover } from "../../lib/handover";
+import { useAskChat } from "../../lib/handover";
 import { noop } from "../../queries/client";
 import { hasPlugin, patchCached, useMe } from "../../queries/settings";
 import { useOrderShots, useWriteShots } from "../../queries/storyboard";
@@ -29,7 +28,7 @@ const names = (people: { name: string }[] | null) => (people ?? []).map((c) => c
 /** One storyboard: its brief and its shots in playing order, to write, edit and rearrange. */
 export function Board(props: { storyboard: StoryboardStoryboard; back: () => void }) {
   const me = useMe();
-  const navigate = useNavigate();
+  const askChat = useAskChat();
   const deleteItem = useDeleteItem();
   const write = useWriteShots();
   const move = useOrderShots();
@@ -82,7 +81,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
             icon: <Icon of={MessageSquare} />,
             onSelect: () => {
               const { id, title, brief } = b();
-              setHandover({
+              askChat({
                 text: "",
                 placeholder: "What should change in this storyboard?",
                 images: [],
@@ -93,7 +92,6 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
                   },
                 ],
               });
-              navigate("/chat");
             },
           },
         ]

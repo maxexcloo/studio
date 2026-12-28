@@ -1,4 +1,5 @@
 import { count, strengthFirst } from "../../lib/format";
+import { isRecord } from "../../lib/is-record";
 import {
   civitaiInfo,
   clip,
@@ -6,7 +7,6 @@ import {
   finish,
   formatStrength,
   genericLines,
-  isRecord,
   itemLabel,
   kindLabel,
   list,
@@ -271,16 +271,9 @@ function queueInfo(
     waiting.length ? `${waiting.length} Waiting` : "",
   ].filter(Boolean);
   const rows = (waiting.length ? [...active, ...waiting] : jobs.slice(0, 10)).map(row);
-  const services = list(value.services)
-    .filter(isRecord)
-    .map((s) => `${str(s.name) || str(s.id)}: ${toolTitle(str(s.status) || str(s.state))}`)
-    .filter(Boolean);
   return finish({
     badge: statusParts.join(" · ") || (jobs.length ? count(jobs.length, "Recent Job") : "Idle"),
-    lines: [
-      ["Queue", paused ? "Paused" : "Running"],
-      ["Services", services.join(" · ")],
-    ],
+    lines: [["Queue", paused ? "Paused" : "Running"]],
     rows,
   });
 }

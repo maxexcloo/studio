@@ -4,6 +4,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { CopyButton } from "./copy-button";
 
+import "./markdown-code.css";
+
 type Lowlight = ReturnType<typeof createLowlight>;
 // Loaded once, on the first code block; every block highlights once it has.
 const [grammar, setGrammar] = createSignal<Lowlight>();
