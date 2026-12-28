@@ -125,25 +125,23 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 }
 
 // What the conversation shows of a call being written stays while Studio goes on checking why Radiance
-// holds the reply, and past how long a reply may wait to begin. The limit passes only once the line
-// shows, so a slow start never reaches it.
+// holds the reply, and past how long a reply may wait to begin.
 func TestLocalReplyKeepsShowingItsPrompts(t *testing.T) {
 	piece := func(arguments string) string {
 		return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"arguments":%q}}]}}]}`, arguments)
 	}
 	rounds := 0
-	end, waited, _ := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+	// Long enough for a slow machine to begin the reply, as the test then waits it out.
+	const limit = 2 * time.Second
+	end, waited, _ := localChat(t, limit, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		if rounds++; rounds > 1 {
 			streamed(w, answered, "data: [DONE]")
 			return
 		}
 		streamed(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"name":"generate"}}]}}]}`, piece(`{"prompts":["A heron",`))
 		awaitWaiting(t, "Writing prompts · 1 done")
-		// A check that still ran would now end the reply, and has ten polls to do so.
-		limit := holdLimit
-		holdLimit = 0
-		time.Sleep(10 * holdPoll)
-		holdLimit = limit
+		// A check that still ran past the limit would end the reply, and has ten polls to do so.
+		time.Sleep(limit + 10*holdPoll)
 		// The second prompt opens but isn't finished, so the line reads as it did.
 		streamed(w, piece(`"An`))
 		streamed(w, piece(` egret"]}`), `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`, "data: [DONE]")
