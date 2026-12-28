@@ -311,3 +311,21 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 		t.Errorf("H3 bridge without <Picture 2> should be rejected, got %q", got)
 	}
 }
+
+// Beats grow with the clip, at about one every 2 to 3 seconds, and an instruction brings its own.
+func TestBeatsFollowTheLengthAndTheInstruction(t *testing.T) {
+	t.Parallel()
+	for seconds, want := range map[float64][2]int{4: {2, 2}, 5: {2, 3}, 8: {2, 3}, 10: {3, 4}, 15: {4, 5}, 30: {4, 6}, 40: {6, 8}} {
+		if least, most := Beats(seconds); [2]int{least, most} != want {
+			t.Errorf("a %g second clip holds %d to %d beats, want %v", seconds, least, most, want)
+		}
+	}
+	told := Brief{Model: "LTX", Seconds: 10, Opening: &store.Media{Kind: "image"}, Theme: "Instruction: A gull lands. He slips.", Directed: true}
+	if got := told.Instruction(); !strings.Contains(got, "Build every event the person's instruction names, in its order") || !strings.Contains(got, "up to 4 connected") {
+		t.Errorf("a directed clip's instruction:\n%s", got)
+	}
+	told.Directed = false
+	if got := told.Instruction(); strings.Contains(got, "every event the person's instruction names") {
+		t.Errorf("a template's clip should build its own beats:\n%s", got)
+	}
+}

@@ -255,6 +255,13 @@ describe("toolInfo", () => {
         { steps: [{ label: "Dawn", request: "Move it to dawn" }] },
       ).rows,
     ).toEqual([{ title: "Dawn", detail: "Move it to dawn" }]);
+    expect(
+      info(
+        "suggest_prompt",
+        { animate: 4 },
+        { motion: [{ label: "Gull Steals Cap", request: "A gull lands." }] },
+      ).rows,
+    ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
   });
 
   it("lists LoRA stacks, comparisons, Dream's cards and its discards", () => {

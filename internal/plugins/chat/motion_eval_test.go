@@ -114,19 +114,21 @@ func TestMotionEval(t *testing.T) {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		reply := chat(nextStepsInstruction(item, "", true, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
+		ask := &motionAsk{kinds: drawKinds(seeded()), seconds: c.Seconds}
+		reply := chat(nextStepsInstruction(item, "", ask, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
 		if err := radiance.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}
 		ideasFailed := checkIdeas(c, parsed.Motion)
+		kept, _ := ask.keep(parsed.Motion)
 		if len(ideasFailed) == 0 {
 			ideasPassed++
 		}
 		t.Logf("%s (%s, %gs, %s): failed %v\n%s\nideas: %d written, %d kept, failed %v", c.Name, c.Family, c.Seconds, c.Theme, failed, prompt,
-			len(parsed.Motion), len(motionIdeas(parsed.Motion)), ideasFailed)
+			len(parsed.Motion), len(kept), ideasFailed)
 		for _, idea := range parsed.Motion {
 			kinds[idea.Approach]++
-			t.Logf("  [%s] %s: %s", idea.Approach, idea.Label, idea.Request)
+			t.Logf("  [%s] %s: %s", idea.Approach, idea.Label, idea.step().Request)
 		}
 	}
 	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d; idea kinds: %v", passed, len(evalCases), ideasPassed, len(evalCases), kinds)

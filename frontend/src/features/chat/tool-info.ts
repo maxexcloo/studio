@@ -392,7 +392,7 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
     });
   }
   if (name === "suggest_prompt") {
-    const picks = list(value.steps).filter(isRecord);
+    const picks = list(value.motion ?? value.steps).filter(isRecord);
     return finish({
       badge: picks.length ? count(picks.length, "Idea") : undefined,
       rows: picks.map((s) => ({

@@ -118,7 +118,7 @@ var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu
 // maxSuggestions caps the ideas and steps a reply offers so menus stay tight and scannable.
 const maxSuggestions = 4
 
-// nextStepsCount caps each next-steps menu to four high-signal options, and
+// nextStepsCount caps a next-steps menu of changes to four high-signal options, and
 // nextStepsBudget bounds writing them in the background.
 const (
 	nextStepsCount  = 4
@@ -874,10 +874,11 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		return out
 	}
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
-	motion := key.mode == actionAnimate
 	offered, drawn := before.Steps, ""
-	if motion {
-		offered = before.Motion
+	var motion *motionAsk
+	if key.mode == actionAnimate {
+		motion = s.motionAsk(ctx, a, key)
+		offered = motion.shown
 	} else if item.Kind == "image" {
 		drawn = directions(seeded(), key.mode)
 	}
@@ -889,7 +890,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		return assistantDraft{}, err
 	}
 	var draft assistantDraft
-	if motion {
+	if motion != nil {
 		draft.Motion = list
 	} else {
 		draft.Steps = list
@@ -898,20 +899,30 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	return draft, nil
 }
 
-// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes. When an
-// image is available it prefers a vision-capable model so suggestions follow what actually rendered.
-// While the cloud model is out, or when its replies are unusable, local's Radiance model writes them
-// unless cloudOnly is true.
-func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion, cloudOnly bool) ([]nextStep, error) {
+// suggestNext asks the assistant model for one menu's next steps: motion ideas, asked for once more
+// when too few are usable, or changes where motion is nil. When an image is available it prefers a
+// vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
+// or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
+func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion *motionAsk, cloudOnly bool) ([]nextStep, error) {
 	var list []nextStep
+	var ideas []motionIdea
+	asked := false
 	check := func(parsed *struct {
 		Steps  []nextStep
 		Motion []motionIdea
 	}) string {
-		if list = steps(parsed.Steps); motion {
-			list = motionIdeas(parsed.Motion)
+		if motion != nil {
+			var used []string
+			ideas = append(ideas, parsed.Motion...)
+			if list, used = motion.keep(ideas); len(list) < fewestIdeas && !asked {
+				asked = true
+				return motion.more(used)
+			}
+		} else {
+			list = steps(parsed.Steps)
+			list = list[:min(nextStepsCount, len(list))]
 		}
-		if list = list[:min(nextStepsCount, len(list))]; len(list) == 0 {
+		if len(list) == 0 {
 			return "Your reply held no usable ideas."
 		}
 		return ""
@@ -922,11 +933,12 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 		messages[1].Images = []string{image}
 		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
 	}
-	if image == "" || errors.Is(err, errCloudOut) {
+	if image == "" || errors.Is(err, errCloudOut) && len(list) == 0 {
 		_, err = radiance.Write(ctx, written(a, instruction(false), text), s.askCloud, check)
 	}
 	switch {
-	case err == nil:
+	case err == nil || len(list) > 0:
+		// The ideas a first reply held stand when asking for more fails.
 		return list, nil
 	case cloudOnly && !s.away(ctx):
 		return nil, err
@@ -951,8 +963,10 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	if seeing {
 		messages[1].Images = []string{image}
 	}
-	_, err = writeAs(ctx, s, a, model, messages, check)
-	return list, err
+	if _, err = writeAs(ctx, s, a, model, messages, check); len(list) > 0 {
+		return list, nil
+	}
+	return nil, err
 }
 
 // away says the call's assistant model is the away one, which preloads may load and write with.
@@ -1144,7 +1158,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bool, extraContext string) string {
+func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
@@ -1152,7 +1166,7 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 	parts := []string{lead}
 	add := func(text string) { parts = append(parts, text) }
 	switch {
-	case motion:
+	case motion != nil:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
 		add("Suggest four genuinely contrasting ways to remake this clip—each shifting a different creative axis (physical action, story turn, camera perspective, natural character speech when two or more people are visibly in frame together, or surrounding atmosphere and light). Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting. Never suggest idle micro-motions on their own.")
@@ -1168,9 +1182,9 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 		}
 	}
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
-	if motion {
-		add(menuItems + " " + motionIdeasInstruction)
-		format = `{"motion": [{"approach": "` + strings.Join(motionApproaches, "|") + `", "label": "<label>", "brief": "<short brief>", "request": "<the clip>"}]}`
+	if motion != nil {
+		add(menuItems + "\n" + motion.instruction())
+		format = `{"motion": [{"approach": "<kind>", "label": "<label>", "brief": "<short brief>", "beats": ["<what happens>", "<what that causes>"], "camera": "<camera move>"}]}`
 	} else {
 		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
@@ -1248,6 +1262,36 @@ func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	defer c.mu.Unlock()
 	entry, ok := c.items[key]
 	return entry.draft, ok && time.Now().Before(entry.until)
+}
+
+// recentIdeas is how many motion ideas the account's menus lately held a new set keeps clear of.
+const recentIdeas = 60
+
+// ideas are the motion ideas the account's menus lately held: those of key's item first, then the
+// newest.
+func (c *savedSteps) ideas(key savedKey) []nextStep {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var keys []savedKey
+	for k, entry := range c.items {
+		if k.account == key.account && len(entry.draft.Motion) > 0 {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys, func(a, b savedKey) int {
+		if (a.media == key.media) != (b.media == key.media) {
+			if a.media == key.media {
+				return -1
+			}
+			return 1
+		}
+		return c.items[b].until.Compare(c.items[a].until)
+	})
+	var out []nextStep
+	for _, k := range keys {
+		out = append(out, c.items[k].draft.Motion...)
+	}
+	return out[:min(recentIdeas, len(out))]
 }
 
 func (c *savedSteps) bump(key savedKey) uint64 {
