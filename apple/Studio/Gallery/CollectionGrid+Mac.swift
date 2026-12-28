@@ -142,7 +142,7 @@
           return
         }
         let next = TileShape.gallery(
-          grid.arrangement, columns: grid.columns, width: width, room: room, foot: grid.feed?.foot ?? 0, scale: view.window?.backingScaleFactor ?? 2)
+          grid.arrangement, columns: grid.columns, width: width, room: room, foot: grid.feed?.foot ?? 0, scale: Double(view.window?.backingScaleFactor ?? 2))
         guard next != tiles || width != self.width else { return }
         hold()
         (self.width, tiles) = (width, next)
