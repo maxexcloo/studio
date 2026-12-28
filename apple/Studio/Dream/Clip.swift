@@ -88,12 +88,9 @@ final class Clip {
 /// A player's picture alone, clear until its first frame so what is under it shows.
 struct ClipLayer {
   let player: AVPlayer
-  let fill: Bool
 
   fileprivate func fit(_ layer: AVPlayerLayer) {
     if layer.player !== player { layer.player = player }
-    let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
-    if layer.videoGravity != gravity { layer.videoGravity = gravity }
   }
 }
 
@@ -147,7 +144,6 @@ struct ClipControls: View {
       .buttonStyle(CornerButton())
       SeekBar(clip: clip, motion: motion)
     }
-    .padding(12)
   }
 }
 

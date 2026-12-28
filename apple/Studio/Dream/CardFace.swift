@@ -9,7 +9,6 @@ struct DeckPicture: View {
 
   let item: StoreMedia
   let stage: CGSize
-  let fill: Bool
 
   @State private var loaded: (request: ImageRequest, image: CGImage)?
 
@@ -26,9 +25,9 @@ struct DeckPicture: View {
     Color.clear
       .overlay {
         if let image {
-          Image(decorative: image, scale: scale).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+          Image(decorative: image, scale: scale).resizable().aspectRatio(contentMode: .fit)
         } else if let blur = item.thumbhash.flatMap(ThumbHash.image) {
-          Image(decorative: blur, scale: 1).resizable().aspectRatio(item.ratio, contentMode: fill ? .fill : .fit)
+          Image(decorative: blur, scale: 1).resizable().aspectRatio(item.ratio, contentMode: .fit)
         }
       }
       .clipped()
@@ -39,7 +38,7 @@ struct DeckPicture: View {
   }
 }
 
-/// A card's result, filling the card where its shape is close and whole inside it otherwise.
+/// A card's result, whole at its own shape and as large as the screen allows, over its own colours.
 struct CardFace: View {
   let entry: DeckEntry
   let stage: CGSize
@@ -47,8 +46,8 @@ struct CardFace: View {
   let original: Bool
   let originalClip: Clip?
   let full: Bool
-
-  @State private var box = CGSize.zero
+  /// What the tabs take of the foot, which the picture stays clear of and its colours run under.
+  let foot: Double
 
   var body: some View {
     ZStack {
@@ -64,27 +63,20 @@ struct CardFace: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
     .background(full ? AnyShapeStyle(.black) : AnyShapeStyle(.background.secondary))
-    .clipShape(.rect(cornerRadius: full ? 0 : 22))
+    .clipped()
   }
 
   private func result(_ item: StoreMedia, _ clip: Clip?) -> some View {
-    let fill = fills(item)
-    return ZStack {
-      // Its own colours fill what it leaves.
-      if !fill, !full, let blur = item.thumbhash.flatMap(ThumbHash.image) {
+    ZStack {
+      if !full, let blur = item.thumbhash.flatMap(ThumbHash.image) {
         Color.clear.overlay { Image(decorative: blur, scale: 1).resizable().aspectRatio(contentMode: .fill).opacity(0.55) }.clipped()
       }
-      DeckPicture(item: item, stage: stage, fill: fill)
-      if let clip { ClipLayer(player: clip.player, fill: fill) }
+      ZStack {
+        DeckPicture(item: item, stage: stage)
+        if let clip { ClipLayer(player: clip.player) }
+      }
+      .padding(.bottom, foot)
     }
-  }
-
-  /// Whether cropping hides no more than a little of it.
-  private func fills(_ item: StoreMedia) -> Bool {
-    guard box.height > 0, !full else { return false }
-    let ratio = item.ratio, shape = box.width / box.height
-    return 1 - min(ratio / shape, shape / ratio) <= 0.15
   }
 }

@@ -99,6 +99,7 @@ struct ProjectForm: View {
         }
       }
     }
+    .drawer()
     .interactiveDismissDisabled(form != began)
     .follows(dream.characters)
     .follows(dream.familyNames)
@@ -146,7 +147,7 @@ struct ProjectForm: View {
               form.cast = cast
               dream.characters.changed()
             }
-            .readableSheet().environment(session).environment(router)
+            .environment(session).environment(router)
           }
       } else {
         ChoicesRow(

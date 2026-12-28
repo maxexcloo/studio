@@ -1,7 +1,7 @@
 import StudioKit
 import SwiftUI
 
-/// The deck's actions: making something from the result, then Undo and its verdicts.
+/// The deck's actions in one glass bar: what Dream is doing, Undo, the verdicts, and what to make of the result.
 struct DeckBar: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -11,6 +11,7 @@ struct DeckBar: View {
   let original: StoreMedia?
   /// Verdicts wait while a new version of the card is made.
   let held: Bool
+  let status: () -> Void
   let undo: () -> Void
   let judge: (Verdict, DislikeReason?) -> Void
   let rate: (GalleryQuery.Rating) -> Void
@@ -20,31 +21,31 @@ struct DeckBar: View {
   private var idle: Bool { entry == nil || (held && original == nil) }
 
   var body: some View {
-    VStack(spacing: 4) {
-      DeckTools(entry: entry, item: item, original: original != nil, held: held, judge: judge, create: create)
-      // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
-      BarRow {
-        Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-          .buttonStyle(BarButton())
-          .disabled(!session.dream.deck.canUndo)
-          .help("Undo (Z)")
-        dislike
-        Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
-          original == nil ? judge(.like, nil) : rate(.star)
-        }
-        .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
-        .disabled(idle)
-        .help("Like (F)")
-        Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
-          .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
-          .disabled(idle || original != nil)
-          .help("Accept (A)")
+    // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
+    BarRow {
+      StatusButton(dream: session.dream, open: status).buttonStyle(BarButton())
+      Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+        .buttonStyle(BarButton())
+        .disabled(!session.dream.deck.canUndo)
+        .help("Undo (Z)")
+      dislike
+      Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
+        original == nil ? judge(.like, nil) : rate(.star)
       }
-      #if os(iOS)
-        // With Create beside a narrow deck, Activity floats over the corner.
-        .padding(.trailing, router.creating ? 72 : 0)
-      #endif
+      .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
+      .disabled(idle)
+      .accessibilityAddTraits(likes ? .isSelected : [])
+      .help("Like (F)")
+      Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
+        .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
+        .disabled(idle || original != nil)
+        .help("Accept (A)")
+      make
     }
+    #if os(iOS)
+      // With Create beside a narrow deck, Activity floats over the corner.
+      .padding(.trailing, router.creating ? 72 : 0)
+    #endif
     .accessibilityElement(children: .contain)
   }
 
@@ -70,72 +71,89 @@ struct DeckBar: View {
       original == nil ? judge(.dislike, nil) : rate(.hide)
     }
     .menuOrder(.fixed)
+    .menuIndicator(.hidden)
     .buttonStyle(BarButton(light: .dislike, motion: motion, color: .red, on: original?.disliked == true))
     .disabled(idle)
     .accessibilityHint("Hold to say why")
     .help("Dislike (D)")
   }
-}
 
-/// What can be made of the result, and asked of Dream about it, in one row that scrolls where it must.
-private struct DeckTools: View {
-  @Environment(Session.self) private var session
-  let entry: DeckEntry?
-  let item: StoreMedia?
-  @Environment(Router.self) private var router
-  let original: Bool
-  let held: Bool
-  let judge: (Verdict, DislikeReason?) -> Void
-  let create: (ComposerStart) -> Void
-
-  var body: some View {
-    SlidingRow { row }
-    .opacity(item == nil ? 0 : 1)
-    .disabled(item == nil)
-    .accessibilityHidden(item == nil)
-  }
-
-  private var row: some View {
-    HStack(spacing: 8) {
-      Button(item?.kind == "video" ? "Extend" : "Animate", systemImage: "film") { if let item { create(.animate(item.id)) } }
-      Button("Edit", systemImage: "paintbrush") { if let item { create(.edit(item.id)) } }
-      Button("Recreate", systemImage: "arrow.clockwise") { if let item { create(.recreate(item.id)) } }
-      if let entry, let item, !original {
-        SteerButton(card: entry.card, item: item, title: "Steer Toward This")
-        if item.kind == "image", entry.card.format == "single" { VariationsButton(card: entry.card, item: item) }
-      }
-      if let item, session.canUpscale(item) {
-        ItemActionButton(action: .upscale, item: item)
-          .menuStyle(.button)
-      }
-      if !original {
-        Menu("Dislike Because", systemImage: "hand.thumbsdown") {
-          ForEach(DislikeReason.allCases, id: \.self) { reason in Button(reason.title) { judge(.dislike, reason) } }
+  /// What can be made of the result, and asked of Dream about it.
+  private var make: some View {
+    Menu("Make", systemImage: "wand.and.sparkles") {
+      if let item {
+        Section {
+          Button(item.kind == "video" ? "Extend" : "Animate", systemImage: "film") { create(.animate(item.id)) }
+          Button("Edit", systemImage: "paintbrush") { create(.edit(item.id)) }
+          Button("Recreate", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
+          if session.canUpscale(item) { ItemActionButton(action: .upscale, item: item) }
         }
-        .menuStyle(.button)
-        .disabled(held)
+        if let entry, original == nil {
+          Section {
+            SteerButton(card: entry.card, item: item, title: "Steer Toward This")
+            if item.kind == "image", entry.card.format == "single" { VariationsButton(card: entry.card, item: item) }
+          }
+        }
+        Section {
+          if original == nil {
+            Menu("Dislike Because", systemImage: "hand.thumbsdown") {
+              ForEach(DislikeReason.allCases, id: \.self) { reason in Button(reason.title) { judge(.dislike, reason) } }
+            }
+            .disabled(held)
+          }
+          Button("Report…", systemImage: "flag") { router.sheet = .report(item.id) }
+        }
       }
-      Button("Report…", systemImage: "flag") { if let item { router.sheet = .report(item.id) } }
     }
-    .buttonStyle(PillButton())
-    .fixedSize()
-    .padding(.horizontal, 16)
+    .menuOrder(.fixed)
+    .menuIndicator(.hidden)
+    .buttonStyle(BarButton())
+    .disabled(item == nil)
+    .help("Make Something of It")
   }
 }
 
-/// A row in the middle where it fits, and from its start, scrolling, where it doesn't.
-private struct SlidingRow<Row: View>: View {
-  @ViewBuilder let row: Row
-  @State private var width = 0.0
+/// What Dream is doing, with how much waits for an answer on its corner.
+struct StatusButton: View {
+  let dream: Dream
+  let open: () -> Void
 
   var body: some View {
-    ScrollView(.horizontal) { row.frame(minWidth: width) }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .fixedSize(horizontal: false, vertical: true)
-      // Past this, large words would leave the card no room.
-      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-      .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    let state = dream.state.value
+    let paused = state?.paused == true, waiting = dream.waitingAnswers
+    Button(
+      paused ? "Paused" : "Status",
+      systemImage: paused ? "pause.circle" : state?.error.isEmpty == false ? "exclamationmark.triangle" : "gauge.with.dots.needle.50percent", action: open
+    )
+    .overlay(alignment: .topTrailing) {
+      if waiting > 0 {
+        Text(min(waiting, 99), format: .number)
+          .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white)
+          .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+          .background(.red, in: .capsule)
+          .padding(4)
+          .allowsHitTesting(false)
+          .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { open() }
+    .accessibilityLabel("Status, \(state?.summary ?? "")\(waiting > 0 ? ", \(waiting) Waiting" : "")")
+  }
+}
+
+extension Dream {
+  /// Morning's picks that are still to judge.
+  var picks: Int { morning.value?.cards.count { !deck.isOff($0) && !$0.media.isEmpty } ?? 0 }
+
+  /// What waits for an answer beside the cards.
+  var waitingAnswers: Int { picks + suggestions + (avoiding == nil ? 0 : 1) }
+
+  /// Something Taste suggests avoiding.
+  var avoiding: TasteAsk? {
+    guard tastes, let taste = taste.value else { return nil }
+    return taste.asks.first { ask in ask.suggested == true && !taste.preferences.dislikes.refs.contains { $0.id == ask.phrase } }
   }
 }
 
@@ -162,24 +180,26 @@ struct PillButton: ButtonStyle {
   }
 }
 
-/// The verdicts, as wide as each other, across a phone and clear of Create in an iPad's corner.
+/// Buttons as wide as each other in one glass bar, across a phone and clear of Create in an iPad's corner.
 struct BarRow<Buttons: View>: View {
   #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var widest: Double { sizeClass == .compact ? 376 : 296 }
+    private var widest: Double { sizeClass == .compact ? 440 : 312 }
   #else
-    private let widest = 296.0
+    private let widest = 360.0
   #endif
   @ViewBuilder let buttons: Buttons
 
   var body: some View {
-    GlassEffectContainer(spacing: 8) { HStack(spacing: 8) { buttons } }
+    HStack(spacing: 0) { buttons }
+      .padding(.horizontal, 4)
       .frame(maxWidth: widest)
+      .glassEffect(.regular.interactive(), in: .capsule)
       .padding(.horizontal, 16)
   }
 }
 
-/// A glass button, its name under its symbol, which lights as a card is pulled toward its verdict.
+/// A button of a glass bar, its name under its symbol, which lights as a card is pulled toward its verdict.
 struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var light: Verdict?
@@ -191,11 +211,10 @@ struct BarButton: ButtonStyle {
     configuration.label
       .labelStyle(Stacked())
       .foregroundStyle(on ? AnyShapeStyle(color) : AnyShapeStyle(.primary))
-      .opacity(enabled ? 1 : 0.35)
+      .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.5 : 1)
       .frame(maxWidth: .infinity).frame(height: 56)
-      .background { if let light, let motion { PullLight(motion: motion, verdict: light, color: color) } }
-      .contentShape(.capsule)
-      .glassEffect(.regular.interactive(enabled), in: .capsule)
+      .background { if let light, let motion { PullLight(motion: motion, verdict: light, color: color).padding(.vertical, 4) } }
+      .contentShape(.rect)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
   }
 
@@ -219,11 +238,13 @@ private struct PullLight: View {
   }
 }
 
-/// Dream's kinds, order, filters and settings. Everything else it holds is in the strip beneath.
+/// Dream's kinds, order, filters and settings. Everything else it holds is under Status.
 struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
   let dream: Dream
   let wide: Bool
+  /// With no card there is no bar beneath, so Status takes the place of an order for nothing.
+  let empty: Bool
   @Binding var over: DeckScreen.Over?
 
   var body: some ToolbarContent {
@@ -234,13 +255,20 @@ struct DeckToolbar: ToolbarContent {
       KindPicker(kinds: [.image, .video], kind: kind).accessibilityIdentifier("dream-kind")
     }
     ToolbarItemGroup(placement: .primaryAction) {
-      Menu("Sort", systemImage: "arrow.up.arrow.down") {
-        Picker("Sort", selection: sort) {
-          Text("Mixed").tag(DeckView.Sort.mixed)
-          Text("Newest First").tag(DeckView.Sort.newest)
-          Text("Oldest First").tag(DeckView.Sort.oldest)
+      if empty {
+        StatusButton(dream: dream) { over = .status }
+      } else {
+        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+          Picker("Sort", selection: sort) {
+            Text("Mixed").tag(DeckView.Sort.mixed)
+            Text("Newest First").tag(DeckView.Sort.newest)
+            Text("Oldest First").tag(DeckView.Sort.oldest)
+          }
+          .pickerStyle(.inline)
+          if dream.deck.view.sort == .mixed {
+            Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
+          }
         }
-        .pickerStyle(.inline)
       }
       Button("Filters", systemImage: "line.3.horizontal.decrease") { over = .filters }
         .badge(dream.deck.view.filtered)
@@ -267,79 +295,6 @@ struct DeckToolbar: ToolbarContent {
       if sort == .mixed { view.seed = DeckView.newSeed() }
       dream.deck.view = view
     }
-  }
-}
-
-/// Where Dream leads, one tap away: what it is doing, this morning's picks, and what it works from.
-struct DeckStrip: View {
-  @Environment(Router.self) private var router
-  let dream: Dream
-  @Binding var over: DeckScreen.Over?
-
-  var body: some View { SlidingRow { row } }
-
-  private var row: some View {
-    let picks = dream.morning.value?.cards.count { !dream.deck.isOff($0) } ?? 0
-    return HStack(spacing: 8) {
-      Button { over = .status } label: {
-        Label(dream.state.value?.brief ?? "Status", systemImage: dream.state.value?.paused == true ? "pause.circle" : "gauge.with.dots.needle.50percent")
-      }
-      .accessibilityLabel("Status, \(dream.state.value?.summary ?? "")")
-      if picks > 0 { pill("Morning Picks", "sunrise", picks) { over = .morning } }
-      pill("Suggestions", "lightbulb", dream.suggestions) { router.open(.dreamSuggestions(project: nil)) }
-      pill("Projects", "folder") { router.open(.dreamProjects) }
-      if dream.tastes { pill("Taste", "sparkles") { router.open(.taste) } }
-      pill("Discards", "archivebox") { router.open(.dreamDiscards) }
-      if dream.deck.view.sort == .mixed { pill("Shuffle", "shuffle") { dream.deck.view.seed = DeckView.newSeed() } }
-    }
-    .buttonStyle(PillButton())
-    .fixedSize()
-    .padding(.horizontal, 16)
-  }
-
-  private func pill(_ title: String, _ symbol: String, _ count: Int = 0, _ open: @escaping () -> Void) -> some View {
-    Button(action: open) {
-      HStack(spacing: 4) {
-        Label(title, systemImage: symbol)
-        if count > 0 { Text(count, format: .number).foregroundStyle(.secondary).fontWeight(.semibold).monospacedDigit() }
-      }
-    }
-    .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
-  }
-}
-
-/// Something Taste suggests avoiding, asked once over the deck.
-struct AvoidBanner: View {
-  @Environment(\.accessibilityReduceMotion) private var calm
-  @Environment(\.dynamicTypeSize) private var type
-  let dream: Dream
-
-  var body: some View {
-    if dream.tastes, let ask = suggested {
-      let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-      row {
-        Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.").font(.subheadline)
-          .lineLimit(type.isAccessibilitySize ? nil : 3)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        HStack(spacing: 8) {
-          Button("Dismiss") { withAnimation(calm ? nil : .default) { dream.dismiss(ask) } }
-          Button("Confirm") {
-            withAnimation(calm ? nil : .default) { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
-          }
-        }
-        .buttonStyle(PillButton())
-        .fixedSize()
-      }
-      .padding(.horizontal, 16)
-      .padding(.bottom, 8)
-      .frame(maxWidth: 1100)
-      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-  }
-
-  private var suggested: TasteAsk? {
-    guard let taste = dream.taste.value else { return nil }
-    return taste.asks.first { ask in ask.suggested == true && !taste.preferences.dislikes.refs.contains { $0.id == ask.phrase } }
   }
 }
 
@@ -388,7 +343,7 @@ struct DeckFilters: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 460)
     #endif

@@ -124,6 +124,11 @@ extension View {
     #endif
   }
 
+  /// The system's own sheet at half height, which scrolling grows.
+  func drawer() -> some View {
+    presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+  }
+
   /// Says what was just done, with its Undo, for a few seconds over the screen's foot.
   func notices(_ dream: Dream) -> some View { modifier(Notices(dream: dream)) }
 
@@ -218,7 +223,7 @@ private struct Asking: ViewModifier {
           }
         }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 260)
     #endif

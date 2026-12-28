@@ -47,6 +47,7 @@ struct MorningPicks: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
     }
+    .drawer()
     #if os(macOS)
       .frame(width: 620, height: 620)
     #endif

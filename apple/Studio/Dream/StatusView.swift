@@ -29,13 +29,6 @@ extension DreamStateView {
     return "\(reason) · Resumes \(Calendar.current.isDateInToday(at) ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.relativeDay))"
   }
 
-  /// In a word or two, for the deck's strip.
-  var brief: String {
-    if paused { return "Paused" }
-    if pending > 0 { return "\(pending) on the Way" }
-    return error.isEmpty ? summary.components(separatedBy: " · ")[0] : "Status"
-  }
-
   /// The kinds Dream makes that have a daily limit.
   var kinds: [(kind: String, title: String, quota: DreamQuota)] {
     [("image", "Images", image, effective.images), ("video", "Videos", video, effective.videos)]
@@ -43,16 +36,20 @@ extension DreamStateView {
   }
 }
 
-/// What Dream is doing, and how much of today's limits it has used.
+/// What Dream is doing and has used of today's limits, what waits for an answer, and everywhere else it leads.
 struct StatusView: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(Router.self) private var router
   let dream: Dream
+  let morning: () -> Void
   @State private var withdrawing = false
 
   var body: some View {
     NavigationStack {
-      RemoteView(remote: dream.state) { state in
-        Form {
+      // Where it leads is there whether or not its state has come.
+      Form {
+        waiting
+        if let state = dream.state.value {
           Section {
             LabeledContent("Status", value: state.summary)
             LabeledContent("Ready", value: "\(counted(dream.deck.ready("image"), "Image")) · \(counted(dream.deck.ready("video"), "Video"))")
@@ -89,19 +86,69 @@ struct StatusView: View {
                 }
             }
           }
+        } else if let failure = dream.state.failure {
+          Section { LoadFailure(message: failure) { await dream.state.reload() } }
+        } else {
+          Section { ProgressView().frame(maxWidth: .infinity) }
         }
-        .formStyle(.grouped)
+        places
       }
+      .formStyle(.grouped)
       .navigationTitle("Status")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 460)
     #endif
+  }
+
+  /// What waits for an answer.
+  @ViewBuilder private var waiting: some View {
+    if dream.waitingAnswers > 0 {
+      Section("Waiting") {
+        if dream.picks > 0 { row("Morning Picks", "sunrise", dream.picks, morning) }
+        if dream.suggestions > 0 { row("Suggestions", "lightbulb", dream.suggestions) { leave(.dreamSuggestions(project: nil)) } }
+        if let ask = dream.avoiding {
+          Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.")
+          Button("Avoid") { withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } } }
+          Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
+        }
+      }
+    }
+  }
+
+  private var places: some View {
+    Section {
+      if dream.suggestions == 0 { row("Suggestions", "lightbulb") { leave(.dreamSuggestions(project: nil)) } }
+      row("Projects", "folder") { leave(.dreamProjects) }
+      if dream.tastes { row("Taste", "sparkles") { leave(.taste) } }
+      row("Discards", "archivebox") { leave(.dreamDiscards) }
+    }
+  }
+
+  private func leave(_ route: Route) {
+    dismiss()
+    router.open(route)
+  }
+
+  private func row(_ title: String, _ symbol: String, _ count: Int = 0, _ open: @escaping () -> Void) -> some View {
+    Button(action: open) {
+      LabeledContent {
+        HStack(spacing: 8) {
+          if count > 0 { Text(count, format: .number).monospacedDigit() }
+          Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+      } label: {
+        Label(title, systemImage: symbol)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
   }
 
   /// Today's share of a kind's cards from each part of the mix that gave any.

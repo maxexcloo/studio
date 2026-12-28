@@ -224,6 +224,7 @@ struct TasteReferencePicker: View {
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
       .asks($ask)
     }
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 520)
     #endif

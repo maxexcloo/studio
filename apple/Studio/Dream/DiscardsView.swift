@@ -203,7 +203,7 @@ private struct DeleteDiscards: View {
       #endif
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
     }
-    .presentationDetents([.medium])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 280)
     #endif
