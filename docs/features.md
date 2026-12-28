@@ -49,7 +49,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 
 ## Find Ideas
 
-- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing, Animate's as six small scenes paced to its **Length**. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
+- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing, Animate's as six different kinds of small scene, paced to its **Length**. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
 - **Templates:** ready-made changes and motions (lighting, film looks, camera moves, poses) that administrators can edit or extend in Administration › Templates.
 - **Prompt Ideas:** with an empty prompt, AI Tools suggests prompts informed by your Taste profile.
 - **More Like This:** writes fresh variations of an item's prompt and runs them.
@@ -64,7 +64,7 @@ Every item exposes the same action menus wherever it appears: gallery, viewer, C
 
 - **Edit:** describe a change, apply a template or suggestion, or open the picture in the composer.
 - **Paint Mask:** brush over the area to change while leaving the rest intact. **Select Subject** builds the mask automatically when Radiance serves a segmentation model.
-- **Animate & Extend:** turn an image into a video, or extend a clip from its last frame using a template, a suggestion or your own words. A length longer than the model makes in one go is made in parts, each continuing the last, and joined.
+- **Animate & Extend:** turn an image into a video, or extend a clip from its last frame using a template, a suggestion or your own words. What you leave open (what happens, the camera, any talk) differs from clip to clip. Clips run 8 seconds where the model can, unless you choose a **Length**. A length longer than the model makes in one go is made in parts, each continuing the last, and joined.
 - **Video Tools & Clip Editing:** transform any clip with **Back & Forth**, **Reverse**, **Slow Motion**, **Smooth Motion** or **Save Frame as Image**. When a video model accepts clip inputs, you can also edit a clip in plain words or with change templates.
 - **Recreate:** rerun on the same or another model (optionally keeping the seed), or ask the assistant to write a prompt from the picture itself.
 - **Upscale:** pick an upscaler model and factor, then inspect before and after under a split divider.
