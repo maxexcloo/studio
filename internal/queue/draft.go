@@ -288,12 +288,10 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
 		return false, err
 	}
-	for _, ref := range item.Settings.References {
-		if _, err := q.db.Media(ctx, a.ID, ref.ID); errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		} else if err != nil {
-			return false, err
-		}
+	if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, ErrSourceGone) {
+		return false, nil
+	} else if err != nil {
+		return false, err
 	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
 	made, err := q.db.MediaPromptHistory(ctx, a.ID, item.ID)
@@ -313,12 +311,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		if at := max(0, slices.Index(resolutions, item.Settings.Resolution)); at >= len(resolutions)-1 {
 			return false, nil
 		}
-		job, err := q.ReuseJob(item, Reuse{
+		job, err := q.ReuseJob(ctx, item, Reuse{
 			Prompt:   &prompt,
 			SameSeed: true,
 			Count:    1,
 			Enhance:  "off",
-			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg, References: item.Settings.References},
+			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg},
 		})
 		if err != nil {
 			return false, nil
@@ -345,12 +343,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if tw <= 0 || th <= 0 || tw*th <= item.Width*item.Height {
 		return false, nil
 	}
-	job, err := q.ReuseJob(item, Reuse{
+	job, err := q.ReuseJob(ctx, item, Reuse{
 		Prompt:   &prompt,
 		SameSeed: true,
 		Count:    1,
 		Enhance:  "off",
-		Settings: store.Settings{Size: targetSize, Negative: neg, References: item.Settings.References},
+		Settings: store.Settings{Size: targetSize, Negative: neg},
 	})
 	if err != nil {
 		return false, nil

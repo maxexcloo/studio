@@ -854,3 +854,52 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want no chat model free", written, problem, c.local())
 	}
 }
+
+// An edit or clip whose source is deleted says so on its own, before anything is written, and is
+// skipped among several.
+func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	a, err := f.DB.EnabledAccount(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, kept := generated(t, f, "a harbour"), generated(t, f, "a creek")
+	refs := fmt.Sprintf(`[{"id":%d,"role":"reference"}]`, source.ID)
+	edited, _ := recreate(t, f, queue.Reuse{Settings: store.Settings{References: []store.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
+	var item int64
+	for deadline := time.Now().Add(20 * time.Second); item == 0; time.Sleep(20 * time.Millisecond) {
+		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", edited[0].ID), "", nil, 200))
+		if len(job.Results) > 0 {
+			item = job.Results[0].ID
+		} else if time.Now().After(deadline) {
+			t.Fatalf("the edit ended %s", job.Status)
+		}
+	}
+	if _, err := f.DB.DeleteMedia(t.Context(), 1, source.ID); err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]queue.Reuse{"its own model": {}, "another model": {Model: radiancefake.InpaintModel}, "a recipe": {Recipe: true}} {
+		if jobs, skipped := recreate(t, f, r, item, kept.ID); len(jobs) != 1 || *jobs[0].ParentID != kept.ID || !slices.Equal(skipped, []int64{item}) {
+			t.Errorf("%s: ran %+v and skipped %v", name, jobs, skipped)
+		}
+		if _, _, err := f.Queue.Recreate(t.Context(), a, []int64{item}, r); err == nil || plugin.ToolRefusal(err) != queue.ErrSourceGone.Error() {
+			t.Errorf("%s: alone it fails with %v", name, err)
+		}
+	}
+	// The item itself is still there to edit.
+	if jobs, _ := recreate(t, f, queue.Reuse{Reference: true}, item); len(jobs) != 1 {
+		t.Errorf("an edit of it ran %+v", jobs)
+	}
+	for path, body := range map[string]string{
+		"/api/jobs":              fmt.Sprintf(`{"kind":"image","model":%q,"parentId":%d,"action":"recreate","request":{"prompt":"a creek","references":%s}}`, radiancefake.ImageModel, item, refs),
+		"/api/plugins/chat/more": fmt.Sprintf(`{"id":%d,"model":"fixture-chat"}`, item),
+		"/api/plugins/chat/edit": fmt.Sprintf(`{"id":%d,"model":"fixture-chat","mode":"recreate","change":"at dusk"}`, item),
+		"/api/plugins/compare/comparisons": fmt.Sprintf(`{"prompt":"a creek","sourceId":%d,"mediaIds":[%d],"variants":[{"kind":"image","model":%q,"settings":{"references":%s}}]}`,
+			item, item, radiancefake.ImageModel, refs),
+	} {
+		if got := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "POST", path, body, nil, 400)); got.Error != queue.ErrSourceGone.Error() {
+			t.Errorf("%s answers %q", path, got.Error)
+		}
+	}
+}

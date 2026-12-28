@@ -19,10 +19,12 @@ type Reuse struct {
 	Model   string   `json:"model,omitempty"`
 	Kind    string   `json:"kind,omitempty"`
 	// Settings change the item's, each one set replacing its own.
-	Settings  store.Settings `json:"settings,omitzero"`
-	Reference bool           `json:"reference,omitempty"`
-	SameSeed  bool           `json:"sameSeed,omitempty"`
-	Count     int            `json:"count,omitempty"`
+	Settings store.Settings `json:"settings,omitzero"`
+	// LoRAs, when set, run in place of the item's, none when empty.
+	LoRAs     *[]store.LoRA `json:"loras,omitempty"`
+	Reference bool          `json:"reference,omitempty"`
+	SameSeed  bool          `json:"sameSeed,omitempty"`
+	Count     int           `json:"count,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
 	// EnhanceAddOns are the Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
@@ -54,10 +56,12 @@ func (q *Queue) ProviderOf(kind, model string) store.Provider {
 	return store.ProviderRadiance
 }
 
-// ReuseJob builds the request for one item. The item's settings carry over only to the same
-// model and kind; the seed carries over only for Same Seed. A count sets an image job's result
+// ReuseJob builds the request for one item, which keeps the pictures and clips it was made from, as
+// an edit or animated clip is nothing without its source. The item's settings carry over only to the
+// same model; another of its kind takes its negative prompt, shape and length, fitted to that model,
+// and another kind none of them. The seed carries over only for Same Seed. A count sets an image job's result
 // count; without one the item's count carries over.
-func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
+func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
 		kind = r.Kind
@@ -81,7 +85,13 @@ func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		in.Negative, in.Seed, in.Count, in.References = item.Settings.Negative, item.Settings.Seed, item.Settings.Count, slices.Clone(item.Settings.References)
 	case model == item.Model:
 		in.Settings = item.Settings
-		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), nil
+		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), slices.Clone(item.Settings.References)
+	case !r.Reference:
+		moved, err := q.moved(ctx, item.Settings, model)
+		if err != nil {
+			return store.Job{}, err
+		}
+		in.Settings = moved
 	}
 	if !r.SameSeed {
 		in.Seed = nil
@@ -90,6 +100,9 @@ func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	changes, err := json.Marshal(r.Settings)
 	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
 		return store.Job{}, ErrInvalidJob
+	}
+	if r.LoRAs != nil {
+		in.LoRAs = slices.Clone(*r.LoRAs)
 	}
 	// A new size brings its own shape.
 	if r.Settings.Size != "" && r.Settings.Aspect == "" {
@@ -125,18 +138,49 @@ func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	return job, nil
 }
 
+// moved are what an item's run on another model of its kind keeps of its settings, within what that
+// model makes.
+func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (store.Settings, error) {
+	out := store.Settings{Negative: was.Negative, Seed: was.Seed, Size: was.Size, Aspect: was.Aspect, Seconds: was.Seconds, References: slices.Clone(was.References)}
+	card, _, err := q.knownCard(ctx, model)
+	if err != nil {
+		return out, err
+	}
+	params := map[string]json.RawMessage{}
+	if out.Size != "" {
+		params["size"], _ = json.Marshal(out.Size)
+		resize(card, params)
+		out.Size = ""
+		_ = json.Unmarshal(params["size"], &out.Size)
+	}
+	if l := videoLength(card); l != nil && out.Seconds != nil {
+		if frames := *out.Seconds * l.FPS; frames < float64(l.MinFrames)-1 || frames > float64(l.MaxFrames) {
+			out.Seconds = nil
+		}
+	}
+	return out, nil
+}
+
 // Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,
-// such as uploads with no prompt or model, unless it skips them all. A video run, or a cloud run,
+// such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
 func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
 	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
 		return nil, nil, ErrInvalidJob
 	}
-	jobs, skipped := []store.Job{}, []int64{}
+	jobs, skipped, none := []store.Job{}, []int64{}, ErrInvalidJob
 	for _, id := range ids {
 		item, err := q.db.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
+		}
+		if !r.Reference && (r.Kind == "" || r.Kind == item.Kind) && len(r.Settings.References) == 0 {
+			if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, ErrSourceGone) {
+				skipped, none = append(skipped, id), err
+				continue
+			} else if err != nil {
+				return nil, nil, err
+			}
 		}
 		runs := []Reuse{r}
 		if len(r.Prompts) > 0 {
@@ -152,7 +196,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		}
 		before := len(jobs)
 		for _, run := range runs {
-			job, err := q.ReuseJob(item, run)
+			job, err := q.ReuseJob(ctx, item, run)
 			if errors.Is(err, ErrInvalidJob) {
 				continue
 			}
@@ -172,7 +216,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		}
 	}
 	if len(jobs) == 0 {
-		return nil, nil, ErrInvalidJob
+		return nil, nil, none
 	}
 	return jobs, skipped, q.AdmitBatch(ctx, a, jobs, nil)
 }

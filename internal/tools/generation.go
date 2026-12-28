@@ -40,7 +40,11 @@ const (
 	maxToolResults = 500
 )
 
-type loraArgument struct {
+// LoRASchema is the tool argument that names LoRAs.
+const LoRASchema = `"loras":{"type":"array","description":"The LoRAs it runs with, from the loras tool for the model; [] for none.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number","description":"Omit for its Library default."}},"required":["name"]}}`
+
+// LoRAArgument is a LoRA as a tool names it, at its Library strength unless it gives one.
+type LoRAArgument struct {
 	Name     string   `json:"name"`
 	Strength *float64 `json:"strength,omitempty"`
 }
@@ -48,7 +52,7 @@ type loraArgument struct {
 // reuseSettings are the settings reuse changes, their LoRAs named as generate's are.
 type reuseSettings struct {
 	store.Settings
-	LoRAs []loraArgument `json:"loras"`
+	LoRAs []LoRAArgument `json:"loras"`
 }
 
 type generateArgs struct {
@@ -68,7 +72,7 @@ type generateArgs struct {
 	Muted          []int64        `json:"muted,omitempty"`
 	Mask           string         `json:"mask,omitempty"`
 	Song           int64          `json:"song,omitempty"`
-	LoRAs          []loraArgument `json:"loras,omitempty"`
+	LoRAs          []LoRAArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
 	Resolution     string         `json:"resolution,omitempty"`
 	Size           string         `json:"size,omitempty"`
@@ -173,8 +177,8 @@ func (s services) generationTools() map[string]plugin.Tool {
 `+recipeSchema+`,
 "kind":{"enum":["image","video","audio"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
-"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."}`+enhanceSuffix, ""),
-			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, on another model, or as a reference image."},
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+enhanceSuffix, ""),
+			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
@@ -986,14 +990,14 @@ func promptProblem(given []string) string {
 // loraModel is the chosen model when it lists every named LoRA or runs in the cloud, else the
 // kind's model that lists them all, of the tier when one is asked for, as firstFit prefers. The
 // chosen one stays when none does, for fitLoRAs to say why.
-func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []loraArgument) (string, error) {
+func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []LoRAArgument) (string, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
 	}
 	takes := func(model string) bool {
 		listed, err := s.Radiance.LoRANames(ctx, model)
-		return err == nil && !slices.ContainsFunc(loras, func(l loraArgument) bool { return !slices.Contains(listed, l.Name) })
+		return err == nil && !slices.ContainsFunc(loras, func(l LoRAArgument) bool { return !slices.Contains(listed, l.Name) })
 	}
 	if s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud || takes(chosen) {
 		return chosen, nil
@@ -1113,7 +1117,7 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 
 // loras are the LoRAs a tool names, each at the strength asked, else its Library record's, else
 // full, as Radiance applies it. Zero leaves one out.
-func loras(known library.LoRAs, asked []loraArgument) ([]store.LoRA, error) {
+func loras(known library.LoRAs, asked []LoRAArgument) ([]store.LoRA, error) {
 	var out []store.LoRA
 	for _, lora := range asked {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
@@ -1129,6 +1133,26 @@ func loras(known library.LoRAs, asked []loraArgument) ([]store.LoRA, error) {
 		return nil, err
 	}
 	return slices.DeleteFunc(out, func(l store.LoRA) bool { return l.Strength == 0 }), nil
+}
+
+// NamedLoRAs are the LoRAs a tool names for a model, refused where it doesn't take them; nil when it
+// named no list, which leaves them as they would be.
+func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []LoRAArgument) (*[]store.LoRA, error) {
+	if asked == nil {
+		return nil, nil
+	}
+	known, err := library.LoadLoRAs(ctx, s.Store)
+	if err != nil {
+		return nil, err
+	}
+	named, err := loras(known, asked)
+	if err != nil {
+		return nil, err
+	}
+	if model != "" {
+		err = services{s}.fitLoRAs(ctx, model, named)
+	}
+	return &named, err
 }
 
 // strengthsFit refuses, naming each, LoRA strengths outside the range their Library records give,
@@ -1939,14 +1963,12 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 	}
-	if len(args.Settings.LoRAs) > 0 {
-		known, err := library.LoadLoRAs(ctx, s.Store)
-		if err != nil {
-			return nil, err
-		}
-		if args.Settings.Settings.LoRAs, err = loras(known, args.Settings.LoRAs); err != nil {
-			return nil, err
-		}
+	named, err := NamedLoRAs(ctx, s.Services, args.Model, args.Settings.LoRAs)
+	if err != nil {
+		return nil, err
+	}
+	if named != nil {
+		args.Settings.Settings.LoRAs = *named
 	}
 	if args.Recipe != "" {
 		if args.Model != "" || args.Kind != "" {
@@ -1964,7 +1986,7 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
 		return nil, err
 	}
-	r := queue.Reuse{Recipe: args.Recipe != "", Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
+	r := queue.Reuse{Recipe: args.Recipe != "", LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if args.Swap != nil {
 		if args.Swap.From == "" {
 			return nil, invalid("give swap a from")

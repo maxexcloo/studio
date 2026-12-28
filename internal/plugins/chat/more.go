@@ -18,7 +18,7 @@ import (
 
 // MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
 // each with a freshly written variation of the source prompt. GenerationModel runs them on another
-// model of the item's kind than its own, keeping only the prompt.
+// model of the item's kind than its own, as Reuse does.
 type MoreInput struct {
 	ID              int64  `json:"id"`
 	Scope           string `json:"scope,omitempty"`
@@ -55,6 +55,9 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	}
 	if strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
 		return nil, fmt.Errorf("%w: this item has no prompt to vary", errInput)
+	}
+	if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
+		return nil, err
 	}
 	if _, err := s.model(ctx, a, input.Model); err != nil {
 		return nil, err
@@ -118,7 +121,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	}
 	jobs, writer := []store.Job{}, cmp.Or(writers.Last(), input.Model)
 	for _, prompt := range variations {
-		job, err := s.Queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff,
+		job, err := s.Queue.ReuseJob(ctx, item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff,
 			History: func(prompt string) store.PromptHistory {
 				return made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: store.StepVaried, Model: writer, Prompt: prompt, Negative: item.Settings.Negative})
 			}})

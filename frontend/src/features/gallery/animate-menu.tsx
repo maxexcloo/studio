@@ -38,11 +38,11 @@ function useAnimateSettings() {
         "Model",
         <Icon of={FileCog} />,
         [
-          { label: choices.videoUnset(items), value: "" },
+          { label: choices.unpicked(items, "animate"), value: "" },
           ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
         ],
-        choices.videoChoice(),
-        choices.setVideoModel,
+        choices.picked(items, "animate", video),
+        (id) => choices.setModel(items, "animate", id ?? ""),
       );
     const length = choice(
       "Length",
@@ -100,8 +100,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu, Extend on a clip, which it continues: Length, Model, Modifiers and Review
- * Prompt; the Library's templates and Custom…; the assistant's motion ideas; then Animate (or
+ * An item's Animate menu, Extend on a clip, which it continues: Length, Model, LoRAs, Modifiers and
+ * Check Prompt; the Library's templates and Custom…; the assistant's motion ideas; then Animate (or
  * Extend) in Composer.
  * Without the assistant a template animates with its own video direction.
  */
@@ -110,6 +110,7 @@ export function useAnimateMenu(
   animating: ReturnType<typeof useAnimateRun>,
   suggestions: ReturnType<typeof useSuggestions>,
   compose: (m: StoreMedia) => void,
+  loras: (m: StoreMedia) => MenuItem[],
 ) {
   const { writing } = jobs;
   const choices = useItemChoices(),
@@ -152,6 +153,7 @@ export function useAnimateMenu(
       m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
       ...animating.settings(m),
+      ...loras(m),
       ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
       ...ideaSections(
         templateGroups(themes(), (t) => ({

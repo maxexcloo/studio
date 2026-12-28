@@ -13,7 +13,7 @@ import { Select } from "../../../ui/select";
 import { ModelSelect } from "../model-select";
 import { useChatModelLists } from "./config-choices";
 
-type ModelKey = "imageModel" | "videoModel" | "textModel";
+type ModelKey = "editModel" | "imageModel" | "videoModel" | "textModel";
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const SECONDS = [0, 5, 8, 10, 15];
 const seconds = (n: number) => `${n} Seconds`;
@@ -35,7 +35,7 @@ type ModelProps = {
  * What new work starts with, A–Z, under the same names for Studio and for one account: the
  * models, Radiance's and the cloud's as the composer lists them, and the counts and lengths. An
  * account's unset value follows Studio's; Studio's means the first ready model, one image and the
- * model's own length. Edits have no row: the Edit menu keeps its own model.
+ * model's own length. Only an account has an Edit Model, which Automatic picks to suit each picture.
  */
 export function DefaultRows(props: ModelProps) {
   const me = useMe();
@@ -50,6 +50,15 @@ export function DefaultRows(props: ModelProps) {
   ) => (props.account && studioValue ? `Default · ${name(studioValue)}` : studioLabel);
   return (
     <>
+      <Show when={props.account && !props.modelsOnly}>
+        <ModelRow
+          {...props}
+          name="editModel"
+          label="Edit Model"
+          hint="Edits start on this model."
+          models={media.known("image").filter((m) => m.caps.edit)}
+        />
+      </Show>
       <Show when={!props.modelsOnly}>
         <Row
           label="Image Count"
@@ -129,7 +138,7 @@ function ModelRow(
   const modelName = useModelName();
   const studio = useStudioDefaults();
   const unset = () => {
-    const studioModel = props.account && studio.data?.[props.name];
+    const studioModel = props.account && props.name !== "editModel" && studio.data?.[props.name];
     if (studioModel) return line("Default", name(studioModel));
     const model = props.automatic && name(props.automatic);
     // A gateway's router, named Auto, chooses by the work itself, so it names no model.

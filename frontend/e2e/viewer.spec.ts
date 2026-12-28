@@ -131,11 +131,11 @@ test("The viewer's More menu lists Similar as a row of its own, and Recreate hol
   await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
 });
 
-test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
+test("Edit's Model is kept for its item alone", async ({ page, request, browserName }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
   const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });
-  const prompt = unique("A remembered jetty");
+  const prompt = unique("A kept jetty");
   await generate(request, { prompt, count: 2 });
   const [first, second] = await matching(request, prompt);
   await open(page, "/images");
@@ -163,7 +163,8 @@ test("Edit's Model is remembered across items", async ({ page, request, browserN
   }).toPass();
   await edit.click();
   await pick(page, "Model");
-  await expect(model).toBeChecked();
+  await expect(page.getByRole("menuitemradio", { name: /^Automatic/ })).toBeChecked();
+  await expect(model).not.toBeChecked();
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({

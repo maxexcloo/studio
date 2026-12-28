@@ -55,7 +55,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"description":"Images of each prompt on each model."},
 "scout":{"type":"boolean","description":"Make two images on each model, then hold the rest until the user chooses which models continue. Use it for large runs."}},"required":["prompts","models"]},
 "models":{"type":"array","items":{"type":"string"},"description":"continue: the models that make the rest; what waits for the others is dropped, and with none all of it is. Never choose for the user."},
-"media":{"type":"array","items":{"type":"integer"},"minItems":2,"description":"run: compare these gallery images as they are, instead of making new ones."},
+"media":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"run: compare these gallery items as they are: two or more images alone, or beside the variants made, such as the source with other LoRAs or models on its seed."},
 "choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
 "winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
@@ -96,10 +96,10 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	switch args.Action {
 	case "run":
 		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, Matrix: args.Matrix, MediaIDs: args.Media}
-		if len(args.Media) > 0 {
+		if len(args.Media) > 0 && len(args.Variants) == 0 && args.Vary == nil {
 			out, err := s.fromMedia(ctx, a, input)
 			if errors.Is(err, errInput) {
-				return nil, plugin.ToolError{Message: "Give 2 or more distinct gallery images, without variants, vary or source"}
+				return nil, plugin.ToolError{Message: "Give 2 or more distinct gallery images without a source, or variants or vary to make beside them"}
 			}
 			return out, err
 		}
@@ -131,7 +131,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 				return nil, err
 			}
 		}
-		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, Matrix: args.Matrix}, nil)
+		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, Matrix: args.Matrix, MediaIDs: args.Media}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 or more variants of image or video models, one axis to vary, or a matrix of prompts and models"}
 		}

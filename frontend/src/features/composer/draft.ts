@@ -25,6 +25,8 @@ import { readSaved, shareDrafts } from "./saved-draft";
 export const randomSeed = () => Math.floor(Math.random() * 4e9);
 
 export type Kind = "image" | "video" | "audio";
+/** The most LoRAs a run takes. */
+export const MAX_LORAS = 8;
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
 export type Compare = {
   axis: "model" | "seed" | "lora" | "prompt" | "size" | "matrix";

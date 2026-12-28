@@ -1,54 +1,48 @@
 import { expect, generate, open, test, unique } from "./fixtures";
 import { pick, viewerAction, viewerReady } from "./helpers";
 
-test.describe("Animate on a cloud model", () => {
-  // The Model choice is the account's, so it goes back to Studio's default for the other specs.
-  // Only after this case: the file's cases run side by side, and a reset after another would undo
-  // the choice here before it runs.
-  test.afterEach(async ({ request }) => {
-    await request.patch("/api/preferences", { data: { videoModel: "" } });
+test("An image's Animate offers the cloud's video models and queues on the cloud @shared", async ({
+  page,
+  request,
+}) => {
+  const [id] = (await generate(request, { prompt: unique("A lighthouse at dusk") })).results;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "Animate");
+  // Suggestions landing meanwhile leave the menu's rows still while the submenu is open.
+  const menu = page.getByRole("menu", { name: "Animate", exact: true });
+  await pick(page, "Model");
+  const model = page.getByRole("menuitemradio", {
+    name: "Grok Imagine Video 1.5 Lite",
+    exact: true,
   });
-
-  test("An image's Animate offers the cloud's video models and queues on the cloud @shared", async ({
-    page,
-    request,
-  }) => {
-    const [id] = (await generate(request, { prompt: unique("A lighthouse at dusk") })).results;
-    await open(page, `/images/${id}`);
-    await viewerReady(page);
-    await viewerAction(page, "Animate");
-    // Suggestions landing meanwhile leave the menu's rows still while the submenu is open.
-    const menu = page.getByRole("menu", { name: "Animate", exact: true });
-    await pick(page, "Model");
-    const model = page.getByRole("menuitemradio", {
-      name: "Grok Imagine Video 1.5 Lite",
-      exact: true,
-    });
-    await model.click();
-    await expect(model).toBeChecked();
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeHidden();
-    await viewerAction(page, "Animate");
-    await pick(page, "Custom…");
-    const dialog = page.getByRole("dialog", { name: "Custom Motion" });
-    await dialog.getByRole("textbox", { name: "Motion" }).fill("the light turns slowly");
-    await dialog.getByRole("button", { name: "Animate", exact: true }).click();
-    // Check Prompt is on by default, so the assistant's motion prompt waits for Run.
-    await page
-      .getByRole("dialog", { name: "Check Prompt" })
-      .getByRole("button", { name: "Run", exact: true })
-      .click();
-    let job: { id: number; provider: string } | undefined;
-    await expect(async () => {
-      const jobs = (await (await request.get("/api/jobs")).json()) as {
-        items: { id: number; parentId?: number; model: string; provider: string }[];
-      };
-      job = jobs.items.find((j) => j.parentId === id && j.model === "grok-imagine-video-1.5-lite");
-      expect(job?.provider).toBe("cloud");
-    }).toPass();
-    // The fake gateway holds it running; cancelling keeps it out of other specs' queue counts.
-    await request.delete(`/api/jobs/${job!.id}`);
-  });
+  await model.click();
+  await expect(model).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await viewerAction(page, "Animate");
+  await pick(page, "Custom…");
+  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
+  await dialog.getByRole("textbox", { name: "Motion" }).fill("the light turns slowly");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  // Check Prompt is on by default, so the assistant's motion prompt waits for Run.
+  await page
+    .getByRole("dialog", { name: "Check Prompt" })
+    .getByRole("button", { name: "Run", exact: true })
+    .click();
+  let job: { id: number; provider: string } | undefined;
+  await expect(async () => {
+    const jobs = (await (await request.get("/api/jobs")).json()) as {
+      items: { id: number; parentId?: number; model: string; provider: string }[];
+    };
+    job = jobs.items.find((j) => j.parentId === id && j.model === "grok-imagine-video-1.5-lite");
+    expect(job?.provider).toBe("cloud");
+  }).toPass();
+  // The fake gateway holds it running; cancelling keeps it out of other specs' queue counts.
+  await request.delete(`/api/jobs/${job!.id}`);
+  // The menu's model is for this item, so the account's default stays as it was.
+  const saved = (await (await request.get("/api/preferences")).json()) as { videoModel?: string };
+  expect(saved.videoModel ?? "").toBe("");
 });
 
 test("A cloud image model makes several images as jobs of one run @shared", async ({

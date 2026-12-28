@@ -65,3 +65,46 @@ func TestAMatrixHoldsTheRestUntilItsModelsAreChosen(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", path+"/continue", `{"models":[]}`, nil, 409).Body.Close()
 }
+
+// Trying LoRAs or models on an item compares them beside it, running only what is new.
+func TestAComparisonShowsTheOriginalBesideItsVariants(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	item := generated(t, f, "a gum tree")
+	const url = "/api/plugins/compare/comparisons"
+	run := apitest.ReadJSON[struct {
+		ID     int64
+		JobIDs []int64
+	}](t, apitest.Request(t, f, "POST", url, fmt.Sprintf(`{"prompt":"a gum tree","sourceId":%d,"mediaIds":[%d],"variants":[{"kind":"image","model":%q,"label":"Ink"}]}`,
+		item.ID, item.ID, radiancefake.InpaintModel), nil, 202))
+	got := apitest.ReadJSON[struct {
+		Variants []struct {
+			Position     int
+			Label, Model string
+			JobID        *int64
+			Media        []struct{ ID int64 }
+		}
+	}](t, apitest.Request(t, f, "GET", fmt.Sprint(url, "/", run.ID), "", nil, 200))
+	if len(run.JobIDs) != 1 || len(got.Variants) != 2 || got.Variants[0].JobID != nil || len(got.Variants[0].Media) != 1 || got.Variants[0].Media[0].ID != item.ID ||
+		got.Variants[1].Position != 1 || got.Variants[1].Label != "Ink" || got.Variants[1].JobID == nil {
+		t.Fatalf("the original beside its variant: %+v %+v", run, got)
+	}
+	apitest.Request(t, f, "POST", url, fmt.Sprintf(`{"prompt":"a gum tree","mediaIds":[%d],"variants":[{"kind":"video","model":%q}]}`, item.ID, radiancefake.VideoModel), nil, 400).Body.Close()
+}
+
+// An edit or animation runs with the LoRAs its menu names.
+func TestEditAndAnimateRunTheLoRAsNamed(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	item := generated(t, f, "a gum tree")
+	type queued struct{ Jobs []struct{ ID int64 } }
+	edited := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/plugins/chat/edit", fmt.Sprintf(
+		`{"id":%d,"model":"fixture-chat","loras":[{"name":%q,"strength":0.8}],"change":"fixture:reply {\"prompt\":\"a gum tree at dusk\"}"}`, item.ID, radiancefake.Adapter), nil, 202))
+	animated := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate", fmt.Sprintf(
+		`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"loras":[{"name":%q,"strength":0.8}],"prompt":"the branches sway"}`, item.ID, radiancefake.VideoModel, radiancefake.Adapter), nil, 202))
+	for _, job := range []int64{edited.Jobs[0].ID, animated.Jobs[0].ID} {
+		if got, want := string(apitest.RequestOf(t, f, job)["loras"]), fmt.Sprintf(`["%s:0.8"]`, radiancefake.Adapter); got != want {
+			t.Errorf("job %d ran %s, want %s", job, got, want)
+		}
+	}
+}

@@ -22,6 +22,8 @@ type EditInput struct {
 	Context         string `json:"context,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	Count           int    `json:"count,omitempty"`
+	// LoRAs run the change, none when empty; unset keeps the item's own on its own model.
+	LoRAs *[]store.LoRA `json:"loras,omitempty"`
 }
 
 type editResult struct {
@@ -48,6 +50,11 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	if item.Kind != "image" && item.Kind != "video" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image or video"}
+	}
+	if input.Mode == "recreate" {
+		if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
+			return editResult{}, err
+		}
 	}
 	if input.GenerationModel == "" && input.Mode == "edit" && item.Kind == "image" {
 		prefs, err := s.Store.Preferences(ctx, a.ID)
@@ -104,7 +111,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {
-		reuse := queue.Reuse{Settings: shape, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
+		reuse := queue.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
 			History: func(prompt string) store.PromptHistory { return steps(store.StepVaried, prompt) }}
 		if input.Mode == "edit" {
 			reuse.Reference = true
@@ -118,7 +125,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
-	reuse := queue.Reuse{Settings: shape, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
+	reuse := queue.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
 		History: func(prompt string) store.PromptHistory { return steps(store.StepChanged, prompt) }}
 	if input.Mode == "edit" {
 		reuse.Reference = true

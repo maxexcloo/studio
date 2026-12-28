@@ -38,56 +38,44 @@ const VIDEO_EDITS = [
   ["Smooth Motion", "smooth", Waves, "Doubles the frame rate."],
 ] as const;
 
-/** The settings an image is edited with, as its Edit menu's rows: Model, where there are several. */
+/** The model an item is edited on, as its Edit menu's row, where there are several. */
 export function useEditSettings() {
   const choices = useItemChoices(),
     modelName = useModelName(),
     media = useMediaModels();
   return (m: StoreMedia): MenuItem[] => {
-    const editors = offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
+    const editors =
+      m.kind === "video"
+        ? choices.clipEditors(m)
+        : offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
     const model = (items: StoreMedia[]) =>
       choice(
         "Model",
         <Icon of={FileCog} />,
         [
-          { label: choices.editUnset(items), value: "" },
+          { label: choices.unpicked(items, "edit"), value: "" },
           ...byFamily(
             editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
             (x) => ({ label: x.name, value: x.id }),
           ),
         ],
-        choices.editChoice(),
-        choices.setEditModel,
+        choices.picked(items, "edit", editors),
+        (id) => choices.setModel(items, "edit", id ?? ""),
       );
     return editors.length > 1 ? [{ ...model([m]), several: ({ items }) => model(items) }] : [];
   };
 }
 
 /**
- * The video model a clip's change runs on: its own where it takes a clip, else the Animate menu's,
- * else the first ready one; none while no video model takes a clip.
- */
-export function useClipEditor() {
-  const choices = useItemChoices(),
-    media = useMediaModels();
-  return (m: StoreMedia) => {
-    const takers = offered(media.loaded("video")).filter((x) => !!x.caps.videoClips);
-    return (
-      takers.find((x) => x.id === m.model) ??
-      takers.find((x) => x.id === choices.videoModel(m)) ??
-      firstReady(takers)
-    )?.id;
-  };
-}
-
-/**
- * An item's Edit menu. An image: Model and Check Prompt; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer and Iterate. A video: Check Prompt, the change templates and
+ * An item's Edit menu. An image: Model, LoRAs and Check Prompt; the change templates A–Z and Custom…; the assistant's
+ * suggestions and Refresh; then the composer and Iterate. A video: the same settings, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
   options: Options;
   suggestions: ReturnType<typeof useSuggestions>;
+  /** The LoRAs setting, under Model. */
+  loras: (m: StoreMedia) => MenuItem[];
   templates: () => LibraryTemplate[];
   writing: () => boolean;
   /** `now` runs it without a review, as each of a selection does. */
@@ -105,8 +93,7 @@ export function useEditMenu(ctx: {
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame(),
-    takesReferences = useTakesReferences(),
-    clipEditor = useClipEditor();
+    takesReferences = useTakesReferences();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   // The change templates for an action, run by the assistant, and Custom…; none without it.
   const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
@@ -155,7 +142,14 @@ export function useEditMenu(ctx: {
         : undefined,
   });
   const video = (m: StoreMedia, added: MenuItem[]): MenuItem[] => [
-    ...(clipEditor(m) ? [...reviewing(), ...changes(m, { options: [], refresh: [] })] : []),
+    ...(choices.clipModel(m)
+      ? [
+          ...settings(m),
+          ...ctx.loras(m),
+          ...reviewing(),
+          ...changes(m, { options: [], refresh: [] }),
+        ]
+      : []),
     ...byLabel([
       ...VIDEO_EDITS.map(([label, id, of, description]) => ({
         label,
@@ -164,7 +158,7 @@ export function useEditMenu(ctx: {
         ...onEach(m, (x) => videoEdit.mutate({ id: x.id, edit: id }).catch(noop)),
       })),
       ...added,
-    ]).map((row, i) => ({ ...row, divider: i === 0 && !!clipEditor(m) })),
+    ]).map((row, i) => ({ ...row, divider: i === 0 && !!choices.clipModel(m) })),
     // Its frame's two rows are one group, whichever leads it.
     ...[
       reference(m),
@@ -193,6 +187,7 @@ export function useEditMenu(ctx: {
     const ideas = ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     return [
       ...settings(m),
+      ...ctx.loras(m),
       ...reviewing(),
       ...changes(m, ideas),
       ...group(

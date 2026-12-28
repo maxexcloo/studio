@@ -87,7 +87,7 @@ test("An item is saved as a recipe, which another runs with @shared", async ({ p
   await searchFor(page, second, 1);
   await tile(page, other!).click({ button: "right" });
   await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
-  await item(page, /^Run With Recipe/).click();
+  await item(page, /^Try a Recipe/).click();
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
   await item(page, new RegExp(`^${name}`)).click();
   expect((await sent).postDataJSON()).toMatchObject({

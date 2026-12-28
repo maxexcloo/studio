@@ -35,6 +35,8 @@ export type Choose = {
   action: string;
   /** The choices in order, a section starting a heading and a divider an unheaded group, as in a menu. */
   options: { label: string; hint?: string; section?: string; divider?: boolean; run: () => void }[];
+  /** Takes the places of all those ticked at once, in place of running each. */
+  together?: (at: number[]) => void;
 };
 
 const [ask, setAsk] = createSignal<Ask>();
@@ -80,23 +82,31 @@ export const chooseMany = (c: Choose) => {
 };
 
 /**
- * Choose…, after a menu's model rows: a dialog ticks any of them, in the menu's order and
- * sections, then runs each one ticked.
+ * Choose…, after a menu's rows: a dialog ticks any of them, in the menu's order and sections, then
+ * runs each one ticked, or hands them all to `together`.
  */
-export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
+export const chooseRows = <R extends MenuItem>(
+  title: string,
+  action: string,
+  rows: R[],
+  together?: (picked: R[]) => void,
+): MenuItem => ({
   label: "Choose…",
-  onSelect: () =>
+  onSelect: () => {
+    const usable = rows.filter((r) => r.onSelect && !r.disabled);
     chooseMany({
-      title: "Choose Models",
+      title,
       action,
-      options: rows
-        .filter((r) => r.onSelect && !r.disabled)
-        .map((r) => ({
-          label: r.label,
-          hint: r.hint,
-          section: r.section,
-          divider: r.divider,
-          run: r.onSelect!,
-        })),
-    }),
+      options: usable.map((r) => ({
+        label: r.label,
+        hint: r.hint,
+        section: r.section,
+        divider: r.divider,
+        run: r.onSelect!,
+      })),
+      together: together && ((at) => together(at.map((i) => usable[i]!))),
+    });
+  },
 });
+export const chooseModels = (action: string, rows: MenuItem[]) =>
+  chooseRows("Choose Models", action, rows);

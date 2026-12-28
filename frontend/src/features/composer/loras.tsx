@@ -11,9 +11,9 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { toast } from "../../ui/toast";
-import { draft, updateDraft } from "./draft";
+import { draft, MAX_LORAS, updateDraft } from "./draft";
 import { LoraChoices } from "./lora-choices";
-import { LoraStack, MAX } from "./lora-stack";
+import { LoraStack } from "./lora-stack";
 import { LoraStacks } from "./lora-stacks";
 import { PickerColumns, PickerSwitch } from "./picker";
 import { editing, useCurrent } from "./submit";
@@ -34,7 +34,7 @@ export function addLoraToDraft(
       {
         name: pick.name,
         strength: pick.strength ?? loraStrength(info),
-        enabled: enabled < MAX,
+        enabled: enabled < MAX_LORAS,
         triggers: pick.triggers ?? info?.triggers,
       },
     ],
@@ -152,7 +152,7 @@ function Picker(props: {
       const before = stack();
       const added = (loras ?? [])
         .filter((p) => usable(p.name) && !before.some((s) => s.name === p.name))
-        .slice(0, Math.max(0, MAX - enabled()));
+        .slice(0, Math.max(0, MAX_LORAS - enabled()));
       if (!added.length) return void toast("No new LoRAs fit this prompt.");
       updateDraft({
         loras: [
