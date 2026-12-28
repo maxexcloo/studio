@@ -1,7 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide";
-import { createMemo, createSignal, For, omit, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
 import { desktop, standalone } from "../lib/viewport";
@@ -9,7 +9,7 @@ import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
-import { type Batch, redLast } from "./menu-items";
+import { type Batch, redLast, useSubmenu } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -161,7 +161,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
         let backdrop: HTMLElement | undefined;
         // A link's modified click is the browser's, such as a new tab, so it runs nothing here.
         let modified = false;
-        onSettled(() => void (item().items || item().onOpen?.()));
+        const submenu = useSubmenu(item);
         const mods = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
         const closeSub = () => setSubOpen(false);
         // A phone drills in, and Back steps up one level.
@@ -243,7 +243,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
             <Show when={item().section}>
               <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item().section}</p>
             </Show>
-            <Show when={item().items} fallback={itemRow()}>
+            <Show when={submenu()} fallback={itemRow()}>
               {(sub) => (
                 // A phone has no room beside the menu, so the submenu takes its place: the menu hides while one is open (`PANEL`).
                 <DropdownMenu.Sub
