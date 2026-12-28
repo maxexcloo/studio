@@ -75,7 +75,7 @@ struct AskChat: AppIntent {
     let line = message.split(separator: "\n").first.map(String.init) ?? ""
     let chat = try await client.send(API.postChatConversations(body: ChatNewConversationInput(model: model, title: CallWords.clip(line, 80))))
     if !servers.isEmpty { _ = try await client.send(API.putChatConversations(id: chat.id, body: ChatConversationEditInput(servers: servers))) }
-    _ = try await client.send(API.postChatConversationsMessages(id: chat.id, body: ChatNewMessageInput(content: message, model: model)))
+    _ = try await client.send(API.postChatConversationsMessages(id: chat.id, body: ChatNewMessageInput(content: message, model: model, timeZone: TimeZone.current.identifier)))
     Inbox.shared.link = URL(string: "studio://chat/\(chat.id)")
     return .result()
   }

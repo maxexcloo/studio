@@ -282,7 +282,7 @@ final class ChatBox {
         ChatNewMessageInput(
           content: words + pasted.joined(),
           files: items.compactMap { if case .file(let id, _) = $0.content { id } else { nil } },
-          images: items.compactMap(\.picture), model: model.id, steer: steering ? true : nil))
+          images: items.compactMap(\.picture), model: model.id, steer: steering ? true : nil, timeZone: TimeZone.current.identifier))
       if text.isEmpty { store.unsent.save(thread.id) }
     } catch {
       if case StudioError.refused(_, let message, let field?) = error {

@@ -346,6 +346,10 @@ final class ChatThread {
     case .chatConversationChanged(let changed) where changed.id == id:
       conversation = changed
       build()
+    case .chatDraftDropped(let dropped) where dropped.conversationId == id:
+      // Studio starts the reply again, on the same turn.
+      draft = ("", "", draft.turn, .now)
+      clearReply()
     case .chatTurn(let turn) where turn.conversationId == id:
       if turn.status != "running" { endDraft() }
       if conversation?.turn == turn.turn {
@@ -415,7 +419,7 @@ final class ChatThread {
     await answer(
       API.putChatConversationsMessages(
         id: id, messageId: message.id,
-        body: ChatEditedMessageInput(content: text, files: message.files.map(\.id), images: message.images, model: model?.id)))
+        body: ChatEditedMessageInput(content: text, files: message.files.map(\.id), images: message.images, model: model?.id, timeZone: TimeZone.current.identifier)))
   }
 
   /// Copies the chat up to a message into a new one, whose ID it returns.
@@ -442,7 +446,7 @@ final class ChatThread {
 
   /// Sends words of the app's own, such as Don't Allow.
   func say(_ text: String) async -> Bool {
-    await answer(API.postChatConversationsMessages(id: id, body: ChatNewMessageInput(content: text)))
+    await answer(API.postChatConversationsMessages(id: id, body: ChatNewMessageInput(content: text, timeZone: TimeZone.current.identifier)))
   }
 
   func send(_ message: ChatNewMessageInput) async throws {
