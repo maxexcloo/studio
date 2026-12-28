@@ -1,6 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 
-import { expect, isPhone, open, settled, test, unique } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 import { closeFilters, onePage, pickFilter, shown, tab } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
@@ -571,11 +571,12 @@ test("The collapsed composer centres its prompt vertically in the bar", async ({
 
 test("A phone loading on the composer opens it at its full height", async ({ page }) => {
   test.skip(!isPhone(page), "Desktop's composer is its dock");
-  // Late, as they are on a slow connection.
-  await page.route(/\/api\/models(\?|$)/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await route.continue();
-  });
+  // Its chips arrive over a few frames unless motion is reduced.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Later than the sheet, as they are on a slow connection.
+  const loading = page.getByRole("dialog").getByText("Loading Models", { exact: true });
+  const late = (route: Route) => loading.waitFor().then(() => route.continue());
+  await page.route(/\/api\/models(\?|$)/, late, { times: 1 });
   await page.addInitScript(() => {
     const heights = new Set<number>();
     Object.assign(window, { heights });
@@ -587,12 +588,10 @@ test("A phone loading on the composer opens it at its full height", async ({ pag
     requestAnimationFrame(look);
   });
   await open(page, "/create");
-  await expect(
-    page.getByRole("dialog").getByRole("group", { name: "Generation Actions", exact: true }),
-  ).toBeVisible();
-  await settled(page);
-  const heights = await page.evaluate(() => [
-    ...(window as unknown as { heights: Set<number> }).heights,
-  ]);
+  await expect(page.getByRole("button", { name: "Compare", exact: true })).toBeVisible();
+  const heights = await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    return [...(window as unknown as { heights: Set<number> }).heights];
+  });
   expect(heights).toHaveLength(1);
 });
