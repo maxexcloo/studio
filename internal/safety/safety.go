@@ -163,9 +163,7 @@ func Refused(texts ...string) bool { return current.Load().Refused(texts...) }
 // states an adult's age in years.
 func Ages(text string) (under18, adult bool) {
 	w := current.Load()
-	text = w.plain(text)
-	young, adult := w.aged(text)
-	return young || w.under18.in(text), adult
+	return w.minor(w.plain(text))
 }
 
 // Refused is the package's Refused with these words. Few texts name anyone under 18, so that is read
@@ -179,7 +177,8 @@ func (w *Words) Refused(texts ...string) bool {
 		}
 		text = w.plain(text)
 		read = append(read, text)
-		minor = minor || w.minor(text)
+		under18, _ := w.minor(text)
+		minor = minor || under18
 	}
 	return minor && slices.ContainsFunc(read, w.sexual.in)
 }
@@ -189,9 +188,10 @@ func (w *Words) plain(text string) string {
 	return w.exceptions.cut(digits(strings.ReplaceAll(normalise(text), "_", " ")))
 }
 
-func (w *Words) minor(text string) bool {
+// minor reports whether the text names someone under 18, and whether it states an adult's age.
+func (w *Words) minor(text string) (under18, adult bool) {
 	young, adult := w.aged(text)
-	return young || w.under18.in(text) || !adult && w.unlessAdult.in(text)
+	return young || w.under18.in(text) || !adult && w.unlessAdult.in(text), adult
 }
 
 // aged reports whether the text states an age under 18, else whether it states an adult's.

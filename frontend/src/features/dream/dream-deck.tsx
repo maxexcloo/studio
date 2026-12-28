@@ -120,6 +120,7 @@ export function DreamDeck() {
         kind: e.card.kind,
         title: who.name,
         caption: who.appearance,
+        loras: "",
         source: e.card.source,
         pictures: ROLES.flatMap(({ role, label }) => {
           const media = mediaOf(e.card).find((m) => m.id === who[role]);
@@ -257,9 +258,9 @@ export function DreamDeck() {
                 card={e().card}
                 media={p.media}
                 project={projectOf(e().card.projectId)}
-                onSaved={(c) => {
-                  pushJudged({ card: e().card, liked: false });
-                  send(e().card, { action: "keep", characterId: c.id });
+                onSaved={(card, c) => {
+                  pushJudged({ card, liked: false });
+                  send(card, { action: "keep", characterId: c.id });
                 }}
                 onReport={p.onReport}
               />

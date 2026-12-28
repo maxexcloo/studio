@@ -103,7 +103,18 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
 	apitest.Request(t, f, "POST", fmt.Sprintf("%s/cards/%d/more", dreamAPI, c.ID), "{}", nil, 409).Body.Close()
 
+	taught := func(want bool) {
+		t.Helper()
+		var n int
+		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM taste_asks WHERE source=? AND kind='want'", fmt.Sprint("dream:", c.ID)).Scan(&n)
+		}); err != nil || (n > 0) != want {
+			t.Errorf("the card taught %d wants, want any: %v (%v)", n, want, err)
+		}
+	}
+
 	apitest.Request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
+	taught(true)
 	saved := savedCharacters(t, f)
 	if len(saved) != 1 {
 		t.Fatalf("a liked character should be saved: %+v", saved)
@@ -113,6 +124,7 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		t.Fatalf("saved %+v, want %+v with their pictures in the gallery", saved[0], who)
 	}
 	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	taught(false)
 	if saved := savedCharacters(t, f); len(saved) != 0 || len(galleryIDs(t, f)) != gallery || len(characterCards(t, f)) != 1 {
 		t.Fatalf("undo should take them back: %+v", saved)
 	}
@@ -122,6 +134,23 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		t.Fatalf("a dislike should drop them: %+v", saved)
 	}
 	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+
+	// Accept teaches as Like does, and Undo takes that back too.
+	apitest.Request(t, f, "PUT", verdict, `{"action":"keep"}`, nil, 204).Body.Close()
+	taught(true)
+	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	taught(false)
+
+	// A card saves only the account's own character in its place.
+	other, err := f.DB.SignIn(t.Context(), "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := f.DB.SaveCharacter(t.Context(), other.ID, store.Character{Name: "Tom", Appearance: "a baker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apitest.Request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"keep","characterId":%d}`, theirs.ID), nil, 404).Body.Close()
 
 	// A name already taken gains a number, and undo leaves someone edited since.
 	apitest.Request(t, f, "POST", "/api/characters", `{"name":"mara","appearance":"a baker"}`, nil, 200).Body.Close()

@@ -142,8 +142,9 @@ func editPreferences(ctx context.Context, tx *sql.Tx, account int64, edit prefer
 	if err != nil {
 		return false, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?,?)
-		ON CONFLICT(account_id) DO UPDATE SET value=excluded.value`, account, string(raw))
+	// An old cast stays while Dream is off, for its migration to make character cards of.
+	_, err = tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET value=
+		iif(json_type(value,'$.cast') IS NULL,excluded.value,json_set(excluded.value,'$.cast',json_extract(value,'$.cast')))`, account, string(raw))
 	return err == nil, err
 }
 

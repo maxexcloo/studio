@@ -37,7 +37,7 @@ Every run shows live previews and an estimated wait. **Activity** (where a failu
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
-**Dream** suggests whole characters of its own: at most one a day waits in the deck with a name, an appearance and all six pictures, made on local models. **Like** or **Accept** saves them to Characters, **Dislike** drops them, and **Edit First…** in the card's **⋯** opens them in the wizard before saving. **Characters** in **Settings › Dream** turns this off.
+**Dream** suggests whole characters of its own: at most one a day waits in the deck with a name, an appearance and all six pictures, made on local models. **Like** or **Accept** saves them to Characters and teaches Taste, **Dislike** drops them, and **Edit First…** in the card's **⋯** opens them in the wizard before saving. **Characters** in **Settings › Dream** turns this off.
 
 **Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
 

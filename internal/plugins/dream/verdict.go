@@ -205,6 +205,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if c.Source == "character" {
 		return s.decideCharacter(ctx, tx, account, c, ids, vote)
 	}
+	if vote.CharacterID != 0 {
+		return out, errVerdict
+	}
 	choices, err := vote.choose(ids)
 	if err != nil {
 		return out, err

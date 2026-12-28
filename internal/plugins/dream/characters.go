@@ -39,9 +39,11 @@ type characterInput struct {
 
 const (
 	// characterEvery is how long Dream waits between starting one character and the next, and
-	// characterRest how long after failing to write one.
+	// characterRest how long after failing to write one or to queue their pictures.
 	characterEvery = 24 * time.Hour
 	characterRest  = time.Hour
+	// characterTries is on how many days Dream tries to make someone from Taste's old cast.
+	characterTries = 3
 	// characterAlike is how much of its wording a new appearance may share with a known one, and
 	// shownTurnedDown how many turned-down characters the writer is told of.
 	characterAlike  = .42
@@ -118,6 +120,10 @@ func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot
 	}); err != nil {
 		return false, err
 	}
+	if rest, ok := s.characterRests.Load(id); ok && now.Before(rest.(time.Time)) {
+		s.schedule(id, rest.(time.Time))
+		return false, nil
+	}
 	in := func(status string) int {
 		return slices.IndexFunc(cards, func(c card) bool { return c.Status == status })
 	}
@@ -131,18 +137,20 @@ func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot
 	if limit := p.unseen(s.settings, "image"); limit > 0 && v.deck.Image.Ready >= limit {
 		return false, nil
 	}
-	due := time.UnixMilli(tried).Add(characterEvery)
-	if rest, ok := s.characterRests.Load(id); ok && rest.(time.Time).After(due) {
-		due = rest.(time.Time)
-	}
-	if now.Before(due) {
+	if due := time.UnixMilli(tried).Add(characterEvery); now.Before(due) {
 		s.schedule(id, due)
 		return false, nil
 	}
 	if v.generating > 0 && v.generating >= s.slots(ctx) {
 		return false, nil
 	}
-	maker, err := s.characterMaker(ctx, a, v, "", now)
+	var c card
+	var had inputs
+	if i := in("pending"); i >= 0 {
+		c = cards[i]
+		_ = json.Unmarshal(c.Inputs, &had)
+	}
+	maker, err := s.characterMaker(ctx, a, v, had.Model, now)
 	if err != nil || maker.model == "" {
 		return false, err
 	}
@@ -152,40 +160,41 @@ func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot
 			return false, err
 		}
 	}
-	var c card
-	if i := in("pending"); i >= 0 {
-		c = cards[i]
-	}
 	if c.Character == nil || c.Character.Appearance == "" {
-		if c, err = s.newCharacter(ctx, a, c, maker); err != nil {
+		made, err := s.newCharacter(ctx, a, c, maker)
+		if err != nil {
 			if ctx.Err() != nil {
 				return false, ctx.Err()
+			}
+			// Someone the writer can't write lets the others go first.
+			if c.ID != 0 && errors.Is(err, radiance.ErrUnusable) {
+				return true, s.giveUpCharacter(ctx, id, c.ID, now)
 			}
 			if !errors.Is(err, errNothing) && !errors.Is(err, radiance.ErrNoModel) {
 				slog.Warn("Dream could not write a character", "account", id, "error", err)
 			}
-			s.characterRests.Store(id, now.Add(characterRest))
-			s.schedule(id, now.Add(characterRest))
+			s.restCharacters(id, now)
 			return false, nil
 		}
-		if c.ID == 0 {
+		if made.ID == 0 {
 			return true, nil
 		}
+		c = made
 	}
 	return s.makePictures(ctx, a, v.state.Version, c, maker, now)
 }
 
 // continueCharacter makes a character's next pictures once its last ones are done, or gives up on
-// one a picture of which failed for good: someone from Taste's old cast waits for another day, and
-// someone Dream made up is dropped.
+// one a picture of which failed for good.
 func (s *service) continueCharacter(ctx context.Context, a store.Account, v snapshot, c card, now time.Time) (bool, error) {
 	if slices.ContainsFunc(c.Jobs, func(j cardJob) bool { return slices.Contains([]string{"queued", "running", "cancelling"}, j.Status) }) {
 		return false, nil
 	}
-	if slices.ContainsFunc(c.Jobs, func(j cardJob) bool { return j.Status != "done" }) {
-		return true, s.giveUpCharacter(ctx, a.ID, c, now)
-	}
-	if v.allowance["image"].available() < len(characterRoles(c.Character)) {
+	failed := slices.ContainsFunc(c.Jobs, func(j cardJob) bool { return j.Status != "done" })
+	// A failed picture may run again (rerun) once today's allowance has room.
+	if room := v.allowance["image"].available(); failed && room > 0 {
+		return true, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+	} else if failed || room < len(characterRoles(c.Character)) {
 		s.schedule(a.ID, tomorrow(now))
 		return false, nil
 	}
@@ -349,50 +358,61 @@ func (s *service) makePictures(ctx context.Context, a store.Account, version int
 		s.schedule(id, tomorrow(now))
 		return false, nil
 	case errors.Is(err, safety.ErrRefused), errors.Is(err, radiance.ErrRefused):
-		return true, s.placeCharacter(ctx, id, c.ID, "withdrawn")
+		return true, s.withdrawCharacter(ctx, id, c.ID)
 	}
 	slog.Warn("Dream could not make a character's pictures", "account", id, "card", c.ID, "error", err)
-	return true, s.giveUpCharacter(ctx, id, c, now)
+	if admissionRefused(err) {
+		return true, s.giveUpCharacter(ctx, id, c.ID, now)
+	}
+	s.restCharacters(id, now)
+	return false, nil
 }
 
-func (s *service) giveUpCharacter(ctx context.Context, account int64, c card, now time.Time) error {
-	var in inputs
-	_ = json.Unmarshal(c.Inputs, &in)
-	if in.Character == nil || in.Character.Words == "" {
-		return s.placeCharacter(ctx, account, c.ID, "withdrawn")
-	}
-	// The pictures it has stay for its next try.
+func (s *service) restCharacters(account int64, now time.Time) {
+	s.characterRests.Store(account, now.Add(characterRest))
+	s.schedule(account, now.Add(characterRest))
+}
+
+// giveUpCharacter drops a character Dream couldn't make, but someone from Taste's old cast waits for
+// another day, with the pictures they have, until characterTries.
+func (s *service) giveUpCharacter(ctx context.Context, account, id int64, now time.Time) error {
+	var status string
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=? AND job_id IN (SELECT id FROM jobs WHERE status IN ('failed','cancelled'))", c.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=? AND job_id IN (SELECT id FROM jobs WHERE status IN ('failed','cancelled'))", id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE dream_cards SET inputs=json_set(inputs,'$.character.tried',?) WHERE id=?", now.UnixMilli(), c.ID)
+		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1,inputs=json_set(inputs,'$.character.tried',?),
+			status=iif(coalesce(inputs->>'$.character.words','')!='' AND attempts+1<?,'pending','withdrawn')
+			WHERE id=? AND status IN ('pending','generating') RETURNING status`, now.UnixMilli(), characterTries, id).Scan(&status)
+	}); err != nil {
+		return err
+	}
+	s.characterPlaced(ctx, account, id, status)
+	return nil
+}
+
+// withdrawCharacter drops an unjudged character for good.
+func (s *service) withdrawCharacter(ctx context.Context, account, id int64) error {
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='withdrawn' WHERE id=? AND status IN ('pending','generating')", id)
 		return err
 	}); err != nil {
 		return err
 	}
-	return s.placeCharacter(ctx, account, c.ID, "pending")
+	s.characterPlaced(ctx, account, id, "withdrawn")
+	return nil
 }
 
-// placeCharacter gives an unjudged character card a new status.
-func (s *service) placeCharacter(ctx context.Context, account, id int64, status string) error {
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status=? WHERE id=? AND status IN ('pending','generating')", status, id)
-		return err
-	})
-	if err != nil {
-		return err
-	}
+func (s *service) characterPlaced(ctx context.Context, account, id int64, status string) {
 	plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: id, Status: status})
 	if status == "withdrawn" {
 		s.discardWithdrawn(ctx, account)
 	}
 	s.signal(account)
-	return nil
 }
 
 // decade finds an adult's age given as a decade, such as "in her early thirties" or "late 40s".
-var decade = regexp.MustCompile(`(?i)\b(?:in (?:his|her|their|the)|early|mid|late)[- ]+(?:(?:early|mid|late)[- ]+)?(?:twenties|thirties|forties|fifties|sixties|seventies|eighties|[2-9]0'?s)\b`)
+var decade = regexp.MustCompile(`(?i)\b(?:in (?:his|her|their)|early|mid|late)[- ]+(?:(?:early|mid|late)[- ]+)?(?:twenties|thirties|forties|fifties|sixties|seventies|eighties|[2-9]0'?s)\b`)
 
 // adult reports whether an appearance states an adult's age and nothing that reads as younger.
 func adult(appearance string) bool {
@@ -497,8 +517,8 @@ func (s *service) localReply(ctx context.Context, a store.Account, models []radi
 
 // decideCharacter records a character card's verdict: a like or an accept saves them, with the
 // pictures the card holds, unless characterId names the one the person saved from it themselves,
-// and a dislike drops them. Taste learns from their appearance rather than from their pictures,
-// whose studio prompts say nothing of taste.
+// and a dislike drops them. An accept teaches Taste as a like does, from their appearance rather
+// than from their pictures, whose studio prompts say nothing of taste.
 func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64, c cardRow, ids []int64, vote feedback) (decision, error) {
 	var out decision
 	choices, err := vote.choose(ids)
@@ -511,8 +531,7 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 	chose := func(verdict string) bool {
 		return slices.ContainsFunc(ids, func(id int64) bool { return choices[id].verdict == verdict })
 	}
-	liked := vote.Action == "like" || chose("like")
-	kept := liked || vote.Action == "keep" || chose("keep")
+	kept := vote.Action == "like" || vote.Action == "keep" || chose("like") || chose("keep")
 	if vote.CharacterID != 0 && !kept {
 		return out, errVerdict
 	}
@@ -527,7 +546,7 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 	if err := json.Unmarshal(cards[0].Inputs, &in); err != nil {
 		return out, err
 	}
-	choice := "pass"
+	choice, appearance := "pass", cards[0].Character.Appearance
 	if kept {
 		choice, out.kept = "keep", ids
 		saved := *cards[0].Character
@@ -557,7 +576,7 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 			}
 			out.character = &saved
 		}
-		in.Character.Saved = &saved
+		in.Character.Saved, appearance = &saved, saved.Appearance
 	}
 	for _, media := range ids {
 		if err := setMember(ctx, tx, account, c.ID, media, choice, "", false); err != nil {
@@ -565,8 +584,8 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 		}
 	}
 	reason := cmp.Or(vote.Reason, map[bool]string{false: "skip"}[kept])
-	if c.teaches && (liked || !kept && disliking(reason)) {
-		if err := s.Taste.Judged(ctx, tx, account, characterTaught(c.ID), cards[0].Character.Appearance, liked); err != nil {
+	if c.teaches && (kept || disliking(reason)) {
+		if err := s.Taste.Judged(ctx, tx, account, characterTaught(c.ID), appearance, kept); err != nil {
 			return out, err
 		}
 	}

@@ -81,7 +81,7 @@ export function Details(props: {
   project?: DreamProject;
   onReport: () => void;
   /** A character card's person was saved from the wizard. */
-  onSaved: (character: StoreCharacter) => void;
+  onSaved: (card: DreamCard, character: StoreCharacter) => void;
 }) {
   const openViewer = useOpenViewer();
   const modelName = useModelName();
@@ -113,9 +113,10 @@ export function Details(props: {
   };
   /** Opens the wizard on a character card's person; saving them there keeps the card. */
   const editFirst = (character: StoreCharacter) => {
-    const { onSaved } = props;
+    // The deck may deal another card before they are saved.
+    const { card, onSaved } = props;
     props.onOpenChange(false);
-    openCharacter({ character, card: props.card.id, onSaved });
+    openCharacter({ character, card: card.id, onSaved: (saved) => onSaved(card, saved) });
   };
   const cardActions = (m: StoreMedia): MenuItem[] => [
     props.card.character

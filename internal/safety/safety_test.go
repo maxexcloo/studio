@@ -62,6 +62,7 @@ func TestAges(t *testing.T) {
 	for text, want := range map[string][2]bool{
 		"a sailor, 34 years old, with a grey braid": {false, true}, "a sailor with a grey braid": {false, false},
 		"a girl, 16 years old": {true, false}, "a teenager, 25 years old": {true, true},
+		"a young girl with freckles": {true, false}, "a young girl, 25 years old": {false, true},
 	} {
 		if under18, adult := Ages(text); under18 != want[0] || want[1] != adult {
 			t.Errorf("%q: under 18 %v, adult %v", text, under18, adult)
