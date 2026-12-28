@@ -46,10 +46,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	q.mu.Lock()
 	q.passed = map[string]bool{}
 	q.mu.Unlock()
-	busy := map[string]string{}
-	for model := range q.busyModels() {
-		busy[model] = q.says(hold{model: model})
-	}
+	busy := q.busyModels()
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
@@ -59,13 +56,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	if err != nil {
 		return err
 	}
-	// passed are the jobs this pass goes by without trying to launch them, by why they wait.
-	passed := map[string][]store.Job{"": held}
+	// passed are the jobs this pass goes by without trying to launch them, by what holds them.
+	passed := map[hold][]store.Job{{}: held}
 	show := func() {
 		q.creating.Lock()
 		defer q.creating.Unlock()
-		for why, jobs := range passed {
-			q.showWaits(jobs, why)
+		for h, jobs := range passed {
+			q.showWaits(jobs, h)
 		}
 		clear(passed)
 	}
@@ -80,24 +77,25 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		dream bool
 		paced bool
 	}
-	// waiting is why each lane's first job left waiting does, which its later ones show too.
-	waiting := map[lane]string{}
+	// waiting is what holds each lane's first job left waiting, which its later ones show too.
+	waiting := map[lane]hold{}
 	// rewriting are each lane's jobs passed over while their requests were being rewritten.
 	rewriting := map[lane][]int64{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if why := busy[job.Model]; why != "" && paced(job) {
+		if busy[job.Model] && paced(job) {
 			q.mu.Lock()
 			q.passed[job.Model] = true
 			q.mu.Unlock()
-			passed[why] = append(passed[why], job)
+			h := hold{model: job.Model}
+			passed[h] = append(passed[h], job)
 			continue
 		}
-		if why, waits := waiting[lane{job.Model, job.Background(), paced(job)}]; waits {
-			if why != "" {
-				passed[why] = append(passed[why], job)
+		if h, waits := waiting[lane{job.Model, job.Background(), paced(job)}]; waits {
+			if h != (hold{}) {
+				passed[h] = append(passed[h], job)
 			}
 			continue
 		}
@@ -121,13 +119,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
 			its := lane{current.Model, current.Background(), paced(current)}
-			var why string
-			active, why = q.launch(current, rewriting[its]...)
+			var h hold
+			active, h = q.launch(current, rewriting[its]...)
 			if active == nil {
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else {
-					waiting[its] = why
+					waiting[its] = h
 				}
 			}
 		}

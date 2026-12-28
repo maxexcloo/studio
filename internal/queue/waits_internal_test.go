@@ -1,6 +1,8 @@
 package queue
 
 import (
+	"database/sql"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -133,6 +135,66 @@ func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
 			t.Fatalf("listed as %q, want %q", listed[0].Waiting, c.want)
 		}
 	}
+}
+
+// A waiting job names the model it waits for only to an account that may use it, whether the job was
+// tried or passed by, and with nothing of how long that model has left.
+func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
+	f := newAffinityFixture(t)
+	other, err := f.q.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.q.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO account_groups(id,name,all_models,models,features) VALUES (99,'Cold',0,'["cold"]','{}')`)
+		if err == nil {
+			_, err = tx.ExecContext(t.Context(), "UPDATE accounts SET group_id=99 WHERE id=?", other.ID)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if other, err = f.q.db.EnabledAccount(t.Context(), other.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.admit("warm", "")
+	r := f.q.activeRun(f.next())
+	r.mu.Lock()
+	r.sent, r.job.Progress = time.Now().Add(-2*time.Minute), 40
+	r.mu.Unlock()
+	for _, account := range []store.Account{other, f.account, other, f.account} {
+		f.account = account
+		f.admit("cold", "")
+	}
+	shows := func(when, theirs, others string) {
+		t.Helper()
+		for _, account := range []store.Account{f.account, other} {
+			want := theirs
+			if account.ID == other.ID {
+				want = others
+			}
+			jobs, err := f.q.db.Waiting(t.Context(), account.ID)
+			if err != nil || len(jobs) != 2 {
+				t.Fatalf("%s, %d jobs wait: %v", when, len(jobs), err)
+			}
+			f.q.Annotate(t.Context(), jobs)
+			for _, job := range jobs {
+				if got, _, _ := strings.Cut(job.Waiting, ", about"); got != want || want == WaitingForWork && job.Waiting != want {
+					t.Errorf("%s, %s's job shows %q, want %q", when, account.Name, job.Waiting, want)
+				}
+			}
+		}
+	}
+	shows("as each was added", "Waiting for Warm to finish", WaitingForWork)
+	f.q.releaseNext()
+	shows("after a pass", "Waiting for Warm to finish", WaitingForWork)
+	setAffinityLimit(t, f.q, 0)
+	f.q.mu.Lock()
+	f.q.deferred[-1] = deferral{time.Now().Add(-time.Hour), true, f.account.ID, "cool"}
+	f.q.active[-1] = &run{paced: true, own: true, model: "cool"}
+	f.q.mu.Unlock()
+	f.q.releaseNext()
+	shows("as an overdue load goes first", "Waiting for Cool to load", WaitingForWork)
 }
 
 func BenchmarkReasonChange(b *testing.B) {

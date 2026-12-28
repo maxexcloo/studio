@@ -1,6 +1,8 @@
 package queue
 
 import (
+	"database/sql"
+	"errors"
 	"log/slog"
 	"slices"
 
@@ -103,31 +105,55 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 	return q.waitsForLoad(job)
 }
 
-// says is a hold as the waiting job shows it, empty for one decided again soon. Callers must not
-// hold q.mu.
-func (q *Queue) says(h hold) string {
+// says is a hold as the account's waiting job shows it, naming a model only to an account that may
+// use it. Callers must not hold q.mu.
+func (q *Queue) says(h hold, account int64) string {
 	switch {
 	case h.model == "":
 		return h.why
+	case !q.mayUse(account, h.model):
+		return WaitingForWork
 	case h.loads:
 		return "Waiting for " + q.modelName(h.model) + " to load"
 	}
 	return "Waiting for " + q.modelName(h.model) + " to finish"
 }
 
-// showWaits shows on each of jobs that waits unsent why it does, or clears that when why is empty,
-// in one write and one event an account, as a stream holds few and a queue may be long. Callers
-// hold q.creating, so none is sent meanwhile, and not q.mu.
-func (q *Queue) showWaits(jobs []store.Job, why string) {
-	var ids []int64
+// mayUse reports whether an account may use model, not when that can't be read.
+func (q *Queue) mayUse(account int64, model string) bool {
+	a, err := q.db.EnabledAccount(q.ctx, account)
+	if err == nil {
+		err = q.db.CheckModel(q.ctx, a, model)
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, store.ErrModelAccess) && q.ctx.Err() == nil {
+		slog.Warn("read whether an account may use a model; its jobs don't name it", "account", account, "error", err)
+	}
+	return err == nil
+}
+
+// showWaits shows on each of jobs that waits unsent what holds it, or clears that for an empty hold,
+// in one write for each wording and one event an account, as a stream holds few and a queue may be
+// long. Callers hold q.creating, so none is sent meanwhile, and not q.mu.
+func (q *Queue) showWaits(jobs []store.Job, h hold) {
+	said := map[int64]string{}
+	ids := map[string][]int64{}
 	for _, job := range jobs {
+		why, ok := said[job.AccountID]
+		if !ok {
+			why = q.says(h, job.AccountID)
+			said[job.AccountID] = why
+		}
 		if job.Waiting != why && q.activeRun(job.ID) == nil {
-			ids = append(ids, job.ID)
+			ids[why] = append(ids[why], job.ID)
 		}
 	}
-	if len(ids) == 0 {
-		return
+	for why, ids := range ids {
+		q.setWaits(ids, why)
 	}
+}
+
+// setWaits writes why the jobs ids wait and tells their accounts.
+func (q *Queue) setWaits(ids []int64, why string) {
 	changed, err := q.db.SetWaiting(q.ctx, ids, why)
 	if err != nil {
 		if q.ctx.Err() == nil {
@@ -153,17 +179,22 @@ type runWait struct {
 	model, why, left string
 }
 
-// showWait shows that job waits for the run on model, and about how long that has left. Only the
-// reason is written, so a new estimate is sent without touching the database. Callers hold
-// q.creating and not q.mu.
-func (q *Queue) showWait(job store.Job, why, model string) {
-	left := q.finishesIn(model)
+// showWait shows that job waits for the run on h's model, and about how long that has left where it
+// may name the model. Only the reason is written, so a new estimate is sent without touching the
+// database. Callers hold q.creating and not q.mu.
+func (q *Queue) showWait(job store.Job, h hold) {
+	why := q.says(h, job.AccountID)
+	if why == WaitingForWork {
+		q.showWaits([]store.Job{job}, h)
+		return
+	}
+	left := q.finishesIn(h.model)
 	q.mu.Lock()
 	was := q.runWaits[job.ID]
-	q.runWaits[job.ID] = runWait{job.AccountID, model, why, left}
+	q.runWaits[job.ID] = runWait{job.AccountID, h.model, why, left}
 	q.mu.Unlock()
 	if job.Waiting != why {
-		q.showWaits([]store.Job{job}, why)
+		q.showWaits([]store.Job{job}, h)
 		return
 	}
 	if was.left == left {

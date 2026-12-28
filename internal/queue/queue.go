@@ -398,9 +398,9 @@ func (q *Queue) Running() []int64 {
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
 // Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
 // it starts after waits, as every model shares the GPUs (waitsFor). A job left waiting shows why,
-// which launch returns without how long that may take. ahead are the jobs before it in this pass
+// and launch returns what holds it, empty where that is decided again soon. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
-func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
+func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 	waits := job.Status == "queued" && job.RadianceID == ""
 	var side bool
 	var others company
@@ -418,20 +418,20 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 	q.mu.Lock()
 	if q.draining {
 		q.mu.Unlock()
-		return nil, ""
+		return nil, hold{}
 	}
 	if waits {
 		if h := q.waitsFor(job, others, ahead); h != nil {
 			q.mu.Unlock()
-			why := q.says(*h)
 			switch {
 			case h.soon:
+				return nil, hold{}
 			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWait(job, why, h.model)
+				q.showWait(job, *h)
 			default:
-				q.showWaits([]store.Job{job}, why)
+				q.showWaits([]store.Job{job}, *h)
 			}
-			return nil, why
+			return nil, *h
 		}
 	}
 	expanded := q.expansions[job.ID]
@@ -476,7 +476,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 		}
 		q.releaseNext()
 	})
-	return active, ""
+	return active, hold{}
 }
 
 // expansion is a waiting job's request as its expand hooks rewrote it.
