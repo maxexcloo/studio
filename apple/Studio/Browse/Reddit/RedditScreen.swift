@@ -236,7 +236,7 @@ struct RedditScreen: View {
           .labelsHidden()
         }
       }
-      Section("Sort") { sorts }
+      if query.liked { Section("Sort") { sorts } } else { sorts }
       Section("Layout") { FindArrangementMenu() }
     }
     .disabled(selection != nil)
@@ -260,18 +260,13 @@ struct RedditScreen: View {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .paused:
-        ContentUnavailableView {
-          Label("No Matches So Far", systemImage: "magnifyingglass")
-        } description: {
-          Text("Searched \(list.read.formatted())")
-        } actions: {
-          Button("Search More") { list.more() }.buttonStyle(.bordered)
-        }
+        EmptyList("No Results So Far", symbol: "magnifyingglass", about: "Searched \(list.read.formatted())", action: ("Search More", { list.more() }))
       case .ready, .done:
-        ContentUnavailableView {
-          Label(empty(list), systemImage: query.kind.symbol)
-        } actions: {
-          if list.read > 0, query.kind != .all { Button("Show All Kinds") { change { $0.kind = .all } }.buttonStyle(.bordered) }
+        if !searched.isEmpty {
+          NoResults(search: searched)
+        } else {
+          EmptyList(
+            empty(list), symbol: query.kind.symbol, action: list.read > 0 && query.kind != .all ? ("Show All Kinds", { change { $0.kind = .all } }) : nil)
         }
       }
     }
@@ -279,9 +274,9 @@ struct RedditScreen: View {
 
   private func empty(_ list: FindList) -> String {
     if query.liked {
-      return !query.search.isEmpty ? "No Matches" : reddit.likes.isEmpty ? "No Liked Posts" : query.kind == .all ? "Empty Collection" : "No \(query.kind.title)"
+      return reddit.likes.isEmpty ? "No Liked Posts" : query.kind == .all ? "Empty Collection" : "No \(query.kind.title)"
     }
-    if !query.listing.search.isEmpty || list.read > 0 { return "No Matches" }
+    if list.read > 0 { return "No \(query.kind.title)" }
     if case .user = member { return "Hidden Profile" }
     return "No Posts"
   }
@@ -320,33 +315,33 @@ struct RedditScreen: View {
       }
       .pickerStyle(.inline)
     } else if !query.listing.search.isEmpty {
-      ForEach([RedditListing.SearchSort.relevance, .hot, .top, .new, .comments]) { sort in
-        if sort == .top {
-          times("Top", on: query.listing.searchSort == .top, now: query.listing.searchPeriod) { order(search: .top, $0) }
-        } else {
+      times("Top", on: query.listing.searchSort == .top, now: query.listing.searchPeriod) { order(search: .top, $0) }
+      Section("Other") {
+        ForEach([RedditListing.SearchSort.relevance, .hot, .new, .comments]) { sort in
           Toggle(sort == .comments ? "Most Comments" : sort.rawValue.capitalized, isOn: Binding { query.listing.searchSort == sort } set: { _ in order(search: sort, .all) })
         }
       }
     } else {
       let user = if case .user = member { true } else { false }
-      ForEach([RedditListing.Sort.hot, .new, .top, .rising, .controversial].filter { !(user && $0 == .rising) }) { sort in
-        let on = query.listing.sort == sort || (user && sort == .hot && query.listing.sort == .rising)
-        if sort.timed {
-          times(sort.rawValue.capitalized, on: on, now: query.listing.period) { order(sort, $0) }
-        } else {
+      let all = [RedditListing.Sort.hot, .new, .top, .rising, .controversial].filter { !(user && $0 == .rising) }
+      ForEach(all.filter(\.timed)) { sort in
+        times(sort.rawValue.capitalized, on: query.listing.sort == sort, now: query.listing.period) { order(sort, $0) }
+      }
+      Section("Other") {
+        ForEach(all.filter { !$0.timed }) { sort in
+          let on = query.listing.sort == sort || (user && sort == .hot && query.listing.sort == .rising)
           Toggle(sort.rawValue.capitalized, isOn: Binding { on } set: { _ in order(sort, query.listing.period) })
         }
       }
     }
   }
 
+  /// A ranked sort heading its times, so one press picks both.
   private func times(_ name: String, on: Bool, now: RedditListing.Period, choose: @escaping (RedditListing.Period) -> Void) -> some View {
-    Menu {
+    Section(name) {
       ForEach(RedditListing.Period.allCases) { period in
         Toggle(period.title, isOn: Binding { on && now == period } set: { _ in choose(period) })
       }
-    } label: {
-      if on { Label("\(name) – \(now.title)", systemImage: "checkmark") } else { Text(name) }
     }
   }
 

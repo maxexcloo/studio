@@ -17,7 +17,7 @@
           Note(state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(.secondary)
         }
         .padding(16)
-        .widgetURL(URL(string: "studio://activity"))
+        .widgetURL(address(context.state))
       } dynamicIsland: { context in
         DynamicIsland {
           DynamicIslandExpandedRegion(.leading) { Image(systemName: symbol(context.state)).font(.title3).foregroundStyle(.tint) }
@@ -38,8 +38,13 @@
         } minimal: {
           Ring(state: context.state)
         }
-        .widgetURL(URL(string: "studio://activity"))
+        .widgetURL(address(context.state))
       }
+    }
+
+    /// The item it made once it has, else Activity.
+    private func address(_ state: WorkAttributes.ContentState) -> URL? {
+      URL(string: state.finished ? state.item.map { "studio://images/\($0)" } ?? "studio://activity" : "studio://activity")
     }
 
     private func symbol(_ state: WorkAttributes.ContentState) -> String { state.finished ? "checkmark.circle.fill" : "sparkles" }

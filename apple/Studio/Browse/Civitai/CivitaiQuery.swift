@@ -53,7 +53,7 @@ nonisolated struct CivitaiQuery: Hashable, Codable {
 
   enum Source: Hashable, Codable {
     case all
-    /// The newest from every creator followed.
+    /// What every creator followed made, in one order.
     case following
     /// What the account liked, or one of its collections.
     case liked(collection: Int?)
@@ -127,10 +127,14 @@ nonisolated struct CivitaiQuery: Hashable, Codable {
     source == .following || !creator.isEmpty || (media && (model != nil || version != nil || post != nil))
   }
 
-  var sort: String { source == .following ? Self.newest : order.sort }
+  var sort: String { order.sort }
+  /// Whether Studio puts it in order itself: those followed, creator by creator, and its own models.
+  var merged: Bool { source == .following || (installed && !media) }
+  /// Its sorts. Civitai doesn't say how often something was collected, so there is nothing to merge that by.
+  var sorts: [String] { tab.sorts.filter { !merged || $0 != "Most Collected" } }
   var ranked: Bool { sort != Self.newest && sort != Self.oldest }
-  /// Whether its ranked sorts look over a time: those followed and a post show whole.
-  var spans: Bool { source != .following && !(media && post != nil) }
+  /// Whether its ranked sorts look over a time: a post and Studio's own models show whole.
+  var spans: Bool { media ? post == nil : !installed }
   var period: Period { spans && ranked ? order.period : .all }
 
   /// Civitai lists it, so its sorts and filters apply.

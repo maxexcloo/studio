@@ -165,7 +165,7 @@ struct CivitaiScreen: View {
       var next = query
       next.tab = tab
       // Each kind has its own sorts, and a model's or post's listing is of images and videos.
-      if !tab.sorts.contains(next.order.sort) { next.order = tab.usual }
+      if !next.sorts.contains(next.order.sort) { next.order = next.source == .following ? .init(sort: CivitaiQuery.newest, period: .all) : tab.usual }
       if tab == .models { (next.model, next.version, next.post) = (nil, nil, nil) }
       query = next
     }
@@ -201,24 +201,17 @@ struct CivitaiScreen: View {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .paused:
-        ContentUnavailableView {
-          Label("No Matches", systemImage: "magnifyingglass")
-        } description: {
-          Text("Searched \(list.read.formatted())")
-        } actions: {
-          Button("Search More") { list.more() }.buttonStyle(.bordered)
-        }
+        EmptyList("No Results So Far", symbol: "magnifyingglass", about: "Searched \(list.read.formatted())", action: ("Search More", { list.more() }))
       case .ready, .done:
-        ContentUnavailableView {
-          Label(empty, systemImage: query.tab.symbol)
-        } actions: {
-          if query.listed, query.filters > 0 || !query.search.isEmpty {
-            Button("Clear Search & Filters") {
-              query.clearFilters()
-              unsearch()
-            }
-            .buttonStyle(.bordered)
+        if query.listed, query.filters > 0 {
+          NoResults(search: query.search) {
+            query.clearFilters()
+            unsearch()
           }
+        } else if !query.search.isEmpty {
+          NoResults(search: query.search)
+        } else {
+          EmptyList(empty, symbol: query.tab.symbol)
         }
       }
     }
@@ -226,7 +219,6 @@ struct CivitaiScreen: View {
 
   private var empty: String {
     if query.source == .following, civitai.follows.isEmpty { return "Nobody Followed" }
-    if !query.search.isEmpty || query.filters > 0 { return "No Matches" }
     if case .liked(let list) = query.source {
       let any = civitai.likes.values.contains { list == nil || $0.lists.contains(list!) }
       return any ? "No \(query.tab.title)" : list == nil ? "No Liked Items" : "Empty Collection"
@@ -261,29 +253,23 @@ struct CivitaiScreen: View {
     if query.liked {
       Picker("Sort", selection: $query.likedSort) { ForEach(CivitaiQuery.LikedSort.allCases) { Text($0.title) } }.pickerStyle(.inline)
     } else {
-      let ranked = query.tab.sorts.filter { $0 != CivitaiQuery.newest && $0 != CivitaiQuery.oldest }
-      ForEach(query.source == .following ? [] : ranked, id: \.self) { sort in
-        if query.spans {
-          Menu {
-            Picker(sort, selection: order) {
-              ForEach(CivitaiQuery.Period.allCases) { Text($0.title).tag(CivitaiQuery.Order(sort: sort, period: $0)) }
+      // Each ranked sort heads its times, so one press picks both.
+      let dated = [CivitaiQuery.newest, CivitaiQuery.oldest]
+      if query.spans {
+        ForEach(query.sorts.filter { !dated.contains($0) }, id: \.self) { sort in
+          Section(sort) {
+            ForEach(CivitaiQuery.Period.allCases) { period in
+              let own = CivitaiQuery.Order(sort: sort, period: period)
+              Toggle(period.title, isOn: Binding { query.order == own } set: { _ in query.order = own })
             }
-            .pickerStyle(.inline)
-          } label: {
-            if query.sort == sort { Label("\(sort) – \(query.period.title)", systemImage: "checkmark") } else { Text(sort) }
           }
-        } else {
-          choice(sort)
         }
-      }
-      Section {
-        choice(CivitaiQuery.newest)
-        if query.source != .following { choice(CivitaiQuery.oldest) }
+        Section("Other") { ForEach(dated, id: \.self) { choice($0) } }
+      } else {
+        Section("Sort") { ForEach(query.sorts, id: \.self) { choice($0) } }
       }
     }
   }
-
-  private var order: Binding<CivitaiQuery.Order> { Binding { query.order } set: { query.order = $0 } }
 
   private func choice(_ sort: String) -> some View {
     Toggle(sort, isOn: Binding { query.sort == sort } set: { _ in query.order.sort = sort })
@@ -325,7 +311,10 @@ struct CivitaiScreen: View {
   }
 
   private func place(_ name: String, _ source: CivitaiQuery.Source, _ on: Bool) -> some View {
-    Toggle(name, isOn: Binding { on } set: { _ in go(CivitaiQuery().only(query.tab) { $0.source = source; if source == .all { $0.order = $0.tab.usual } }) })
+    Toggle(name, isOn: Binding { on } set: { _ in go(CivitaiQuery().only(query.tab) { $0.source = source; 
+      if source == .all { $0.order = $0.tab.usual }
+      if source == .following { $0.order = .init(sort: CivitaiQuery.newest, period: .all) }
+    }) })
   }
 
   private func go(_ next: CivitaiQuery) {
