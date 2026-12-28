@@ -30,7 +30,7 @@ struct DeckScreen: View {
   @State private var burstAt = CGPoint.zero
   @FocusState private var focused: Bool
 
-  /// An iPad's bar has the places in its middle and a Mac's is slow to draw, so the kinds go in the strip.
+  /// Whether details stand beside the deck rather than over it.
   private var wide: Bool {
     #if os(iOS)
       sizeClass == .regular
@@ -66,7 +66,7 @@ struct DeckScreen: View {
       stage = $0
     }
     .navigationTitle("Dream")
-    .toolbar { DeckToolbar(dream: dream, motion: motion, wide: wide, over: $over) }
+    .toolbar { DeckToolbar(dream: dream, wide: wide, over: $over) }
     #if os(macOS)
       .inspector(isPresented: $details) { inspector }
     #else
@@ -128,7 +128,7 @@ struct DeckScreen: View {
   private var deckAndBar: some View {
     VStack(spacing: 0) {
       if !full {
-        DeckStrip(dream: dream, motion: motion, wide: wide, over: $over)
+        DeckStrip(dream: dream, over: $over)
         AvoidBanner(dream: dream)
         CardHeader(entry: top, original: onOriginal ? parent : nil) { details.toggle() }
       }

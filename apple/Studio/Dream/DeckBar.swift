@@ -144,6 +144,29 @@ private struct SlidingRow<Row: View>: View {
   }
 }
 
+/// A small capsule with room around it to tap.
+struct PillButton: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+  var on = false
+  #if os(iOS)
+    private let (height, target) = (36.0, 44.0)
+  #else
+    private let (height, target) = (28.0, 32.0)
+  #endif
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.subheadline)
+      .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+      .padding(.horizontal, 12)
+      .frame(minHeight: height)
+      .background(on ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
+      .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.6 : 1)
+      .frame(minHeight: target)
+      .contentShape(.rect)
+  }
+}
+
 /// A glass button, its name under its symbol, which lights as a card is pulled toward its verdict.
 struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
@@ -188,7 +211,6 @@ private struct PullLight: View {
 struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
   let dream: Dream
-  let motion: StackMotion
   let wide: Bool
   @Binding var over: DeckScreen.Over?
 
@@ -196,11 +218,10 @@ struct DeckToolbar: ToolbarContent {
     ToolbarItem(placement: .navigation) {
       Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
     }
-    if !wide { ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck, motion: motion) } }
+    ToolbarItem(placement: kindPlacement) {
+      KindPicker(kinds: [.image, .video], kind: kind).accessibilityIdentifier("dream-kind")
+    }
     ToolbarItemGroup(placement: .primaryAction) {
-      if wide, dream.deck.view.sort == .mixed {
-        Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
-      }
       Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: sort) {
           Text("Mixed").tag(DeckView.Sort.mixed)
@@ -208,13 +229,23 @@ struct DeckToolbar: ToolbarContent {
           Text("Oldest First").tag(DeckView.Sort.oldest)
         }
         .pickerStyle(.inline)
-        if !wide, dream.deck.view.sort == .mixed {
-          Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
-        }
       }
       Button("Filters", systemImage: "line.3.horizontal.decrease") { over = .filters }
         .badge(dream.deck.view.filtered)
     }
+  }
+
+  /// An iPad's bar has the places in its middle.
+  private var kindPlacement: ToolbarItemPlacement {
+    #if os(iOS)
+      wide ? .topBarLeading : .principal
+    #else
+      .principal
+    #endif
+  }
+
+  private var kind: Binding<GalleryQuery.Kind> {
+    Binding { GalleryQuery.Kind(rawValue: dream.deck.view.kind) ?? .image } set: { dream.deck.view.kind = $0.rawValue }
   }
 
   private var sort: Binding<DeckView.Sort> {
@@ -227,53 +258,17 @@ struct DeckToolbar: ToolbarContent {
   }
 }
 
-/// Images or Videos, each with how many are ready.
-private struct KindSwitch: View {
-  let deck: Deck
-  let motion: StackMotion
-  /// The counts as they were before a card moved, as a bar is slow to draw.
-  @State private var held: [String: Int] = [:]
-
-  var body: some View {
-    @Bindable var deck = deck
-    let counts = motion.moving ? held : now
-    Picker("Show", selection: $deck.view.kind) {
-      Text(title("Images", counts["image"])).tag("image")
-      Text(title("Videos", counts["video"])).tag("video")
-    }
-    .pickerStyle(.segmented)
-    .fixedSize()
-    .accessibilityIdentifier("dream-kind")
-    .onChange(of: counts, initial: true) { held = counts }
-  }
-
-  private var now: [String: Int] {
-    ["image", "video"].reduce(into: [:]) { counts, kind in counts[kind] = kind == deck.view.kind ? deck.total : deck.ready(kind) }
-  }
-
-  private func title(_ name: String, _ count: Int?) -> String {
-    count.map { $0 > 0 ? "\(name) \($0.formatted())" : name } ?? name
-  }
-}
-
 /// Where Dream leads, one tap away: what it is doing, this morning's picks, and what it works from.
 struct DeckStrip: View {
   @Environment(Router.self) private var router
   let dream: Dream
-  let motion: StackMotion
-  let wide: Bool
   @Binding var over: DeckScreen.Over?
 
-  var body: some View {
-    SlidingRow { row }
-    .frame(minHeight: 36)
-    .padding(.top, 4)
-  }
+  var body: some View { SlidingRow { row } }
 
   private var row: some View {
     let picks = dream.morning.value?.cards.count { !dream.deck.isOff($0) } ?? 0
     return HStack(spacing: 8) {
-      if wide { KindSwitch(deck: dream.deck, motion: motion) }
       Button { over = .status } label: {
         Label(dream.state.value?.brief ?? "Status", systemImage: dream.state.value?.paused == true ? "pause.circle" : "gauge.with.dots.needle.50percent")
       }
@@ -283,20 +278,18 @@ struct DeckStrip: View {
       pill("Projects", "folder") { router.open(.dreamProjects) }
       if dream.tastes { pill("Taste", "sparkles") { router.open(.taste) } }
       pill("Discards", "archivebox") { router.open(.dreamDiscards) }
+      if dream.deck.view.sort == .mixed { pill("Shuffle", "shuffle") { dream.deck.view.seed = DeckView.newSeed() } }
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .font(.subheadline)
-    .tint(.primary)
+    .buttonStyle(PillButton())
     .fixedSize()
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 16)
   }
 
   private func pill(_ title: String, _ symbol: String, _ count: Int = 0, _ open: @escaping () -> Void) -> some View {
     Button(action: open) {
-      HStack(spacing: 6) {
+      HStack(spacing: 4) {
         Label(title, systemImage: symbol)
-        if count > 0 { Text(count, format: .number).foregroundStyle(.tint).fontWeight(.semibold).monospacedDigit().tint(.accentColor) }
+        if count > 0 { Text(count, format: .number).foregroundStyle(.tint).fontWeight(.semibold).monospacedDigit() }
       }
     }
     .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)

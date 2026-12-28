@@ -276,21 +276,7 @@ struct GalleryView: View {
     #endif
   }
 
-  private var kinds: some View {
-    Picker("Kind", selection: $query.kind) {
-      ForEach(GalleryQuery.Kind.allCases) { kind in
-        // Names leave no room for the rest beside iPad's tabs.
-        #if os(iOS)
-          Image(systemName: kind.symbol).accessibilityLabel(kind.title)
-        #else
-          Text(kind.title)
-        #endif
-      }
-    }
-    .pickerStyle(.segmented)
-    .fixedSize()
-    .accessibilityIdentifier("gallery-kinds")
-  }
+  private var kinds: some View { KindPicker(kind: $query.kind).accessibilityIdentifier("gallery-kinds") }
 
   /// The gallery's views and the parts of Studio beside them, one tap each, with Select kept in reach.
   private var views: some View {
