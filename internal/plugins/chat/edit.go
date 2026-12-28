@@ -51,6 +51,11 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if item.Kind != "image" && item.Kind != "video" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image or video"}
 	}
+	if input.Mode == "recreate" {
+		if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
+			return editResult{}, err
+		}
+	}
 	if input.GenerationModel == "" && input.Mode == "edit" && item.Kind == "image" {
 		prefs, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {

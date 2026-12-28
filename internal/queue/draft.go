@@ -288,12 +288,10 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
 		return false, err
 	}
-	for _, ref := range item.Settings.References {
-		if _, err := q.db.Media(ctx, a.ID, ref.ID); errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		} else if err != nil {
-			return false, err
-		}
+	if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, ErrSourceGone) {
+		return false, nil
+	} else if err != nil {
+		return false, err
 	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
 	made, err := q.db.MediaPromptHistory(ctx, a.ID, item.ID)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,17 @@ import (
 )
 
 var ErrReference = errors.New("Choose available references owned by this account")
+
+// ErrSourceGone is the ErrReference of an item that can't run again, as what it was made from is
+// deleted.
+var ErrSourceGone error = sourceGone{}
+
+type sourceGone struct{}
+
+func (sourceGone) Error() string {
+	return "What this was made from has been deleted, so it can't run again"
+}
+func (sourceGone) Is(target error) bool { return target == ErrReference }
 
 // MaxReferences is how many reference images an image job takes when its model's card doesn't say.
 const MaxReferences = 4
@@ -199,7 +211,31 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 	}
 	for _, ref := range job.References {
 		if _, ok := q.reference(ctx, account, ref); !ok {
-			return ErrReference
+			return q.lost(ctx, account, job, ref)
+		}
+	}
+	return nil
+}
+
+// lost is why a job can't have a reference: a run of an earlier item took it from that item, so a
+// deleted one is that item's source.
+func (q *Queue) lost(ctx context.Context, account int64, job store.Job, ref store.Reference) error {
+	if job.ParentID != nil && *job.ParentID != ref.ID {
+		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+			return ErrSourceGone
+		}
+	}
+	return ErrReference
+}
+
+// SourceKept returns ErrSourceGone once any picture or clip an item was made from is deleted, as a
+// run of it needs them all.
+func (q *Queue) SourceKept(ctx context.Context, account int64, item store.Media) error {
+	for _, ref := range item.Settings.References {
+		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+			return ErrSourceGone
+		} else if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -254,7 +290,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	for i, ref := range job.References {
 		item, ok := q.reference(ctx, job.AccountID, ref)
 		if !ok {
-			return job, ErrReference
+			return job, q.lost(ctx, job.AccountID, job, ref)
 		}
 		if clipRole(ref.Role) || ref.Role == "song" {
 			// Radiance reads a clip's, sound's or song's file as it is, taking a sound from its audio track.
