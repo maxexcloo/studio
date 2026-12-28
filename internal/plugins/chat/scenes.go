@@ -28,7 +28,10 @@ const promptWriters = 12
 // errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
 var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
 
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, of what the person asks for (the user message). Keep all of it and never add anything it rules out. Make anything general particular: name the job, sport, dish or breed. Drawn choices only fill what it leaves open: take the options that suit it best and leave out any that clash.`,
+// sceneInstruction is the same for every picture of a call, so providers cache it. What is one
+// picture's own goes last in the user message (sceneBrief.ask), as writers answering without
+// reasoning follow that message and pass over an idea set among instructions.
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that: the same subject, action, place and things, named in its first sentence. Make anything general particular: name the job, sport, dish or breed. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // planInstruction asks for every picture's idea at once, as writers that each see one picture all
@@ -40,10 +43,14 @@ Where it leaves people open, each is a different adult: spread them over men and
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
+// scenePrompt is a writer's reply.
+type scenePrompt struct{ Prompt string }
+
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
-// others and none takes on their sentence skeleton. wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
+// others and none takes on their sentence skeleton. missed is why the prompt at i should be written
+// again, once, though it could be used, or "". wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
 // can't be written keeps those not begun from being asked for.
-func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, wrote func(i int, prompt, model string)) error {
+func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
 	_, unwanted, err := s.writing(ctx, a.ID, "chats")
 	if err != nil {
@@ -59,7 +66,7 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 			}
 			ctx, writers := radiance.WithWriters(ctx)
 			told := false
-			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
+			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *scenePrompt) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
 				}
@@ -73,6 +80,25 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 			if err != nil {
 				failed.Store(true)
 				return err
+			}
+			if why := missed(i, reply.Prompt); why != "" {
+				// A call of its own, as Write logs why a reply fails and this names the idea. The first
+				// prompt stands where it brings no better one.
+				was, _ := json.Marshal(map[string]string{"prompt": reply.Prompt})
+				asked := append(slices.Clone(messages[i]), radiance.ChatMessage{Role: "assistant", Content: string(was)},
+					radiance.ChatMessage{Role: "user", Content: why + " Reply again with only the JSON object asked for."})
+				better, err := writeAs(ctx, s, a, model, asked, func(reply *scenePrompt) string {
+					if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
+						return `Your reply's "prompt" was empty.`
+					}
+					return unwanted(reply.Prompt)
+				})
+				if ctx.Err() != nil {
+					return context.Cause(ctx)
+				}
+				if err == nil {
+					reply = better
+				}
 			}
 			wrote(i, reply.Prompt, writers.Last())
 			return nil
@@ -98,11 +124,11 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 // ideas names what each of a brief's pictures shows, all in one call so each is particular and no
 // two alike. A picture whose idea is missing, repeats another or names what Taste never includes
 // has "".
-func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) ([]string, error) {
+func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) (plan scenePlan, err error) {
 	n := len(brief.open)
 	titles, err := s.lately(ctx, a.ID, "")
 	if err != nil {
-		return nil, err
+		return plan, err
 	}
 	lately := ""
 	if len(titles) > 0 {
@@ -114,51 +140,79 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 	}
 	instruction := prompts.Lines(fmt.Sprintf(planInstruction, n), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, lately,
 		"Suggestions drawn for each idea, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
-	reply, err := writeAs(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), n), s, a, model, written(a, instruction, brief.request),
+	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), n))
+	reply, err := writeAs(ctx, s, a, model, written(a, instruction, brief.request),
 		func(*struct{ Ideas []string }) string { return "" })
 	if err != nil {
-		return nil, err
+		return plan, err
 	}
-	out := make([]string, n)
+	plan = scenePlan{ideas: make([]string, n), model: writers.Last(), given: len(reply.Ideas)}
 	for i, idea := range reply.Ideas[:min(n, len(reply.Ideas))] {
 		idea = strings.Join(strings.Fields(idea), " ")
-		if brief.unwanted(idea) == "" && !slices.ContainsFunc(out, func(other string) bool { return strings.EqualFold(idea, other) }) {
-			out[i] = idea
+		if idea != "" && brief.unwanted(idea) == "" && !slices.ContainsFunc(plan.ideas, func(other string) bool { return strings.EqualFold(idea, other) }) {
+			plan.ideas[i] = idea
+		} else {
+			plan.dropped++
 		}
 	}
-	return out, nil
+	return plan, nil
+}
+
+// A scenePlan is the idea named for each of a brief's pictures, "" for one without.
+type scenePlan struct {
+	ideas []string
+	// model named them; given is how many it gave, and dropped how many of those asked for can't be used.
+	model          string
+	given, dropped int
 }
 
 // eachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
 // where there are several, and shows on the conversation how many are. Without its idea, a picture is
-// written from the choices drawn for it.
-func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, wrote func(i int, prompt, model string)) error {
+// written from the choices drawn for it. One whose prompt plainly passes over its idea is asked for once
+// more. The steps from the request to each prompt are kept for its Prompt History.
+func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
-	ideas := make([]string, scenes)
+	plan := scenePlan{ideas: make([]string, scenes)}
 	if len(brief.open) > 1 {
 		if named, err := s.ideas(ctx, a, model, brief); err == nil {
-			ideas = named
+			plan = named
 		} else if ctx.Err() == nil {
 			slog.Warn("Chat could not name an idea for each picture", "conversation", c.ID, "error", err)
 		}
 	}
-	messages := make([][]radiance.ChatMessage, scenes)
-	for i, idea := range ideas {
-		// A chat at low Variety keeps its scenes close, so draws nothing.
-		drawn := strings.TrimSpace(variety["low"])
-		switch {
-		case idea != "":
-			drawn = "What this picture shows, which the prompt keeps to: " + idea + "\nDrawn choices for this picture: " + brief.open[i].Look
-		case brief.open != nil:
-			drawn = "Drawn choices for this picture: " + brief.open[i].Choices
-		}
-		messages[i] = written(a, prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, drawn), brief.request)
+	// A chat at low Variety keeps its scenes close, so draws nothing.
+	alike := ""
+	if brief.open == nil {
+		alike = strings.TrimSpace(variety["low"])
 	}
-	return s.eachPrompt(ctx, a, model, messages, func(i int, prompt, model string) {
+	instruction := prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, alike)
+	messages := make([][]radiance.ChatMessage, scenes)
+	for i, idea := range plan.ideas {
+		messages[i] = written(a, instruction, brief.ask(i, idea))
+	}
+	var again atomic.Int32
+	err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) string {
+		idea := plan.ideas[i]
+		if prompts.TakesUp(prompt, idea, brief.request) {
+			return ""
+		}
+		again.Add(1)
+		return "Your prompt passes over what this picture shows. Write it again so it plainly shows this: " + idea + "."
+	}, func(i int, prompt, model string) {
+		from := brief.request
+		if idea := plan.ideas[i]; idea != "" {
+			wrote(ctx, from, idea, store.StepIdea, plan.model)
+			from = idea
+		}
+		wrote(ctx, from, prompt, store.StepWritten, model)
 		progressed()
-		wrote(i, prompt, model)
+		add(i, prompt)
 	})
+	if len(brief.open) > 1 {
+		slog.Info("Chat wrote pictures from a plan", "conversation", c.ID, "pictures", scenes, "ideas", plan.given, "dropped", plan.dropped, "askedAgain", again.Load())
+	}
+	return err
 }
 
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
@@ -172,10 +226,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		return nil, err
 	}
 	list := make([]string, scenes)
-	if err := s.eachScene(ctx, a, c, brief, scenes, func(i int, prompt, model string) {
-		wrote(ctx, brief.request, prompt, store.StepWritten, model)
-		list[i] = prompt
-	}); err != nil {
+	if err := s.eachScene(ctx, a, c, brief, scenes, func(i int, prompt string) { list[i] = prompt }); err != nil {
 		return nil, fmt.Errorf("%w: %w", errScenes, err)
 	}
 	var raw map[string]json.RawMessage
@@ -195,6 +246,26 @@ type sceneBrief struct {
 	unwanted func(text string) string
 	// open is what is drawn for each scene, or nil for a chat at low Variety.
 	open []prompts.Open
+}
+
+// ask is the user message the writer of the picture at i answers: the request, then what is this
+// picture's own, its idea last.
+func (b sceneBrief) ask(i int, idea string) string {
+	if b.open == nil {
+		return b.request
+	}
+	drawn := b.open[i].Choices
+	if idea != "" {
+		drawn = b.open[i].Look
+	}
+	parts := []string{"What the person asks for, all of which the prompt keeps: " + b.request}
+	if drawn != "" {
+		parts = append(parts, "Drawn choices for this picture: "+drawn)
+	}
+	if idea != "" {
+		parts = append(parts, "What this picture shows, which the prompt is written from: "+idea)
+	}
+	return strings.Join(parts, "\n")
 }
 
 // sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone
@@ -311,7 +382,7 @@ func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model st
 	for i, p := range order {
 		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
-	if err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt, model string) {
+	if err := s.eachPrompt(ctx, a, model, messages, func(int, string) string { return "" }, func(i int, prompt, model string) {
 		wrote(ctx, list[order[i]], prompt, store.StepReworded, model)
 		list[order[i]] = prompt
 	}); err != nil {

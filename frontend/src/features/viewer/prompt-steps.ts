@@ -13,6 +13,7 @@ const NAMES: Record<StorePromptStepKind, string> = {
   enhanced: "Enhanced",
   fixed: "Fixed",
   guide: "Guide Followed",
+  idea: "Idea",
   iterate: "Iterate",
   loras: "LoRA Negatives Added",
   mcp: "MCP",

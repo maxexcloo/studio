@@ -27,3 +27,12 @@ test("a step names who made it and which words it changed", () => {
 test("a step without a model's name never shows its ID", () => {
   expect(promptSteps([{ step: "enhanced", model: "vendor/id" }])[0]!.name).toBe("Enhanced");
 });
+
+test("a chat's picture shows its idea between the request and the prompt", () => {
+  const steps = promptSteps([
+    { step: "chat", modelName: "Talker", prompt: "people at work" },
+    { step: "idea", modelName: "Writer", prompt: "a welder mends a hull" },
+    { step: "written", modelName: "Writer", prompt: "A welder kneels by a hull." },
+  ]);
+  expect(steps.map((s) => s.name)).toEqual(["Chat · Talker", "Idea · Writer", "Written · Writer"]);
+});

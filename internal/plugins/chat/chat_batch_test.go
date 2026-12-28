@@ -51,6 +51,9 @@ type script struct {
 	reply func(round int, messages []said, stream *stream)
 	// scene writes the n-th scene asked for, from 0; end closes when the writer's request does.
 	scene func(n int, end <-chan struct{}) string
+	// show writes the scene of an idea in place of scene, where a test gives it; again says the writer
+	// was asked a second time.
+	show func(idea string, again bool) string
 	// reword rewords a prompt that opens or ends like others.
 	reword func(prompt string, end <-chan struct{}) string
 
@@ -64,6 +67,11 @@ type script struct {
 	drawn, guides []string
 	// planned are the instructions each plan was asked with, and shows the idea each scene was given.
 	planned, shows []string
+	// written are the messages each scene's writer was sent, on asked, the model it was asked as.
+	// again is what each was told when asked a second time.
+	written [][]said
+	asked   []string
+	again   []string
 }
 
 // stream is a scripted reply on its way.
@@ -148,7 +156,10 @@ func (s *script) serve(t *testing.T) string {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(data))
-		var body struct{ Messages []said }
+		var body struct {
+			Model    string
+			Messages []said
+		}
 		if r.URL.Path != "/v1/chat/completions" || json.Unmarshal(data, &body) != nil || len(body.Messages) == 0 {
 			fake.ServeHTTP(w, r)
 			return
@@ -167,17 +178,34 @@ func (s *script) serve(t *testing.T) string {
 			}
 			apitest.ChatReply(w, reply)
 		case strings.Contains(system, "for one picture or clip"):
-			_, shows, _ := strings.Cut(system, "What this picture shows, which the prompt keeps to: ")
+			asked := body.Messages[1].Content
+			_, shows, _ := strings.Cut(asked, "What this picture shows, which the prompt is written from: ")
 			shows, _, _ = strings.Cut(shows, "\n")
+			again := len(body.Messages) > 2
+			if again {
+				s.mu.Lock()
+				s.again = append(s.again, body.Messages[3].Content)
+				s.mu.Unlock()
+				reply, _ := json.Marshal(map[string]string{"prompt": s.show(shows, again)})
+				apitest.ChatReply(w, string(reply))
+				return
+			}
 			s.mu.Lock()
 			s.shows = append(s.shows, shows)
+			s.written, s.asked = append(s.written, body.Messages), append(s.asked, r.Header.Get("Authorization")+" "+body.Model)
 			n := s.scenes
 			s.scenes++
-			_, drawn, _ := strings.Cut(system, "Drawn choices for this picture: ")
+			_, drawn, _ := strings.Cut(asked, "Drawn choices for this picture: ")
 			drawn, _, _ = strings.Cut(drawn, "\n")
 			s.drawn, s.guides = append(s.drawn, drawn), append(s.guides, strings.Join(testGuide.FindAllString(system, -1), " "))
 			s.mu.Unlock()
-			reply, _ := json.Marshal(map[string]string{"prompt": s.scene(n, r.Context().Done())})
+			var prompt string
+			if s.show != nil && shows != "" {
+				prompt = s.show(shows, again)
+			} else {
+				prompt = s.scene(n, r.Context().Done())
+			}
+			reply, _ := json.Marshal(map[string]string{"prompt": prompt})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "Name a run"):
 			s.mu.Lock()
@@ -482,6 +510,7 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 					return test.plan
 				},
 				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				show:  func(idea string, _ bool) string { return "Seen up close, " + idea + "." },
 				reply: func(round int, _ []said, st *stream) {
 					if round > 0 {
 						st.text("Queued.")
@@ -505,6 +534,9 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			if len(s.again) > 0 {
+				t.Errorf("a prompt that follows its idea was asked for again: %q", s.again)
+			}
 			if len(s.planned) != test.plans {
 				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
 			}

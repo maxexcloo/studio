@@ -135,13 +135,13 @@ func TestChatWritesEachSceneAlone(t *testing.T) {
 			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
 			if system := messages[0]["content"]; strings.Contains(system, "for one picture or clip") {
-				_, line, _ := strings.Cut(system, "Drawn choices for this picture: ")
+				_, line, _ := strings.Cut(messages[1]["content"], "\nDrawn choices for this picture: ")
 				line, _, _ = strings.Cut(line, "\n")
 				mu.Lock()
 				drawn = append(drawn, line)
 				n := len(drawn)
 				mu.Unlock()
-				if messages[len(messages)-1]["content"] != "A fox in a watercolor wood." {
+				if !strings.HasPrefix(messages[1]["content"], "What the person asks for, all of which the prompt keeps: A fox in a watercolor wood.\n") {
 					t.Errorf("a scene's writer saw %q", messages[len(messages)-1]["content"])
 				}
 				reply, _ := json.Marshal(map[string]string{"prompt": "A fox in a watercolor wood, scene " + strconv.Itoa(n) + "."})

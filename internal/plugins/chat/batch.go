@@ -181,10 +181,7 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 		return b.finish(nil)
 	}
-	return b.finish(b.eachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt, model string) {
-		wrote(b.ctx, list[0], prompt, store.StepWritten, model)
-		b.add(prompt)
-	}))
+	return b.finish(b.eachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt string) { b.add(prompt) }))
 }
 
 // check has the tool check the call's settings for a number of prompts, and returns why it refuses

@@ -40,7 +40,9 @@ const (
 	StepDream    PromptStepKind = "dream"
 	StepIterate  PromptStepKind = "iterate"
 	StepTemplate PromptStepKind = "template"
-	StepWritten  PromptStepKind = "written"
+	// StepIdea is what one picture of several made from a request was to show.
+	StepIdea    PromptStepKind = "idea"
+	StepWritten PromptStepKind = "written"
 	// What changed them.
 	StepChanged    PromptStepKind = "changed"
 	StepVaried     PromptStepKind = "varied"
@@ -64,7 +66,7 @@ const (
 
 // Choices lists every kind of step.
 func (PromptStepKind) Choices() []PromptStepKind {
-	return []PromptStepKind{StepTyped, StepAsked, StepChat, StepMCP, StepDream, StepIterate, StepTemplate, StepWritten, StepChanged, StepVaried,
+	return []PromptStepKind{StepTyped, StepAsked, StepChat, StepMCP, StepDream, StepIterate, StepTemplate, StepIdea, StepWritten, StepChanged, StepVaried,
 		StepReworded, StepAdapted, StepEnhanced, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs, StepCharacters, StepTriggers, StepEdited, StepParts, StepSwitched, StepSent}
 }
 
