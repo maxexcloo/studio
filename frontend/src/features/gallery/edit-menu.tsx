@@ -218,7 +218,7 @@ export function useEditMenu(ctx: {
             ? [
                 {
                   label: "Fix This…",
-                  description: "Finds a fault you name and repairs only that.",
+                  description: "Repairs only the fault you name.",
                   icon: icon(Bandage),
                   onSelect: () => openFix(m, (fix) => ctx.fix(m, masker.id, fix)),
                 },

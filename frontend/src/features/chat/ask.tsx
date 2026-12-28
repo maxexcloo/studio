@@ -119,7 +119,7 @@ function Place(props: { id: number; area: ChatArea }) {
       <img src={thumbUrl(props)} alt="Picture to edit" class="block max-h-64 max-w-full" />
       <span
         role="img"
-        aria-label="Place to change"
+        aria-label="Place to Change"
         class="absolute border-2 border-on-media ring-1 ring-shade/60"
         style={{
           left: `${props.area.left}%`,
