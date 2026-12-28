@@ -118,15 +118,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       // One arrives per new item: each list reads again once per burst, never restarting a read.
       for (const { queryKey } of queriesUnder(client, keys.mediaLists)) {
         const filter = queryKey[1] as MediaFilter | undefined;
-        if (filter?.similar || filter?.q) refreshSoon(client, queryKey, true);
-      }
-      break;
-    // A search by meaning that had to wait can run now.
-    case "gallery.readable":
-      for (const { queryKey, state } of queriesUnder(client, keys.mediaLists)) {
-        const filter = queryKey[1] as MediaFilter | undefined;
-        const data = state.data as Pages<StoreMedia> | undefined;
-        if (filter?.meaning && data?.pages[0]?.pending) refreshSoon(client, queryKey, true);
+        if (filter?.similar) refreshSoon(client, queryKey, true);
       }
       break;
     case "gallery.purged":

@@ -407,22 +407,6 @@ test("changed preferences replace the cached ones", () => {
   expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: "always" });
 });
 
-test("gallery.readable refreshes only searches by meaning that had to wait", () => {
-  vi.useFakeTimers();
-  const waited = { meaning: "true", q: "harbour" };
-  const read = { meaning: "true", q: "rain" };
-  const client = seed([{ q: "harbour" }, read], pages([[media(5)]]));
-  client.setQueryData(keys.media(waited), {
-    pageParams: [undefined],
-    pages: [{ items: [], pending: true }],
-  });
-  send(client, { payload: {}, type: "gallery.readable" });
-  vi.advanceTimersByTime(500).useRealTimers();
-  expect(client.getQueryState(keys.media(waited))?.isInvalidated).toBe(true);
-  expect(client.getQueryState(keys.media(read))?.isInvalidated).toBe(false);
-  expect(client.getQueryState(keys.media({ q: "harbour" }))?.isInvalidated).toBe(false);
-});
-
 test("media.embedded refreshes description counts and similarity searches, not plain lists", () => {
   vi.useFakeTimers();
   const client = seed([{}, { similar: "5" }, { q: "harbour" }], pages([[media(5)]]));
@@ -431,7 +415,7 @@ test("media.embedded refreshes description counts and similarity searches, not p
   vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(settingsKeys.descriptions)?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.media({ similar: "5" }))?.isInvalidated).toBe(true);
-  expect(client.getQueryState(keys.media({ q: "harbour" }))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.media({ q: "harbour" }))?.isInvalidated).toBe(false);
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(false);
 });
 

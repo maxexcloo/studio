@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 type GalleryFilter struct {
@@ -76,6 +75,16 @@ type GalleryFilter struct {
 	Chosen bool `json:"-"`
 	// Discards says why Dream set aside those of IDs it did itself, for each to carry as its Discard.
 	Discards map[int64]string `json:"-"`
+	// Ranked lists a search's best matches first, each kind of match in Sort's order (search.go),
+	// paged by place; Ranks says which searches it is for.
+	Ranked bool `json:"-"`
+	// found is what Search finds, once read.
+	found *found
+}
+
+// Chronological reports whether the filter's pages continue by time rather than by place.
+func (f GalleryFilter) Chronological() bool {
+	return ChronologicalSort(f.Sort) && len(f.IDs) == 0 && !f.Ranked
 }
 
 // GallerySize is a long-edge band; its upper bound is inclusive.
@@ -135,9 +144,13 @@ func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronolog
 const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdict <> 'hide' AND %[1]s.review <> 'archived'`
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
+	if err := s.find(ctx, account, &filter); err != nil {
+		return nil, err
+	}
 	items, err := s.gallery(ctx, account, filter, cursor, limit)
 	for i, m := range items {
 		items[i].Discard = filter.Discards[m.ID]
+		items[i].Close = filter.found.close(m.ID)
 	}
 	if err != nil || !filter.Folded && !filter.Chats && !filter.Comparisons {
 		return items, err
@@ -246,13 +259,18 @@ func (s *Store) comparisonStacks(ctx context.Context, items []Media) error {
 }
 
 func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
-	where, args := galleryWhere(account, filter)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
+	if err != nil {
+		return nil, err
+	}
 	clause := strings.Join(where, " AND ")
 	offset := 0
 	if cursor != nil {
 		offset = cursor.Offset
 	}
 	switch {
+	case filter.Ranked && filter.found != nil:
+		return s.galleryOrdered(ctx, account, filter, clause, args, offset, limit)
 	case len(filter.IDs) > 0:
 		ids, _ := json.Marshal(filter.IDs)
 		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
@@ -260,31 +278,15 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
 	case filter.Sort == "best", filter.Sort == "shuffle":
-		read := s.shuffleOrder
-		if filter.Sort == "best" {
-			read = s.bestOrder
+		return s.galleryOrdered(ctx, account, filter, clause, args, offset, limit)
+	}
+	if filter.found != nil {
+		ids, err := s.foundIDs(ctx, account, filter, tierPhrase, math.MaxUint8, cursor, limit)
+		if err != nil {
+			return nil, err
 		}
-		order, err := read(ctx, account, filter, clause, args)
-		if err != nil || offset >= len(order) {
-			return []Media{}, err
-		}
-		page := filter
-		page.IDs, page.Sort = order[offset:min(len(order), offset+limit)], ""
-		items, err := s.gallery(ctx, account, page, nil, limit)
-		if err != nil || len(items) == len(page.IDs) {
-			return items, err
-		}
-		// What left the gallery since leaves the order too, so a page is short only at the end.
-		listed := map[int64]bool{}
-		for _, m := range items {
-			listed[m.ID] = true
-		}
-		gone := map[int64]bool{}
-		for _, id := range page.IDs {
-			gone[id] = !listed[id]
-		}
-		s.shuffles.put(shuffleKey(account, filter), slices.DeleteFunc(slices.Clone(order), func(id int64) bool { return gone[id] }))
-		return s.gallery(ctx, account, filter, cursor, limit)
+		page, _ := json.Marshal(ids)
+		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id ORDER BY rank.key", string(page))
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -298,6 +300,129 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
 }
 
+// galleryOrdered reads one page of an order that is worked out in Go: Best First's, Shuffle's, or
+// any sort's with a search's best matches first.
+func (s *Store) galleryOrdered(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any, offset, limit int) ([]Media, error) {
+	var ranked, order []int64
+	var err error
+	kept := len(filter.IDs) == 0 && (filter.Sort == "best" || filter.Sort == "shuffle")
+	if kept {
+		read := s.shuffleOrder
+		if filter.Sort == "best" {
+			read = s.bestOrder
+		}
+		if order, err = read(ctx, account, filter, clause, args); err != nil {
+			return nil, err
+		}
+		ranked = order
+		if filter.Ranked && filter.found != nil {
+			ranked = filter.found.rank(order)
+		}
+	} else {
+		// Tier by tier, no further than the page's end.
+		for tier := tierPhrase; tier > 0 && len(ranked) < offset+limit; tier++ {
+			if filter.found.counts[tier] == 0 {
+				continue
+			}
+			ids, err := s.foundIDs(ctx, account, filter, tier, tier, nil, offset+limit-len(ranked))
+			if err != nil {
+				return nil, err
+			}
+			ranked = append(ranked, ids...)
+		}
+	}
+	if offset >= len(ranked) {
+		return []Media{}, nil
+	}
+	page := filter
+	page.IDs, page.Sort, page.Ranked = ranked[offset:min(len(ranked), offset+limit)], "", false
+	// The order holds only what the search found.
+	page.Search, page.found = "", nil
+	items, err := s.gallery(ctx, account, page, nil, limit)
+	if err != nil || len(items) == len(page.IDs) {
+		return items, err
+	}
+	if !kept {
+		// Something left between the two reads.
+		return s.gallery(ctx, account, filter, &GalleryPosition{Offset: offset}, limit)
+	}
+	// What left the gallery since leaves the order too, so a page is short only at the end.
+	listed := map[int64]bool{}
+	for _, m := range items {
+		listed[m.ID] = true
+	}
+	gone := map[int64]bool{}
+	for _, id := range page.IDs {
+		gone[id] = !listed[id]
+	}
+	s.shuffles.put(shuffleKey(account, filter), slices.DeleteFunc(slices.Clone(order), func(id int64) bool { return gone[id] }))
+	return s.gallery(ctx, account, filter, &GalleryPosition{Offset: offset}, limit)
+}
+
+// manyFound is how many items a search finds before it is quicker to read what the other filters
+// list and pass over the rest than to have SQLite look each one up.
+const manyFound = 4000
+
+// foundIDs lists up to limit of what a search found in the tiers from best to worst that the filter
+// keeps, from cursor on, in the order of the IDs it lists or of a sort SQLite can give. Reading the
+// IDs alone first spares a search sorting whole rows.
+func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilter, best, worst uint8, cursor *GalleryPosition, limit int) ([]int64, error) {
+	found, count := filter.found, 0
+	for _, n := range found.counts[best : int(worst)+1] {
+		count += n
+	}
+	filter.found = nil
+	where, args := filterWhere(account, filter)
+	from, order := "media", "created_at DESC, id DESC"
+	switch {
+	case len(filter.IDs) > 0:
+		ids, _ := json.Marshal(filter.IDs)
+		from, order, args = "media JOIN json_each(?) rank ON rank.value = media.id", "rank.key", append([]any{string(ids)}, args...)
+	case filter.Sort == "oldest":
+		order = "created_at, id"
+	case filter.Sort == "starred":
+		order = "verdict = 'star' DESC, " + order
+	}
+	if cursor != nil && cursor.ID > 0 {
+		comparison := "<"
+		if filter.Sort == "oldest" {
+			comparison = ">"
+		}
+		where, args = append(where, "(created_at, media.id) "+comparison+" (?, ?)"), append(args, cursor.Time, cursor.ID)
+	}
+	if count <= manyFound {
+		where, args = append(where, "media.id IN (SELECT value FROM json_each(?))"), append(args, found.within(best, worst))
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT media.id FROM "+from+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for len(out) < limit && rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if tier := found.tier(id); tier >= best && tier <= worst {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) mediaIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
+	rows, err := s.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	})
+}
+
 // galleryPage reads one page of a sort that can't page by time. It orders and pages the IDs
 // alone, then reads the page's columns, so the sort never carries every row's columns.
 func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]Media, error) {
@@ -308,16 +433,11 @@ func (s *Store) galleryPage(ctx context.Context, clause string, args []any, orde
 
 // GalleryIDs lists every item the filter matches, in no order, such as for selecting them all.
 func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFilter) ([]int64, error) {
-	where, args := galleryWhere(account, filter)
-	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		err := rows.Scan(&id)
-		return id, err
-	})
+	return s.mediaIDs(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -340,7 +460,7 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 		return order, nil
 	}
 	a, b := shuffle(filter.Seed)
-	rows, err := s.read.QueryContext(ctx, `WITH picked AS (
+	order, err := s.mediaIDs(ctx, `WITH picked AS (
 			SELECT id, set_id, origin, model, created_at, `+shuffled+` AS shuffle FROM media WHERE `+clause+`
 		), deep AS (
 			SELECT *, row_number() OVER (PARTITION BY coalesce(set_id, -id) ORDER BY shuffle) AS depth FROM picked
@@ -348,14 +468,6 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 			SELECT *, row_number() OVER (PARTITION BY depth, origin, model, created_at / 7776000000 ORDER BY shuffle) AS position,
 				min(shuffle) OVER (PARTITION BY origin, model, created_at / 7776000000) AS lane FROM deep
 		) SELECT id FROM laned ORDER BY depth, position, lane, id`, append([]any{a, b}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	order, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		err := rows.Scan(&id)
-		return id, err
-	})
 	if err != nil {
 		return nil, err
 	}
@@ -372,15 +484,7 @@ func (s *Store) bestOrder(ctx context.Context, account int64, filter GalleryFilt
 			return order, nil
 		}
 	}
-	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
-	if err != nil {
-		return nil, err
-	}
-	order, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		err := rows.Scan(&id)
-		return id, err
-	})
+	order, err := s.mediaIDs(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
 	if err == nil && s.RankBest != nil {
 		order, err = s.RankBest(ctx, account, order)
 	}
@@ -403,7 +507,16 @@ func shuffleKey(account int64, filter GalleryFilter) string {
 	return string(key)
 }
 
-func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
+// galleryWhere is the filter as SQL, reading first what its search finds.
+func (s *Store) galleryWhere(ctx context.Context, account int64, filter *GalleryFilter) ([]string, []any, error) {
+	if err := s.find(ctx, account, filter); err != nil {
+		return nil, nil, err
+	}
+	where, args := filterWhere(account, *filter)
+	return where, args, nil
+}
+
+func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	// The gallery indexes match these terms as written.
 	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = 0"}
 	args := []any{account}
@@ -580,52 +693,20 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 			AND video.hidden = 0 AND video.kind = 'video' AND (video.deleted_at IS NOT NULL) = (media.deleted_at IS NOT NULL)
 		))) = ?`, *filter.Video)
 	}
-	if words := strings.Fields(filter.Search); len(words) > 0 {
-		// The index leaves out most symbols, such as & and —, so beside words one counts only if it holds it.
-		symbols := []string{}
-		for _, word := range words {
-			if !strings.ContainsFunc(word, wordRune) {
-				symbols = append(symbols, word)
-			}
-		}
-		if len(symbols) == len(words) {
-			symbols = nil
-		} else {
-			words = slices.DeleteFunc(words, func(word string) bool { return !strings.ContainsFunc(word, wordRune) })
-		}
-		terms, values := make([]string, len(words)), []any{}
-		for i, word := range words {
-			// Each word matches as the start of one, so a search finds as it is typed.
-			exact := `"` + strings.ReplaceAll(word, `"`, `""`) + `"*`
-			typos := allowedTypos(word)
-			if typos == 0 {
-				terms[i], values = "?", append(values, exact)
-				continue
-			}
-			// A word that starts none in the index is taken as misspelt, and matches the words it
-			// is within its typos of.
-			lower, n := strings.ToLower(word), utf8.RuneCountInString(word)
-			terms[i] = `CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ?
-				ELSE coalesce((SELECT '(' || group_concat('"' || term || '"', ' OR ') || ')' FROM media_search_vocab
-					WHERE length(term) BETWEEN ? AND ? AND typo(?, term)), ?) END`
-			values = append(values, lower, lower+"\U0010FFFF", exact, n-typos, n+typos, lower, exact)
-		}
-		match := strings.Join(terms, " || ' AND ' || ")
-		for _, symbol := range symbols {
-			match += ` || CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ? ELSE '' END`
-			values = append(values, symbol, symbol+"\U0010FFFF", ` AND "`+strings.ReplaceAll(symbol, `"`, `""`)+`"*`)
-		}
-		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+match+")", values...)
+	if filter.found != nil {
+		add("media.id IN (SELECT value FROM json_each(?))", filter.found.within(tierPhrase, math.MaxUint8))
 	}
-
 	return where, args
 }
 
 // CountGallery counts the items a filter keeps.
 func (s *Store) CountGallery(ctx context.Context, account int64, filter GalleryFilter) (int, error) {
-	where, args := galleryWhere(account, filter)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
+	if err != nil {
+		return 0, err
+	}
 	var n int
-	err := s.read.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
+	err = s.read.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
 	return n, err
 }
 
@@ -786,8 +867,11 @@ func ValidSetSort(sort string) bool {
 }
 
 // setsFrom is the sets with an item the filter keeps, joined to each one's first item as f.
-func setsFrom(account int64, filter GalleryFilter) (string, []any) {
-	where, args := galleryWhere(account, filter)
+func (s *Store) setsFrom(ctx context.Context, account int64, filter *GalleryFilter) (string, []any, error) {
+	where, args, err := s.galleryWhere(ctx, account, filter)
+	if err != nil {
+		return "", nil, err
+	}
 	// Single animations and edits belong to their parent item rather than standing as gallery runs;
 	// trails (OriginRefPrefix != "") still list even when they have a single step.
 	singleExcluded := ""
@@ -796,21 +880,31 @@ func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 	}
 	return `FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
 		WHERE sets.account_id = ? AND sets.members > 0` + singleExcluded + ` AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND ` + strings.Join(where, " AND ") + `)`,
-		append([]any{account}, args...)
+		append([]any{account}, args...), nil
 }
 
 // Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their times and covers
 // are the whole set's visible items, which the sets table keeps; Most and Fewest rank by the count
-// each one shows.
+// each one shows. A search of several words lists those with its best matches first.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
-	from, args := setsFrom(account, filter)
+	from, args, err := s.setsFrom(ctx, account, &filter)
+	if err != nil {
+		return nil, err
+	}
+	best := ""
+	if filter.found != nil && filter.found.ranks {
+		for _, tier := range []uint8{tierPhrase, tierWhole} {
+			best += "NOT EXISTS (SELECT 1 FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND n.id IN (SELECT value FROM json_each(?))), "
+			args = append(args, filter.found.within(tier, tier))
+		}
+	}
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
 		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
 		`+from+`
-		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{filter.Kind, filter.Kind}, args...), limit, offset)...)
+		ORDER BY `+best+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{filter.Kind, filter.Kind}, args...), limit, offset)...)
 	if err != nil {
 		return nil, err
 	}

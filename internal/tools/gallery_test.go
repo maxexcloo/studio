@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,17 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestSearchFiltersByFamilies(t *testing.T) {
@@ -116,6 +113,52 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 }
 
 // A tool's dates are whole days where the person is, the last one included, across a clock change.
+func TestSearchMarksCloseMatches(t *testing.T) {
+	t.Parallel()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	account, err := db.Account(t.Context(), "owner", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		for i, prompt := range []string{"A rainy street at night", "A street at night", "Night sky"} {
+			if _, err := tx.ExecContext(t.Context(), `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+				VALUES (?,'image',?,64,64,0,'image/png',?,'fixture',?)`, account.ID, prompt, prompt, i+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := services{plugin.Services{Store: db, Enabled: func(string) bool { return false }}}
+	// Each page of one goes on from the last.
+	var got []string
+	cursor := ""
+	for range 2 {
+		found, err := s.search(t.Context(), account, json.RawMessage(`{"query":"rainy street at night","limit":1,"cursor":"`+cursor+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := found.(map[string]any)
+		if page["total"] != 2 {
+			t.Fatalf("total: %v", page["total"])
+		}
+		for _, item := range page["items"].([]any) {
+			media := item.(map[string]any)["media"].(map[string]any)
+			got = append(got, fmt.Sprint(media["prompt"], " ", media["close"]))
+		}
+		cursor, _ = page["nextCursor"].(string)
+	}
+	if want := []string{"A rainy street at night <nil>", "A street at night true"}; !slices.Equal(got, want) || cursor != "" {
+		t.Fatalf("got %q, next %q", got, cursor)
+	}
+}
+
 func TestDatesAreThePersonsDays(t *testing.T) {
 	t.Parallel()
 	upkeep := services{plugin.Services{Switches: config.Background{Timezone: "Australia/Sydney"}, Enabled: func(string) bool { return true }}}
@@ -142,47 +185,6 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 			if f.From == nil || f.Until == nil || *f.From != test.start.UnixMilli() || *f.Until != test.end.UnixMilli() {
 				t.Errorf("%s to %s: got %v to %v", test.from, test.until, f.From, f.Until)
 			}
-		}
-	}
-}
-
-// A search that can't be read by meaning says so beside what its words found.
-func TestSearchSaysWhenItCannotSearchByMeaning(t *testing.T) {
-	t.Parallel()
-	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	a, err := db.Account(t.Context(), "owner", "Owner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range 12 {
-		item := store.Media{AccountID: a.ID}
-		if err := db.Write(t.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(t.Context(), `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
-				VALUES (?,'image',?,64,64,0,'image/png',?,'m',1) RETURNING id`, a.ID, fmt.Sprint(i), fmt.Sprintf("Harbour %d", i)).Scan(&item.ID)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := db.SaveVector(t.Context(), item, "embedder", []float32{1, 0}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	full := radiance.NewBackground(func(context.Context) (radiance.Fleet, error) {
-		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embedder", State: "cold"}}}, nil
-	}, radiance.Window{}, 60)
-	s := services{plugin.Services{Store: db, Enabled: func(string) bool { return false },
-		Gallery: gallery.New(db, nil, nil, full, events.New(), config.Models{Embedding: "embedder"}, config.Background{Embeddings: true}, nil)}}
-	for query, found := range map[string]int{"harbour": 12, "a rainy street": 0} {
-		out, err := s.search(t.Context(), a, json.RawMessage(fmt.Sprintf(`{"query":%q,"limit":20}`, query)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		result := out.(map[string]any)
-		if note, _ := result["note"].(string); len(result["items"].([]any)) != found || !strings.Contains(note, "can't search by meaning just now") {
-			t.Errorf("%q: %v", query, result)
 		}
 	}
 }

@@ -119,18 +119,6 @@ export function filterOf(scope: Scope, c: Choices, t: Transient = {}): MediaFilt
 /** The list query for the gallery as it stands: its choices and any narrowing. */
 export const listFilter = (kind: Scope) => filterOf(kind, choices(kind), transient(kind));
 
-/**
- * What the search describes but its words don't find, closest first, among what the other filters
- * keep; undefined where nothing is searched for, or Similar or chosen items list instead.
- */
-export function meaningFilter(kind: Kind): MediaFilter | undefined {
-  const t = transient(kind);
-  const f = filterOf(kind, choices(kind), { ...t, jump: undefined });
-  if (!f.q || t.ids || t.similar) return undefined;
-  const { sort: _sort, seed: _seed, ...rest } = f;
-  return { ...rest, meaning: "true" };
-}
-
 /** The items a folded run, chat or comparison deals out, filtered and sorted as the gallery is. */
 export const pileFilter = (m: StoreMedia) => {
   const kind = m.kind as Kind;

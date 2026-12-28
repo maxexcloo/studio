@@ -21,7 +21,7 @@ import { queryClient, ready, shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { useObserved, useObservedPages } from "../../queries/observed";
+import { useObserved } from "../../queries/observed";
 import { useMe, usePreferences } from "../../queries/settings";
 import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
@@ -29,10 +29,10 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { page, TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
-import { filterOf, meaningFilter, narrowed, pileFilter } from "./filters";
+import { filterOf, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Place } from "./hold-place";
-import type { Cell } from "./layout";
+import { CLOSE, type Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Review } from "./review-preload";
 import { selecting } from "./selection-state";
@@ -176,21 +176,8 @@ export function Results(props: {
     () => !!opened(),
     () => setPile(props.kind),
   );
-  // What the search describes follows what its words find, once all of that has loaded, so it never
-  // holds that up.
-  const meaning = createMemo(
-    () =>
-      !ids().length && list.isSuccess && !list.isPlaceholderData && !list.hasNextPage
-        ? meaningFilter(props.kind)
-        : undefined,
-    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
-  const described = useObservedPages(() => ({
-    ...queries.media(meaning() ?? filterOf(props.kind, c(), transient(props.kind))),
-    enabled: !!meaning(),
-  }));
-  // The search model has no room for now; the list refreshes itself once it has.
-  const unread = () => !!meaning() && !!described.data?.pages[0]?.pending;
+  // A search of several words lists its best matches first, so its days are in no order.
+  const days = () => byDay(c()) && !list.ranked();
   createEffect(
     () => (review() ? [] : items()),
     (list) => warmPlaceholders([...list]),
@@ -198,17 +185,14 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => {
     if (review()) return [];
     const from = opened(),
+      close = list.close(),
       dealtIds = new Set(fanned().map((m) => m.id));
-    const worded = items(),
-      listed = new Set(worded.map((m) => m.id));
-    const more = (meaning() && described.data?.pages.flatMap((p) => p.items ?? [])) || [];
-    return [
-      ...worded.map((item) => ({
-        item,
-        ...(dealtIds.has(item.id) && { from }),
-      })),
-      ...more.filter((m) => !listed.has(m.id)).map((item) => ({ item, under: "Similar" })),
-    ];
+    return items().map((item) => ({
+      item,
+      ...(dealtIds.has(item.id) && { from }),
+      // A pile's items stay with its tile.
+      ...(close.has(dealtIds.has(item.id) ? from!.id : item.id) && { under: CLOSE }),
+    }));
   });
   createEffect(
     () => props.kind,
@@ -258,7 +242,7 @@ export function Results(props: {
   // Hidden PageStack tabs skip masonry layout and virtualiser work until shown again.
   const shown = () =>
     desktop() ? page() === galleryPage(props.kind) : props.scroller() === documentScroller();
-  const scrubbing = () => (props.days?.length ?? 0) > 1 && byDay(c());
+  const scrubbing = () => (props.days?.length ?? 0) > 1 && days();
   const moreDealt = () => {
     if (dealt.hasNextPage && !dealt.isFetchingNextPage) void dealt.fetchNextPage();
   };
@@ -344,15 +328,9 @@ export function Results(props: {
             <Match when={list.data?.pages[0]?.pending}>
               <Empty>Not Ready Yet</Empty>
             </Match>
-            <Match when={meaning() && described.isLoading}>
-              <LoadingState label="Searching" />
-            </Match>
             {/* A saved view outlives the collection it was saved in. */}
             <Match when={collectionGone()}>
               <Empty>Collection Deleted</Empty>
-            </Match>
-            <Match when={unread()}>
-              <Empty>Similar Not Ready Yet</Empty>
             </Match>
             <Match when={narrowed(props.kind)}>
               <Empty>No Matches</Empty>
@@ -396,8 +374,8 @@ export function Results(props: {
           fallback={
             <Skeleton
               columns={columnsOf(c())}
-              days={byDay(c())}
-              scrubber={byDay(c())}
+              days={days()}
+              scrubber={days()}
               compactDays={prefs.data?.compactDays === true}
               cells={cells()}
               lines={lines()}
@@ -421,7 +399,7 @@ export function Results(props: {
             <Grid
               kind={props.kind}
               cells={cells()}
-              days={byDay(c())}
+              days={days()}
               columns={columnsOf(c())}
               layout={c().layout}
               show={galleryShow(prefs.data)}
@@ -443,11 +421,6 @@ export function Results(props: {
               ref={(g) => (grid = g)}
             />
           </div>
-        </Show>
-        <Show when={unread()}>
-          <p role="status" class="py-4 text-center text-sm text-muted">
-            Similar Not Ready Yet
-          </p>
         </Show>
         <Show when={list.isFetchingNextPage}>
           <LoadingState label="Loading More" />

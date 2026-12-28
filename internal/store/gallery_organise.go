@@ -93,7 +93,10 @@ func zoneOffset(zone *time.Location, column string, first, last sql.NullInt64) s
 // Timeline counts the items a filter keeps per period, in the gallery's date order, undated last.
 // SQLite groups by local date.
 func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilter, zone *time.Location, period string) ([]GalleryPeriod, error) {
-	where, args := galleryWhere(account, filter)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
+	if err != nil {
+		return nil, err
+	}
 	clause := strings.Join(where, " AND ")
 	// The zone's offsets span the account's dated items, which the gallery's index reads from its ends
 	// rather than by finding the filter's own.
@@ -177,6 +180,10 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		}
 		return out, nil
 	}
+	// Read once for every facet below.
+	if err := s.find(ctx, account, &filter); err != nil {
+		return GalleryFacets{}, err
+	}
 	out, err := s.readFacets(ctx, account, filter, "", "")
 	if err != nil {
 		return out, err
@@ -255,7 +262,10 @@ func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFil
 	if len(chosen) == 0 {
 		return nil
 	}
-	where, args := galleryWhere(account, filter)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
+	if err != nil {
+		return err
+	}
 	for _, tag := range chosen {
 		args = append(args, tag)
 	}
@@ -276,7 +286,10 @@ func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFil
 // readFacets counts every facet, or only the one named; tags are the most used whose name holds the search.
 func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only, search string) (GalleryFacets, error) {
 	want := func(facet string) bool { return only == "" || only == facet }
-	where, args := galleryWhere(account, filter)
+	where, args, err := s.galleryWhere(ctx, account, &filter)
+	if err != nil {
+		return GalleryFacets{}, err
+	}
 	kept := "WITH kept AS (SELECT id, job_id, " + resolved("model", "media.model") + " AS model, width, height, origin, created_at, duration, verdict, viewed_at, parent_id FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	var sizes strings.Builder
 	sizes.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
@@ -438,7 +451,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		})
 	}
 
-	err := group.Wait()
+	err = group.Wait()
 	if want("dates") {
 		prev := 0
 		for _, r := range []struct {

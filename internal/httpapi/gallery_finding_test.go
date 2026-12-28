@@ -33,6 +33,44 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+func TestGalleryListsBestMatchesFirst(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "A rainy street at night", Params: `{}`, Created: 1000},
+		{Kind: "image", Prompt: "Night rain on an empty street", Params: `{}`, Created: 2000},
+		{Kind: "image", Prompt: "A street at night", Params: `{}`, Created: 3000},
+		{Kind: "image", Prompt: "Night sky", Params: `{}`, Created: 4000},
+	})
+	type page struct {
+		Items      []store.Media
+		NextCursor string
+		Ranked     bool
+		Close      []int64
+	}
+	list := func(query string) (page, []int64) {
+		t.Helper()
+		got := apitest.ReadJSON[page](t, apitest.Request(t, f, "GET", "/api/media?"+query, "", nil, 200))
+		var ids []int64
+		for _, item := range got.Items {
+			ids = append(ids, item.ID)
+		}
+		return got, ids
+	}
+	first, ids := list("q=a+rainy+street+at+night&limit=2")
+	if !first.Ranked || len(first.Close) != 0 || !slices.Equal(ids, items[:2]) || first.NextCursor != "2" {
+		t.Fatalf("best matches: %+v", first)
+	}
+	last, ids := list("q=a+rainy+street+at+night&limit=2&cursor=" + first.NextCursor)
+	if !last.Ranked || !slices.Equal(last.Close, items[2:3]) || !slices.Equal(ids, items[2:3]) || last.NextCursor != "" {
+		t.Fatalf("close matches: %+v", last)
+	}
+	// One word has nothing to rank, so its list stays in the sort's order.
+	if one, ids := list("q=night"); one.Ranked || one.Close != nil || !slices.Equal(ids, []int64{items[3], items[2], items[1], items[0]}) {
+		t.Fatalf("one word: %+v", one)
+	}
+}
+
 func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
@@ -320,10 +358,6 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	}
 	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=loose", items[0]), "", nil, 200)); got.Pending || len(got.Items) != 2 {
 		t.Fatalf("a ranked item is pending: %+v", got)
-	}
-	// A search nothing resembles lists nothing by meaning, rather than everything.
-	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", "/api/media?q=zebra&meaning=true", "", nil, 200)); got.Pending || len(got.Items) != 0 {
-		t.Fatalf("found by meaning: %+v", got)
 	}
 
 	// Administrators hear what the pass has left once it stops.

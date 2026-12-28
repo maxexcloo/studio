@@ -1,28 +1,17 @@
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
-import { queries } from "../../data/core";
-import { queryClient } from "../../queries/client";
 import { cachedMedia, useTimeline } from "../../queries/media";
-import { filterOf, meaningFilter, pileFilter } from "../gallery/filters";
+import { filterOf, pileFilter } from "../gallery/filters";
 import { comparisonOf, ofChats } from "../gallery/stack";
 import { choices, pile, transient, type Kind } from "../gallery/state";
 
 /**
- * What a viewer over the gallery pages through when it shows one of an open pile's items, what a
- * search found by meaning or a `?ids=` narrowing (such as a Chat tool call's Show in Gallery):
- * those items alone.
+ * What a viewer over the gallery pages through when it shows one of an open pile's items or a
+ * `?ids=` narrowing (such as a Chat tool call's Show in Gallery): those items alone.
  */
 export const viewerFilter = (kind: Kind, id: number): MediaFilter | undefined => {
   const listed = (transient(kind).ids ?? "").split(",").map(Number).filter(Boolean);
   if (listed.length && listed.includes(id)) return { id: listed.map(String) };
-  const meaning = meaningFilter(kind);
-  if (
-    meaning &&
-    queryClient
-      .getQueryData(queries.media(meaning).queryKey)
-      ?.pages.some((page) => page.items?.some((m) => m.id === id))
-  )
-    return meaning;
   const p = pile(kind),
     m = p && cachedMedia(id);
   const dealt =
@@ -65,8 +54,7 @@ export function usePosition(
     const i = pages().findIndex((m) => m.id === id()),
       n = pages().length;
     if (i < 0) return "";
-    // The timeline doesn't narrow to what a search finds by meaning.
-    if (timeline.isSuccess && !viewerFilter(kind(), id())?.meaning)
+    if (timeline.isSuccess)
       return `${i + 1} / ${Math.max(
         (timeline.data ?? []).reduce((t, d) => t + d.items, 0),
         n,

@@ -77,6 +77,8 @@ type Media struct {
 	Stack int `json:"stack,omitempty"`
 	// Discard is why Dream set the item aside by itself, similar or glitch, set only as Discards lists it.
 	Discard string `json:"discard,omitempty"`
+	// Close is whether a search listed the item for holding most of its words rather than all.
+	Close bool `json:"-"`
 	// UpscaleID is the upscaled copy shown in this item's place: the latest its upscale jobs made
 	// unless another was picked, and none when the original was.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`

@@ -8,7 +8,14 @@ export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor"
 export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
 export type TimelineFilter = StudioRoutes["GET /api/gallery/timeline"]["query"];
 export type SetFilter = Omit<StudioRoutes["GET /api/sets"]["query"], "cursor" | "limit">;
-export type Page<T> = { items: T[] | null; nextCursor?: string; pending?: boolean };
+export type Page<T> = {
+  items: T[] | null;
+  nextCursor?: string;
+  pending?: boolean;
+  /** A search's best matches come first, and its close ones, by ID, last. */
+  ranked?: boolean;
+  close?: number[];
+};
 
 export const keys = {
   admin: ["admin"],

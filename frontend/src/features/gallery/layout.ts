@@ -20,6 +20,8 @@ export const BAND = 800;
  * heading it lists under, last and in place of its day's, where it has one.
  */
 export type Cell = { item: StoreMedia; from?: StoreMedia; under?: string };
+/** What heads those items a search found for holding most of its words, not all. */
+export const CLOSE = "Close Matches";
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
 type Placed = { cell: Cell; box: Box };
