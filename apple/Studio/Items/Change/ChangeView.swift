@@ -28,9 +28,8 @@ struct ChangeView: View {
       guard read, !items.isEmpty else { return dismiss() }
       changing = Changing(items: items, mode: mode, session: session)
     }
-    #if os(iOS)
-      .presentationDetents([.medium, .large])
-    #else
+    .drawer()
+    #if os(macOS)
       .frame(width: 480, height: 600)
     #endif
   }
@@ -63,6 +62,7 @@ private struct ChangeForm: View {
       }
     }
     .formStyle(.grouped)
+    .drawerGround()
     .scrollDismissesKeyboard(.interactively)
     .safeAreaBar(edge: .bottom) {
       if changing.changes {

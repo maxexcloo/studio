@@ -59,6 +59,7 @@
         view.backgroundColor = .clear
         view.contentInsetAdjustmentBehavior = .never
         view.alwaysBounceVertical = true
+        view.keyboardDismissMode = .onDrag
         view.allowsMultipleSelectionDuringEditing = true
         view.delegate = self
         view.dragDelegate = self

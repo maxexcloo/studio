@@ -30,6 +30,7 @@ struct ProjectPicker: View {
           }
         }
         .disabled(items.isEmpty)
+        .drawerGround()
       }
       .navigationTitle("Add to Project")
       #if os(iOS)

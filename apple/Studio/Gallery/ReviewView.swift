@@ -57,13 +57,7 @@ private struct ReviewScreen: View {
     .toolbar { toolbar }
     .inspector(isPresented: $details) {
       if let top {
-        DetailsView(item: top)
-          .id(top.id)
-          .presentationDetents([.medium, .large])
-          .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-          #if os(iOS)
-            .presentationBackground(Color(.systemGroupedBackground))
-          #endif
+        InspectorDrawer(title: "Details", shown: $details) { DetailsView(item: top).id(top.id) }
       }
     }
     .choices(isPresented: $filtering) { FilterView(query: $deck.query).environment(session) }
