@@ -29,6 +29,8 @@ const more = (page: Page) =>
     .getByRole("dialog", { name: "Comparison", exact: true })
     .getByRole("button", { name: "More", exact: true })
     .first();
+/** A random channel: the same images make the same comparison, which a retry would find under the last title. */
+const shade = () => Math.floor(Math.random() * 256);
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 
 test("A comparison's tile deals out its items and offers Open Comparison, and closing that returns to the list @shared", async ({
@@ -36,8 +38,8 @@ test("A comparison's tile deals out its items and offers Open Comparison, and cl
   request,
 }) => {
   const title = unique("Garden Study");
-  const first = await upload(request, "Backlit.png", [180, 120, 60]),
-    second = await upload(request, "Overcast.png", [90, 110, 130]);
+  const first = await upload(request, "Backlit.png", [shade(), shade(), shade()]),
+    second = await upload(request, "Overcast.png", [shade(), shade(), shade()]);
   const id = await compare(request, title, [first, second]);
   await listComparisons(page);
   // The newest side's tile stands for both.
@@ -53,7 +55,11 @@ test("A comparison's tile deals out its items and offers Open Comparison, and cl
   await pile.getByRole("button", { name: "Open Comparison", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The unfolded pile beneath has a Close of its own.
+  await page
+    .getByRole("dialog", { name: "Comparison", exact: true })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/images$/);
 });
 
@@ -180,8 +186,6 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
   request,
 }) => {
   const title = unique("Spare Pair");
-  // The same images make the same comparison, which a retry would find under the last title.
-  const shade = () => Math.floor(Math.random() * 256);
   const spare = [
     await upload(request, "Spare A.png", [shade(), shade(), shade()]),
     await upload(request, "Spare B.png", [shade(), shade(), shade()]),
