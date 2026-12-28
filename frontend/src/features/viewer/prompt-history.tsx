@@ -51,6 +51,7 @@ export function PromptHistory(props: {
   steps: StorePromptStep[] | undefined;
   /** What it is of, such as an item's ID: another one's long words start folded. */
   of: unknown;
+  /** Its heading; an empty one leaves it unfolded beneath what already names it. */
   title?: string;
   open?: boolean;
 }) {
@@ -63,7 +64,9 @@ export function PromptHistory(props: {
         defaultOpen={!!props.open}
         title={props.title ?? "Prompt History"}
         summary={count(steps().length, "Step")}
-        copy={last() ? { text: last()!, label: "Copy Sent Prompt" } : undefined}
+        copy={
+          last() && props.title !== "" ? { text: last()!, label: "Copy Sent Prompt" } : undefined
+        }
       >
         <ol class="divide-y divide-separator/40">
           <For each={steps()} keyed={false}>
@@ -72,8 +75,8 @@ export function PromptHistory(props: {
                 <div class="flex items-start justify-between gap-2">
                   <p class="min-w-0 flex-1 text-xs wrap-break-word">
                     <span class="font-medium">{s().name}</span>
-                    <Show when={s().step.detail}>
-                      <span class="block text-muted">{s().step.detail}</span>
+                    <Show when={s().detail}>
+                      <span class="block text-muted">{s().detail}</span>
                     </Show>
                   </p>
                   {/* Words the step left as they were aren't repeated, only copied. */}

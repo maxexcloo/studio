@@ -47,7 +47,11 @@ function Written(props: { models: string[]; jobs: StoreJob[] }) {
     <>
       <div class="flex min-h-8 items-center gap-2 text-xs text-muted">
         <Show when={names(props.models)}>
-          {(who) => <span class="min-w-0 truncate">Prompt by {who()}</span>}
+          {(who) => (
+            <span class="min-w-0 truncate">
+              {props.jobs.length > 1 ? "Prompts" : "Prompt"} by {who()}
+            </span>
+          )}
         </Show>
         <Show when={done().length}>
           <Button
@@ -69,8 +73,7 @@ function Written(props: { models: string[]; jobs: StoreJob[] }) {
             {(job, i) => (
               <JobPromptHistory
                 job={job()}
-                title={done().length > 1 ? job().title || `Prompt ${i() + 1}` : undefined}
-                open={done().length === 1}
+                title={done().length > 1 ? job().title || `Prompt ${i() + 1}` : ""}
               />
             )}
           </For>

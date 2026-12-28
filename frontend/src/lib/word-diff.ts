@@ -3,7 +3,7 @@ export type Part = { text: string; op: "same" | "add" | "del" };
 /** The most cells the comparison fills; past it the words between the shared ends read as replaced. */
 const MOST = 4_000_000;
 
-/** A word diff (longest common subsequence over words and the spaces between them). */
+/** A word diff (longest common subsequence over words and the spaces between them), each run of words with one fate as one part. */
 export function wordDiff(a: string, b: string): Part[] {
   const before = a.split(/(\s+)/),
     after = b.split(/(\s+)/);
@@ -17,11 +17,18 @@ export function wordDiff(a: string, b: string): Part[] {
   )
     end++;
   const same = (text: string): Part => ({ text, op: "same" });
-  return [
+  const parts = [
     ...before.slice(0, start).map(same),
     ...between(before.slice(start, before.length - end), after.slice(start, after.length - end)),
     ...before.slice(before.length - end).map(same),
   ];
+  const out: Part[] = [];
+  for (const part of parts) {
+    const last = out.at(-1);
+    if (last?.op === part.op) last.text += part.text;
+    else if (part.text) out.push({ ...part });
+  }
+  return out;
 }
 
 function between(x: string[], y: string[]): Part[] {

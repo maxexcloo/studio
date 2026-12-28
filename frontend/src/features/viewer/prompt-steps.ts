@@ -33,6 +33,8 @@ const NAMES: Record<StorePromptStepKind, string> = {
 export type Shown = {
   step: StorePromptStep;
   name: string;
+  /** Which guide, change, template, LoRAs or characters, or why the model switched. */
+  detail?: string;
   /** Whether its prompt, or its negative prompt, differs from the one before; the first step's always do. */
   prompt: boolean;
   negative: boolean;
@@ -45,6 +47,8 @@ export const promptSteps = (steps: StorePromptStep[]): Shown[] =>
     const before = { prompt: was?.prompt ?? "", negative: was?.negative ?? "" };
     return {
       step,
+      detail:
+        step.step === "enhanced" && step.detail ? `Guide Followed: ${step.detail}` : step.detail,
       name: [NAMES[step.step], step.modelName].filter(Boolean).join(" · "),
       prompt: (step.prompt ?? "") !== before.prompt,
       negative: (step.negative ?? "") !== before.negative,
