@@ -75,9 +75,6 @@ func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
 	return fallback, errors.Is(err, io.EOF) || radiance.Lost(err)
 }
 
-// gatewayModels keeps a gateway's models with the context length and modalities it lists.
-// The first request waits for the list; later ones get the kept list at once, which refreshes in
-// the background once it is a minute old.
 // listWait is how long a caller waits for the gateway's first list, which goes on being read for
 // whoever asks next.
 var listWait = 20 * time.Second
