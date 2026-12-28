@@ -96,10 +96,13 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 	}
 
 	shown := apitest.ReadJSON[struct {
-		Post     struct{ ID string }
+		Post struct {
+			ID       string
+			Comments int
+		}
 		Comments []struct{ Author, Body string }
 	}](t, apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics", "", nil, 200))
-	if shown.Post.ID != "1ybrmel" || len(shown.Comments) != 2 || shown.Comments[0].Author != "sharthunter" {
+	if shown.Post.ID != "1ybrmel" || shown.Post.Comments != 2 || len(shown.Comments) != 2 || shown.Comments[0].Author != "sharthunter" {
 		t.Fatalf("post = %+v", shown)
 	}
 	apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=..%2Fx", "", nil, 400).Body.Close()

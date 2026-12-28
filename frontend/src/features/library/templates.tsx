@@ -127,6 +127,14 @@ export function Templates() {
       .join(" & ");
     return used !== heading && used;
   };
+  /** Its name, with its folder's where another of its type has the same, as every folder has a Pick for Me. */
+  const titled = (e: LibraryEntry) => {
+    const { group, kind } = dataOf(e);
+    return group &&
+      items.data?.some((o) => o.id !== e.id && o.name === e.name && dataOf(o).kind === kind)
+      ? `${e.name} (${group})`
+      : e.name;
+  };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {
       setFlipped((f) => ({ ...f, [e.id]: { version: e.version, on } }));
@@ -277,7 +285,7 @@ export function Templates() {
             <For each={revealed.rows(g())} keyed={(e) => e.id}>
               {(e) => (
                 <RecordRow
-                  name={e().name}
+                  name={titled(e())}
                   flags={[
                     !enabled(e()) && "Disabled",
                     narrower(e(), g().title),
@@ -291,7 +299,7 @@ export function Templates() {
                   meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
                   trailing={
                     <Switch
-                      label={`Enable ${e().name}`}
+                      label={`Enable ${titled(e())}`}
                       checked={enabled(e())}
                       onChange={(on) => toggle(e(), on)}
                     />

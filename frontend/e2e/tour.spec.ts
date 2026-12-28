@@ -1,6 +1,8 @@
 // The screen tour: opens every screen, menu, dialog and sheet on the seeded account and saves a
 // named screenshot of each, for a person or the daily review to look over. It asserts only that a
 // screen opened; `mise run tour` runs it, apart from the functional specs.
+import { rm } from "node:fs/promises";
+
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, type Seeded, settled, test } from "./fixtures";
@@ -21,7 +23,17 @@ import {
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 import { morningDeck, morningPicks, routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
-import { cleanTourMedia, isolateTourScreen, TOUR_DIR, type TourSeed, tourSeed } from "./tour";
+import {
+  cleanTourMedia,
+  dropGone,
+  isolateTourScreen,
+  routeFiles,
+  runningJob,
+  showWhole,
+  TOUR_DIR,
+  type TourSeed,
+  tourSeed,
+} from "./tour";
 
 type Context = { page: Page; request: APIRequestContext; seeded: Seeded; tour: TourSeed };
 /** A screen: its file name, then how to reach it. `only` leaves it to one layout, which a tablet is neither of. */
@@ -304,7 +316,14 @@ const SCREENS: Screen[] = [
         const json = await response.json();
         await route.fulfill({
           response,
-          json: { ...json, items: [queuedJob("A tour queue at dawn"), ...(json.items ?? [])] },
+          json: {
+            ...json,
+            items: [
+              runningJob("A tour ferry under way"),
+              queuedJob("A tour queue at dawn"),
+              ...(json.items ?? []),
+            ],
+          },
         });
       });
       await activity(c.page);
@@ -505,37 +524,7 @@ const SCREENS: Screen[] = [
   [
     "administration-files",
     async (c) => {
-      // Files lists what studio-agent keeps beside Radiance, which the tour runs without.
-      await c.page.route("**/api/settings/deployment", async (route) => {
-        const response = await route.fetch();
-        await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
-      });
-      await c.page.route("**/api/library/fleet", (route) =>
-        route.fulfill({ json: { version: "1", models: [] } }),
-      );
-      const file = (directory: string, name: string, type: string, family: string) => ({
-        directory,
-        name,
-        path: `/${directory}/${name}`,
-        size: 1 << 30,
-        modified: Date.now(),
-        type,
-        family,
-        orphaned: false,
-      });
-      await c.page.route("**/api/library/files", (route) =>
-        route.fulfill({
-          json: {
-            files: [
-              file("models", "tour-image.safetensors", "image", "SDXL"),
-              file("models", "tour-video.safetensors", "video", "Wan"),
-              file("loras", "tour-ink.safetensors", "lora", "SDXL"),
-            ],
-            downloads: [],
-            disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 2 ** 31 }],
-          },
-        }),
-      );
+      await routeFiles(c.page);
       await at(c.page, "/administration/files", (p) => p.getByText("tour-image.safetensors"));
     },
   ],
@@ -564,6 +553,8 @@ const SCREENS: Screen[] = [
   ],
 ];
 
+test.beforeAll(() => dropGone(SCREENS.map(([name]) => name)));
+
 for (const scheme of ["light", "dark"] as const)
   test.describe(scheme, () => {
     test.use({ colorScheme: scheme });
@@ -572,16 +563,21 @@ for (const scheme of ["light", "dark"] as const)
         const layout = isPhone(page) ? "phone" : hasTouch ? "tablet" : "desktop";
         test.skip(only !== undefined && only !== layout);
         const tour = tourSeed();
+        const path = `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`;
+        // A screen that fails keeps no earlier run's screenshot.
+        await rm(path, { force: true });
         await isolateTourScreen(page, name, tour.lastMedia);
         try {
           await show({ page, request, seeded, tour });
           await settled(page);
+          // Settings and Administration run past a phone's screen, which scrolls the page.
+          const fullPage = /^(settings|dream-settings|administration)-/.test(name);
+          if (fullPage) await showWhole(page);
           await page.screenshot({
             animations: "disabled",
             caret: "hide",
-            // Settings and Administration run past a phone's screen, which scrolls the page.
-            fullPage: /^(settings|dream-settings|administration)-/.test(name),
-            path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
+            fullPage,
+            path,
           });
         } finally {
           // A listing a screen's own route is still answering can outlast the test.

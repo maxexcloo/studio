@@ -41,7 +41,7 @@ type settings struct {
 	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent; then local only." default:"50" app:"true"`
 	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"200" app:"true"`
 	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"100" app:"true"`
-	Window      string   `yaml:"window" options:"hours" doc:"When Dream may run; 00:00-00:00, any hour." default:"00:00-00:00" app:"true"`
+	Window      string   `yaml:"window" options:"hours" doc:"When Dream may run." default:"00:00-00:00" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override        string `yaml:"override" options:"values:on,off" doc:"On or off for everyone; unset, each chooses." example:"off" app:"true"`
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`

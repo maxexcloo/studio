@@ -116,7 +116,7 @@ type Agent struct {
 
 type Models struct {
 	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions, describes imports and reviews Dream." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Finds Similar items, searches the gallery by meaning and teaches Taste." example:"embedding-model" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Runs Similar, search by meaning and Taste." example:"embedding-model" app:"true"`
 	Mask      string `yaml:"mask" options:"models:mask" unset:"First Listed" doc:"Selects a picture's subject for Paint Mask." example:"mask-model" app:"true" live:"true"`
 }
 
@@ -135,7 +135,7 @@ type Gallery struct {
 }
 
 type Background struct {
-	Window       string `yaml:"window" options:"hours" doc:"When Upkeep goes before Dream; 00:00-00:00, any hour." default:"01:00-07:00" app:"true"`
+	Window       string `yaml:"window" options:"hours" doc:"When Upkeep goes before Dream." default:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The time zone of Upkeep's and Dream's hours; unset, the server's." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" min:"0" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests." default:"12" app:"true"`
@@ -165,7 +165,7 @@ type Library struct {
 }
 
 type Safety struct {
-	WordsFile string `yaml:"words-file" doc:"Optional file changing the check's words, relative to this one; see docs/setup.md." example:"safety.yaml"`
+	WordsFile string `yaml:"words-file" doc:"File changing the words Studio refuses, relative to studio.yaml." example:"safety.yaml"`
 }
 
 type Updates struct {

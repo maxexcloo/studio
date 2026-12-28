@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../api/media";
 import { follow } from "../lib/link";
+import { desktop } from "../lib/viewport";
 import { fluid } from "../theme/motion";
 import { Button } from "./button";
 import { Chip } from "./chips";
@@ -153,8 +154,33 @@ export function RecordRow(props: {
   /** The name stays on one line, cutting off, rather than taking two. */
   oneLine?: boolean;
 }) {
+  // Beside controls a phone leaves a wrapping line too little room, so it runs the row's width below,
+  // but for a row led by a picture, which it lines up beside.
+  const below = () =>
+    !!props.wrapMeta && "trailing" in props && !("lead" in props || "cover" in props) && !desktop();
+  const meta = () => (
+    <span
+      class={[
+        "text-xs text-muted tabular-nums",
+        props.wrapMeta
+          ? "block wrap-break-word"
+          : "facts" in props
+            ? "line-clamp-2 wrap-break-word"
+            : "block truncate",
+        below() && "w-full empty:hidden",
+      ]}
+    >
+      {props.meta}
+    </span>
+  );
   return (
-    <div class={["flex items-center gap-3", props.compact ? "min-h-10" : "min-h-row py-2"]}>
+    <div
+      class={[
+        "flex items-center gap-x-3",
+        below() && "flex-wrap",
+        props.compact ? "min-h-10" : "min-h-row py-2",
+      ]}
+    >
       <Dynamic
         component={props.href ? "a" : "button"}
         type={props.href ? undefined : "button"}
@@ -194,18 +220,7 @@ export function RecordRow(props: {
               {(f) => <Chip size="sm">{f()}</Chip>}
             </For>
           </span>
-          <span
-            class={[
-              "text-xs text-muted tabular-nums",
-              props.wrapMeta
-                ? "block wrap-break-word"
-                : "facts" in props
-                  ? "line-clamp-2 wrap-break-word"
-                  : "block truncate",
-            ]}
-          >
-            {props.meta}
-          </span>
+          <Show when={!below()}>{meta()}</Show>
           <span class="mt-1 block empty:hidden">{props.facts}</span>
         </span>
         {props.mark}
@@ -221,6 +236,7 @@ export function RecordRow(props: {
           />
         )}
       </Show>
+      <Show when={below()}>{meta()}</Show>
     </div>
   );
 }

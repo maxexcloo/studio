@@ -44,6 +44,8 @@ export function Modal(props: {
   routed?: boolean;
   /** Opens again when history returns to the page a link inside it left. */
   reopens?: boolean;
+  /** Its content changes at a press, as a wizard's steps: its top edge stays where its tallest would sit. */
+  steps?: boolean;
   class?: string;
   /** Controls beside the close button. */
   actions?: JSX.Element;
@@ -129,13 +131,20 @@ export function Modal(props: {
               <div
                 ref={above}
                 class="min-h-0 shrink-[9999]"
-                style={{ height: `${top() ?? 0}px` }}
+                style={{
+                  height:
+                    top() === undefined
+                      ? props.steps
+                        ? "max(0px, (100% - 54rem) / 2)"
+                        : "0px"
+                      : `${top()}px`,
+                }}
               />
               <Dialog.Content
                 ref={panel}
                 class={[
                   "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
-                  top() === undefined && "my-auto",
+                  top() === undefined && !props.steps && "my-auto",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}

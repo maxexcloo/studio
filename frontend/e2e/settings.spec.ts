@@ -322,7 +322,7 @@ test("Connections names each outside service, tests one or all and holds their a
   await expect(page.getByText("Local Models", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
   // Each says whether it takes a key, by the variable that holds it.
-  await expect(page.getByText(/Key from \w+|No key/).first()).toBeVisible();
+  await expect(page.getByText("Key", { exact: true }).first()).toBeVisible();
   // Where a service is reached shows here, not again on Plugins.
   await open(page, "/administration/plugins");
   await expect(page.getByRole("switch", { name: "Reddit", exact: true })).toBeVisible();
@@ -472,9 +472,7 @@ test("Dream's Hours say about how much it makes in them @shared", async ({ page 
   );
   await open(page, "/administration/dream");
   await expect(
-    page.getByText(
-      "About 120 images and 12 videos a day. Upkeep goes first where their hours meet.",
-    ),
+    page.getByText("About 120 images and 12 videos a day.", { exact: true }),
   ).toBeVisible();
 });
 

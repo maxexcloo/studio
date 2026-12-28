@@ -33,7 +33,9 @@ test("Morning Picks opens without marking anything, rates and steers from its ti
   const tiles = sheet.getByRole("button", { name: /^Show Pick \d in Dream$/ });
   await expect(tiles).toHaveCount(3);
   await expect(sheet.getByRole("link", { name: "What Dream Learnt" })).toBeVisible();
-  await expect(sheet.getByText("6 Results · 42 min")).toBeVisible();
+  const unliked = sheet.getByRole("table").getByRole("row").last();
+  await expect(unliked.getByRole("cell", { name: "6", exact: true })).toBeVisible();
+  await expect(unliked.getByRole("cell", { name: "42 min", exact: true })).toBeVisible();
   expect(marks).toEqual([]);
 
   const steer = async (name: string) => {

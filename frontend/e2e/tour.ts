@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 
 // What the tour's seed step and its screens share.
 import type { APIRequestContext, Page } from "@playwright/test";
+
+import { settled } from "./fixtures";
+import { queuedJob } from "./helpers";
 
 /** Where the tour keeps its seed and screenshots, beside the builds and out of Git. */
 export const TOUR_DIR = "../.studio-ci/tour";
@@ -79,4 +83,75 @@ export async function cleanTourMedia(request: APIRequestContext, lastMedia: numb
   for (const item of listed.items ?? []) {
     if (item.id > lastMedia) await request.delete(`/api/media/${item.id}`).catch(() => {});
   }
+}
+
+/**
+ * Makes the screen as tall as its page, so a full-page screenshot holds the pictures below too, which
+ * load only once in view.
+ */
+export async function showWhole(page: Page) {
+  const { width, height } = page.viewportSize()!;
+  const whole = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (whole <= height) return;
+  await page.setViewportSize({ width, height: whole });
+  await settled(page);
+}
+
+/**
+ * Deletes the screenshots of screens that have gone. The rest stay, so a run narrowed with `-g`
+ * keeps every screen it leaves out.
+ */
+export async function dropGone(screens: string[]) {
+  const kept = new Set(screens.map((name) => `${name}.png`));
+  for (const folder of await readdir(TOUR_DIR, { withFileTypes: true })) {
+    if (!folder.isDirectory()) continue;
+    for (const file of await readdir(`${TOUR_DIR}/${folder.name}`))
+      if (!kept.has(file)) await rm(`${TOUR_DIR}/${folder.name}/${file}`, { force: true });
+  }
+}
+
+/** A job under way, ahead of `queuedJob`'s. */
+export const runningJob = (prompt: string) => ({
+  ...queuedJob(prompt),
+  // A run of its own, as jobs of one group share a box.
+  groupId: 1,
+  id: 2 ** 31 - 2,
+  progress: 40,
+  startedAt: Date.now(),
+  status: "running",
+});
+
+/** Answers Files with a folder of models and one of LoRAs. */
+export async function routeFiles(page: Page) {
+  // Files lists what studio-agent keeps beside Radiance, which the tour runs without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  await page.route("**/api/library/fleet", (route) =>
+    route.fulfill({ json: { version: "1", models: [] } }),
+  );
+  const file = (directory: string, name: string, type: string, family: string) => ({
+    directory,
+    name,
+    path: `/${directory}/${name}`,
+    size: 1 << 30,
+    modified: Date.now(),
+    type,
+    family,
+    orphaned: false,
+  });
+  await page.route("**/api/library/files", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          file("models", "tour-image.safetensors", "image", "SDXL"),
+          file("models", "tour-video.safetensors", "video", "Wan"),
+          file("loras", "tour-ink.safetensors", "lora", "SDXL"),
+        ],
+        downloads: [],
+        disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 2 ** 31 }],
+      },
+    }),
+  );
 }
