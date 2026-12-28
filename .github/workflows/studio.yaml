@@ -144,7 +144,7 @@ jobs:
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          project-tools: true
+          tools: ffmpeg go
       # The slowest packages each run alone; rest is every other one.
       - run: |
           case "$PACKAGES" in
@@ -192,7 +192,7 @@ jobs:
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          project-tools: true
+          tools: go node
       - name: Set Version
         id: version
         run: echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
@@ -278,10 +278,11 @@ jobs:
           path: ~/.cache/go-build
 
   # Functional browser specs against Studio and the fake Radiance; full runs shard across projects.
+  # They wait for Check, which often fails within a minute.
   browser:
     name: Browser (${{ matrix.project }}${{ matrix.shard && format(' {0}', matrix.shard) }})
-    needs: changes
-    if: ${{ !cancelled() }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -313,7 +314,7 @@ jobs:
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          project-tools: true
+          tools: go node
       - run: mise run setup
       # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
       - env:
@@ -378,7 +379,7 @@ jobs:
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          project-tools: true
+          tools: go node
       - run: mise run setup
       - env:
           LAYOUT: ${{ matrix.layout }}
