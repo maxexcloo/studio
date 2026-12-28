@@ -121,10 +121,11 @@ func TestACloudVideoOrderThatLostItsConnectionStops(t *testing.T) {
 			retried := false
 			for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 				jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
-				if err != nil || len(jobs) != 1 {
-					t.Fatalf("the video's job: %+v %v", jobs, err)
+				if err != nil {
+					t.Fatal(err)
 				}
-				if retried = jobs[0].ID != first.ID; retried {
+				// The list can be read just as the retry takes the first job's place.
+				if retried = len(jobs) == 1 && jobs[0].ID != first.ID; retried {
 					job = settle(t, db, jobs[0])
 				}
 			}
