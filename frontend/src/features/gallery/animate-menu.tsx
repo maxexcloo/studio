@@ -14,7 +14,7 @@ import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
-import { templateGroups } from "./template-menu";
+import { suits, templateGroups, toggled } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
 
@@ -80,9 +80,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
       ? reviewPrompt({
           kind: "video",
           write: () => motionPrompt(m, extra),
-          run: async (result) => {
-            const list = Array.isArray(result) ? result : [result];
-            for (const prompt of list) await animatePrompt(m, prompt);
+          run: async (prompts) => {
+            for (const prompt of prompts) await animatePrompt(m, prompt);
           },
           settings: () => settings(m),
         })
@@ -120,9 +119,14 @@ export function useAnimateMenu(
   const choices = useItemChoices(),
     styles = useTemplates("animate", () => choices.modifiers());
   const all = () => ready(styles) ?? [];
-  const modifiers = (): MenuItem[] => {
-    const offered = all().filter((t) => t.modifier);
-    const ticked = choices.modifiers().filter((id) => offered.some((t) => t.id === id));
+  // The modifiers the item's video model can carry out; one ticked for another model stays saved.
+  const modifiers = (m: StoreMedia): MenuItem[] => {
+    const caps = animating.videoModels(m).find((x) => x.id === choices.videoModel(m))?.caps;
+    const known = all().filter((t) => t.modifier);
+    const offered = known.filter((t) => suits(t, caps));
+    const saved = choices.modifiers().filter((id) => known.some((t) => t.id === id));
+    const ticked = saved.filter((id) => offered.some((t) => t.id === id));
+    const others = saved.filter((id) => !ticked.includes(id));
     return offered.length
       ? [
           {
@@ -132,11 +136,13 @@ export function useAnimateMenu(
             items: byLabel(offered).map((t) => ({
               label: t.name,
               checked: ticked.includes(t.id),
-              disabled: !ticked.includes(t.id) && ticked.length >= MAX_MODIFIERS,
+              disabled: toggled(ticked, t).length > MAX_MODIFIERS,
               toggle: true,
               onSelect: () =>
                 choices.setModifiers(
-                  ticked.includes(t.id) ? ticked.filter((x) => x !== t.id) : [...ticked, t.id],
+                  [...others.filter((id) => id !== t.opposes), ...toggled(ticked, t)].slice(
+                    -MAX_MODIFIERS,
+                  ),
                 ),
             })),
           },
@@ -150,7 +156,7 @@ export function useAnimateMenu(
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
       ...animating.settings(m),
-      ...(writing() ? [...modifiers(), reviewRow(animating.review)] : []),
+      ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
       ...ideaSections(
         templateGroups(themes(), (t) =>
           batch

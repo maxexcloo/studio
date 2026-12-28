@@ -2,13 +2,23 @@
 // in the open dialog, which also holds the menu's settings, and Run queues exactly the prompt shown.
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
+import type { StoreJobInputInput } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
+
+/** What the assistant wrote: a prompt, or several distinct ones where the person asked for them. */
+export type Written = {
+  prompts: string[];
+  /** What Pick for Me chose. */
+  summary?: string;
+  /** The shape a template made for one screen asks for. */
+  shape?: Pick<StoreJobInputInput, "aspect" | "size">;
+};
 
 export type Review = {
   /** What Run makes, for its failure. */
   kind: string;
-  write: () => Promise<string | string[]>;
-  run: (prompt: string | string[]) => Promise<unknown>;
+  write: () => Promise<Written>;
+  run: (prompts: string[], shape?: Written["shape"]) => Promise<unknown>;
   /** The menu's settings the run goes with (`choice` rows), to check or change before Run. */
   settings: () => MenuItem[];
 };

@@ -1555,13 +1555,16 @@ public struct ChatAnimateResult: Codable, Equatable, Sendable {
 
 public struct ChatAssistantDraft: Codable, Equatable, Sendable {
   public var action: ChatChangeAction?
+  public var aspect: String?
   public var ignored: [String]
   public var loras: [ChatLoraPick]
   public var motion: [ChatNextStep]
   public var name: String?
   public var negative: String?
   public var patch: [String: JSONValue]
+  public var size: String?
   public var steps: [ChatNextStep]
+  public var summary: String?
   public var text: String?
   public var variations: [String]
 }
@@ -1712,6 +1715,7 @@ public struct ChatEditResult: Codable, Equatable, Sendable {
   public var jobs: [StoreJob]
   public var prompt: String
   public var prompts: [String]
+  public var summary: String?
 }
 
 public struct ChatEditedMessageInput: Codable, Equatable, Sendable {
@@ -1847,6 +1851,7 @@ public struct ChatMotionDraft: Codable, Equatable, Sendable {
   public var error: String?
   public var id: Int
   public var prompt: String?
+  public var summary: String?
 }
 
 public struct ChatNewConversationInput: Codable, Equatable, Sendable {
@@ -4391,6 +4396,15 @@ public struct LibraryModelSummary: Codable, Equatable, Sendable {
   public var uncensored: Bool?
 }
 
+public struct LibraryNeed: Choice {
+  public let rawValue: String
+  public init(rawValue: String) { self.rawValue = rawValue }
+
+  public static let cuts = Self(rawValue: "cuts")
+  public static let sound = Self(rawValue: "sound")
+  public static let allCases: [Self] = [.cuts, .sound]
+}
+
 public struct LibraryNormalisation: Codable, Equatable, Sendable {
   public var applied: Bool
   public var mapped: [LibraryRemap]
@@ -4555,12 +4569,17 @@ public struct LibrarySuggestedEntry: Codable, Equatable, Sendable {
 public struct LibraryTemplate: Codable, Equatable, Sendable {
   public var actions: [String]
   public var description: String
+  public var dynamic: Bool?
   public var group: LibraryTemplateGroup?
   public var id: String
   public var instruction: String
   public var kind: String
   public var modifier: Bool?
   public var name: String
+  public var needs: LibraryNeed?
+  public var opposes: String?
+  public var pick: Bool?
+  public var uncensored: Bool?
   public var unreviewed: Bool?
   public var video: String?
 }
@@ -4569,19 +4588,15 @@ public struct LibraryTemplateGroup: Choice {
   public let rawValue: String
   public init(rawValue: String) { self.rawValue = rawValue }
 
-  public static let acting = Self(rawValue: "Acting")
-  public static let action = Self(rawValue: "Action")
+  public static let actionStory = Self(rawValue: "Action & Story")
   public static let camera = Self(rawValue: "Camera")
-  public static let cleanUp = Self(rawValue: "Clean Up")
-  public static let everyday = Self(rawValue: "Everyday")
-  public static let film = Self(rawValue: "Film")
-  public static let lightingWeather = Self(rawValue: "Lighting & Weather")
-  public static let outfitSetting = Self(rawValue: "Outfit & Setting")
-  public static let poseAction = Self(rawValue: "Pose & Action")
-  public static let reframe = Self(rawValue: "Reframe")
+  public static let fix = Self(rawValue: "Fix")
+  public static let outfitPose = Self(rawValue: "Outfit & Pose")
+  public static let people = Self(rawValue: "People")
+  public static let scene = Self(rawValue: "Scene")
+  public static let socialCreative = Self(rawValue: "Social & Creative")
   public static let style = Self(rawValue: "Style")
-  public static let surprise = Self(rawValue: "Surprise")
-  public static let allCases: [Self] = [.acting, .action, .camera, .cleanUp, .everyday, .film, .lightingWeather, .outfitSetting, .poseAction, .reframe, .style, .surprise]
+  public static let allCases: [Self] = [.actionStory, .camera, .fix, .outfitPose, .people, .scene, .socialCreative, .style]
 }
 
 public struct LibraryTemplateList: Codable, Equatable, Sendable {
@@ -4972,6 +4987,7 @@ public struct QueueCapabilities: Codable, Equatable, Sendable {
   public var audioKind: String?
   public var batch: Int?
   public var builtInVoices: [String]
+  public var cuts: Bool?
   public var defaultLoras: [String]
   public var defaultSize: String?
   public var defaultSteps: Int?

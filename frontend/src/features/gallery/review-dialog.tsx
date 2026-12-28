@@ -12,7 +12,7 @@ import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import type { Review } from "./review-prompt";
+import type { Review, Written } from "./review-prompt";
 
 function Failure(props: { title: string; error: Error | null }) {
   return (
@@ -49,13 +49,13 @@ export default function ReviewDialog(props: {
   const writer = useMutation(() => ({
     mutationFn: () => props.review.write(),
     meta: { inlineError: true },
-    onSuccess: (result: string | string[]) => {
-      const list = (Array.isArray(result) ? result : [result]).filter((p) => p.trim());
+    onSuccess: (result: Written) => {
+      const list = result.prompts.filter((p) => p.trim());
       setPrompts(list.length ? list : [""]);
     },
   }));
   const queue = useMutation(() => ({
-    mutationFn: (list: string[]) => props.review.run(list.length === 1 ? list[0]! : list),
+    mutationFn: (list: string[]) => props.review.run(list, writer.data?.shape),
     meta: { inlineError: true },
     onSuccess: () => props.onClose(),
   }));
@@ -120,6 +120,9 @@ export default function ReviewDialog(props: {
             ? "Edit or remove prompts before queueing each one."
             : "Edit the assistant's prompt before it runs."}
         </p>
+        <Show when={!writer.isPending && writer.data?.summary}>
+          {(summary) => <p class="rounded-md bg-default px-3 py-2 text-sm">{summary()}</p>}
+        </Show>
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
         <Failure
           title={

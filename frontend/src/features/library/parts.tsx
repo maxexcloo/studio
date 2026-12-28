@@ -1,4 +1,4 @@
-import type { LibraryEntry } from "../../api/types.gen";
+import type { LibraryEntry, LibraryTemplateGroup } from "../../api/types.gen";
 import { shortDate } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
 import type { Stat } from "../../ui/stat-table";
@@ -10,11 +10,13 @@ export type RecordData = {
   compareOnOff?: boolean;
   cover?: number;
   defaults?: Record<string, string | number | boolean>;
+  dynamic?: boolean;
   enabled?: boolean;
   fallback?: string;
   family?: string;
   /** The fields Fill Details filled, each with who gave it (found or suggested) and its value. */
   filled?: Record<string, { by: "found" | "suggested"; value: unknown }>;
+  group?: LibraryTemplateGroup;
   guidance?: string;
   instruction?: string;
   kind?: string;

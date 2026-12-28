@@ -48,29 +48,39 @@ var changeDirections = []direction{
 	{"the weather, and what it does to surfaces, hair, and clothing", true},
 	{"what they wear, chosen for this place", true},
 	{"hair, makeup, or one worn detail such as glasses, a hat, or jewelry", true},
-	{"a second person or an animal sharing the frame, doing something of their own", true},
+	{"a second adult or an animal sharing the frame, doing something of their own", true},
 	{"a trace of what happened just before: something spilled, dropped, opened, or left behind", true},
 	{"two named colors that the clothing and surroundings now share", true},
 	{"what is behind the subject: the far wall, window, or horizon", true},
-	{"the material things are made of: one surface or object in another material", true},
-	{"the medium the picture is made in: one named craft or film stock", true},
+	{"the medium the picture is made in: one named photographic look (a phone snapshot, a studio portrait, a film still, black and white), film stock or craft", true},
 	{"the season or the decade, shown in clothing, objects, and light", true},
 	{"the place: somewhere this subject has not been shown, with what is found there", false},
 	{"where the camera stands: its height, distance, and what is in front of the lens", false},
 	{"how much is in frame: far closer on one detail, or far wider on the surroundings", false},
 	{"the mess or order of the place: far more lived-in, or stripped bare", false},
-	{"who else is there: a crowd, a queue, or an audience behind the subject", false},
+	{"who else is there: a crowd of adults, a queue, or an audience behind the subject", false},
 }
 
+// freshDirections is how many of a recreation's ideas take the picture somewhere an edit can't.
+const freshDirections = 2
+
 // directions are the kinds of change drawn for a menu's four ideas, as a block for its writer;
-// an edit's are only those it can make in place.
+// an edit's are only those it can make in place, and at least freshDirections of a recreation's are
+// ones an edit can't.
 func directions(rng *rand.Rand, mode changeAction) string {
 	offered := changeDirections
 	if mode == actionEdit {
 		offered = slices.DeleteFunc(slices.Clone(offered), func(d direction) bool { return !d.inPlace })
 	}
+	drawn := rng.Perm(len(offered))
+	if mode == actionRecreate {
+		away := slices.DeleteFunc(slices.Clone(drawn), func(i int) bool { return offered[i].inPlace })[:freshDirections]
+		drawn = append(away, slices.DeleteFunc(drawn, func(i int) bool { return slices.Contains(away, i) })...)
+	}
+	drawn = drawn[:maxSuggestions]
+	rng.Shuffle(len(drawn), func(i, j int) { drawn[i], drawn[j] = drawn[j], drawn[i] })
 	lines := make([]string, 0, maxSuggestions)
-	for i, j := range rng.Perm(len(offered))[:maxSuggestions] {
+	for i, j := range drawn {
 		lines = append(lines, strconv.Itoa(i+1)+". "+offered[j].text)
 	}
 	return "\nKinds of change drawn for this set, one idea each, in order; where one cannot apply here, take another kind of your own that no other idea uses:\n" + strings.Join(lines, "\n")

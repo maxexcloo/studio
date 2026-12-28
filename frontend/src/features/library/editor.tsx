@@ -28,7 +28,7 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { useCloudKind } from "./cloud-fields";
-import { Fields } from "./fields";
+import { Fields, needsFolder } from "./fields";
 import { FIELDS, type RecordData } from "./parts";
 import { reviewedLine, waiting } from "./review";
 import { Versions } from "./versions";
@@ -124,7 +124,11 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const id = () => entry.id || slug(entry.name);
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
-  const ready = () => !!entry.name.trim() && !taken() && !save.isPending;
+  const ready = () =>
+    !!entry.name.trim() &&
+    !taken() &&
+    !save.isPending &&
+    !(entry.kind === "styles" && needsFolder(data(), !!entry.uncensored));
   // What an administrator writes by hand is reviewed, so saving a reviewed record keeps it so;
   // one waiting (never reviewed, or changed since) stays waiting until Save & Mark Reviewed.
   const reviewing = () => !isNew() && waiting(props.request.entry);
@@ -280,7 +284,13 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             }
           />
         </Show>
-        <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
+        <Fields
+          id={entry.id}
+          kind={entry.kind}
+          data={data()}
+          uncensored={entry.uncensored}
+          set={setData}
+        />
         <Group collapsible defaultOpen={false} title="Advanced JSON">
           <div class="py-3">
             <Json

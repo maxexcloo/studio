@@ -33,7 +33,7 @@ func readAction(actions, about string) string {
 
 func (l library) tools() map[string]plugin.Tool {
 	lookup := func(kinds string) json.RawMessage {
-		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold the templates: Improve Prompt (data.kind improve), Animate with its modifiers (data.kind animate) and change (data.kind change, with an optional data.group)."},
+		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold the templates: Improve Prompt (data.kind improve), Animate with its modifiers (data.kind animate) and change (data.kind change). Animate and change templates sit in a folder, data.group; data.dynamic adapts one to each picture."},
 `+queryField+`,
 "id":{"type":"string","description":"Read one record with its version history."},
 `+readAction(`"duplicates","unreviewed","export"`, "Leave out to search or read; duplicates lists models sharing a name; unreviewed lists records no administrator has reviewed yet, which choosers leave out; export links the collection's records as a file.")+``, `"kind"`)

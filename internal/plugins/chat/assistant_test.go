@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -25,7 +27,7 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 		asked = append(asked, messages)
 		return radiance.ChatMessage{Role: "assistant", Content: replies[len(asked)-1]}, nil
 	}, func(string, any) {})
-	draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, queue.Capabilities{Kind: "image"})
+	draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, nil, queue.Capabilities{Kind: "image"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +45,7 @@ func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
 		`{"prompt":"a poster with a small, neat headline in one corner","seed":3}`)
 	draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: actionRecreate,
 		Prompt: "a poster with a bold headline across the top", Change: "smaller text", Settings: map[string]json.RawMessage{"seed": json.RawMessage("1")}},
-		queue.Capabilities{Kind: "image"})
+		nil, queue.Capabilities{Kind: "image"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +64,76 @@ func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
 	}
 	if got := string(draft.Patch["prompt"]); got != `"a poster with a small, neat headline in one corner"` || string(draft.Patch["seed"]) != "3" {
 		t.Fatalf("patch = %s", draft.Patch)
+	}
+}
+
+// An edit is an instruction for a model that sees the picture, a recreation a whole prompt, and both
+// are written to the model's guide.
+func TestEditAndRecreateAreWrittenInTheirOwnFormFromTheGuide(t *testing.T) {
+	t.Parallel()
+	const reply = `{"prompt":"Change the coat to navy wool.","summary":"Streetwear: a navy coat"}`
+	s, a, asked := replying(t, reply, reply, reply)
+	guide := `{"instruction":"Write plainly.\n\nImages. Describe it in one paragraph.\n\nEdits. Call the picture image 1.\n\nVideos. Name the camera move."}`
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'guides','flux','Flux','',?,0,1)`, guide); err != nil {
+			return err
+		}
+		return tx.QueryRow(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,settings)
+			VALUES (?,'image','x',1,1,0,'image/png','a woman in a red coat','other',0,'{}') RETURNING id`, a.ID).Scan(new(int64))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(mode changeAction, media int64) string {
+		t.Helper()
+		if _, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: mode, MediaID: media,
+			Prompt: "a woman in a red coat", Change: "navy coat"}, nil, queue.Capabilities{Kind: "image"}); err != nil {
+			t.Fatal(err)
+		}
+		return (*asked)[len(*asked)-1][0].Content
+	}
+	edit, recreate := ask(actionEdit, 0), ask(actionRecreate, 0)
+	for name, text := range map[string]string{"edit": edit, "recreate": recreate} {
+		if !strings.Contains(text, "Write plainly.") || strings.Contains(text, "Name the camera move.") {
+			t.Errorf("%s was not given its own part of the guide:\n%s", name, text)
+		}
+	}
+	if !strings.Contains(edit, prompts.Edit) || strings.Contains(edit, prompts.InPlace) || !strings.Contains(edit, "Call the picture image 1.") {
+		t.Errorf("an edit should be an instruction:\n%s", edit)
+	}
+	if strings.Contains(recreate, prompts.Edit) || !strings.Contains(recreate, prompts.InPlace) {
+		t.Errorf("a recreation should be a whole prompt:\n%s", recreate)
+	}
+	if moved := ask(actionRecreate, 1); !strings.Contains(moved, prompts.NewForm) || strings.Contains(moved, prompts.InPlace) {
+		t.Errorf("a recreation on another model should be rewritten in its form:\n%s", moved)
+	}
+}
+
+func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
+	t.Parallel()
+	const reply = `{"prompt":"Dress them in layered streetwear.","summary":"Streetwear: layers and trainers"}`
+	s, a, _ := replying(t, reply, reply)
+	for pick, want := range map[bool]string{true: "Streetwear: layers and trainers", false: ""} {
+		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionEdit, Prompt: "a woman", Change: "Choose one.",
+			template: library.Template{Pick: pick}}, nil, queue.Capabilities{Kind: "image"})
+		if err != nil || draft.Summary != want || draft.Patch["summary"] != nil {
+			t.Fatalf("pick %v: %+v %v", pick, draft, err)
+		}
+	}
+}
+
+func TestRecreateSuggestionsGoWhereAnEditCannot(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(50) {
+		away := 0
+		text := directions(rand.New(rand.NewPCG(seed, 0)), actionRecreate)
+		for _, d := range changeDirections {
+			if !d.inPlace && strings.Contains(text, d.text) {
+				away++
+			}
+		}
+		if away < freshDirections {
+			t.Fatalf("only %d of the drawn kinds leave the picture:\n%s", away, text)
+		}
 	}
 }
 
@@ -129,7 +201,7 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	ask := func(change, reply string) assistantDraft {
 		s, a, _ := replying(t, reply)
-		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a woman", Change: change, Variants: 4}, queue.Capabilities{Kind: "image"})
+		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
 		}

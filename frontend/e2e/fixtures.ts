@@ -217,7 +217,7 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
         data: {
           kind: "change",
           instruction: "Light it at golden hour.",
-          group: "Lighting & Weather",
+          group: "Scene",
         },
       },
     ],

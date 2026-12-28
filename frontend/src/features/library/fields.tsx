@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
+import type { LibraryTemplateGroup } from "../../api/types.gen";
 import { words } from "../../lib/format";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -28,6 +29,17 @@ const SHOWN = [
   { value: "edit", label: "Edit" },
   { value: "recreate", label: "Recreate" },
 ];
+/** The folders each type of template sits in, as Studio takes them. */
+const FOLDERS: Record<string, LibraryTemplateGroup[]> = {
+  animate: ["Action & Story", "Camera", "People", "Social & Creative"],
+  change: ["Fix", "Outfit & Pose", "Scene", "Social & Creative", "Style"],
+};
+/** Whether a template still needs a folder: every one but a modifier, an uncensored one or an Improve Prompt one. */
+export const needsFolder = (d: RecordData, uncensored: boolean) =>
+  !!FOLDERS[d.kind ?? ""] &&
+  !d.modifier &&
+  !uncensored &&
+  !FOLDERS[d.kind!]!.some((f) => f === d.group);
 export const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed", "Style"].map(
   (label) => ({
     value: label.toLowerCase(),
@@ -134,6 +146,7 @@ export function Fields(props: {
   id: string;
   kind: string;
   data: RecordData;
+  uncensored?: boolean;
   set: (patch: Partial<RecordData>) => void;
 }) {
   const me = useMe();
@@ -157,7 +170,9 @@ export function Fields(props: {
               label="Template Type"
               value={kind()}
               options={types()}
-              onChange={(v) => props.set({ kind: v, actions: undefined })}
+              onChange={(v) =>
+                props.set({ kind: v, actions: undefined, dynamic: undefined, group: undefined })
+              }
             />
           </Labelled>
         </Show>
@@ -176,8 +191,40 @@ export function Fields(props: {
             label="Modifier"
             hint="Applies alongside the chosen template."
             checked={d().modifier === true}
-            onChange={(on) => props.set({ modifier: on || undefined })}
+            onChange={(on) =>
+              props.set({
+                modifier: on || undefined,
+                ...(on && { dynamic: undefined, group: undefined }),
+              })
+            }
           />
+        </Show>
+        <Show when={!d().modifier && FOLDERS[kind()]}>
+          {(folders) => (
+            <>
+              {/* An uncensored one sits under Uncensored, whatever its folder. */}
+              <Show when={!props.uncensored}>
+                <Labelled label="Folder">
+                  <Select
+                    hideLabel
+                    label="Folder"
+                    value={d().group ?? ""}
+                    options={[
+                      ...(d().group ? [] : [{ value: "", label: "Choose a Folder" }]),
+                      ...folders(),
+                    ]}
+                    onChange={(v) => props.set({ group: v as LibraryTemplateGroup })}
+                  />
+                </Labelled>
+              </Show>
+              <SwitchRow
+                label="Adapt to Picture"
+                hint="Finds its own way to do it with what each picture shows."
+                checked={d().dynamic === true}
+                onChange={(on) => props.set({ dynamic: on || undefined })}
+              />
+            </>
+          )}
         </Show>
         <Show when={kind() === "improve"}>
           <SwitchRow

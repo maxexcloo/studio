@@ -24,8 +24,10 @@ type EditInput struct {
 }
 
 type editResult struct {
-	Prompt  string      `json:"prompt"`
-	Prompts []string    `json:"prompts,omitempty"`
+	Prompt  string   `json:"prompt"`
+	Prompts []string `json:"prompts,omitempty"`
+	// Summary names the approach Pick for Me chose.
+	Summary string      `json:"summary,omitempty"`
 	Jobs    []store.Job `json:"jobs"`
 }
 
@@ -83,28 +85,29 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if err != nil {
 		return editResult{}, err
 	}
+	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {
-		reuse := queue.Reuse{Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff}
+		reuse := queue.Reuse{Settings: shape, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff}
 		if input.Mode == "edit" {
 			reuse.Reference = true
 		} else {
 			reuse.SameSeed = true
 		}
 		jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
-		return editResult{Prompt: draft.Variations[0], Prompts: draft.Variations, Jobs: jobs}, err
+		return editResult{Prompt: draft.Variations[0], Prompts: draft.Variations, Summary: draft.Summary, Jobs: jobs}, err
 	}
 	var prompt string
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
-	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff}
+	reuse := queue.Reuse{Settings: shape, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff}
 	if input.Mode == "edit" {
 		reuse.Reference = true
 	} else {
 		reuse.SameSeed = true
 	}
 	jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
-	return editResult{Prompt: prompt, Jobs: jobs}, err
+	return editResult{Prompt: prompt, Summary: draft.Summary, Jobs: jobs}, err
 }
 
 func (s *service) edit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {

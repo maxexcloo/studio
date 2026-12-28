@@ -15,6 +15,7 @@ import { useReviewFirst } from "../viewer/change";
 import { applyPatch, draftContext, Ideas, Suggested, Templates } from "./assistant-parts";
 import { draft, updateDraft } from "./draft";
 import { NEGATIVE, useEnhance } from "./enhance";
+import { aspectOf } from "./profile";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
@@ -72,7 +73,14 @@ function Tools() {
       input("ask-change", { ...ask, ...(mode() && { mode: mode() }) }),
       close,
       (out) => {
-        applyPatch(out.patch ?? {}, { review: review.first() || gen.reasons().length > 0 });
+        // A template made for one screen brings its shape.
+        const [w = 0, h = 0] = (out.size ?? "").split("x").map(Number);
+        if (w && h) updateDraft({ size: out.size, aspect: aspectOf(w, h) });
+        else if (out.aspect) updateDraft({ size: "", aspect: out.aspect });
+        applyPatch(out.patch ?? {}, {
+          review: review.first() || gen.reasons().length > 0,
+          summary: out.summary,
+        });
         // With Check Prompt First off the change runs at once.
         if (!review.first()) {
           setBusy("");

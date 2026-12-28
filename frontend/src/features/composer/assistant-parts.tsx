@@ -1,9 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { JSONValue, LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
-import { firstLine, recordLine } from "../../lib/record-line";
-import { collate } from "../../lib/sort";
+import type { JSONValue, QueueCapabilities } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -11,7 +9,7 @@ import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
-import { allows } from "../gallery/template-menu";
+import { allows, templateFolders, templateLine } from "../gallery/template-menu";
 import { composer, draft, updateDraft, type Draft } from "./draft";
 import { sentPictures } from "./profile";
 import { propose } from "./proposal";
@@ -20,7 +18,7 @@ import { useCurrent } from "./submit";
 /** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
 export function applyPatch(
   patch: Record<string, JSONValue>,
-  options?: { enhanced?: boolean; review?: boolean },
+  options?: { enhanced?: boolean; review?: boolean; summary?: string },
 ) {
   const set: Partial<Draft> = {};
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
@@ -28,7 +26,11 @@ export function applyPatch(
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
   updateDraft(set);
   if (typeof patch.prompt === "string")
-    propose(patch.prompt, { enhanced: options?.enhanced, review: options?.review });
+    propose(patch.prompt, {
+      enhanced: options?.enhanced,
+      review: options?.review,
+      summary: options?.summary,
+    });
 }
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs and the pictures its model takes. */
@@ -39,42 +41,37 @@ export const draftContext = (caps: QueueCapabilities | undefined) => ({
   referenceIds: sentPictures(draft(), caps ?? { kind: composer.kind }),
 });
 
-/** The Library's change templates that apply to the draft: ungrouped ones, then each group, A–Z. */
+/** The Library's change templates that apply to the draft, in their folders. */
 export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string) => void }) {
   const styles = useTemplates("change");
-  const fit = () =>
-    props.mode ? byLabel((styles.data ?? []).filter((s) => allows(s, props.mode!))) : [];
-  const groups = () => {
-    const out = new Map<string, LibraryTemplate[]>();
-    for (const s of fit()) if (s.group) out.set(s.group, [...(out.get(s.group) ?? []), s]);
-    return [...out].sort(([a], [b]) => collate(a, b));
-  };
-  const row = (s: LibraryTemplate) => (
-    <Choice
-      lead={<Icon of={Palette} />}
-      description={recordLine(s.description, firstLine(s.instruction))}
-      onClick={() => props.pick(s.id)}
-    >
-      {s.name}
-    </Choice>
-  );
+  const folders = () =>
+    props.mode ? templateFolders((styles.data ?? []).filter((s) => allows(s, props.mode!))) : [];
   return (
-    <Show when={fit().length}>
+    <Show when={folders().length}>
       <PickerHeading>Templates</PickerHeading>
-      <For each={fit().filter((s) => !s.group)}>{row}</For>
-      <For each={groups()}>
-        {([label, list]) => (
+      <For each={folders()} keyed={(f) => f.label}>
+        {(folder) => (
           <details class="group">
             <summary class="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-default pointer-coarse:min-h-11">
               <Icon of={Layers} />
-              <span class="min-w-0 flex-1 truncate">{label}</span>
+              <span class="min-w-0 flex-1 truncate">{folder().label}</span>
               <Icon
                 of={ChevronDown}
                 class="shrink-0 text-muted transition-transform group-open:rotate-180"
               />
             </summary>
             <div class="pl-3">
-              <For each={list}>{row}</For>
+              <For each={folder().list} keyed={(s) => s.id}>
+                {(s) => (
+                  <Choice
+                    lead={<Icon of={Palette} />}
+                    description={templateLine(s())}
+                    onClick={() => props.pick(s().id)}
+                  >
+                    {s().name}
+                  </Choice>
+                )}
+              </For>
             </div>
           </details>
         )}

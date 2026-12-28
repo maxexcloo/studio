@@ -1,6 +1,6 @@
 // Prompt enhancement: the Improve Prompt level Studio rewrites a prompt with before it runs, and
 // the add-ons on top of it.
-import { DEFAULT_ADD_ONS, DEFAULT_ENHANCE } from "../../api/types.gen";
+import { DEFAULT_ADD_ONS, DEFAULT_ENHANCE, type LibraryTemplate } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { sortedBy } from "../../lib/sort";
 import { askAssistant, useAssistantModel, useTemplates } from "../../queries/composer";
@@ -11,18 +11,19 @@ import { previewed, propose, setBusy, stoppable } from "./proposal";
 export const OFF = "off";
 export const GUIDES = "guides";
 export const NEGATIVE = "negative";
-/** The levels, lightest first; any other Improve Prompt template also works as one, under Custom. */
-const LEVELS = [
-  { id: OFF, name: "Off", hint: "Sends as typed." },
-  { id: "improve:tidy", name: "Tidy", hint: "Cleans up wording, adds nothing." },
-  { id: "improve:enhance", name: "Enhance", hint: "Makes what's there specific." },
-  { id: "improve:creative", name: "Creative", hint: "Builds a vivid scene." },
-];
+/** Studio's own levels, lightest first; any other Improve Prompt template also works as one, under Custom. */
+const LEVELS = ["improve:tidy", "improve:enhance", "improve:creative"];
 /** The add-ons that aren't Library templates. */
 const BUILT_IN_ADD_ONS = [
   { id: GUIDES, name: "Follow Guides", hint: "Follows the model's guide." },
   { id: NEGATIVE, name: "Negative Prompt", hint: "Writes what to keep out." },
 ];
+
+const line = (s: LibraryTemplate) => ({
+  id: s.id,
+  name: s.name,
+  hint: recordLine(s.description, firstLine(s.instruction)),
+});
 
 /** The account's default level and add-ons, every choice of each, and the draft's. */
 export function useEnhance() {
@@ -49,15 +50,14 @@ export function useEnhance() {
     fallback,
     addOnsFallback,
     levels: () => [
-      ...LEVELS.map((l) => ({ ...l, section: undefined })),
+      { id: OFF, name: "Off", hint: "Sends as typed.", section: undefined },
+      ...LEVELS.flatMap((id) => (styles.data ?? []).filter((s) => s.id === id)).map((s) => ({
+        ...line(s),
+        section: undefined,
+      })),
       ...custom()
-        .filter((s) => !s.modifier && !LEVELS.some((l) => l.id === s.id))
-        .map((s, i) => ({
-          id: s.id,
-          name: s.name,
-          hint: recordLine(s.description, firstLine(s.instruction)),
-          section: i ? undefined : "Custom",
-        })),
+        .filter((s) => !s.modifier && !LEVELS.includes(s.id))
+        .map((s, i) => ({ ...line(s), section: i ? undefined : "Custom" })),
     ],
     addOns: () =>
       sortedBy(
@@ -65,11 +65,7 @@ export function useEnhance() {
           ...BUILT_IN_ADD_ONS,
           ...custom()
             .filter((s) => s.modifier)
-            .map((s) => ({
-              id: s.id,
-              name: s.name,
-              hint: recordLine(s.description, firstLine(s.instruction)),
-            })),
+            .map(line),
         ],
         (a) => a.name,
       ),

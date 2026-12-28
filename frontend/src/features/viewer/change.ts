@@ -3,6 +3,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { askAssistant } from "../../queries/composer";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import type { Written } from "../gallery/review-prompt";
 
 /** Check Prompt First: on, a change opens the assistant's proposal for review; off, an image change queues at once. */
 export function useReviewFirst() {
@@ -27,10 +28,13 @@ export const queueChange = (
     .request("POST /api/plugins/chat/edit", {
       body: { ...ask, context, count, id: m.id, mode: "recreate", model: writer },
     })
-    .catch((e: Error) => void toast.error(e.message));
+    .then(
+      (r) => void (r.summary && toast(r.summary)),
+      (e: Error) => void toast.error(e.message),
+    );
 
 /**
- * The prompt (or list of distinct prompts when the user asks for several) the assistant proposes
+ * The prompt (or distinct prompts when the user asks for several) the assistant proposes
  * for a change to an item, recreated on its own model or edited on `generationModel`.
  */
 export async function proposeChange(
@@ -39,7 +43,7 @@ export async function proposeChange(
   writer: string,
   context?: string,
   edit?: { generationModel?: string; variants?: number },
-): Promise<string | string[]> {
+): Promise<Written> {
   const out = await askAssistant({
     action: "ask-change",
     context,
@@ -52,9 +56,13 @@ export async function proposeChange(
     ...("template" in ask ? { templateId: ask.template } : ask),
   });
   const variations = (out.variations ?? []).map((p) => p.trim()).filter(Boolean);
-  if (variations.length > 1) return variations;
+  const about = {
+    summary: out.summary,
+    shape: out.size ? { size: out.size } : out.aspect ? { aspect: out.aspect } : undefined,
+  };
+  if (variations.length > 1) return { prompts: variations, ...about };
   const next = variations[0] ?? out.patch?.prompt;
   if (typeof next !== "string" || !next.trim() || next.trim() === m.prompt.trim())
     throw new Error("That change doesn't alter what the " + m.kind + " shows.");
-  return next;
+  return { prompts: [next], ...about };
 }

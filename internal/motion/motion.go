@@ -201,7 +201,7 @@ func (b Brief) Instruction() string {
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	possible := "Let nothing impossible happen: no morphing, and nothing appearing from nowhere."
 	if len(b.requested(impossibleAsk)) > 0 {
-		possible = "The theme asks for something that could not happen, so show it happening, in full view."
+		possible = "Where the theme asks for something that could not happen, show it happening in full view; let nothing else impossible happen."
 	}
 	add("Keep everyone's identity, face, build, proportions and outfit, the place, the style and the light as " + opening + " has them, unless the theme or request changes them, and name any distinctive build once so it holds through the motion. " + possible + " Show one readable action at a time, and add no on-screen text the scene lacks.")
 	if b.Opening != nil {
@@ -217,10 +217,10 @@ func (b Brief) Instruction() string {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape.")
 	}
 	if p := b.Plan; p != nil && p.Tone != "" {
-		add("Unless the theme or request sets another mood, play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")
+		add("Unless the theme, a modifier or the request sets another mood, play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")
 	}
 	if p := b.Plan; p != nil && p.Energy != "" {
-		add("Aim for this energy, unless the theme or request asks otherwise: " + p.Energy + ".")
+		add("Aim for this energy, unless the theme, a modifier or the request asks otherwise: " + p.Energy + ".")
 	}
 	shots := b.shots()
 	if seconds >= LongSeconds {
@@ -370,7 +370,7 @@ func (b Brief) speechRule(telling bool) string {
 		return "Nobody speaks, as the request, theme or a modifier asks: carry the clip on performance and natural sound."
 	}
 	if telling {
-		return "Someone in frame speaks to the viewer or an interviewer in frame, as the theme or request asks. NEVER invent an off-screen voice replying."
+		return "Someone in frame speaks to the viewer or an interviewer in frame where the theme or request has them do so, and nobody speaks otherwise. NEVER invent an off-screen voice replying."
 	}
 	if b.Talk {
 		return "People speak, as the theme or a modifier asks. With one person in frame, an adult who belongs there comes in and speaks with them; with none, let its animals or objects play it out without words. " + never

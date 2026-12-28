@@ -120,7 +120,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:unknown"`), nil, 400).Body.Close()
 	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"custom"`), nil, 400).Body.Close()
-	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:cinematic"]`), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:chase"]`), nil, 400).Body.Close()
 	written := apitest.ReadJSON[struct{ Prompts []struct{ Prompt string } }](t,
 		apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action"`), nil, 200))
 	if len(written.Prompts) != 1 || written.Prompts[0].Prompt == "" {
@@ -386,13 +386,17 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	rewrite(`,"templateId":"improve:enhance","mode":"edit"`, 400)
 
 	apitest.Request(t, f, "PUT", "/api/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
-	apitest.Request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
+	// Every template but a modifier or an uncensored one sits in a folder of its own kind.
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/loose", `{"name":"Loose","data":{"kind":"change","instruction":"Tilt it."}}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/loose", `{"name":"Loose","data":{"kind":"animate","instruction":"Tilt it.","group":"Style"}}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/brisk", `{"name":"Brisk","data":{"kind":"animate","instruction":"Move briskly.","modifier":true}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Scene"}}`, nil, 201).Body.Close()
 	changes := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	groups := map[string]library.TemplateGroup{}
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
 	}
-	if groups["change:reframe"] != library.GroupReframe || groups["tilt"] != library.GroupReframe {
+	if groups["change:reframe"] != library.GroupScene || groups["tilt"] != library.GroupScene {
 		t.Fatalf("change template groups: %+v", groups)
 	}
 
