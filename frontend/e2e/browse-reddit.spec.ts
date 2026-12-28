@@ -425,7 +425,7 @@ test("A feed is renamed and edited from the places menu while it shows", async (
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill(sub);
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expectPlaceMenu(page, ["Add to Feed", "Edit Feed…"], "Delete Feed");
+  await expectPlaceMenu(page, ["Follow", "Add to Feed", "Edit Feed…"], "Delete Feed");
   await (await placeAction(page, "Rename Feed…")).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
   await page.getByRole("button", { name: "Rename", exact: true }).click();

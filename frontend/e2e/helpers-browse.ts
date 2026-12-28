@@ -127,7 +127,7 @@ export const sortButton = (page: Page) =>
  */
 export async function pickSort(page: Page, sort: string, time?: string) {
   await sortButton(page).click();
-  const menu = page.getByRole("menu", { name: "Sort", exact: true });
+  const menu = page.getByRole("menu", { name: /^Sort: / });
   await (time ? menu.getByRole("group", { name: sort, exact: true }) : menu)
     .getByRole("menuitemradio", { name: time ?? sort, exact: true })
     .click();
