@@ -912,6 +912,28 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	}
 }
 
+// A clip never takes a reply with something the person dislikes, however else it reads, while slow
+// wording alone is tidied and used.
+func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
+	t.Parallel()
+	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	for reply, want := range map[string]string{
+		"A gull slowly lands beside a red umbrella.": "",
+		"A gull slowly lands beside a red bench.":    "A gull lands beside a red bench.",
+	} {
+		s, a, sent := fakeChat(t, "resident", written(reply), written(reply))
+		if err := library.Migrate(t.Context(), s.Store); err != nil {
+			t.Fatal(err)
+		}
+		c := card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
+			clip: clipWriting{avoided: []string{"umbrella"}}}
+		err := s.writeClip(t.Context(), a, &c, cards, 8, "off")
+		if len(*sent) != 2 || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
+			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)
+		}
+	}
+}
+
 func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

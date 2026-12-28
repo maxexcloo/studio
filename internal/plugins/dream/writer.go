@@ -1141,10 +1141,10 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 				return written.Refuse(repeats)
 			}
 			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
-				return repeats
+				problem = repeats
 			}
 		}
-		if problem != "" {
+		if !written.Usable() {
 			return problem
 		}
 		given := sourcePrompt + " " + w.context
@@ -1154,9 +1154,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
 			return excluded(written.Prompt, []string{phrase}) && !excluded(given, []string{phrase})
 		}); i >= 0 {
-			return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`
+			return written.Refuse(`Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`)
 		}
-		return ""
+		return problem
 	})
 	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {
