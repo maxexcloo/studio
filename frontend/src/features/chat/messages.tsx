@@ -36,10 +36,13 @@ import {
   setDeletingMessage,
   setRegeneratingMessage,
 } from "./current";
+import { madeRuns } from "./made";
 import { useChatModel } from "./model";
 import { ChatModelList } from "./model-chip";
 import { Queued } from "./queued";
-import { toolOutcome } from "./tools";
+import { NON_GENERATION, toolOutcome } from "./tools";
+
+const kindOf = (media: number) => cachedMedia(media)?.kind;
 
 /** What an empty chat says, a new one or one with nothing said yet. */
 export const NEW_CHAT = "No Messages";
@@ -99,6 +102,9 @@ export function Messages(props: {
     const versionsOf = new Map<number, ChatVersions>();
     const plans = new Map<string, string>();
     const turnAudio = new Set<string>();
+    const turnResults = new Map<string, string[]>();
+    // Calls that list work already queued, which their turn didn't make.
+    const lists = new Set<string>();
     let asker = 0;
     let firstAfterUser: ChatVersions | undefined;
     for (const m of list) {
@@ -112,6 +118,7 @@ export function Messages(props: {
         if (firstAfterUser) versionsOf.set(m.id, firstAfterUser);
         // A turn shows only its newest plan, ticked as far as the reply got.
         for (const call of m.tool_calls ?? []) {
+          if (NON_GENERATION.has(call.function.name)) lists.add(call.id);
           if (call.function.name === "plan") plans.set(m.turn, `${m.id}:${call.id}`);
           if (call.function.arguments?.includes('"audio"')) turnAudio.add(m.turn);
         }
@@ -122,6 +129,8 @@ export function Messages(props: {
         }
       } else if (m.role === "tool" && m.tool_call_id) {
         results.set(`${asker}:${m.tool_call_id}`, m.content ?? "");
+        if (m.content && !lists.has(m.tool_call_id))
+          turnResults.set(m.turn, [...(turnResults.get(m.turn) ?? []), m.content]);
         if (m.writers) writers.set(`${asker}:${m.tool_call_id}`, m.writers);
       }
       turnEnd.set(m.turn, m.id);
@@ -144,28 +153,30 @@ export function Messages(props: {
         }
       }
     }
-    return { results, writers, turnModels, turnText, turnEnd, versionsOf, lost, plans, turnAudio };
+    return {
+      results,
+      writers,
+      turnModels,
+      turnText,
+      turnEnd,
+      versionsOf,
+      lost,
+      plans,
+      turnAudio,
+      turnResults,
+    };
   });
-  // Each turn's run in the gallery, for its reply's Show in Gallery.
+  // The chat's runs in the gallery, for each reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
-  const runsByTurn = createMemo(() => {
-    const map = new Map<string, NonNullable<ReturnType<typeof ready<typeof runs.data>>>[number]>();
-    for (const r of ready(runs) ?? []) if (r.run) map.set(r.run, r);
-    return map;
-  });
-  const made = (turn: string) => {
-    const run = runsByTurn().get(`${props.id}:${turn}`);
-    const title = encodeURIComponent(chat.data.conversation.title);
-    const hasAudio =
-      !run?.hasVideo &&
-      ((run?.cover && cachedMedia(run.cover)?.kind === "audio") || derived().turnAudio.has(turn));
-    return (
-      run && {
-        count: run.members,
-        href: `/${run.hasVideo ? "videos" : hasAudio ? "audio" : "images"}?origin=chat&origin-ref=${props.id}&title=${title}&set=${run.id}`,
-      }
+  const made = (turn: string, jobs: (StoreJob | undefined)[]) =>
+    madeRuns(
+      { id: props.id, title: chat.data.conversation.title },
+      turn,
+      ready(runs) ?? [],
+      jobs,
+      derived().turnAudio.has(turn),
+      kindOf,
     );
-  };
   // The first message the model still sees, when earlier ones fell outside its context.
   const contextStart = createMemo(() => {
     const from = chat.data.conversation.contextFrom ?? 0;
@@ -368,7 +379,10 @@ export function Messages(props: {
                       last={m().turn === lastTurn()}
                       busy={running()}
                       versions={derived().versionsOf.get(m().id)}
-                      made={made(m().turn)}
+                      jobs={(derived().turnResults.get(m().turn) ?? []).flatMap(
+                        (result) => toolOutcome(result).jobs,
+                      )}
+                      made={(jobs) => made(m().turn, jobs)}
                       lost={derived().lost}
                       plan={derived().plans.get(m().turn)}
                       itemActions={itemActions}

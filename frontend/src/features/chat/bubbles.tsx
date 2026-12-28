@@ -1,20 +1,23 @@
 import { useNavigate } from "@solidjs/router";
 import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
+import { useJobs } from "../../queries/job-batch";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
+import type { MenuItem } from "../../ui/menu";
 import { Stats } from "../../ui/stat-table";
 import { TextArea } from "../../ui/text-field";
 import type { useItemActions } from "../gallery/actions";
 import { Actions, makeImages, replyStats } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
+import type { MadeRun } from "./made";
 import { useTapToShow } from "./tap-to-show";
 import { Tools } from "./tool";
 import { fold, Unfolded } from "./unfolded";
@@ -101,8 +104,9 @@ export function Reply(props: {
   busy: boolean;
   /** The reply's versions, which its first message carries. */
   versions?: ChatVersions;
-  /** What the reply's turn made, and the gallery link that shows it. */
-  made?: { count: number; href: string };
+  /** The jobs the reply's turn queued, and the runs they made. */
+  jobs: number[];
+  made: (jobs: (StoreJob | undefined)[]) => MadeRun[];
   /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
   /** The turn's newest plan call, as message:call. */
@@ -116,6 +120,43 @@ export function Reply(props: {
   const names = useWriterNames();
   const me = useMe();
   const name = () => props.message.stats?.model && names(props.models);
+  const jobs = useJobs(() => (props.ends ? props.jobs : []));
+  const made = createMemo(() => (props.ends ? props.made(jobs.list()) : []));
+  /** A row that opens the reply's run, or lists its runs by name where it made several. */
+  const runRow = (row: MenuItem, runs: MadeRun[], open: (run: MadeRun) => void): MenuItem[] =>
+    runs.length > 1
+      ? [
+          {
+            ...row,
+            items: runs.map((run) => ({
+              label: run.title,
+              hint: String(run.count),
+              onSelect: () => open(run),
+            })),
+          },
+        ]
+      : runs.map((run) => ({ ...row, onSelect: () => open(run) }));
+  const runRows = () => {
+    // Audio has no Review.
+    const reviewed = made().filter((run) => !run.href.startsWith("/audio"));
+    return [
+      ...runRow(
+        { divider: true, label: "Review Run", icon: <Icon of={Layers} /> },
+        reviewed,
+        (run) => navigate(`${run.href}&view=review`),
+      ),
+      ...runRow(
+        {
+          divider: !reviewed.length,
+          label: "Show in Gallery",
+          hint: made().length === 1 ? String(made()[0]!.count) : undefined,
+          icon: <Icon of={Images} />,
+        },
+        made(),
+        (run) => navigate(run.href),
+      ),
+    ];
+  };
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
@@ -175,28 +216,7 @@ export function Reply(props: {
                 disabled: props.busy,
                 onSelect: () => setRegeneratingMessage(props.message),
               },
-              ...(props.made
-                ? [
-                    // Audio has no Review.
-                    ...(props.made.href.startsWith("/audio")
-                      ? []
-                      : [
-                          {
-                            divider: true,
-                            label: "Review Run",
-                            icon: <Icon of={Layers} />,
-                            onSelect: () => navigate(`${props.made!.href}&view=review`),
-                          },
-                        ]),
-                    {
-                      divider: props.made.href.startsWith("/audio"),
-                      label: "Show in Gallery",
-                      hint: String(props.made.count),
-                      icon: <Icon of={Images} />,
-                      onSelect: () => navigate(props.made!.href),
-                    },
-                  ]
-                : []),
+              ...runRows(),
             ]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />

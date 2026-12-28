@@ -120,3 +120,39 @@ test("Review Chat deals the chat's results, a reply's Review Run its own, and Ba
   await page.getByRole("button", { name: /^Remove Run: / }).click();
   await expect(button(page, "Mark Viewed")).toBeVisible();
 });
+
+test("A reply's More lists each run the chat model named @shared", async ({ page, request }) => {
+  const title = unique("Named Runs");
+  const [dawn, night] = [unique("Dawn Pier"), unique("Night Pier")];
+  const chats = "/api/plugins/chat/conversations";
+  const made = await request.post(chats, { data: { title: "New Chat", model: "fixture-chat" } });
+  const { id } = (await made.json()) as { id: string };
+  // Renamed, the chat keeps its title rather than taking one from its first reply.
+  await request.put(`${chats}/${id}`, { data: { title, model: "fixture-chat" } });
+  const call = JSON.stringify({
+    prompts: ["A pier at dawn", "A pier at night"],
+    titles: [dawn, night],
+    models: ["fixture-image"],
+    count: 1,
+  });
+  await request.post(`${chats}/${id}/messages`, {
+    data: { content: `fixture:tool generate ${call}` },
+  });
+  await expect
+    .poll(async () => {
+      const sets = await request.get(`/api/sets?origin=chat&origin-ref=${id}`);
+      return ((await sets.json()) as { items: unknown[] | null }).items?.length;
+    })
+    .toBe(2);
+
+  await openChat(page, { id, title });
+  const reply = log(page).locator("[data-message]").last();
+  await reply.hover();
+  await reply.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Review Run" })).toBeVisible();
+  await pick(page, "Show in Gallery");
+  await expect(page.getByRole("menuitem", { name: dawn })).toBeVisible();
+  await page.getByRole("menuitem", { name: night }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(page.getByRole("button", { name: `Run: ${night}`, exact: true })).toBeVisible();
+});
