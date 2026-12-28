@@ -249,6 +249,12 @@ private struct RunRows: View {
           if section.part == .failed, run.jobs.contains(where: { $0.job.retryable }) {
             Button("Retry Failed", systemImage: "arrow.clockwise") { session.queue.retryFailed([run.group]) }.help("Retry Failed")
           }
+          if section.part == .failed {
+            Button("Clear Failed", systemImage: "xmark") { stopping = .failed([run.group]) }.help("Clear Failed")
+          }
+          if section.part == .waiting, section.runs.first?.id != run.id {
+            Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront).help("Move to Front")
+          }
           if run.first.origin != "dream" {
             if section.part == .waiting {
               Button(run.held ? "Resume Run" : "Pause Run", systemImage: run.held ? "play.fill" : "pause.fill") {
@@ -268,6 +274,8 @@ private struct RunRows: View {
       .contextMenu { menu }
     }
   }
+
+  private func toFront() { session.queue.move(run.jobs.map(\.id), before: section.runs[0].jobs.map(\.id)) }
 
   private var detail: String {
     let model = run.comparison ? "" : session.catalogue.model(run.first.model)?.name ?? ""
@@ -299,9 +307,7 @@ private struct RunRows: View {
     }
     if section.part == .waiting {
       if section.runs.count > 1 {
-        Button("Move to Front", systemImage: "arrow.up.to.line") {
-          session.queue.move(run.jobs.map(\.id), before: section.runs[0].jobs.map(\.id))
-        }
+        Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront)
         Button("Move to Back", systemImage: "arrow.down.to.line") {
           session.queue.move(run.jobs.map(\.id), after: section.runs.last?.jobs.map(\.id) ?? [])
         }
