@@ -7,7 +7,7 @@ import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useTags } from "../../queries/media";
-import { useCloudModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
@@ -15,10 +15,9 @@ import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
-import { TITLES } from "./facets";
+import { TITLES, useFacetName } from "./facets";
 import { listFilter } from "./filters";
 import { joined, type Joined } from "./joined";
-import { originName } from "./origins";
 import { choices, choose, type Facet, type Kind } from "./state";
 
 // A facet with more values than this is long: searchable, most used first, its first screenful shown
@@ -77,7 +76,7 @@ export function FacetValues(props: {
 }) {
   const models = useModels(),
     cloud = useCloudModels(),
-    modelName = useModelNameOrId(),
+    facetName = useFacetName(),
     familyName = useFamilyName();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
@@ -87,16 +86,7 @@ export function FacetValues(props: {
     () => listFilter(props.kind),
     () => (props.more ? settled() : ""),
   );
-  // Studio labels a model, family or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
-  const name = (v: StoreFacetValue) =>
-    (v.label && v.label !== v.value && v.label) ||
-    (props.facet === "model"
-      ? modelName(v.value)
-      : props.facet === "family"
-        ? familyName(v.value)
-        : props.facet === "origin"
-          ? originName(v.value)
-          : v.value);
+  const name = (v: StoreFacetValue) => facetName(props.facet, v);
   const values = createMemo(() => joined(props.values, name));
   const labels = createMemo(() => new Map(values().map((v) => [v.value, name(v)])));
   const long = () => values().length > LONG;

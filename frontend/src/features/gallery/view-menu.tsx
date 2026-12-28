@@ -133,7 +133,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     if (v === "review" || props.count !== undefined) return props.count;
     if (c().saved) return saved()?.count;
     if (v.startsWith("collection:")) return collection() && held(collection()!);
-    const page = VIEWS.find(([id]) => id === v)?.[2];
+    const page = VIEWS.find(([id]) => id === v)?.[0];
     return page ? ready(pages)?.[page] : undefined;
   };
   const label = () => {
@@ -149,9 +149,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   // A saved view in a collection has its own Rename and Delete in place of the collection's.
   const collection = () =>
     saved() ? undefined : ready(collections)?.find((x) => `collection:${x.id}` === c().view);
-  const viewRow = ([v, l, page]: (typeof VIEWS)[number]): MenuItem => ({
+  const viewRow = ([v, l]: (typeof VIEWS)[number]): MenuItem => ({
     label: l,
-    hint: ready(pages)?.[page!]?.toString(),
+    hint: ready(pages)?.[v]?.toString(),
     checked: c().view === v && !c().saved,
     onSelect: () => {
       go(v);

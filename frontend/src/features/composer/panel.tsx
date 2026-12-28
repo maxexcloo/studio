@@ -123,7 +123,7 @@ function Expanded(props: PanelProps) {
   // What blocks Generate, but for an empty draft's ask for a prompt or models still loading.
   const blocked = () => {
     const b = gen.blocks()[0];
-    return gen.current() && b && !b.why.startsWith("Write") ? b : undefined;
+    return gen.current() && b && !b.empty ? b : undefined;
   };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
   // its tooltip gives what blocks it, or the key that sends, after the estimate where Iterate's

@@ -201,13 +201,10 @@ export function Results(props: {
     const more = (meaning() && described.data?.pages.flatMap((p) => p.items ?? [])) || [];
     return [
       ...worded.map((item) => ({
-        type: "media" as const,
         item,
         ...(dealtIds.has(item.id) && { from }),
       })),
-      ...more
-        .filter((m) => !listed.has(m.id))
-        .map((item) => ({ type: "media" as const, item, under: "Similar" })),
+      ...more.filter((m) => !listed.has(m.id)).map((item) => ({ item, under: "Similar" })),
     ];
   });
   createEffect(

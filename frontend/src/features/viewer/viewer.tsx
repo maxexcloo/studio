@@ -275,11 +275,8 @@ export default function Viewer() {
         closeViewer(navigate, m.kind, scope());
         // Closing refreshes a Viewed filter, which what was just viewed now changes, and reveals the item it closed on.
         if (!scoped && choices(kind()).viewed) void source.refetch();
-        requestAnimationFrame(() => {
-          revealTile(m.id, scoped);
-          // Re-check a frame later in case a popped history entry or newly-shown gallery finished settling.
-          requestAnimationFrame(() => revealTile(m.id, scoped));
-        });
+        // A frame on, once the entry Back popped to, or the gallery it shows, has settled.
+        requestAnimationFrame(() => requestAnimationFrame(() => revealTile(m.id, scoped)));
       });
     });
     bindViewerGestures(viewer, ui, setUi, showDetails);

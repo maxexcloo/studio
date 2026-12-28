@@ -1,22 +1,20 @@
 import { Check, Layers, Sparkles, X } from "lucide";
-import { createEffect, createMemo, createSignal, For, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import type { ChatLoraPick, ChatNextStep } from "../../api/types.gen";
-import { firstReady } from "../../data/models";
-import { ready, reportError } from "../../queries/client";
+import { ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
-import { useMediaModels } from "../../queries/models";
-import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
-import { applyPatch, draftContext } from "./assistant-parts";
+import { applyPatch, askChange, draftContext } from "./assistant-parts";
 import { composer, draft, updateDraft, type Lora } from "./draft";
 import { addLoraToDraft } from "./loras";
-import { busy, previewed, proposal, setBusy, stoppable } from "./proposal";
-import { editing } from "./submit";
+import { busy, previewed, proposal } from "./proposal";
+import { editing, readCurrent } from "./submit";
 
 /** Compatible visible LoRA suggestions not already attached to the draft. */
 export function filterSuggestedLoras(
@@ -60,27 +58,11 @@ export function ProposalReview() {
 
 function ReviewStrip() {
   const me = useMe();
-  const models = useMediaModels();
-  const work = useWorkDefaults();
   const assistantModel = useAssistantModel();
   const titleOf = useLoraTitle();
 
-  // Read loaded models without suspending or throwing in the status bar above the prompt.
-  const current = createMemo(() => {
-    const list = models.loaded(composer.kind);
-    const defaults = ready(work);
-    const chosen =
-      composer.kind === "image"
-        ? defaults?.imageModel
-        : composer.kind === "video"
-          ? defaults?.videoModel
-          : undefined;
-    return (
-      list.find((p) => p.id === draft().model) ??
-      list.find((p) => p.id === chosen) ??
-      firstReady(list)
-    );
-  });
+  // Read without waiting or failing, as it sits in the status bar above the prompt.
+  const { current } = readCurrent(false);
 
   const active = () => {
     const p = proposal();
@@ -219,36 +201,10 @@ function ReviewStrip() {
   const applyChange = async (step: ChatNextStep) => {
     const writer = assistantModel();
     if (!writer) return;
-    const wasPreviewed = previewed();
-    const model = current();
-    const mode =
-      model?.caps.kind === "video"
-        ? undefined
-        : draftContext(model?.caps).referenceIds.length
-          ? "edit"
-          : "recreate";
-    setBusy("Changing Prompt…");
-    try {
-      const out = await stoppable((signal) =>
-        askAssistant(
-          {
-            action: "ask-change",
-            model: writer,
-            generationModel: model?.id,
-            prompt: draft().prompt,
-            ...draftContext(model?.caps),
-            change: step.request,
-            ...(mode && { mode }),
-          },
-          signal,
-        ),
-      );
-      if (out?.patch) applyPatch(out.patch, { enhanced: wasPreviewed, review: true });
-    } catch (e) {
-      reportError(e);
-    } finally {
-      setBusy("");
-    }
+    const enhanced = previewed();
+    await askChange(writer, current(), { change: step.request }, (out) => {
+      if (out.patch) applyPatch(out.patch, { enhanced, review: true });
+    });
   };
 
   const loading = () => loadingLoras() || loadingChanges();

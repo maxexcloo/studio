@@ -5,7 +5,6 @@ import { type Cell, layout } from "./layout";
 
 const day = (d: number, n: number): Cell[] =>
   Array.from({ length: n }, (_, i) => ({
-    type: "media" as const,
     item: {
       id: d * 100 + i,
       createdAt: new Date(2026, 0, 20 - d, 12).getTime() - i,
@@ -49,7 +48,7 @@ test("a layout carried on from the last matches one made whole", () => {
     let prev: ReturnType<typeof layout> | undefined;
     for (let n = 13; n < items.length + 13; n += 13) {
       // Each page brings new cells, and the cells before it gain lines.
-      const cells = items.slice(0, n).map((item) => ({ type: "media" as const, item }));
+      const cells = items.slice(0, n).map((item) => ({ item }));
       const lines = new Map(
         cells.slice(0, -13).map((c, i) => [c.item.id, i % 3 ? "Seed 1" : "Model Kromoss"]),
       );
@@ -63,7 +62,6 @@ test("a layout carried on from the last matches one made whole", () => {
     }
     // An item changed mid-way lays out again from there.
     const cells = items.map((item, i) => ({
-      type: "media" as const,
       item: i === 70 ? { ...item, width: 9 } : item,
     }));
     expect(whole(layout(cells, 1000, columns, heading, new Map(), compact, prev))).toEqual(

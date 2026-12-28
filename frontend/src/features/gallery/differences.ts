@@ -122,10 +122,6 @@ export function differences(cells: Cell[]) {
   // Runs a tile can still join, with the index of each one's latest tile.
   let open: { run: Facts[]; last: number }[] = [];
   cells.forEach((cell, index) => {
-    if (cell.type !== "media") {
-      open = [];
-      return;
-    }
     const facts = factsOf(cell.item);
     open = open.filter((r) => index - r.last <= REACH);
     const run = open.find((r) => related(r.run.at(-1)!, facts));

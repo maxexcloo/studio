@@ -4,17 +4,15 @@ import { For, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { ios } from "../../lib/viewport";
 import { ready } from "../../queries/client";
-import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { runTitle, useThreadRuns } from "../../queries/runs";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { TITLES, useShownFacets } from "./facets";
+import { TITLES, useFacetName, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
 import { joined } from "./joined";
-import { originName } from "./origins";
 import {
   arrived,
   choices,
@@ -78,8 +76,7 @@ function ThreadChip(props: { kind: Kind }) {
 
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
-  const modelName = useModelNameOrId(),
-    familyName = useFamilyName();
+  const facetName = useFacetName();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
   const facetChips = () =>
@@ -92,21 +89,9 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     () => props.kind,
     () => facetChips().length > 0,
   );
-  // A facet's own label names a Library record however its items spell it, and reads a model
-  // nothing names as words; until the facets load, a model reads as its list names it.
-  const name = (f: Facet, v: string) => {
-    const hit = facets.values(f).find((x) => x.value === v);
-    return (
-      (hit?.label && hit.label !== hit.value && hit.label) ||
-      (f === "model"
-        ? modelName(v)
-        : f === "family"
-          ? familyName(v)
-          : f === "origin"
-            ? originName(v)
-            : v)
-    );
-  };
+  // Until the facets load, a value reads as its list names it.
+  const name = (f: Facet, v: string) =>
+    facetName(f, facets.values(f).find((x) => x.value === v) ?? { value: v });
   const chips = () =>
     (Object.keys(TITLES) as Facet[]).flatMap((f) =>
       joined(
