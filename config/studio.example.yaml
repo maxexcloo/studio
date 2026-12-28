@@ -142,7 +142,7 @@
 #   embeddings: true
 #   # Reviews Dream results and checks its images. (app)
 #   dream-reviews: true
-#   # Suggests projects to Dream's Inbox. (app)
+#   # Suggests Dream projects. (app)
 #   dream-proposals: true
 #   # When captions run; unset, Upkeep's hours. (app)
 #   captions-window: 01:00-07:00
@@ -188,7 +188,7 @@
 #     enabled: false
 #     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
-#     # The environment variable holding a Civitai API key.
+#     # Environment variable holding a Civitai API key.
 #     api-key-env: STUDIO_CIVITAI_API_KEY
 #     # Checks Library LoRAs for new versions daily. (app)
 #     update-checks: true
@@ -207,7 +207,7 @@
 #       - kind: deepseek
 #         # Its balance endpoint.
 #         url: https://api.deepseek.com/user/balance
-#         # The environment variable holding its API key.
+#         # Environment variable holding its API key.
 #         api-key-env: DEEPSEEK_API_KEY
 #         # Its usage page.
 #         dashboard-url: https://platform.deepseek.com/usage

@@ -17,10 +17,10 @@ type Numeric = {
 
 const MIX: Numeric[] = ["mixComparisons", "mixExisting", "mixNew"];
 
-/** Each daily limit and its label; 0 makes none of that kind. */
+/** Each daily limit, its label and its hint; 0 makes none of that kind. */
 const LIMITS = [
-  ["imageLimit", "Daily Limit: Images"],
-  ["videoLimit", "Daily Limit: Videos"],
+  ["imageLimit", "Daily Limit: Images", "Caps the images Dream makes each day."],
+  ["videoLimit", "Daily Limit: Videos", "Caps the videos Dream makes each day."],
 ] as const;
 
 /** Each site Dream learns from: its setting, its label and its plugin. */
@@ -205,11 +205,12 @@ export default function Dream() {
       </Group>
       <Group title="How Much">
         <For each={LIMITS}>
-          {([key, label]) => (
+          {([key, label, hint]) => (
             <Show when={state.data.limits[key] > 0}>
               <Slider
                 class="py-2.5"
                 label={label}
+                hint={hint}
                 value={limit(key)}
                 min={0}
                 max={state.data.limits[key]}
@@ -261,7 +262,7 @@ export default function Dream() {
         <Show when={limit("videoLimit") > 0}>
           <SwitchRow
             label="Draft Videos First"
-            hint="Animates pictures on a quick model, then remakes what you like in full."
+            hint="Drafts on a quick model, then remakes what you like."
             checked={value("draftFirst")}
             onChange={(draftFirst) => save.mutate({ draftFirst })}
             onDefault={reset("draftFirst")}

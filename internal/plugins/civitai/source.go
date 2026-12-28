@@ -135,16 +135,16 @@ func truncate(text string, n int) string {
 func licence(m model) string {
 	terms := []string{}
 	if m.AllowNoCredit != nil && !*m.AllowNoCredit {
-		terms = append(terms, "Credit required")
+		terms = append(terms, "Credit Required")
 	}
 	if noCommercial(m.AllowCommercialUse) {
-		terms = append(terms, "No commercial use")
+		terms = append(terms, "No Commercial Use")
 	}
 	if m.AllowDerivatives != nil && !*m.AllowDerivatives {
-		terms = append(terms, "No derivatives")
+		terms = append(terms, "No Derivatives")
 	}
 	if m.AllowDifferentLicense != nil && !*m.AllowDifferentLicense {
-		terms = append(terms, "Same licence")
+		terms = append(terms, "Same Licence")
 	}
 	return strings.Join(terms, " · ")
 }

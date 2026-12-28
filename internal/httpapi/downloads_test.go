@@ -279,7 +279,7 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 	}
 	got := bySource["ink"]
 	if got == nil || got.Name != "Ink" || got.BaseModel != "SDXL 1.0" || got.Creator != "painter" || got.Description != "Ink & wash" ||
-		got.Licence != "Credit required · No commercial use" || !slices.Equal(got.TriggerWords, []string{"ink wash"}) ||
+		got.Licence != "Credit Required · No Commercial Use" || !slices.Equal(got.TriggerWords, []string{"ink wash"}) ||
 		!slices.Equal(got.Previews, []string{"https://image.civitai.com/a.jpeg"}) || got.URL != "https://civitai.com/models/42?modelVersionId=38" {
 		t.Fatalf("Civitai's facts were not found by hash: %+v", got)
 	}
