@@ -76,8 +76,10 @@ type GridProps = {
   shown: boolean;
   /** The page's pane, given rather than looked up, as the grid can mount before it is attached. */
   pane: HTMLElement;
-  /** Asks for the next page as the end comes near. */
+  /** Asks for the next page as the end comes near, and again while it stays near once there is `more` to ask for. */
   onEnd: () => void;
+  /** Whether a next page can be asked for: there is one, and nothing is loading. */
+  more: boolean;
   /** Asks for newer items as the start comes near; a date jump pages them in above. */
   onStart?: () => void;
   /** A date jump's day: the grid lands on it once laid out, holding its place even at the top while items load above it. */
@@ -382,12 +384,15 @@ export function Grid(props: GridProps) {
       if (first < 4) nextScrollFrame(props.scroller(), (top) => top > 0 && props.onStart?.());
     },
   );
+  // Asks once the overscan reaches the last band, so the first screen loads one page. A page that
+  // leaves the end near, or that a refetch cancelled, is followed by another.
   createEffect(
-    () => virtual.items().at(-1)?.index ?? 0,
-    (last) => {
-      // Asks once the overscan reaches the last band, so the first screen loads one page.
-      if (last >= untrack(rows).length - 1) props.onEnd();
-    },
+    () =>
+      shown() &&
+      props.more &&
+      rows().length > 0 &&
+      (virtual.items().at(-1)?.index ?? 0) >= rows().length - 1,
+    (near) => void (near && props.onEnd()),
   );
 
   const item = (id: number) => cells().find((c) => c.item.id === id)?.item;

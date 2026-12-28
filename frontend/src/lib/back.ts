@@ -337,9 +337,12 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
   });
 }
 
-/** Adds an entry at this address carrying `state`, as a route push would; Back leaves it. */
-export const pushEntry = (state: object) =>
-  routeChange({ value: address(), state }, (to) =>
+/**
+ * Adds an entry carrying `state`, as a route push would; Back leaves it. It is at this address, or at
+ * `value` for a reload to open, as the router shows nothing of it.
+ */
+export const pushEntry = (state: object, value = address()) =>
+  routeChange({ value, state }, (to) =>
     history[to.replace ? "replaceState" : "pushState"](to.state, "", to.value),
   );
 

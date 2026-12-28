@@ -145,6 +145,7 @@ export function Discards() {
                 scroller={() => (desktop() ? el() : documentScroller())}
                 shown
                 pane={el()}
+                more={false}
                 onEnd={() => {}}
                 onOpen={(m: StoreMedia) =>
                   openViewer({ id: m.id, kind: m.kind }, ids(), (id) => accept.mutate(id))

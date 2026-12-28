@@ -99,7 +99,11 @@ export function createHeldPlace(
       const top = built().tops.get(id);
       if (top !== undefined) anchor = { key: id, top };
     },
-    place: (): Place | undefined =>
-      anchor && { id: anchor.key, top: anchor.top + margin() - offsetOf(scroller()) },
+    place: (): Place | undefined => {
+      // A page can be left before its last scroll's frame has run.
+      const scrolled = offsetOf(scroller());
+      if (scrolled !== recorded) remember(scrolled);
+      return anchor && { id: anchor.key, top: anchor.top + margin() - scrolled };
+    },
   };
 }

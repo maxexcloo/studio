@@ -126,28 +126,47 @@ test("Results arriving while away show at once in a gallery left at its top", as
   expect(await offset()).toBe(0);
 });
 
-test("A reload comes back to the tile looked at, past the first page, and a new visit starts at the top", async ({
-  page,
-  request,
-}) => {
-  await generate(request, { prompt: unique("A place left"), count: 48 });
-  // Short pages, so the place lies several in.
-  await page.route(/\/api\/media\?/, (route) => {
-    const url = new URL(route.request().url());
-    url.searchParams.set("limit", "12");
-    return route.continue({ url: url.href });
-  });
-  await open(page, "/images");
-  const { offset, place } = await hold(page, 1500);
-  const before = await place();
-  await page.reload();
-  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
-  // Nor does it move once the page has settled.
-  await page.waitForTimeout(500);
-  expect(Math.abs((await place()) - before)).toBeLessThan(3);
+for (const [name, made, later] of [
+  ["", 96, 0],
+  // Whole rows on every screen, enough to put the tile past all that had loaded.
+  [" after many more arrive", 96, 80],
+] as const)
+  test(`A reload${name} comes back to the tile looked at, past the first page, and a new visit starts at the top`, async ({
+    page,
+    request,
+  }) => {
+    // In a collection of its own, so other specs' results don't come too.
+    const { id } = (await (
+      await request.post("/api/gallery/collections", { data: { name: unique("Places") } })
+    ).json()) as { id: string };
+    const add = async (count: number) => {
+      const { results } = await generate(request, { prompt: unique("A place left"), count });
+      await request.post(`/api/gallery/collections/${id}/media`, { data: { ids: results } });
+    };
+    await add(made);
+    // Short pages, so the place lies several in; a reload reads them once what comes later is in.
+    let arrived: Promise<void> | undefined;
+    await page.route(/\/api\/media\?/, async (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.set("limit", "12");
+      await arrived;
+      return route.continue({ url: url.href });
+    });
+    await open(page, `/images?view=collection:${id}`);
+    const { offset, place } = await hold(page, 1500);
+    const before = await place();
+    // The page being left hears of nothing that comes later.
+    await page.route(/\/api\/events/, () => {});
+    const reloaded = page.reload();
+    if (later) arrived = add(later);
+    await reloaded;
+    await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
+    // Nor does it move once the page has settled.
+    await page.waitForTimeout(500);
+    expect(Math.abs((await place()) - before)).toBeLessThan(3);
 
-  await open(page, "/images");
-  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(await offset()).toBe(0);
-});
+    await open(page, "/images");
+    await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await offset()).toBe(0);
+  });
