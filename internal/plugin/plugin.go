@@ -7,6 +7,19 @@
 // name starts with the plugin ID, as its events.Kind gives it, and a job's gains it. Background tasks return when their context is cancelled.
 // MCP tool input schemas are JSON Schema documents. MCP transport is a consumer of the
 // registered tool definitions.
+//
+// A plugin names the plugins it can't run without in Needs and reaches any other only through the
+// slots in Services, never by importing it or reading its tables. Library is part of every Studio,
+// not a plugin.
+//
+// Routes serve JSON through Handle, whose compiler-checked types can't drift from the contract
+// cmd/studiocontract generates; Raw is for files, streams and headers. An event is declared once,
+// with events.Of.
+//
+// Everything a person can do in Studio is a Chat and MCP tool too, with the screen's access checks
+// and wording, unless it makes no sense (credentials, view-only state, what one confirms in person).
+// internal/httpapi/mcp_coverage_test.go names each changing route's tool or why it has none. A tool
+// that deletes work for good is Destructive.
 package plugin
 
 import (

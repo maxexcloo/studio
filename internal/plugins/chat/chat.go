@@ -1,3 +1,8 @@
+// Package chat is Studio's conversations and the writing its text models do for other screens.
+//
+// Of Taste, Chat follows the Always and Never rules, and the rest only once Chats is turned on in
+// Taste. Chat has no image model selector. Iterate rewrites the prompt to make a change, never
+// pasting the instruction into it.
 package chat
 
 import (

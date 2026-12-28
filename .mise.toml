@@ -61,7 +61,8 @@ npm run check
 npm test
 '''
 
-# Screenshots of every screen, in `.studio-ci/tour`, for review by eye.
+# Screenshots of every screen on desktop, tablet and phone, light and dark, in `.studio-ci/tour`, for review
+# by eye. The fake Radiance answers from the CC0 pictures in `frontend/e2e/samples`.
 [tasks.tour]
 run = "frontend/e2e/container.sh --config playwright.tour.config.ts"
 

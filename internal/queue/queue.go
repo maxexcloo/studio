@@ -1,3 +1,14 @@
+// Package queue admits, orders and runs Studio's generation jobs.
+//
+// Chat and MCP do not cap generations per reply or session, and Studio sets no daily cloud limit:
+// the provider's quota holds cloud work from Chat, MCP and Dream (Dream stops at its own
+// stops-cloud-at), while direct composer and item runs use the chosen cloud model.
+//
+// Every origin's failed work retries by itself, then switches to the closest working model, a cloud
+// job to its local fallback. A cloud job its moderation refuses switches to a local model
+// automatically, whatever its origin, except a comparison's side, which keeps its model (Dream
+// withdraws the pair). A prompt a local model refuses, a missing source or an invalid request never
+// retries.
 package queue
 
 import (

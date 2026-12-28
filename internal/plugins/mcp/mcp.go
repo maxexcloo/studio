@@ -1,3 +1,7 @@
+// Package mcp serves Studio's tools to MCP clients and connects outside MCP servers to Chat.
+//
+// It runs prompts as written at the model's defaults, adding size, steps or LoRAs only when asked,
+// and its tool text stays short. Of Taste, it follows only the Always and Never rules.
 package mcp
 
 import (

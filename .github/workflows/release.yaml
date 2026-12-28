@@ -1,7 +1,10 @@
 name: Release
 
 # Publishes main by hand and deploys it through kubelab: tags the candidate its push run (studio.yaml)
-# already built and tested, waiting for that run when it hasn't finished. Safe to run again.
+# already built and tested, or a newer one that passed, waiting for that run when it hasn't finished.
+# Then it publishes the binaries, and opens and merges kubelab's studio-release pull request
+# (apps/base/studio, and apps/base/radiance for studio-agent when its inputs changed). If the push run
+# failed, rerun its failed jobs first. Nothing releases on a schedule. Safe to run again.
 on:
   workflow_dispatch:
 

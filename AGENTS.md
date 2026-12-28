@@ -1,35 +1,33 @@
 # Project Guidance
 
-## Scope & Invariants
+## Scope
 
-- Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins turned on in `studio.yaml` or Administration › Plugins (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) and the Owner's Rules in [`frontend/DESIGN.md`](frontend/DESIGN.md) before UI work.
-- Follow Radiance's cards and APIs directly rather than duplicating or inferring them.
-- Keep everyday screens free of admin and fleet internals (file variants, model IDs, provider slugs, worker lanes, fleet and gateway metrics, raw provider errors, paths); those belong in admin views only.
-- A plugin names the plugins it can't run without in `Needs` and reaches any other only through the slots in `plugin.Services`, never by importing it or reading its tables (`TestPluginsImportNoOtherPlugin`; `studio/plugin-imports` on the web). A web plugin declares what it adds to the shell in `features/<id>/plugin.ts`. Library is part of every Studio, not a plugin.
-- Show nothing that needs a plugin that is off: no control, setting, menu item or hint, neither greyed nor explained. A setting names the plugin it needs with a `needs` tag. Only Administration › Plugins shows an off plugin: its switch and the settings it can't start without (`required`).
-- Define each setting once on its struct field in `internal/config` or a plugin's settings type; regenerate `config/studio.example.yaml` with `go test ./cmd/studio -run Example -update`. Studio starts with defaults when no `studio.yaml` is given (overriding the global default rule), while a provided file still fails on missing required keys; a turned-on plugin whose key's environment variable is unset is off for that run instead (`plugin.Waiting`), and `--check` still reports it. Every setting Studio doesn't need to start is `app:"true"`: the file keeps only where data lives, the server's address, sign-in, commands Studio runs, nested blocks and maps (Cloud's gateways, adapter paths) and the variables naming keys. Precedence is `STUDIO_<KEY>` environment variables › `studio.yaml` › SQLite › defaults: edits in Administration write back to a writable `studio.yaml` (preserving comments), while environment variables and read-only file keys stay locked; secrets are named by environment variable only, never written to YAML or exported.
-- A schema change is a new numbered file in its `migrations` directory. `baseline.sql` (what a new database runs) and `history.sql` (what an older one replays to reach it) are frozen; `TestBaselinesMatchTheirHistory` keeps them equal.
-- Studio's parts work together as one app: an item, prompt, person, LoRA, project or chat opens, sends to and is found from every part it makes sense in, through the same menus, components and words, and going back returns to where one was. A new feature links to its neighbours or its PR says why not.
-- Chat and MCP do not cap generations per reply or session, and Studio sets no daily cloud limit: the provider's quota holds cloud work from Chat, MCP and Dream (Dream stops at its own `stops-cloud-at`), while direct composer and item runs use the chosen cloud model. Every origin's failed work retries by itself, then switches to the closest working model, a cloud job to its local fallback. A cloud job its moderation refuses switches to a local model automatically, whatever its origin, except a comparison's side, which keeps its model (Dream withdraws the pair); a prompt a local model refuses, a missing source or an invalid request never retries.
-- Studio refuses a job only when its words hold both a plainly sexual term and someone plainly under 18 (`internal/safety`), at admission and again as it starts; the refusal is final and nothing turns it off. Its words, phrases and exceptions live in `internal/safety/words.yaml` with sexual terms hashed, never in Go; a new exception or term comes with a case in its table tests.
-- MCP runs prompts as written at the model's defaults, adding size, steps or LoRAs only when asked, and its tool text stays short; of Taste, it follows only the Always and Never rules, and Chat the rest only once `Chats` is turned on in Taste. Chat has no image model selector. Iterate rewrites the prompt to make a change, never pasting the instruction into it.
-- Everything a person can do in Studio is a Chat and MCP tool too, with the screen's access checks and wording, unless it makes no sense (credentials, view-only state, what one confirms in person). `internal/httpapi/mcp_coverage_test.go` names each changing route's tool or why it has none; a tool that deletes work for good is `Destructive`.
-- Use American English for generation prompts, styles and guides, and Australian English everywhere else. Keep explicit-content terms out of Git, PRs and issues; describe such content neutrally.
-- Licence is AGPL-3.0 (`LICENSE`). Keep `NOTICE` (shipped in every image) and the credits in `README.md`.
-- Single-user mode must keep working for local development.
+- Studio is a Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`) and compiled-in plugins, for media made with [Radiance](https://codeberg.org/StillDeadcode/radiance).
+- Before web work, read `frontend/AGENTS.md` and the Owner's Rules in `frontend/DESIGN.md`.
+- Opening comments hold the owner's decisions; read them before changing `internal/config`, `internal/plugin` (plugins, routes, tools), `internal/queue` (limits, retries, fallbacks), `internal/safety`, `internal/plugins/chat`, `internal/plugins/mcp`, `.github/workflows/`.
 
-## Delivery
+## Invariants
 
-- CI builds (`.github/workflows/studio.yaml`) and publishes (`release.yaml`) the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Standalone binaries support configurable self-updates from GitHub Releases (`updates.mode`, `studio update`, `studio-agent update`); containers never self-update. Do not add a website, an installer or signing.
-- PRs merge once `Verified` passes (checks, Go tests and the browser specs of the parts they change, in every browser project). Pushes to `main` run every browser spec and add the race-enabled Go tests; fix a failure there before anything else, as nothing releases until `main` passes. They also run the image builds and the screen tour, and leave an untagged candidate image. Nothing releases on a schedule: dispatching `Release` on `main` tags the newest passed candidate at or after the commit without rebuilding or retesting, waiting for its push run if it hasn't finished, publishes the binaries, and opens and merges `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`). If that push run failed, rerun its failed jobs first.
-- Releases are pre-approved: agents may dispatch `Release` on `main` for merged work without asking. Roll back by reverting on `main`, but keep any migration file a release has carried and undo it with a new migration: Studio won't start on a database holding one it doesn't know. The copy Studio makes before migrating (`docs/setup.md`) is the last resort, as restoring it loses all work since.
+- Follow Radiance's cards and APIs; never duplicate or infer them.
+- Studio's parts work as one app: an item, prompt, person, LoRA, project or chat opens, sends to and is found from every part it makes sense in, through the same menus, components and words. Going back returns to where one was. A new feature links to its neighbours or its PR says why not.
+- What a person can do, Chat and MCP tools can too, unless it makes no sense.
+- Studio starts on defaults without `studio.yaml`; single-user mode keeps working for local development.
+- Generation prompts, styles and guides use American English, all else Australian.
+- Describe explicit content neutrally in Git, PRs and issues.
+- Keep the AGPL-3.0 `LICENSE`, `NOTICE` (shipped in every image) and `README.md`'s credits.
+- Add no website, installer or signing.
 
 ## Verification
 
-- Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload so `frontend/src/api/types.gen.ts` stays in sync. It reads the types routes and events carry, so serve JSON through `plugin.Handle`, whose compiler-checked types can't drift; `plugin.Raw` is for files, streams and headers. Declare an event once with `events.Of`.
-- Agents run only focused checks locally: the changed Go packages' tests, the changed frontend unit tests, and lint and types (`cd frontend && npm run check`). CI runs the full check, builds, browser specs and tour; read failures from `Verified`. Run one browser spec locally only to reproduce a CI failure, one at a time across all agents, and no local model or other heavy work.
-- Visual checks are batched across finished PRs: list the screens and states to look at in the PR.
-- `mise run check` runs every check (or `cd frontend && npm run check && npm test` and `go vet ./... && go test -vet=off ./...`).
-- `mise run tour` saves a screenshot of every screen on desktop, tablet and phone, light and dark, in `.studio-ci/tour`, with the fake Radiance answering from the CC0 pictures in `frontend/e2e/samples`; after a visible change to the gallery, viewer, composer or Dream, copy those four into `docs/screenshots`.
-- Browser specs (`frontend/e2e`) run in CI or via `mise run browser` against Studio and `cmd/fake-radiance`; tag device- and engine-independent cases `@shared`. Keep runtime data out of Git and test output, and never generate real media or call cloud providers in tests.
-- Verify live behaviour on the live deployment, never on a local copy of production data. Sign `agent-browser` in with `mise run browser-sign-in [email]` (the Git user without an email), load the state file it prints, and run `mise run browser-sign-out <file>` when done. Agents may read and write on live as the owner's own accounts (including the second account used for Dream); anyone else's account requires the owner's approval. Check Dream, Taste and gallery behaviour on that second account first, as the owner mostly uses it.
+- Run only changed Go packages' tests, changed frontend unit tests and `cd frontend && npm run check`. Run one browser spec only to reproduce a CI failure, one at a time between agents.
+- After changing a Go handler or event payload: `go generate ./cmd/studiocontract`.
+- A schema change is a new numbered migration; `baseline.sql` and `history.sql` are frozen.
+- Tests never generate real media or call cloud providers. Keep runtime data out of Git and test output.
+- List screens and states to look at in the PR.
+- Verify live behaviour on live, never on a copy of production data: load the file `mise run browser-sign-in [email]` prints, then `mise run browser-sign-out <file>`. Use the owner's accounts, the second (Dream's) first for Dream, Taste and gallery; others need the owner's approval.
+
+## Delivery
+
+- PRs merge once `Verified` passes. Fix a failure on `main` before anything else.
+- Releases are pre-approved: dispatch `Release` on `main` for merged work.
+- Roll back by reverting on `main`, but keep any released migration file and undo it with a new one. Restoring the pre-migration copy, which loses later work, is the last resort.
