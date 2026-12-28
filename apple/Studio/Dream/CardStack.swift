@@ -172,6 +172,7 @@ struct CardStack<Entry: Identifiable<Int>, Face: View>: View {
     }
     .contentShape(.rect)
     .gesture(swipe)
+    .keepsSwipes()
     // A drag the system takes over ends without saying so.
     .onChange(of: held) { _, held in
       if !held, let top = entries.first, motion.pull != nil { motion.settle(top.id) }
