@@ -163,7 +163,9 @@ private struct SeekBar: View {
         .contentShape(.rect)
         .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { clip.seek(to: $0.location.x / box.size.width) })
     }
-    .frame(height: 20)
+    // As tall as a finger, taking no more of the picture than the bar needs.
+    .frame(height: 44)
+    .padding(.vertical, -12)
     .shadow(color: .black.opacity(0.4), radius: 2)
     .accessibilityElement()
     .accessibilityLabel("Position")

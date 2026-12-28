@@ -23,6 +23,7 @@ private struct ReviewScreen: View {
   @Environment(Router.self) private var router
   @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.displayScale) private var scale
+  @Environment(\.zoomSpace) private var space
   @Environment(\.scenePhase) private var phase
   @Bindable var deck: GalleryDeck
 
@@ -44,7 +45,7 @@ private struct ReviewScreen: View {
       if let top {
         ItemBar(item: top, actions: [.edit, .animate, .recreate, .upscale, .collect, .share]).padding(.horizontal, 16).padding(.top, 8)
       }
-      verdicts.padding(.vertical, 8)
+      SkimBar(motion: motion, idle: top == nil, canUndo: deck.canUndo, undo: undo, judge: judge).padding(.vertical, 8)
     }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { stage = $0 }
     .navigationTitle(deck.query.view == .all ? "Review" : "Review \(deck.query.view.title)")
@@ -79,10 +80,13 @@ private struct ReviewScreen: View {
   private var remaining: String { deck.left.map { $0 > 0 ? "\($0.formatted()) Left" : "" } ?? "" }
 
   private var cards: some View {
-    CardStack(entries: deck.items, motion: motion, locked: false, keeps: "Skipped.", judge: fling) {
+    CardStack(entries: deck.items, motion: motion, locked: false, skips: true, judge: fling) {
       details = true
+    } zoom: { item in
+      router.open(.item(ItemRoute(id: item.id)))
     } face: { item, isTop in
       ReviewFace(item: item, stage: stage, clip: clips[item.id], showing: isTop && showing)
+        .opensViewer(item.id, in: space)
     }
     // With nothing left the stack has no size of its own to say so in.
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -106,33 +110,10 @@ private struct ReviewScreen: View {
     } else if !deck.loaded {
       ProgressView()
     } else if deck.query.filters > 0 {
-      ContentUnavailableView {
-        Label("No Matches", systemImage: "line.3.horizontal.decrease")
-      } actions: {
-        Button("Clear Filters") { deck.query = deck.query.cleared() }.buttonStyle(.bordered)
-      }
+      NoResults { deck.query = deck.query.cleared() }
     } else {
-      ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("New results show here until you rate or skip them."))
+      EmptyList("All Caught Up", symbol: "checkmark.circle", about: "New results show here until you rate or skip them.")
     }
-  }
-
-  private var verdicts: some View {
-    ActionBar(spread: true) {
-      Button(.undo, perform: undo)
-        .disabled(!deck.canUndo)
-        .help("Undo (Z)")
-      verdict("Dislike", "hand.thumbsdown", .dislike, .red, "Dislike (D)")
-      verdict("Like", "hand.thumbsup", .like, .green, "Like (F)")
-      verdict("Skip", "arrow.right", .accept, .orange, "Skip (A)")
-    }
-    .padding(.horizontal, 16)
-  }
-
-  private func verdict(_ title: String, _ symbol: String, _ verdict: Verdict, _ color: Color, _ help: String) -> some View {
-    Button(title, systemImage: symbol) { judge(verdict) }
-      .buttonStyle(BarButton(light: verdict, motion: motion, color: color))
-      .disabled(top == nil)
-      .help(help)
   }
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -165,7 +146,7 @@ private struct ReviewScreen: View {
         }
         .pickerStyle(.inline)
       }
-      Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(deck.query.filters)
+      Button("Filters", systemImage: StudioAction.sortFilter.symbol) { filtering = true }.badge(deck.query.filters)
       Button(.details) { details.toggle() }.disabled(top == nil)
     }
   }
@@ -198,7 +179,7 @@ private struct ReviewScreen: View {
     motion.fling(top, verdict, in: box, calm: calm) { deck.judge(top, verdict) }
   }
 
-  private func fling(_ item: StoreMedia, _ verdict: Verdict, _ velocity: Double) {
+  private func fling(_ item: StoreMedia, _ verdict: Verdict, _ velocity: CGSize) {
     motion.fling(item, verdict, in: box, velocity: velocity, calm: calm) { deck.judge(item, verdict) }
   }
 
@@ -277,7 +258,7 @@ private struct ReviewFace: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.background.secondary)
-    .clipShape(.rect(cornerRadius: 22))
+    .clipShape(.card)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(item.label)
   }
