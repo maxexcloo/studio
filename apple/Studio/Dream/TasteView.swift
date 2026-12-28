@@ -84,7 +84,7 @@ struct TasteView: View {
       CharacterWizard(start: CharacterStart(build: building)) { [dream, router] made in
         dream.notice = Dream.Notice(text: "Created \(made.name)", action: "Open") { router.open(.character(made.id)) }
       }
-      .readableSheet().environment(session).environment(router)
+      .environment(session).environment(router)
     }
     .asks($ask)
     .notices(dream)

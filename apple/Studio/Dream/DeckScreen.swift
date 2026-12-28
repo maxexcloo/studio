@@ -1,7 +1,7 @@
 import StudioKit
 import SwiftUI
 
-/// Dream: its deck to judge, with what it is doing and everything it draws on under the menus.
+/// Dream: its deck to judge, with what it is doing and everything it draws on under Status.
 struct DeckScreen: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -21,6 +21,8 @@ struct DeckScreen: View {
   @State private var clips: [Int: Clip] = [:]
   @State private var stage = CGSize.zero
   @State private var box = CGSize.zero
+  /// How much of the screen's foot the tabs take.
+  @State private var foot = 0.0
   @State private var full = false
   @State private var original = false
   @State private var details = false
@@ -66,16 +68,20 @@ struct DeckScreen: View {
     } action: {
       stage = $0
     }
+    .onGeometryChange(for: Double.self) { $0.safeAreaInsets.bottom } action: { foot = $0 }
     .navigationTitle("Dream")
-    .toolbar { DeckToolbar(dream: dream, wide: wide, over: $over) }
+    .toolbar { DeckToolbar(dream: dream, wide: wide, empty: top == nil, over: $over) }
     #if os(macOS)
       .inspector(isPresented: $details) { inspector }
     #else
       .toolbar(removing: wide ? .title : nil)
       .animation(calm ? nil : .snappy, value: details)
       .sheet(isPresented: Binding { details && !wide } set: { details = $0 }) {
-        inspector.readableSheet().environment(session).environment(router)
+        inspector.drawer().environment(session).environment(router)
       }
+      // What details lead to opens under them.
+      .onChange(of: router[.dream].count) { if !wide { details = false } }
+      .onChange(of: router.sheet == nil) { if !wide { details = false } }
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(full ? .hidden : .automatic, for: .navigationBar, .tabBar)
       .statusBarHidden(full)
@@ -86,10 +92,9 @@ struct DeckScreen: View {
         switch over {
         case .filters: DeckFilters(deck: deck)
         case .morning: MorningPicks(dream: dream).calmed()
-        case .status: StatusView(dream: dream)
+        case .status: StatusView(dream: dream) { self.over = .morning }
         }
       }
-      .readableSheet()
       .environment(session)
       .environment(router)
     }
@@ -126,21 +131,29 @@ struct DeckScreen: View {
 
   // MARK: The cards
 
+  /// The cards fill the screen, with their words and one bar over the foot.
   private var deckAndBar: some View {
-    VStack(spacing: 0) {
-      if !full {
-        DeckStrip(dream: dream, over: $over)
-        AvoidBanner(dream: dream)
-        CardHeader(entry: top, original: onOriginal ? parent : nil) { details.toggle() }
-      }
+    ZStack(alignment: .bottom) {
       cards
-      if !full {
-        DeckBar(
-          motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, undo: undo, judge: judge,
-          rate: rate, create: create
-        )
-        .padding(.top, 4)
+      if !full, let top {
+        VStack(spacing: 8) {
+          CardWords(
+            entry: top, parent: onOriginal ? parent : nil, original: $original, clip: shown.flatMap { clips[$0.id] }, motion: motion,
+            details: { details.toggle() }, fill: { fill(true) }
+          )
+          .modifier(HidesWhileMoving(motion: motion))
+          DeckBar(
+            motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, status: { over = .status }, undo: undo,
+            judge: judge, rate: rate, create: create)
+        }
         .padding(.bottom, 8)
+        .background {
+          LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+            .padding(.top, -48)
+            .ignoresSafeArea(edges: wide ? .bottom : [.bottom, .horizontal])
+            .allowsHitTesting(false)
+        }
+        .transition(.opacity)
       }
     }
   }
@@ -151,7 +164,7 @@ struct DeckScreen: View {
     } face: { entry, isTop in
       CardFace(
         entry: entry, stage: stage, clip: entry.media.flatMap { clips[$0.id] }, original: isTop && onOriginal,
-        originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full)
+        originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full, foot: full ? 0 : foot)
     }
     // With nothing left the stack has no size of its own to say so in.
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -161,21 +174,12 @@ struct DeckScreen: View {
         .exclusively(before: TapGesture().onEnded { if top != nil { fill(!full) } })
     )
     .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.12).onChanged { if $0.magnification > 1.15 { zoom() } })
-    .overlay {
-      if let top {
-        CardCorners(
-          entry: top, liked: deck.liked.contains(top.id), full: $full, original: $original,
-          clip: shown.flatMap { clips[$0.id] }, motion: motion
-        ) { details = true }
-      }
-    }
-    .overlay { if top == nil { DeckEmpty(dream: dream) } }
+    .overlay { if top == nil { DeckEmpty(dream: dream, undo: undo) } }
     .background { PullHaptics(motion: motion) }
     .overlay { LikeBurst(count: bursts, at: burstAt) }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
-    .padding(.horizontal, full ? 0 : 16)
-    .frame(maxWidth: full ? .infinity : 1100)
-    .ignoresSafeArea(edges: full ? .all : [])
+    // Beside a sidebar or details, up to them.
+    .ignoresSafeArea(edges: full || !wide ? .all : .vertical)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("deck")
     .accessibilityAction(named: "Accept") { judge(.accept) }
@@ -187,12 +191,18 @@ struct DeckScreen: View {
 
   @ViewBuilder private var inspector: some View {
     if let top {
-      CardDetails(entry: top, original: onOriginal ? parent : nil) { item in open(item) }
-        .id(top.id)
-        .presentationDetents([.medium, .large])
-        #if os(macOS)
-          .inspectorColumnWidth(min: 300, ideal: 360, max: 460)
-        #endif
+      let about = CardDetails(entry: top, original: onOriginal ? parent : nil) { item in open(item) }.id(top.id)
+      #if os(macOS)
+        about.inspectorColumnWidth(min: 300, ideal: 360, max: 460)
+      #else
+        NavigationStack {
+          about
+            .drawerGround()
+            .navigationTitle("Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { details = false } } }
+        }
+      #endif
     }
   }
 
@@ -354,102 +364,59 @@ struct DeckScreen: View {
   }
 }
 
-/// A card's title and what made it, which open its details. Its height never changes, so cards don't jump.
-private struct CardHeader: View {
+/// What a card shows and what made it, which open its details, over its picture's foot, with what to compare it with
+/// and a clip's controls above. The words never change height, so nothing jumps.
+private struct CardWords: View {
   @Environment(Session.self) private var session
-  let entry: DeckEntry?
-  let original: StoreMedia?
-  let details: () -> Void
-
-  var body: some View {
-    Button(action: details) {
-      HStack(spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title).font(.headline).lineLimit(1)
-          Text(caption).font(.footnote).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "info.circle").font(.title3).foregroundStyle(.secondary)
-      }
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 16)
-    .padding(.bottom, 8)
-    .frame(maxWidth: 1100)
-    // Its details say it all, however large; here it leaves the card its room.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .opacity(entry == nil ? 0 : 1)
-    .disabled(entry == nil)
-    .accessibilityLabel("Details")
-    .accessibilityValue("\(title), \(caption)")
-  }
-
-  private var title: String {
-    if let original { return original.title.isEmpty ? PlainPrompt.title(original.prompt) : original.title }
-    let text = entry.map(session.dream.heading) ?? ""
-    return text.isEmpty ? " " : text
-  }
-
-  private var caption: String {
-    let text = original.map(session.dream.caption(original:)) ?? entry.map(session.dream.caption) ?? ""
-    return text.isEmpty ? " " : text
-  }
-}
-
-/// What lies over a card's picture: why it was made, Full Screen, and what to compare it with.
-private struct CardCorners: View {
-  @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var calm
   let entry: DeckEntry
-  let liked: Bool
-  @Binding var full: Bool
+  let parent: StoreMedia?
   @Binding var original: Bool
   let clip: Clip?
   let motion: StackMotion
   let details: () -> Void
+  let fill: () -> Void
 
   var body: some View {
-    VStack {
-      if !full {
-        HStack(spacing: 8) {
-          Button(action: details) {
-            HStack(spacing: 4) {
-              Image(systemName: entry.card.mix.symbol)
-              if entry.card.source == "comparison" { Text(entry.card.mix.title) }
-            }
-          }
-          .buttonStyle(CornerPill())
-          .accessibilityLabel(entry.card.mix.title)
-          if liked {
-            Image(systemName: "hand.thumbsup.fill")
-              .foregroundStyle(.green)
-              .frame(width: 44, height: 44)
-              .glassEffect(.regular.tint(.black.opacity(0.25)), in: .circle)
-              .transition(.scale.combined(with: .opacity))
-              .accessibilityLabel("Marked to Like")
-          }
-          Spacer()
-          Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") {
-            withAnimation(calm ? nil : .smooth(duration: 0.3)) { full = true }
-          }
-          .buttonStyle(CornerButton())
-        }
-        .padding([.top, .horizontal], 12)
+    VStack(spacing: 8) {
+      ZStack(alignment: .topLeading) {
+        if let clip { ClipControls(clip: clip, motion: motion) }
+        // Clear of a clip's buttons.
+        choice.padding(.trailing, clip == nil ? 0 : 104)
       }
-      Spacer()
-      if !full {
-        HStack(alignment: .bottom) {
-          // Clear of a clip's buttons and the bar beneath them.
-          choice.padding(12).padding(.bottom, clip == nil ? 0 : 28).padding(.trailing, clip == nil ? 0 : 96)
-          Spacer(minLength: 0)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 8) {
+        Button(action: details) {
+          VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.headline).lineLimit(1)
+            Label(caption, systemImage: entry.card.mix.symbol).font(.footnote).opacity(0.85).lineLimit(1).monospacedDigit()
+          }
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(.rect)
         }
-        .overlay(alignment: .bottom) { if let clip { ClipControls(clip: clip, motion: motion) } }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.5), radius: 3)
+        .accessibilityLabel("Details")
+        .accessibilityValue("\(title), \(caption)")
+        .accessibilityHint(entry.card.mix.title)
+        Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right", action: fill).buttonStyle(CornerButton())
       }
     }
+    .padding(.horizontal, 16)
+    .frame(maxWidth: 640)
+    // Their details say it all, however large; here they leave the picture its room.
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .animation(calm ? nil : .snappy, value: liked)
-    .modifier(HidesWhileMoving(motion: motion))
+  }
+
+  private var title: String {
+    if let parent { return parent.title.isEmpty ? PlainPrompt.title(parent.prompt) : parent.title }
+    let text = session.dream.heading(entry)
+    return text.isEmpty ? " " : text
+  }
+
+  private var caption: String {
+    let text = parent.map(session.dream.caption(original:)) ?? session.dream.caption(entry)
+    return text.isEmpty ? " " : text
   }
 
   @ViewBuilder private var choice: some View {
@@ -479,7 +446,7 @@ private struct CardCorners: View {
   }
 }
 
-/// Corners belong to a card at rest, so they fade as it leaves its place.
+/// The words belong to a card at rest, so they fade as it leaves its place.
 private struct HidesWhileMoving: ViewModifier {
   let motion: StackMotion
 
@@ -575,6 +542,7 @@ struct DeckKeys: ViewModifier {
 /// An empty deck: no matches, nothing left with when more comes, or a wait.
 private struct DeckEmpty: View {
   let dream: Dream
+  let undo: () -> Void
 
   var body: some View {
     let deck = dream.deck
@@ -590,6 +558,7 @@ private struct DeckEmpty: View {
         Label("No Matches", systemImage: "line.3.horizontal.decrease")
       } actions: {
         Button("Clear Filters") { deck.view.clear() }.buttonStyle(.bordered)
+        takeBack
       }
     } else {
       let other = video ? "image" : "video"
@@ -601,8 +570,14 @@ private struct DeckEmpty: View {
         if deck.ready(other) > 0 {
           Button("Show \(counted(deck.ready(other), video ? "Image" : "Video"))") { deck.view.kind = other }.buttonStyle(.bordered)
         }
+        takeBack
       }
     }
+  }
+
+  /// The last verdict can still be a mistake.
+  @ViewBuilder private var takeBack: some View {
+    if dream.deck.canUndo { Button("Undo", systemImage: "arrow.uturn.backward", action: undo).buttonStyle(.bordered) }
   }
 
   private var hint: String? {

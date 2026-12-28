@@ -203,6 +203,7 @@ private struct Asking: ViewModifier {
     NavigationStack {
       Form { TextField(ask.label, text: $text, axis: .vertical).lineLimit(4...12).labelsHidden().accessibilityLabel(ask.label) }
         .formStyle(.grouped)
+        .drawerGround()
         .navigationTitle(ask.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)
@@ -218,7 +219,7 @@ private struct Asking: ViewModifier {
           }
         }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 260)
     #endif

@@ -197,13 +197,14 @@ private struct DeleteDiscards: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Delete All Discards")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
     }
-    .presentationDetents([.medium])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 280)
     #endif

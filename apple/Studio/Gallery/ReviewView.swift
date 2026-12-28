@@ -91,7 +91,7 @@ private struct ReviewScreen: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onTapGesture { if let top { router.open(.item(ItemRoute(id: top.id))) } }
     .overlay { if top == nil { empty } }
-    .overlay(alignment: .bottom) { if let clip = top.flatMap({ clips[$0.id] }) { ClipControls(clip: clip, motion: motion) } }
+    .overlay(alignment: .bottom) { if let clip = top.flatMap({ clips[$0.id] }) { ClipControls(clip: clip, motion: motion).padding(12) } }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
     .padding(.horizontal, 16)
     .frame(maxWidth: 1100)
@@ -272,8 +272,8 @@ private struct ReviewFace: View {
         if let blur = item.thumbhash.flatMap(ThumbHash.image) {
           Color.clear.overlay { Image(decorative: blur, scale: 1).resizable().aspectRatio(contentMode: .fill).opacity(0.55) }.clipped()
         }
-        DeckPicture(item: item, stage: stage, fill: false)
-        if let clip { ClipLayer(player: clip.player, fill: false) }
+        DeckPicture(item: item, stage: stage)
+        if let clip { ClipLayer(player: clip.player) }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

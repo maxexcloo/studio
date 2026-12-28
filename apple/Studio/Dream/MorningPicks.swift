@@ -35,6 +35,7 @@ struct MorningPicks: View {
           unliked(morning.unliked)
         }
       }
+      .drawerGround()
       .navigationTitle("Morning Picks")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -47,6 +48,7 @@ struct MorningPicks: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
     }
+    .drawer()
     #if os(macOS)
       .frame(width: 620, height: 620)
     #endif

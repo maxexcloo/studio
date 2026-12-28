@@ -19,22 +19,19 @@ struct ProjectsView: View {
   var body: some View {
     RemoteView(remote: dream.projects) { all in
       let shown = arranged(all)
-      ScrollView {
+      Form {
         if let waiting = dream.inbox.value?.count, waiting > 0 {
-          Button { router.open(.dreamSuggestions(project: nil)) } label: {
-            Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
-          }
-          .chip()
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding([.top, .horizontal])
-        }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 560), spacing: 16, alignment: .top)], spacing: 16) {
-          ForEach(shown, id: \.id) { project in
-            ProjectCard(project: project) { editing = .project(project) } delete: { deleting = project }
+          Section {
+            NavigationLink(value: Route.dreamSuggestions(project: nil)) {
+              Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
+            }
           }
         }
-        .padding()
+        ForEach(shown, id: \.id) { project in
+          Section { ProjectRows(project: project) { editing = .project(project) } delete: { deleting = project } }
+        }
       }
+      .formStyle(.grouped)
       .overlay {
         if shown.isEmpty {
           if all.isEmpty {
@@ -116,7 +113,7 @@ extension View {
   }
 }
 
-/// A project's own actions, the same on its card and its page.
+/// A project's own actions, held or right-clicked.
 private struct ProjectMenu: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -193,7 +190,8 @@ private struct ProjectStats: View {
   }
 }
 
-private struct ProjectCard: View {
+/// A project in the list: its page, how it is going, its switches and what one does with it most.
+private struct ProjectRows: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let project: DreamProject
@@ -201,34 +199,32 @@ private struct ProjectCard: View {
   let delete: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .firstTextBaseline) {
-        Button(action: open) { Text(project.name).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
-          .buttonStyle(.plain)
-        Menu("\(project.name) Actions", systemImage: "ellipsis") { menu }
-          .labelStyle(.iconOnly)
-          .buttonStyle(PillButton())
-          .menuStyle(.button)
-          .menuIndicator(.hidden)
-      }
-      let badges = badges
-      if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { TasteTag(text: $0.text, prominent: $0.prominent) } } }
-      if !project.brief.description.isEmpty {
-        Text(project.brief.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-      }
-      if !project.coverIds.isEmpty { ThumbStrip(ids: project.coverIds, side: 72) }
-      ProjectStats(stats: project.stats())
-      Toggle("Enabled", isOn: Binding { project.enabled } set: { on in session.dream.save(project) { $0.enabled = on } })
-        .font(.subheadline)
-      ViewThatFits(in: .horizontal) {
-        actions.labelStyle(.titleAndIcon)
-        actions.labelStyle(.titleOnly)
-        actions.labelStyle(.iconOnly)
+    let badges = self.badges
+    NavigationLink(value: Route.dreamProject(project.id)) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(project.name).font(.headline)
+        if !badges.isEmpty { Flow { ForEach(badges, id: \.text) { TasteTag(text: $0.text, prominent: $0.prominent) } } }
+        if !project.brief.description.isEmpty {
+          Text(project.brief.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+        }
       }
     }
-    .padding(16)
-    .background(.background.secondary, in: .rect(cornerRadius: 20))
-    .contextMenu { menu }
+    .accessibilityLabel(project.name)
+    .accessibilityValue((badges.map(\.text) + [project.brief.description]).filter { !$0.isEmpty }.joined(separator: ", "))
+    .contextMenu { ProjectMenu(project: project, open: { router.open(.dreamProject(project.id)) }, edit: edit, delete: delete) }
+    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive, action: delete) }
+    if !project.coverIds.isEmpty { ThumbStrip(ids: project.coverIds) }
+    ProjectStats(stats: project.stats())
+    Toggle("Enabled", isOn: Binding { project.enabled } set: { on in session.dream.save(project) { $0.enabled = on } })
+    Toggle(isOn: Binding { project.favoured } set: { on in session.dream.save(project) { $0.favoured = on } }) {
+      Text("Higher Priority")
+      Text("Doubles its share of Dream.")
+    }
+    ViewThatFits(in: .horizontal) {
+      actions.labelStyle(.titleAndIcon)
+      actions.labelStyle(.titleOnly)
+      actions.labelStyle(.iconOnly)
+    }
   }
 
   private var actions: some View {
@@ -240,19 +236,10 @@ private struct ProjectCard: View {
         Button("Review \(project.unseen) New", systemImage: "moon.stars") { session.dream.show(project, in: router) }
           .accessibilityLabel("Show in Dream")
       }
-      Button("Priority", systemImage: "arrow.up.circle") { session.dream.save(project) { $0.favoured.toggle() } }
-      .buttonStyle(PillButton(on: project.favoured))
-      .accessibilityLabel("Higher Priority")
-      .accessibilityAddTraits(project.favoured ? [.isToggle, .isSelected] : .isToggle)
-      .help("Doubles its share of Dream.")
     }
     .buttonStyle(PillButton())
     .lineLimit(1)
   }
-
-  private var menu: some View { ProjectMenu(project: project, open: open, edit: edit, delete: delete) }
-
-  private func open() { router.open(.dreamProject(project.id)) }
 
   private var badges: [(text: String, prominent: Bool)] {
     var out: [(String, Bool)] = []

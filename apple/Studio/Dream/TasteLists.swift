@@ -217,6 +217,7 @@ struct TasteReferencePicker: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Add to \(list.title)")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -224,6 +225,7 @@ struct TasteReferencePicker: View {
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
       .asks($ask)
     }
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 520)
     #endif

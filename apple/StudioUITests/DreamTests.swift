@@ -285,6 +285,7 @@ final class DreamTests: XCTestCase {
     if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["Details"].firstMatch.tap() } else { dismiss() }
     XCTAssertFalse(app.alerts.firstMatch.exists)
     let first = title
+    app.buttons["Make"].firstMatch.tap()
     app.buttons["Animate"].firstMatch.tap()
     pause(2)
     keep("animate")
@@ -441,11 +442,15 @@ final class DreamTests: XCTestCase {
     keep("filters-chosen")
     app.buttons["Done"].firstMatch.tap()
     pause()
-    XCTAssert(app.buttons["Images 1"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 5))
     keep("filtered")
     // A series has its variations already.
     let variations = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Variations'")).firstMatch
+    app.buttons["Make"].firstMatch.tap()
+    pause()
     XCTAssertFalse(variations.exists)
+    deck.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+    pause()
     app.buttons["Filters"].firstMatch.tap()
     pause()
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Format'")).firstMatch.tap()
@@ -461,7 +466,8 @@ final class DreamTests: XCTestCase {
     XCTAssert(was ? paused.waitForNonExistence(timeout: 5) : paused.waitForExistence(timeout: 5))
     try await ask(was ? "pause" : "resume")
 
-    if variations.frame.maxX > app.frame.maxX { slide(at: variations.frame.midY) }
+    app.buttons["Make"].firstMatch.tap()
+    pause()
     variations.tap()
     pause(2)
     XCTAssertFalse(app.alerts.firstMatch.exists)
@@ -525,10 +531,10 @@ final class DreamTests: XCTestCase {
       }
     #endif
     let steer = app.buttons["Steer Toward This"].firstMatch
-    if steer.frame.maxX > app.frame.maxX { slide(at: steer.frame.midY) }
+    app.buttons["Make"].firstMatch.tap()
+    pause()
     steer.tap()
-    pause(2)
-    XCTAssertFalse(steer.isEnabled)
+    XCTAssert(app.buttons["Dream Will Make More Like This"].firstMatch.waitForExistence(timeout: 5))
     keep("steered")
 
     pill("Suggestions")
@@ -649,13 +655,14 @@ final class DreamTests: XCTestCase {
     pause()
   }
 
-  /// Opens one of the places in the strip over the deck.
+  /// Opens Status, or one of the places it leads to.
   private func pill(_ name: String) {
-    let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-    for _ in 0..<3 where button.frame.maxX > app.frame.maxX {
-      slide(at: button.frame.midY)
-    }
-    button.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status'")).firstMatch.tap()
+    pause()
+    guard name != "Status" else { return }
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    for _ in 0..<3 where !(row.exists && row.isHittable) { app.swipeUp(); pause() }
+    row.tap()
     pause()
   }
 

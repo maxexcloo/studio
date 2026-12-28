@@ -96,7 +96,7 @@ struct SteerButton: View {
   let title: String
 
   var body: some View {
-    Once(title, systemImage: "sparkles", for: item.id) {
+    Once(title, systemImage: "sparkles", for: item.id, says: "Dream Will Make More Like This") {
       _ = try await session.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id)))
     }
   }
@@ -108,7 +108,7 @@ struct VariationsButton: View {
   let item: StoreMedia
 
   var body: some View {
-    Once("4 Variations", systemImage: "square.stack", for: item.id) {
+    Once("4 Variations", systemImage: "square.stack", for: item.id, says: "4 Variations on the Way") {
       _ = try await session.send(API.postDreamCardsVariations(id: card.id, body: DreamVariationsFormInput(count: 4, mediaId: item.id)))
     }
   }
@@ -120,18 +120,23 @@ private struct Once: View {
   let title: String
   let systemImage: String
   let item: Int
+  /// Said once done, as a menu closes over its tick.
+  let says: String
   let action: () async throws -> Void
   @State private var finished: Set<Int> = []
 
   private var done: Bool { finished.contains(item) }
 
-  init(_ title: String, systemImage: String, for item: Int, action: @escaping () async throws -> Void) {
-    (self.title, self.systemImage, self.item, self.action) = (title, systemImage, item, action)
+  init(_ title: String, systemImage: String, for item: Int, says: String, action: @escaping () async throws -> Void) {
+    (self.title, self.systemImage, self.item, self.says, self.action) = (title, systemImage, item, says, action)
   }
 
   var body: some View {
     AsyncButton {
-      if await session.perform(action) { finished.insert(item) }
+      if await session.perform(action) {
+        finished.insert(item)
+        session.mention(says)
+      }
     } label: {
       Label(title, systemImage: done ? "checkmark" : systemImage)
     }
