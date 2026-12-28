@@ -27,7 +27,7 @@ struct ComparisonMenu: View {
         }
       }
     }
-    if !spread { ComparisonOrganising(model: model, rename: rename, close: close) }
+    if !spread { Section { ComparisonOrganising(model: model, rename: rename, close: close) } }
   }
 }
 
@@ -39,15 +39,11 @@ struct ComparisonOrganising: View {
   let close: () -> Void
 
   var body: some View {
-    Section {
-      Button("Rename…", systemImage: "pencil", action: rename).help("Rename")
-      if let results = model.gallery {
-        Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(results)) }.help("Show in Gallery")
-      }
+    Button("Rename…", systemImage: "pencil", action: rename).help("Rename")
+    if let results = model.gallery {
+      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(results)) }.help("Show in Gallery")
     }
-    Section {
-      Button("Archive", systemImage: "archivebox") { Task { if await model.archive(true) { close() } } }.help("Archive")
-    }
+    Button("Archive", systemImage: "archivebox") { Task { if await model.archive(true) { close() } } }.help("Archive")
   }
 }
 

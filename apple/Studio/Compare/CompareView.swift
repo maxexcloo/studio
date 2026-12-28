@@ -203,13 +203,16 @@ struct CompareView: View {
   private var rows: [MenuGroup] {
     guard model.comparison != nil else { return [] }
     if model.archived { return [MenuGroup(rows: [.button("Restore", "arrow.uturn.backward") { Task { await model.archive(false) } }])] }
+    var organising: [MenuRow] = [.button("Rename…", "pencil") { rename() }]
+    if let results = model.gallery {
+      organising.append(.button("Show in Gallery", "photo.on.rectangle.angled") { router.open(.gallery(results)) })
+    }
     return [
       MenuGroup(rows: [
         .button("Compare Again", "arrow.clockwise") { Task { await model.again(in: session, router) } },
         .button("Compare with Changes…", "slider.horizontal.3") { Task { await model.change(in: session, router) } },
       ]),
-      MenuGroup(rows: [.button("Rename…", "pencil", rename)]
-        + (model.gallery.map { results in [.button("Show in Gallery", "photo.on.rectangle.angled") { router.open(.gallery(results)) }] } ?? [])),
+      MenuGroup(rows: organising),
       MenuGroup(rows: [.button("Archive", "archivebox") { Task { if await model.archive(true) { dismiss() } } }]),
     ]
   }
