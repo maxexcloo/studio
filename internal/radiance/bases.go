@@ -10,7 +10,8 @@ import (
 // model or a variant of it, across Civitai and Radiance naming differences (Flux.2 D vs Flux 2,
 // ZImageTurbo vs Z-Image, Wan Video 2.1 T2V vs Wan 2.1, LTXV 2 vs LTX-2, Qwen vs Qwen-Image,
 // Qwen-Image 2.1 vs Qwen 2.1, MiniMax H3 vs FastH3), without conflating distinct versions or
-// architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D).
+// architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D,
+// MiniMax H3 Image vs MiniMax H3).
 func BaseSuits(base, taken string) bool {
 	have, want := baseTokens(base), baseTokens(taken)
 	if len(have) == 0 || len(want) == 0 {
@@ -18,7 +19,8 @@ func BaseSuits(base, taken string) bool {
 	}
 	target := strings.Join(want, "")
 	for i := 1; i <= len(have); i++ {
-		if i < len(have) && isVersionToken(have[i]) {
+		// MiniMax H3 Image is a model of its own, not a variant of the H3 that makes videos.
+		if i < len(have) && (isVersionToken(have[i]) || have[0] == "h3" && have[i] == "image") {
 			continue
 		}
 		if strings.Join(have[:i], "") == target {

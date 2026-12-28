@@ -44,7 +44,8 @@ function tokens(name: string): string[] {
  * Whether a LoRA for Civitai's `base` runs on a model that takes `taken`: the same name, or a
  * variant of it, across Civitai and Radiance naming differences (Flux.2 D for Flux 2, ZImageTurbo
  * for Z-Image, Wan Video 2.1 T2V for Wan 2.1, LTXV 2 for LTX-2, Qwen for Qwen-Image, MiniMax H3
- * for FastH3), but not Qwen 2.1 for Qwen 2 or Illustrious for SDXL.
+ * for FastH3), but not Qwen 2.1 for Qwen 2, Illustrious for SDXL or MiniMax H3
+ * Image for MiniMax H3.
  */
 export function suits(base: string, taken: string) {
   const wantParts = tokens(taken),
@@ -53,6 +54,8 @@ export function suits(base: string, taken: string) {
   const want = wantParts.join("");
   for (let i = 1; i <= have.length; i++) {
     if (i < have.length && VERSION_TOKEN.test(have[i]!)) continue;
+    // MiniMax H3 Image is a model of its own, not a variant of the H3 that makes videos.
+    if (have[0] === "h3" && have[i] === "image") continue;
     if (have.slice(0, i).join("") === want) return true;
   }
   return false;

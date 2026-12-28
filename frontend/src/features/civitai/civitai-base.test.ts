@@ -24,6 +24,7 @@ test("a base model suits a model that takes its name or a variant of it", () => 
   expect(suits("LTX-Video", "LTXV")).toBe(true);
   expect(suits("MiniMax H3", "H3")).toBe(true);
   expect(suits("FastH3", "MiniMax H3")).toBe(true);
+  expect(suits("MiniMax H3 Image", "MiniMax H3 Image")).toBe(true);
   expect(suits("HiDream", "HiDream-I1")).toBe(true);
   expect(suits("SD 3.5", "SD3.5")).toBe(true);
   expect(suits("SD 1.5", "SD1.5")).toBe(true);
@@ -42,5 +43,6 @@ test("a base model suits a model that takes its name or a variant of it", () => 
   expect(suits("Flux.2 D", "Flux.1 D")).toBe(false);
   expect(suits("Wan Video 2.2 T2V", "Wan 2.1")).toBe(false);
   expect(suits("LTXV 2", "LTX-Video")).toBe(false);
+  expect(suits("MiniMax H3 Image", "MiniMax H3")).toBe(false);
   expect(suits("", "SDXL")).toBe(false);
 });
