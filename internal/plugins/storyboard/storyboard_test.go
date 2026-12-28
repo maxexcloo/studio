@@ -36,6 +36,12 @@ type shot struct {
 		ID     int64
 		Status string
 	}
+	Clip      *struct{ ID int64 }
+	ClipStale bool
+	ClipJob   *struct {
+		ID     int64
+		Status string
+	}
 }
 
 type board struct {
@@ -44,6 +50,11 @@ type board struct {
 	Shots   []shot
 	Writing bool
 	App     string
+
+	Video      *struct{ ID int64 }
+	VideoStale bool
+	VideoError string
+	Joining    bool
 }
 
 func ids(b board) []int64 {

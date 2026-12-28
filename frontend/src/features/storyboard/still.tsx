@@ -1,25 +1,21 @@
 import { Image } from "lucide";
 import { Show } from "solid-js";
 
-import { displayUrl, thumbUrl } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import type { StoryboardShot } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { Poster } from "../../ui/tile-media";
-import { making } from "./stills";
+import { filming, making } from "./stills";
 
-/** A shot's still, filling the positioned box that clips it, under the one being made in its place. */
-export function Still(props: { shot: StoryboardShot; large?: boolean }) {
-  const job = useQueueJobs(
-    (jobs) => jobs.find((j) => j.id === props.shot.job?.id),
-    () => making(props.shot),
-  );
-  const previews = usePreviews(
-    () => props.shot.job?.id ?? 0,
-    () => making(props.shot),
-  );
+/** A shot's still, filling the positioned box that clips it, under the still or clip being made. */
+export function Still(props: { shot: StoryboardShot }) {
+  const busy = () => making(props.shot) || filming(props.shot);
+  const id = () => (making(props.shot) ? props.shot.job : props.shot.clipJob)?.id ?? 0;
+  const job = useQueueJobs((jobs) => jobs.find((j) => j.id === id()), busy);
+  const previews = usePreviews(id, busy);
   return (
     <>
       <Show
@@ -32,19 +28,10 @@ export function Still(props: { shot: StoryboardShot; large?: boolean }) {
           </Show>
         }
       >
-        {(still) => (
-          <Poster
-            src={props.large ? displayUrl(still()) : thumbUrl(still())}
-            class={["size-full", props.large ? "object-contain" : "object-cover"].join(" ")}
-          />
-        )}
+        {(still) => <Poster src={thumbUrl(still())} class="size-full object-cover" />}
       </Show>
-      <Show when={making(props.shot)}>
-        <GeneratingPreview
-          src={previews()[0]}
-          progress={ready(job)?.progress}
-          showSpinner={props.large}
-        />
+      <Show when={busy()}>
+        <GeneratingPreview src={previews()[0]} progress={ready(job)?.progress} />
       </Show>
     </>
   );

@@ -284,7 +284,7 @@
 #     # Environment variable holding a 32-byte key to sign share links.
 #     signing-key-env: STUDIO_SHARES_SIGNING_KEY
 #   storyboard:
-#     # Plans a video as an ordered list of shots. (app)
+#     # Plans a video shot by shot, then makes it from stills you approve. (app)
 #     enabled: false
 #   taste:
 #     # Learns what each person likes from their ratings. (app)

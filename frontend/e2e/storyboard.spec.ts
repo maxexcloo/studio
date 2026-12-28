@@ -144,3 +144,30 @@ test("Stills are made, approved one after another and redone alone, and stay so 
   await expect(rows.nth(0)).toContainText("Approved");
   await expect(rows.nth(1)).not.toContainText("Approved");
 });
+
+test("Once every still is approved, one button makes the clips and joins them into a video", async ({
+  page,
+  request,
+}) => {
+  const made = (await (
+    await request.post(API, {
+      data: {
+        title: unique("Lighthouse"),
+        shots: ["one", "two"].map((n) => ({ prompt: `Lighthouse view ${n}`, seconds: 2 })),
+      },
+    })
+  ).json()) as StoryboardStoryboard;
+  const board = screen(page);
+  await open(page, `/storyboard/${made.id}`);
+  await board.getByRole("button", { name: "Make Stills", exact: true }).click();
+  await board.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(board.getByRole("button", { name: "Make Video", exact: true })).toBeHidden();
+  for (const n of [1, 2]) {
+    await board.getByRole("button", { name: "Approve", exact: true }).last().click();
+    await expect(board.getByText(`${n} of 2 Approved`, { exact: true })).toBeVisible();
+  }
+  await board.getByRole("button", { name: "Close", exact: true }).click();
+  await board.getByRole("button", { name: "Make Video", exact: true }).click();
+  await board.getByRole("button", { name: "Watch", exact: true }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/videos\/\d+/);
+});

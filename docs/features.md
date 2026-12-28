@@ -4,6 +4,7 @@ Everything Studio does, organised by what you want to do. Optional capabilities 
 
 - [Make Something](#make-something)
 - [Characters & Character Wizard](#characters--character-wizard)
+- [Plan a Video](#plan-a-video)
 - [Find Ideas](#find-ideas)
 - [Refine a Result](#refine-a-result)
 - [Decide Between Options](#decide-between-options)
@@ -46,6 +47,17 @@ The **Character Wizard** guides you through creating or updating a character in 
 1. **Start:** pick a gallery picture, upload a photo type a short description or press **Randomise** for a varied one.
 2. **Details:** a text model drafts a name and appearance description from your starting point (or write and refine them by hand).
 3. **Pictures:** upload, pick or generate missing reference cards with **Make** or **Make All**, with per-slot **Undo** if you regenerate one. **Make All** makes the face first, then the full-length cards from it, then the rest, and **Model** picks the image model for this character alone. Reference jobs keep running even if you close the sheet and come back later.
+
+## Plan a Video
+
+Once an administrator turns on **Storyboard** in Administration › Plugins, **Storyboards**, in the Videos view menu, turn an idea into a finished video one shot at a time. One button always shows what comes next:
+
+1. **Write:** Chat's text model writes the shots from your brief and saved characters, each with its prompt, camera and length, or add and arrange them yourself.
+2. **Make Stills:** makes a picture of every shot, following its characters' appearance and pictures.
+3. **Review:** shows one still at a time to approve, redo or edit.
+4. **Make Video:** once every still is approved, makes a clip from each and joins them in order.
+
+Redoing or editing one shot leaves the others as they are, and moving shots only joins the clips again. A storyboard keeps its place through a reload or a restart, and Chat and MCP can do every step.
 
 ## Find Ideas
 
