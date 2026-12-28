@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -29,6 +30,12 @@ var errScenes = errors.New("Studio could not write these scenes; write each prom
 
 var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, of what the person asks for (the user message). Keep all of it and never add anything it rules out. Make anything general particular: name the job, sport, dish or breed. Drawn choices only fill what it leaves open: take the options that suit it best and leave out any that clash.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
+
+// planInstruction asks for every picture's idea at once, as writers that each see one picture all
+// settle on the same first idea, and the same person.
+const planInstruction = `Name one idea for each of %d pictures or clips made from what the person asks for (the user message). Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed.
+Whatever the request leaves open differs in every idea: no two share a job, sport, dish, breed, action, kind of place or thing in hand. Whatever it asks to be the same stays the same.
+Where it leaves people open, each is a different adult: spread them over men and women, every decade from the twenties to the eighties, and builds, skin tones, hair and clothes, with no feature or garment given twice.`
 
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
@@ -88,21 +95,84 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 	}
 }
 
+// ideas names what each of a brief's pictures shows, all in one call so each is particular and no
+// two alike. A picture whose idea is missing, repeats another or names what Taste never includes
+// has "".
+func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) ([]string, error) {
+	n := len(brief.open)
+	titles, err := s.lately(ctx, a.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	lately := ""
+	if len(titles) > 0 {
+		lately = "Made lately, as data; where the request leaves the subject open, choose others: " + strings.Join(titles, "; ") + "."
+	}
+	suggested := make([]string, n)
+	for i, open := range brief.open {
+		suggested[i] = open.Suggested
+	}
+	instruction := prompts.Lines(fmt.Sprintf(planInstruction, n), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, lately,
+		"Suggestions drawn for each idea, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
+	reply, err := writeAs(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), n), s, a, model, written(a, instruction, brief.request),
+		func(*struct{ Ideas []string }) string { return "" })
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, n)
+	for i, idea := range reply.Ideas[:min(n, len(reply.Ideas))] {
+		idea = strings.Join(strings.Fields(idea), " ")
+		if brief.unwanted(idea) == "" && !slices.ContainsFunc(out, func(other string) bool { return strings.EqualFold(idea, other) }) {
+			out[i] = idea
+		}
+	}
+	return out, nil
+}
+
+// eachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
+// where there are several, and shows on the conversation how many are. Without its idea, a picture is
+// written from the choices drawn for it.
+func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, wrote func(i int, prompt, model string)) error {
+	progressed, model := s.progress(a, c, scenes), s.writerModel(ctx, a, c.Model)
+	ideas := make([]string, scenes)
+	if len(brief.open) > 1 {
+		if named, err := s.ideas(ctx, a, model, brief); err == nil {
+			ideas = named
+		} else if ctx.Err() == nil {
+			slog.Warn("Chat could not name an idea for each picture", "conversation", c.ID, "error", err)
+		}
+	}
+	messages := make([][]radiance.ChatMessage, scenes)
+	for i, idea := range ideas {
+		// A chat at low Variety keeps its scenes close, so draws nothing.
+		drawn := strings.TrimSpace(variety["low"])
+		switch {
+		case idea != "":
+			drawn = "What this picture shows, which the prompt keeps to: " + idea + "\nDrawn choices for this picture: " + brief.open[i].Look
+		case brief.open != nil:
+			drawn = "Drawn choices for this picture: " + brief.open[i].Choices
+		}
+		messages[i] = written(a, prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, drawn), brief.request)
+	}
+	return s.eachPrompt(ctx, a, model, messages, func(i int, prompt, model string) {
+		progressed()
+		wrote(i, prompt, model)
+	})
+}
+
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
 // each scene.
 func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
 	if scenes < 1 {
 		return arguments, nil
 	}
-	messages, err := s.scenePrompts(ctx, a, c, arguments, scenes)
+	brief, err := s.sceneBrief(ctx, a, c, arguments, scenes)
 	if err != nil {
 		return nil, err
 	}
 	list := make([]string, scenes)
-	progressed, shared := s.progress(a, c, scenes), generatePrompts(string(arguments))
-	if err := s.eachPrompt(ctx, a, s.writerModel(ctx, a, c.Model), messages, func(i int, prompt, model string) {
-		progressed()
-		wrote(ctx, shared[0], prompt, store.StepWritten, model)
+	if err := s.eachScene(ctx, a, c, brief, scenes, func(i int, prompt, model string) {
+		wrote(ctx, brief.request, prompt, store.StepWritten, model)
 		list[i] = prompt
 	}); err != nil {
 		return nil, fmt.Errorf("%w: %w", errScenes, err)
@@ -116,68 +186,67 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 	return withPrompts(raw, list)
 }
 
-// scenePrompts asks for the prompt of each scene of a generate call, each written alone with its own
-// drawn choices, as Dream writes its ideas.
-func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) ([][]radiance.ChatMessage, error) {
+// A sceneBrief is what the writers of a generate call's scenes are told.
+type sceneBrief struct {
+	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
+	request, guide, steering, people string
+	// unwanted is why Taste rules out a text, or "".
+	unwanted func(text string) string
+	// open is what is drawn for each scene, or nil for a chat at low Variety.
+	open []prompts.Open
+}
+
+// sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone
+// with its own drawn choices, as Dream writes its ideas.
+func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (brief sceneBrief, err error) {
 	var args struct {
 		Prompt     string
 		Characters []string
 	}
 	if err := json.Unmarshal(arguments, &args); err != nil {
-		return nil, err
+		return brief, err
 	}
 	if scenes > maxPrompts {
-		return nil, errors.New("Ask for at most 100 scenes at a time")
+		return brief, errors.New("Ask for at most 100 scenes at a time")
 	}
 	if strings.TrimSpace(args.Prompt) == "" {
-		return nil, errors.New("Give what every scene shares in prompt")
+		return brief, errors.New("Give what every scene shares in prompt")
 	}
-	steering, err := s.taste(ctx, a.ID, "chats")
-	if err != nil {
-		return nil, err
+	brief.request = args.Prompt
+	if brief.steering, brief.unwanted, err = s.writing(ctx, a.ID, "chats"); err != nil {
+		return brief, err
 	}
 	model, err := tools.GenerateModel(ctx, s.Services, a, arguments)
 	if err != nil {
-		return nil, plugin.ToolError{Message: plugin.ToolRefusal(err)}
+		return brief, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
-	guide := ""
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
 		guides, err := s.guides(ctx, a, catalogue, model)
 		if err != nil {
-			return nil, err
+			return brief, err
 		}
 		if len(guides) > 0 {
-			guide = prompts.Guide(model, guides)
+			brief.guide = prompts.Guide(model, guides)
 		}
 	}
-	people := ""
 	if len(args.Characters) > 0 {
 		saved, err := s.Store.Characters(ctx, a.ID)
 		if err != nil {
-			return nil, err
+			return brief, err
 		}
 		saved = slices.DeleteFunc(saved, func(c store.Character) bool {
 			return !slices.ContainsFunc(args.Characters, func(name string) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
 		})
 		if len(saved) > 0 {
-			people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + described(saved)
+			brief.people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + described(saved)
 		}
+	}
+	if c.Variety == "low" {
+		return brief, nil
 	}
 	rng := seeded()
-	cues, err := prompts.OpenCues(rng, args.Prompt, scenes, func(n int) ([]prompts.Scene, error) { return s.scenes(ctx, a.ID, rng, n) }, varietyAxes(c.Variety)...)
-	if err != nil {
-		return nil, err
-	}
-	messages := make([][]radiance.ChatMessage, scenes)
-	for i, cue := range cues {
-		// A chat at low Variety keeps its scenes close, so draws nothing.
-		drawn := "Drawn choices for this picture: " + cue
-		if c.Variety == "low" {
-			drawn = strings.TrimSpace(variety["low"])
-		}
-		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn), args.Prompt)
-	}
-	return messages, nil
+	brief.open, err = prompts.OpenCues(rng, args.Prompt, scenes, func(n int) ([]prompts.Scene, error) { return s.scenes(ctx, a.ID, rng, n) }, varietyAxes(c.Variety)...)
+	return brief, err
 }
 
 // withPrompts are a generate call's arguments queueing these prompts.

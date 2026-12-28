@@ -19,6 +19,7 @@ type jobSetting struct {
 var jobSettings = map[string]jobSetting{
 	"benchmark":    {temperature: new(0.0), tokens: 200},
 	"caption":      {tokens: 400},
+	"chat-plan":    {temperature: new(1.0), tokens: 300, each: 60, least: 2000},
 	"chat-prompts": {temperature: new(1.0), tokens: 500, each: 350, least: 2000},
 	"describe":     {tokens: 800},
 	"dream":        {temperature: new(1.0), tokens: 1500},

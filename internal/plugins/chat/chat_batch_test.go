@@ -54,11 +54,16 @@ type script struct {
 	// reword rewords a prompt that opens or ends like others.
 	reword func(prompt string, end <-chan struct{}) string
 
+	// plan is the reply naming an idea for each of several scenes, none unless a test gives it.
+	plan func(system, request string, end <-chan struct{}) string
+
 	mu             sync.Mutex
 	rounds, scenes int
 	names          int
 	// drawn are the choices each scene was given, and guides the test guides its writer read.
 	drawn, guides []string
+	// planned are the instructions each plan was asked with, and shows the idea each scene was given.
+	planned, shows []string
 }
 
 // stream is a scripted reply on its way.
@@ -152,8 +157,20 @@ func (s *script) serve(t *testing.T) string {
 		case strings.Contains(system, "no longer opens or ends with the words"):
 			reply, _ := json.Marshal(map[string]string{"prompt": s.reword(body.Messages[1].Content, r.Context().Done())})
 			apitest.ChatReply(w, string(reply))
-		case strings.Contains(system, "for one picture or clip"):
+		case strings.Contains(system, "Name one idea for each of"):
 			s.mu.Lock()
+			s.planned = append(s.planned, system)
+			s.mu.Unlock()
+			reply := `{"ideas":[]}`
+			if s.plan != nil {
+				reply = s.plan(system, body.Messages[1].Content, r.Context().Done())
+			}
+			apitest.ChatReply(w, reply)
+		case strings.Contains(system, "for one picture or clip"):
+			_, shows, _ := strings.Cut(system, "What this picture shows, which the prompt keeps to: ")
+			shows, _, _ = strings.Cut(shows, "\n")
+			s.mu.Lock()
+			s.shows = append(s.shows, shows)
 			n := s.scenes
 			s.scenes++
 			_, drawn, _ := strings.Cut(system, "Drawn choices for this picture: ")
@@ -427,6 +444,122 @@ func TestChatDrawsOnlyWhatARequestLeavesOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Several scenes are each written from an idea of their own, named together in one call that sees what
+// was drawn; one without its idea keeps its drawn choices. A lone scene and a chat at low Variety
+// make no such call.
+func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
+	t.Parallel()
+	ideas := []string{"a welder of 60 mends a trawler's hull in a dry dock", "a baker of 25 scores loaves in a cellar bakery", "a surveyor of 40 levels a tripod on a dam"}
+	reply := func(ideas ...string) string {
+		out, _ := json.Marshal(map[string][]string{"ideas": ideas})
+		return string(out)
+	}
+	for name, test := range map[string]struct {
+		scenes, plans int
+		variety, plan string
+		shows         []string
+	}{
+		"an idea each":    {3, 1, "", reply(ideas...), ideas},
+		"high variety":    {3, 1, "high", reply(ideas...), ideas},
+		"more than asked": {2, 1, "", reply(ideas...), ideas[:2]},
+		"too few":         {3, 1, "", reply(ideas[:2]...), append([]string{""}, ideas[:2]...)},
+		"one given twice": {3, 1, "", reply(ideas[0], ideas[0], ideas[1]), append([]string{""}, ideas[:2]...)},
+		"none":            {3, 1, "", reply(), []string{"", "", ""}},
+		"no usable reply": {3, 2, "", "I can't.", []string{"", "", ""}},
+		"a lone scene":    {1, 0, "", reply(ideas...), []string{""}},
+		"a low variety":   {3, 0, "low", reply(ideas...), []string{"", "", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{
+				plan: func(_, request string, _ <-chan struct{}) string {
+					if request != "People at work" {
+						t.Errorf("the plan was asked for %q", request)
+					}
+					return test.plan
+				},
+				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", generateArgs(map[string]any{"prompt": "People at work", "scenes": test.scenes}))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			apitest.Exec(t, f, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,title,created_at) VALUES (1,'image','a',1,1,0,'image/png','','m','{}','Glassblower at Noon',1)`)
+			base := "/api/plugins/chat/conversations"
+			path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+			if test.variety != "" {
+				apitest.Request(t, f, "PUT", path, fmt.Sprintf(`{"variety":%q}`, test.variety), nil, 200).Body.Close()
+			}
+			apitest.Request(t, f, "POST", path+"/messages", `{"content":"Pictures of people at work"}`, nil, 202).Body.Close()
+			settled(t, f, path)
+			if queued := jobsOf(t, f); len(queued) != test.scenes {
+				t.Fatalf("queued %+v", queued)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if len(s.planned) != test.plans {
+				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
+			}
+			for _, system := range s.planned {
+				if !strings.Contains(system, "\n1. place: ") || strings.Contains(system, "activity: ") || !strings.Contains(system, "; lighting: ") || !strings.Contains(system, "Glassblower at Noon") {
+					t.Errorf("the plan was asked with %s", system)
+				}
+			}
+			if got, want := slices.Sorted(slices.Values(s.shows)), slices.Sorted(slices.Values(test.shows)); !slices.Equal(got, want) {
+				t.Errorf("the scenes show %q, want %q", got, want)
+			}
+			for i, line := range s.drawn {
+				if own := strings.Contains(line, "one particular moment"); own != (s.shows[i] == "" && test.variety != "low") || test.variety != "low" && !strings.Contains(line, "lighting: ") {
+					t.Errorf("the writer of %q was told %q", s.shows[i], line)
+				}
+			}
+		})
+	}
+}
+
+// A message sent while the ideas are being named ends the batch before any scene is written.
+func TestChatStopsABatchBeingPlanned(t *testing.T) {
+	t.Parallel()
+	planning := make(chan struct{})
+	heard := make(chan string, 2)
+	s := &script{
+		plan: func(_, _ string, end <-chan struct{}) string {
+			close(planning)
+			<-end
+			return ""
+		},
+		scene: func(int, <-chan struct{}) string { t.Error("a scene was written"); return pictures[0] },
+		reply: func(round int, messages []said, st *stream) {
+			if round > 0 {
+				tell(st, heard, lastResult(messages))
+				st.text("None is queued.")
+				return
+			}
+			st.call("one", generateArgs(map[string]any{"prompt": "People at work", "scenes": 3}))
+			st.end()
+		},
+	}
+	f := batchStudio(t, t.TempDir(), s.serve(t))
+	path := ask(t, f)
+	<-planning
+	if got := read(t, f, path).Conversation.Waiting; got != "Writing prompts · 0 of 3" {
+		t.Errorf("the thread while the ideas are named: %q", got)
+	}
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"At night instead","steer":true}`, nil, 202).Body.Close()
+	if got := hears(t, heard); !strings.Contains(got, `"error"`) {
+		t.Errorf("the model heard %q", got)
+	}
+	settled(t, f, path)
+	if jobs := jobsOf(t, f); len(jobs) > 0 {
+		t.Fatalf("queued %+v", jobs)
 	}
 }
 

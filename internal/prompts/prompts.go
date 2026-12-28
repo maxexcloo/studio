@@ -17,8 +17,9 @@ const NoFiller = "Leave out filler, stacked quality tags (masterpiece, best qual
 // Footage keeps a clip's prompt from describing a photograph.
 const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph", "portrait" and "still".`
 
-// Craft is how every prompt for a generation model is written.
-const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact ("a navy wool peacoat"), never as a request or a comparison ("a different coat", "a bigger hat"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. ` + NoFiller
+// Craft is how every prompt for a generation model is written. It shows no example of a person or
+// what they wear, as writers copy one into picture after picture.
+const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. ` + NoFiller
 
 // refersBack matches wording that leans on another prompt or an earlier turn, which the
 // generation model never sees.

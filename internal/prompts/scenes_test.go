@@ -64,12 +64,18 @@ func TestOpenCuesDrawOnlyWhatIsOpen(t *testing.T) {
 		"Portraits of sailors": {}, "People at work": {activity: true}, "A dog on a beach": {place: true}, "People cooking in a kitchen": {true, true},
 	} {
 		rng := rand.New(rand.NewPCG(1, 2))
-		lines, err := OpenCues(rng, request, 6, func(n int) ([]Scene, error) { return Scenes(rng, n, nil, nil), nil }, Compositions)
-		if err != nil || len(lines) != 6 {
-			t.Fatalf("%q: %q, %v", request, lines, err)
+		cues, err := OpenCues(rng, request, 6, func(n int) ([]Scene, error) { return Scenes(rng, n, nil, nil), nil }, Compositions)
+		if err != nil || len(cues) != 6 {
+			t.Fatalf("%q: %q, %v", request, cues, err)
 		}
 		seen := map[string]bool{}
-		for _, line := range lines {
+		for _, cue := range cues {
+			line := cue.Choices
+			// What is suggested or drawn never says what the request names itself.
+			if strings.Contains(cue.Suggested, "asked for") || strings.Contains(cue.Suggested, "place: ") == own.place ||
+				strings.Contains(cue.Suggested, "activity: ") == own.activity || !strings.HasPrefix(cue.Look, "lighting: ") || !strings.HasSuffix(line, cue.Look) {
+				t.Errorf("%q: %+v", request, cue)
+			}
 			parts := strings.Split(line, "; ")
 			if len(parts) != 4 {
 				t.Fatalf("%q: %q", request, line)
