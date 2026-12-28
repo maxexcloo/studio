@@ -22,6 +22,7 @@ test("a step names who made it and which words it changed", () => {
     [false, false],
   ]);
   expect(steps[1]!.before.prompt).toBe("a fox");
+  expect(steps.map((s) => s.anew)).toEqual([true, false, false, false]);
 });
 
 test("a step without a model's name never shows its ID", () => {
@@ -35,4 +36,5 @@ test("a chat's picture shows its idea between the request and the prompt", () =>
     { step: "written", modelName: "Writer", prompt: "A welder kneels by a hull." },
   ]);
   expect(steps.map((s) => s.name)).toEqual(["Chat · Talker", "Idea · Writer", "Written · Writer"]);
+  expect(steps.map((s) => s.anew)).toEqual([true, true, true]);
 });

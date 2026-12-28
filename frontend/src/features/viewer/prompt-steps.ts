@@ -39,6 +39,8 @@ export type Shown = {
   /** Whether its prompt, or its negative prompt, differs from the one before; the first step's always do. */
   prompt: boolean;
   negative: boolean;
+  /** Whether its prompt is new words rather than a change to those before, so it shows whole. */
+  anew: boolean;
   before: { prompt: string; negative: string };
 };
 
@@ -53,6 +55,7 @@ export const promptSteps = (steps: StorePromptStep[]): Shown[] =>
       name: [NAMES[step.step], step.modelName].filter(Boolean).join(" · "),
       prompt: (step.prompt ?? "") !== before.prompt,
       negative: (step.negative ?? "") !== before.negative,
+      anew: !was || step.step === "idea" || step.step === "written",
       before,
     };
   });
