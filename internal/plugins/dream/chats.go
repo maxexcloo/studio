@@ -172,21 +172,21 @@ func chatLikes(ctx context.Context, tx *sql.Tx, account, project int64) ([]taste
 	return store.Collect(rows, func(rows *sql.Rows) (l taste.Liked, err error) { return l, rows.Scan(&l.ID, &l.Prompt, &l.Caption) })
 }
 
-// origin is what Dream knows of an item it made (its card's notes, why it was shown and its
-// question) and of the project the item's origin belongs to, as lines for a writer.
+// origin is what Dream knows of an item it made (why it was shown and its question) and of the
+// project the item's origin belongs to, as lines for a writer.
 func (s *service) origin(ctx context.Context, account int64, item, origin store.Media) []string {
 	var parts []string
 	if item.Origin == "dream" {
-		var notes, reason, question string
+		var reason, question string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx,
-				`SELECT notes, reason, question FROM dream_cards WHERE account_id=?1 AND id IN (
+				`SELECT reason, question FROM dream_cards WHERE account_id=?1 AND id IN (
 				 SELECT d.card_id FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE m.id=?2
 				 UNION SELECT card_id FROM dream_members WHERE media_id=?2) ORDER BY id DESC LIMIT 1`,
 				account, item.ID,
-			).Scan(&notes, &reason, &question)
+			).Scan(&reason, &question)
 		})
-		for _, line := range [][2]string{{"Notes", notes}, {"Why shown", reason}, {"Question", question}} {
+		for _, line := range [][2]string{{"Why shown", reason}, {"Question", question}} {
 			if text := strings.Join(strings.Fields(line[1]), " "); text != "" {
 				parts = append(parts, line[0]+": "+radiance.Truncate(text, 400))
 			}

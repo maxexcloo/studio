@@ -3105,14 +3105,6 @@ export interface StudioRoutes {
     response: DreamAllocation;
     transport: "json";
   };
-  "PUT /api/plugins/dream/cards/{id}/notes": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: DreamNoteFormInput;
-    response: void;
-    transport: "json";
-  };
   "PUT /api/plugins/dream/cards/{id}/verdict": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3743,7 +3735,7 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
+export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
 export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "modelName"?: string; "progress": number; "status": string; };
 
@@ -3796,8 +3788,6 @@ export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"
 export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "faults": Array<string> | null; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "placement": number; "sharpness": number; };
 
 export type DreamMorning = { "builtAt": number; "cards": Array<DreamCard> | null; "learnt": Array<DreamLesson> | null; "unliked": Array<DreamUnlikedModel> | null; };
-
-export type DreamNoteFormInput = { "text": string; };
 
 export type DreamPastPage = { "nextCursor": string; "results": Array<DreamPastResult> | null; };
 
@@ -4161,7 +4151,7 @@ export type PluginAppSetting = { "default"?: JSONValue; "description": string; "
 
 export type PluginChatTurn = { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
 
-export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "notes"?: string; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
+export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
 
 export type PluginDreamSettings = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 

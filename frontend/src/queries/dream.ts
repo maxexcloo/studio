@@ -163,14 +163,6 @@ export const useVariations = () =>
         body: { count: 4, mediaId },
       }),
   }));
-export const useCardNotes = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, text }: { id: number; text: string }) =>
-      api.request("PUT /api/plugins/dream/cards/{id}/notes", {
-        params: { id: String(id) },
-        body: { text },
-      }),
-  }));
 
 export const usePause = () =>
   useMutation(() => ({

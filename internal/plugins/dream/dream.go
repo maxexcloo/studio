@@ -150,7 +150,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/visit", Handler: plugin.Handle(guard(s.visit))},
 			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},
 			{Method: "POST", Path: "/reset-limit", Handler: plugin.Handle(guard(s.resetLimit))},
-			{Method: "PUT", Path: "/cards/{id}/notes", Handler: plugin.Handle(guard(s.notes))},
 			{Method: "GET", Path: "/projects", Handler: plugin.Handle(guard(s.projects))},
 			{Method: "POST", Path: "/projects", Handler: plugin.HandleStatus(http.StatusCreated, guard(s.createProject))},
 			{Method: "GET", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.project))},
