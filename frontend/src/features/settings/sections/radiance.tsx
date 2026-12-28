@@ -154,7 +154,6 @@ export default function Radiance() {
         noun="Radiance"
         start={
           <>
-            <h2 class="mr-2 hidden text-lg font-medium md:block">Radiance</h2>
             <ShowMenu
               label="Window"
               value={windowSeconds()}
@@ -195,7 +194,6 @@ export default function Radiance() {
         primary={
           <Button
             as="a"
-            size="sm"
             variant="secondary"
             href="/admin/radiance/"
             target="_blank"
@@ -235,32 +233,28 @@ export default function Radiance() {
               </Empty>
             }
           >
-            <div class="space-y-4">
-              <Show when={overviewStats().some(([, v]) => v)}>
-                <Group
-                  title="Overview"
-                  note={
-                    history.data && !history.data.historyAvailable
-                      ? "Live Snapshot Only"
-                      : undefined
-                  }
-                >
-                  <div class="py-3">
-                    <Stats stats={overviewStats()} />
-                  </div>
-                </Group>
-              </Show>
-              <For each={cards()} keyed={(c) => c.card}>
-                {(card) => (
-                  <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
-                )}
-              </For>
-              <Show when={modelRows().length}>
-                <Group collapsible title="Models" note={modelRows().length}>
-                  <StatTable nameLabel="Model" rows={modelRows()} />
-                </Group>
-              </Show>
-            </div>
+            <Show when={overviewStats().some(([, v]) => v)}>
+              <Group
+                title="Overview"
+                note={
+                  history.data && !history.data.historyAvailable ? "Live Snapshot Only" : undefined
+                }
+              >
+                <div class="py-3">
+                  <Stats stats={overviewStats()} />
+                </div>
+              </Group>
+            </Show>
+            <For each={cards()} keyed={(c) => c.card}>
+              {(card) => (
+                <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
+              )}
+            </For>
+            <Show when={modelRows().length}>
+              <Group collapsible title="Models" note={modelRows().length}>
+                <StatTable nameLabel="Model" rows={modelRows()} />
+              </Group>
+            </Show>
           </Show>
         </Show>
       </Show>

@@ -272,49 +272,47 @@ export function Templates() {
         }
       >
         {(g) => (
-          <div class="pt-5">
-            <Group collapsible title={g().title} note={g().rows.length}>
-              <For each={revealed.rows(g())} keyed={(e) => e.id}>
-                {(e) => (
-                  <RecordRow
-                    name={e().name}
-                    flags={[
-                      !enabled(e()) && "Disabled",
-                      narrower(e(), g().title),
-                      dataOf(e()).modifier &&
-                        (dataOf(e()).kind === "improve" ? "Add-On" : "Modifier"),
-                      e().uncensored &&
-                        e().name.trim().toLowerCase() !== "uncensored" &&
-                        "Uncensored",
-                      reviewMark(e()),
-                    ]}
-                    meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
-                    trailing={
-                      <Switch
-                        label={`Enable ${e().name}`}
-                        checked={enabled(e())}
-                        onChange={(on) => toggle(e(), on)}
-                      />
-                    }
-                    menu={menu(
-                      e(),
-                      [],
-                      e().customised
-                        ? [
-                            {
-                              label: "Restore Built-In Wording",
-                              icon: <Icon of={RotateCcw} />,
-                              onSelect: () => void restore.mutate(e()).catch(() => {}),
-                            },
-                          ]
-                        : [],
-                    )}
-                    {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
-                  />
-                )}
-              </For>
-            </Group>
-          </div>
+          <Group collapsible title={g().title} note={g().rows.length}>
+            <For each={revealed.rows(g())} keyed={(e) => e.id}>
+              {(e) => (
+                <RecordRow
+                  name={e().name}
+                  flags={[
+                    !enabled(e()) && "Disabled",
+                    narrower(e(), g().title),
+                    dataOf(e()).modifier &&
+                      (dataOf(e()).kind === "improve" ? "Add-On" : "Modifier"),
+                    e().uncensored &&
+                      e().name.trim().toLowerCase() !== "uncensored" &&
+                      "Uncensored",
+                    reviewMark(e()),
+                  ]}
+                  meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
+                  trailing={
+                    <Switch
+                      label={`Enable ${e().name}`}
+                      checked={enabled(e())}
+                      onChange={(on) => toggle(e(), on)}
+                    />
+                  }
+                  menu={menu(
+                    e(),
+                    [],
+                    e().customised
+                      ? [
+                          {
+                            label: "Restore Built-In Wording",
+                            icon: <Icon of={RotateCcw} />,
+                            onSelect: () => void restore.mutate(e()).catch(() => {}),
+                          },
+                        ]
+                      : [],
+                  )}
+                  {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
+                />
+              )}
+            </For>
+          </Group>
         )}
       </For>
       <Selected selection={selection} total={shown().length}>

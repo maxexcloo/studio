@@ -66,7 +66,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 ### Layout & Space
 
 - Use the space: a desktop dialog grows wide before tall, containers fit their content and nothing leaves a large empty box.
-- Save vertical space: one row instead of two, an action in line with its heading or row, on the right. On a wide screen a Settings section's title or toolbar shares the layer's header row, left of Close, and every section starts at the same edges.
+- Save vertical space: one row instead of two, an action in line with its heading or row, on the right. On a wide screen every Settings, Administration and Dream page starts with its title, leading its toolbar's row or alone in one, on the layer's header row left of Close (`features/settings/layer.tsx`; a page never writes its own), and keeps the same edges and the layer's one gap under the toolbar and between boxes.
 - No needless borders, boxes or cards around media, empty states or lone rows, and no double titles.
 - Like things match in size, radius and spacing; nothing round sits on square media, and nothing is cut off or misaligned.
 - Nothing jumps, flickers or resizes on load, on a click, when text changes or when new items arrive.

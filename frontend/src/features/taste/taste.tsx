@@ -51,102 +51,100 @@ export default function Taste() {
   };
   return (
     <Show when={taste.data}>
-      <div class="space-y-6 pb-8">
-        <Show when={taste.data!.suggestions?.length}>
-          <TasteSuggestions suggestions={taste.data!.suggestions ?? []} />
-        </Show>
-        <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
-        <Show when={hasPlugin(me, "dream")}>
-          <EntryList
-            title="Cast"
-            noun="Person"
-            empty="No People"
-            entries={prefs().cast ?? []}
-            onSave={(cast) => save.mutate({ cast })}
-            menu={(sketch) => [
-              {
-                label: "Build Character",
-                description: "Writes and pictures them.",
-                icon: <Icon of={UserRoundPlus} />,
-                onSelect: () =>
-                  openCharacter({
-                    build: sketch,
-                    onSaved: (c) =>
-                      void toast.success(`Created ${c.name}`, {
-                        action: {
-                          label: "Open",
-                          onClick: () =>
-                            navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
-                        },
-                      }),
-                  }),
-              },
-            ]}
-          />
-        </Show>
-        <Show when={rates.isSuccess && rates.data}>{(r) => <DreamRates rates={r()} />}</Show>
-        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
-        <Asks title="Learnt Avoidances" asks={asks("avoid").filter((a) => !a.suggested)} />
-        <Learnt
-          traits={taste.data!.learnt.liked ?? []}
-          title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
-          action={
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label="Refresh Learnt Taste"
-              title="Learns again from everything you've made and rated."
-              disabled={action.isPending}
-              onClick={() => action.mutate("refresh")}
-            >
-              Refresh
-            </Button>
-          }
-          onAdd={addRef}
+      <Show when={taste.data!.suggestions?.length}>
+        <TasteSuggestions suggestions={taste.data!.suggestions ?? []} />
+      </Show>
+      <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
+      <Show when={hasPlugin(me, "dream")}>
+        <EntryList
+          title="Cast"
+          noun="Person"
+          empty="No People"
+          entries={prefs().cast ?? []}
+          onSave={(cast) => save.mutate({ cast })}
+          menu={(sketch) => [
+            {
+              label: "Build Character",
+              description: "Writes and pictures them.",
+              icon: <Icon of={UserRoundPlus} />,
+              onSelect: () =>
+                openCharacter({
+                  build: sketch,
+                  onSaved: (c) =>
+                    void toast.success(`Created ${c.name}`, {
+                      action: {
+                        label: "Open",
+                        onClick: () =>
+                          navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
+                      },
+                    }),
+                }),
+            },
+          ]}
         />
-        <Notes notes={taste.data!.notes ?? []} />
-        <Asks title="Often Asked For" asks={asks("want")} />
-        <Show when={rates.isSuccess && rates.data}>{(r) => <Variety alike={r().alike} />}</Show>
-        <Group title="Danger Zone">
-          <Row
-            label="Clear Taste Profile"
-            hint="Clears your rules, likes, dislikes, notes and all learnt."
+      </Show>
+      <Show when={rates.isSuccess && rates.data}>{(r) => <DreamRates rates={r()} />}</Show>
+      <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
+      <Asks title="Learnt Avoidances" asks={asks("avoid").filter((a) => !a.suggested)} />
+      <Learnt
+        traits={taste.data!.learnt.liked ?? []}
+        title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
+        action={
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label="Refresh Learnt Taste"
+            title="Learns again from everything you've made and rated."
+            disabled={action.isPending}
+            onClick={() => action.mutate("refresh")}
           >
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label="Clear Taste Profile"
-              onClick={() => setConfirm("clear")}
-            >
-              Clear
-            </Button>
-          </Row>
-          <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label="Reset Learnt Taste"
-              onClick={() => setConfirm("reset")}
-            >
-              Reset
-            </Button>
-          </Row>
-        </Group>
-        <Confirm
-          open={!!confirm()}
-          onOpenChange={(open) => !open && setConfirm(undefined)}
-          title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
-          action={confirm() === "clear" ? "Clear" : "Reset"}
-          danger
-          onConfirm={() => action.mutate(confirm()!)}
+            Refresh
+          </Button>
+        }
+        onAdd={addRef}
+      />
+      <Notes notes={taste.data!.notes ?? []} />
+      <Asks title="Often Asked For" asks={asks("want")} />
+      <Show when={rates.isSuccess && rates.data}>{(r) => <Variety alike={r().alike} />}</Show>
+      <Group title="Danger Zone">
+        <Row
+          label="Clear Taste Profile"
+          hint="Clears your rules, likes, dislikes, notes and all learnt."
         >
-          <p>
-            {confirm() === "clear"
-              ? "Clears Always, Never, your likes, dislikes, notes and everything learnt. Your ratings stay."
-              : "Studio forgets what it learnt and starts fresh from your next ratings, results and requests."}
-          </p>
-        </Confirm>
-      </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label="Clear Taste Profile"
+            onClick={() => setConfirm("clear")}
+          >
+            Clear
+          </Button>
+        </Row>
+        <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label="Reset Learnt Taste"
+            onClick={() => setConfirm("reset")}
+          >
+            Reset
+          </Button>
+        </Row>
+      </Group>
+      <Confirm
+        open={!!confirm()}
+        onOpenChange={(open) => !open && setConfirm(undefined)}
+        title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
+        action={confirm() === "clear" ? "Clear" : "Reset"}
+        danger
+        onConfirm={() => action.mutate(confirm()!)}
+      >
+        <p>
+          {confirm() === "clear"
+            ? "Clears Always, Never, your likes, dislikes, notes and everything learnt. Your ratings stay."
+            : "Studio forgets what it learnt and starts fresh from your next ratings, results and requests."}
+        </p>
+      </Confirm>
     </Show>
   );
 }

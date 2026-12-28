@@ -135,13 +135,20 @@ export function Projects() {
       onDeleted={(id) => setStarted((s) => s.filter((x) => x.appliedId !== id))}
     />
   );
+  const Cards = () => (
+    <div class={GRID}>
+      <For each={shown()} keyed={(p) => p.id}>
+        {(p) => <Card project={p()} />}
+      </For>
+    </div>
+  );
   return (
-    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
+    <>
       <Toolbar
         q={q()}
         onQ={setQ}
         noun="Projects"
-        count={count(listed().length, "Project")}
+        count={listed().length ? count(listed().length, "Project") : undefined}
         sort={
           <SortMenu
             groups={SORTS}
@@ -232,14 +239,11 @@ export function Projects() {
           </Show>
         }
       >
-        <Show when={suggested().length}>
-          <h3 class="text-sm font-medium">Your Projects</h3>
+        <Show when={suggested().length} fallback={<Cards />}>
+          <Section title="Your Projects">
+            <Cards />
+          </Section>
         </Show>
-        <div class={GRID}>
-          <For each={shown()} keyed={(p) => p.id}>
-            {(p) => <Card project={p()} />}
-          </For>
-        </div>
       </Show>
       <ProjectSheet
         id={open()}
@@ -255,7 +259,7 @@ export function Projects() {
         accept={(draft) => suggestion()?.accept(draft)}
         onClose={() => setSuggestion(undefined)}
       />
-    </div>
+    </>
   );
 }
 
