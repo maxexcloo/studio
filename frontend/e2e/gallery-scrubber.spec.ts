@@ -210,6 +210,42 @@ test("Clicking the date scrubber's track lands on the day there with the oldest 
   await landsAtTop(gallery, heading);
 });
 
+test("The date scrubber's thumb stays at the top with the list as its order changes @shared", async ({
+  page,
+}) => {
+  await serve(page);
+  await open(page, "/images");
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const atTop = async (day: RegExp) => {
+    await expect(gallery.getByRole("heading").first()).toContainText(day);
+    await expect(scrubber).toHaveAttribute("aria-valuetext", day);
+    await expect(scrubber).toHaveAttribute("aria-valuenow", "0");
+    const top = (await scrubber.boundingBox())!.y;
+    await expect
+      .poll(async () => (await scrubber.locator("> div").boundingBox())!.y - top)
+      .toBeLessThan(2);
+  };
+  const sort = async (name: string) => {
+    await page.getByRole("button", { name: "Sort", exact: true }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  };
+  await atTop(/\b20 Feb\b/);
+  // The days follow the list; held back, the bar first reads the new list against the old days.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/timeline\?(.*&)?sort=oldest/, async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await sort("Oldest First");
+  await expect(scrubber).toHaveAttribute("aria-valuenow", "39");
+  release();
+  await atTop(/\b12 Jan\b/);
+  await sort("Newest First");
+  await atTop(/\b20 Feb\b/);
+});
+
 test("End scrolls the gallery before anything in it is clicked @shared", async ({ page }) => {
   await serve(page);
   await open(page, "/images");

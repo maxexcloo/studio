@@ -77,13 +77,16 @@ export function Scrubber(props: {
     track.setAttribute("aria-valuetext", label(d.period));
   };
   // The thumb and the slider's value follow the day in view, as the track lays days out, rather than
-  // how much of the list has loaded; scrolling never re-renders. Measuring in a hidden page
-  // would lay the whole page out again.
+  // how much of the list has loaded; scrolling never re-renders. New days, which arrive after their
+  // list, move it without a scroll. Measuring in a hidden page would lay the whole page out again.
   createEffect(
-    () => props.shown && props.scroller(),
-    (s) => {
+    () => ({ s: props.shown && props.scroller(), days: props.days }),
+    ({ s }) => {
       if (!s) return;
+      // Whether the days are still unread: a scroll in the same frame reads them first.
+      let due = true;
       const sync = (top: number) => {
+        due = false;
         // The thumb is the finger's until it lets go, and then stays on its day until that shows.
         if (dragging || props.jumping()) return;
         const p = props.place(top),
@@ -95,8 +98,12 @@ export function Scrubber(props: {
         if (active() === undefined) announce(dayOf(at));
       };
       // Read in the next frame, once the page is laid out, rather than amid the change that showed it.
-      nextScrollFrame(s, sync);
-      return onScrollFrame(s, sync);
+      nextScrollFrame(s, (top) => due && sync(top));
+      const stop = onScrollFrame(s, sync);
+      return () => {
+        due = false;
+        stop();
+      };
     },
   );
   const go = (i: number) => {
