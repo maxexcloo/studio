@@ -65,12 +65,6 @@ export function Scrubber(props: {
     while (i + 1 < starts().length && starts()[i + 1] <= Math.min(0.999, f)) i++;
     return i;
   };
-  // The track measured once per press, not on every move.
-  let r: DOMRect | undefined;
-  const dayAt = (y: number) => {
-    r ??= track.getBoundingClientRect();
-    return dayOf(Math.max(0, (y - r.top) / r.height));
-  };
   // Scrolling announces every frame; only another day changes the slider's value.
   let announced = "",
     now = 0;
@@ -119,6 +113,9 @@ export function Scrubber(props: {
   // and lays the gallery out, which a day only passed must not cost.
   let from: number | undefined,
     grip = 0,
+    // The track's place and the thumb's reach along it, measured once per press.
+    r: DOMRect,
+    reach = 1,
     dragging = false,
     waiting: string | undefined,
     rest = 0;
@@ -130,9 +127,8 @@ export function Scrubber(props: {
   const move = (e: PointerEvent) => {
     if (from === undefined || (!dragging && Math.abs(e.clientY - from) < 6)) return;
     dragging = true;
-    r ??= track.getBoundingClientRect();
-    const y = Math.max(0, Math.min(range(), e.clientY - r.top - grip)),
-      i = dayOf(y / range());
+    const y = Math.max(0, Math.min(reach, e.clientY - r.top - grip)),
+      i = dayOf(y / reach);
     moveThumb(y);
     if (i === active()) return;
     setActive(i);
@@ -176,7 +172,8 @@ export function Scrubber(props: {
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);
         from = e.clientY;
-        r = undefined;
+        r = track.getBoundingClientRect();
+        reach = range();
         // The thumb keeps the point it was taken by; taken by the track, it centres on the pointer.
         const held = thumb!.getBoundingClientRect(),
           by = e.clientY - held.top;
@@ -184,7 +181,7 @@ export function Scrubber(props: {
       }}
       onPointerMove={move}
       onPointerUp={(e) => {
-        if (desktop() && from !== undefined && !dragging) go(dayAt(e.clientY));
+        if (desktop() && from !== undefined && !dragging) go(dayOf((e.clientY - r.top) / r.height));
         release();
       }}
       onPointerCancel={release}

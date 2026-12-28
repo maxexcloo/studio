@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
-import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
@@ -310,7 +310,10 @@ export default function Iterate() {
   };
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
-  const ids = () => steps().flatMap((s) => s.items.map((m) => m.id));
+  // One list until its items change, as the links to them are written once for each list.
+  const ids = createMemo(() => steps().flatMap((s) => s.items.map((m) => m.id)), {
+    equals: (a, b) => a.join() === b.join(),
+  });
   return (
     <div class="flex h-full touch-pan-y">
       <Show when={wide() || listing()}>

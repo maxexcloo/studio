@@ -128,11 +128,14 @@ test("Switching kind keeps each list built @shared", async ({ page }) => {
   const frames = page.getByRole("group", { name: "Frames", exact: true });
   await expect(frames).toBeVisible();
   await frames.evaluate((el) => (el.dataset.kept = ""));
+  // Its Rating filter counts among what the list shows.
+  const counted = page.waitForRequest(/\/api\/gallery\/filters\?(.*&)?kind=audio/);
   await page
     .getByRole("radiogroup", { name: "Reference Type" })
     .getByRole("radio", { name: /^Song/ })
     .click({ force: true });
   await expect(page.getByRole("group", { name: "Songs", exact: true })).toBeVisible();
+  await counted;
   await expect(frames).toBeHidden();
   await page
     .getByRole("radiogroup", { name: "Reference Type" })
