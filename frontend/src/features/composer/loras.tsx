@@ -1,6 +1,7 @@
 import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
+import { loraStrength } from "../../data/models";
 import { undoable } from "../../lib/undo";
 import { reportError } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
@@ -32,7 +33,7 @@ export function addLoraToDraft(
       ...before,
       {
         name: pick.name,
-        strength: pick.strength ?? info?.strength ?? 0.8,
+        strength: pick.strength ?? loraStrength(info),
         enabled: enabled < MAX,
         triggers: pick.triggers ?? info?.triggers,
       },

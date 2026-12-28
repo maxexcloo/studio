@@ -35,3 +35,6 @@ export function firstReady<T extends { cloud: boolean; state: string; unreviewed
  */
 export const named = (id: string, ...names: (string | null | undefined)[]) =>
   names.find((name) => name && name !== id) ?? undefined;
+
+/** The strength a LoRA's record gives it, else 1, as the server runs it. */
+export const loraStrength = (r?: { strength?: number } | null) => r?.strength ?? 1;

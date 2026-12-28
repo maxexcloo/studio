@@ -589,7 +589,7 @@ func (s *service) generation(ctx context.Context, models []radiance.Model, id st
 }
 
 // loraPicks are a reply's usable LoRAs: up to three of the candidates, each once, at the strength
-// its Library record gives, else the reply's, or the default where that is outside what it takes.
+// its Library record gives, else the reply's, or full where that is outside what it takes.
 func loraPicks(candidates []string, reply []loraPick, known func(name string) library.LoRA) []loraPick {
 	picks := []loraPick{}
 	for _, pick := range reply {
@@ -598,7 +598,7 @@ func loraPicks(candidates []string, reply []loraPick, known func(name string) li
 		}
 		l := known(pick.Name)
 		if _, high := l.Range(); pick.Strength <= 0 || pick.Strength > high {
-			pick.Strength = 0.8
+			pick.Strength = min(1, high)
 		}
 		pick.Strength = cmp.Or(l.Strength, pick.Strength)
 		picks = append(picks, pick)

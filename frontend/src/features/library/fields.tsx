@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import type { LibraryTemplateGroup } from "../../api/types.gen";
+import { loraStrength } from "../../data/models";
 import { words } from "../../lib/format";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -322,7 +323,7 @@ export function Fields(props: {
         </Show>
         <Slider
           label="Default Strength"
-          value={round2(d().strength ?? 0.8)}
+          value={round2(loraStrength(d()))}
           min={0}
           max={1.5}
           step={0.05}

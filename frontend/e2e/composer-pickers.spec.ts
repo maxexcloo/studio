@@ -78,6 +78,33 @@ test("The LoRA picker lists LoRAs not reviewed last, under a heading @shared", a
   await expect(page).toHaveURL(/\/administration\/loras\?reviewed=no/);
 });
 
+test("A LoRA with no saved strength joins the stack at full strength", async ({ page, seeded }) => {
+  await withLoras(page, seeded);
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "film-grain",
+            kind: "loras",
+            name: "Film Grain",
+            installed: true,
+            reviewed: { by: "", at: 1 },
+            data: {},
+          },
+        ],
+      },
+    }),
+  );
+  await open(page, "/create");
+  await chip(page, "LoRAs").click();
+  const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
+  const choices = picker.getByRole("list", { name: "LoRA Choices", exact: true });
+  await choices.getByRole("button", { name: /^Film Grain/ }).click();
+  if (isPhone(page)) await picker.getByRole("button", { name: "Stack · 1", exact: true }).click();
+  await expect(picker.getByRole("textbox", { name: "Strength", exact: true })).toHaveValue("1.00");
+});
+
 test("A stacked LoRA is replaced by another in its place, and All Off switches the stack off", async ({
   page,
   seeded,
