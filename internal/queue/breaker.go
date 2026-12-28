@@ -153,7 +153,7 @@ func refusedAsAsked(err error) bool {
 }
 
 // breaks reports whether a run's failure counts against its model: not a cancel, a request the
-// person or Studio refused, one the generator rejected as asked or a result Studio couldn't keep. A load the machine was too
+// person or Studio refused, one the generator rejected as asked, a prompt left Unwritten or a result Studio couldn't keep. A load the machine was too
 // crowded for (`radiance.Crowded`) counts, as its tries are spent by then, and so does a run that
 // went silent (nil).
 func breaks(err error) bool {
@@ -166,7 +166,7 @@ func breaks(err error) bool {
 	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
 		status = upstream.Status
 	}
-	if errors.Is(err, context.Canceled) || Refusal(err) || hasErr[Permanent](err) || storageFault(err) {
+	if errors.Is(err, context.Canceled) || Refusal(err) || hasErr[Permanent](err) || hasErr[Unwritten](err) || storageFault(err) {
 		return false
 	}
 	return status == 0 || status >= http.StatusInternalServerError

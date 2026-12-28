@@ -94,7 +94,8 @@ func (q *Queue) resumeRetries() error {
 }
 
 // scheduleRetry arranges a failed job's automatic retry and returns when it is due, or zero when
-// the failure is permanent, the job can't run again or its attempts are spent. A lineage's
+// the failure is permanent, the job can't run again or its attempts are spent, or where only a
+// switch is left for a prompt left Unwritten, which another model wouldn't help. A lineage's
 // attempts count its retries on the first model up to the maximum, then its switch and its retries
 // on the model it switched to.
 func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
@@ -112,6 +113,9 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	// other models to fail the same load.
 	if job.RetryAttempts < maximum && (unserved(job, cause) || unloaded(cause) && q.movable(job)) {
 		job.RetryAttempts = maximum
+	}
+	if job.RetryAttempts == maximum && hasErr[Unwritten](cause) {
+		return 0
 	}
 	if job.RetryAttempts == maximum {
 		// Another model has nothing to wait for.

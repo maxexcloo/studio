@@ -119,14 +119,14 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
-	// A rewrite that fails leaves the prompt as written rather than failing the job.
+	// A rewrite that fails fails the job, saying so, and never sends the prompt as typed.
 	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy"}}`, nil, 202))
-	if done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data); done.ID != job.ID || !done.EnhanceSkipped {
-		t.Fatalf("a failed rewrite should still run the job, noting the skip: %+v", done)
+	if failed := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "turn Enhance off") {
+		t.Fatalf("a failed rewrite should fail the job with why: %+v", failed)
 	}
-	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) != `"fixture:cut a gum tree"` {
-		t.Fatalf("a failed rewrite should send the prompt as written: %s", received["prompt"])
+	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) == `"fixture:cut a gum tree"` {
+		t.Fatal("a failed rewrite should not send the prompt as typed")
 	}
 
 	if _, done, prompt := sent("fixture:system", ""); done.Enhance != store.DefaultEnhance || !strings.Contains(prompt, "Resolve ambiguities") {

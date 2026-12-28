@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -128,8 +129,8 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 func writes(addOn string) bool { return addOn != store.AddOnGuides }
 
 // enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
-// level or an add-on that writes, just before it runs. A failed rewrite leaves the prompt as
-// written, noted on the job, rather than failing the job.
+// level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
+// rather than running the prompt as typed.
 func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
@@ -147,9 +148,8 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 			if ctx.Err() != nil {
 				return err
 			}
-			slog.Warn("Enhance failed; the job runs with its prompt as written", "job", job.ID, "style", style, "error", err)
-			job.EnhanceSkipped = true
-			return nil
+			slog.Warn("Enhance failed", "job", job.ID, "style", style, "error", err)
+			return unenhanced(err)
 		}
 		s.enhanced.mu.Lock()
 		if s.enhanced.written == nil || len(s.enhanced.written) > 500 {
@@ -163,6 +163,25 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 		params["negative_prompt"], _ = json.Marshal(written.negative)
 	}
 	return nil
+}
+
+// unenhanced is a failed rewrite as its job reports it. A refusal is final, as its uncensored
+// version has refused too where one may be asked; anything else runs again.
+func unenhanced(err error) error {
+	const instead = "or turn Enhance off to run it as written"
+	failed := func(why string) error { return queue.Unwritten{Text: why + ", " + instead, Err: err} }
+	_, none := errors.AsType[plugin.ToolError](err)
+	switch {
+	case errors.Is(err, radiance.ErrRefused):
+		return queue.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
+	case none, errors.Is(err, errModel), errors.Is(err, errUnavailable), errors.Is(err, radiance.ErrNoModel):
+		return failed("Enhance has no text model to write with — try again later")
+	case radiance.Busy(err):
+		return failed("The text model Enhance uses is busy or not answering — try again later")
+	case errors.Is(err, errReply):
+		return failed("The text model's rewrite of this prompt wasn't usable — try again")
+	}
+	return failed("Enhance couldn't rewrite this prompt — try again")
 }
 
 func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, prompt, negative string) (enhancement, error) {
