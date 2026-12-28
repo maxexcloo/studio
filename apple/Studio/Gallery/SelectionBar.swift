@@ -50,7 +50,6 @@ struct SelectionBar: View {
       }
       if list.query.kind != .audio, session.has(plugin: "chat") {
         Button(.chat) {
-          selection = nil
           router.open(.newChat(ChatStart(pictures: ids)))
         }
         .disabled(ids.isEmpty || ids.count > 100)
@@ -110,11 +109,15 @@ struct SelectionBar: View {
     Task {
       await session.download(archives: await list.archives(of: ids))
       zipping = false
+      session.finished(with: ids)
     }
   }
 
   private func save(_ ids: [Int]) {
-    Task { await session.perform { session.save(try await read(ids)) } }
+    Task {
+      await session.perform { session.save(try await read(ids)) }
+      session.finished(with: ids)
+    }
   }
 
   /// The sizes the upscaler last chosen makes of the smallest item, which has the most to grow into.
@@ -125,19 +128,14 @@ struct SelectionBar: View {
 
   private func upscale(_ ids: [Int], with engine: QueueUpscaleEngine) {
     let size = UpscaleSize(session.catalogue.preferences?.upscaleSize)
-    selection = nil
-    Task {
-      await session.perform {
-        for item in try await read(ids) { await session.upscale(item, with: engine, to: size) }
-      }
-    }
+    Task { await session.perform { await session.upscale(try await read(ids), with: engine, to: size) } }
   }
 
   private func compare(_ ids: [Int]) {
     Task {
       await session.perform {
         let made = try await session.send(API.postCompareComparisons(body: CompareRunInputInput(mediaIds: ids, prompt: "")))
-        selection = nil
+        session.finished(with: ids)
         router.open(.comparison(made.id))
       }
     }
@@ -152,7 +150,7 @@ struct SelectionBar: View {
               collection: collection, body: HttpapiCollectionMediaFormInput(ids: Array(ids[start..<min(start + 100, ids.count)]))))
         }
         list.remove(Set(ids))
-        selection = []
+        session.finished(with: ids)
       }
       guard removed else { return }
       let (session, list) = (session, list)

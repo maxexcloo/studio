@@ -300,7 +300,7 @@ struct DeckScreen: View {
     guard let shown else { return }
     let engines = session.upscalers(for: shown)
     guard let engine = engines.first(where: { $0.id == preferences?.upscaleEngine }) ?? engines.first else { return }
-    Task { await session.upscale(shown, with: engine, to: UpscaleSize(preferences?.upscaleSize)) }
+    Task { await session.upscale([shown], with: engine, to: UpscaleSize(preferences?.upscaleSize)) }
   }
 
   private func side(_ by: Int) -> Bool {

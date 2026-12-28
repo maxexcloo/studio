@@ -39,6 +39,10 @@ final class Session {
   var problem: String?
   /// What was last said over any screen. One that could be taken back no longer can once another takes its place.
   private(set) var notice: Notice? { didSet { if oldValue?.id != notice?.id { oldValue?.lapsed?() } } }
+  /// News that came while an Undo stood, which it would have taken away.
+  @ObservationIgnored private var waiting: Notice?
+  /// Items deleted but for their Undo, which no list shows.
+  @ObservationIgnored private(set) var going: Set<Int> = []
   /// The item last brought in from outside Studio, which the gallery in front turns to.
   var brought: StoreMedia?
   /// The files being imported, and those that failed until they are cleared.
@@ -125,7 +129,8 @@ final class Session {
 
   /// Says what was done, with at most one way on from it.
   func say(_ text: String, _ kind: Notice.Kind = .done, action: String = "", run: (() -> Void)? = nil) {
-    notice = Notice(text: text, kind: kind, action: run.map { (action, $0) })
+    let next = Notice(text: text, kind: kind, action: run.map { (action, $0) })
+    if notice?.undoes != nil, kind == .finished || kind == .failed { waiting = next } else { notice = next }
   }
 
   /// Says what was done with Undo beside it, which Edit's Undo names too.
@@ -138,8 +143,22 @@ final class Session {
     notice = Notice(text: text, action: ("Undo", undo), undoes: undoes, lapsed: work)
   }
 
-  /// Says work was sent to Studio, which Activity has more about.
-  func began(_ text: String) { say(text, action: "View") { [self] in router.sheet = .activity } }
+  /// Says work was sent to Studio, opens it in Activity, and says once it has come.
+  func began(_ text: String, _ jobs: [StoreJob] = []) {
+    queue.await(jobs)
+    say(text, action: "View") { [self] in
+      if jobs.count == 1 { router.show(job: jobs[0].id, in: queue) } else { router.sheet = .activity }
+    }
+  }
+
+  /// Something done with several items, which ends their selection.
+  struct Finished: Equatable {
+    let id = UUID()
+    let items: Set<Int>
+  }
+  private(set) var finished: Finished?
+
+  func finished(with items: [Int]) { finished = Finished(items: Set(items)) }
 
   /// Copies words, saying what they were.
   func copy(_ thing: String, _ text: String) {
@@ -156,13 +175,32 @@ final class Session {
   func act(on notice: Notice) {
     if self.notice?.id == notice.id {
       self.notice?.lapsed = nil
-      self.notice = nil
+      settle()
     }
     notice.action?.run()
   }
 
   /// Takes a notice away, unless another has its place already.
-  func quiet(_ notice: Notice) { if self.notice?.id == notice.id { self.notice = nil } }
+  func quiet(_ notice: Notice) { if self.notice?.id == notice.id { settle() } }
+
+  private func settle() {
+    notice = waiting
+    waiting = nil
+  }
+
+  /// Deletes an item, which leaves every list at once and Studio once Undo has gone.
+  func delete(_ item: StoreMedia) {
+    let what = item.kind == "video" ? "Video" : item.kind == "audio" ? "Audio" : "Image"
+    going.insert(item.id)
+    lists.values.forEach { $0.hide(item.id) }
+    let back = { [self] in
+      going.remove(item.id)
+      lists.values.forEach { $0.unhide(item.id) }
+    }
+    hold("\(what) Deleted", undoes: "Delete \(what)", undo: back) { [self] in
+      Task { if await delete([item.id]) { going.remove(item.id) } else { back() } }
+    }
+  }
 
   /// Takes the router of the window that came to the front.
   func front(_ router: Router) { if self.router !== router { self.router = router } }
@@ -171,7 +209,7 @@ final class Session {
   @discardableResult
   func submit(_ job: HttpapiJobFormInput, saying notice: String) async -> StoreJob? {
     var queued: StoreJob?
-    if await perform({ queued = try await send(API.postJobs(body: job)) }) { began(notice) }
+    if await perform({ queued = try await send(API.postJobs(body: job)) }) { began(notice, queued.map { [$0] } ?? []) }
     return queued
   }
 

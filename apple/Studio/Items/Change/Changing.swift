@@ -257,13 +257,17 @@ final class Changing {
       Task { await animate(items, body(ask)) }
     } else {
       session.began(mode == .edit ? "Writing Edit…" : "Writing Change…")
-      Task { for item in items { await change(item, ask, mode) } }
+      Task {
+        var jobs: [StoreJob] = []
+        for item in items { jobs += await change(item, ask, mode) }
+        began(jobs)
+      }
     }
     return true
   }
 
   /// The assistant writes a change and queues it.
-  private func change(_ item: StoreMedia, _ ask: Ask, _ mode: ChangeMode) async {
+  private func change(_ item: StoreMedia, _ ask: Ask, _ mode: ChangeMode) async -> [StoreJob] {
     var body = ChatEditInputInput(id: item.id)
     body.mode = mode.rawValue
     body.model = writer
@@ -273,10 +277,19 @@ final class Changing {
     case .words(let words): body.change = words
     case .template(let template): body.template = template.id
     }
-    await session.perform {
-      _ = try await session.send(API.postChatEdit(body: body))
-      session.began(item.kind == "video" ? "Making a Video" : "Making an Image")
-    }
+    var made: [StoreJob] = []
+    await session.perform { made = try await session.send(API.postChatEdit(body: body)).jobs }
+    return made
+  }
+
+  /// Says once what was sent, however many items it was asked of.
+  private func began(_ jobs: [StoreJob]) {
+    guard let first = jobs.first else { return }
+    let count = jobs.reduce(0) { $0 + max($1.requestSummary?.count ?? 1, 1) }
+    session.began(
+      first.kind == "audio" ? "Making Audio" : first.kind == "video" ? (count == 1 ? "Making a Video" : "Making \(count) Videos")
+        : count == 1 ? "Making an Image" : "Making \(count) Images", jobs)
+    session.finished(with: items.map(\.id))
   }
 
   private func body(_ ask: Ask? = nil, prompt: String? = nil) -> ChatAnimateInputInput {
@@ -299,8 +312,7 @@ final class Changing {
       let made = try await session.send(API.postChatAnimate(body: body))
       let failed = made.prompts.compactMap(\.error).filter { !$0.isEmpty }
       if let first = failed.first { session.problem = failed.count == 1 ? first : "\(failed.count) items couldn't be animated. \(first)" }
-      let count = made.jobs.count
-      if count > 0 { session.began(count == 1 ? "Making a Video" : "Making \(count) Videos") }
+      began(made.jobs)
     }
   }
 
@@ -441,20 +453,10 @@ final class Changing {
   }
 
   private func submit(_ jobs: [HttpapiJobFormInput]) async {
-    guard !jobs.isEmpty else { return session.problem = "No model here can make this. Open it in Composer to choose one." }
-    var made = 0
-    await session.perform {
-      for job in jobs {
-        _ = try await session.send(API.postJobs(body: job))
-        made += max(job.request.count ?? 1, 1)
-      }
-    }
-    guard made > 0 else { return }
-    switch jobs[0].kind {
-    case "video": session.began(made == 1 ? "Making a Video" : "Making \(made) Videos")
-    case "audio": session.began("Making Audio")
-    default: session.began(made == 1 ? "Making an Image" : "Making \(made) Images")
-    }
+    guard !jobs.isEmpty else { return session.problem = "No model here can make this. Open it in Create to choose one." }
+    var made: [StoreJob] = []
+    await session.perform { for job in jobs { made.append(try await session.send(API.postJobs(body: job))) } }
+    began(made)
   }
 
   /// Runs each item once more as it was made, on its own model or another.
@@ -482,17 +484,20 @@ final class Changing {
   func more(on models: [MediaModel?] = [nil]) {
     session.began("Writing Variations")
     Task {
+      var made: [StoreJob] = []
       for model in models {
         for item in items where !item.prompt.isEmpty {
           await session.perform {
             var body = ChatMoreInputInput(id: item.id, model: writer)
             body.count = Self.variations
             body.generationModel = model?.id
-            let jobs = try await session.send(API.postChatMore(body: body))
-            session.began(jobs.count == 1 ? "Making a Variation" : "Making \(jobs.count) Variations")
+            made += try await session.send(API.postChatMore(body: body))
           }
         }
       }
+      guard !made.isEmpty else { return }
+      session.began(made.count == 1 ? "Making a Variation" : "Making \(made.count) Variations", made)
+      session.finished(with: items.map(\.id))
     }
   }
 

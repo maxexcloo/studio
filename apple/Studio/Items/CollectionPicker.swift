@@ -4,7 +4,6 @@ import SwiftUI
 /// Puts items in collections, new ones too, and takes them out again.
 struct CollectionPicker: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   let ids: [Int]
 
   @State private var collections: [StoreCollection]?
@@ -47,12 +46,12 @@ struct CollectionPicker: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
       .task { await load() }
       .alert("New Collection", isPresented: $naming) {
         TextField("Name", text: $name)
-        Button("Cancel", role: .cancel) {}
+        Button("Cancel", role: .cancel) { name = "" }
         Button("Create") { Task { await create() } }
       }
     }
@@ -82,18 +81,27 @@ struct CollectionPicker: View {
 
   private func toggle(_ collection: StoreCollection) async {
     if holding.contains(collection.id) {
-      await session.uncollect(ids, from: collection.id)
+      if await session.uncollect(ids, from: collection.id) { session.say("Removed From \(collection.name)") }
     } else if await session.collect(ids, in: collection.id) {
       holding.insert(collection.id)
+      added(to: collection)
     }
     await load()
+  }
+
+  private func added(to collection: StoreCollection) {
+    session.say("Added to \(collection.name)")
+    session.finished(with: ids)
   }
 
   private func create() async {
     await session.perform {
       let collection = try await session.send(API.postGalleryCollections(body: HttpapiCollectionFormInput(name: name)))
       name = ""
-      await session.collect(ids, in: collection.id)
+      if await session.collect(ids, in: collection.id) {
+        holding.insert(collection.id)
+        added(to: collection)
+      }
     }
     await load()
   }

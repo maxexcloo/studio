@@ -85,13 +85,13 @@ extension Session {
       router.sheet = .composer(parts.dropFirst().first.flatMap(Int.init).map(ComposerStart.recreate) ?? .blank)
     } else if parts.first == "activity" {
       router.sheet = .activity
+    } else if let job = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "job" })?.value.flatMap(Int.init) {
+      // A failed job's notification opens it over whatever was open.
+      queue.opening = job
+      router.sheet = .activity
+      router.raise()
     } else if let route = route(to: link) {
       router.follow(route)
-      // A failed job's notification names it beside its gallery.
-      if let job = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "job" })?.value.flatMap(Int.init) {
-        queue.opening = job
-        router.sheet = .activity
-      }
     } else {
       problem = "That link doesn't open anything in this Studio."
     }

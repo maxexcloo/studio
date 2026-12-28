@@ -12,14 +12,17 @@ struct MediaGrid: View {
 
   let list: MediaList
   @Binding var selection: Set<Int>?
+  /// Told the item marked on the Mac, for its Item menu.
+  let mark: (StoreMedia?) -> Void
   let delete: ([Int]) -> Void
 
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
 
-  init(list: MediaList, selection: Binding<Set<Int>?>, delete: @escaping ([Int]) -> Void) {
+  init(list: MediaList, selection: Binding<Set<Int>?>, mark: @escaping (StoreMedia?) -> Void = { _ in }, delete: @escaping ([Int]) -> Void) {
     self.list = list
     _selection = selection
+    self.mark = mark
     self.delete = delete
   }
 
@@ -33,13 +36,16 @@ struct MediaGrid: View {
     GeometryReader { space in
       ZStack(alignment: .topLeading) {
         CollectionGrid(
-          sections: sections, shape: GridShape(list: ObjectIdentifier(list), order: list.order, compact: compact),
+          sections: sections, shape: GridShape(list: ObjectIdentifier(list), order: list.order, compact: compact, pending: pending.map(\.id)),
           list: list, session: session, arrangement: sizing.arrangement,
           columns: sizing.columns(in: space.size.width),
           insets: space.safeAreaInsets,
           look: look, feed: feed ? Feed(row: rows) : nil,
           selection: $selection, resize: { sizing.chosen = $0 }, place: { place = $0 },
-          open: { router.open(list.query.whole(of: $0) ?? .item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
+          open: { router.open(list.query.whole(of: $0) ?? .item(ItemRoute(id: $0.id, among: list.query))) },
+          follow: { id in
+            if let job = session.queue.pending.first(where: { $0.id == id })?.jobs.first { router.show(job: job.id, in: session.queue) }
+          }, mark: mark, menu: menu, delete: delete)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
@@ -78,11 +84,25 @@ struct MediaGrid: View {
         .environment(router))
   }
 
+  /// The runs whose items will come first here.
+  private var pending: [PendingRun] {
+    let query = list.query
+    guard query == GalleryQuery(kind: query.kind), !list.isEmpty || list.state == .ready else { return [] }
+    return session.queue.pending.filter { $0.tile.kind == query.kind.rawValue }
+  }
+
   private var sections: [GridSection] {
-    let listed =
+    let coming = pending.map(\.tile)
+    var listed =
       list.query.byDay && !compact
       ? list.days.map { GridSection(heading: .day($0.id), items: $0.items) }
-      : [GridSection(heading: nil, items: list.similar.isEmpty ? list.items : list.items.dropLast(list.similar.count))]
+      : [GridSection(heading: nil, items: coming + (list.similar.isEmpty ? list.items : list.items.dropLast(list.similar.count)))]
+    if list.query.byDay, !compact, !coming.isEmpty {
+      let today = GridSection.Heading.day(Calendar.current.startOfDay(for: .now))
+      if listed.first?.heading == today { listed[0] = GridSection(heading: today, items: coming + listed[0].items) } else {
+        listed.insert(GridSection(heading: today, items: coming), at: 0)
+      }
+    }
     return list.similar.isEmpty ? listed : listed + [GridSection(heading: .similar, items: list.similar)]
   }
 
@@ -105,6 +125,7 @@ struct GridShape: Equatable {
   let list: ObjectIdentifier
   let order: Int
   let compact: Bool
+  let pending: [Int]
 }
 
 nonisolated struct GridSection {
@@ -131,19 +152,19 @@ final class TilePicture {
   private var loading: Task<Void, Never>?
   private var shown: (id: Int, request: ImageRequest)?
 
-  func load(_ item: StoreMedia, pixels: Double, large: Bool = false, from images: ImagePipeline, show: @escaping (CGImage?) -> Void) {
+  func load(_ item: StoreMedia, pixels: Double, large: Bool = false, from images: ImagePipeline, show: @escaping (_ picture: CGImage?, _ fades: Bool) -> Void) {
     let id = item.shown.id
     let request = Self.request(item, pixels: pixels, large: large)
     guard shown?.request != request else { return }
     let same = shown?.id == id
     loading?.cancel()
     shown = (id, request)
-    if let ready = images.cached(request) { return show(ready) }
+    if let ready = images.cached(request) { return show(ready, false) }
     // A tile that only changed size keeps its picture until the sharper one comes.
-    if !same { show(item.thumbhash.flatMap(ThumbHash.image)) }
+    if !same { show(item.thumbhash.flatMap(ThumbHash.image), false) }
     loading = Task {
       if let image = try? await images.image(request), !Task.isCancelled {
-        show(image)
+        show(image, !same)
         Meter.mark("first picture")
       }
     }
@@ -179,10 +200,8 @@ extension StoreMedia {
 
 /// How the gallery lays out its tiles and what they show.
 struct GridOptions: View {
-  @AppStorage("grid.whole") private var whole = false
   private var sizing = GridSizing()
   @Environment(\.horizontalSizeClass) private var sizeClass
-  @Environment(Session.self) private var session
   /// The gallery's own list, whose days, runs and upscales have choices too.
   private let query: Binding<GalleryQuery>?
 
@@ -192,7 +211,6 @@ struct GridOptions: View {
   private var arrangement: TileArrangement { query == nil ? .grid : sizing.arrangement }
 
   var body: some View {
-    let preferences = session.catalogue.preferences
     if query != nil {
       Picker("Layout", selection: sizing.$arrangement) {
         ForEach(TileArrangement.allCases) { Label($0.title, systemImage: $0.symbol) }
@@ -205,7 +223,24 @@ struct GridOptions: View {
         Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { sizing.step(1, as: arrangement, compact: sizeClass == .compact) }
       }
     }
-    Section {
+    Section { GridShows(query: query) }
+  }
+}
+
+/// What the gallery's tiles show.
+struct GridShows: View {
+  @AppStorage("grid.whole") private var whole = false
+  private var sizing = GridSizing()
+  @Environment(Session.self) private var session
+  private let query: Binding<GalleryQuery>?
+
+  init(query: Binding<GalleryQuery>?) { self.query = query }
+
+  private var arrangement: TileArrangement { query == nil ? .grid : sizing.arrangement }
+
+  var body: some View {
+    let preferences = session.catalogue.preferences
+    Group {
       if arrangement == .grid { Toggle("Whole Pictures", isOn: $whole) }
       if query != nil {
         Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })

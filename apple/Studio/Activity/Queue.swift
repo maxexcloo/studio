@@ -20,6 +20,8 @@ final class QueuedJob: Identifiable {
   /// Its place in Studio's line, counting from 1, and about when it starts.
   fileprivate(set) var place: Int?
   fileprivate(set) var starts: Date?
+  /// How many of its items are in the gallery already.
+  @ObservationIgnored fileprivate(set) var landed = 0
 
   /// Its latest moves, from which its pace comes.
   @ObservationIgnored private var marks: [(at: Date, progress: Int)] = []
@@ -43,7 +45,7 @@ final class QueuedJob: Identifiable {
   func due(at now: Date) -> String? {
     func clock(_ date: Date) -> String { Duration.seconds(date.timeIntervalSince(now)).formatted(.time(pattern: .minuteSecond)) }
     if failed, let again = job.retryAt.map(Date.init(milliseconds:)) { return again > now ? "Retrying in \(clock(again))" : "Retrying…" }
-    if queued, let starts, starts > now { return "Starts in ~\(clock(starts))" }
+    if queued, let starts, starts > now { return "~\(clock(starts))" }
     return nil
   }
 
@@ -95,12 +97,17 @@ final class Queue {
   /// The job Activity opens at, wherever it is shown.
   var opening: Int?
 
+  /// The runs under way or waiting, a tile each in the gallery.
+  private(set) var pending: [PendingRun] = []
+
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var jobs: [Int: QueuedJob] = [:]
   /// When each job that left was last heard of, so a slower, older copy doesn't bring it back.
   @ObservationIgnored private var gone: [Int: Int] = [:]
   /// Every job each run has shown, so its count and numbering outlast the finished ones.
   @ObservationIgnored private var seen: [Int: [Int: StoreJob]] = [:]
+  /// The runs asked for here, whose end is said, with what has come of each.
+  @ObservationIgnored private var awaited: [Int: [StoreJob]] = [:]
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var refreshing: Task<Void, Never>?
   @ObservationIgnored private var arranging = false
@@ -190,6 +197,7 @@ final class Queue {
       jobs[step.id]?.move(to: step.progress, phase: step.phase)
       if waiting > 0, linedUp.timeIntervalSinceNow < -5 { lineUp() }
     case .jobPartial(let partial): show(partial)
+    case .mediaCreated(let item): landed(item)
     case .queueMoved(let moved):
       moved.forEach { take($0) }
       arrange()
@@ -216,6 +224,7 @@ final class Queue {
     if let known = jobs[job.id]?.job.updatedAt ?? gone[job.id], known > job.updatedAt { return false }
     guard ["queued", "running", "cancelling", "failed"].contains(job.status) else {
       gone[job.id] = job.updatedAt
+      if job.status == "done" { awaited[job.groupId]?.append(job) }
       guard let entry = jobs.removeValue(forKey: job.id) else { return false }
       // A screen still open on it says how it ended.
       entry.job = job
@@ -268,7 +277,52 @@ final class Queue {
       let counts = (jobs.values.count { $0.queued }, jobs.values.count { $0.failed && !$0.job.stale })
       if waiting != counts.0 { waiting = counts.0 }
       if failures != counts.1 { failures = counts.1 }
+      line(up: groups)
+      tellWhatCame(groups)
       lineUp()
+    }
+  }
+
+  // MARK: Runs under way
+
+  /// Lists each run's tile: what is running first, then what waits, in Studio's line.
+  private func line(up groups: [Int: [QueuedJob]]) {
+    let runs = groups.values.compactMap(PendingRun.init).sorted { $0.jobs[0].job.precedes($1.jobs[0].job) }
+    let next = runs.filter { $0.jobs[0].live } + runs.filter { !$0.jobs[0].live }
+    if next != pending { pending = next }
+  }
+
+  /// Takes the place of a run's tile the moment its last item arrives, rather than when its job then ends.
+  private func landed(_ item: StoreMedia) {
+    let entry = pending.lazy.flatMap(\.jobs).first {
+      $0.live && $0.job.kind == item.kind && $0.job.origin == item.origin && ($0.job.setId == nil || $0.job.setId == item.setId)
+        && $0.job.model == item.model && $0.landed < ($0.job.requestSummary?.count ?? 1)
+    }
+    guard let entry else { return }
+    entry.landed += 1
+    pending = pending.compactMap { PendingRun($0.jobs) }
+  }
+
+  /// Follows jobs just asked for here, to say when they have come.
+  func await(_ jobs: [StoreJob]) {
+    for job in jobs where awaited[job.groupId] == nil { awaited[job.groupId] = [] }
+  }
+
+  private func tellWhatCame(_ groups: [Int: [QueuedJob]]) {
+    for (group, done) in awaited {
+      let left = groups[group] ?? []
+      // One that will try again by itself isn't over.
+      guard loaded, !left.contains(where: { !$0.failed || $0.job.retryAt != nil }), !done.isEmpty || !left.isEmpty else { continue }
+      awaited[group] = nil
+      let ids = done.flatMap { job in job.action == "upscale" ? [job.parentId].compactMap(\.self) : job.results.map(\.id) }
+      if let first = ids.first, let kind = done.first?.kind {
+        let what = done[0].action == "upscale" ? "Upscale" : kind == "video" ? "Video" : kind == "audio" ? "Audio" : "Image"
+        session.say(ids.count == 1 ? "\(what) Ready" : "\(ids.count) \(what)\(kind == "audio" ? "" : "s") Ready", .finished, action: "View") { [session] in
+          session.router.leave(for: .item(ItemRoute(id: first, ids: ids)))
+        }
+      } else if let failed = left.first {
+        session.say(failed.failure ?? failed.job.reason, .failed, action: "View") { [session, self] in session.router.show(job: failed.id, in: self) }
+      }
     }
   }
 
@@ -288,11 +342,14 @@ final class Queue {
       let cloud = entry.job.provider == .cloud
       ahead[cloud] = min(ahead[cloud] ?? left, left)
     }
+    // Behind work stuck for a card, memory or storage there is no telling when the rest starts.
+    var stuck: Set<Bool> = []
     for (index, entry) in jobs.values.filter(\.queued).sorted(by: { $0.job.precedes($1.job) }).enumerated() {
       let cloud = entry.job.provider == .cloud
       let wait = ahead[cloud] ?? 0
       let held = holds(entry.job)
-      let starts = paused || held || wait < 1 ? nil : now.addingTimeInterval(wait)
+      if entry.job.stuck, !held, ahead[cloud] == nil { stuck.insert(cloud) }
+      let starts = paused || held || wait < 1 || stuck.contains(cloud) ? nil : now.addingTimeInterval(wait)
       if entry.place != index + 1 { entry.place = index + 1 }
       // A second or two either way isn't worth drawing the row again.
       if (starts == nil) != (entry.starts == nil) || abs(starts?.timeIntervalSince(entry.starts ?? now) ?? 0) > 3 { entry.starts = starts }
