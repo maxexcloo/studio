@@ -78,7 +78,9 @@ final class FeelTests: XCTestCase {
     pause(3)
     keep("browse")
     for site in ["Civitai", "Reddit"] {
-      let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", site)).firstMatch
+      app.buttons["places"].firstMatch.tap()
+      pause(1)
+      let row = app.buttons[site].firstMatch
       if row.exists { row.tap() }
       pause(4)
       keep("browse-\(site)")

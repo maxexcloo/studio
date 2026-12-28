@@ -4,8 +4,6 @@ import SwiftUI
 /// Civitai's models, images and videos, with its searches, sorts and filters, and what the account keeps of it.
 struct CivitaiScreen: View {
   @Environment(Session.self) private var session
-  @Environment(\.toolsInHeader) private var toolsInHeader
-  @Environment(\.dynamicTypeSize) private var type
   private let root: Bool
 
   @State private var query: CivitaiQuery
@@ -32,21 +30,13 @@ struct CivitaiScreen: View {
   }
 
   private var browse: BrowseStore { session.browse }
-  /// Whether Select fits in view beside the other tools.
-  private var roomy: Bool {
-    #if os(iOS)
-      toolsInHeader
-    #else
-      true
-    #endif
-  }
   private var civitai: CivitaiStore { browse.civitai }
   private var list: FindList { browse.list(.civitai(query)) }
 
   var body: some View {
     let list = list
     FindGrid(list: list, selection: $selection) {
-      header
+      header(list)
     } footer: {
       FindFooter(list: list)
     }
@@ -54,7 +44,9 @@ struct CivitaiScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
-    .toolbar(removing: namesItself ? .title : nil)
+    #if os(macOS)
+      .toolbar(removing: .title)
+    #endif
     .toolbar { toolbar(list) }
     .searchable(text: $search, isPresented: $searching, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     .findable()
@@ -102,7 +94,7 @@ struct CivitaiScreen: View {
     session.open(link, from: query)
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows above the tiles.
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -112,37 +104,25 @@ struct CivitaiScreen: View {
 
   // MARK: Header
 
-  private var header: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if placesAbove { goPlaces.padding(.horizontal, 12) }
-      if !isIDs {
-        if let maker {
-          HStack(spacing: 10) {
-            if let image = maker.image, !image.isEmpty {
-              RemoteImage(address: image, size: CGSize(width: 32, height: 32)).clipShape(.circle).accessibilityHidden(true)
-            }
-            Text("\(maker.modelCount.formatted()) \(maker.modelCount == 1 ? "model" : "models")").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-          }
-          .padding(.horizontal, 16)
-        }
-        ListingHeader(root: root) {
-          Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
-        } tools: {
-          tools
-        }
-      }
-      if hasOwn { PlaceActions { own } }
-      let chips = chips
-      if !chips.isEmpty {
-        ScrollView(.horizontal) {
-          HStack(spacing: 6) { ForEach(chips, id: \.label) { FilterChip(label: $0.label, remove: $0.off) } }
-            .padding(.horizontal, 12)
-        }
-        .scrollIndicators(.hidden)
-      }
+  private func header(_ list: FindList) -> some View {
+    ListingBar(
+      search: query.search, filters: query.filters, empty: list.items.isEmpty, unsearch: unsearch,
+      review: query.media && !query.liked ? { session.router.open(.find(.review(.civitai(query)))) } : nil, select: { selection = [] }
+    ) {
+      if !isIDs { ListingKinds(all: CivitaiQuery.Tab.allCases, kind: tab, title: \.title, symbol: \.symbol) }
+    } chips: {
+      ForEach(chips, id: \.label) { FilterChip(label: $0.label, remove: $0.off) }
+    } options: {
+      if query.listed { Section { Button("Filters…", systemImage: "line.3.horizontal.decrease") { filtering = true } } }
+      if !isIDs { sorts }
+      Section("Layout") { FindArrangementMenu() }
     }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 8)
+    .disabled(selection != nil)
+  }
+
+  private func unsearch() {
+    search = ""
+    query.search = ""
   }
 
   private var isIDs: Bool { if case .ids = query.source { true } else { false } }
@@ -160,7 +140,6 @@ struct CivitaiScreen: View {
 
   private var chips: [(label: String, off: () -> Void)] {
     var chips: [(String, () -> Void)] = []
-    if !query.search.isEmpty { chips.append(("Search: \(query.search)", { search = ""; query.search = "" })) }
     guard query.listed else { return chips }
     if query.media, query.prompted { chips.append(("Has Prompt", { query.prompted = false })) }
     if query.hidesOwned { chips.append(("Hide Imported", { query.hidesOwned = false })) }
@@ -202,9 +181,8 @@ struct CivitaiScreen: View {
         } actions: {
           if query.listed, query.filters > 0 || !query.search.isEmpty {
             Button("Clear Search & Filters") {
-              search = ""
               query.clearFilters()
-              query.search = ""
+              unsearch()
             }
             .buttonStyle(.bordered)
           }
@@ -229,50 +207,21 @@ struct CivitaiScreen: View {
     if selection != nil {
       FindSelectionBar(list: list, selection: $selection)
     } else {
-      if !placesAbove { ToolbarItem(placement: .principal) { goPlaces } }
-      ToolbarItemGroup(placement: .primaryAction) {
-        if !toolsInHeader { tools.labelStyle(.toolbar) }
-        Menu("View", systemImage: "ellipsis") {
-          if !roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
-          Section { FindArrangementMenu() }
-        }
-      }
+      ToolbarItem(placement: .principal) { goPlaces }
+      if !query.creator.isEmpty { ToolbarItem(placement: .primaryAction) { follow } }
     }
   }
 
-  /// Whether the places menu sits above the tiles: large type, or a back button on iPhone, leaves the toolbar no room for it.
-  private var placesAbove: Bool {
-    #if os(iOS)
-      type.isAccessibilitySize || !root && !toolsInHeader
-    #else
-      type.isAccessibilitySize
-    #endif
-  }
-
-  /// Whether the places menu shows the title in full.
-  private var namesItself: Bool {
-    #if os(iOS)
-      placesAbove
-    #else
-      true
-    #endif
-  }
-
-  /// Goes elsewhere, from the title or above the tiles.
+  /// Goes elsewhere, from the title.
   private var goPlaces: some View {
-    Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
-  }
-
-  /// What is done to a listing most.
-  @ViewBuilder private var tools: some View {
-    if query.listed {
-      Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(query.filters)
+    Menu {
+      if root { SitePicker() }
+      Section { own }
+      places
+    } label: {
+      PlacesLabel(title: title, facts: maker.map { BrowseStore.count($0.modelCount, "model") } ?? "", picture: maker?.image)
     }
-    if !isIDs { Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts } }
-    if query.media, !query.liked {
-      Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
-    }
-    if roomy { Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty) }
+    .accessibilityIdentifier("places")
   }
 
   @ViewBuilder private var sorts: some View {
@@ -351,12 +300,6 @@ struct CivitaiScreen: View {
     query = next
   }
 
-  /// What the listing itself can have done: a creator's, a collection's or a saved search's.
-  private var hasOwn: Bool {
-    if case .liked(_?) = query.source { return true }
-    return !query.creator.isEmpty || saved != nil || query.listed && (query.filters > 0 || !query.search.isEmpty)
-  }
-
   /// The saved search shown, if it is one.
   private var saved: CivitaiSavedPage? {
     query.path.flatMap { path in civitai.searches.first { CivitaiQuery(path: $0.path)?.path == path } }
@@ -368,12 +311,18 @@ struct CivitaiScreen: View {
     }
   }
 
+  private var follow: some View {
+    let follows = civitai.follows(query.creator)
+    return Button("\(follows ? "Unfollow" : "Follow") \(query.creator)", systemImage: follows ? "person.badge.minus" : "person.badge.plus") {
+      civitai.toggleFollow(query.creator)
+    }
+    .help(follows ? "Unfollow" : "Follow")
+  }
+
+  /// What the listing itself can have done: a creator's, a collection's or a saved search's.
   @ViewBuilder private var own: some View {
     if !query.creator.isEmpty {
-      let follows = civitai.follows(query.creator)
-      Button("\(follows ? "Unfollow" : "Follow") \(query.creator)", systemImage: follows ? "person.badge.minus" : "person.badge.plus") {
-        civitai.toggleFollow(query.creator)
-      }
+      follow
       if let url = URL(string: "https://civitai.com/user/\(query.creator.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")") {
         Link(destination: url) { Label("Open on Civitai", systemImage: "arrow.up.right.square") }
       }
@@ -401,8 +350,6 @@ struct CivitaiScreen: View {
           title: "Delete Search", message: "“\(search.name)” is deleted; the listing stays as it is.", action: "Delete"
         ) { await civitai.delete(search) }
       }
-    } else if let path = query.path, query.filters > 0 || !query.search.isEmpty {
-      Button("Save Search…", systemImage: "bookmark") { saveSearch(path) }
     }
   }
 }

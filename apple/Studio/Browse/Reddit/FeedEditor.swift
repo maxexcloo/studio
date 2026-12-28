@@ -31,7 +31,7 @@ struct FeedEditor: View {
   var body: some View {
     let shown = names.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
     NavigationStack {
-      List {
+      Form {
         Section {
           TextField("Name", text: $name)
           if taken { Text("“\(trimmed)” is already there.").foregroundStyle(.red) }
@@ -75,6 +75,7 @@ struct FeedEditor: View {
           }
         }
       }
+      .formStyle(.grouped)
       .navigationTitle(start.id == nil ? "New Feed" : "Edit Feed")
       .inlineTitle()
       .toolbar {
