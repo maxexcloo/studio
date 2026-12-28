@@ -212,7 +212,7 @@ test("A suggestion about a rule names Never, where it lists @shared", async ({ p
       json: { ...(await response.json()), suggestions: [suggestion] },
     });
   });
-  await open(page, "/dream-settings/suggestions");
+  await open(page, "/dream-settings/taste");
   const card = page.getByRole("article").filter({ hasText: "sea mist" });
   await expect(card.getByText("Never", { exact: true })).toBeVisible();
   await expect(card.getByText("Dislikes", { exact: true })).toHaveCount(0);

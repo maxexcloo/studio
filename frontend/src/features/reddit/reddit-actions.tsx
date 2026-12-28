@@ -256,6 +256,7 @@ export function useReddit() {
   /** Posts to add to a project, each with its images and videos imported as it is added. */
   const postsToAdd = (posts: RedditPost[]): ToAdd => ({
     title: posts[0]?.title ?? "",
+    prompts: posts.map((p) => p.metadata?.prompt || p.title),
     sources: () =>
       Promise.all(
         posts.map(async (p) => ({

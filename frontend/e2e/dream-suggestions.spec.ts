@@ -3,37 +3,24 @@ import { expect, isPhone, open, test, unique, upload } from "./fixtures";
 // Suggestions come from a route: Dream makes none against the fake Radiance.
 test.use({ serviceWorkers: "block" });
 
-test("A suggestion shows each field it changes, and its evidence opens @shared", async ({
+test("A suggested change shows each field it changes on its project's page, and its evidence opens @shared", async ({
   page,
   request,
 }) => {
   const id = await upload(request, `${unique("Evidence")}.png`, [200, 120, 60]);
+  const name = unique("Coast");
   const brief = { description: "A lighthouse at dusk", avoid: "" };
-  const project = {
-    archived: false,
-    brief,
-    cards: 0,
-    constraints: {},
-    coverIds: [],
-    enabled: true,
-    favoured: false,
-    id: 9301,
-    localTaste: false,
-    name: unique("Coast"),
-    stats: {},
-    unseen: 0,
-    version: 1,
-  };
-  await page.route("**/api/plugins/dream/projects", (route) =>
-    route.fulfill({ json: { projects: [project] } }),
-  );
+  const created = await request.post("/api/plugins/dream/projects", {
+    data: { name, brief, enabled: true },
+  });
+  const project = (await created.json()) as { id: number };
   await page.route("**/api/plugins/dream/inbox?*", (route) =>
     route.fulfill({
       json: {
         proposals: [
           {
             createdAt: 1,
-            draft: { ...project, brief: { ...brief, avoid: "fog" }, enabled: false },
+            draft: { name, brief: { ...brief, avoid: "fog" }, constraints: {}, enabled: false },
             evidence: [id],
             id: 9302,
             kind: "brief",
@@ -46,17 +33,17 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
       },
     }),
   );
-  await open(page, "/dream-settings/suggestions");
-  const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
+  await open(page, "/dream-settings/projects");
+  const listed = page.getByRole("article").filter({ hasText: name });
+  await expect(listed.getByText("1 Suggestion", { exact: true })).toBeVisible();
+  await listed.getByRole("link", { name, exact: true }).click();
+  const card = page
+    .getByRole("dialog", { name, exact: true })
+    .getByRole("article")
+    .filter({ hasText: "Avoid fog" });
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
   await expect(card.getByText("Disabled")).toBeVisible();
   await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
-  // Search narrows the list to what matches.
-  const search = page.getByRole("textbox", { name: "Search Suggestions", exact: true });
-  await search.fill(unique("Nothing"));
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
-  await search.fill("fog");
-  await expect(card).toBeVisible();
   // Decline acts at once, asking no reason, and offers Undo.
   await page.route("**/api/plugins/dream/inbox/9302/decision", (route) =>
     route.fulfill({ json: { id: 9302, status: "dismissed", title: "Avoid fog" } }),
@@ -69,9 +56,7 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });
 
-test("Taste's tidy-ups wait beside Dream's, and Edit changes what one adds @shared", async ({
-  page,
-}) => {
+test("Taste's tidy-ups lead its page, and Edit changes what one adds @shared", async ({ page }) => {
   const suggestion = {
     change: {
       dislikes: {},
@@ -98,7 +83,7 @@ test("Taste's tidy-ups wait beside Dream's, and Edit changes what one adds @shar
       json: { ...(await response.json()), suggestions: [suggestion] },
     });
   });
-  await open(page, "/dream-settings/suggestions");
+  await open(page, "/dream-settings/taste");
   const card = page.getByRole("article").filter({ hasText: "Generalise to “long coats”" });
   await expect(card.getByText("Would have changed 12 of your last 100 results.")).toBeVisible();
   await expect(card.getByText("trench coat", { exact: true })).toBeVisible();
@@ -117,48 +102,62 @@ test("Taste's tidy-ups wait beside Dream's, and Edit changes what one adds @shar
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
 });
 
-test("A new project's suggestion shows what it fixes and the pictures it holds @shared", async ({
+test("A suggested project starts in one press where it stands, and Undo brings the suggestion back @shared", async ({
   page,
+  request,
 }) => {
+  const name = unique("Harbour Nights");
+  const draft = {
+    brief: { description: "Harbours after dark" },
+    constraints: {},
+    enabled: true,
+    name,
+  };
+  const proposal = {
+    createdAt: Date.now() - 6 * 86_400_000,
+    draft,
+    evidence: [],
+    examples: ["A trawler under floodlights", "Rain on an empty quay"],
+    goesAt: Date.now() + 86_000_000,
+    id: 9501,
+    kind: "project",
+    scope: "Fixed: harbours at night; open: boats, weather and people",
+    status: "pending",
+    title: name,
+    why: "From 14 liked harbour pictures",
+  };
+  let started = 0;
   await page.route("**/api/plugins/dream/inbox?*", (route) =>
-    route.fulfill({
-      json: {
-        proposals: [
-          {
-            createdAt: 1,
-            draft: {
-              brief: { description: "Harbours after dark" },
-              constraints: {},
-              enabled: true,
-              name: "Harbour Nights",
-            },
-            evidence: [],
-            examples: [
-              "A trawler under floodlights",
-              "Rain on an empty quay",
-              "A crane against the stars",
-              "Nets mended by lamplight",
-              "Fog over moored boats",
-            ],
-            id: 9501,
-            kind: "project",
-            scope: "Fixed: harbours at night; open: boats, weather and people",
-            status: "pending",
-            title: "Harbour Nights",
-            why: "From 14 liked harbour pictures",
-          },
-        ],
-      },
-    }),
+    route.fulfill({ json: { proposals: started ? [] : [proposal] } }),
   );
-  await open(page, "/dream-settings/suggestions");
-  const card = page.getByRole("article").filter({ hasText: "Harbour Nights" });
-  await expect(
-    card.getByText("Fixed: harbours at night; open: boats, weather and people"),
-  ).toBeVisible();
-  await expect(card.getByRole("listitem")).toHaveCount(5);
-  await expect(card.getByText(/^New Project · /)).toBeVisible();
-  await expect(card.getByText("Status", { exact: true })).toHaveCount(0);
+  // A real project stands in for the one accepting makes, and its events refresh the page.
+  await page.route("**/api/plugins/dream/inbox/9501/decision", async (route) => {
+    if (route.request().method() === "PUT") {
+      const made = await request.post("/api/plugins/dream/projects", { data: draft });
+      started = (await made.json()).id;
+      await route.fulfill({ json: { ...proposal, status: "accepted", appliedId: started } });
+    } else {
+      const gone = started;
+      started = 0;
+      await request.delete(`/api/plugins/dream/projects/${gone}`);
+      await route.fulfill({ json: proposal });
+    }
+  });
+  await open(page, "/dream-settings/projects");
+  const card = page.getByRole("article").filter({ hasText: name });
+  await expect(card).toContainText("From 14 liked harbour pictures");
+  await expect(card).toContainText("Goes in 1 Day");
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit Suggestion", exact: true });
+  await expect(form.getByText(proposal.scope)).toBeVisible();
+  await expect(form.getByRole("listitem")).toHaveCount(2);
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await card.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("switch", { name: "Enabled" })).toBeChecked();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
 });
 
 test("Taste's waiting suggestions show on Dream and Taste until each is decided", async ({
@@ -208,15 +207,12 @@ test("Taste's waiting suggestions show on Dream and Taste until each is decided"
   const more = page.getByRole("button", { name: "More", exact: true });
   await expect(more).toHaveText("2");
   await more.click();
-  await expect(page.getByRole("menuitem", { name: /^Suggestions/ })).toContainText("2");
-  await page.getByRole("menuitem", { name: "Taste", exact: true }).click();
+  const taste = page.getByRole("menuitem", { name: /^Taste/ });
+  await expect(taste).toContainText("2");
+  await taste.click();
 
   const layer = page.getByRole("dialog", { name: isPhone(page) ? "Taste" : "Dream", exact: true });
-  await expect(layer.getByText("2 changes to your lists to review.")).toBeVisible();
-  await layer.getByRole("button", { name: "Review Suggestions", exact: true }).click();
-  await expect(page).toHaveURL(/\/dream-settings\/suggestions$/);
-
-  const cards = page.getByRole("article");
+  const cards = layer.getByRole("article");
   const first = cards.filter({ hasText: "sea mist" });
   await first.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(cards).toHaveCount(1);
@@ -228,52 +224,39 @@ test("Taste's waiting suggestions show on Dream and Taste until each is decided"
   await cards.getByRole("button", { name: "Decline", exact: true }).click();
   await expect(cards).toHaveCount(0);
   expect(decided.get(9602)).toBe("refuse");
-  await expect(page.getByText("No Suggestions", { exact: true })).toBeVisible();
-
-  // Back returns to Taste, whose row has gone, as has the count on Dream.
-  await page.goBack();
-  await expect(page).toHaveURL(/\/dream-settings\/taste$/);
-  await expect(page.getByRole("button", { name: "New Note", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Review Suggestions", exact: true })).toBeHidden();
   await open(page, "/dream");
   await expect(more).toBeVisible();
   await expect(more).toHaveText("");
 });
 
-test("Clear Suggestions clears Dream's and Taste's, and Undo brings both back @shared", async ({
+test("Clear Suggestions clears Dream's on Projects and Taste's on Taste, and Undo brings them back @shared", async ({
   page,
 }) => {
   const proposal = {
-    createdAt: Date.now() - 6 * 86_400_000,
-    draft: {
-      brief: { description: "Harbours after dark" },
-      constraints: {},
-      enabled: true,
-      name: "Harbour Nights",
-    },
+    createdAt: 1,
+    draft: { brief: { description: "Harbours" }, constraints: {}, enabled: true, name: "Harbours" },
     evidence: [],
-    goesAt: Date.now() + 86_000_000,
     id: 9701,
     kind: "project",
     status: "pending",
-    title: "Harbour Nights",
+    title: "Harbours",
   };
-  const tidyUp = {
-    change: { dislikes: {}, likes: { remove: [{ id: "sea mist", kind: "words" }] } },
+  const tidyUps = [9702, 9703].map((id) => ({
+    change: { dislikes: {}, likes: { remove: [{ id: `sea mist ${id}`, kind: "words" }] } },
     createdAt: 1,
-    id: 9702,
+    id,
     kind: "duplicate",
     preview: 0,
     status: "pending",
-    title: "Remove “sea mist”",
+    title: `Remove “sea mist ${id}”`,
     why: "Another entry already covers it.",
-  };
+  }));
   await page.route("**/api/plugins/dream/inbox?*", (route) =>
     route.fulfill({ json: { proposals: [proposal] } }),
   );
   await page.route("**/api/plugins/taste/profile", async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), suggestions: [tidyUp] } });
+    await route.fulfill({ response, json: { ...(await response.json()), suggestions: tidyUps } });
   });
   await page.route("**/api/plugins/dream/inbox/clear", (route) =>
     route.fulfill({ json: { dismissed: 1, ids: [proposal.id] } }),
@@ -281,35 +264,38 @@ test("Clear Suggestions clears Dream's and Taste's, and Undo brings both back @s
   await page.route("**/api/plugins/dream/inbox/9701/decision", (route) =>
     route.fulfill({ json: proposal }),
   );
-  await page.route("**/api/plugins/taste/suggestions/9702", (route) =>
-    route.fulfill({ json: tidyUp }),
+  await page.route("**/api/plugins/taste/suggestions/*", (route) =>
+    route.fulfill({ json: tidyUps.find((s) => route.request().url().endsWith(`/${s.id}`)) }),
   );
-  await open(page, "/dream-settings/suggestions");
-  const cards = page.getByRole("article");
-  await expect(cards.first()).toContainText("Goes in 1 Day");
-  await expect(cards.last()).toContainText("Only tidies the list.");
+  const sent = (method: string, path: string) =>
+    page.waitForRequest((r) => r.method() === method && r.url().endsWith(path));
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
 
+  await open(page, "/dream-settings/projects");
   const layer = page.getByRole("dialog", {
-    name: isPhone(page) ? "Suggestions" : "Dream",
+    name: isPhone(page) ? "Projects" : "Dream",
     exact: true,
   });
   const more = layer.getByRole("button", { name: "More", exact: true });
-  const [menu, suggest] = await Promise.all([
+  const [menu, create] = await Promise.all([
     more.boundingBox(),
-    layer.getByRole("button", { name: "Suggest Now", exact: true }).boundingBox(),
+    layer.getByRole("button", { name: "New Project", exact: true }).boundingBox(),
   ]);
-  expect(suggest!.y).toBeLessThan(menu!.y + menu!.height);
-
-  const sent = (method: string, path: string) =>
-    page.waitForRequest((r) => r.method() === method && r.url().endsWith(path));
-  const cleared = [sent("POST", "/inbox/clear"), sent("PUT", "/taste/suggestions/9702")];
+  expect(create!.y).toBeLessThan(menu!.y + menu!.height);
   await more.click();
-  await page.getByRole("menuitem", { name: "Clear Suggestions", exact: true }).click();
-  await Promise.all(cleared);
-  const undone = [
-    sent("DELETE", "/inbox/9701/decision"),
-    sent("DELETE", "/taste/suggestions/9702"),
-  ];
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const cleared = sent("POST", "/inbox/clear");
+  await page.getByRole("menuitem", { name: "Clear Suggestions" }).click();
+  await cleared;
+  const restored = sent("DELETE", "/inbox/9701/decision");
+  await undo.click();
+  await restored;
+
+  await open(page, "/dream-settings/taste");
+  await expect(page.getByRole("article").first()).toContainText("Only tidies the list.");
+  const refused = tidyUps.map((s) => sent("PUT", `/taste/suggestions/${s.id}`));
+  await page.getByRole("button", { name: "Clear Suggestions", exact: true }).click();
+  await Promise.all(refused);
+  const undone = tidyUps.map((s) => sent("DELETE", `/taste/suggestions/${s.id}`));
+  await undo.click();
   await Promise.all(undone);
 });

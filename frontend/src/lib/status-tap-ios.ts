@@ -1,4 +1,5 @@
 import { tops } from "./status-tap";
+import { scrollTop } from "./taps";
 
 /**
  * iOS sends a status-bar tap only to the document's own scroll, and Studio scrolls inside its
@@ -35,7 +36,7 @@ export function statusTapToTop() {
       // A drag's last momentum can reach 0 just after the finger lifts.
       if (owned() || scrollY > 0 || touches || performance.now() - lifted < 500) return;
       // Instantly, as parking the document stops a smooth scroll in Chromium and WebKit.
-      if (!typing() && !document.querySelector(".pswp")) tops.at(-1)?.()?.scrollTo({ top: 0 });
+      if (!typing() && !document.querySelector(".pswp")) scrollTop(tops.at(-1)?.(), false);
       requestAnimationFrame(park);
     },
     { passive: true },

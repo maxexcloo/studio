@@ -367,7 +367,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			out := map[string]any{}
 			maps.Copy(out, params)
 			delete(out, "guidance_scale")
-			return side{Label: model, Model: model, Params: out}
+			return side{Model: model, Params: out}
 		}
 		other := drawn(rng, others, priority)
 		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, other),
@@ -513,15 +513,15 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 // side is left out, as is a second side further from the first, and each is logged.
 func oneDifference(x axis, k library.LoRAs) axis {
 	if differences(x.sides[0], x.sides[1], k) > 1 {
-		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.sides[1].Label,
-			"reason", "it differs from "+x.sides[0].Label+" in more than one way")
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", cmp.Or(x.sides[1].Label, x.sides[1].Model),
+			"reason", "it differs from "+cmp.Or(x.sides[0].Label, x.sides[0].Model)+" in more than one way")
 		x.sides = x.sides[:1]
 		if x.third != nil && differences(x.sides[0], *x.third, k) <= 1 {
 			x.sides, x.third = append(x.sides, *x.third), nil
 		}
 	}
 	if x.third != nil && (differences(*x.third, x.sides[0], k) > 1 || len(x.sides) > 1 && differences(*x.third, x.sides[1], k) > 1) {
-		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.third.Label,
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", cmp.Or(x.third.Label, x.third.Model),
 			"reason", "it differs from another side in more than one way")
 		x.third = nil
 	}

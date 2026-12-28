@@ -223,4 +223,44 @@ test.describe("On iOS", () => {
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(paneTop).toBe(0);
   });
+  test("A short chat goes to its top while its messages change, by a tap or a drag", async ({
+    page,
+    request,
+  }) => {
+    test.skip(!isPhone(page), "The status bar is a phone's");
+    const id = await chatRuns(request, unique("Short tap chat"), [unique("One")]);
+    // Short enough to scroll less than its own height, but not to fit.
+    await page.setViewportSize({ width: 390, height: 440 });
+    await open(page, `/chat/${id}`);
+    const rest = () =>
+      page.evaluate(
+        () => document.querySelector<HTMLElement>(".pane[data-anchored]")?.scrollTop ?? 0,
+      );
+    await expect.poll(rest).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+    for (const by of ["tap", "drag"]) {
+      const top = await page.evaluate(async (by) => {
+        const pane = document.querySelector<HTMLElement>(".pane[data-anchored]")!;
+        const frames = async (n: number) => {
+          for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+        };
+        pane.scrollTop = pane.scrollHeight;
+        await frames(3);
+        if (by === "drag") {
+          pane.scrollTop -= 20;
+          await frames(3);
+        }
+        // A message changes as the scroll lands, as when a reply streams in.
+        const changed = pane
+          .querySelector("[data-message]")!
+          .appendChild(document.createElement("i"));
+        changed.remove();
+        if (by === "tap") scrollTo(0, 0);
+        else pane.scrollTop = 0;
+        await frames(10);
+        return pane.scrollTop;
+      }, by);
+      expect(top, by).toBe(0);
+    }
+  });
 });

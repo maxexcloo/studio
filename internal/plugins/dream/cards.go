@@ -398,7 +398,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 			if out.Total, err = countCards(ctx, tx, a.ID, view, f, cursor); err != nil {
 				return err
 			}
-			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, modelFamilies, nameOf); err != nil {
+			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, f.family, modelFamilies, nameOf); err != nil {
 				return err
 			}
 		}
@@ -440,7 +440,7 @@ func nameCards(cards []card, families library.ModelFamilies, nameOf func(string)
 }
 
 // readFacets reads what the deck's cards of a kind differ by.
-func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family string, families library.ModelFamilies, nameOf func(string) string) (*deckFacets, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,c.format,coalesce(c.project_id,0),coalesce(j.model,''),
 		coalesce(m.width,0),coalesce(m.height,0),coalesce(m.duration,0),coalesce(m.kind,'')
 		FROM dream_cards c
@@ -530,6 +530,8 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string, fam
 	}
 	if len(out.Families) > 0 {
 		out.FamilyNames = make(map[string]string, len(out.Families))
+		// Families that read the same are one choice, by the key already chosen where one is.
+		out.Families = families.Distinct(out.Families, []string{family})
 		for _, fam := range out.Families {
 			out.FamilyNames[fam] = families.Label(fam)
 		}

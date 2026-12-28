@@ -40,7 +40,7 @@ describe("toolLinks", () => {
     ]);
     expect(toolLinks("dream", '{"cards":[]}')).toEqual([{ label: "Open Dream", href: "/dream" }]);
     expect(toolLinks("dream", '{"proposals":[]}')).toEqual([
-      { label: "Suggestions", href: "/dream-settings/suggestions" },
+      { label: "Projects", href: "/dream-settings/projects" },
     ]);
   });
   it("opens Civitai models and inspected Reddit posts", () => {

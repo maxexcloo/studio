@@ -79,7 +79,7 @@ func (s *Store) Describe(ctx context.Context, id int64, version string, d Descri
 		m, err = scanMedia(tx.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2, described = ?3,
 			title = CASE WHEN title = '' OR title_auto THEN ?4 ELSE title END,
 			title_auto = CASE WHEN title = '' OR title_auto THEN ?4 <> '' ELSE 0 END WHERE id = ?5 RETURNING `+mediaColumns,
-			d.Caption, string(tags), version, d.Title, id))
+			d.Caption, string(tags), version, titleCase(d.Title), id))
 		if err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2,
 		title = iif((title = '' OR title_auto) AND ?3 <> '', ?3, title), title_auto = iif((title = '' OR title_auto) AND ?3 <> '', 1, title_auto)
 		WHERE id = ?4 AND described = '' AND caption = '' RETURNING `+mediaColumns,
-		d.Caption, string(tags), d.Title, id))
+		d.Caption, string(tags), titleCase(d.Title), id))
 }
 
 // SaveVector keeps a unit-length vector for an item, returning sql.ErrNoRows if the item was deleted.

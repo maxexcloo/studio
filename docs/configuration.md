@@ -127,7 +127,7 @@ Schedules, paces and switches background AI tasks (Administration › Upkeep). P
 | `background.titles`               | `true`              | Yes | Generate quick prompt-based titles for new items until captioned.             |
 | `background.embeddings`           | `true`              | Yes | Compute embeddings for Similar and search by meaning.                         |
 | `background.dream-reviews`        | `true`              | Yes | Vision-score Dream images (requires `dream` plugin).                          |
-| `background.dream-proposals`      | `true`              | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin).      |
+| `background.dream-proposals`      | `true`              | Yes | Propose Dream projects in Dream › Projects (requires `dream` plugin).         |
 
 ## Benchmarks & Library
 

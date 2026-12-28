@@ -1,13 +1,29 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, lazy, Loading, Show } from "solid-js";
 
+import { libraryKeys } from "../../data/cache/library-keys";
+import { keys } from "../../data/core";
 import { desktop, inApp } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Editor } from "../library/editor";
 import { Sections } from "./layer";
 import { ADMINISTRATION } from "./sections";
 
 const RestartBanner = lazy(() => import("../shell/restart-banner"));
+
+/** What Administration's pages read, which a pull down reads again; the pages beneath it keep theirs. */
+const READS = [
+  ["settings"],
+  libraryKeys.all,
+  ["plugin", "cloud"],
+  ["plugin", "dream", "quality"],
+  keys.admin,
+  keys.deployment,
+  keys.models,
+  keys.queue,
+  keys.services,
+];
 
 /** Administration: Studio's library and settings, for administrators; any other account lands on Settings. */
 export default function Administration() {
@@ -24,6 +40,11 @@ export default function Administration() {
         base="/administration"
         sections={ADMINISTRATION}
         first="models"
+        onRefresh={() =>
+          Promise.all(
+            READS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "active" })),
+          )
+        }
         // A phone's layer covers the shell's own, which the native app leaves out, and what needs a restart or reload changes here.
         notice={
           <Show when={inApp || !desktop()}>

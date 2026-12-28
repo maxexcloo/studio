@@ -50,6 +50,11 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
     "/iterate": [page.getByRole("textbox", { name: "Search Iterate", exact: true })],
     [`/chat/${seeded.conversation}`]: [messageBox(page)],
     "/administration/templates": [page.getByRole("textbox", { name: "Search Templates" })],
+    "/administration/models": [
+      page.getByRole("button", { name: /^More for Fixture Image/ }).first(),
+    ],
+    "/administration/usage": [page.getByRole("table").first()],
+    "/administration/workers": [page.getByText(/Card 0 · [\d.]+ GiB Free/)],
     "/settings/appearance": [page.getByRole("radio", { name: "Dark", exact: true })],
   };
   for (const [path, last] of Object.entries(pages)) {

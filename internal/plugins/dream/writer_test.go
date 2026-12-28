@@ -683,6 +683,9 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	if err := s.writeLovePrompts(ctx, a, &imgCard, []string{"m1", "m2"}, taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
+	if got := labels(imgCard); !slices.Equal(got, []string{"", ""}) {
+		t.Fatalf("a side was labelled with its model's ID: %q", got)
+	}
 	callsAfterFirst := len(*sent)
 	if callsAfterFirst != 2 {
 		t.Fatalf("writeLovePrompts sent %d calls, want 2", callsAfterFirst)

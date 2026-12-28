@@ -7,8 +7,10 @@ import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
-import { ready, reportError } from "./client";
-import { decideSuggestion, undoSuggestion, useTaste } from "./taste";
+import { ready, settle } from "./client";
+import { useAssistantModel } from "./composer";
+import { hasPlugin, useMe } from "./settings";
+import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -95,11 +97,14 @@ export const useAttachChat = () => {
 
 export const useProposals = () =>
   useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
-/** How many suggestions wait on Dream › Suggestions, Dream's and Taste's. */
-export const useSuggestionCount = () => {
+/** How many suggestions wait on Dream's projects and on Taste's lists. */
+export const useSuggestionCounts = () => {
   const proposals = useProposals();
   const taste = useTaste();
-  return () => (ready(proposals)?.length ?? 0) + (ready(taste)?.suggestions?.length ?? 0);
+  return () => ({
+    projects: ready(proposals)?.length ?? 0,
+    taste: ready(taste)?.suggestions?.length ?? 0,
+  });
 };
 export const useSuggest = () =>
   useMutation(() => ({
@@ -108,32 +113,13 @@ export const useSuggest = () =>
 const undoDecision = (id: number) =>
   api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } });
 
-/** Waits for every change and reports the first that failed, so the rest still count. */
-const settle = async <T>(changes: Promise<T>[]) => {
-  const settled = await Promise.allSettled(changes);
-  const failed = settled.find((r) => r.status === "rejected");
-  if (failed) reportError(failed.reason);
-  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-};
-/** Declines every waiting suggestion, Dream's and Taste's; `onSuccess` hears how many and what brings them back. */
-export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => void) => void) => {
-  const taste = useTaste();
-  return useMutation(() => ({
-    mutationFn: async () => {
-      const tidyUps = ready(taste)?.suggestions ?? [];
-      const { ids } = await api.request("POST /api/plugins/dream/inbox/clear", { body: {} });
-      const refused = await settle(
-        tidyUps.map((s) => decideSuggestion({ id: s.id, action: "refuse" })),
-      );
-      return { ids: ids ?? [], refused: refused.map((s) => s.id) };
-    },
-    onSuccess: ({ ids, refused }) =>
-      onSuccess(
-        ids.length + refused.length,
-        () => void settle<unknown>([...ids.map(undoDecision), ...refused.map(undoSuggestion)]),
-      ),
+/** Declines every waiting suggestion of Dream's; `onSuccess` hears how many and what brings them back. */
+export const useClearInbox = (onSuccess: (cleared: number, undo: () => void) => void) =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
+    onSuccess: ({ dismissed, ids }) =>
+      onSuccess(dismissed, () => void settle((ids ?? []).map(undoDecision))),
   }));
-};
 /** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
 export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
@@ -154,7 +140,9 @@ export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
         body: { action, reason, draft },
       }),
   }));
-export const useUndoDecision = () => useMutation(() => ({ mutationFn: undoDecision }));
+/** Takes a decision back; `onSuccess` hears of the suggestion, which waits again. */
+export const useUndoDecision = (onSuccess: (p: DreamProposal) => void) =>
+  useMutation(() => ({ mutationFn: undoDecision, onSuccess }));
 
 export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
   useInfiniteQuery(() => dreamViews.past(kind(), choice()));
@@ -173,26 +161,36 @@ export const useDeleteDiscards = () =>
       }),
   }));
 
+/** Studio's chat model writing one text of a project from what it is given. */
+const write = async (action: string, prompt: string) =>
+  (
+    await api.request("POST /api/plugins/chat/assistant", { body: { action, model: "", prompt } })
+  ).text?.trim() ?? "";
 /**
- * Writes or improves one text of a project's brief with Studio's chat model: the Brief from the
- * name, the others from the name and Brief; text already written is improved.
+ * Writes or improves one text of a project's brief: the Brief from the name, the others from the
+ * name and Brief; text already written is improved.
  */
-export const writeBrief = async (
+export const writeBrief = (
   field: "description" | "styles" | "avoid",
   sent: { name: string; brief: string; value: string },
 ) =>
-  (
-    await api.request("POST /api/plugins/chat/assistant", {
-      body: {
-        action: { avoid: "avoid", description: "brief", styles: "style" }[field],
-        model: "",
-        prompt: [
-          sent.name && `Project: ${sent.name}`,
-          field !== "description" && sent.brief && `Brief: ${sent.brief}`,
-          sent.value && `Current text: ${sent.value}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-      },
-    })
-  ).text?.trim() ?? "";
+  write(
+    { avoid: "avoid", description: "brief", styles: "style" }[field],
+    [
+      sent.name && `Project: ${sent.name}`,
+      field !== "description" && sent.brief && `Brief: ${sent.brief}`,
+      sent.value && `Current text: ${sent.value}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  );
+/** Writes a new project's brief from what it carries on, such as a chat or pictures' prompts. */
+export const briefFrom = (from: string) => write("brief", from.slice(0, 8000));
+/** Names a project from its brief, within the server's length. */
+export const nameProject = async (brief: string) => (await write("name", brief)).slice(0, 100);
+/** Whether Studio can write a project's texts for the account. */
+export const useWrites = () => {
+  const me = useMe();
+  const writer = useAssistantModel();
+  return () => hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
+};

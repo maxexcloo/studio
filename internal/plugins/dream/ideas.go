@@ -69,6 +69,7 @@ type inputs struct {
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
 type side struct {
+	// Label says what sets the side apart, empty where that is its model.
 	Label  string         `json:"label"`
 	Model  string         `json:"model,omitempty"`
 	Params map[string]any `json:"params,omitempty"`

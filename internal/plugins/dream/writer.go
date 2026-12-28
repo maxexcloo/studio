@@ -939,7 +939,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	changed := false
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
-		sides[i] = side{Label: target, Model: target}
+		sides[i] = side{Model: target}
 		written[i] = c.Prompt
 		change, _ := rerun(rng, scenes[i], p)
 		if adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change); err == nil {
