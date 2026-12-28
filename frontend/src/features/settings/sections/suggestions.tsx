@@ -41,7 +41,10 @@ export default function Suggestions() {
               variant="ghost"
               label="Clear Suggestions"
               title="Clear Suggestions · Words to avoid wait for an answer."
-              onClick={() => void clear({ proposals: waiting().projects > 0, tidyUps: tidyUps() })}
+              onClick={() =>
+                // A copy, as hiding the cards empties the list itself before their requests go.
+                void clear({ proposals: waiting().projects > 0, tidyUps: [...tidyUps()] })
+              }
             >
               <Icon of={ListX} />
             </Button>

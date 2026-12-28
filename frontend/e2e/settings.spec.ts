@@ -51,14 +51,14 @@ test("Dream's menu opens its settings beside its records, and closing them retur
     await expect(page.getByRole("radiogroup", { name, exact: true })).toBeVisible();
   for (const name of [
     "Daily Limit: Images",
+    "Daily Limit: Videos",
     "Pause After Unseen: Images",
+    "Pause After Unseen: Videos",
     "Comparisons",
     "From Your Gallery",
     "New Ideas",
   ])
     await expect(page.getByRole("slider", { name, exact: true })).toBeVisible();
-  // Dream has no video model here, so it offers no limit for videos.
-  await expect(page.getByRole("slider", { name: /: Videos$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(/\/dream$/);
 });

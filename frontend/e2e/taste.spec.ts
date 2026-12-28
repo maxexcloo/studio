@@ -258,4 +258,6 @@ test("Taste lists what was learnt once, with where it came from, and resets as m
   const reset = page.waitForRequest((r) => r.url().endsWith("/taste/reset"));
   await dialog.getByRole("button", { name: "Reset", exact: true }).click();
   await reset;
+  // The profile is still being reread.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
