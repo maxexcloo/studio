@@ -53,7 +53,7 @@ struct DeckScreen: View {
         // The system's inspector keeps room for a bar that Full Screen hid.
         if wide, details, !full {
           Divider().ignoresSafeArea()
-          inspector.frame(width: 340).transition(.move(edge: .trailing))
+          inspector.frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
         }
       #endif
     }

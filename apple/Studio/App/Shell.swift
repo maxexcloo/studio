@@ -310,6 +310,7 @@ private struct OpensSheets: ViewModifier {
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.accessibilityVoiceOverEnabled) private var spoken
   @Environment(Router.self) private var router
 
@@ -342,7 +343,7 @@ struct NoticeBanner: View {
             .accessibilityHint("Opens Activity")
           }
         }
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(calm ? .opacity : .move(edge: .top).combined(with: .opacity))
         .task(id: session.noticed) {
           AccessibilityNotification.Announcement(session.undo == nil ? notice : "\(notice). Undo is at the top of the screen.").post()
           // Undo stays up long enough for VoiceOver to reach.
