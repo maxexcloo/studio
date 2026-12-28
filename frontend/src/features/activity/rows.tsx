@@ -38,6 +38,7 @@ import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { useOriginThread } from "../viewer/origin";
+import { JobPromptHistory } from "../viewer/prompt-history";
 import { pauseRun } from "./about";
 import {
   heading,
@@ -426,6 +427,9 @@ export function JobRow(props: {
             {(src) => <img src={src()} alt="Output So Far" class="max-h-64 rounded-md" />}
           </Show>
           <Sent job={job()} />
+          <Show when={failed()}>
+            <JobPromptHistory job={job()} />
+          </Show>
         </Show>
       </div>
     </div>

@@ -35,6 +35,7 @@ import { chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, byFamily, each, forSeveral } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
+import { type PromptSteps, shortened } from "../composer/prompt-steps";
 import { automaticEditor, automaticVideo } from "./item-models";
 import { itemContext } from "./suggestions";
 import { imageSizes, type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
@@ -257,7 +258,7 @@ export function useItemJobs(options: Options) {
       }),
     });
   };
-  const edit = (m: StoreMedia, prompt: string) =>
+  const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) =>
     run({
       kind: "image",
       model: choices.editModel(m),
@@ -266,20 +267,21 @@ export function useItemJobs(options: Options) {
       action: "edit",
       request: plain({
         prompt,
+        history,
         references: [{ id: m.id, role: "reference" }],
         count: 1,
         loras: choices.editLoras(m),
       }),
     });
   /** A clip remade with a change on a video model that takes it as its reference clip. */
-  const editClip = (m: StoreMedia, prompt: string, model: string) =>
+  const editClip = (m: StoreMedia, prompt: string, model: string, history?: PromptSteps) =>
     run({
       kind: "video",
       model,
       provider: provider(model),
       parentId: m.id,
       action: "edit",
-      request: plain({ prompt, references: [{ id: m.id, role: "video" }] }),
+      request: plain({ prompt, history, references: [{ id: m.id, role: "video" }] }),
     });
   const local = (m: StoreMedia, prompt: string) =>
     run({
@@ -343,10 +345,15 @@ export function useItemJobs(options: Options) {
     animateOne("/animate/prompts", animateBody(m, extra)).then((r) => ({
       prompts: [r.prompts?.[0]?.prompt ?? ""],
       summary: r.prompts?.[0]?.summary,
+      made: {
+        step: "written" as const,
+        model: r.prompts?.[0]?.writer,
+        detail: shortened(extra.instruction),
+      },
     }));
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
-  const animatePrompt = (m: StoreMedia, prompt: string) =>
-    animateOne("/animate", animateBody(m, { prompt })).then(
+  const animatePrompt = (m: StoreMedia, prompt: string, steps?: PromptSteps) =>
+    animateOne("/animate", animateBody(m, { prompt, steps })).then(
       (r) => void (r.jobs?.[0] && options.onJob?.(r.jobs[0])),
     );
   /**

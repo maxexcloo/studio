@@ -93,6 +93,10 @@ func (q *Queue) begin(ctx context.Context, account int64, job *store.Job, params
 	if !job.History.Began() {
 		job.History = append(ledBy(ctx, prompt, negative), job.History...)
 	}
+	if err := q.recall(ctx, account, job); err != nil {
+		return err
+	}
+	job.History = job.History.Against(negative)
 	from := origin(ctx, store.Origin{Kind: job.Origin, Ref: job.OriginRef, Detail: job.OriginDetail})
 	from.Prompt, from.Negative = prompt, negative
 	if !job.History.Began() && job.ParentID != nil {
@@ -114,6 +118,35 @@ func (q *Queue) begin(ctx context.Context, account int64, job *store.Job, params
 		return nil
 	}
 	job.History = job.History.With(from)
+	return nil
+}
+
+// recall puts the steps that led to the prompt a history starts from in its place, where the item it
+// was asked for with is the job's parent or on its Iterate trail.
+func (q *Queue) recall(ctx context.Context, account int64, job *store.Job) error {
+	if len(job.History) == 0 || job.History[0].Step != store.StepAsked {
+		return nil
+	}
+	asked := job.History[0]
+	var led store.PromptHistory
+	if job.ParentID != nil {
+		parent, err := q.db.Media(ctx, account, *job.ParentID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && strings.TrimSpace(parent.Prompt) == strings.TrimSpace(asked.Prompt) {
+			if led, err = q.db.MediaPromptHistory(ctx, account, parent.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if len(led) == 0 && strings.HasPrefix(job.OriginRef, "trail:") {
+		var err error
+		if led, err = q.db.TrailPromptHistory(ctx, account, job.OriginRef, asked.Prompt); err != nil {
+			return err
+		}
+	}
+	job.History = append(led.LedTo(asked.Prompt, asked.Negative), job.History[1:]...)
 	return nil
 }
 

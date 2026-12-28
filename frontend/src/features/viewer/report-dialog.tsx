@@ -14,6 +14,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { askedFor, shortened, stepped } from "../composer/prompt-steps";
 import { useItemJobs, withChange } from "../gallery/item-jobs";
 
 const PICTURE = {
@@ -85,12 +86,26 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     liked = false;
     rating.report(m, issue());
     if (fix) {
-      const want = said(reasons());
+      const want = said(reasons()),
+        fixed = withChange(m.prompt, want);
       // A clip's prompt is its words, so its fix goes in its instructions where the model takes
       // them, and it is otherwise another take. The rest keep their seed and settings, so the fix
       // changes only what was reported.
       if (m.kind !== "audio")
-        void again(m, { prompt: withChange(m.prompt, want), seed: m.settings.seed, count: 1 });
+        void again(m, {
+          prompt: fixed,
+          history: stepped(
+            {
+              prompt: m.prompt,
+              negative: m.settings.negative ?? "",
+              history: askedFor(m.prompt, m.settings.negative),
+            },
+            { step: "fixed", detail: shortened(want) },
+            { prompt: fixed },
+          ),
+          seed: m.settings.seed,
+          count: 1,
+        });
       else if (models.loaded("audio").find((x) => x.id === m.model)?.caps.instructions)
         void again(m, {
           instructions: [m.settings.instructions, want].filter(Boolean).join(", "),

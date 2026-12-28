@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -131,6 +133,9 @@ func (h PromptHistory) Written() PromptHistory {
 // alone where the steps aren't known.
 func (h PromptHistory) LedTo(prompt, negative string) PromptHistory {
 	led, prompt := h.Before().Written(), strings.TrimSpace(prompt)
+	if prompt == "" {
+		return nil
+	}
 	if last, _ := led.Words(); last != prompt || !led.Began() {
 		return PromptHistory{{Step: StepAsked, Prompt: prompt, Negative: strings.TrimSpace(negative)}}
 	}
@@ -259,6 +264,20 @@ func (s *Store) MediaPromptHistory(ctx context.Context, account, id int64) (Prom
 		sent.Negative = made.SentNegative
 	}
 	return h.With(sent), nil
+}
+
+// TrailPromptHistory is the history of the newest item on an Iterate trail asked for with a prompt.
+func (s *Store) TrailPromptHistory(ctx context.Context, account int64, trail, prompt string) (PromptHistory, error) {
+	var id int64
+	err := s.read.QueryRowContext(ctx, "SELECT id FROM media WHERE account_id = ? AND origin_ref = ? AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
+		account, trail, strings.TrimSpace(prompt)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.MediaPromptHistory(ctx, account, id)
 }
 
 // JobPromptHistory is a job's history so far, empty for one from before steps were kept.

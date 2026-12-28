@@ -1,5 +1,14 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, CornerLeftUp, Ellipsis, GitBranch, Pencil, Shuffle, Trash2 } from "lucide";
+import {
+  Clapperboard,
+  CornerLeftUp,
+  Ellipsis,
+  GitBranch,
+  History,
+  Pencil,
+  Shuffle,
+  Trash2,
+} from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -18,6 +27,7 @@ import { Page } from "../../ui/page";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import type { useItemActions } from "../gallery/actions";
 import { CORNER } from "../gallery/clip";
+import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
 import { ABOUT } from "./about";
 import type { Step } from "./steps";
 import { writer } from "./trail";
@@ -61,6 +71,10 @@ export function StepView(props: {
   // A varied step's pictures each have their own prompt, which their menus edit, vary and branch from.
   const picture = () =>
     props.step.varied || seed() ? undefined : props.step.items.find((m) => m.kind === "image");
+  // A varied step's pictures each took a path of their own, which their Details show.
+  const [history, setHistory] = createSignal(false);
+  const made = () => (props.step.varied ? undefined : props.step.items[0]);
+  const failed = () => props.step.jobs.find((job) => job.status === "failed");
   const stepActions = (): MenuItem[] => {
     const promptActions = Boolean(props.step.prompt && !props.step.varied);
     return [
@@ -94,6 +108,15 @@ export function StepView(props: {
               : []),
           ]
         : []),
+      ...(made() || failed()
+        ? [
+            {
+              label: `${history() ? "Hide" : "Show"} Prompt History`,
+              icon: <Icon of={History} />,
+              onSelect: () => setHistory((on) => !on),
+            },
+          ]
+        : []),
       ...(seed()
         ? []
         : [
@@ -101,7 +124,7 @@ export function StepView(props: {
               label: "Delete Step",
               icon: <Icon of={Trash2} />,
               danger: true,
-              divider: promptActions || !!picture(),
+              divider: promptActions || !!made() || !!failed() || !!picture(),
               onSelect: () => props.onDelete(),
             },
           ]),
@@ -194,6 +217,18 @@ export function StepView(props: {
             />
           </Show>
         </div>
+        <Show when={history()}>
+          <div class="expand pt-1">
+            <Show
+              when={made()}
+              fallback={
+                <Show when={failed()}>{(job) => <JobPromptHistory job={job()} open />}</Show>
+              }
+            >
+              {(m) => <ItemPromptHistory id={m().id} open />}
+            </Show>
+          </div>
+        </Show>
       </Page>
       {/* A phone's results run edge to edge as a photo grid: even squares without gaps or corners. */}
       <div class="grid grid-cols-2 px-(--media-inset) md:grid-cols-4 md:gap-1.5">

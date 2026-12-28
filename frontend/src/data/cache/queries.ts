@@ -25,6 +25,7 @@ export const keys = {
   item: (id: number) => ["item", id],
   items: ["item"],
   job: (id: number) => ["job", id],
+  jobHistory: (id: number, at: number) => ["job-history", id, at],
   /** Each read of several jobs as they stand, by the first job of each. */
   jobBatches: ["jobs-batch"],
   /** A group's first job, which names the group. */
@@ -112,15 +113,16 @@ export const queries = {
       queryFn: () => api.request("GET /api/media/{id}/derived", { params: { id: String(id) } }),
       queryKey: keys.derived(id),
     }),
-  /** An item's original file, frame rate and timing, which only the item's own read carries. */
+  /** An item's original file, frame rate, prompt history and timing, which only the item's own read carries. */
   detail: (id: number) =>
     queryOptions({
       queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
       queryKey: keys.detail(id),
-      select: ({ fileName, fileSize, frameRate, timing }) => ({
+      select: ({ fileName, fileSize, frameRate, history, timing }) => ({
         fileName,
         fileSize,
         frameRate,
+        history,
         timing,
       }),
     }),
@@ -167,6 +169,12 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/jobs/{id}", { params: { id: String(id) } }),
       queryKey: keys.job(id),
+    }),
+  /** The steps a finished job's prompt took, as of its last change, since a retry takes its own. */
+  jobHistory: (id: number, at: number) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/jobs/{id}/history", { params: { id: String(id) } }),
+      queryKey: keys.jobHistory(id, at),
     }),
   /** A group's first job; a group has no name of its own, so its first run names it. */
   jobGroup: (group: number) =>

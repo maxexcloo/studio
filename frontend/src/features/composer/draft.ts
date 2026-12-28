@@ -18,6 +18,7 @@ import {
   usualPixels,
   type VideoMode,
 } from "./profile";
+import { askedFor, type PromptSteps } from "./prompt-steps";
 import { readSaved, shareDrafts } from "./saved-draft";
 
 /** A seed picked at random, in the range every model takes. */
@@ -42,6 +43,8 @@ export type Compare = {
 };
 export type Draft = {
   prompt: string;
+  /** The steps the prompt took here, until it is emptied or replaced. */
+  history?: PromptSteps;
   negative: string;
   model: string;
   aspect: string;
@@ -164,7 +167,14 @@ export const updateDraft = (patch: Partial<Draft>) => {
     const moved = patch.references && patch.references[0] !== c[c.kind].references[0];
     // A clip taken out is no longer muted.
     const muted = patch.clips && c[c.kind].muted.filter((id) => patch.clips!.includes(id));
-    Object.assign(c[c.kind], moved && { mask: "" }, muted && { muted }, patch);
+    const emptied = patch.prompt !== undefined && !patch.prompt.trim();
+    Object.assign(
+      c[c.kind],
+      moved && { mask: "" },
+      muted && { muted },
+      emptied && { history: undefined },
+      patch,
+    );
   });
   touch();
 };
@@ -376,6 +386,7 @@ export function recreate(m: StoreMedia) {
   replaceDraft(kind, {
     ...settled(kind, m.settings),
     prompt: m.prompt,
+    history: askedFor(m.prompt, m.settings.negative),
     model: m.model || fresh(kind).model,
     aspect: aspectOf(m) ?? fresh(kind).aspect,
     parentId: m.id,
@@ -397,6 +408,7 @@ export const usePrompt = (kind: Kind, prompt: string, negative: string, seed?: s
   replaceDraft(kind, {
     ...snapshot(composer[kind]),
     prompt,
+    history: undefined,
     negative,
     ...(seed === undefined ? {} : { seed }),
   });
@@ -463,10 +475,14 @@ export const stageRecreation = (
   target: "image" | "video" = m.kind === "video" ? "video" : "image",
 ) => {
   const loras = (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true }));
+  const history: PromptSteps = [
+    { step: "written", model: r.writer, prompt: r.prompt, negative: r.negative },
+  ];
   if (target === "video") {
     replaceDraft("video", {
       ...fresh("video"),
       prompt: r.prompt ?? "",
+      history,
       negative: r.negative ?? "",
       model: r.model,
       aspect: aspectOf(m) ?? fresh("video").aspect,
@@ -481,6 +497,7 @@ export const stageRecreation = (
   replaceDraft("image", {
     ...fresh("image"),
     prompt: r.prompt ?? "",
+    history,
     negative: r.negative ?? "",
     model: r.model,
     size: r.size ?? "",
@@ -529,6 +546,7 @@ export async function editPicture(m: StoreMedia, model?: string, undo = true) {
       ...snapshot(composer.image),
       ...(model && { model }),
       prompt: "",
+      history: undefined,
       // Unset, the edit comes out in the picture's own shape.
       size: "",
       resolution: undefined,
@@ -563,6 +581,7 @@ export async function fromJob(job: { id: number; kind: string; model: string; pr
   replaceDraft(kind, {
     ...settled(kind, settings),
     prompt: job.prompt ?? "",
+    history: askedFor(job.prompt ?? "", settings.negative),
     model: job.model,
     aspect: settings.aspect || fresh(kind).aspect,
     mask: mask ?? "",

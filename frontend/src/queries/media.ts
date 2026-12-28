@@ -180,7 +180,7 @@ export const useWaveform = (id: () => number) => useQuery(() => queries.waveform
 export const usePageCounts = (kind: () => string) => useQuery(() => queries.pageCounts(kind()));
 export const useTimeline = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>
   useObserved(() => ({ ...timelineQuery(filter()), enabled: enabled() }));
-/** An item's original file name, size and timing, which only its own read carries. */
+/** An item's original file name, size, prompt history and timing, which only its own read carries. */
 export const useDetail = (id: () => number) => useQuery(() => queries.detail(id()));
 /** Reads what Details adds to an item ahead of its showing: its file, timing and versions. */
 export const warmDetails = (id: number) => {

@@ -122,7 +122,11 @@ export function useEnhanceReview(
         ),
       );
       if (!out?.text) return !out;
-      propose(out.text.trim(), { enhanced: true, negative: out.negative?.trim() });
+      propose(out.text.trim(), {
+        enhanced: true,
+        negative: out.negative?.trim(),
+        made: { step: "enhanced", model: out.writer, detail: out.guide },
+      });
       return true;
     } finally {
       setBusy("");

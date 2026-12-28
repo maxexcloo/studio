@@ -1,6 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
-import { createContext, createMemo, createSignal, flush, untrack, useContext } from "solid-js";
+import {
+  createContext,
+  createMemo,
+  createSignal,
+  flush,
+  snapshot,
+  untrack,
+  useContext,
+} from "solid-js";
 
 import { firstReady } from "../../data/models";
 import { ready } from "../../queries/client";
@@ -292,7 +300,13 @@ export function useGenerate() {
           kind: body.kind,
           model: body.model,
           provider: body.provider,
-          settings: { ...body.request, count: 1 },
+          settings: {
+            ...body.request,
+            count: 1,
+            // A comparison of prompts runs its own, which took none of the draft's steps.
+            ...((axis === "prompt" || axis === "matrix") &&
+              values.length && { history: undefined }),
+          },
         };
         // The compared LoRAs go on top of the rest of the stack, every run on one seed.
         const stack = base.settings.loras ?? [],
@@ -333,13 +347,13 @@ export function useGenerate() {
         navigate(`/compare/${id}`);
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
-        const typed = d.prompt,
+        const typed = { prompt: d.prompt, history: snapshot(d).history },
           mode = { verbatim: editingPrompt(), varying: varyingPrompt(), source: d.parentId },
           restoreMode = leaveModes();
         updateDraft({ prompt: "" });
         const putBack = () => {
           if (draft().prompt || editingPrompt() || varyingPrompt()) return;
-          updateDraft({ prompt: typed });
+          updateDraft(typed);
           restoreMode();
         };
         await sendStep(

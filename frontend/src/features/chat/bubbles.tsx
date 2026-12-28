@@ -3,8 +3,7 @@ import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
-import { useModelName } from "../../queries/models";
+import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -20,6 +19,7 @@ import { useTapToShow } from "./tap-to-show";
 import { Tools } from "./tool";
 import { fold, Unfolded } from "./unfolded";
 import { VersionSteps } from "./versions";
+import { useWriterNames } from "./writers";
 
 /** What a call that was cut short shows in place of a result. */
 const STOPPED = JSON.stringify({ error: "Stopped" });
@@ -90,6 +90,10 @@ export function Reply(props: {
   id: string;
   message: ChatMessage;
   results: Map<string, string>;
+  /** Who wrote each call's prompts, by message:call as the results are. */
+  writers: Map<string, string[]>;
+  /** The models that wrote the reply, more than one where it switched part-way. */
+  models: string[];
   text: string;
   model?: string;
   ends: boolean;
@@ -109,17 +113,9 @@ export function Reply(props: {
   const regenerate = useRegenerate();
   const navigate = useNavigate();
   const tap = useTapToShow();
-  const chatModels = useChatModels();
-  const modelName = useModelName();
+  const names = useWriterNames();
   const me = useMe();
-  const name = () => {
-    const model = props.message.stats?.model;
-    return (
-      model &&
-      ((chatModels.isSuccess ? chatModels.data?.find((m) => m.id === model)?.name : undefined) ??
-        modelName(model))
-    );
-  };
+  const name = () => props.message.stats?.model && names(props.models);
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
@@ -135,6 +131,7 @@ export function Reply(props: {
           // A call a stop or restart cut short has no result, and waits for none once its reply ends.
           (props.busy && props.last ? undefined : STOPPED)
         }
+        writers={(call) => props.writers.get(`${props.message.id}:${call}`)}
         plan={
           props.plan?.startsWith(`${props.message.id}:`)
             ? props.plan.slice(`${props.message.id}:`.length)

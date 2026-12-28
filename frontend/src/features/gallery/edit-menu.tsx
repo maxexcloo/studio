@@ -115,8 +115,8 @@ export function useEditMenu(ctx: {
         ? templateGroups(
             ctx.templates().filter((t) => allows(t, "edit")),
             (t) => ({
-              onSelect: () => ctx.change(m, { template: t.id }),
-              several: each((x) => ctx.change(x, { template: t.id }, true)),
+              onSelect: () => ctx.change(m, { template: t.id, name: t.name }),
+              several: each((x) => ctx.change(x, { template: t.id, name: t.name }, true)),
             }),
           )
         : [],

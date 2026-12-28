@@ -161,3 +161,29 @@ func TestModelsCacheInvalidatesOnFleetWriteAndParsesCardFields(t *testing.T) {
 		t.Fatalf("expected /v1/models refresh after Reload, hits=%d", hits.Load())
 	}
 }
+
+func TestWritersNamesTheModelThatAnswered(t *testing.T) {
+	t.Parallel()
+	ctx, outer := WithWriters(t.Context())
+	say := func(ctx context.Context, model string, replies ...string) {
+		t.Helper()
+		if _, err := Write(ctx, nil, func(ctx context.Context, _ []ChatMessage) (string, error) {
+			NoteWriter(ctx, "asked")
+			NoteWriter(ctx, model)
+			reply := replies[0]
+			replies = replies[1:]
+			return reply, nil
+		}, func(*struct{ Text string }) string { return "" }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say(ctx, "first", `{"text":"a"}`)
+	inner, writers := WithWriters(ctx)
+	say(inner, "second", "no answer", `{"text":"b"}`)
+	if got := writers.All(); len(got) != 1 || got[0] != "second" || writers.Last() != "second" {
+		t.Errorf("the second call was answered by %v", got)
+	}
+	if got := outer.All(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		t.Errorf("both calls were answered by %v", got)
+	}
+}

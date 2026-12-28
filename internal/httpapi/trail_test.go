@@ -176,6 +176,23 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	if err != nil || *job.RequestSummary.Count != 2 || job.RequestSummary.Seed == nil || *job.RequestSummary.Seed != "7" {
 		t.Fatalf("the change's settings: %+v %v", job.RequestSummary, err)
 	}
+	// Each step keeps the path to its prompt, one that changes an earlier step's going on from there.
+	led := func(step trailStep) []string {
+		t.Helper()
+		h, err := f.DB.JobPromptHistory(t.Context(), 1, step.JobIDs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stepsOf(h.Before().Shown(func(string) string { return "Writer" }))
+	}
+	if got := led(step); !slices.Equal(got, []string{"asked", "iterate|Writer|" + change}) {
+		t.Fatalf("a change took %q", got)
+	}
+	further := `fixture:reply {"prompt":"a blue apple with wings at dusk"}`
+	next := ask("trail:one", map[string]any{"change": further, "basePrompt": step.Prompt})
+	if got := led(next); !slices.Equal(got, []string{"asked", "iterate|Writer|" + change, "iterate|Writer|" + further}) {
+		t.Fatalf("a change to that took %q", got)
+	}
 
 	varied := ask("trail:two", map[string]any{"vary": true, "title": "Vary"})
 	if varied.Error != "" || !varied.Varied || varied.Prompt != "a blue apple" || varied.Change != "Vary" || len(varied.JobIDs) != 4 {

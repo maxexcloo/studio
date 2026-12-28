@@ -13,7 +13,6 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
-import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
@@ -32,6 +31,7 @@ import {
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
+import { PromptHistory } from "./prompt-history";
 import { useUpscaleNames } from "./upscale";
 
 /** The item's details, once its versions and file first land, so nothing moves when they do. */
@@ -185,16 +185,11 @@ function Body(props: { item: StoreMedia }) {
       "Ran On",
       admin() && p().served && p().served !== props.item.model ? modelName(p().served!) : undefined,
     ],
-    ["Fallback", admin() ? props.item.fallback : undefined],
     ...settingRows(
       props.item,
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
     ),
   ];
-  const sentDiffers = () => {
-    const sent = p().sent?.trim();
-    return Boolean((sent && sent !== props.item.prompt.trim()) || p().sentNegative);
-  };
   const timing = () => timingRows(full());
   const timingSummary = () => timing().find(([label]) => label === "Total")?.[1];
   return (
@@ -257,22 +252,7 @@ function Body(props: { item: StoreMedia }) {
         <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
       <LoraSection title="Models & LoRAs" items={madeWith()} />
-      <Show when={sentDiffers()}>
-        <Section
-          collapsible
-          defaultOpen={false}
-          title="Sent Prompt"
-          copy={{ text: p().sent || props.item.prompt, label: "Copy Sent Prompt" }}
-        >
-          <LongText of={props.item.id}>{p().sent || props.item.prompt}</LongText>
-          <Show when={p().sentNegative}>
-            <LongText of={props.item.id} class="mt-2 text-muted">
-              <span class="text-foreground">Negative: </span>
-              {p().sentNegative}
-            </LongText>
-          </Show>
-        </Section>
-      </Show>
+      <PromptHistory steps={full().history} of={props.item.id} />
       <Show when={props.item.model}>
         <FactSection title="Generation" rows={generation()} />
       </Show>

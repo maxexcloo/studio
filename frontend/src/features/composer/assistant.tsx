@@ -1,5 +1,5 @@
 import { CircleMinus, PenLine, WandSparkles } from "lucide";
-import { flush, For, Show } from "solid-js";
+import { flush, For, Show, snapshot } from "solid-js";
 
 import { undoable } from "../../lib/undo";
 import { useAssistantModel } from "../../queries/composer";
@@ -23,6 +23,7 @@ import {
 import { draft, updateDraft } from "./draft";
 import { NEGATIVE, useEnhance } from "./enhance";
 import { aspectOf } from "./profile";
+import { shortened, stepped } from "./prompt-steps";
 import { busy, propose, setBusy } from "./proposal";
 import { useGenerate } from "./submit";
 
@@ -42,7 +43,7 @@ function Tools() {
   const review = useReviewFirst();
   const current = gen.current;
   const model = useAssistantModel();
-  const change = (ask: { change?: string; templateId?: string }) =>
+  const change = (ask: { change?: string; templateId?: string }, name = ask.change) =>
     askChange(model(), current(), ask, (out) => {
       // A template made for one screen brings its shape.
       const [w = 0, h = 0] = (out.size ?? "").split("x").map(Number);
@@ -51,6 +52,7 @@ function Tools() {
       applyPatch(out.patch ?? {}, {
         review: review.first() || gen.reasons().length > 0,
         summary: out.summary,
+        made: { step: "changed", model: out.writer, detail: shortened(name) },
       });
       // With Check Prompt First off the change runs at once.
       if (!review.first()) {
@@ -70,10 +72,20 @@ function Tools() {
           close();
           void assist("Writing Negative…", draftInput("negative", model(), current()), (out) => {
             if (!out.text) return;
-            const before = draft().negative;
-            updateDraft({ negative: out.text.trim() });
-            if (before.trim())
-              undoable("Negative prompt replaced.", () => updateDraft({ negative: before }));
+            const { negative, prompt, history } = snapshot(draft()),
+              written = out.text.trim();
+            updateDraft({
+              negative: written,
+              history: prompt.trim()
+                ? stepped(
+                    { negative, prompt, history },
+                    { step: "negative", model: out.writer },
+                    { negative: written },
+                  )
+                : undefined,
+            });
+            if (negative.trim())
+              undoable("Negative prompt replaced.", () => updateDraft({ negative, history }));
           });
         }}
       >
@@ -139,7 +151,10 @@ function Tools() {
                 <Ideas
                   model={model()}
                   pick={(idea, label) => {
-                    propose(idea, label);
+                    propose(idea, {
+                      summary: label,
+                      made: { step: "written", detail: label },
+                    });
                     close();
                   }}
                 />
@@ -147,9 +162,9 @@ function Tools() {
             >
               <Templates
                 mode={changeMode(current())}
-                pick={(templateId) => {
+                pick={(templateId, name) => {
                   close();
-                  void change({ templateId });
+                  void change({ templateId }, name);
                 }}
               />
               <Choice

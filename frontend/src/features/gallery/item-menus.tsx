@@ -37,7 +37,13 @@ import { askMask } from "../composer/mask-ask";
 import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
 import { useSaveAsRecipe } from "../composer/recipes";
 import { newTrailPath } from "../iterate/shown";
-import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
+import {
+  asked,
+  proposeChange,
+  queueChange,
+  useReviewFirst,
+  type ChangeAsk,
+} from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";
 import { useFindSimilar } from "./find-similar";
@@ -49,7 +55,7 @@ import {
   type useItemJobs,
 } from "./item-jobs";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
-import { reviewPrompt } from "./review-prompt";
+import { type Checked, reviewPrompt } from "./review-prompt";
 import { chatOf, ofChats, stacked } from "./stack";
 import { openReview, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
@@ -128,8 +134,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           enhance: OFF,
           enhanceAddOns: enhance.addOnsFallback().filter((a) => a === GUIDES),
         };
-        for (const prompt of list)
-          await again(m, { ...baseOpts, prompt, ...(list.length > 1 ? { count: 1 } : {}) });
+        for (const checked of list)
+          await again(m, { ...baseOpts, ...checked, ...(list.length > 1 ? { count: 1 } : {}) });
       },
       settings: () => recreating(m),
     });
@@ -139,13 +145,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
-    const runOne = (prompt: string) =>
-      m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
-    const run = async (list: string[]) => {
-      for (const prompt of list) await runOne(prompt);
+    const run = async (list: Checked[]) => {
+      for (const { prompt, history } of list)
+        await (m.kind === "video"
+          ? jobs.editClip(m, prompt, generationModel!, history)
+          : edit(m, prompt, history));
     };
     if (!model || !writing()) {
-      if ("change" in ask) void run(splitLines(ask.change));
+      if ("change" in ask) void run(splitLines(ask.change).map((prompt) => ({ prompt })));
       return;
     }
     if (review.first() && !now)
@@ -160,7 +167,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       "edit",
       api.request("POST /api/plugins/chat/edit", {
         body: {
-          ...ask,
+          ...asked(ask),
           context: contextOf(m),
           id: m.id,
           mode: "edit",
