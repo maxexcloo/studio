@@ -82,6 +82,7 @@ struct TrailView: View {
         }
       }
     }
+    .menuBar { rows }
     .task {
       if model == nil { model = TrailModel(id: id, session: session) }
       await model?.load()
@@ -103,6 +104,21 @@ struct TrailView: View {
     } message: {
       Text("Delete every picture in this iterate? This can't be undone.")
     }
+  }
+
+  private var rows: [MenuGroup] {
+    var groups = [MenuGroup(rows: [.button("New Session", "plus") { go(Trail.fresh()) }])]
+    guard let trail, trail.first != nil else { return groups }
+    groups.append(
+      MenuGroup(rows: [
+        .button(trail.pinned ? "Unpin" : "Pin", trail.pinned ? "pin.slash" : "pin") { Task { await store.pin(trail) } },
+        .button("Rename…", "pencil") { name = trail.name; renaming = true },
+        .button("Show in Gallery", "photo.on.rectangle.angled") {
+          router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
+        },
+      ]))
+    if !store.writing(id) { groups.append(MenuGroup(rows: [.button("Delete…", "trash", destructive: true) { deleting = true }])) }
+    return groups
   }
 
   /// Asks before deleting, beside what goes.
