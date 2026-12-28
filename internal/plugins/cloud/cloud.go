@@ -259,8 +259,11 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 // limited reports whether a job runs locally once the provider's quota is nearly used: work Chat,
 // MCP and Dream start does. What a person starts from Studio's screens (the composer, an item's
 // Animate or Recreate, Compare) runs on the cloud model they chose, and falls back only when the
-// provider's account or billing limit is reached or its retries are spent.
-func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin) }
+// provider's account or billing limit is reached or its retries are spent. So does a liked draft's
+// upgrade, as another model would make another picture.
+func limited(j store.Job) bool {
+	return !j.Unseen() && slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin)
+}
 
 type generationModels struct {
 	Data []generationModel `json:"data"`

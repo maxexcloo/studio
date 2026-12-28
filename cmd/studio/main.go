@@ -289,12 +289,12 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Version: version,
 		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
 	}
+	idleFor := time.Duration(pace.IdleMinutes) * time.Minute
+	if idleFor <= 0 {
+		idleFor = 5 * time.Minute
+	}
 	var upd *updater.Updater
 	if exePath != "" {
-		idleFor := time.Duration(pace.IdleMinutes) * time.Minute
-		if idleFor <= 0 {
-			idleFor = 5 * time.Minute
-		}
 		upd = updater.Detect(updater.Options{
 			ExecutablePath: exePath,
 			Version:        version,
@@ -363,6 +363,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })
 	}
+	tasks.Go("upgrade liked drafts", func() { jobs.RunUpgrades(ctx, idleFor) })
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })

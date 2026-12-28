@@ -116,9 +116,6 @@ func (s *service) pick(ctx context.Context, a store.Account, in pickForm) (plugi
 	}
 	for _, m := range changed {
 		store.MediaVerdict.Publish(s.Publish, a.ID, m)
-		if m.Verdict == "star" {
-			s.Queue.PromoteLiked(ctx, a, m.ID)
-		}
 	}
 	s.changed(a.ID, in.ID, "picked")
 	return plugin.None{}, nil

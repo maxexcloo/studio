@@ -92,7 +92,8 @@ func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 		if id == 5 {
 			account = 2
 		}
-		if got, err := db.IsDraft(ctx, account, id); err != nil || got != want {
+		var got bool
+		if err := db.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE account_id=? AND id=?", account, id).Scan(&got); err != nil || got != want {
 			t.Errorf("image %d: draft %v, %v; want %v", id, got, err, want)
 		}
 	}

@@ -27,7 +27,7 @@ const DRAFT_MINS: Array<{ value: string; label: string; description: string }> =
 ];
 
 const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
-  { value: "upscale", label: "Upscale Liked", description: "Upscale drafts when liked." },
+  { value: "upscale", label: "Upscale Liked", description: "Upscale liked drafts." },
   { value: "remake", label: "Native Remake", description: "Remake drafts at full size." },
 ];
 

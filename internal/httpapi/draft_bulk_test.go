@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +23,46 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// upgrade has Studio upgrade what is owed as if it were idle, returning the upgrade it started once
+// that finished, or a zero job for none.
+func upgrade(t *testing.T, f apitest.Fixture) store.Job {
+	t.Helper()
+	latest := func() (id int64, status string) {
+		t.Helper()
+		err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "SELECT id,status FROM jobs WHERE "+store.UpgradeJobSQL+" ORDER BY id DESC LIMIT 1").Scan(&id, &status)
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal(err)
+		}
+		return id, status
+	}
+	before, _ := latest()
+	if err := f.Queue.UpgradeLiked(t.Context(), 0); err != nil {
+		t.Fatal(err)
+	}
+	id, status := latest()
+	if id == before {
+		return store.Job{}
+	}
+	for deadline := time.Now().Add(10 * time.Second); status != "done"; _, status = latest() {
+		if time.Now().After(deadline) {
+			t.Fatalf("the upgrade is still %s", status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	job, err := f.DB.Job(t.Context(), 1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return job
+}
+
+func rate(t *testing.T, f apitest.Fixture, id int64, verdict string) {
+	t.Helper()
+	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", id), fmt.Sprintf(`{"verdict":%q}`, verdict), nil, 200).Body.Close()
+}
 
 func TestDraftBulkImagesUpscale(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
@@ -52,25 +94,58 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 		t.Fatalf("run below threshold should keep full size: %+v %v", single.Settings.Size, err)
 	}
 
-	// Liking a bulk draft queues one upscale attached to the item.
-	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", draft.ID), `{"verdict":"star"}`, nil, 200).Body.Close()
-	var up store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &up); err != nil || up.Kind != "upscale" || up.ParentID == nil || *up.ParentID != draft.ID {
-		t.Fatalf("liked bulk draft should queue an upscale: %+v %v", up, err)
+	// Liking a bulk draft queues nothing. Studio upscales it once idle, telling nobody.
+	rate(t, f, draft.ID, "star")
+	if err := f.Queue.UpgradeLiked(t.Context(), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, err := f.DB.Unfinished(t.Context()); err != nil || len(jobs) != 0 {
+		t.Fatalf("a like started work at once: %+v %v", jobs, err)
+	}
+	up := upgrade(t, f)
+	if up.Kind != "upscale" || up.ParentID == nil || *up.ParentID != draft.ID || !up.Background() {
+		t.Fatalf("an idle Studio should upscale a liked draft: %+v", up)
 	}
 	upgraded, err := f.DB.Media(t.Context(), 1, draft.ID)
-	if err != nil || upgraded.UpscaleID == nil || *upgraded.UpscaleID != up.Results[0].ID {
+	if err != nil || upgraded.UpscaleID == nil {
 		t.Fatalf("liked bulk draft should hold its upscale: %+v %v", upgraded, err)
 	}
+	if jobs, err := f.DB.ListJobs(t.Context(), 1, 0, math.MaxInt64, 10); err != nil || slices.ContainsFunc(jobs, store.Job.Unseen) {
+		t.Fatalf("an upgrade is listed: %+v %v", jobs, err)
+	}
 
-	// Un-liking and re-liking the same draft must not queue a second upscale.
-	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", draft.ID), `{"verdict":"neutral"}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", draft.ID), `{"verdict":"star"}`, nil, 200).Body.Close()
-	var upscales int
-	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), `SELECT count(*) FROM jobs WHERE kind='upscale' AND parent_id=?`, draft.ID).Scan(&upscales)
-	}); err != nil || upscales != 1 {
-		t.Fatalf("expected 1 upscale job, got %d (%v)", upscales, err)
+	// Liked again, it isn't upscaled again.
+	rate(t, f, draft.ID, "neutral")
+	rate(t, f, draft.ID, "star")
+	if again := upgrade(t, f); again.ID != 0 {
+		t.Fatalf("a draft was upscaled twice: %+v", again)
+	}
+
+	// One no longer liked, hidden, deleted or liked over a week ago is owed nothing, and one whose
+	// upgrade failed waits for a new like.
+	for n, change := range []string{"UPDATE media SET hidden=1 WHERE id=?", "UPDATE media SET deleted_at=1 WHERE id=?",
+		fmt.Sprintf("UPDATE media_verdicts SET created_at=%d WHERE media_id=?", time.Now().AddDate(0, 0, -8).UnixMilli())} {
+		id := bulk.Results[n+1].ID
+		rate(t, f, id, "star")
+		apitest.Exec(t, f, change, id)
+	}
+	rate(t, f, bulk.Results[4].ID, "star")
+	rate(t, f, bulk.Results[4].ID, "neutral")
+	failed := bulk.Results[5].ID
+	rate(t, f, failed, "star")
+	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,parent_id,origin,origin_ref)
+		VALUES (1,'upscale','m','{}','failed',?,0,?,'dream','draft')`, time.Now().UnixMilli(), failed)
+	if up := upgrade(t, f); up.ID != 0 {
+		t.Fatalf("a draft owed nothing was upgraded: %+v", up)
+	}
+	if state, err := f.DB.QueueState(t.Context(), 1); err != nil || state.Failed != 0 {
+		t.Fatalf("a failed upgrade is counted: %+v %v", state, err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	rate(t, f, failed, "neutral")
+	rate(t, f, failed, "star")
+	if up := upgrade(t, f); up.ParentID == nil || *up.ParentID != failed {
+		t.Fatalf("a draft liked anew was not tried again: %+v", up)
 	}
 }
 
@@ -114,15 +189,15 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 		t.Fatalf("high-res model bulk draft should scale to 1K: %+v %v", draft.Settings.Size, err)
 	}
 
-	// Liking the draft queues a native higher-res remake with the same seed.
-	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", draft.ID), `{"verdict":"star"}`, nil, 200).Body.Close()
-	var remake store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &remake); err != nil || remake.Kind != "image" || remake.Action != "recreate" || remake.ParentID == nil || *remake.ParentID != draft.ID {
-		t.Fatalf("liked draft should queue a native remake: %+v %v", remake, err)
+	// Liking the draft has Studio remake it larger with the same seed, as the composer's.
+	rate(t, f, draft.ID, "star")
+	remake := upgrade(t, f)
+	if remake.Kind != "image" || remake.Action != "recreate" || remake.ParentID == nil || *remake.ParentID != draft.ID {
+		t.Fatalf("a liked draft should be remade: %+v", remake)
 	}
 	remade, err := f.DB.Media(t.Context(), 1, remake.Results[0].ID)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || remade.Origin != store.OriginComposer || remade.OriginRef != "" {
+		t.Fatalf("a remade draft is marked: %+v %v", remade, err)
 	}
 	w, h := radiance.Size(remade.Settings.Size)
 	if w*h <= 1024*1024 || remade.Settings.Seed == nil || *remade.Settings.Seed != 42 {
@@ -137,13 +212,10 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &edits); err != nil || len(edits.Results) != 10 {
 		t.Fatalf("bulk edit: %+v %v", edits, err)
 	}
-	like := func(n int) (up store.Job) {
+	like := func(n int) store.Job {
 		t.Helper()
-		apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", edits.Results[n].ID), `{"verdict":"star"}`, nil, 200).Body.Close()
-		if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &up); err != nil {
-			t.Fatal(err)
-		}
-		return up
+		rate(t, f, edits.Results[n].ID, "star")
+		return upgrade(t, f)
 	}
 	again := like(0)
 	if again.Kind != "image" || len(again.Results) != 1 {
@@ -176,10 +248,10 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &bulk2); err != nil || len(bulk2.Results) != 10 {
 		t.Fatalf("1K bulk draft job: %+v %v", bulk2, err)
 	}
-	apitest.Request(t, f2, "PUT", fmt.Sprintf("/api/media/%d/verdict", bulk2.Results[0].ID), `{"verdict":"star"}`, nil, 200).Body.Close()
-	var fallback store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &fallback); err != nil || fallback.Kind != "upscale" || fallback.ParentID == nil || *fallback.ParentID != bulk2.Results[0].ID {
-		t.Fatalf("1K model remake should fall back to upscale: %+v %v", fallback, err)
+	rate(t, f2, bulk2.Results[0].ID, "star")
+	fallback := upgrade(t, f2)
+	if fallback.Kind != "upscale" || fallback.ParentID == nil || *fallback.ParentID != bulk2.Results[0].ID {
+		t.Fatalf("1K model remake should fall back to upscale: %+v", fallback)
 	}
 }
 
@@ -226,7 +298,6 @@ func TestDraftBulkImagesDraftsAScoutedMatrixAlike(t *testing.T) {
 	}
 	// Liking a scout upgrades it, though its round alone is no bulk run.
 	var scout int64
-	var upscales int
 	for deadline := time.Now().Add(10 * time.Second); scout == 0; time.Sleep(10 * time.Millisecond) {
 		err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 			return tx.QueryRowContext(t.Context(), `SELECT m.id FROM media m JOIN comparison_variants v ON v.job_id=m.job_id
@@ -236,11 +307,16 @@ func TestDraftBulkImagesDraftsAScoutedMatrixAlike(t *testing.T) {
 			t.Fatalf("the first scout didn't finish: %v", err)
 		}
 	}
-	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", scout), `{"verdict":"star"}`, nil, 200).Body.Close()
-	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), `SELECT count(*) FROM jobs WHERE kind='upscale' AND parent_id=?`, scout).Scan(&upscales)
-	}); err != nil || upscales != 1 {
-		t.Fatalf("a liked scout should queue its upscale: %d %v", upscales, err)
+	rate(t, f, scout, "star")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if left, err := f.DB.Unfinished(t.Context()); err != nil || time.Now().After(deadline) {
+			t.Fatalf("the comparison didn't finish: %d left, %v", len(left), err)
+		} else if len(left) == 0 {
+			break
+		}
+	}
+	if up := upgrade(t, f); up.Kind != "upscale" || *up.ParentID != scout {
+		t.Fatalf("a liked scout was not upscaled: %+v", up)
 	}
 	// One that failed runs again at the same size.
 	apitest.Exec(t, f, `UPDATE jobs SET status='failed' WHERE id=(SELECT job_id FROM comparison_variants WHERE position=0)`)
@@ -251,7 +327,7 @@ func TestDraftBulkImagesDraftsAScoutedMatrixAlike(t *testing.T) {
 }
 
 // A request split across calls drafts as one, and its images stay drafts whatever the setting is
-// later, so every way to like one upgrades it, once.
+// later, so every way to like one has Studio upgrade it.
 func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
@@ -278,7 +354,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 	}
 	upgraded := func(how string, id int64) {
 		t.Helper()
-		if up := finished("upscale"); up.ParentID == nil || *up.ParentID != id {
+		if up := upgrade(t, f); up.ParentID == nil || *up.ParentID != id {
 			t.Fatalf("%s: liked draft %d but upscaled %+v", how, id, up)
 		}
 	}
@@ -308,6 +384,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 	upgraded("a selection's like", drafts[1])
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"wind","references":[{"id":%d,"role":"start"}]}}`,
 		radiancefake.VideoModel, drafts[2]), nil, 202).Body.Close()
+	finished("video")
 	upgraded("animating", drafts[2])
 
 	comparison := apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
@@ -319,10 +396,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/plugins/compare/comparisons/%d/winner", comparison.ID), fmt.Sprintf(`{"mediaId":%d}`, side), nil, 204).Body.Close()
 	upgraded("a comparison's pick", side)
 
-	var upscales int
-	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM jobs WHERE kind = 'upscale'").Scan(&upscales)
-	}); err != nil || upscales != 4 {
-		t.Fatalf("four liked drafts made %d upscales: %v", upscales, err)
+	if up := upgrade(t, f); up.ID != 0 {
+		t.Fatalf("an upgraded draft was upgraded again: %+v", up)
 	}
 }

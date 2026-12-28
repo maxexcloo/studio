@@ -22,6 +22,9 @@ func TestOnlyAgentsWorkIsLimited(t *testing.T) {
 			t.Errorf("origin %q limited %v, want %v", origin, got, want)
 		}
 	}
+	if limited(store.Job{Origin: store.UpgradeOrigin.Kind, OriginRef: store.UpgradeOrigin.Ref}) {
+		t.Error("a liked draft's upgrade left its model")
+	}
 }
 
 func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {

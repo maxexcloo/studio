@@ -144,7 +144,7 @@ func (s *service) runSeconds(ctx context.Context, kind string) (float64, error) 
 	var n int
 	var seconds float64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT count(*),coalesce(avg(updated_at-started_at),0)/1000.0 FROM jobs WHERE origin='dream' AND kind=?
+		return tx.QueryRowContext(ctx, `SELECT count(*),coalesce(avg(updated_at-started_at),0)/1000.0 FROM jobs WHERE origin='dream' AND NOT `+store.UpgradeJobSQL+` AND kind=?
 			AND provider='radiance' AND status='done' AND updated_at-started_at<3600000 AND created_at>=?`, kind, time.Now().AddDate(0, 0, -estimateDays).UnixMilli()).Scan(&n, &seconds)
 	})
 	if n < estimateAfter {

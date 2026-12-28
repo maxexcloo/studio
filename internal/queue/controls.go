@@ -490,6 +490,7 @@ func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position i
 	}
 	waiting, err := q.db.MoveWaiting(ctx, account, ids, position)
 	if err == nil {
+		waiting = slices.DeleteFunc(waiting, store.Job.Unseen)
 		q.Annotate(ctx, waiting)
 		store.QueueMoved.Publish(q.hub.Publish, account, waiting)
 	}
@@ -501,7 +502,7 @@ func (q *Queue) CancelWaiting(ctx context.Context, account int64) ([]store.Job, 
 	if err != nil {
 		return nil, err
 	}
-	return q.cancelEach(ctx, account, list, true)
+	return q.cancelEach(ctx, account, slices.DeleteFunc(list, store.Job.Unseen), true)
 }
 
 // CancelWaitingFrom stops the account's waiting jobs that one origin asked for, such as a conversation.

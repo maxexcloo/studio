@@ -7,6 +7,12 @@ var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", 
 // OriginComposer is the origin of work Studio's own screens start.
 const OriginComposer = "composer"
 
+// UpgradeOrigin marks the job upgrading a liked draft. The queue treats it as Dream's work, while
+// what it makes is the composer's, as the draft it came from. UpgradeJobSQL matches it.
+var UpgradeOrigin = Origin{Kind: "dream", Ref: "draft"}
+
+const UpgradeJobSQL = "(origin = 'dream' AND origin_ref = 'draft')"
+
 // imported is every item brought in from outside Studio rather than generated here; it stays out
 // of the default gallery unless asked for.
 const imported = "(origin IN ('upload','share','import','civitai','reddit'))"

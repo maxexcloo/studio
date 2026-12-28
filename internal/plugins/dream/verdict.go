@@ -166,16 +166,12 @@ func (s *service) verdict(ctx context.Context, a store.Account, in feedback) (pl
 	})
 	if err == nil {
 		s.decided(a.ID, in.ID, in.Action, outcome)
-		if s.Queue != nil {
-			s.Queue.PromoteLiked(ctx, a, outcome.liked...)
-		}
 	}
 	return plugin.None{}, err
 }
 
 type decision struct {
 	kept      []int64
-	liked     []int64
 	variation int64
 	// character is whom a character card's verdict saved.
 	character *store.Character
@@ -242,7 +238,6 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 			out.kept = append(out.kept, media)
 		}
 		if ch.verdict == "like" {
-			out.liked = append(out.liked, media)
 			if liked == 0 {
 				liked = media
 			}
@@ -347,35 +342,42 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 	if err != nil || len(candidates) == 0 {
 		return err
 	}
-	options, err := s.Queue.UpscaleOptions(ctx, a)
-	if err != nil {
-		slog.Warn("Dream could not read the upscalers for kept results", "account", a.ID, "error", err)
-		return nil
-	}
 	for _, media := range candidates {
 		item, err := s.Store.Media(ctx, a.ID, media)
 		if err != nil {
 			continue
 		}
-		request, scale := json.RawMessage(`{}`), 2
+		size := ""
 		switch {
 		case state.Effective.UpscaleKept == "4x":
-			request, scale = json.RawMessage(`{"scale":4}`), 4
+			size = "4x"
 		case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
-			request, scale = json.RawMessage(`{"target":4096}`), 0
+			size = "4096"
 		}
-		engine, ok := options.Engine(item.Kind == "video", scale)
-		if !ok {
-			continue
-		}
-		id := media
-		job := store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id, Origin: "dream"}
-		if _, err := s.Queue.Admit(ctx, a, job); err != nil {
+		started, err := s.Queue.UpscaleIdle(ctx, a, item, size, "")
+		if err != nil {
 			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
 		}
-		return nil
+		if err != nil || started {
+			return nil
+		}
 	}
 	return nil
+}
+
+// holdsUpgrades reports whether the upgrades of an account's liked drafts wait for Dream's hours, as
+// they do only where Dream runs for it.
+func (s *service) holdsUpgrades(ctx context.Context, a store.Account) bool {
+	if s.hours.Next(time.Now()).IsZero() || !a.Access.Features["dream"] {
+		return false
+	}
+	var state accountState
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		state, err = s.readState(ctx, tx, a)
+		return err
+	})
+	return err != nil || !state.Paused
 }
 
 func (s *service) teaching(ctx context.Context, tx *sql.Tx, account int64, project bool) (bool, error) {

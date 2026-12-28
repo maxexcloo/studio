@@ -166,6 +166,34 @@ func (q *Queue) upscaleAfter(job store.Job) {
 	}
 }
 
+// UpscaleIdle queues an upscale of item to size, as afterSize reads it, as Dream's work under ref. It
+// reports false for an item already that large, or that no upscaler takes.
+func (q *Queue) UpscaleIdle(ctx context.Context, a store.Account, item store.Media, size, ref string) (bool, error) {
+	request, err := afterSize(size)
+	if err != nil {
+		return false, err
+	}
+	scale := request.factor()
+	if request.Target != 0 {
+		if request.Target <= max(item.Width, item.Height) {
+			return false, nil
+		}
+		// A target needs whichever scale reaches it, so any upscaler may do.
+		scale = 0
+	}
+	options, err := q.UpscaleOptions(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	engine, ok := options.Engine(item.Kind == "video", scale)
+	if !ok {
+		return false, nil
+	}
+	body, _ := json.Marshal(request)
+	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: store.UpgradeOrigin.Kind, OriginRef: ref})
+	return err == nil, err
+}
+
 // afterSize is a draft then upscale's size as an upscale request: "2x" or "4x" grows the image that
 // many times, a long side such as "2048" reaches it, and none is 2×.
 func afterSize(size string) (upscaleInput, error) {
