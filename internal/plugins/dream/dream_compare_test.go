@@ -308,10 +308,27 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		}
 	}
 	apitest.Request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
-	discards := apitest.ReadJSON[struct{ Results []struct{ Key string } }](t, apitest.Request(t, f, "GET", dreamAPI+"/past?kind=image&choice=discarded", "", nil, 200))
-	if len(discards.Results) == 0 || !strings.HasPrefix(discards.Results[0].Key, fmt.Sprintf("next:%020d:", items[0].ID)) {
-		t.Fatalf("Past did not list the disliked card as discarded: %+v", discards)
+	discarded := items[0].Jobs[0]
+	listed := func(query string) []store.Media {
+		return apitest.ReadJSON[struct{ Items []store.Media }](t, apitest.Request(t, f, "GET", "/api/media?discards=1&"+query, "", nil, 200)).Items
 	}
+	if got := listed("kind=image"); len(got) == 0 || got[0].ID != discarded.Media[0].ID || got[0].Discard != "" {
+		t.Fatalf("Discards did not list the disliked card: %+v", got)
+	}
+	// The gallery's own search and filters narrow them, and its counts are theirs alone.
+	for _, query := range []string{"kind=video", "q=nothingnamesthis", "model=nobody"} {
+		if got := listed(query); len(got) != 0 {
+			t.Errorf("Discards narrowed by %s listed %+v", query, got)
+		}
+	}
+	if got := listed("model=" + discarded.Model); len(got) == 0 {
+		t.Error("Discards narrowed by a model lost what it made")
+	}
+	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?discards=1&kind=image", "", nil, 200))
+	if len(facets.Models) != 1 || facets.Models[0].Value != discarded.Model || facets.Models[0].Count != len(listed("kind=image")) {
+		t.Errorf("Discards' filters should count only discards: %+v", facets.Models)
+	}
+	apitest.Request(t, f, "GET", "/api/gallery/export?discards=1", "", nil, 400).Body.Close()
 	kept := dreamCards(t, f)[0].ID
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
 	apitest.Request(t, f, "GET", dreamAPI+"/like-rates", "", nil, 200).Body.Close()

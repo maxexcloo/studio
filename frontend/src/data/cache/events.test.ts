@@ -418,3 +418,12 @@ test("media.embedded refreshes description counts and similarity searches, not p
   expect(client.getQueryState(keys.media({ q: "harbour" }))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(false);
 });
+
+test("only the server adds to Discards, and a kept one leaves them", () => {
+  const discards: MediaFilter = { discards: "1" };
+  const client = seed([discards], pages([[media(5, { hidden: true })]]));
+  send(client, { payload: media(9), type: "media.created" });
+  expect(ids(client, keys.media(discards))).toEqual([[5]]);
+  send(client, { payload: media(5), type: "media.verdict" });
+  expect(ids(client, keys.media(discards))).toEqual([[]]);
+});

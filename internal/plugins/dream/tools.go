@@ -205,7 +205,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "variations":
 		return guard(s.variations)(ctx, a, variationsForm{memberForm{card, args.Media}, args.Count})
 	case "discards":
-		return guard(s.past)(ctx, a, pastQuery{Kind: cmp.Or(args.Kind, "image"), Choice: "discarded", Cursor: args.Cursor})
+		return guard(s.past)(ctx, a, pastQuery{Kind: cmp.Or(args.Kind, "image"), Cursor: args.Cursor})
 	case "undo":
 		if args.Proposal != 0 {
 			return guard(s.undoProposal)(ctx, a, proposal)

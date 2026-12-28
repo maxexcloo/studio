@@ -32,7 +32,7 @@ type timelineQuery struct {
 }
 
 func (a API) timeline(ctx context.Context, account store.Account, in timelineQuery) ([]store.GalleryPeriod, error) {
-	filter, err := a.parseGallery(ctx, in.filterQuery)
+	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	zone, zoneErr := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	period := cmp.Or(in.Period, "day")
 	if err != nil || zoneErr != nil || !store.ValidPeriod(period) || !store.ChronologicalSort(filter.Sort) {
@@ -58,7 +58,7 @@ func (a API) pageCounts(ctx context.Context, account store.Account, in kindQuery
 }
 
 func (a API) facets(ctx context.Context, account store.Account, in filterQuery) (store.GalleryFacets, error) {
-	filter, err := a.parseGallery(ctx, in)
+	filter, err := a.parseGallery(ctx, account.ID, in)
 	if err != nil {
 		return store.GalleryFacets{}, plugin.ToolError{Message: "Invalid gallery filter"}
 	}
@@ -124,7 +124,7 @@ type tagQuery struct {
 
 // tags finds the tags a search names among the items a filter keeps, most used first.
 func (a API) tags(ctx context.Context, account store.Account, in tagQuery) ([]store.FacetValue, error) {
-	filter, err := a.parseGallery(ctx, in.filterQuery)
+	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	if err != nil {
 		return nil, plugin.ToolError{Message: "Invalid gallery filter"}
 	}

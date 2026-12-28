@@ -36,7 +36,7 @@ export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long" | "extended";
 
 export type Choices = Record<Facet, string[]> & {
-  /** One of `VIEWS` (`link.ts`), or collection:<id>. */
+  /** One of `VIEWS` (`link.ts`), or collection:<id>; Discards' is All or the one kind it lists. */
   view: string;
   q: string;
   sort: Sort;
@@ -143,12 +143,12 @@ const FILTERS = [
   ...FACETS,
 ] as const;
 /** The filters the page starts with: Review deals unrated, unviewed items; the rest, everything. */
-const unfiltered = (kind: Kind) => {
+const unfiltered = (kind: Scope) => {
   const start = inReview(kind) ? reviewing() : fresh();
   return Object.fromEntries(FILTERS.map((k) => [k, start[k]])) as Partial<Choices>;
 };
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
-export const clearFilters = (kind: Kind, q = "") =>
+export const clearFilters = (kind: Scope, q = "") =>
   choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
 /**
  * Turns the gallery to All with only the filters in `patch`, out of Review, whose own filters it
@@ -166,12 +166,12 @@ export const showAll = (kind: Kind, patch: Partial<Choices> = {}) => {
   });
 };
 /** Whether the view is an origin already (Dream, Civitai, Reddit), so Origin neither shows nor counts there. */
-export const viewIsOrigin = (c: Choices) =>
+export const viewIsOrigin = (c: Pick<Choices, "view">) =>
   c.view === "dream" || c.view === "civitai" || c.view === "reddit";
 /** Whether the view is a rating already (Liked, Disliked), so Rating neither shows nor counts there. */
 export const viewIsRating = (c: Choices) => c.view === "liked" || c.view === "disliked";
 /** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
-export const filtersChanged = (kind: Kind) => {
+export const filtersChanged = (kind: Scope) => {
   const start = unfiltered(kind);
   const c = choices(kind);
   // View › Liked and Disliked are ratings already, so Rating neither shows nor counts there.
@@ -194,6 +194,8 @@ export type Transient = {
   set?: { id: number; title: string; from?: string };
   /** The items that look most like these taken together, closest first. */
   similar?: { ids: number[]; title: string };
+  /** Review deals only what a collection, search, filters or view listed, as `title` names it. */
+  within?: { view: string; q: string; title: string };
   /** The filters or search came with a link, as a model's from Details, until one is changed by hand. */
   filtered?: boolean;
   /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
@@ -201,7 +203,7 @@ export type Transient = {
   /** Review deals only this run or thread; what leaving it puts back. */
   review?: Under;
 };
-/** The gallery as it was beneath a Review narrowed to one run or chat. */
+/** The gallery as it was beneath a narrowed Review. */
 type Under = {
   view: string;
   /** Review's own filters and sort, which the narrowed Review starts afresh. */
@@ -211,15 +213,16 @@ type Under = {
   arrived: boolean;
   before?: Choices;
 };
-const hasNarrowing = (t: Transient) => !!(t.set || t.ids || t.thread || t.similar || t.filtered);
+const hasNarrowing = (t: Transient) =>
+  !!(t.set || t.ids || t.thread || t.similar || t.within || t.filtered);
 const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */
-const before: Partial<Record<Kind, Choices>> = {};
+const before: Partial<Record<Scope, Choices>> = {};
 const arrivals = perKind(() => createSignal(false));
 /** Whether the gallery was narrowed from elsewhere, as by a link from Chat or Details: its chips lead with Back. */
-export const arrived = (kind: Kind) => arrivals[kind][0]() && narrowedWithEntry(kind);
+export const arrived = (kind: Scope) => arrivals[kind][0]() && narrowedWithEntry(kind);
 /** Drops a narrowing made from elsewhere, putting back the choices it cleared. */
-export function unnarrow(kind: Kind) {
+export function unnarrow(kind: Scope) {
   const was = before[kind];
   const { review } = transient(kind);
   setTransient(kind, review?.transient ?? {});
@@ -232,9 +235,9 @@ export function unnarrow(kind: Kind) {
   before[kind] = review.before;
   floors[kind] = review.floor;
 }
-export const transient = (kind: Kind) => transients[kind][0]();
+export const transient = (kind: Scope) => transients[kind][0]();
 /** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
-export const setTransient = (kind: Kind, t: Transient) => {
+export const setTransient = (kind: Scope, t: Transient) => {
   const kept = Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient;
   const { review } = transient(kind);
   if (!hasNarrowing(kept)) {
@@ -247,14 +250,14 @@ export const setTransient = (kind: Kind, t: Transient) => {
   transients[kind][1](kept);
 };
 /** Whether a narrowing holds a place in history (`memory.ts`). */
-export const narrowedWithEntry = (kind: Kind) => hasNarrowing(transient(kind));
+export const narrowedWithEntry = (kind: Scope) => hasNarrowing(transient(kind));
 const piles = perKind(() => createSignal<StoreMedia>());
 /** The folded run or chat each gallery has dealt out in place (View › Runs, View › Chats), until it folds. */
 export const pile = (kind: Kind) => piles[kind][0]();
 /** Deals `m` out in place, folding any other, or folds the gallery's pile without one. */
 export const setPile = (kind: Kind, m?: StoreMedia) => piles[kind][1](m);
 /** The depth in history of the entry each gallery's narrowing lives on. */
-export const floors: Partial<Record<Kind, number>> = {};
+export const floors: Partial<Record<Scope, number>> = {};
 /** The galleries whose narrowing comes with a navigation, and so shares its entry. */
 export const riding = new Set<Kind>();
 /** The narrowing about to be set shares the entry of a navigation `steps` entries on. */
@@ -281,11 +284,11 @@ export function openNarrowed(navigate: (to: string) => void, kind: Kind, narrowi
   navigate(GALLERIES[kind]);
 }
 /**
- * Narrows Review to the run or thread in `t`, at its default filters. `steps` is as `ride`'s when it
+ * Narrows Review to what `t` holds, at its default filters but for `filters`. `steps` is as `ride`'s when it
  * comes with a navigation; made on the gallery itself it takes an entry of its own. Either way Back
  * puts the gallery and Review back as they were.
  */
-function narrowReview(kind: Kind, t: Transient, steps?: 0 | 1) {
+function narrowReview(kind: Kind, t: Transient, steps?: 0 | 1, filters: Partial<Choices> = {}) {
   const now = transient(kind);
   const under: Under = now.review ?? {
     view: stores[kind][0].view,
@@ -302,13 +305,29 @@ function narrowReview(kind: Kind, t: Transient, steps?: 0 | 1) {
     else share(kind, steps);
   }
   stores[kind][1]({ view: "review" });
-  reviews[kind][1](reviewing());
+  reviews[kind][1]({ ...reviewing(), ...filters });
   setTransient(kind, { ...t, review: steps === undefined ? under : { ...under } });
 }
 /** Opens Review on one run's or chat's results. */
 export function openReview(navigate: (to: string) => void, kind: Kind, t: Transient) {
   narrowReview(kind, t, location.pathname === GALLERIES[kind] ? undefined : 1);
   navigate(GALLERIES[kind]);
+}
+/** Opens Review on what the gallery lists, its search and filters kept, as `title` names it. */
+export function reviewListed(kind: Kind, title: string) {
+  const c = choices(kind),
+    start = fresh();
+  const chosen = FILTERS.filter((k) => String(c[k]) !== String(start[k]));
+  narrowReview(
+    kind,
+    {
+      ...transient(kind),
+      jump: undefined,
+      within: { view: c.view, q: c.q.trim(), title },
+    },
+    undefined,
+    Object.fromEntries(chosen.map((k) => [k, c[k]])),
+  );
 }
 /** Shows the items that look most like `ids`, closest first, until the chip is removed. */
 export function showSimilar(kind: Kind, ids: number[], title: string) {

@@ -612,7 +612,7 @@ func TestCardsLeaveWhatDreamSetAsideToDiscards(t *testing.T) {
 	if ready.Cards[0].Jobs[0].ModelName != "Flux 2 Klein" {
 		t.Fatalf("job modelName should resolve display name: %+v", ready.Cards[0].Jobs[0])
 	}
-	past, err := s.past(ctx, a, pastQuery{Choice: "discarded"})
+	past, err := s.past(ctx, a, pastQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +622,7 @@ func TestCardsLeaveWhatDreamSetAsideToDiscards(t *testing.T) {
 	if _, err := s.acceptDiscard(ctx, a, named{past.Results[0].MediaID}); err != nil {
 		t.Fatalf("accepting what Dream set aside failed: %v", err)
 	}
-	if past, err = s.past(ctx, a, pastQuery{Choice: "discarded"}); err != nil || len(past.Results) != 0 {
+	if past, err = s.past(ctx, a, pastQuery{}); err != nil || len(past.Results) != 0 {
 		t.Fatalf("an accepted result should leave Discards: %+v %v", past, err)
 	}
 }

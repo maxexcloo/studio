@@ -1,12 +1,12 @@
 import { invalidate, patch, refreshSoon } from "../../cache/lists.ts";
-import { upsertMedia } from "../../cache/media.ts";
+import { refreshDiscards, upsertMedia } from "../../cache/media.ts";
 import { keys, queries } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
 import { cardGone, cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
 
 export default {
   events: {
-    // A card shows in the decks and Past; its status also moves the projects and counts,
+    // A card shows in the decks and Discards; its status also moves the projects and counts,
     // and a verdict the like rates. A decided card only leaves the decks, which need no reload for it.
     "dream.card": (card, client) => {
       cardSeen.set(card.id, performance.now());
@@ -28,10 +28,10 @@ export default {
         ...(status
           ? [dreamKeys.projects, dreamKeys.count, dreamKeys.morning, dreamKeys.state]
           : []),
-        ...(verdict || !status ? [dreamKeys.past] : []),
         ...(verdict ? [dreamKeys.likeRates] : []),
       ])
         refreshSoon(client, queryKey);
+      if (verdict || !status) refreshDiscards(client);
       // Keeping or withdrawing a verdict shows or hides its media, which no media event reports.
       for (const id of changed)
         client.fetchQuery({ ...queries.item(id), staleTime: 0 }).then(

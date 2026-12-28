@@ -1,9 +1,14 @@
 import { AudioLines, Film, Image, IterationCw } from "lucide";
-import { createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import { leftAt, onLeave } from "../../lib/left";
+import { persisted } from "../../lib/persisted";
 import { scrollTop } from "../../lib/taps";
+import { shared } from "../../queries/client";
+import { usePageCounts } from "../../queries/media";
+import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { audioShows } from "./audio-shows";
 import { PLUGINS } from "./plugins";
 
 /** The owner's page order. */
@@ -20,11 +25,35 @@ export const TABS: Record<Page, { icon: typeof Image; label: string; plugin?: st
   dream: { ...PLUGINS.dream.tab, plugin: "dream" },
 };
 
-/** The pages to show: all until Studio says which plugins run. */
+/** Whether Audio showed when Studio was last open, so its tab doesn't come or go as the page loads. */
+const [last, setLast] = persisted("audio-page", { shown: true });
+/** Whether the gallery holds any audio or a model can make some; until both are known, as last time. */
+const audible = shared(() => {
+  const counts = usePageCounts(() => "audio"),
+    models = useMediaModels();
+  const now = createMemo(() =>
+    audioShows(
+      counts.isSuccess ? counts.data : undefined,
+      models.loaded("audio").length,
+      models.settled(),
+    ),
+  );
+  createEffect(now, (shown) => {
+    if (shown !== undefined && shown !== last.shown) setLast({ shown });
+  });
+  return () => now() ?? last.shown;
+});
+
+/** The pages to show: all until Studio says which plugins run, but Audio only while there is any, or it is open. */
 export function usePages() {
   const me = useMe();
+  const audio = audible();
   return (): Page[] =>
-    PAGES.filter((p) => !TABS[p].plugin || !me.isSuccess || hasPlugin(me, TABS[p].plugin));
+    PAGES.filter((p) =>
+      p === "audio"
+        ? audio() || page() === p
+        : !TABS[p].plugin || !me.isSuccess || hasPlugin(me, TABS[p].plugin),
+    );
 }
 
 const named = (path: string) => path.split("/")[1] ?? "";

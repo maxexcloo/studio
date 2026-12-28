@@ -28,13 +28,15 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 
 // filterQuery is a gallery filter as an address's query gives it.
 type filterQuery struct {
-	Aspects         []string `json:"-" query:"aspect"`
-	Characters      []string `json:"-" query:"character"`
-	Chats           string   `json:"-" query:"chats"`
-	Collection      string   `json:"-" query:"collection"`
-	Comparison      string   `json:"-" query:"comparison"`
-	ComparisonID    string   `json:"-" query:"comparison-id"`
-	Comparisons     string   `json:"-" query:"comparisons"`
+	Aspects      []string `json:"-" query:"aspect"`
+	Characters   []string `json:"-" query:"character"`
+	Chats        string   `json:"-" query:"chats"`
+	Collection   string   `json:"-" query:"collection"`
+	Comparison   string   `json:"-" query:"comparison"`
+	ComparisonID string   `json:"-" query:"comparison-id"`
+	Comparisons  string   `json:"-" query:"comparisons"`
+	// Discards lists what Dream's deck discarded, newest first, in place of the gallery.
+	Discards        string   `json:"-" query:"discards"`
 	Families        []string `json:"-" query:"family"`
 	Folded          string   `json:"-" query:"folded"`
 	From            string   `json:"-" query:"from"`
@@ -90,7 +92,7 @@ func mediaQueryOf(values url.Values) mediaQuery {
 	return q
 }
 
-func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilter, error) {
+func (a API) parseGallery(ctx context.Context, account int64, q filterQuery) (store.GalleryFilter, error) {
 	f := store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
 		Search: q.Search, Sort: q.Sort, Seed: q.Seed,
 		OriginRef: q.OriginRef, OriginRefPrefix: q.OriginRefPrefix, Review: q.Review, Collection: q.Collection,
@@ -139,7 +141,8 @@ func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilt
 			*out = &b
 		}
 	}
-	for out, v := range map[*bool]string{&f.Originals: q.Originals, &f.Imported: q.Imported, &f.Uploads: q.Uploads, &f.Upscales: q.Upscales,
+	var discards bool
+	for out, v := range map[*bool]string{&discards: q.Discards, &f.Originals: q.Originals, &f.Imported: q.Imported, &f.Uploads: q.Uploads, &f.Upscales: q.Upscales,
 		&f.Folded: q.Folded, &f.Chats: q.Chats, &f.Comparisons: q.Comparisons} {
 		if v != "" {
 			b, err := strconv.ParseBool(v)
@@ -155,6 +158,13 @@ func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilt
 	if len(f.Families) > 0 {
 		library.LoadModelFamilies(ctx, a.Radiance, a.DB).Apply(&f)
 	}
+	if discards {
+		dream := a.Plugins["dream"].Dream
+		if dream == nil {
+			return f, errors.New("Discards need Dream")
+		}
+		return f, dream.Discarded(ctx, account, &f)
+	}
 	return f, nil
 }
 
@@ -162,7 +172,7 @@ func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilt
 // alike, which lists nothing rather than everything, and pending when that is because its item has no
 // vector yet or the search can't be read for now.
 func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.GalleryFilter, empty, pending bool, err error) {
-	f, err = a.parseGallery(ctx, q.filterQuery)
+	f, err = a.parseGallery(ctx, owner, q.filterQuery)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
 		return f, false, false, plugin.ToolError{Message: "Invalid gallery filter; shuffle sort needs a seed"}
 	}
@@ -378,7 +388,7 @@ func (a API) listSets(ctx context.Context, account store.Account, in setListing)
 	var none listPage[store.GallerySet]
 	sort := in.Sort
 	in.Sort = ""
-	f, err := a.parseGallery(ctx, in.filterQuery)
+	f, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	if err != nil || !store.ValidSetSort(sort) {
 		return none, plugin.ToolError{Message: "Invalid set filter"}
 	}

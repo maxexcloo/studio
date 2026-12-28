@@ -24,7 +24,7 @@ import {
   unnarrow,
   viewIsOrigin,
   type Facet,
-  type Kind,
+  type Scope,
 } from "./state";
 
 const threadName = (t: { origin: string[]; ref: string }) =>
@@ -34,7 +34,7 @@ const threadName = (t: { origin: string[]; ref: string }) =>
  * The thread the list is narrowed to. A chat's chip opens its runs, to narrow to one turn's
  * results or widen back to the whole chat.
  */
-function ThreadChip(props: { kind: Kind }) {
+function ThreadChip(props: { kind: Scope }) {
   const t = () => transient(props.kind);
   const thread = () => t().thread!;
   const chat = () => thread().origin.includes("chat") && !thread().ref.startsWith("trail:");
@@ -74,8 +74,8 @@ function ThreadChip(props: { kind: Kind }) {
   );
 }
 
-/** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
-export function FilterChips(props: { kind: Kind; inline?: boolean }) {
+/** The gallery's or Discards' active filters as chips: in the toolbar's row on desktop, under it on phones. */
+export function FilterChips(props: { kind: Scope; inline?: boolean }) {
   const facetName = useFacetName();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
@@ -106,7 +106,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const review = () => c().view === "review";
   const plain = () => review() || !!c().saved;
   const led = () => arrived(props.kind) || !!t().review;
-  const narrowed = () => !!(t().ids || t().thread || t().similar || t().set);
+  const narrowed = () => !!(t().ids || t().thread || t().similar || t().set || t().within);
   const filtered = () =>
     !plain() &&
     !!(
@@ -167,6 +167,14 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
               onSelect: () => choose(props.kind, { similar: k }),
             }))}
             onRemove={() => setTransient(props.kind, { ...t(), similar: undefined })}
+          />
+        )}
+      </Show>
+      <Show when={t().within?.title}>
+        {(title) => (
+          <FilterChip
+            label={title()}
+            onRemove={() => setTransient(props.kind, { ...t(), within: undefined })}
           />
         )}
       </Show>

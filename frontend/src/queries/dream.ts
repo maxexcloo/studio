@@ -10,6 +10,7 @@ import type {
   DreamFeedbackInput,
   DreamPersonal,
 } from "../api/types.gen";
+import { refreshDiscards } from "../data/core";
 import {
   cardSeen,
   dreamKeys,
@@ -118,7 +119,7 @@ function send(card: DreamCard, by: number, request: () => Promise<unknown>) {
       void queryClient.invalidateQueries({ queryKey: dreamKeys.count });
       if (card.status !== "ready") {
         void queryClient.invalidateQueries({ queryKey: dreamKeys.cards });
-        void queryClient.invalidateQueries({ queryKey: dreamKeys.past });
+        refreshDiscards(queryClient);
       }
     },
     (error: unknown) => {

@@ -1,12 +1,9 @@
-// Dream's views beyond the deck: Past, projects and the Inbox.
+// Dream's views beyond the deck: projects and the Inbox.
 // A separate entry point, so they load with the screens that show them.
 
 import { api } from "../../../api/client.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
-import { dreamKeys, type DreamKind } from "./queries.ts";
-
-/** Which of Past's results: every one, the kept and liked, or the discarded. */
-export type DreamPastChoice = "" | "kept" | "discarded";
+import { dreamKeys } from "./queries.ts";
 
 const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
 
@@ -29,17 +26,6 @@ export const dreamViews = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),
       queryKey: dreamKeys.inbox,
-    }),
-  /** Decided results of one kind, or of both, newest first. */
-  past: (kind: DreamKind | "", choice: DreamPastChoice) =>
-    infiniteQueryOptions({
-      getNextPageParam: pageOf,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam }) =>
-        api.request("GET /api/plugins/dream/past", {
-          query: { choice: choice || undefined, cursor: pageParam, kind: kind || undefined },
-        }),
-      queryKey: [...dreamKeys.past, kind, choice],
     }),
   project: (id: number) =>
     queryOptions({

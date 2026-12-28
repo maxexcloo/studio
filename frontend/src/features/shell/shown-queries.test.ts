@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { keys } from "../../data/core";
 import { dreamKeys } from "../../data/plugins/dream/queries";
 import { readBy } from "./shown-queries";
 
@@ -13,4 +14,9 @@ test("Dream's own reads wait until Dream or its settings show", () => {
   expect(readBy(state, "images", "/images")).toBe(false);
   expect(readBy(state, "dream", "/dream")).toBe(true);
   expect(readBy(state, "images", "/dream-settings/projects")).toBe(true);
+});
+
+test("Audio's counts refresh behind every page, as its tab shows by them", () => {
+  expect(readBy(keys.pageCounts("audio"), "chat", "/chat")).toBe(true);
+  expect(readBy(keys.pageCounts("video"), "chat", "/chat")).toBe(false);
 });

@@ -8,9 +8,8 @@ import type {
   DreamProposal,
   StudioResponse,
 } from "../api/types.gen";
-import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
-import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
+import { dreamViews } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
 import { optimistic, queryClient } from "./client";
 import { useAssistantModel } from "./composer";
@@ -181,8 +180,6 @@ export const undoDecision = async (id: number) =>
     }),
   ]);
 
-export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
-  useInfiniteQuery(() => dreamViews.past(kind(), choice()));
 export const useAcceptDiscard = () =>
   useMutation(() => ({
     mutationFn: (mediaId: number) =>

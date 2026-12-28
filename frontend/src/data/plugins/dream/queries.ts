@@ -32,7 +32,6 @@ export const dreamKeys = {
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],
   morning: ["plugin", "dream", "morning"],
-  past: ["plugin", "dream", "past"],
   quality: ["plugin", "dream", "quality"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],

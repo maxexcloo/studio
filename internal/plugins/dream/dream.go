@@ -129,7 +129,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
 		tasks = append(tasks, func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
-	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin}
+	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin, Discarded: s.discarded}
 	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
 		offers.Unreviewed = s.unreviewed
 	}
@@ -175,7 +175,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: plugin.Handle(guard(s.undoProposal))},
 			{Method: "PUT", Path: "/settings", Handler: plugin.Handle(guard(s.configure))},
 			{Method: "GET", Path: "/cards", Handler: plugin.Handle(guard(s.cards))},
-			{Method: "GET", Path: "/past", Handler: plugin.Handle(guard(s.past))},
 			{Method: "POST", Path: "/pause", Handler: plugin.Handle(guard(s.pause))},
 			{Method: "POST", Path: "/resume", Handler: plugin.Handle(guard(s.resume))},
 			{Method: "GET", Path: "/accounts/{id}/state", Handler: plugin.Handle(s.ownerState)},
