@@ -21,17 +21,18 @@ const (
 	sameScene  = 0.4
 )
 
-// avoided is how many of a thread's latest prompts a rewrite is told to move away from.
-const avoided = 30
+// lookedBack is how many of a thread's latest prompts are compared for a shared opening or ending, and
+// shown to a writer that takes from them what a prompt refers to.
+const lookedBack = 30
 
 // eachRewritten is the reply of a writer rewriting several prompts.
 var eachRewritten = prompts.JSON(`{"prompts": ["<prompt>"]}`) + " Give one for each prompt given, in order."
 
-var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was.`,
+var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting, moving away from those of the words named for it that say what it shows. Keep each about as long as it was.`,
 	prompts.Craft, eachRewritten)
 
 // closeInstruction is rewriteInstruction for a chat at low Variety, whose prompts stay close.
-var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, unlike any earlier prompt, and keep everything else as written.`,
+var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, no two alike, and keep everything else as written.`,
 	eachRewritten)
 
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
@@ -125,28 +126,81 @@ func repeats(variety string, before []string, arguments string) []int {
 	return out
 }
 
+// inCommon are the words prompt shares with the one of before most like it, in order, but for those of
+// the thread's look and the person's own.
+func inCommon(prompt string, before []string, own string) []string {
+	look, closest, most := shared(before), "", -1.0
+	for _, other := range before {
+		if o := overlap(prompt, other, look); o > most {
+			closest, most = other, o
+		}
+	}
+	theirs, asked := words(closest), words(own)
+	var out []string
+	for _, word := range words(prompt) {
+		if slices.Contains(theirs, word) && !minorWords[word] && !look[word] && !slices.Contains(asked, word) && !slices.Contains(out, word) {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// rewriteRepeats has the prompts at positions, which repeat earlier ones, rewritten as new scenes, or
+// with a detail changed at low Variety. The writer is told only the words to move away from, as one
+// shown the earlier prompts copies them, and asked once more where a prompt still repeats one.
+func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, c Conversation, args json.RawMessage, positions []int, check promptCheck) (json.RawMessage, error) {
+	list, instruction := generatePrompts(string(args)), closeInstruction
+	if c.Variety != "low" {
+		away := make([]string, len(positions))
+		for i, p := range positions {
+			away[i] = strings.Join(inCommon(list[p], slices.Concat(check.before, list[:p]), check.request+"\n"+c.Instructions), ", ")
+		}
+		instruction = rewriteInstruction + "\nWords to move away from, for each prompt in order:\n" + prompts.Numbered(away)
+	}
+	return s.rewritePrompts(ctx, a, model, instruction, args, positions, func(fresh []string) string {
+		for i, p := range positions {
+			list[p] = fresh[i]
+		}
+		if given, _ := json.Marshal(map[string][]string{"prompts": list}); len(check.repeats(c, string(given))) > 0 {
+			return "Some of your prompts still repeat an earlier one or each other."
+		}
+		return ""
+	})
+}
+
+// rewrites is a rewriter's reply, usable once it holds each prompt and nothing Taste rules out.
+type rewrites struct {
+	Prompts []string
+	usable  bool
+}
+
+func (r rewrites) Usable() bool { return r.usable }
+
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
-// arguments as instruction says, given the thread's latest prompts: rewriteInstruction makes
-// repeating ones new scenes, and standaloneInstruction makes ones that refer back complete.
-func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+// arguments as instruction says. flawed is why its first reply should be written again, though it
+// could be used, or "".
+func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	prompts := generatePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
 		repeating[i] = prompts[p]
 	}
-	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
 	_, unwanted, err := s.writing(ctx, a.ID, "chats")
 	if err != nil {
 		return nil, err
 	}
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
-	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
+	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}
-		return unwanted(strings.Join(reply.Prompts, "\n"))
+		if why := unwanted(strings.Join(reply.Prompts, "\n")); why != "" {
+			return why
+		}
+		reply.usable = true
+		return flawed(reply.Prompts)
 	})
 	if err != nil {
 		return nil, err

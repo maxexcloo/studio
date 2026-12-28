@@ -82,7 +82,7 @@ export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<bo
             onChange={setFault}
             maxLength={500}
             enterkeyhint="search"
-            placeholder="Her left hand has six fingers"
+            placeholder="The hand on the pan has six fingers"
           />
           <Button
             type="submit"

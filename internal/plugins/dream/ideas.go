@@ -94,7 +94,7 @@ func (b builder) theme(theme string) (library.Template, error) {
 			if style.Modifier {
 				return library.Template{}, nil
 			}
-			style.Instruction, err = style.Direction(b.ctx, b.s.Store, b.account, "", nil)
+			style.Instruction, err = style.Direction(b.ctx, b.s.Store, b.account, "")
 			return style, err
 		}
 	}
@@ -1256,7 +1256,7 @@ func (b builder) change() (card, error) {
 			default:
 				continue
 			}
-			direction, err := template.Direction(b.ctx, b.s.Store, b.account, in.Mode, nil)
+			direction, err := template.Direction(b.ctx, b.s.Store, b.account, in.Mode)
 			if err != nil {
 				return card{}, err
 			}

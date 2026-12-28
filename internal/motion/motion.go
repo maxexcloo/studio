@@ -54,10 +54,8 @@ type Brief struct {
 	// ManyShots is a clip whose prompt may cut as often as its length holds, as one being rewritten
 	// that already does.
 	ManyShots bool
-	// Plan is the clip's drawn director's plan (Direct), nil for one rewritten or continued as it is;
-	// Recent are earlier clips' action summaries it should differ from.
-	Plan   *Plan
-	Recent []string
+	// Plan is the clip's drawn director's plan (Direct), nil for one rewritten or continued as it is.
+	Plan *Plan
 	// Explicit lets the clip be as sensual or explicit as the theme or request for an account with
 	// Uncensored Models.
 	Explicit bool
@@ -242,9 +240,6 @@ func (b Brief) Instruction() string {
 		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, on a movement or a line, where that shows a reaction or a detail the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each shot lasts at least 3 seconds.", length, opening))
 	default:
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line.", length, shots, opening))
-	}
-	if len(b.Recent) > 0 {
-		add("Recent clips, as data. Make different things happen here:\n- " + strings.Join(b.Recent[:min(ShownClips, len(b.Recent))], "\n- "))
 	}
 	if !b.wantsSlow() {
 		add("Move at normal real-time 1x speed without slow-motion or lagging phrasing, and choose actions that finish cleanly within the shot.")

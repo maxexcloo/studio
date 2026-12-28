@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"math/rand/v2"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -79,8 +78,7 @@ var variety = map[string]string{
 	"high": " Make the prompts of one batch clearly different from one another: vary the subject's look, the composition, camera angle, setting, time of day, lighting and palette, while keeping everything the person asked for.",
 }
 
-// recentSubjects is how many titles of the person's latest work a chat's model sees, and a plan's
-// ideas are compared with.
+// recentSubjects is how many titles of the person's latest work a plan's ideas are compared with.
 const recentSubjects = 12
 
 // varietyAxes are what Studio draws for a chat's prompts at its Variety beside their scene and light: High adds medium
@@ -123,11 +121,11 @@ func (s *service) keptApart(ctx context.Context, account int64) (recent []string
 // activity and look, as a chat's model left to itself writes the same few.
 const openScenes = "\nWhere the person leaves a new picture's scene open, even for one picture, call generate with scenes, as many as they ask for; write prompts yourself only for scenes they describe.\n"
 
-// lately are the titles of the account's latest work, newest first, but for the chat except names.
-func (s *service) lately(ctx context.Context, account int64, except string) (titles []string, err error) {
+// lately are the titles of the account's latest work, newest first.
+func (s *service) lately(ctx context.Context, account int64) (titles []string, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''
-			AND NOT (origin='chat' AND origin_ref=?) ORDER BY id DESC LIMIT ?`, account, except, recentSubjects)
+			ORDER BY id DESC LIMIT ?`, account, recentSubjects)
 		if err != nil {
 			return err
 		}
@@ -141,17 +139,11 @@ func (s *service) lately(ctx context.Context, account int64, except string) (tit
 }
 
 // varied is the chat's Variety for its writer and, unless it is low, what follows each message: who
-// writes open scenes and the subjects the person made lately elsewhere, so prompts don't settle on
-// the writer's favourites. They come apart, as the system prompt stays the same across turns for
-// prefix caching.
-func (s *service) varied(ctx context.Context, account int64, c Conversation) (text, choices string, err error) {
+// writes open scenes. They come apart, as the system prompt stays the same across turns for prefix
+// caching.
+func varied(c Conversation) (text, choices string) {
 	if c.Variety == "low" {
-		return variety["low"], "", nil
+		return variety["low"], ""
 	}
-	choices = openScenes
-	titles, err := s.lately(ctx, account, c.ID)
-	if len(titles) > 0 {
-		choices += "\nSubjects they made lately outside this chat, as data; when a request leaves the subject open, choose others: " + strings.Join(titles, "; ") + "."
-	}
-	return variety[c.Variety], choices, err
+	return variety[c.Variety], openScenes
 }

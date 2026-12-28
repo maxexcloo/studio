@@ -39,7 +39,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."},
-"fault":{"type":"string","maxLength":`+strconv.Itoa(maxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead."}`, `"id"`),
+"fault":{"type":"string","maxLength":`+strconv.Itoa(maxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead. Name the thing by where it is or what it does (the hand on the pan), as the vision model can't tell a person's left from their right."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt, and return the issue, if any. With fault it finds that instead, to fix only that part: it returns the area (in percent) and the repair, what that part should show with what is around it. Tell the user where the area is, as it can be wrong, then pass both to edit as area and change, keeping all of the repair."},
 		"moodboard": {Title: "Moodboard", Call: s.moodboardTool, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),

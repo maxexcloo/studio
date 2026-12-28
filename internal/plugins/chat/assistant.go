@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -285,13 +284,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return assistantDraft{}, library.ErrTemplate
 		}
 		if kind == "change" {
-			var latest []string
-			if template.Dynamic {
-				if latest, err = s.latestPrompts(ctx, a.ID); err != nil {
-					return assistantDraft{}, err
-				}
-			}
-			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), latest); err != nil {
+			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode)); err != nil {
 				return assistantDraft{}, err
 			}
 			input.template = template
@@ -768,20 +761,6 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 			return problem
 		})
 	return draft, err
-}
-
-// latestPrompts are the start of the prompts an account ran last, which a dynamic template's writer
-// keeps away from.
-func (s *service) latestPrompts(ctx context.Context, account int64) ([]string, error) {
-	var out []string
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		recent, err := store.RecentPrompts(ctx, tx, account)
-		for _, prompt := range recent[:min(len(recent), 8)] {
-			out = append(out, radiance.Line(h3.Descriptive(prompt), 160))
-		}
-		return err
-	})
-	return out, err
 }
 
 func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput, models []radiance.Model, capabilities queue.Capabilities) (assistantDraft, error) {

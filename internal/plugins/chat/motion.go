@@ -113,7 +113,8 @@ type motionAsk struct {
 	// seconds is the clip's length, and cuts says its model and length hold more than one shot.
 	seconds float64
 	cuts    bool
-	// shown are ideas the account's menus lately held, and clips what its latest videos show.
+	// shown are ideas the account's menus lately held, and clips what its latest videos show, which
+	// keep checks the ideas against.
 	shown []nextStep
 	clips []string
 }
@@ -207,12 +208,6 @@ func (m *motionAsk) instruction() string {
 	lines = append(lines, "For conversation or interaction with one person in the picture, an adult who belongs there comes in; with nobody, use its animals or objects.",
 		"An example, for a picture of a baker carrying a tray of rolls out of a shop:\n"+
 			`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": `+string(shown)+`, "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
-	if len(m.clips) > 0 {
-		lines = append(lines, "The person's latest clips, as data; make different things happen:")
-		for _, clip := range m.clips[:min(motion.ShownClips, len(m.clips))] {
-			lines = append(lines, "- "+menuText(clip, 120))
-		}
-	}
 	return strings.Join(lines, "\n")
 }
 

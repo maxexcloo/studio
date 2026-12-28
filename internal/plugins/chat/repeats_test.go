@@ -106,6 +106,45 @@ func TestLowVarietyRewritesOnlyExactRepeats(t *testing.T) {
 	}
 }
 
+// anyPrompts finds nothing to write again.
+func anyPrompts([]string) string { return "" }
+
+// A repeat's writer is told the words to move away from and shown no earlier prompt, and asked once
+// more when its new scene repeats one too.
+func TestRewriteRepeatsNamesOnlyTheSharedWords(t *testing.T) {
+	t.Parallel()
+	fresh := "A diver surfaces beside a buoy with a rusted chain over one shoulder." + style
+	s, a, asked := replying(t, mustJSON(t, reworded[1]), mustJSON(t, fresh))
+	c := Conversation{ID: "c", Model: "cloud/talker"}
+	check := promptCheck{before: series[:4], request: "More by the harbor, with a net"}
+	args := json.RawMessage(generate(reworded[2]).Function.Arguments)
+	got, err := s.rewriteRepeats(t.Context(), a, c.Model, c, args, []int{0}, check)
+	if err != nil || !slices.Equal(generatePrompts(string(got)), []string{fresh}) {
+		t.Fatalf("queued %s: %v", got, err)
+	}
+	if len(*asked) != 2 {
+		t.Fatalf("asked %d times", len(*asked))
+	}
+	system := (*asked)[0][0].Content
+	if !strings.Contains(system, "\n1. old, fisherman, mends, upturned, gulls, waiting, wall, beside, him") {
+		t.Errorf("the writer was told %q", system)
+	}
+	for _, earlier := range series {
+		if strings.Contains(system, strings.TrimSuffix(earlier, style)) {
+			t.Errorf("the writer was shown %q", earlier)
+		}
+	}
+}
+
+func mustJSON(t *testing.T, prompts ...string) string {
+	t.Helper()
+	reply, err := json.Marshal(map[string][]string{"prompts": prompts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(reply)
+}
+
 // A rewrite of many prompts has room for them all, where a fixed cap cut its JSON off.
 func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	t.Parallel()
@@ -120,7 +159,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
-	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriteInstruction, json.RawMessage(generate(prompts...).Function.Arguments), positions, nil)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriteInstruction, json.RawMessage(generate(prompts...).Function.Arguments), positions, anyPrompts)
 	if err != nil || !slices.Equal(generatePrompts(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}

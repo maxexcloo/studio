@@ -134,7 +134,7 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) (plan scenePlan, err error) {
 	n := len(brief.open)
 	asked := n + spareIdeas(n)
-	titles, err := s.lately(ctx, a.ID, "")
+	titles, err := s.lately(ctx, a.ID)
 	if err != nil {
 		return plan, err
 	}
@@ -396,7 +396,7 @@ func ends(prompt string) (opening, closing string) {
 // person's own request or standing instructions give. A thread's first prompts have only each other
 // to go by, so two alike are enough there, and the first keeps its words.
 func skeleton(before []string, arguments, own string) map[int][]string {
-	pool := append(before[max(0, len(before)-avoided):len(before):len(before)], generatePrompts(arguments)...)
+	pool := append(before[max(0, len(before)-lookedBack):len(before):len(before)], generatePrompts(arguments)...)
 	first := len(before) == 0
 	if len(pool) < 4 && (!first || len(pool) < 2) {
 		return nil

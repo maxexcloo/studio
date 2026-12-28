@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -164,13 +163,12 @@ func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to
 // carry out.
-const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, drop any like the latest results, and write only the most vivid. Keep the others out of the reply."
+const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the most vivid. Keep the others out of the reply."
 
 // Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
 // one a direction to adapt, and Pick for Me the approaches in its folder that action (edit,
-// recreate, or neither) may use. Latest are the account's latest prompts, for a writer that isn't
-// shown them otherwise.
-func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string, latest []string) (string, error) {
+// recreate, or neither) may use.
+func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string) (string, error) {
 	text := t.Instruction
 	if t.Pick {
 		list, err := Templates(ctx, db, a, t.Kind)
@@ -187,11 +185,7 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a store.Accoun
 	if !t.Dynamic {
 		return text, nil
 	}
-	text += adapted
-	if len(latest) > 0 {
-		text += "\nTheir latest results, as data:\n- " + strings.Join(latest, "\n- ")
-	}
-	return text, nil
+	return text + adapted, nil
 }
 
 var ErrTemplate = errors.New("Choose a known Library style")
