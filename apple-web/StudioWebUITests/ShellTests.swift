@@ -50,8 +50,11 @@ final class ShellTests: XCTestCase {
   }
 
   func testHoldsATileAndDeletes() {
-    let tile = app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Blue Boathouse'")).firstMatch
+    let tiles = app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Bowl of Dark Grapes'"))
+    let tile = tiles.firstMatch
     XCTAssert(tile.waitForExistence(timeout: 5))
+    // The fixture gives several items one name.
+    let count = tiles.count
     tile.press(forDuration: 0.8)
     // A row only the menu has, as the tiles beneath have a Dislike of their own.
     let animate = app.buttons["Animate"].firstMatch
@@ -70,7 +73,8 @@ final class ShellTests: XCTestCase {
     XCTAssert(sure.waitForExistence(timeout: 5))
     shot("Confirms")
     sure.tap()
-    XCTAssert(tile.waitForNonExistence(timeout: 5))
+    expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { tiles.count == count - 1 } }, evaluatedWith: nil)
+    waitForExpectations(timeout: 5)
     shot("Deleted")
   }
 
