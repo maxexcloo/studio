@@ -4,9 +4,89 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 )
+
+// videoWords are the words that turn a chat to video, whose prompting guide it then carries.
+var videoWords = regexp.MustCompile(`(?i)v[ií]d[eé]o|animat|footage|\bclip`)
+
+// aboutVideo reports whether a chat has turned to video, in the person's words, its instructions or
+// a call made in it. It stays so, which keeps the start of the prompt the same.
+func aboutVideo(c Conversation, records []Message) bool {
+	return videoWords.MatchString(c.Instructions) || slices.ContainsFunc(records, func(m Message) bool {
+		return m.Role == "user" && videoWords.MatchString(m.Content) || slices.ContainsFunc(m.Calls, func(call radiance.ChatCall) bool {
+			return call.Function.Name == "animate" || strings.Contains(call.Function.Arguments, `"video"`)
+		})
+	})
+}
+
+// A lookup's result from before the previous turn is cut to keptLookup characters once it is
+// longer than longLookup.
+const (
+	keptLookup = 1000
+	longLookup = 2000
+)
+
+// trim is records as the model is sent them: a generation call's result without the prompts its
+// call already gives, and long lookups from before the previous turn cut short. Each message
+// reads the same all through a turn, so its steps share a cached start.
+func trim(records []Message, mutates func(tool string) bool) []radiance.ChatMessage {
+	out := make([]radiance.ChatMessage, len(records))
+	previous, asked := 0, 0
+	for i, m := range records {
+		out[i] = m.ChatMessage
+		if m.Role == "user" && m.ID != 0 {
+			previous, asked = asked, i
+		}
+	}
+	calls := map[string]radiance.ChatFunction{}
+	for i, m := range records {
+		for _, call := range m.Calls {
+			calls[call.ID] = call.Function
+		}
+		if m.Role != "tool" {
+			continue
+		}
+		call := calls[m.ToolCallID]
+		switch {
+		case rerunnable[call.Name]:
+			out[i].Content = withoutPrompts(m.Content, generatePrompts(call.Arguments))
+		// Taste holds for the rest of a chat once read.
+		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):
+			out[i].Content = radiance.Truncate(m.Content, keptLookup) + "… (cut short; call " + call.Name + " again for the rest)"
+		}
+	}
+	return out
+}
+
+// withoutPrompts is a generation call's result with each prompt it repeats left out: one the call
+// gave as it stands, or one an earlier job shows.
+func withoutPrompts(result string, given []string) string {
+	var fields map[string]json.RawMessage
+	var jobs []map[string]json.RawMessage
+	if json.Unmarshal([]byte(result), &fields) != nil || json.Unmarshal(fields["jobs"], &jobs) != nil {
+		return result
+	}
+	given = slices.Clone(given)
+	for _, job := range jobs {
+		var prompt string
+		if json.Unmarshal(job["prompt"], &prompt) != nil || prompt == "" {
+			continue
+		}
+		if slices.Contains(given, prompt) {
+			delete(job, "prompt")
+		} else {
+			given = append(given, prompt)
+		}
+	}
+	fields["jobs"], _ = json.Marshal(jobs)
+	out, _ := json.Marshal(fields)
+	return string(out)
+}
 
 // contextRoom is the token budget left for prompt+history after reserving room for the reply.
 func contextRoom(limit int) int {

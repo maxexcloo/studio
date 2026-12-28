@@ -48,7 +48,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "rename":{"type":"string","description":"save: its new name."},
 "everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
 "model":{"type":"string","description":"save: the chat model; a new preset needs one."},
-"thinking":{"enum":["","off","low","medium","high"],"description":"save: how long the model thinks; empty for its default."},
+"thinking":{"enum":["","off","low","medium","high"],"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
 "instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
 "variety":{"enum":["","low","high"],"description":"save: how varied replies are; empty for the default."},
 "servers":{"type":"array","items":{"type":"string"},"description":"save: IDs of the outside MCP servers it turns on, as other presets list them."},

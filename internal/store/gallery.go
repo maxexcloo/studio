@@ -823,6 +823,26 @@ func (s *Store) UpdateSet(ctx context.Context, account, set int64, title, notes 
 	return nil
 }
 
+// NameRun titles the sets of an account's jobs still titled was, and notes those without notes, and
+// returns them; a title or notes a person gave since stay.
+func (s *Store) NameRun(ctx context.Context, account int64, jobs []int64, was, title, notes string) ([]GallerySet, error) {
+	ids, err := json.Marshal(jobs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.write.QueryContext(ctx, `UPDATE sets SET title = iif(title = ?1, ?2, title), notes = iif(notes = '', ?3, notes)
+		WHERE account_id = ?4 AND id IN (SELECT set_id FROM jobs WHERE account_id = ?4 AND id IN (SELECT value FROM json_each(?5)))
+		RETURNING id, title, notes`, was, title, notes, account, string(ids))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
+		var set GallerySet
+		err := rows.Scan(&set.ID, &set.Title, &set.Notes)
+		return set, err
+	})
+}
+
 // NewSet makes an empty set for work that owns it, such as a Dream card (staged) or a comparison.
 func NewSet(ctx context.Context, tx *sql.Tx, account int64, origin string, staged bool) (int64, error) {
 	var id int64

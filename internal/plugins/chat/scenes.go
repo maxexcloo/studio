@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/sync/errgroup"
@@ -30,12 +31,15 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
-// others and none takes on their sentence skeleton.
-func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage) ([]string, error) {
+// others and none takes on their sentence skeleton. The conversation shows how many are done.
+func (s *service) eachPrompt(ctx context.Context, a store.Account, c Conversation, model string, messages [][]radiance.ChatMessage) ([]string, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	out := make([]string, len(messages))
 	g, ctx := errgroup.WithContext(radiance.WithPrompts(ctx, 1))
 	g.SetLimit(promptWriters)
+	var mu sync.Mutex
+	done := 0
+	s.wait(a.ID, c.ID, writingPrompts(done, len(messages)))
 	for i := range messages {
 		g.Go(func() error {
 			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
@@ -44,8 +48,15 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 				}
 				return ""
 			})
+			if err != nil {
+				return err
+			}
 			out[i] = reply.Prompt
-			return err
+			mu.Lock()
+			defer mu.Unlock()
+			done++
+			s.wait(a.ID, c.ID, writingPrompts(done, len(messages)))
+			return nil
 		})
 	}
 	return out, g.Wait()
@@ -125,7 +136,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		}
 		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
-	list, err := s.eachPrompt(ctx, a, s.choreModel(ctx, a, c.Model), messages)
+	list, err := s.eachPrompt(ctx, a, c, s.writerModel(ctx, a, c.Model), messages)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errScenes, err)
 	}
@@ -187,14 +198,14 @@ func skeleton(before []string, arguments, own string) map[int][]string {
 
 // rewriteSkeleton rewrites each prompt at positions, alone, away from the words it shares with
 // most of the thread.
-func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
+func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, c Conversation, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
 	list := generatePrompts(string(arguments))
 	order := slices.Sorted(maps.Keys(positions))
 	messages := make([][]radiance.ChatMessage, len(order))
 	for i, p := range order {
 		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
-	rewritten, err := s.eachPrompt(ctx, a, model, messages)
+	rewritten, err := s.eachPrompt(ctx, a, c, model, messages)
 	if err != nil {
 		return nil, err
 	}

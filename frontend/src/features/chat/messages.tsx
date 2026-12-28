@@ -386,7 +386,7 @@ export function Messages(props: {
           </div>
         )}
       </Show>
-      <Show when={running() && !draft()}>
+      <Show when={running() && (!draft() || chat.data.conversation.waiting)}>
         <div class="animate-step-in">
           <p class="animate-pulse text-sm text-muted">
             {chat.data.conversation.waiting || "Replying…"}

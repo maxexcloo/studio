@@ -19,7 +19,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { TextArea } from "../../../ui/text-field";
 import { PresetForm } from "../../chat/preset-form";
-import { mergePresets, type Preset, withPreset } from "../../chat/presets";
+import { mergePresets, type Preset, thinkingOf, withPreset } from "../../chat/presets";
 import { ModelSelect } from "../model-select";
 import { useChatModelLists } from "./config-choices";
 
@@ -203,8 +203,8 @@ function SetupFields(props: {
             <Select
               hideLabel
               label="Thinking"
-              value={props.preset.thinking ?? ""}
-              options={THINKING}
+              value={thinkingOf(props.preset.model, props.preset.thinking ?? "")}
+              options={thinkingOf(props.preset.model, "") ? THINKING.slice(1) : THINKING}
               onChange={(thinking) => props.onChange({ thinking })}
             />
           </Row>

@@ -266,8 +266,25 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	return err
 }
 
-// choreModel picks a fast, low-cost model for mechanical Chat chores (summaries, run naming,
-// prompt rewrites and scene fan-out) instead of spending a frontier conversation model's tokens:
+// writerModel is the model that writes a chat's prompts: the account's uncensored writer
+// (UncensoredWriter) where it asked for one, else a local conversation model itself, else the cloud
+// assistant model, else the conversation's. A cloud chat's prompts never move to a local model.
+func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) string {
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
+		return own
+	}
+	if radiance.CloudModel(conversationModel) && s.Assistant != nil {
+		if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) && !s.Assistant.CloudOut(ctx) {
+			if _, err := s.model(ctx, a, model); err == nil {
+				return model
+			}
+		}
+	}
+	return conversationModel
+}
+
+// choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
+// instead of spending a frontier conversation model's tokens:
 // takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
 // keeps a local conversation model (already resident), else prefers a free idle resident Radiance
 // chat model, else the configured assistant model, falling back to conversationModel.
@@ -597,8 +614,9 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 }
 
 // generationModels names the account's default image and video models for the system prompt, with
-// the prompting guides of the Radiance ones; a guide Radiance can't look up now is left out.
-func (s *service) generationModels(ctx context.Context, account int64) (string, error) {
+// the prompting guides of the Radiance ones, the video one only where video says the chat is about
+// video; a guide Radiance can't look up now is left out.
+func (s *service) generationModels(ctx context.Context, account int64, video bool) (string, error) {
 	work, _, err := s.Store.Work(ctx)
 	if err != nil {
 		return "", err
@@ -633,7 +651,11 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		if err != nil {
 			return "", err
 		}
-		if len(guides) > 0 {
+		switch {
+		case len(guides) == 0:
+		case picked.kind == "video" && !video:
+			out.WriteString(" Read its prompting guide with models before writing a video prompt.")
+		default:
 			out.WriteString("\n" + prompts.Guide(picked.id, guides))
 		}
 	}

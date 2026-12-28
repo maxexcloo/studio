@@ -439,6 +439,19 @@ func Run(ctx context.Context) string {
 	return from.run
 }
 
+type runTitleKey struct{}
+
+// WithRunTitle names the runs queued under ctx whose call gives no title.
+func WithRunTitle(ctx context.Context, title string) context.Context {
+	return context.WithValue(ctx, runTitleKey{}, title)
+}
+
+// RunTitle is the title WithRunTitle gave ctx, or "".
+func RunTitle(ctx context.Context) string {
+	title, _ := ctx.Value(runTitleKey{}).(string)
+	return title
+}
+
 type askedKey struct{}
 
 // WithAsked gives the jobs queued under ctx the words they were asked for with, such as the chat

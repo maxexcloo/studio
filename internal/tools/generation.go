@@ -463,7 +463,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				if i < len(args.Titles) {
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
 				}
-				job.Run, job.SetTitle, job.SetNotes = run, subjects[i], args.Notes
+				job.Run, job.SetTitle, job.SetNotes = run, cmp.Or(subjects[i], queue.RunTitle(ctx)), args.Notes
 				if subjects[i] != "" {
 					job.Run = scope + "/" + strings.ToLower(subjects[i])
 				}
