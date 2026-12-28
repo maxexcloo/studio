@@ -3322,7 +3322,6 @@ export interface StudioEventMap {
   "storyboard.changed": StoryboardChange;
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
-  "taste.vectors": Record<string, never>;
   "update.changed": UpdaterStatus;
 }
 
@@ -3413,7 +3412,6 @@ export const STUDIO_EVENT_NAMES = [
   "storyboard.changed",
   "taste.changed",
   "taste.refreshing",
-  "taste.vectors",
   "update.changed",
 ] as const satisfies readonly StudioEventName[];
 
