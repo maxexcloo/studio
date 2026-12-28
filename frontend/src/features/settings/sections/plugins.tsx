@@ -401,7 +401,7 @@ function Setting(props: {
     return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
   };
   return (
-    <Locked why={lockReason()}>
+    <Locked why={lockReason(s())}>
       <Show
         when={s().kind === "switch"}
         fallback={
