@@ -129,7 +129,7 @@ private struct SideProgress: View {
   @ViewBuilder private func status(_ status: String, progress: Int, error: String?, preview: CGImage?) -> some View {
     ZStack {
       if let preview {
-        Color.clear.overlay { Image(decorative: preview, scale: 1).resizable().scaledToFill().blur(radius: 6) }.clipped()
+        Color.clear.overlay { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFill() }.clipped()
       }
       VStack(spacing: 10) {
         switch status {

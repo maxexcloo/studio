@@ -107,11 +107,12 @@ struct ItemBar<Trailing: View>: View {
   @Environment(Session.self) private var session
   let item: StoreMedia
   var actions = ItemAction.allCases
+  var glass = true
   /// The screen's own buttons, after the item's.
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
-    ActionBar {
+    ActionBar(glass: glass) {
       ForEach(actions.filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
       trailing
     }
@@ -121,13 +122,15 @@ struct ItemBar<Trailing: View>: View {
 }
 
 extension ItemBar where Trailing == EmptyView {
-  init(item: StoreMedia, actions: [ItemAction] = ItemAction.allCases) {
-    self.init(item: item, actions: actions) {}
+  init(item: StoreMedia, actions: [ItemAction] = ItemAction.allCases, glass: Bool = true) {
+    self.init(item: item, actions: actions, glass: glass) {}
   }
 }
 
 /// Labelled buttons on glass, as wide as they are, scrolling sideways where they don't fit.
 struct ActionBar<Buttons: View>: View {
+  /// Off for bars that scroll with what they are about, where the system would draw each one's glass again every frame.
+  var glass = true
   @ViewBuilder var buttons: Buttons
 
   var body: some View {
@@ -140,7 +143,8 @@ struct ActionBar<Buttons: View>: View {
     .buttonStyle(BarButtonStyle())
     .menuStyle(.button)
     .labelStyle(BarLabelStyle())
-    .glassEffect(.regular, in: .capsule)
+    .background { if !glass { Capsule().fill(.quaternary) } }
+    .glassEffect(glass ? .regular : .identity, in: .capsule)
   }
 
   private var row: some View {
