@@ -284,10 +284,20 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
 
 /**
  * A name no other spec or seeded record shares. As a prompt it is also the title when it is up to
- * six words in Title Case with no commas or leading article; its last word starts with a digit, as
- * a title would capitalise a letter.
+ * six words in Title Case with no commas or leading article; its last words start with a digit, as
+ * a title would capitalise a letter. A search also lists what holds most of its words, so enough of
+ * them are the name's own that a retry or another project's item with the rest never matches.
  */
-export const unique = (words: string) => `${words} 7${randomUUID().slice(0, 7)}`;
+export function unique(words: string) {
+  const shared = words
+    .split(" ")
+    .filter((word) => !/^(an?|and|at|by|in|of|on|the|to)$/i.test(word));
+  const own = Array.from(
+    { length: Math.ceil((shared.length + 1) / 2) },
+    () => `7${randomUUID().slice(0, 7)}`,
+  );
+  return [words, ...own].join(" ");
+}
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 

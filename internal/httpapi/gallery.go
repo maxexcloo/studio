@@ -73,8 +73,6 @@ type mediaQuery struct {
 	// Similar lists the items that look most like those taken together, closest first, within the filter.
 	Similar    []string `json:"-" query:"similar"`
 	Strictness string   `json:"-" query:"strictness"`
-	// Meaning lists what the search describes but its words don't find, closest first, within the filter.
-	Meaning string `json:"-" query:"meaning"`
 }
 
 // mediaQueryOf reads a listing's query string as plugin.Handle reads its address.
@@ -168,9 +166,8 @@ func (a API) parseGallery(ctx context.Context, account int64, q filterQuery) (st
 	return f, nil
 }
 
-// listing reads a listing's filter from its query; empty is true when similar or meaning finds nothing
-// alike, which lists nothing rather than everything, and pending when that is because its item has no
-// vector yet or the search can't be read for now.
+// listing reads a listing's filter from its query; empty is true when similar finds nothing alike,
+// which lists nothing rather than everything, and pending when that is because its item has no vector yet.
 func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.GalleryFilter, empty, pending bool, err error) {
 	f, err = a.parseGallery(ctx, owner, q.filterQuery)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
@@ -185,12 +182,9 @@ func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.Ga
 	}
 	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
 	f.Chosen = len(f.IDs) > 0
-	if q.Meaning == "true" {
-		f.IDs, pending, err = a.Gallery.Described(ctx, owner, f)
-		f.Search = ""
-		return f, len(f.IDs) == 0, pending, itemError(err)
-	}
 	if len(q.Similar) == 0 {
+		// Items asked for by ID keep their order, as Similar's do.
+		f.Ranked = len(q.IDs) == 0 && store.Ranks(f.Search)
 		return f, false, false, nil
 	}
 	if len(q.Similar) > gallery.MaxSimilar {
@@ -234,9 +228,12 @@ type mediaPage struct {
 	// IDs answers ids=true: every match's ID, in no order, without the items.
 	IDs        []int64 `json:"ids,omitempty"`
 	NextCursor string  `json:"nextCursor,omitempty"`
-	// Pending means similar's item has no vector yet, or meaning's search can't be read without making
-	// other work wait, so nothing is listed for now.
+	// Pending means similar's item has no vector yet, so nothing is listed for now.
 	Pending bool `json:"pending,omitempty"`
+	// Ranked means a search of several words lists its best matches first, each kind in the sort's order.
+	Ranked bool `json:"ranked,omitempty"`
+	// Close are the IDs of the items holding most of the search's words rather than all, which come last.
+	Close []int64 `json:"close,omitempty"`
 }
 
 func (a API) listMedia(ctx context.Context, account store.Account, in mediaListing) (mediaPage, error) {
@@ -256,7 +253,8 @@ func (a API) listMedia(ctx context.Context, account store.Account, in mediaListi
 		result.IDs, err = a.DB.GalleryIDs(ctx, account.ID, f)
 		return result, itemError(err)
 	}
-	chronological := store.ChronologicalSort(f.Sort) && len(f.IDs) == 0
+	chronological := f.Chronological()
+	result.Ranked = f.Ranked
 	cursor, ok := store.ParseGalleryCursor(in.Cursor, chronological)
 	if !ok {
 		return mediaPage{}, plugin.ToolError{Message: "Invalid cursor"}
@@ -268,6 +266,11 @@ func (a API) listMedia(ctx context.Context, account store.Account, in mediaListi
 	if len(result.Items) > limit {
 		result.Items = result.Items[:limit]
 		result.NextCursor = store.NextGalleryCursor(result.Items[limit-1], cursor, limit, chronological)
+	}
+	for _, item := range result.Items {
+		if f.Ranked && item.Close {
+			result.Close = append(result.Close, item.ID)
+		}
 	}
 	return result, nil
 }

@@ -190,7 +190,7 @@ func (s *Service) Similar(ctx context.Context, account int64, to []int64, strict
 	for _, id := range to {
 		delete(visible, id)
 	}
-	return rank(base, ids, vectors, visible, Strictness[strictness], nil), false, nil
+	return rank(base, ids, vectors, visible, Strictness[strictness]), false, nil
 }
 
 func dot(a, b []float32) float32 {
@@ -201,18 +201,14 @@ func dot(a, b []float32) float32 {
 	return sum
 }
 
-// rank lists up to limit of the items to keep by how alike their vectors are to base, closest first,
-// leaving out those fits turns down.
-func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool, limit int, fits func(score float32) bool) []int64 {
+// rank lists up to limit of the items to keep by how alike their vectors are to base, closest first.
+func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool, limit int) []int64 {
 	best := make(closest, 0, limit+1)
 	for i, vector := range vectors {
 		if len(vector) != len(base) || !keep[ids[i]] {
 			continue
 		}
 		score := dot(vector, base)
-		if fits != nil && !fits(score) {
-			continue
-		}
 		if len(best) < limit {
 			heap.Push(&best, scored{ids[i], score})
 		} else if score > best[0].score {

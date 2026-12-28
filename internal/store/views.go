@@ -45,7 +45,10 @@ func (s *Store) Views(ctx context.Context, account int64, resolve ...func(*Galle
 		if len(resolve) > 0 && resolve[0] != nil {
 			resolve[0](&filter)
 		}
-		where, a := galleryWhere(account, filter)
+		where, a, err := s.galleryWhere(ctx, account, &filter)
+		if err != nil {
+			return nil, err
+		}
 		counts = append(counts, "(SELECT count(*) FROM media WHERE "+strings.Join(where, " AND ")+")")
 		args = append(args, a...)
 	}

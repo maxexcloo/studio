@@ -84,12 +84,8 @@ func (s services) searchSchema() json.RawMessage {
 	if s.enabled("dream") {
 		discards = `"discards":{"type":"boolean","description":"Search what Dream's deck discarded instead of the gallery."},` + "\n"
 	}
-	queryDesc := "Words from prompts, titles and notes."
-	if s.Gallery.FindsSimilar() {
-		queryDesc += " A description, such as a rainy street at night, also finds what looks like it."
-	}
 	return plugin.Schema(`
-"query":{"type":"string","description":"`+queryDesc+`"},
+"query":{"type":"string","description":"Words in any order, matched whatever their endings to prompts, titles, notes, captions, tags and the names of models, LoRAs and characters. Best matches first: the words as given, then every word, then most of three or more words, marked close. sort orders each group. Describe it as a caption would, such as a rainy street at night."},
 "kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
 "verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
@@ -125,7 +121,7 @@ func (s services) searchSchema() json.RawMessage {
 func (s services) galleryTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"search": {Title: "Search Gallery", Call: s.search, InputSchema: s.searchSchema(),
-			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
+			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(resultActions...)+`,"description":"get: items with links, the collections each is in and the saved characters it shows; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
@@ -303,7 +299,8 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 			return result, nil
 		}
 	}
-	chronological := store.ChronologicalSort(filter.Sort) && len(filter.IDs) == 0
+	filter.Ranked = len(args.Similar) == 0 && store.Ranks(filter.Search)
+	chronological := filter.Chronological()
 	cursor, ok := store.ParseGalleryCursor(args.Cursor, chronological)
 	if !ok {
 		return nil, invalid("pass the nextCursor the previous page returned")
@@ -323,37 +320,7 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		out = append(out, brief(m))
 	}
 	result["items"] = out
-	if left := args.Limit - len(items); left > 0 && filter.Search != "" && len(args.Similar) == 0 {
-		return result, s.addDescribed(ctx, a, filter, left, result)
-	}
 	return result, nil
-}
-
-// addDescribed adds to a search's last page, up to limit, the items its words don't find but describe.
-func (s services) addDescribed(ctx context.Context, a store.Account, filter store.GalleryFilter, limit int, result map[string]any) error {
-	ids, pending, err := s.Gallery.Described(ctx, a.ID, filter)
-	if err != nil {
-		// The words' matches stand without them.
-		slog.Warn("Search by meaning", "error", err)
-		return nil
-	}
-	if pending {
-		result["note"] = "Studio can't search by meaning just now, as its search model is busy or has no room, so only the words were matched. Items that look like the query may be missing: say so rather than that there are none, and try again later."
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	filter.IDs, filter.Search = ids, ""
-	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, limit)
-	if err != nil {
-		return err
-	}
-	described := make([]any, len(items))
-	for i, m := range items {
-		described[i] = brief(m)
-	}
-	result["meaning"] = described
-	return nil
 }
 
 // filter is the gallery filter search's arguments name, on top of the saved view they name.
@@ -475,6 +442,9 @@ func brief(m store.Media) map[string]any {
 	}
 	if m.Discard != "" {
 		media["discard"] = m.Discard
+	}
+	if m.Close {
+		media["close"] = true
 	}
 	item := plugin.MediaLinks(m)
 	item["media"] = media

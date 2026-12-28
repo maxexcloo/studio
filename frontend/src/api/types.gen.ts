@@ -907,7 +907,7 @@ export interface StudioRoutes {
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "meaning"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiMediaPage;
@@ -3284,7 +3284,6 @@ export interface StudioEventMap {
   "gallery.collection.deleted": StoreRemoved;
   "gallery.collection.saved": StoreCollection;
   "gallery.purged": StoreIDs;
-  "gallery.readable": Record<string, never>;
   "gallery.unviewed": StoreIDs;
   "gallery.view.deleted": StoreRemoved;
   "gallery.view.saved": StoreView;
@@ -3375,7 +3374,6 @@ export const STUDIO_EVENT_NAMES = [
   "gallery.collection.deleted",
   "gallery.collection.saved",
   "gallery.purged",
-  "gallery.readable",
   "gallery.unviewed",
   "gallery.view.deleted",
   "gallery.view.saved",
@@ -3927,7 +3925,7 @@ export type HttpapiMarksFormInput = { "review"?: string | null; "viewed"?: boole
 
 export type HttpapiMe = { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "setup": boolean; "updates"?: boolean; "version": string; };
 
-export type HttpapiMediaPage = { "ids"?: Array<number>; "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
+export type HttpapiMediaPage = { "close"?: Array<number>; "ids"?: Array<number>; "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; "ranked"?: boolean; };
 
 export type HttpapiModelEntry = { "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; "unreviewed"?: boolean; };
 

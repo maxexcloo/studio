@@ -22,7 +22,7 @@ import { Toolbar } from "../../ui/toolbar";
 import { FilterChips } from "../gallery/filter-chips";
 import { listFilter, narrowed } from "../gallery/filters";
 import { Grid } from "../gallery/grid";
-import type { Cell } from "../gallery/layout";
+import { CLOSE, type Cell } from "../gallery/layout";
 import {
   clearSelection,
   selecting,
@@ -66,7 +66,10 @@ export function Discards() {
     list.isSuccess ? list.items() : was,
   );
   const ids = createMemo(() => (items() ?? []).map((m) => m.id));
-  const cells = createMemo((): Cell[] => (items() ?? []).map((item) => ({ item })));
+  const cells = createMemo((): Cell[] => {
+    const close = list.close();
+    return (items() ?? []).map((item) => ({ item, ...(close.has(item.id) && { under: CLOSE }) }));
+  });
   /** Whether the list may leave out some of the discards. */
   const partial = () => c().view !== "all" || narrowed("discards");
   const empty = () => !!items() && !ids().length && !partial();

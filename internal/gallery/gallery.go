@@ -2,7 +2,7 @@
 // and Similar can find it. Captions and vectors are separate passes, so cheap vectors never wait
 // for captions. A finished job's results and imports are outlined from their prompt at once, until the vision
 // pass describes them. Work follows media events and known retry times, paced by Radiance's Background;
-// no request waits on Radiance but a search by meaning, whose exact matches come apart from it.
+// no request waits on Radiance.
 package gallery
 
 import (
@@ -26,7 +26,6 @@ import (
 
 type Radiance interface {
 	VisionReply(ctx context.Context, model, instruction string, images []string) (string, error)
-	Embed(ctx context.Context, model string, input []string) ([][]float64, error)
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
 	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]radiance.Model, error)
 	Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
@@ -61,10 +60,6 @@ type Service struct {
 	finished   []store.Job
 	ready      chan struct{}
 	vectors    *vectorCache
-	queries    queryCache
-	unread     unread
-	// reads holds, by account, whether the embedding model proved to read text and pictures alike.
-	reads sync.Map
 	// reported is when a pass last told administrators what is left; unreported marks work since.
 	mu         sync.Mutex
 	reported   time.Time
@@ -110,8 +105,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		embedding = ""
 	}
 	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, reviewer: models.Vision, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
-		Version: vision + "/" + strconv.Itoa(captionVersion), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4),
-		queries: queryCache{vectors: map[string][]float32{}}, unread: unread{accounts: map[int64]bool{}, wake: make(chan struct{}, 1), rest: 5 * time.Second}}
+		Version: vision + "/" + strconv.Itoa(captionVersion), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
 	if vision != "" || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 		for _, event := range []string{store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
@@ -206,7 +200,6 @@ func (s *Service) Run(ctx context.Context) {
 			slog.Warn("Gallery vectors", "error", err)
 		}
 		passes.Go(func() { s.pass(ctx, "vectors", s.wakes[1], s.embedNext) })
-		passes.Go(func() { s.tellReadable(ctx) })
 	}
 	passes.Wait()
 }

@@ -53,18 +53,23 @@ export function useMediaList(filter: () => MediaFilter) {
     },
   );
   /**
-   * The loaded items straight from the cache. Reading `data` reconciles every loaded page into a
+   * The loaded pages straight from the cache. Reading `data` reconciles every loaded page into a
    * store as each new page lands, which grows with the list; it is read only until the first page,
    * so a reader still waits in `<Loading>`.
    */
-  const items = (): StoreMedia[] => {
-    if (!list.isSuccess) return list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const pages = () => {
+    if (!list.isSuccess) return list.data?.pages ?? [];
     writes();
     const data = queryClient.getQueryData(queries.media(filter()).queryKey);
     seen = data;
-    return data?.pages.flatMap((p) => p.items ?? []) ?? [];
+    return data?.pages ?? [];
   };
-  return Object.assign(list, { items });
+  const items = (): StoreMedia[] => pages().flatMap((p) => p.items ?? []);
+  /** Whether a search of several words lists its best matches first, so not by date. */
+  const ranked = () => !!pages()[0]?.ranked;
+  /** The IDs of what a search found for holding most of its words, which list last. */
+  const close = () => new Set(pages().flatMap((p) => p.close ?? []));
+  return Object.assign(list, { items, ranked, close });
 }
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than

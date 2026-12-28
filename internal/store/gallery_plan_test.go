@@ -64,7 +64,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		"runs":      {GalleryFilter{Kind: "image", Folded: true}, "COVERING INDEX media_listed", "COVERING INDEX media_set"},
 		"chats":     {GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref", "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
 	} {
-		where, args := galleryWhere(account.ID, c.filter)
+		where, args := filterWhere(account.ID, c.filter)
 		rows, err := s.read.Query("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...)
 		if err != nil {
 			t.Fatal(err)
