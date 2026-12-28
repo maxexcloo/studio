@@ -8,6 +8,7 @@ count=${1:-60}
 dir=${STUDIO_FIXTURE:-/tmp/studio-app}
 port=${STUDIO_FIXTURE_PORT:-8799}
 origin=http://127.0.0.1:$port
+command -v ffmpeg >/dev/null || { echo "Studio needs ffmpeg to keep what it makes" >&2; exit 1; }
 mkdir -p "$dir"
 go build -o "$dir/studio" ./cmd/studio
 go build -o "$dir/fake-radiance" ./cmd/fake-radiance
