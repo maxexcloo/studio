@@ -39,8 +39,6 @@ export type Offer = {
   source: Source;
   /** Making from it, which leads the bar's first part and a tile's menu after Select. */
   first: ExternalAction[];
-  /** Extra making actions moved to ⋯ when the bar's four-button budget is full. */
-  overflow?: ExternalAction[];
   /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Dream Project in a tile's menu. */
   imports?: ExternalAction[];
   /** Listings it opens, such as a model's More Images: a part of their own after the first. */
@@ -63,8 +61,6 @@ export type Offer = {
   project?: MenuItem[];
   /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
-  /** Its page on the site, where its bar has a button for it: a menu lists it last, after `goTo`. */
-  site?: ExternalAction;
   /** Its own address in Studio, which a tile's menu opens in a new tab. */
   href: string;
 };
@@ -78,8 +74,7 @@ const importsOf = (o: Offer): ExternalAction[] => {
 };
 
 /** The bar's first part, A–Z, so Animate leads wherever it shows. */
-export const firstPart = (o: Offer) =>
-  byLabel([...o.first, ...importsOf(o), ...(o.site ? [o.site] : [])]);
+export const firstPart = (o: Offer) => byLabel([...o.first, ...importsOf(o)]);
 
 /** An action as a menu's row: a press runs it, or its choices open. */
 export const actionRow = (a: ExternalAction): MenuItem => {
@@ -175,17 +170,11 @@ const partyRows = (o: Offer): MenuItem[] => {
   ]);
 };
 
-/** Who made it and where, then its post and its page on the site, which `site` lists where no bar has it. */
-const leadRows = (o: Offer, site?: ExternalAction): MenuItem[] => {
+/** Who made it and where, then its post and its page on the site. */
+const leadRows = (o: Offer): MenuItem[] => {
   const parties = partyRows(o);
   const shown = new Set(parties.map((p) => p.label));
-  return [
-    ...group(parties),
-    ...group([
-      ...byLabel(o.goTo.filter((g) => !shown.has(g.label))),
-      ...(site ? [actionRow(site)] : []),
-    ]),
-  ];
+  return [...group(parties), ...group(byLabel(o.goTo.filter((g) => !shown.has(g.label))))];
 };
 
 /** Select, which a listing's menus lead with. */
@@ -197,15 +186,11 @@ const promptRow = (o: Offer): MenuItem[] =>
     : [];
 
 /**
- * ⋯'s rows beside the bar's own actions: the listings it opens where the bar left them out, any
- * overflow action, keeping it and Use Prompt, then who made it and where it leads.
+ * ⋯'s rows beside the bar's own actions: the listings it opens where the bar left them out,
+ * keeping it and Use Prompt, then who made it and where it leads.
  */
 export const moreRows = (o: Offer, listings = false): MenuItem[] => [
-  ...[
-    listings ? (o.more ?? []).map(actionRow) : [],
-    byLabel(o.overflow ?? []).map(actionRow),
-    [...addRows(o), ...promptRow(o)],
-  ]
+  ...[listings ? (o.more ?? []).map(actionRow) : [], [...addRows(o), ...promptRow(o)]]
     .filter((rows) => rows.length)
     .flatMap((rows, i) => (i ? group(rows) : rows)),
   ...leadRows(o),
@@ -218,7 +203,7 @@ export const moreRows = (o: Offer, listings = false): MenuItem[] => [
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
   ...newTab(o.href),
-  ...group([...byLabel([...o.first, ...(o.overflow ?? [])]).map(actionRow), ...promptRow(o)]),
+  ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
   ...group((o.more ?? []).map(actionRow)),
   ...group([
     { label: o.liked ? "Undo Like" : "Like", icon: <Icon of={LIKE} />, onSelect: o.like },
@@ -229,7 +214,7 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
     },
   ]),
   ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
-  ...leadRows(o, o.site),
+  ...leadRows(o),
 ];
 
 /** Whether the item itself is hidden, which Dislike shows. */

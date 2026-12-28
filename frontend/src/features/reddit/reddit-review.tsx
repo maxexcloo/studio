@@ -5,9 +5,10 @@ import { ago } from "../../lib/format";
 import { hideQuiet, unhide } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";
-import { promptOf, type Reddit } from "./reddit-actions";
+import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
+import { stillPath } from "./redlib";
 
 type RedditCard = BrowseCard & { post: RedditPost };
 
@@ -28,8 +29,7 @@ export function RedditReview(props: {
       return top();
     },
     get image() {
-      const first = top()?.media?.[0];
-      return first?.kind === "image" && !/\.gif(?:\?|$)/i.test(first.path) ? first.path : undefined;
+      return stillPath(top()?.media?.[0]);
     },
   });
   const enrich = (p: RedditPost) =>
@@ -81,17 +81,8 @@ export function RedditReview(props: {
       onZoom={(c) => props.onZoom(c.post)}
       onLike={(c) => props.reddit.likePost(enrich(c.post))}
       onUnlike={(c) => props.reddit.unlikePost(c.post)}
-      onDislike={(c) => {
-        const post = enrich(c.post);
-        void hideQuiet("reddit", {
-          kind: "post",
-          key: post.id,
-          name: post.title,
-          thumbnail: post.media?.[0]?.thumbnail,
-          prompt: promptOf(post),
-        });
-      }}
-      onUndislike={(c) => unhide("reddit", { kind: "post", key: c.post.id })}
+      onDislike={(c) => void hideQuiet("reddit", props.reddit.hideOf(enrich(c.post)))}
+      onUndislike={(c) => unhide("reddit", props.reddit.hideOf(c.post))}
       offer={(c) => props.reddit.offer(enrich(c.post), 0, props.onLeave)}
       details={(c, close) => {
         const first = () => c.post.media?.[0];
@@ -99,7 +90,7 @@ export function RedditReview(props: {
           <PostDetails
             post={c.post}
             reddit={props.reddit}
-            image={first()?.kind === "image" ? first()!.path : undefined}
+            image={stillPath(first())}
             clip={first()?.kind === "video" ? `${c.post.id}:0` : undefined}
             size={first()}
             onLeave={() => {

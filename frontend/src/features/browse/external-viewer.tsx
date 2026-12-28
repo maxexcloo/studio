@@ -33,6 +33,8 @@ import { setPlaying, setViewing, viewing } from "./open";
 /** One image, video or sound shown in the viewer without its Library item's actions, such as an outside source's. */
 export type ExternalItem = {
   key: string;
+  /** What it belongs to, such as its post, whose items alone the strip shows with it. */
+  set?: string;
   kind: "image" | "video" | "audio";
   url: string;
   /** A picture's full-size file, which takes the place of `url` once zoomed in. */
@@ -86,7 +88,7 @@ const slide = (m: ExternalItem): SlideData =>
 export function ExternalViewer(props: {
   items: ExternalItem[];
   start: number;
-  /** The items belong together, as a model's previews do, so their thumbnails show under the media. */
+  /** Items that belong together, as a model's previews or a post's do, show their thumbnails under the media. */
   strip?: boolean;
   /** The bar's actions for the item at `index`, by name. */
   actions?: (index: number) => ExternalAction[];
@@ -344,7 +346,12 @@ export function ExternalViewer(props: {
     { above: () => pswp?.element },
   );
 
-  const strip = () => !!props.strip && props.items.length > 1;
+  /** The strip's items, each with its place among them all. */
+  const strip = createMemo(() => {
+    if (!props.strip) return [];
+    const set = item()?.set;
+    return props.items.flatMap((m, at) => (m.set === set ? [{ m, at }] : []));
+  });
   return (
     <Show when={started()}>
       <ViewerShell
@@ -378,19 +385,22 @@ export function ExternalViewer(props: {
         stage={item()?.stage ? () => item()!.stage!(video()) : undefined}
         loading={video() ? buffering() : !!sharpening()}
         strip={
-          strip()
+          strip().length > 1
             ? () => (
-                <StripRow at={index()} class="pointer-events-auto max-w-3xl">
-                  <For each={props.items} keyed={(m) => m.key}>
-                    {(m, i) => (
+                <StripRow
+                  at={strip().findIndex((s) => s.at === index())}
+                  class="pointer-events-auto max-w-3xl"
+                >
+                  <For each={strip()} keyed={(s) => s.m.key}>
+                    {(s, i) => (
                       <StripThumb
-                        src={m().thumbnail}
+                        src={s().m.thumbnail}
                         label={`Preview ${i() + 1}`}
-                        active={i() === index()}
-                        video={m().kind === "video"}
-                        width={m().width}
-                        height={m().height}
-                        onPick={() => pswp?.goTo(i())}
+                        active={s().at === index()}
+                        video={s().m.kind === "video"}
+                        width={s().m.width}
+                        height={s().m.height}
+                        onPick={() => pswp?.goTo(s().at)}
                       />
                     )}
                   </For>

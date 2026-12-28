@@ -164,11 +164,10 @@ func TestShareLinksResolveToTheirPost(t *testing.T) {
 		}
 	}))
 	defer redlib.Close()
-	client, err := remote.New(redlib.URL, "", time.Second)
+	s, err := newService(plugin.Services{Context: context.Background()}, settings{Redlib: redlib.URL, Blocked: []string{"secret"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{client: client, blocked: map[string]bool{"secret": true}}
 	for query, want := range map[string]string{
 		"subreddit=birds&code=AbC123":    `{"id":"heron1","subreddit":"birds"}`,
 		"subreddit=birds&code=ToBlocked": "Reddit has no post",

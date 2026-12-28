@@ -3,8 +3,6 @@ package reddit
 import (
 	"cmp"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"encoding/xml"
 	"html"
 	"io"
@@ -375,13 +373,11 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 		}
 	}
 	cacheKey := route + query + "\x00" + search + "\x00" + strconv.Itoa(slice)
-	if s.listingCache != nil {
-		s.listingMu.Lock()
-		if hit, ok := s.listingCache[cacheKey]; ok && time.Now().Before(hit.expires) {
-			s.listingMu.Unlock()
-			return cloneListing(hit.page), 0, ""
-		}
-		s.listingMu.Unlock()
+	s.listingMu.Lock()
+	hit, ok := s.listingCache[cacheKey]
+	s.listingMu.Unlock()
+	if ok && time.Now().Before(hit.expires) {
+		return cloneListing(hit.page), 0, ""
 	}
 	type readResult struct {
 		page    listingPage
@@ -389,11 +385,7 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 		problem string
 	}
 	resCh := s.listingFlight.DoChan(cacheKey, func() (any, error) {
-		baseCtx := s.Context
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		fctx, cancel := context.WithTimeout(baseCtx, 45*time.Second)
+		fctx, cancel := context.WithTimeout(s.Context, 45*time.Second)
 		defer cancel()
 		detailsCtx, cancelDetails := context.WithCancel(fctx)
 		defer cancelDetails()
@@ -431,22 +423,20 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 		if after == "" && (found.about == nil || !s.hides(found.about.Name)) {
 			page.About = found.about
 		}
-		if s.listingCache != nil {
-			s.listingMu.Lock()
-			if len(s.listingCache) >= 64 {
-				now := time.Now()
-				for k, v := range s.listingCache {
-					if now.After(v.expires) {
-						delete(s.listingCache, k)
-					}
-				}
-				if len(s.listingCache) >= 64 {
-					clear(s.listingCache)
+		s.listingMu.Lock()
+		defer s.listingMu.Unlock()
+		if len(s.listingCache) >= 64 {
+			now := time.Now()
+			for k, v := range s.listingCache {
+				if now.After(v.expires) {
+					delete(s.listingCache, k)
 				}
 			}
-			s.listingCache[cacheKey] = cachedListing{page: page, expires: time.Now().Add(30 * time.Second)}
-			s.listingMu.Unlock()
+			if len(s.listingCache) >= 64 {
+				clear(s.listingCache)
+			}
 		}
+		s.listingCache[cacheKey] = cachedListing{page: page, expires: time.Now().Add(30 * time.Second)}
 		return readResult{page: page}, nil
 	})
 	select {
@@ -463,37 +453,22 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 
 // markImported names the gallery item of each image and video the account has imported.
 func (s *service) markImported(ctx context.Context, a store.Account, posts []post) error {
-	// A post saved to two collections is listed twice.
-	at := map[string][]*postMedia{}
-	keys := []string{}
+	var keys []string
 	for _, p := range posts {
 		for i := range p.Media {
-			key := importKey(a, p.ID, i)
-			at[key] = append(at[key], &p.Media[i])
-			p.Media[i].MediaID = 0
-			keys = append(keys, key)
+			keys = append(keys, importKey(a, p.ID, i))
 		}
 	}
-	wanted, _ := json.Marshal(keys)
-	return s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT source_key, media_id FROM media_ingests JOIN media ON media.id = media_id
-			WHERE source_key IN (SELECT value FROM json_each(?)) AND account_id = ? AND deleted_at IS NULL`, string(wanted), a.ID)
-		if err != nil {
-			return err
+	found, err := s.Store.IngestedMedia(ctx, a.ID, keys)
+	if err != nil {
+		return err
+	}
+	for _, p := range posts {
+		for i := range p.Media {
+			p.Media[i].MediaID = found[importKey(a, p.ID, i)]
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var key string
-			var id int64
-			if err := rows.Scan(&key, &id); err != nil {
-				return err
-			}
-			for _, m := range at[key] {
-				m.MediaID = id
-			}
-		}
-		return rows.Err()
-	})
+	}
+	return nil
 }
 
 // fetchMedia reads one of Redlib's media paths.
@@ -699,39 +674,29 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 	}
 	// Reddit's resized previews lose what the original holds.
 	key := original(path)
-	if s.metaCache != nil {
-		s.metaMu.Lock()
-		if hit, ok := s.metaCache[key]; ok {
-			s.metaMu.Unlock()
-			w.Header().Set("Cache-Control", "private, max-age=86400")
-			plugin.JSON(w, 200, postMetadata{hit})
-			return
-		}
-		s.metaMu.Unlock()
+	s.metaMu.Lock()
+	hit, ok := s.metaCache[key]
+	s.metaMu.Unlock()
+	if ok {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		plugin.JSON(w, 200, postMetadata{hit})
+		return
 	}
 	resCh := s.metaFlight.DoChan(key, func() (any, error) {
-		if s.metaSem != nil {
-			s.metaSem <- struct{}{}
-			defer func() { <-s.metaSem }()
-		}
-		baseCtx := s.Context
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		fctx, cancel := context.WithTimeout(baseCtx, 20*time.Second)
+		s.metaSem <- struct{}{}
+		defer func() { <-s.metaSem }()
+		fctx, cancel := context.WithTimeout(s.Context, 20*time.Second)
 		defer cancel()
 		found, err := media.FetchAIMetadata(fctx, s.files, s.client.Base.String()+key)
 		if err != nil {
 			return nil, err
 		}
-		if s.metaCache != nil {
-			s.metaMu.Lock()
-			if len(s.metaCache) >= 512 {
-				clear(s.metaCache)
-			}
-			s.metaCache[key] = found
-			s.metaMu.Unlock()
+		s.metaMu.Lock()
+		defer s.metaMu.Unlock()
+		if len(s.metaCache) >= 512 {
+			clear(s.metaCache)
 		}
+		s.metaCache[key] = found
 		return found, nil
 	})
 	var found *media.AIMetadata

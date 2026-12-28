@@ -46,12 +46,7 @@ export function Browser() {
   let last: ReturnType<typeof source>;
   useReopen(
     () => !!(last = source() ?? last) && !!source(),
-    () => {
-      if (!last) return;
-      const at = places()[last];
-      if (!at) return setBrowsing(last);
-      setBrowsing(last);
-    },
+    () => last && setBrowsing(last),
   );
   return (
     <Show when={source()}>

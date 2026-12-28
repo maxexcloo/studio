@@ -1,4 +1,10 @@
-import type { RedditFeed } from "../../data/plugins/reddit/queries";
+import type { RedditFeed, RedditPostMedia } from "../../data/plugins/reddit/queries";
+
+/** Whether a post's media is a GIF, which Redlib serves as a picture. */
+export const isGif = (m: RedditPostMedia) => /\.gif(?:\?|$)/i.test(m.path);
+/** A picture's path, whose file may say how it was made; a GIF's or a video's never does. */
+export const stillPath = (m?: RedditPostMedia) =>
+  m?.kind === "image" && !isGif(m) ? m.path : undefined;
 
 /** A subreddit or user as one place. */
 export type Member = { kind: "subreddit" | "user"; name: string };

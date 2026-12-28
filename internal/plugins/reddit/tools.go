@@ -5,10 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"sync"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -16,19 +12,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const (
-	maxLook       = 6
-	maxLookBytes  = 2 << 20
-	maxLookSource = 32 << 20
-	lookTimeout   = 20 * time.Second
-)
-
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"reddit": {Title: "Reddit", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["listing","post","comments","subreddits","feeds","liked","hidden"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; liked the liked posts, each by its collection, and the subreddits and users followed; hidden what the user hid."},
+"action":{"enum":["listing","post","comments","subreddits","feeds","liked","hidden"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; liked a page of the liked posts, each by its collection, and the subreddits and users followed, newest first; hidden what the user hid."},
 "path":{"type":"string","description":"listing: the page, such as /r/pics, /r/pics/top?t=week, /r/a+b/new, /u/someone or /search?q=words."},
-"after":{"type":"string","description":"listing and comments: the next of the previous page."},
+"after":{"type":"string","description":"listing, comments and liked: the next of the previous page."},
 "user":{"type":"string","description":"comments: the user's name, without u/."},
 "id":{"type":"string","description":"post: the post's ID."},
 "subreddit":{"type":"string","description":"post: its subreddit, where known."},
@@ -160,8 +149,14 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 			ID   string    `json:"id"`
 			Post *toolPost `json:"post,omitempty"`
 		}
+		page, next, err := plugin.LikedPage(saved.Items, args.After, func(b bookmark) (int64, string) {
+			return b.SavedAt, b.Kind + ":" + b.ID + ":" + b.List
+		})
+		if err != nil {
+			return nil, err
+		}
 		items := []toolBookmark{}
-		for _, b := range saved.Items {
+		for _, b := range page {
 			item := toolBookmark{Kind: b.Kind, ID: b.ID}
 			if b.Kind == "post" {
 				item.List = b.List
@@ -172,7 +167,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 			}
 			items = append(items, item)
 		}
-		return map[string]any{"items": items}, nil
+		return map[string]any{"items": items, "next": next}, nil
 	}
 	return nil, plugin.Choose([]string{"listing", "post", "comments", "subreddits", "feeds", "liked", "hidden"})
 }
@@ -232,36 +227,25 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	return nil, plugin.Choose([]string{"like", "unlike", "follow", "unfollow", "rename_collection", "delete_collection", "save_feeds", "import", "hide", "unhide"})
 }
 
+// importWholePost saves all of a post's media for a tool: the item itself where it has one, else
+// those that arrived and how many didn't.
 func (s *service) importWholePost(ctx context.Context, a store.Account, id, subreddit string) (any, error) {
-	shown, err := s.findPost(ctx, id, subreddit)
-	if err != nil {
+	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
+		return nil, plugin.ToolError{Message: "Choose a Reddit post"}
+	}
+	items, err := s.importAll(ctx, a, id, subreddit)
+	if len(items) == 0 {
+		if refused, ok := errors.AsType[media.ImportError](err); ok {
+			err = plugin.ToolError{Message: refused.Message}
+		}
 		return nil, err
 	}
-	if len(shown.Media) == 0 {
-		return nil, plugin.ToolError{Message: "That Reddit post has no images or videos"}
-	}
-	if len(shown.Media) == 1 {
-		return s.importMedia(ctx, a, importForm{ID: id, Subreddit: subreddit})
-	}
-	items := make([]store.Media, 0, len(shown.Media))
-	var failed error
-	for index, each := range shown.Media {
-		item, err := s.ingest(ctx, a, *shown, index, each)
-		if err != nil {
-			failed = err
-			continue
-		}
-		items = append(items, item)
-	}
-	if len(items) == 0 && failed != nil {
-		if refused, ok := errors.AsType[media.ImportError](failed); ok {
-			return nil, plugin.ToolError{Message: refused.Message}
-		}
-		return nil, failed
+	if err == nil && len(items) == 1 {
+		return items[0], nil
 	}
 	result := map[string]any{"items": items}
-	if missing := len(shown.Media) - len(items); missing > 0 {
-		result["failed"] = fmt.Sprintf("%d of the post's %d images and videos couldn't be imported", missing, len(shown.Media))
+	if err != nil {
+		result["failed"] = err.Error()
 	}
 	return result, nil
 }
@@ -326,45 +310,23 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 				chosen = append(chosen, idx)
 			}
 		}
-		if len(chosen) > maxLook {
+		if len(chosen) > plugin.MaxLook {
 			return nil, plugin.ToolError{Message: "Choose at most six media items"}
 		}
 	} else {
-		for i := range min(len(p.Media), maxLook) {
+		for i := range min(len(p.Media), plugin.MaxLook) {
 			chosen = append(chosen, i)
 		}
 	}
-	mediaRecords := make([]lookMedia, len(chosen))
-	thumbs := make([][]byte, len(chosen))
-	var wg sync.WaitGroup
-	places := make(chan struct{}, 3)
+	shownMedia, pictures := make([]lookMedia, len(chosen)), make([]plugin.Picture, len(chosen))
 	for i, idx := range chosen {
-		wg.Go(func() {
-			places <- struct{}{}
-			defer func() { <-places }()
-			m := p.Media[idx]
-			entry := lookMedia{Index: idx, Kind: m.Kind, Caption: m.Caption, MediaID: m.MediaID}
-			data, err := s.lookThumb(ctx, cmp.Or(m.still, m.Path))
-			switch {
-			case errors.Is(err, media.ErrLargeThumbnail):
-				entry.Image = "too large to show"
-			case err != nil:
-				entry.Image = "unavailable"
-			default:
-				thumbs[i] = data
-			}
-			mediaRecords[i] = entry
-		})
+		shownMedia[i], pictures[i] = s.lookAt(p, idx)
 	}
-	wg.Wait()
-
-	images := make([]plugin.Image, 0, len(chosen))
-	for _, data := range thumbs {
-		if len(data) > 0 {
-			images = append(images, plugin.Image{MIME: "image/webp", Data: data})
-		}
+	images, missing := plugin.Look(ctx, s.Media, pictures)
+	for i, why := range missing {
+		shownMedia[i].Image = why
 	}
-	record := makeLookPost(p, 1000, mediaRecords)
+	record := makeLookPost(p, 1000, shownMedia)
 	return plugin.Images{Value: map[string]any{"posts": []lookPost{record}}, Images: images}, nil
 }
 
@@ -380,21 +342,12 @@ func (s *service) lookPosts(ctx context.Context, a store.Account, rawIDs []strin
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) > maxLook {
+	if len(ids) > plugin.MaxLook {
 		return nil, plugin.ToolError{Message: "Choose one to six Reddit post IDs"}
 	}
 	found := make([]*post, len(ids))
 	errs := make([]error, len(ids))
-	var wg sync.WaitGroup
-	places := make(chan struct{}, 3)
-	for i, id := range ids {
-		wg.Go(func() {
-			places <- struct{}{}
-			defer func() { <-places }()
-			found[i], errs[i] = s.findPost(ctx, id, "")
-		})
-	}
-	wg.Wait()
+	plugin.Each(len(ids), func(i int) { found[i], errs[i] = s.findPost(ctx, ids[i], "") })
 
 	loaded := make([]post, 0, len(ids))
 	loadedAt := make([]int, 0, len(ids))
@@ -416,7 +369,8 @@ func (s *service) lookPosts(ctx context.Context, a store.Account, rawIDs []strin
 	}
 
 	records := make([]lookPost, len(ids))
-	thumbs := make([][]byte, len(ids))
+	var pictures []plugin.Picture
+	var pictured []*lookMedia
 	for i, id := range ids {
 		p := found[i]
 		if p == nil {
@@ -427,34 +381,16 @@ func (s *service) lookPosts(ctx context.Context, a store.Account, rawIDs []strin
 			records[i] = lookPost{ID: id, Error: msg}
 			continue
 		}
-		if len(p.Media) == 0 {
-			records[i] = makeLookPost(*p, 300, nil)
-			continue
+		records[i] = makeLookPost(*p, 300, nil)
+		if len(p.Media) > 0 {
+			entry, picture := s.lookAt(*p, 0)
+			records[i].Media = []lookMedia{entry}
+			pictures, pictured = append(pictures, picture), append(pictured, &records[i].Media[0])
 		}
-		wg.Go(func() {
-			places <- struct{}{}
-			defer func() { <-places }()
-			m := p.Media[0]
-			entry := lookMedia{Index: 0, Kind: m.Kind, Caption: m.Caption, MediaID: m.MediaID}
-			data, err := s.lookThumb(ctx, cmp.Or(m.still, m.Path))
-			switch {
-			case errors.Is(err, media.ErrLargeThumbnail):
-				entry.Image = "too large to show"
-			case err != nil:
-				entry.Image = "unavailable"
-			default:
-				thumbs[i] = data
-			}
-			records[i] = makeLookPost(*p, 300, []lookMedia{entry})
-		})
 	}
-	wg.Wait()
-
-	images := make([]plugin.Image, 0, len(ids))
-	for _, data := range thumbs {
-		if len(data) > 0 {
-			images = append(images, plugin.Image{MIME: "image/webp", Data: data})
-		}
+	images, missing := plugin.Look(ctx, s.Media, pictures)
+	for i, why := range missing {
+		pictured[i].Image = why
 	}
 	return plugin.Images{Value: map[string]any{"posts": records}, Images: images}, nil
 }
@@ -475,25 +411,15 @@ func makeLookPost(p post, textLimit int, mediaRecords []lookMedia) lookPost {
 	return out
 }
 
-// lookThumb fetches a safe resized WebP preview for a Redlib media path within a bounded timeout
-// and byte limit.
-func (s *service) lookThumb(ctx context.Context, path string) ([]byte, error) {
+// lookAt is one of a post's media as a tool looks at it, with its picture.
+func (s *service) lookAt(p post, index int) (lookMedia, plugin.Picture) {
+	m := p.Media[index]
+	entry := lookMedia{Index: index, Kind: m.Kind, Caption: m.Caption, MediaID: m.MediaID}
+	path := cmp.Or(m.still, m.Path)
 	if !validPath(mediaPath, path) {
-		return nil, errors.New("invalid Reddit media path")
+		return entry, plugin.Picture{}
 	}
-	fetchCtx, cancel := context.WithTimeout(ctx, lookTimeout)
-	defer cancel()
-	fetch := func(ctx context.Context) (io.ReadCloser, error) {
-		body, err := s.fetchMedia(path)(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return struct {
-			io.Reader
-			io.Closer
-		}{io.LimitReader(body, maxLookSource), body}, nil
-	}
-	return s.Media.RemoteThumbData(fetchCtx, path, fetch, maxLookBytes)
+	return entry, plugin.Picture{Key: path, Fetch: s.fetchMedia(path)}
 }
 
 // findPost reads the post a tool names, as Studio shows it.
@@ -501,12 +427,9 @@ func (s *service) findPost(ctx context.Context, id, subreddit string) (*post, er
 	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
 		return nil, plugin.ToolError{Message: "Choose a Reddit post"}
 	}
-	shown, _, err := s.fetchPost(ctx, id, subreddit, "")
+	shown, err := s.available(ctx, id, subreddit)
 	if err != nil {
 		return nil, plugin.ToolError{Message: err.Error()}
-	}
-	if shown == nil {
-		return nil, plugin.ToolError{Message: "That Reddit post isn't available"}
 	}
 	return shown, nil
 }
