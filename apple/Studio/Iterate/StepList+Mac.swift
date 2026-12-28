@@ -66,7 +66,7 @@
       } else if let cell = cell as? PartItem<StepNexts> {
         show(part, in: cell.part)
       } else if let cell = cell as? StepTile, let item = item(part) {
-        cell.show(item, pixels: pixels(size(at: path)), session: list.session, selecting: false, look: look)
+        cell.show(item, pixels: pixels(size(at: path)), session: list.session, selecting: false, look: look, size: size(at: path))
         cell.offer(item, animate: list.animates && item.kind == "image" ? list.does.animate : nil)
       } else if let cell = cell as? WaitingItem {
         cell.show(waiting(part, size: size(at: path)), list.session)
