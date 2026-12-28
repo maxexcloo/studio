@@ -24,10 +24,12 @@ struct StudioCommands: Commands {
           Button("New Chat") { session.router.follow(.newChat(ChatStart())) }
             .keyboardShortcut("o", modifiers: [.command, .shift])
         }
-        Button("New Iterate Session") { session.router.follow(.trail(Trail.fresh())) }
+        Button("New Session") { session.router.follow(.trail(Trail.fresh())) }
         if session.offers(.comparisons) {
           Button("New Comparison…") { session.router.sheet = .comparison(.draft(Draft())) }
         }
+        Divider()
+        Menu("Import") { ImportChoices() }.environment(session).environment(session.router)
       }
     }
     CommandGroup(replacing: .appSettings) {
@@ -42,12 +44,13 @@ struct StudioCommands: Commands {
     CommandGroup(before: .toolbar) {
       Button("Larger Tiles") { sizing.step(-1, compact: false) }.keyboardShortcut("+").disabled(gallery == nil || sizing.arrangement == .feed)
       Button("Smaller Tiles") { sizing.step(1, compact: false) }.keyboardShortcut("-").disabled(gallery == nil || sizing.arrangement == .feed)
-      Button("Filters…") { gallery?.filter() }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(gallery == nil)
-      Button("Go to Date…") { gallery?.date() }.disabled(gallery?.dated != true)
+      if let gallery, let session = app.session { GalleryCommands(opened: gallery).environment(session) }
+      Button("Sort & Filter…") { gallery?.filter() }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(gallery == nil)
+      Button("Go to Date…") { gallery?.date() }.disabled(gallery?.query.byDay != true)
       Button("Refresh") { gallery?.refresh() }.disabled(gallery == nil)
       Divider()
-      Button("Thumbnails") { item?.thumbnails() }.disabled(item == nil)
-      Button("Details") { item?.details() }.keyboardShortcut("i").disabled(item == nil)
+      Button("Thumbnails") { item?.thumbnails?() }.disabled(item?.thumbnails == nil)
+      Button("Details") { item?.details?() }.keyboardShortcut("i").disabled(item?.details == nil)
       Divider()
     }
     CommandMenu("Go") {
@@ -82,9 +85,27 @@ struct StudioCommands: Commands {
       if let session = app.session, let item {
         ItemCommands(opened: item, session: session)
       } else {
-        Button("No Item Open") {}.disabled(true)
+        Button("No Item Chosen") {}.disabled(true)
       }
     }
+  }
+}
+
+/// How the gallery in front is sorted and laid out, and what its tiles show.
+private struct GalleryCommands: View {
+  @Bindable var opened: OpenedGallery
+  private var sizing = GridSizing()
+
+  init(opened: OpenedGallery) { self.opened = opened }
+
+  var body: some View {
+    let query = Binding { opened.query } set: { opened.change($0) }
+    Picker("Sort By", selection: query.sorting) {
+      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || opened.best || opened.query.sort == .best }) { Text($0.title) }
+    }
+    .disabled(!opened.query.similar.isEmpty)
+    Picker("Layout", selection: sizing.$arrangement) { ForEach(TileArrangement.allCases) { Text($0.title) } }
+    Menu("Show") { GridShows(query: query) }
   }
 }
 
@@ -93,6 +114,7 @@ private struct ItemCommands: View {
   let session: Session
 
   var body: some View {
+    if opened.item == nil { Button("No Item Chosen") {}.disabled(true) }
     let groups = opened.item.map { rows($0).map { $0.map(live) } } ?? []
     ForEach(groups.indices, id: \.self) { index in
       Section {
@@ -104,7 +126,7 @@ private struct ItemCommands: View {
   }
 
   private func rows(_ item: StoreMedia) -> [[MenuRow]] {
-    ItemMenuRows(item: item, session: session, delete: opened.delete).groups.map(\.rows)
+    ItemMenuRows(item: item, session: session, delete: opened.delete).whole.map(\.rows)
   }
 
   /// A key pressed before the menu follows a turned page acts on the page in view, never the last one.
@@ -119,7 +141,7 @@ private struct ItemCommands: View {
   }
 }
 
-/// The item a window shows, which the Item menu acts on. It is one object for as long as the window shows items,
+/// The item a window shows, or the one marked in the Mac's gallery, which the Item menu acts on. It is one object for as long as the window shows items,
 /// as the system makes its menus again for a new one: they follow once the pages stop turning.
 @Observable
 final class OpenedItem {
@@ -127,8 +149,9 @@ final class OpenedItem {
   private(set) var item: StoreMedia?
   /// What it acts on.
   @ObservationIgnored private(set) var current: StoreMedia?
-  @ObservationIgnored var thumbnails: () -> Void = {}
-  @ObservationIgnored var details: () -> Void = {}
+  /// Only the viewer has these.
+  @ObservationIgnored var thumbnails: (() -> Void)?
+  @ObservationIgnored var details: (() -> Void)?
   @ObservationIgnored var delete: () -> Void = {}
   @ObservationIgnored private var settling: Task<Void, Never>?
 
@@ -146,7 +169,9 @@ final class OpenedItem {
 /// The gallery a window shows, which the Edit and View menus act on; one object, for the same reason.
 @Observable
 final class OpenedGallery {
-  var dated = false
+  var query = GalleryQuery()
+  var best = false
+  @ObservationIgnored var change: (GalleryQuery) -> Void = { _ in }
   @ObservationIgnored var filter: () -> Void = {}
   @ObservationIgnored var date: () -> Void = {}
   @ObservationIgnored var select: () -> Void = {}

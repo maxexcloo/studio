@@ -17,6 +17,7 @@ struct ImagePage: View {
   /// The item zoomed in on, and the one whose picture couldn't be read.
   @State private var zoomed: Int?
   @State private var failure: Int?
+  @State private var tries = 0
 
   private var image: CGImage? { read?.item == item.id ? read?.image : nil }
   private var whole: Bool { zoomed == item.id }
@@ -32,18 +33,26 @@ struct ImagePage: View {
         }
       }
       .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-      .task(id: Need(item: item.id, id: item.shown.id, size: size, whole: whole && showing)) { await load() }
+      .task(id: Need(item: item.id, id: item.shown.id, size: size, whole: whole && showing, tries: tries)) { await load() }
       .onChange(of: showing) { if !showing { zoomed = nil } }
       .overlay(alignment: .bottom) {
         if failure == item.id {
-          Label("Couldn't load the image", systemImage: "wifi.exclamationmark")
-            .font(.footnote)
-            .padding(8)
-            .background(.regularMaterial, in: .capsule)
-            .padding(.bottom, 100)
+          HStack(spacing: 12) {
+            Label("Couldn't Load the Image", systemImage: "photo.badge.exclamationmark")
+            Button("Try Again") {
+              failure = nil
+              tries += 1
+            }
+            .fontWeight(.semibold)
+            .hitArea()
+          }
+          .font(.subheadline)
+          .padding(.horizontal, 16)
+          .glassEffect(.regular.interactive(), in: .capsule)
+          .padding(.bottom, 120)
         }
       }
-      .accessibilityElement()
+      .accessibilityElement(children: failure == item.id ? .contain : .ignore)
       .accessibilityLabel(item.label)
       .accessibilityAddTraits(.isImage)
       .accessibilityAction(.default, tap)
@@ -53,6 +62,7 @@ struct ImagePage: View {
     let item, id: Int
     let size: CGSize
     let whole: Bool
+    let tries: Int
   }
 
   private var fitted: CGSize {

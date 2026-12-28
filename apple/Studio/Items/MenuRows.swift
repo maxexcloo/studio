@@ -34,6 +34,8 @@ struct MenuRow: Identifiable {
 struct MenuGroup: Identifiable {
   var title = ""
   let rows: [MenuRow]
+  /// Shows its rows beside each other as symbols, where the system's menus can.
+  var symbols = false
 
   var id: String { title + (rows.first?.id ?? "") }
 }
@@ -44,7 +46,11 @@ struct MenuGroups: View {
 
   var body: some View {
     ForEach(groups) { group in
-      Section(group.title) { MenuRows(rows: group.rows) }
+      if group.symbols {
+        ControlGroup { MenuRows(rows: group.rows) }.controlGroupStyle(.compactMenu)
+      } else {
+        Section(group.title) { MenuRows(rows: group.rows) }
+      }
     }
   }
 }
@@ -77,7 +83,9 @@ struct MenuRows: View {
     /// The groups as UIKit shows them. `share` presents a file from where the menu opened.
     static func menu(_ groups: [Self], title: String = "", share: @escaping (MediaFile) -> Void) -> UIMenu {
       UIMenu(title: title, children: groups.filter { !$0.rows.isEmpty }.map { group in
-        UIMenu(title: group.title, options: .displayInline, children: group.rows.map { $0.element(share: share) })
+        let menu = UIMenu(title: group.title, options: .displayInline, children: group.rows.map { $0.element(share: share) })
+        if group.symbols { menu.preferredElementSize = .small }
+        return menu
       })
     }
   }

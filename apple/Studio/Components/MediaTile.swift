@@ -113,3 +113,25 @@ extension View {
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
   }
 }
+
+/// Grey tiles where a list's first pictures will stand.
+struct GreyTiles: View {
+  private var sizing = GridSizing()
+
+  var body: some View {
+    GeometryReader { space in
+      let gap = sizing.arrangement == .masonry ? 6.0 : 2
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: sizing.columns(in: space.size.width)), spacing: gap) {
+        ForEach(0..<40) { _ in
+          Rectangle().fill(.quaternary).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: sizing.arrangement == .masonry ? 8 : 0))
+        }
+      }
+      .padding(.horizontal, sizing.arrangement == .masonry ? 6 : 0)
+      .padding(.top, 8)
+    }
+    .clipped()
+    .allowsHitTesting(false)
+    .accessibilityElement()
+    .accessibilityLabel("Loading")
+  }
+}

@@ -44,6 +44,7 @@ struct StudioApp: App {
     #if os(macOS)
       .commands {
         SidebarCommands()
+        ToolbarCommands()
         ActionCommands()
         DreamCommands(app: app)
       }
