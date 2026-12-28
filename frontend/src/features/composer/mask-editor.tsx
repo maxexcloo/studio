@@ -273,7 +273,7 @@ export function Editor(props: {
   const resetView = () => setView({ x: 0, y: 0, k: 1 });
   const keys = (e: KeyboardEvent) => {
     // A dialog's own fields keep what is typed in them.
-    if ((e.target as Element).closest("input:not([type=range]), textarea")) return;
+    if ((e.target as Element).closest("input:not([type=radio], [type=range]), textarea")) return;
     const key = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey) {
       if ((key !== "z" && key !== "y") || selecting()) return;
