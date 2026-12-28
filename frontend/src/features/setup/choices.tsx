@@ -385,7 +385,7 @@ export function PluginsStep(props: StepProps) {
   return (
     <Step
       title="Choose Plugins"
-      hint="Core plugins like Chat, Compare, Dream and Taste work out of the box. Enable optional integrations such as Cloud (OpenAI-compatible or Grok gateways), Civitai, Reddit or MCP — changes apply when Studio restarts."
+      hint="Core plugins like Chat, Compare, Dream, Storyboard and Taste work out of the box. Enable optional integrations such as Cloud (OpenAI-compatible or Grok gateways), Civitai, Reddit or MCP — changes apply when Studio restarts."
       direction={props.direction}
       back={props.back}
       action={waiting() ? "Restart & Continue" : "Continue"}
