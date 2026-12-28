@@ -1,4 +1,4 @@
 {
   "sortImports": true,
-  "ignorePatterns": ["frontend/src/api/types.gen.ts"]
+  "ignorePatterns": ["apple/**/*.xcassets/", "frontend/src/api/types.gen.ts"]
 }
