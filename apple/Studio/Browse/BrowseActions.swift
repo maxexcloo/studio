@@ -69,7 +69,7 @@ extension BrowseStore {
 
   private func compose(_ find: Find, _ index: Int) async throws {
     if find.prompt == nil {
-      let item = try await take(find, index)
+      let item = try await bring(find, index)
       session.router.sheet = .composer(item.prompt.isEmpty ? .recreate(item.id) : .draft(kind(of: find, index), shaped(draft(item), find, index)))
       return
     }
@@ -88,20 +88,21 @@ extension BrowseStore {
   func usePrompt(_ made: MediaAIMetadata) { session.router.sheet = .composer(.draft(.image, reddit.draft(made))) }
 
   func animate(_ find: Find, _ index: Int = 0) async {
-    await working(on: find) { session.router.sheet = .composer(.animate(try await take(find, index).id)) }
+    await working(on: find) { session.router.sheet = .composer(.animate(try await bring(find, index).id)) }
   }
 
   func edit(_ find: Find, _ index: Int = 0) async {
-    await working(on: find) { session.router.sheet = .composer(.edit(try await take(find, index).id)) }
+    await working(on: find) { session.router.sheet = .composer(.edit(try await bring(find, index).id)) }
   }
 
   func reference(_ find: Find, _ index: Int = 0) async {
-    await working(on: find) { session.router.sheet = .composer(.reference(try await take(find, index).id)) }
+    await working(on: find) { session.router.sheet = .composer(.reference(try await bring(find, index).id)) }
   }
 
   /// Keeps a find beside what it inspired.
   private func keep(_ find: Find, _ index: Int) {
-    if imported(find, index) == nil { Task { _ = try? await take(find, index) } }
+    guard imported(find, index) == nil else { return }
+    Task { do { _ = try await bring(find, index) } catch { session.say(error.localizedDescription, .failed) } }
   }
 
   private func kind(of find: Find, _ index: Int) -> GalleryQuery.Kind {
@@ -146,6 +147,9 @@ extension BrowseStore {
   }
 
   func hides(_ site: Site) -> HideStore { site == .civitai ? civitai.hides : reddit.hides }
+
+  /// Whether a find itself is disliked, not only who made it.
+  func hidden(_ find: Find) -> Bool { hides(find.site).hides(find.hideables[0]) }
 
   func toggleHidden(_ finds: [Find]) {
     guard let site = finds.first?.site else { return }

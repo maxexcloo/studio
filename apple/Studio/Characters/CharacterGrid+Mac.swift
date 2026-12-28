@@ -67,7 +67,7 @@
         }
       }
 
-      /// Chooses the character so many places on, or edits the one chosen where that is none.
+      /// Chooses the character so many places on, or opens the one chosen where that is none.
       private func move(_ by: Int) {
         guard let now = shown.firstIndex(where: { $0.id == grid.chosen }) else { return }
         let next = now + by
@@ -127,7 +127,7 @@
       if let window, window.firstResponder === window { window.makeFirstResponder(self) }
     }
 
-    /// Arrows choose another card, and Return edits the one chosen or Delete asks to delete it.
+    /// Arrows choose another card, and Return opens the one chosen or Delete asks to delete it.
     override func keyDown(with event: NSEvent) {
       let row = (collectionViewLayout as? CardsLayout)?.columns ?? 1
       guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
@@ -241,7 +241,7 @@
       picture.layer?.borderColor = tint.cgColor
       setAccessibilityLabel("\(character.name), \(character.appearance)")
       setAccessibilitySelected(chosen)
-      setAccessibilityHelp(chosen ? "Edits the character." : "Chooses the character.")
+      setAccessibilityHelp(chosen ? "Opens the character." : "Chooses the character.")
       let request = Self.request(character, window?.backingScaleFactor ?? 2)
       symbol.isHidden = request != nil
       guard request != shown || request == nil else { return }

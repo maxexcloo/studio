@@ -153,10 +153,16 @@ final class BrowseStore {
   }
 
   func importOne(_ find: Find, _ index: Int = 0) async {
-    await working(on: find) {
-      session.say("Importing…", .working)
-      done("1", [try await take(find, index)])
-    }
+    await working(on: find) { _ = try await bring(find, index) }
+  }
+
+  /// Takes a picture that something else needs first, saying so where it isn't in the gallery yet.
+  func bring(_ find: Find, _ index: Int) async throws -> StoreMedia {
+    guard imported(find, index) == nil else { return try await take(find, index) }
+    session.say("Importing…", .working)
+    let item = try await take(find, index)
+    done("1", [item])
+    return item
   }
 
   /// Imports things three at a time, counting them off, and returns those that failed for another try.

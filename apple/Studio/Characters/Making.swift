@@ -41,6 +41,8 @@ nonisolated struct Making: Equatable {
 
   /// The saved character it changes; none for a new one.
   var id: Int?
+  /// The Dream card a new one came from.
+  var card: Int?
   var step = Step.start
   /// What the person said to start from.
   var words = ""

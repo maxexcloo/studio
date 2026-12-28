@@ -11,7 +11,22 @@ struct CardDetails: View {
   let open: (StoreMedia) -> Void
 
   var body: some View {
-    if let item = original ?? entry.media {
+    if let character = entry.card.character {
+      List {
+        why
+        Section("Appearance") {
+          Text(character.appearance).textSelection(.enabled)
+          Button(.copy, "Copy Appearance") { session.copy("Appearance", character.appearance) }
+        }
+        Section {
+          EditFirstButton(card: entry.card)
+          if let face = entry.card.media.first {
+            chats(face)
+            Button(.report, StudioAction.report.menuTitle) { router.sheet = .report(face.id) }
+          }
+        }
+      }
+    } else if let item = original ?? entry.media {
       DetailsView(item: item) {
         if original == nil {
           why
@@ -40,7 +55,7 @@ struct CardDetails: View {
         if !likes.isEmpty { LabeledContent("Drawn From", value: likes.joined(separator: " · ")) }
       }
       if card.error != nil { LabeledContent("Failed", value: "Couldn't make every result.") }
-      if entry.media == nil { LabeledContent("Model", value: dream.model(of: card, nil)) }
+      if entry.media == nil, card.character == nil { LabeledContent("Model", value: dream.model(of: card, nil)) }
       if card.status == "decided", let reason = card.passReason.flatMap(DislikeReason.init) {
         LabeledContent("Set Aside", value: reason.title)
       }
@@ -67,15 +82,19 @@ struct CardDetails: View {
 
   @ViewBuilder private func asks(_ item: StoreMedia) -> some View {
     let card = entry.card
+    chats(item)
+    if item.kind == "image", card.format == "single" { VariationsButton(card: card, item: item) }
+    SteerButton(card: card, item: item, title: "Steer Dream Toward This")
+  }
+
+  @ViewBuilder private func chats(_ item: StoreMedia) -> some View {
     if session.has(plugin: "chat") {
-      Menu("Ask Chat", systemImage: "bubble.left") {
+      Menu("Ask Chat", systemImage: StudioAction.chat.symbol) {
         Button("Chat About This") { chat(item) }
         Button("What Would Make It Better?") { chat(item, "What would make this card better?") }
         Button("Why This Card?") { chat(item, "Why did Dream show me this card?") }
       }
     }
-    if item.kind == "image", card.character == nil, card.format == "single" { VariationsButton(card: card, item: item) }
-    if card.character == nil { SteerButton(card: card, item: item, title: "Steer Dream Toward This") }
   }
 
   /// Opens a new chat with the card's details and up to four of its pictures, the one shown first.
@@ -84,6 +103,16 @@ struct CardDetails: View {
     let pictures = ([item] + card.media.filter { $0.id != item.id }).filter { $0.kind == "image" }.prefix(4).map(\.id)
     router.open(
       .newChat(ChatStart(text: question, pictures: pictures, file: ("Dream card \(card.id)", card.described), sends: !question.isEmpty)))
+  }
+}
+
+/// Opens a character card in the wizard, to change before keeping them.
+struct EditFirstButton: View {
+  @Environment(Router.self) private var router
+  let card: DreamCard
+
+  var body: some View {
+    Button(.change, "Edit First…") { router.sheet = .character(CharacterStart(character: card.character, card: card.id)) }
   }
 }
 

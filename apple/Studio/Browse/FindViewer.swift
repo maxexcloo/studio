@@ -85,7 +85,7 @@ struct FindViewer: View {
       if chrome, !raised {
         VStack(spacing: 10) {
           caption
-          if !Self.toolbars, let leaf { ActionBar { actions(leaf) }.padding(.horizontal, 12) }
+          if !Self.toolbars, let leaf { ActionBar { FindActions(find: leaf.find, index: leaf.index) }.padding(.horizontal, 12) }
         }
         .padding(.bottom, 8)
         .transition(.opacity)
@@ -176,7 +176,7 @@ struct FindViewer: View {
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let leaf {
-      if Self.toolbars { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
+      if Self.toolbars { ToolbarItemGroup(placement: .primaryAction) { FindActions(find: leaf.find, index: leaf.index) } }
       ToolbarItemGroup(placement: .primaryAction) {
         Button(.details) { details.toggle() }
         Menu(.more) { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
@@ -185,30 +185,6 @@ struct FindViewer: View {
   }
 
   private var rows: [MenuGroup] { leaf.map { FindRows(session: session, finds: [$0.find], index: $0.index).whole() } ?? [] }
-
-  @ViewBuilder private func actions(_ leaf: FindLeaf) -> some View {
-    let find = leaf.find
-    let liked = browse.liked(find)
-    Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
-            .accessibilityAddTraits(liked ? .isSelected : [])
-      .tint(liked ? .green : nil)
-      .sensoryFeedback(.toggled, trigger: liked)
-    Button(.dislike) { browse.toggleHidden([find]) }
-    if let id = browse.imported(find, leaf.index) {
-      Button("Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
-    } else {
-      AsyncButton { await browse.importOne(find, leaf.index) } label: { Label("Import", systemImage: "square.and.arrow.down") }
-    }
-    if !leaf.picture.video {
-      Button(.animate) { Task { await browse.animate(find, leaf.index) } }
-    }
-    Button(.edit) { Task { await browse.edit(find, leaf.index) } }
-    Button(.recreate) { Task { await browse.recreate(find, leaf.index) } }
-    if !leaf.picture.video {
-      Button("Reference", systemImage: "photo.badge.plus") { Task { await browse.reference(find, leaf.index) } }.help("Use as Reference")
-    }
-    FindKeeping(find: find)
-  }
 
   private func step(_ by: Int) {
     if let current, let next = beside(current, by) { self.current = next.id }

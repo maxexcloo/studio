@@ -50,13 +50,19 @@ struct CivitaiScreen: View {
     .toolbar { toolbar(list) }
     .searchable(text: $search, isPresented: $searching, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     .findable()
+    .searchSuggestions { suggestions }
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
+      .onChange(of: searching) { if searching, search.isEmpty { (acted, search) = (query.search, query.search) } }
     #endif
     .onSubmit(of: .search) { submit() }
     .task(id: search) {
       guard search != acted else { return }
       acted = search
+      #if os(iOS)
+        // Cancel empties the field as it closes, which isn't asking for everything.
+        if search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(100))) != nil, searching else { return } }
+      #endif
       let wanted = search.trimmingCharacters(in: .whitespacesAndNewlines)
       guard wanted != query.search, !wanted.hasPrefix("http") else { return }
       // Civitai's own search waits for typing to rest; what Studio has read is searched at once.
@@ -94,7 +100,34 @@ struct CivitaiScreen: View {
     session.open(link, from: query)
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
+  /// The searches saved and creators followed that the words name, and the words in each kind.
+  @ViewBuilder private var suggestions: some View {
+    let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    if CivitaiLink(words) != nil {
+      Button(action: submit) { Label("Open Link", systemImage: "link") }
+    } else {
+      if !words.isEmpty, words != query.search {
+        ForEach(CivitaiQuery.Tab.allCases) { tab in
+          Button { seek(CivitaiQuery().only(tab) { $0.search = words }) } label: { Label("“\(words)” in \(tab.title)", systemImage: tab.symbol) }
+        }
+        Button { seek(CivitaiQuery().only(.models) { $0.tag = words.lowercased() }) } label: { Label("Models Tagged “\(words)”", systemImage: "tag") }
+      }
+      ForEach(civitai.searches.filter { words.isEmpty || $0.name.localizedStandardContains(words) }.prefix(4), id: \.id) { saved in
+        if let query = CivitaiQuery(path: saved.path) { Button { seek(query) } label: { Label(saved.name, systemImage: "bookmark") } }
+      }
+      ForEach(civitai.follows.filter { words.isEmpty || $0.localizedStandardContains(words) }.prefix(4), id: \.self) { name in
+        Button { seek(query.only(query.tab) { $0.creator = name }) } label: { Label(name, systemImage: "person") }
+      }
+    }
+  }
+
+  private func seek(_ next: CivitaiQuery) {
+    go(next)
+    closeSearch()
+  }
+
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row
+  /// over the tiles, and in the field once it opens again.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -132,7 +165,7 @@ struct CivitaiScreen: View {
       var next = query
       next.tab = tab
       // Each kind has its own sorts, and a model's or post's listing is of images and videos.
-      if !tab.sorts.contains(next.order.sort) { next.order = tab.usual }
+      if !next.sorts.contains(next.order.sort) { next.order = next.source == .following ? .init(sort: CivitaiQuery.newest, period: .all) : tab.usual }
       if tab == .models { (next.model, next.version, next.post) = (nil, nil, nil) }
       query = next
     }
@@ -168,24 +201,17 @@ struct CivitaiScreen: View {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .paused:
-        ContentUnavailableView {
-          Label("No Matches", systemImage: "magnifyingglass")
-        } description: {
-          Text("Searched \(list.read.formatted())")
-        } actions: {
-          Button("Search More") { list.more() }.buttonStyle(.bordered)
-        }
+        EmptyList("No Results So Far", symbol: "magnifyingglass", about: "Searched \(list.read.formatted())", action: ("Search More", { list.more() }))
       case .ready, .done:
-        ContentUnavailableView {
-          Label(empty, systemImage: query.tab.symbol)
-        } actions: {
-          if query.listed, query.filters > 0 || !query.search.isEmpty {
-            Button("Clear Search & Filters") {
-              query.clearFilters()
-              unsearch()
-            }
-            .buttonStyle(.bordered)
+        if query.listed, query.filters > 0 {
+          NoResults(search: query.search) {
+            query.clearFilters()
+            unsearch()
           }
+        } else if !query.search.isEmpty {
+          NoResults(search: query.search)
+        } else {
+          EmptyList(empty, symbol: query.tab.symbol)
         }
       }
     }
@@ -193,7 +219,6 @@ struct CivitaiScreen: View {
 
   private var empty: String {
     if query.source == .following, civitai.follows.isEmpty { return "Nobody Followed" }
-    if !query.search.isEmpty || query.filters > 0 { return "No Matches" }
     if case .liked(let list) = query.source {
       let any = civitai.likes.values.contains { list == nil || $0.lists.contains(list!) }
       return any ? "No \(query.tab.title)" : list == nil ? "No Liked Items" : "Empty Collection"
@@ -228,29 +253,23 @@ struct CivitaiScreen: View {
     if query.liked {
       Picker("Sort", selection: $query.likedSort) { ForEach(CivitaiQuery.LikedSort.allCases) { Text($0.title) } }.pickerStyle(.inline)
     } else {
-      let ranked = query.tab.sorts.filter { $0 != CivitaiQuery.newest && $0 != CivitaiQuery.oldest }
-      ForEach(query.source == .following ? [] : ranked, id: \.self) { sort in
-        if query.spans {
-          Menu {
-            Picker(sort, selection: order) {
-              ForEach(CivitaiQuery.Period.allCases) { Text($0.title).tag(CivitaiQuery.Order(sort: sort, period: $0)) }
+      // Each ranked sort heads its times, so one press picks both.
+      let dated = [CivitaiQuery.newest, CivitaiQuery.oldest]
+      if query.spans {
+        ForEach(query.sorts.filter { !dated.contains($0) }, id: \.self) { sort in
+          Section(sort) {
+            ForEach(CivitaiQuery.Period.allCases) { period in
+              let own = CivitaiQuery.Order(sort: sort, period: period)
+              Toggle(period.title, isOn: Binding { query.order == own } set: { _ in query.order = own })
             }
-            .pickerStyle(.inline)
-          } label: {
-            if query.sort == sort { Label("\(sort) – \(query.period.title)", systemImage: "checkmark") } else { Text(sort) }
           }
-        } else {
-          choice(sort)
         }
-      }
-      Section {
-        choice(CivitaiQuery.newest)
-        if query.source != .following { choice(CivitaiQuery.oldest) }
+        Section("Other") { ForEach(dated, id: \.self) { choice($0) } }
+      } else {
+        Section("Sort") { ForEach(query.sorts, id: \.self) { choice($0) } }
       }
     }
   }
-
-  private var order: Binding<CivitaiQuery.Order> { Binding { query.order } set: { query.order = $0 } }
 
   private func choice(_ sort: String) -> some View {
     Toggle(sort, isOn: Binding { query.sort == sort } set: { _ in query.order.sort = sort })
@@ -292,7 +311,10 @@ struct CivitaiScreen: View {
   }
 
   private func place(_ name: String, _ source: CivitaiQuery.Source, _ on: Bool) -> some View {
-    Toggle(name, isOn: Binding { on } set: { _ in go(CivitaiQuery().only(query.tab) { $0.source = source; if source == .all { $0.order = $0.tab.usual } }) })
+    Toggle(name, isOn: Binding { on } set: { _ in go(CivitaiQuery().only(query.tab) { $0.source = source; 
+      if source == .all { $0.order = $0.tab.usual }
+      if source == .following { $0.order = .init(sort: CivitaiQuery.newest, period: .all) }
+    }) })
   }
 
   private func go(_ next: CivitaiQuery) {
@@ -357,7 +379,6 @@ struct CivitaiScreen: View {
 /// Every filter of a Civitai listing, A–Z.
 private struct CivitaiFilters: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   @Binding var query: CivitaiQuery
 
   @State private var creator = ""
@@ -390,25 +411,21 @@ private struct CivitaiFilters: View {
           Section("Tag") { TextField("Any", text: $tag).onSubmit(apply).plainEntry().accessibilityLabel("Tag") }
           several("Type", CivitaiTerms.types.map(\.key), { CivitaiTerms.types[$0] ?? $0 }, $query.types)
         }
+        if query.filters > 0 || !query.creator.isEmpty {
+          Section {
+            Button("Reset Filters") {
+              (creator, tag) = ("", "")
+              query.creator = ""
+              query.clearFilters()
+            }
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle("Filters")
       .inlineTitle()
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Use Default") {
-            (creator, tag) = ("", "")
-            query.creator = ""
-            query.clearFilters()
-          }
-          .disabled(query.filters == 0 && query.creator.isEmpty)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Done") {
-            apply()
-            dismiss()
-          }
-        }
+        CloseButton()
       }
       .onAppear { (creator, tag) = (query.creator, query.tag) }
       .onDisappear(perform: apply)

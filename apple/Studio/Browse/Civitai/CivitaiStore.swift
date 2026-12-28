@@ -173,20 +173,47 @@ final class CivitaiStore {
     return (answer.items.map(Find.model), answer.hasNext, answer.nextCursor)
   }
 
-  /// The newest from each creator followed: Civitai lists one creator at a time, so four are asked at once.
+  /// One creator's listing as far as it is read: what is still to show, and where it reads on from.
+  private struct Lane {
+    let creator: String
+    var held: [Find] = []
+    var read = 0
+    var cursor: String?
+    var more = true
+  }
+
+  /// Every creator's listing in one order, as Civitai lists one at a time. The best of their next items is only known
+  /// once each has one, so it reads on for the creators who have run out, four at once, and stops asking after a few rounds.
   private func following(_ query: CivitaiQuery) -> () async throws -> FindPage {
-    { [unowned self] in
-      let creators = follows
-      let finds = try await withThrowingTaskGroup(of: [Find].self) { group in
-        var all: [Find] = []
-        for (index, name) in creators.enumerated() {
-          if index >= 4, let page = try await group.next() { all += page }
-          group.addTask { try await self.read(query, username: name).items }
+    var lanes = follows.map { Lane(creator: $0) }
+    return { [unowned self] in
+      var items: [Find] = []
+      for round in 0... {
+        let out = lanes.indices.filter { lanes[$0].held.isEmpty && lanes[$0].more }
+        if !out.isEmpty, items.count >= 40 || round == 5 { break }
+        for start in stride(from: 0, to: out.count, by: 4) {
+          let four = out[start..<min(start + 4, out.count)].map { ($0, lanes[$0]) }
+          let pages = try await withThrowingTaskGroup(of: (Int, (items: [Find], more: Bool, next: String)).self) { group in
+            for (index, lane) in four {
+              let page = lane.cursor == nil && lane.read > 0 ? String(lane.read + 1) : nil
+              group.addTask { (index, try await self.read(query, cursor: lane.cursor, page: page, username: lane.creator)) }
+            }
+            return try await group.reduce(into: []) { $0.append($1) }
+          }
+          for (index, page) in pages {
+            (lanes[index].held, lanes[index].more, lanes[index].cursor) = (page.items, page.more, page.next.isEmpty ? nil : page.next)
+            lanes[index].read += 1
+          }
         }
-        for try await page in group { all += page }
-        return all
+        if lanes.contains(where: { $0.held.isEmpty && $0.more }) { continue }
+        while !lanes.contains(where: { $0.held.isEmpty && $0.more }),
+          let best = lanes.indices.filter({ !lanes[$0].held.isEmpty }).max(by: { lanes[$0].held[0].rank(query.sort) < lanes[$1].held[0].rank(query.sort) })
+        {
+          items.append(lanes[best].held.removeFirst())
+        }
+        if !lanes.contains(where: \.more) { break }
       }
-      return FindPage(items: finds.sorted { $0.made > $1.made }, last: true)
+      return FindPage(items: items, last: !lanes.contains { $0.more || !$0.held.isEmpty })
     }
   }
 
@@ -199,7 +226,7 @@ final class CivitaiStore {
       let rating = query.ratings.isEmpty ? nil : String(query.ratings.reduce(0, +))
       let page = try await session.send(
         API.getCivitaiModels(baseModel: query.scoped ? [] : query.bases, ids: ids.map(String.init), kind: query.types, rating: rating))
-      return FindPage(items: page.items.map(Find.model), last: true)
+      return FindPage(items: page.items.map(Find.model).sorted { $0.rank(query.sort) > $1.rank(query.sort) }, last: true)
     }
   }
 
@@ -576,5 +603,27 @@ extension CivitaiBookmark {
   init(id: Int, kind: String, savedAt: Int) {
     let fields: [String: JSONValue] = ["id": .number(Double(id)), "kind": .string(kind), "savedAt": .number(Double(savedAt)), "lists": .array([])]
     self = try! JSONDecoder().decode(Self.self, from: JSONEncoder().encode(fields))
+  }
+}
+
+extension Find {
+  /// The figure one of Civitai's sorts goes by, the highest first.
+  fileprivate func rank(_ sort: String) -> Double {
+    let at: Double =
+      switch self {
+      case .model(let model): model.publishedAt.flatMap(CivitaiTerms.date)?.timeIntervalSince1970 ?? 0
+      case .media(let item): CivitaiTerms.date(item.createdAt)?.timeIntervalSince1970 ?? 0
+      case .post: 0
+      }
+    switch sort {
+    case CivitaiQuery.newest: return at
+    case CivitaiQuery.oldest: return -at
+    case "Most Downloaded": if case .model(let model) = self { return Double(model.stats?.downloadCount ?? 0) } else { return 0 }
+    case "Most Comments": return Double(comments ?? 0)
+    case "Most Reactions":
+      guard case .media(let item) = self, let stats = item.stats else { return 0 }
+      return Double(stats.likeCount + stats.heartCount + stats.laughCount + stats.cryCount)
+    default: return Double(likes ?? 0)
+    }
   }
 }

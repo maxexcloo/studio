@@ -48,8 +48,6 @@ nonisolated struct DeckView: Codable, Equatable {
   }
 }
 
-enum Verdict: CaseIterable { case dislike, like, accept }
-
 /// Not My Taste teaches Dream; Too Similar and Glitch only discard.
 enum DislikeReason: String, CaseIterable {
   case glitch, taste, similar
@@ -201,7 +199,9 @@ final class Deck {
 
   private func entries(of card: DreamCard) -> [DeckEntry] {
     let media = card.media
-    guard media.count > 1, card.character == nil else { return [DeckEntry(card: card, media: media.first)] }
+    // A character's pictures are one person, none of them the card's own.
+    if card.character != nil { return [DeckEntry(card: card)] }
+    guard media.count > 1 else { return [DeckEntry(card: card, media: media.first)] }
     let judged = members[card.id] ?? [:]
     let left = media.filter { judged[$0.id] == nil }.map { DeckEntry(card: card, media: $0, several: true) }
     guard let front = left.firstIndex(where: { $0.media?.id == fronts[card.id] }) else { return left }
@@ -282,6 +282,12 @@ final class Deck {
   func judge(_ card: DreamCard, sending request: @escaping (Session) async throws -> Void) {
     judged.append(Judgement(card: card))
     take(card, sending: request)
+  }
+
+  /// Keeps a character card as the character a person saved from it.
+  func keep(_ id: Int, as character: StoreCharacter) {
+    guard let card = entries.first(where: { $0.card.id == id })?.card else { return }
+    judge(card) { _ = try await $0.send(API.putDreamCardsVerdict(id: id, body: DreamFeedbackInput(action: "keep", characterId: character.id))) }
   }
 
   func isOff(_ card: DreamCard) -> Bool { off.contains(card.id) }
@@ -432,7 +438,17 @@ final class Deck {
     deal()
   }
 
+  /// The card a change was opened from, accepted once that change is on its way.
+  @ObservationIgnored var changing: DeckEntry?
+  /// One whose change was sent, for the deck to throw.
+  var sent: DeckEntry?
+
   func receive(job event: StudioEvent) {
+    if case .jobQueued(let job) = event, let entry = changing, let item = entry.media, job.parentId == item.id,
+      job.kind != "upscale", job.origin != "dream"
+    {
+      (changing, sent) = (nil, entry)
+    }
     switch event {
     case .jobQueued(let job), .jobProgress(let job):
       if let parent = job.parentId, parents[job.id] != parent { parents[job.id] = parent }

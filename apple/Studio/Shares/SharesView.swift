@@ -26,7 +26,7 @@ struct SharesView: View {
       } else if links == nil {
         ProgressView()
       } else if links?.isEmpty == true {
-        ContentUnavailableView("No Share Links", systemImage: "link", description: Text("Share an item or a chat from its menu."))
+        EmptyList("No Share Links", symbol: "link", about: "Share an item or a chat from its menu.")
       }
     }
     .navigationTitle("Share Links")
@@ -63,11 +63,18 @@ struct SharesView: View {
       .buttonStyle(.plain)
       .disabled(link.kind == "chat" ? !session.has(plugin: "chat") : link.media.isEmpty)
       .accessibilityHint("Opens what the link shows.")
-      Menu(.more) { actions(link) }
-        .labelStyle(.iconOnly).menuStyle(.button).menuIndicator(.hidden).buttonStyle(.borderless)
-        .frame(minWidth: 44, minHeight: 44)
+      Group {
+        inView(link)
+        Menu(.more) { kept(link) }.menuStyle(.button).menuIndicator(.hidden)
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+      .hitArea()
     }
-    .contextMenu { actions(link) }
+    .contextMenu {
+      inView(link)
+      kept(link)
+    }
     .swipeActions { Button(.revoke, asks: true) { revoking = link }.tint(.red) }
   }
 
@@ -88,15 +95,17 @@ struct SharesView: View {
 
   private func when(_ at: Int) -> String { Date(studio: at).formatted(date: .abbreviated, time: .shortened) }
 
-  @ViewBuilder private func actions(_ link: SharesSharedLink) -> some View {
-    if let url = link.url.flatMap(URL.init) {
-      ShareLink("Share", item: url)
-      Button(.copyLink) { session.copy("Link", url.absoluteString) }
-    }
+  @ViewBuilder private func inView(_ link: SharesSharedLink) -> some View {
+    if let url = link.url.flatMap(URL.init) { ShareLink("Share", item: url).help("Share") }
     if let chat = link.chatId {
       AsyncButton { await update(chat) } label: { Label("Update Link", systemImage: "arrow.clockwise") }
         .accessibilityHint("Adds what came since.")
+        .help("Update Link")
     }
+  }
+
+  @ViewBuilder private func kept(_ link: SharesSharedLink) -> some View {
+    if let url = link.url.flatMap(URL.init) { Button(.copyLink) { session.copy("Link", url.absoluteString) } }
     Button(.revoke) { revoking = link }
   }
 
@@ -131,7 +140,7 @@ struct SharesView: View {
 
   private func revoke(_ link: SharesSharedLink) {
     let before = links
-    withAnimation { links?.removeAll { $0.id == link.id } }
+    withMotion { links?.removeAll { $0.id == link.id } }
     Task {
       if await !session.perform({ _ = try await session.send(API.deleteSharesLinks(link: link.id)) }) { links = before }
     }
@@ -184,7 +193,7 @@ struct ItemLinksView: View {
     .onStudioEvent { event in
       switch event {
       case .sharesCreated(let change) where change.mediaId == id: Task { await load() }
-      case .sharesRevoked(let change) where change.mediaId == id: withAnimation { links?.removeAll { $0.id == change.id } }
+      case .sharesRevoked(let change) where change.mediaId == id: withMotion { links?.removeAll { $0.id == change.id } }
       case .reset: Task { await load() }
       default: break
       }
@@ -211,7 +220,7 @@ struct ItemLinksView: View {
 
   private func revoke(_ link: SharesListed) {
     let before = links
-    withAnimation { links?.removeAll { $0.id == link.id } }
+    withMotion { links?.removeAll { $0.id == link.id } }
     Task {
       if await !session.perform({ _ = try await session.send(API.deleteSharesMedia(id: id, share: link.id)) }) { links = before }
     }

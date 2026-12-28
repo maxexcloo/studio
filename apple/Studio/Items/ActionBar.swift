@@ -1,3 +1,4 @@
+import StudioKit
 import SwiftUI
 
 extension EnvironmentValues {

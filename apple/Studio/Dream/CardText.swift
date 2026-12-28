@@ -96,7 +96,8 @@ nonisolated enum PlainPrompt {
 
 /// One of a comparison's sides.
 struct CardSide: Identifiable {
-  let id: Int
+  let media: StoreMedia
+  var id: Int { media.id }
   let label: String
   let detail: String
   let judged: Bool
@@ -149,7 +150,7 @@ extension Dream {
       let side = side(card, item)
       let label = side.isEmpty ? "Side \(index + 1)" : side
       let own = used.insert(label).inserted ? label : "\(label) (\(index + 1))"
-      return CardSide(id: item.id, label: own, detail: detail(card, item, beside: label), judged: judged[item.id] != nil)
+      return CardSide(media: item, label: own, detail: detail(card, item, beside: label), judged: judged[item.id] != nil)
     }
   }
 
@@ -171,6 +172,7 @@ extension Dream {
 
   func caption(_ entry: DeckEntry) -> String {
     let card = entry.card
+    if let character = card.character { return character.appearance }
     guard let item = entry.media else { return model(of: card, nil) }
     if card.axis != nil { return detail(card, item, beside: side(card, item)) }
     var parts = [model(of: card, item)]

@@ -7,6 +7,7 @@ struct DeckScreen: View {
   @Environment(Router.self) private var router
   @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.displayScale) private var scale
+  @Environment(\.zoomSpace) private var space
   @Environment(\.scenePhase) private var phase
   #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -24,6 +25,8 @@ struct DeckScreen: View {
   /// How much of the screen's foot the tabs take.
   @State private var foot = 0.0
   @State private var words = 0.0
+  /// How much of its top the bar takes.
+  @State private var head = 0.0
   @State private var full = false
   @State private var original = false
   @State private var details = false
@@ -69,6 +72,7 @@ struct DeckScreen: View {
       stage = $0
     }
     .onGeometryChange(for: Double.self) { $0.safeAreaInsets.bottom } action: { foot = $0 }
+    .onGeometryChange(for: Double.self) { $0.safeAreaInsets.top } action: { head = $0 }
     .navigationTitle("Dream")
     .toolbar { DeckToolbar(dream: dream, wide: wide, empty: top == nil, over: $over) }
     #if os(macOS)
@@ -114,6 +118,11 @@ struct DeckScreen: View {
       .task { await DeckMeter.run(deck, motion) { judge($0) } }
     #endif
     .onChange(of: top?.id) { original = false }
+    .onChange(of: deck.sent) {
+      guard let entry = deck.sent else { return }
+      deck.sent = nil
+      if entry.id == top?.id { fling(entry, .accept, .zero) } else { deck.judge(entry, .accept) }
+    }
     .onChange(of: full) { router.immersed = full }
     .onAppear {
       showing = true
@@ -176,10 +185,13 @@ struct DeckScreen: View {
   private var cards: some View {
     CardStack(entries: deck.entries, motion: motion, locked: held || onOriginal, judge: fling) {
       details = true
+    } zoom: { _ in
+      zoom()
     } face: { entry, isTop in
       CardFace(
         entry: entry, stage: stage, clip: entry.media.flatMap { clips[$0.id] }, original: isTop && onOriginal,
-        originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full, foot: full ? 0 : foot)
+        originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full, foot: full ? 0 : foot + (entry.card.character == nil ? 0 : words + 72), head: head)
+        .opensViewer((isTop ? shown : entry.media)?.id ?? 0, in: space)
     }
     // With nothing left the stack has no size of its own to say so in.
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -188,7 +200,6 @@ struct DeckScreen: View {
       SpatialTapGesture(count: 2).onEnded { mark(at: $0.location) }
         .exclusively(before: TapGesture().onEnded { if top != nil { fill(!full) } })
     )
-    .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.12).onChanged { if $0.magnification > 1.15 { zoom() } })
     .overlay { if top == nil { DeckEmpty(dream: dream, undo: undo) } }
     .background { PullHaptics(motion: motion) }
     .overlay { LikeBurst(count: bursts, at: burstAt) }
@@ -250,7 +261,7 @@ struct DeckScreen: View {
     motion.fling(top, verdict, in: box, calm: calm) { deck.judge(top, verdict, reason: reason) }
   }
 
-  private func fling(_ entry: DeckEntry, _ verdict: Verdict, _ velocity: Double) {
+  private func fling(_ entry: DeckEntry, _ verdict: Verdict, _ velocity: CGSize) {
     motion.fling(entry, verdict, in: box, velocity: velocity, calm: calm) { deck.judge(entry, verdict) }
   }
 
@@ -288,10 +299,11 @@ struct DeckScreen: View {
     router.open(.item(ItemRoute(id: item.id)))
   }
 
-  /// Taking a result to the composer accepts its card.
-  private func create(_ start: ComposerStart) {
-    router.sheet = .composer(start)
-    if !onOriginal { judge(.accept) }
+  /// A result's card is accepted once something made of it is on its way.
+  private func create(_ mode: ChangeMode) {
+    guard let shown else { return }
+    deck.changing = onOriginal ? nil : top
+    router.sheet = .change([shown.id], mode)
   }
 
   /// Upscales at the model and size last chosen.
@@ -319,6 +331,8 @@ struct DeckScreen: View {
   }
 
   private func act(_ key: DeckKeys.Key) -> Bool {
+    // The menu bar's keys reach under what is open over the deck.
+    guard router.sheet == nil, over == nil else { return false }
     switch key {
     case .accept: judge(.accept)
     case .like: onOriginal ? rate(.star) : judge(.like)
@@ -456,28 +470,47 @@ private struct CardWords: View {
 
   @ViewBuilder private var choice: some View {
     if let axis = entry.card.axisName, entry.several {
-      let sides = session.dream.sides(of: entry.card)
-      let index = sides.firstIndex { $0.id == entry.media?.id } ?? 0
-      Menu {
-        Section(entry.card.question ?? axis) {
-          ForEach(sides) { side in
-            Toggle(isOn: Binding { side.id == entry.media?.id } set: { _ in session.dream.deck.show(side.id, of: entry.card) }) {
-              Text(side.label)
-              Text(side.judged ? "Judged" : side.detail)
-            }
-            .disabled(side.judged)
-          }
-        }
-      } label: {
-        Text("\(axis) · \(index + 1) of \(sides.count)").monospacedDigit()
-      }
-      .buttonStyle(CornerPill())
-      .accessibilityLabel("\(axis) Sides")
+      SideStrip(sides: session.dream.sides(of: entry.card), chosen: entry.media?.id) { session.dream.deck.show($0, of: entry.card) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(axis) Sides")
     } else if entry.card.axis == nil, entry.card.parent != nil {
       Button(original ? "Original" : "Current") { original.toggle() }
         .buttonStyle(CornerPill())
         .accessibilityHint("Switches between the result and what it was made from")
     }
+  }
+}
+
+/// A comparison's sides, small, to look at one after another.
+private struct SideStrip: View {
+  let sides: [CardSide]
+  let chosen: Int?
+  let show: (Int) -> Void
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) {
+        ForEach(sides) { side in
+          Button { show(side.id) } label: {
+            MediaTile(item: side.media, size: CGSize(width: 44, height: 44)).equatable()
+              .opacity(side.judged ? 0.4 : 1)
+              .overlay { if side.judged { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(.white) } }
+              .clipShape(.thumbnail)
+              .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white, lineWidth: side.id == chosen ? 3 : 0) }
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .disabled(side.judged)
+          .help(side.label)
+          .accessibilityLabel(side.label)
+          .accessibilityValue(side.judged ? "Judged" : side.detail)
+          .accessibilityAddTraits(side.id == chosen ? .isSelected : [])
+        }
+      }
+    }
+    .scrollIndicators(.hidden)
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    .shadow(color: .black.opacity(0.4), radius: 3)
   }
 }
 
@@ -539,9 +572,7 @@ struct DeckKeys: ViewModifier {
 
   let focused: FocusState<Bool>.Binding
   let act: (Key) -> Bool
-  #if os(macOS)
-    @State private var actions = DeckActions()
-  #endif
+  @State private var actions = DeckActions()
 
   private static let keys: [KeyEquivalent: Key] = [
     "a": .accept, "f": .like, "d": .dislike, "z": .undo, "u": .upscale, "c": .full, .escape: .leave, .upArrow: .details, "+": .zoom,
@@ -549,9 +580,10 @@ struct DeckKeys: ViewModifier {
   ]
 
   func body(content: Content) -> some View {
+    actions.act = { _ = act($0) }
     #if os(iOS)
       // Held as shortcuts, so a keyboard works without the deck asking for one on screen.
-      content.background {
+      return content.background {
         ForEach(Array(Self.keys), id: \.key) { key, meaning in
           Button("") { _ = act(meaning) }.keyboardShortcut(key, modifiers: key == "+" ? .shift : [])
         }
@@ -559,8 +591,8 @@ struct DeckKeys: ViewModifier {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
       }
+      .focusedSceneValue(\.dreamDeck, actions)
     #else
-      actions.act = { _ = act($0) }
       return content
         .focusable()
         .focused(focused)

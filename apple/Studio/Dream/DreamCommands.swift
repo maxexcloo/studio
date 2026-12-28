@@ -4,12 +4,12 @@ extension FocusedValues {
   @Entry var dreamDeck: DeckActions?
 }
 
-/// What the deck can be told to do from the Mac's menu bar, kept by one reference so dealing a card leaves the menu be.
+/// What the deck can be told to do from the menu bar, kept by one reference so dealing a card leaves the menu be.
 final class DeckActions {
   var act: (DeckKeys.Key) -> Void = { _ in }
 }
 
-/// The Mac's Dream menu, naming the deck's keys. It answers while the deck has the keyboard, so typing stays typing.
+/// The Dream menu, naming the deck's keys. It answers while the deck has the keyboard, so typing stays typing.
 struct DreamCommands: Commands {
   let app: AppModel
   @FocusedValue(\.dreamDeck) private var deck

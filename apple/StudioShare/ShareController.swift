@@ -1,3 +1,5 @@
+import AVFoundation
+import ImageIO
 import StudioKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -61,7 +63,9 @@ struct ShareView: View {
 
   @State private var client: StudioClient?
   @State private var collections: [StoreCollection] = []
-  @State private var collection = ""
+  /// The one last added to.
+  @AppStorage("collection") private var collection = ""
+  @State private var thumbnails: [Int: CGImage] = [:]
   @State private var sent = 0
   /// What is in the gallery already, so trying again sends only the rest.
   @State private var added: [ObjectIdentifier: Int] = [:]
@@ -72,6 +76,7 @@ struct ShareView: View {
     NavigationStack {
       Form {
         Section {
+          if !shared.files.isEmpty { strip }
           Label(about, systemImage: shared.files.isEmpty ? "link" : "photo.on.rectangle.angled")
           if !collections.isEmpty {
             Picker("Collection", selection: $collection) {
@@ -113,7 +118,51 @@ struct ShareView: View {
       if shared.count == 0 { problem = "Studio can't use this. Share a picture, video, sound or link." }
       collections = ((try? await client.send(API.getGalleryCollections())) ?? [])
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      // One deleted since, unless Studio couldn't say.
+      if !collections.isEmpty, !collections.contains(where: { $0.id == collection }) { collection = "" }
     }
+    .task {
+      for index in shared.files.indices.prefix(Self.most) where !Task.isCancelled { thumbnails[index] = await thumbnail(shared.files[index]) }
+    }
+  }
+
+  /// How many of what is shared show.
+  private static let most = 12
+
+  private var strip: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) {
+        ForEach(shared.files.indices.prefix(Self.most), id: \.self) { index in
+          let type = shared.files[index].type
+          Rectangle().fill(.quaternary)
+            .overlay {
+              if let image = thumbnails[index] {
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
+              } else {
+                Image(systemName: type.conforms(to: .audio) ? "waveform" : type.conforms(to: .movie) ? "film" : "photo").foregroundStyle(.secondary)
+              }
+            }
+            .frame(width: 72, height: 72)
+            .clipShape(.rect(cornerRadius: 8))
+        }
+      }
+    }
+    .scrollIndicators(.hidden)
+    .accessibilityHidden(true)
+  }
+
+  private func thumbnail(_ file: (provider: NSItemProvider, type: UTType)) async -> CGImage? {
+    guard !file.type.conforms(to: .audio), let copy = try? await copy(file.provider, file.type) else { return nil }
+    defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+    if file.type.conforms(to: .image) {
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 216,
+      ]
+      return CGImageSourceCreateWithURL(copy as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
+    }
+    let frames = AVAssetImageGenerator(asset: AVURLAsset(url: copy))
+    (frames.appliesPreferredTrackTransform, frames.maximumSize) = (true, CGSize(width: 216, height: 216))
+    return try? await frames.image(at: .zero).image
   }
 
   private var about: String {

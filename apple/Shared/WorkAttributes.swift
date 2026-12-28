@@ -14,6 +14,8 @@
       var began: Date?
       var ends: Date?
       var finished = false
+      /// What it made, once it has.
+      var item: Int?
     }
   }
 #endif

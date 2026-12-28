@@ -58,6 +58,7 @@ struct RedditScreen: View {
     .searchSuggestions { if !query.liked { suggestions } }
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
+      .onChange(of: searching) { if searching, search.isEmpty { (acted, search) = (searched, searched) } }
     #endif
     .onSubmit(of: .search) { submit(search, everywhere: everywhere) }
     .task(id: search) { await typed() }
@@ -93,6 +94,10 @@ struct RedditScreen: View {
   private func typed() async {
     guard search != acted else { return }
     acted = search
+    #if os(iOS)
+      // Cancel empties the field as it closes, which isn't asking for everything.
+      if search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(100))) != nil, searching else { return found = [] } }
+    #endif
     let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
     if query.liked {
       guard words != query.search, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
@@ -146,7 +151,8 @@ struct RedditScreen: View {
     }
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row
+  /// over the tiles, and in the field once it opens again.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -230,7 +236,7 @@ struct RedditScreen: View {
           .labelsHidden()
         }
       }
-      Section("Sort") { sorts }
+      if query.liked { Section("Sort") { sorts } } else { sorts }
       Section("Layout") { FindArrangementMenu() }
     }
     .disabled(selection != nil)
@@ -254,18 +260,13 @@ struct RedditScreen: View {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .paused:
-        ContentUnavailableView {
-          Label("No Matches So Far", systemImage: "magnifyingglass")
-        } description: {
-          Text("Searched \(list.read.formatted())")
-        } actions: {
-          Button("Search More") { list.more() }.buttonStyle(.bordered)
-        }
+        EmptyList("No Results So Far", symbol: "magnifyingglass", about: "Searched \(list.read.formatted())", action: ("Search More", { list.more() }))
       case .ready, .done:
-        ContentUnavailableView {
-          Label(empty(list), systemImage: query.kind.symbol)
-        } actions: {
-          if list.read > 0, query.kind != .all { Button("Show All Kinds") { change { $0.kind = .all } }.buttonStyle(.bordered) }
+        if !searched.isEmpty {
+          NoResults(search: searched)
+        } else {
+          EmptyList(
+            empty(list), symbol: query.kind.symbol, action: list.read > 0 && query.kind != .all ? ("Show All Kinds", { change { $0.kind = .all } }) : nil)
         }
       }
     }
@@ -273,9 +274,9 @@ struct RedditScreen: View {
 
   private func empty(_ list: FindList) -> String {
     if query.liked {
-      return !query.search.isEmpty ? "No Matches" : reddit.likes.isEmpty ? "No Liked Posts" : query.kind == .all ? "Empty Collection" : "No \(query.kind.title)"
+      return reddit.likes.isEmpty ? "No Liked Posts" : query.kind == .all ? "Empty Collection" : "No \(query.kind.title)"
     }
-    if !query.listing.search.isEmpty || list.read > 0 { return "No Matches" }
+    if list.read > 0 { return "No \(query.kind.title)" }
     if case .user = member { return "Hidden Profile" }
     return "No Posts"
   }
@@ -314,33 +315,33 @@ struct RedditScreen: View {
       }
       .pickerStyle(.inline)
     } else if !query.listing.search.isEmpty {
-      ForEach([RedditListing.SearchSort.relevance, .hot, .top, .new, .comments]) { sort in
-        if sort == .top {
-          times("Top", on: query.listing.searchSort == .top, now: query.listing.searchPeriod) { order(search: .top, $0) }
-        } else {
+      times("Top", on: query.listing.searchSort == .top, now: query.listing.searchPeriod) { order(search: .top, $0) }
+      Section("Other") {
+        ForEach([RedditListing.SearchSort.relevance, .hot, .new, .comments]) { sort in
           Toggle(sort == .comments ? "Most Comments" : sort.rawValue.capitalized, isOn: Binding { query.listing.searchSort == sort } set: { _ in order(search: sort, .all) })
         }
       }
     } else {
       let user = if case .user = member { true } else { false }
-      ForEach([RedditListing.Sort.hot, .new, .top, .rising, .controversial].filter { !(user && $0 == .rising) }) { sort in
-        let on = query.listing.sort == sort || (user && sort == .hot && query.listing.sort == .rising)
-        if sort.timed {
-          times(sort.rawValue.capitalized, on: on, now: query.listing.period) { order(sort, $0) }
-        } else {
+      let all = [RedditListing.Sort.hot, .new, .top, .rising, .controversial].filter { !(user && $0 == .rising) }
+      ForEach(all.filter(\.timed)) { sort in
+        times(sort.rawValue.capitalized, on: query.listing.sort == sort, now: query.listing.period) { order(sort, $0) }
+      }
+      Section("Other") {
+        ForEach(all.filter { !$0.timed }) { sort in
+          let on = query.listing.sort == sort || (user && sort == .hot && query.listing.sort == .rising)
           Toggle(sort.rawValue.capitalized, isOn: Binding { on } set: { _ in order(sort, query.listing.period) })
         }
       }
     }
   }
 
+  /// A ranked sort heading its times, so one press picks both.
   private func times(_ name: String, on: Bool, now: RedditListing.Period, choose: @escaping (RedditListing.Period) -> Void) -> some View {
-    Menu {
+    Section(name) {
       ForEach(RedditListing.Period.allCases) { period in
         Toggle(period.title, isOn: Binding { on && now == period } set: { _ in choose(period) })
       }
-    } label: {
-      if on { Label("\(name) – \(now.title)", systemImage: "checkmark") } else { Text(name) }
     }
   }
 
@@ -501,7 +502,6 @@ extension RedditSubredditInfo {
 
 private struct RedditFilters: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     @Bindable var reddit = session.browse.reddit
@@ -510,19 +510,20 @@ private struct RedditFilters: View {
         veil("NSFW", $reddit.choices.nsfw)
         veil("Spoilers", $reddit.choices.spoilers)
         Toggle("Hide Imported", isOn: $reddit.choices.hidesImported)
+        if reddit.choices.filters > 0 {
+          Section {
+            Button("Reset Filters") {
+              let usual = RedditChoices()
+              (reddit.choices.nsfw, reddit.choices.spoilers, reddit.choices.hidesImported) = (usual.nsfw, usual.spoilers, usual.hidesImported)
+            }
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle("Filters")
       .inlineTitle()
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Use Default") {
-            let usual = RedditChoices()
-            (reddit.choices.nsfw, reddit.choices.spoilers, reddit.choices.hidesImported) = (usual.nsfw, usual.spoilers, usual.hidesImported)
-          }
-          .disabled(reddit.choices.filters == 0)
-        }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
     }
     .sheetSize()
@@ -536,7 +537,6 @@ private struct RedditFilters: View {
 }
 
 private struct AboutPlace: View {
-  @Environment(\.dismiss) private var dismiss
   let info: RedditSubredditInfo
   let title: String
 
@@ -559,7 +559,7 @@ private struct AboutPlace: View {
       .formStyle(.grouped)
       .navigationTitle("About")
       .inlineTitle()
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
     }
     .sheetSize()
   }

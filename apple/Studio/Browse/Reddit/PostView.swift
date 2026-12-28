@@ -17,23 +17,10 @@ struct PostView: View {
           .onAppear { session.router.immersed = true }
           .onDisappear { session.router.immersed = false }
       } else if let post {
-        let browse = session.browse
-        let find = Find.post(post)
-        let liked = browse.liked(find)
-        FindDetails(find: find)
+        FindDetails(find: .post(post))
           .navigationTitle("Post")
-          .menuBar { FindRows(session: session, finds: [find]).whole() }
           .inlineTitle()
-          .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-              Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
-            .accessibilityAddTraits(liked ? .isSelected : [])
-                .tint(liked ? .green : nil)
-              Button(.dislike) { browse.toggleHidden([find]) }
-              FindKeeping(find: find)
-              Menu(.more) { FindMenu(find: find) }
-            }
-          }
+          .acts(on: .post(post))
       } else if let failure {
         LoadFailure(message: failure, retry: load)
       } else {

@@ -48,6 +48,8 @@ struct CardFace: View {
   let full: Bool
   /// What the tabs take of the foot, which the picture stays clear of and its colours run under.
   let foot: Double
+  /// What the bar takes of the top, which a character's pictures stay clear of.
+  var head = 0.0
 
   var body: some View {
     ZStack {
@@ -58,13 +60,43 @@ struct CardFace: View {
           .background(full ? AnyShapeStyle(.black) : AnyShapeStyle(.background.secondary))
           .opacity(original ? 1 : 0)
       }
-      if entry.media == nil {
+      if let character = entry.card.character {
+        CharacterFace(character: character).padding(.top, head).padding(.bottom, foot)
+      } else if entry.media == nil {
         NotFound(thing: "Result", symbol: "photo")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(full ? AnyShapeStyle(.black) : AnyShapeStyle(.background.secondary))
     .clipped()
+  }
+
+  private struct CharacterFace: View {
+    @Environment(Router.self) private var router
+    @Environment(\.zoomSpace) private var space
+    let character: StoreCharacter
+
+    /// All six at once, as large as the room lets them be.
+    var body: some View {
+      GeometryReader { room in
+        let columns = room.size.width > room.size.height ? 3 : 2
+        let rows = Double(6 / columns)
+        let width = max(1, min((room.size.width - 32 - 8 * Double(columns - 1)) / Double(columns), (room.size.height - 16 - 8 * (rows - 1)) / rows * 3 / 4))
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: 8), count: columns), spacing: 8) {
+          ForEach(CharacterRole.allCases) { role in
+            let picture = character.pictures[role]
+            CharacterPicture(id: picture, role: role, width: width)
+              .opensViewer(picture ?? 0, in: space)
+              // A tap rather than a button, which would hold on to the card's drag.
+              .onTapGesture { if let picture { router.open(.item(ItemRoute(id: picture, ids: character.gallery))) } }
+              .accessibilityAddTraits(.isButton)
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Pictures")
+    }
   }
 
   private func result(_ item: StoreMedia, _ clip: Clip?) -> some View {

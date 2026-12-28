@@ -15,7 +15,7 @@ struct DeckBar: View {
   let undo: () -> Void
   let judge: (Verdict, DislikeReason?) -> Void
   let rate: (GalleryQuery.Rating) -> Void
-  let create: (ComposerStart) -> Void
+  let create: (ChangeMode) -> Void
 
   private var item: StoreMedia? { original ?? entry?.media }
   private var idle: Bool { entry == nil || (held && original == nil) }
@@ -63,7 +63,7 @@ struct DeckBar: View {
         }
       }
       Section {
-        Button(.report, "Report…") { if let item { router.sheet = .report(item.id) } }
+        if let item = item ?? entry?.card.media.first { Button(.report, "Report…") { router.sheet = .report(item.id) } }
       }
     } label: {
       Label("Dislike", systemImage: original?.disliked == true ? "hand.thumbsdown.fill" : "hand.thumbsdown")
@@ -81,11 +81,17 @@ struct DeckBar: View {
   /// What can be made of the result, and asked of Dream about it.
   private var make: some View {
     Menu("Make", systemImage: "wand.and.sparkles") {
-      if let item {
+      if let entry, entry.card.character != nil {
+        Section { EditFirstButton(card: entry.card) }
         Section {
-          Button(item.kind == "video" ? "Extend" : "Animate", systemImage: "film") { create(.animate(item.id)) }
-          Button(.edit) { create(.edit(item.id)) }
-          Button(.recreate) { create(.recreate(item.id)) }
+          reasons
+          if let face = entry.card.media.first { Button(.report, "Report…") { router.sheet = .report(face.id) } }
+        }
+      } else if let item {
+        Section {
+          Button(.edit) { create(.edit) }
+          Button(.animate, StudioAction.animate.title(for: item)) { create(.animate) }
+          Button(.recreate) { create(.recreate) }
           if session.canUpscale(item) { ItemActionButton(action: .upscale, item: item) }
         }
         if let entry, original == nil {
@@ -95,20 +101,44 @@ struct DeckBar: View {
           }
         }
         Section {
-          if original == nil {
-            Menu("Dislike Because", systemImage: "hand.thumbsdown") {
-              ForEach(DislikeReason.allCases, id: \.self) { reason in Button(reason.title) { judge(.dislike, reason) } }
-            }
-            .disabled(held)
-          }
+          if original == nil { reasons }
           Button(.report, "Report…") { router.sheet = .report(item.id) }
         }
       }
     }
     .menuOrder(.fixed)
     .menuIndicator(.hidden)
-        .disabled(item == nil)
+    .disabled(item == nil && entry?.card.character == nil)
     .help("Make Something of It")
+  }
+
+  private var reasons: some View {
+    Menu("Dislike Because", systemImage: StudioAction.dislike.symbol) {
+      ForEach(DislikeReason.allCases, id: \.self) { reason in Button(reason.title) { judge(.dislike, reason) } }
+    }
+    .disabled(held)
+  }
+}
+
+/// The verdicts of a deck that goes through what is unjudged, where Accept only skips: Gallery's and Browse's Review.
+struct SkimBar: View {
+  let motion: StackMotion
+  let idle: Bool
+  let canUndo: Bool
+  let undo: () -> Void
+  let judge: (Verdict) -> Void
+
+  var body: some View {
+    ActionBar(spread: true) {
+      Button(.undo, perform: undo).disabled(!canUndo).help("Undo (Z)")
+      ForEach([(Verdict.dislike, "D"), (.like, "F"), (.accept, "A")], id: \.0) { verdict, key in
+        Button(verdict.title(skips: true), systemImage: verdict.symbol(skips: true)) { judge(verdict) }
+          .buttonStyle(BarButton(light: verdict, motion: motion, color: verdict.color))
+          .disabled(idle)
+          .help("\(verdict.title(skips: true)) (\(key))")
+      }
+    }
+    .padding(.horizontal, 16)
   }
 }
 
@@ -225,7 +255,6 @@ struct DeckToolbar: ToolbarContent {
 /// The deck's order and its filters: only what its ready cards differ by.
 struct DeckFilters: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   let deck: Deck
 
   private static let names = [
@@ -262,6 +291,7 @@ struct DeckFilters: View {
         } else {
           Section { ProgressView().frame(maxWidth: .infinity) }
         }
+        if deck.view.filtered > 0 { Section { Button("Reset Filters") { deck.view.clear() } } }
       }
       .formStyle(.grouped)
       .drawerGround()
@@ -270,8 +300,7 @@ struct DeckFilters: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Reset") { deck.view.clear() }.disabled(deck.view.filtered == 0) }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
     }
     .drawer()

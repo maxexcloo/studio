@@ -1,61 +1,39 @@
 import StudioKit
 import SwiftUI
 
-/// Deals a listing's unjudged pictures one at a time: right skips, left dislikes and down likes.
+/// Deals a listing's unjudged finds as a deck, as Gallery's Review does its items: right skips, left dislikes and down likes.
 struct ReviewDeck: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.accessibilityReduceMotion) private var still
-  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(Router.self) private var router
+  @Environment(\.accessibilityReduceMotion) private var calm
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.zoomSpace) private var space
   let query: FindQuery
 
   @State private var deck = FindDeck()
-  @State private var bare = false
+  @State private var motion = StackMotion()
+  @State private var box = CGSize.zero
   @State private var details = false
+  @State private var showing = false
+  @FocusState private var focused: Bool
 
   private var browse: BrowseStore { session.browse }
   private var list: FindList { browse.list(query) }
 
   var body: some View {
-    let list = list
     VStack(spacing: 0) {
-      if deck.deals {
-        if !bare { DeckHeading(deck: deck) { details = true } }
-        GeometryReader { space in
-          DeckCards(deck: deck, size: space.size, bare: bare, playing: !details, judge: judge)
-            .contentShape(.rect)
-            .gesture(drag(in: space.size))
-            .simultaneousGesture(MagnifyGesture().onEnded { if $0.magnification > 1.15, let top = deck.top { zoom(top) } })
-            .onTapGesture { withAnimation { bare.toggle() } }
-        }
-        .padding(bare ? 0 : 12)
-        if !bare { actions }
-      } else if list.state == .loading || list.state == .ready {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if case .failed(let message) = list.state {
-        LoadFailure(message: message) { list.more() }
-      } else {
-        ContentUnavailableView {
-          Label("All Caught Up", systemImage: "checkmark.circle")
-        } actions: {
-          if list.state == .paused { Button("Search More") { list.more() }.buttonStyle(.bordered) }
-          if deck.undoable { Button("Undo", action: undo).buttonStyle(.bordered) }
-        }
-      }
+      cards
+      actions.padding(.horizontal, 16).padding(.top, 8).opacity(deck.deals ? 1 : 0).disabled(!deck.deals)
+      SkimBar(motion: motion, idle: !deck.deals, canUndo: deck.undoable, undo: undo, judge: judge).padding(.vertical, 8)
     }
-    .background(bare ? AnyShapeStyle(.black) : AnyShapeStyle(.background))
     .navigationTitle("Review")
     .inlineTitle()
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
-        Button(.undo, perform: undo).disabled(!deck.undoable)
-        if deck.deals { Menu(.more) { DeckMenu(deck: deck) } }
+        Button(.details) { details.toggle() }.disabled(!deck.deals)
+        Menu(.more) { DeckMenu(deck: deck) }.disabled(!deck.deals)
       }
     }
-    #if os(iOS)
-      .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar)
-      .statusBarHidden(bare)
-    #endif
     .details(isPresented: $details) {
       if details, let top = deck.top {
         FindDetails(find: top)
@@ -63,115 +41,127 @@ struct ReviewDeck: View {
           .environment(session.router)
       }
     }
-    .undoes("Verdict", last: deck.top?.id, when: deck.undoable, undo: undo)
+    .modifier(DeckKeys(focused: $focused, act: act))
+    .undoes("Verdict", last: deck.cards.first?.id, when: deck.undoable, undo: undo)
     .task { await list.load() }
-    .onAppear { deck.fill(from: list, browse) }
+    .onAppear {
+      showing = true
+      focused = true
+      deck.fill(from: list, browse)
+    }
+    .onDisappear { showing = false }
     .onChange(of: list.items.count) { deck.fill(from: list, browse) }
-    .background { DeckAhead(deck: deck) }
-    .modifier(
-      FindKeys(
-        covered: details,
-        keys: [
-          .rightArrow: { key(.skip) }, .leftArrow: { key(.dislike) }, .downArrow: { key(.like) }, "f": { key(.like) }, "d": { key(.dislike) },
-          "z": undo, "i": { details.toggle() }, .escape: { if bare { bare = false } else { dismiss() } },
-        ]))
+    .background { DeckAhead(deck: deck, motion: motion) }
+  }
+
+  // MARK: The cards
+
+  private var cards: some View {
+    CardStack(entries: deck.cards, motion: motion, locked: false, skips: true, judge: fling) {
+      details = true
+    } zoom: { _ in
+      open()
+    } face: { find, isTop in
+      FindFace(find: find, playing: isTop && showing && phase == .active && router.sheet == nil && browse.sheet == nil)
+        .opensFind(find.id, in: space)
+    }
+    // With nothing left the stack has no size of its own to say so in.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .onTapGesture(perform: open)
+    .overlay { if !deck.deals { empty } }
+    .overlay(alignment: .bottom) { DeckWords(deck: deck, motion: motion) }
+    .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
+    .padding(.horizontal, 16)
+    .frame(maxWidth: 1100)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("review")
+    .accessibilityAction(named: "Skip") { judge(.accept) }
+    .accessibilityAction(named: "Like") { judge(.like) }
+    .accessibilityAction(named: "Dislike") { judge(.dislike) }
+    .accessibilityAction(named: "Undo") { undo() }
+  }
+
+  @ViewBuilder private var empty: some View {
+    let list = list
+    if list.state == .loading || list.state == .ready {
+      ProgressView()
+    } else if case .failed(let message) = list.state {
+      LoadFailure(message: message) { list.more() }
+    } else {
+      EmptyList(
+        "All Caught Up", symbol: "checkmark.circle", about: "What you like, dislike or skip here isn't dealt again.",
+        action: list.state == .paused ? ("Search More", { list.more() }) : nil)
+    }
   }
 
   /// Acts on whichever card is on top as it is pressed, so a deal leaves the bar alone.
   private var actions: some View {
     ActionBar {
-      Button(.dislike) { key(.dislike) }.tint(.red)
-      Button(.like) { key(.like) }.tint(.green)
-      Button("Skip", systemImage: "arrow.right") { key(.skip) }.tint(.orange)
-      if deck.still { Button(.animate) { top { await browse.animate($0) } } }
       Button(.edit) { top { await browse.edit($0) } }
+      if deck.still { Button(.animate) { top { await browse.animate($0) } } }
       Button(.recreate) { top { await browse.recreate($0) } }
       if let find = deck.settled {
-        if browse.imported(find, 0) == nil { Button("Import", systemImage: "square.and.arrow.down") { top { await browse.importOne($0) } } }
         FindKeeping(find: find)
+        ImportButton(find: find)
       }
     }
-    .padding(12)
   }
 
   private func top(_ run: @escaping (Find) async -> Void) {
     if let top = deck.top { Task { await run(top) } }
   }
 
+  private func open() { if let top = deck.cards.first { router.open(.find(.viewer(query, top.id, index: 0))) } }
+
   // MARK: Judging
 
-  private func drag(in space: CGSize) -> some Gesture {
-    DragGesture(minimumDistance: 12)
-      .onChanged { value in
-        if deck.motion.leaving != nil { return }
-        if deck.motion.move == .zero { Meter.watch("Deck swipe") }
-        deck.motion.drag(value.translation)
-      }
-      .onEnded { value in
-        guard deck.motion.leaving == nil else { return }
-        let thrown = value.predictedEndTranslation
-        if thrown.height < -240, abs(thrown.width) < 160 {
-          withMotion { deck.motion.drag(.zero) }
-          details = true
-        } else if let top = deck.top, let verdict = DeckMotion.Verdict(thrown, past: min(space.width, 500) * 0.45) {
-          judge(top, verdict)
-        } else {
-          withMotion { deck.motion.drag(.zero) }
-        }
-      }
-  }
+  private func judge(_ verdict: Verdict) { if let top = deck.cards.first { fling(top, verdict, .zero) } }
 
-  private func key(_ verdict: DeckMotion.Verdict) {
-    if let top = deck.top { judge(top, verdict) }
-  }
-
-  /// Sends the card off, then deals the next.
-  private func judge(_ find: Find, _ verdict: DeckMotion.Verdict) {
-    guard deck.motion.leaving == nil else { return }
-    (deck.motion.leaving, deck.motion.verdict) = (verdict, verdict)
-    withAnimation(still ? nil : .easeIn(duration: 0.2)) {
-      switch verdict {
-      case .skip: deck.motion.move = CGSize(width: 1000, height: deck.motion.move.height)
-      case .dislike: deck.motion.move = CGSize(width: -1000, height: deck.motion.move.height)
-      case .like: deck.motion.move = CGSize(width: deck.motion.move.width, height: 1200)
-      }
-    } completion: {
-      deck.judged(find, verdict, from: list, browse)
-      switch verdict {
-      case .skip: break
-      case .dislike: browse.hides(find.site).hide([find.hideables[0]], quiet: true)
-      case .like: browse.toggleLike([find])
-      }
+  private func fling(_ find: Find, _ verdict: Verdict, _ velocity: CGSize) {
+    motion.fling(find, verdict, in: box, velocity: velocity, calm: calm) { deck.judged(find, verdict, from: list, browse) }
+    switch verdict {
+    case .accept: break
+    case .dislike: browse.hides(find.site).hide([find.hideables[0]], quiet: true)
+    case .like: browse.toggleLike([find])
     }
   }
 
   private func undo() {
-    guard deck.motion.leaving == nil, let last = deck.undo(from: list, browse) else { return }
+    guard let last = (withMotion { deck.undo(from: list, browse) }) else { return }
     switch last.verdict {
-    case .skip: break
+    case .accept: break
     case .dislike: browse.hides(last.find.site).show([last.find.hideables[0]])
     case .like: browse.toggleLike([last.find], quiet: true)
     }
   }
 
-  private func zoom(_ find: Find) { session.router.open(.find(.viewer(query, find.id, index: 0))) }
+  private func act(_ key: DeckKeys.Key) -> Bool {
+    switch key {
+    case .accept, .after: judge(.accept)
+    case .like: judge(.like)
+    case .dislike: judge(.dislike)
+    case .undo, .before: undo()
+    case .details: if deck.deals { details.toggle() }
+    case .full, .zoom: open()
+    case .upscale, .leave: return false
+    }
+    return true
+  }
 }
 
 /// What a deck has dealt and will. Each part of the screen reads only what it shows, so a card leaving
-/// redraws the cards and their heading, not the bars around them.
+/// redraws the cards and their words, not the bars around them.
 @Observable private final class FindDeck {
   private(set) var cards: [Find] = []
   /// The top card, with what its page adds.
   private(set) var top: Find?
-  /// The card the menu is for, set once it has come to rest: remaking a toolbar takes several frames.
+  /// The card the bar and menu are for, set once it has come to rest: remaking them takes several frames.
   var settled: Find?
   private(set) var deals = false
   private(set) var still = false
   private(set) var undoable = false
-  private(set) var count = 0
-  let motion = DeckMotion()
 
-  @ObservationIgnored private var past: [(find: Find, verdict: DeckMotion.Verdict)] = []
+  @ObservationIgnored private var past: [(find: Find, verdict: Verdict)] = []
   @ObservationIgnored private var ids: Set<Find.ID> = []
   @ObservationIgnored private var revived: [Find] = []
 
@@ -186,23 +176,21 @@ struct ReviewDeck: View {
     set(\.deals, !next.isEmpty)
     set(\.still, next.first?.pictures.first?.video == false)
     set(\.undoable, !past.isEmpty)
-    if count != past.count { count = past.count }
     if next.count < 15, list.state == .ready { list.more() }
   }
 
-  func judged(_ find: Find, _ verdict: DeckMotion.Verdict, from list: FindList, _ browse: BrowseStore) {
+  func judged(_ find: Find, _ verdict: Verdict, from list: FindList, _ browse: BrowseStore) {
     past.append((find, verdict))
     ids.insert(find.id)
     revived.removeAll { $0.id == find.id }
-    motion.settle()
     fill(from: list, browse)
   }
 
-  func undo(from list: FindList, _ browse: BrowseStore) -> (find: Find, verdict: DeckMotion.Verdict)? {
+  func undo(from list: FindList, _ browse: BrowseStore) -> (find: Find, verdict: Verdict)? {
     guard let last = past.popLast() else { return nil }
     ids.remove(last.find.id)
     revived.insert(last.find, at: 0)
-    withMotion { fill(from: list, browse) }
+    fill(from: list, browse)
     return last
   }
 
@@ -213,26 +201,30 @@ struct ReviewDeck: View {
   }
 }
 
-private struct DeckHeading: View {
+/// What the top card is and who it is from, over its foot, which fade as it leaves its place.
+private struct DeckWords: View {
   let deck: FindDeck
-  let open: () -> Void
+  let motion: StackMotion
 
   var body: some View {
     if let find = deck.top {
-      Button(action: open) {
-        HStack {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(find.title).font(.headline).lineLimit(1)
-            Text(find.byline).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          }
-          Spacer()
-          Image(systemName: "info.circle").foregroundStyle(.secondary)
+      HStack {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(find.title).font(.headline)
+          Text(find.byline).font(.footnote).opacity(0.85)
         }
+        Spacer()
+        if find.pictures.count > 1 { Label("\(find.pictures.count)", systemImage: "square.on.square").font(.footnote.bold()) }
       }
-      .buttonStyle(.plain)
-      .padding(.horizontal, 16)
-      .padding(.top, 8)
-      .accessibilityHint("Shows details")
+      .lineLimit(1)
+      .foregroundStyle(.white)
+      .padding(16)
+      .background { LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom) }
+      .clipShape(.card)
+      .opacity(motion.moving ? 0 : 1)
+      .animation(.easeOut(duration: 0.12), value: motion.moving)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
     }
   }
 }
@@ -245,7 +237,7 @@ private struct DeckMenu: View {
     if let find = deck.settled {
       let rows = FindRows(session: session, finds: [find])
       let prompt: [MenuRow] = find.prompt == nil ? [] : [.button("Use Prompt", "text.quote") { Task { await session.browse.usePrompt(find) } }]
-      MenuGroups(groups: [prompt, rows.keeping, rows.follows + rows.dislikesOthers, rows.source].filter { !$0.isEmpty }.map { MenuGroup(rows: $0) })
+      MenuGroups(groups: [rows.imports, prompt, rows.keeping, rows.follows + rows.dislikesOthers, rows.source].filter { !$0.isEmpty }.map { MenuGroup(rows: $0) })
     }
   }
 }
@@ -254,11 +246,13 @@ private struct DeckMenu: View {
 private struct DeckAhead: View {
   @Environment(Session.self) private var session
   let deck: FindDeck
+  let motion: StackMotion
 
   var body: some View { Color.clear.task(id: deck.top?.id) { await deal() } }
 
   private func deal() async {
-    guard (try? await Task.sleep(for: .milliseconds(400))) != nil, let top = deck.top else { return }
+    repeat { guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return } } while motion.moving
+    guard let top = deck.top else { return }
     deck.settled = top
     let ahead = deck.cards.dropFirst(1).prefix(5).map { ImageRequest(address: $0.pictures[0].full, pixels: CGSize(width: 1200, height: 1200)) }
     async let warmed: Void = session.account.images.prefetch(Array(ahead))
@@ -268,132 +262,25 @@ private struct DeckAhead: View {
   }
 }
 
-/// The top cards, the first under a finger.
-private struct DeckCards: View {
+/// A find on a card: its first picture whole, on the card's own ground.
+private struct FindFace: View {
   @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var still
-  let deck: FindDeck
-  let size: CGSize
-  let bare: Bool
+  let find: Find
   let playing: Bool
-  let judge: (Find, DeckMotion.Verdict) -> Void
 
   var body: some View {
-    let next = deck.cards.dropFirst().first?.id
-    ZStack {
-      ForEach(deck.cards.prefix(3).reversed()) { find in
-        let front = find.id == deck.cards.first?.id
-        card(find, front: front)
-          .modifier(Dealt(motion: deck.motion, place: front ? .top : find.id == next ? .next : .later, still: still))
-          .allowsHitTesting(front)
-          .accessibilityHidden(!front)
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .sensoryFeedback(.toggled, trigger: deck.count)
-  }
-
-  private func card(_ find: Find, front: Bool) -> some View {
     let picture = find.pictures[0]
     let ratio = session.browse.ratio(picture)
-    let width = max(1, min(size.width, size.height * ratio))
-    return RemoteImage(address: picture.full, size: CGSize(width: width, height: width / ratio), preview: picture.thumbnail)
-      .overlay {
-        if front, picture.video, playing, let asset = session.clip(picture.stream ?? picture.clip ?? "") { ClipView(asset: asset) }
-      }
-      .overlay(alignment: .top) { if front { Stamp(motion: deck.motion) } }
-      .overlay(alignment: .bottomTrailing) {
-        if find.pictures.count > 1 {
-          Label("\(find.pictures.count)", systemImage: "square.on.square").labelStyle(.titleAndIcon).font(.caption.bold()).foregroundStyle(.white)
-            .shadow(radius: 2).padding(12)
-        }
-      }
-      .clipShape(.rect(cornerRadius: bare ? 0 : 20))
-      .shadow(color: .black.opacity(bare ? 0 : 0.18), radius: 12, y: 4)
-      .accessibilityElement()
-      .accessibilityLabel(find.label)
-      .accessibilityAddTraits(.isImage)
-      .accessibilityAction(named: "Like") { judge(find, .like) }
-      .accessibilityAction(named: "Dislike") { judge(find, .dislike) }
-      .accessibilityAction(named: "Skip") { judge(find, .skip) }
-  }
-}
-
-/// Where the top card is under a finger, apart from the deck so a drag redraws nothing else.
-@Observable private final class DeckMotion {
-  enum Verdict {
-    case skip, dislike, like
-
-    var stamp: String {
-      switch self {
-      case .skip: "Skipped."
-      case .dislike: "Not This."
-      case .like: "Liked."
-      }
+    GeometryReader { space in
+      let width = max(1, min(space.size.width, space.size.height * ratio))
+      RemoteImage(address: picture.full, size: CGSize(width: width, height: width / ratio), preview: picture.thumbnail)
+        .overlay { if playing, picture.video, let asset = session.clip(picture.stream ?? picture.clip ?? "") { ClipView(asset: asset) } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    var tint: Color {
-      switch self {
-      case .skip: .orange
-      case .dislike: .red
-      case .like: .green
-      }
-    }
-
-    /// What letting go of a card would say of it.
-    init?(_ move: CGSize, past: Double) {
-      if move.height > past, move.height > abs(move.width) {
-        self = .like
-      } else if abs(move.width) > past {
-        self = move.width > 0 ? .skip : .dislike
-      } else {
-        return nil
-      }
-    }
-  }
-
-  var move = CGSize.zero
-  /// What letting go now would say, and what a card on its way out said.
-  var verdict: Verdict?
-  var leaving: Verdict?
-
-  func drag(_ to: CGSize) {
-    move = to
-    let next = Verdict(to, past: 40)
-    if next != verdict { verdict = next }
-  }
-
-  func settle() { (move, verdict, leaving) = (.zero, nil, nil) }
-}
-
-private struct Dealt: ViewModifier {
-  enum Place { case top, next, later }
-  let motion: DeckMotion
-  let place: Place
-  let still: Bool
-
-  func body(content: Content) -> some View {
-    let move = place == .later ? .zero : motion.move
-    content
-      .offset(place == .top ? move : .zero)
-      .rotationEffect(place == .top && !still ? .degrees(move.width / 30) : .zero)
-      .scaleEffect(place == .top ? 1 : 0.96)
-      // The next shows as the top one leaves, so a tall one never frames a wide one.
-      .opacity(place == .top ? 1 : min(1, hypot(move.width, move.height) / 120))
-  }
-}
-
-private struct Stamp: View {
-  let motion: DeckMotion
-
-  var body: some View {
-    if let verdict = motion.verdict {
-      Text(verdict.stamp)
-        .font(.title2.bold())
-        .foregroundStyle(.white)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
-        .background(verdict.tint, in: .capsule)
-        .padding(20)
-    }
+    .background(.background.secondary)
+    .clipShape(.card)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(find.label)
+    .accessibilityAddTraits(.isImage)
   }
 }
