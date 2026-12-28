@@ -54,8 +54,8 @@ type Job struct {
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what the work does to its parent, one of Actions, which its results keep.
 	Action string `json:"action,omitempty"`
-	// Fallback says which model the job switched to from the one asked, and why where there is a
-	// reason: "Switched to <model> after a failure".
+	// Fallback says which model the job switched from, and why: "Switched from <model> after a
+	// failure"; or, where a default is no longer served, which it switched to.
 	Fallback  string   `json:"fallback,omitempty"`
 	ID        int64    `json:"id"`
 	AccountID int64    `json:"-"`

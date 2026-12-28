@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
-import { createMemo, createSignal, omit, Show, untrack } from "solid-js";
+import { createContext, createMemo, createSignal, omit, Show, untrack, useContext } from "solid-js";
 
-import { desktop } from "../lib/viewport";
+import { desktop, wide } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { SearchField } from "./text-field";
@@ -42,10 +42,18 @@ export const Controls = (props: ToolbarSlots) => (
   </>
 );
 
+/** A Settings section's title, which leads its toolbar's row on a wide screen; a phone's header names it. */
+export const SectionTitle = createContext<(() => string) | null>(null);
+
+export const SectionHeading = (props: { children: string }) => (
+  <h2 class="mr-2 hidden shrink-0 text-lg font-medium md:block">{props.children}</h2>
+);
+
 /**
  * A page's or section's toolbar: what it is (`start`), its search and filters on the left, and on the
  * right Zoom, Sort and its actions, on desktop and phone alike. On phones search is an icon that opens
- * the field over the row with a Cancel, and the action in words wraps under it. A screen without a list to search leaves out `onQ`.
+ * the field over the row with a Cancel, and the action in words wraps under it; Settings' search is that
+ * icon on any screen narrower than `lg:` too. A screen without a list to search leaves out `onQ`.
  */
 export function Toolbar(
   props: ToolbarSlots & {
@@ -72,10 +80,13 @@ export function Toolbar(
   },
 ) {
   const [searching, setSearching] = createSignal(false);
+  const title = useContext(SectionTitle);
   const primary = createMemo(() => props.primary);
   const rest = omit(props, "primary");
   let input: HTMLInputElement | undefined;
-  const searchOpen = () => !desktop() && !!props.onQ && (searching() || !!props.q);
+  // Beside a section's title and the list of sections, a narrower screen has no room for the field.
+  const roomy = () => desktop() && (!title || wide());
+  const searchOpen = () => !roomy() && !!props.onQ && (searching() || !!props.q);
   const openSearch = () => {
     setSearching(true);
     requestAnimationFrame(() => input?.focus());
@@ -84,7 +95,7 @@ export function Toolbar(
     props.onQ?.("");
     setSearching(false);
   };
-  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : openSearch()));
+  untrack(() => props.opener)?.(() => (roomy() ? input?.focus() : openSearch()));
   const field = (onQ: (q: string) => void, phone: boolean) =>
     props.field ? (
       <div class={phone ? "flex min-w-0 flex-1" : "mr-1 flex w-72 min-w-32"}>
@@ -113,6 +124,7 @@ export function Toolbar(
     );
   return (
     <div
+      data-section-toolbar={title ? "" : undefined}
       class={[
         !props.placed && [
           "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
@@ -137,6 +149,7 @@ export function Toolbar(
             !desktop() && primary() ? "min-w-fit" : "min-w-0",
           ]}
         >
+          <Show when={title?.()}>{(name) => <SectionHeading>{name()}</SectionHeading>}</Show>
           {props.start}
           <div
             class={[
@@ -148,7 +161,7 @@ export function Toolbar(
             <Show when={props.onQ}>
               {(onQ) => (
                 <Show
-                  when={desktop()}
+                  when={roomy()}
                   fallback={
                     <Button
                       variant={searchOpen() ? "accent" : "ghost"}
@@ -170,7 +183,9 @@ export function Toolbar(
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
-              <span class="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums @max-2xl:hidden">
+              // Gives way before search: without room for it whole, it wraps past the one line shown.
+              <span class="flex h-5 min-w-0 shrink-[100] flex-wrap overflow-hidden text-sm whitespace-nowrap text-muted tabular-nums">
+                <span class="h-5 w-px" />
                 {count()}
               </span>
             )}

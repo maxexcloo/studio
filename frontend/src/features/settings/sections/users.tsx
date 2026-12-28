@@ -187,7 +187,7 @@ export default function Users() {
         noun="Users"
         q={q()}
         onQ={setQ}
-        count={count(accounts().length, "User")}
+        count={accounts().length ? count(accounts().length, "User") : undefined}
         sort={
           <SortMenu
             groups={SORTS}

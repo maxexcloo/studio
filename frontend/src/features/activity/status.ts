@@ -26,7 +26,9 @@ export function useNow(active: () => boolean = () => true) {
 }
 
 /** The job `openActivity` brings into view, listed however far down it is. */
-export const [wantedJob, setWantedJob] = createSignal<number>();
+export const [wantedJob, setWantedJob] = createSignal<number | undefined>(undefined, {
+  ownedWrite: true,
+});
 
 /** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
 export const stale = (j: StoreJob) =>

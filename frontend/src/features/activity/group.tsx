@@ -1,5 +1,5 @@
 import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import {
@@ -64,7 +64,7 @@ export function RunGroup(props: {
   // A run on one model names it here rather than on each of its jobs. What it is sits on the first
   // line and its progress and GPU mode on the second so neither crowds the other on narrow screens.
   const what = () =>
-    [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
+    [runTitle(props.entry), !props.entry.comparison && named(props.entry.model)]
       .filter(Boolean)
       .join(" · ");
   const gpuModes = () => {
@@ -87,18 +87,7 @@ export function RunGroup(props: {
     ]
       .filter(Boolean)
       .join(" · ");
-  const title = (linked: boolean) => (
-    <span class="flex min-w-0 flex-col leading-snug">
-      <span class="flex min-w-0 items-center text-foreground">
-        <span class="truncate">{what()}</span>
-        <Show when={linked}>
-          <LinkIcon />
-        </Show>
-      </span>
-      <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
-    </span>
-  );
-  const [open, setOpen] = createSignal(true);
+  const open = () => !props.ctx.folded(props.entry.id);
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   // Waiting jobs inside a multi-job set can also be reordered individually by click or drag.
   const waitingIds = createMemo(
@@ -211,14 +200,15 @@ export function RunGroup(props: {
   };
   return (
     <div data-order={props.drag?.at()}>
-      <div class="flex min-h-11 items-center gap-2 py-2">
+      <div class="relative flex min-h-11 items-center gap-2 py-2">
         <button
           type="button"
           aria-expanded={open() ? "true" : "false"}
           aria-label={open() ? "Collapse Run" : "Expand Run"}
           title={open() ? "Collapse Run" : "Expand Run"}
-          onClick={() => setOpen((o) => !o)}
-          class="flex size-7 shrink-0 cursor-pointer touch-target items-center justify-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
+          onClick={() => props.ctx.fold(props.entry.id)}
+          // Pressed anywhere on the header but its link and buttons, which sit above.
+          class="shrink-0 cursor-pointer rounded-md text-muted outline-none after:absolute after:inset-0 hover:text-foreground focus-visible:status-focused"
         >
           <Icon
             of={ChevronDown}
@@ -228,36 +218,43 @@ export function RunGroup(props: {
             ]}
           />
         </button>
-        <div class="min-w-0 grow text-xs font-medium">
-          <Show when={thread()} fallback={title(false)}>
+        <div class="flex min-w-0 grow flex-col text-xs leading-snug font-medium">
+          <Show
+            when={thread()}
+            fallback={
+              <span class="truncate" title={what()}>
+                {what()}
+              </span>
+            }
+          >
             {(t) => (
               <a
                 href={t().href}
                 title={t().label}
                 onClick={() => props.ctx.close()}
-                class="block min-w-0 hover:underline"
+                class="relative flex max-w-full items-center self-start hover:underline"
               >
-                {title(true)}
+                <span class="truncate">{what()}</span>
+                <LinkIcon />
               </a>
             )}
           </Show>
+          <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
         </div>
-        <div class="flex shrink-0 items-center">
-          <Show when={desktop()}>
-            <MoveButtons label="Run" move={props.move} />
-          </Show>
-          <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+        <div class="relative flex shrink-0 items-center gap-3">
+          <div class="flex items-center empty:hidden max-md:-mr-1">
+            <Show when={desktop()}>
+              <MoveButtons label="Run" move={props.move} />
+            </Show>
+            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+          </div>
           <Show when={menuItems().length}>
-            <Menu
-              label="More"
-              trigger={(p) => <MoreButton {...p} size="sm" />}
-              items={menuItems()}
-            />
+            <Menu label="More" trigger={(p) => <MoreButton {...p} />} items={menuItems()} />
           </Show>
         </div>
       </div>
       <Show when={heldModels().length}>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-9">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-6">
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">

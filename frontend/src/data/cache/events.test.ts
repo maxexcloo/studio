@@ -264,7 +264,7 @@ test("a read of several jobs follows each job after the job's own entry has gone
 test("a cloud fallback updates the job with its message", () => {
   const client = new QueryClient();
   client.setQueryData(keys.job(4), job(4, { updatedAt: 10 }));
-  const message = "Switched to Flux 2 at the cloud limit";
+  const message = "Switched from Flux 2 at the cloud limit";
   send(client, {
     payload: job(4, { fallback: message, model: "qwen-image", updatedAt: 20 }),
     type: "job.fallback",

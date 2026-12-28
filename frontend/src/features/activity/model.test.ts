@@ -163,6 +163,20 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
 });
 
+test("a run whose job switched model after a failure is no comparison", () => {
+  const switched = { model: "b", fallback: "Switched from A after a failure" };
+  const run = entries([
+    job(441, 440, "failed", { kind: "video", model: "a" }),
+    job(442, 440, "failed", { kind: "video", ...switched }),
+  ])[0]!;
+  expect([run.comparison, run.model, runTitle(run)]).toEqual([false, "a", "2 Videos"]);
+  const asked = entries([
+    job(451, 450, "failed", { model: "a" }),
+    job(452, 450, "failed", { model: "b" }),
+  ])[0]!;
+  expect(asked.comparison).toBe(true);
+});
+
 test("movableIds lists waiting rows as their buckets show them", () => {
   const jobs = [
     job(1, 10, "running"),
@@ -177,6 +191,13 @@ test("movableIds lists waiting rows as their buckets show them", () => {
     "Waiting 30",
     "Waiting 50",
   ]);
+});
+
+test("groupSections counts every job, laying out only those asked for", () => {
+  const jobs = [1, 2, 3].map((id) => job(id, id * 10, "failed"));
+  const [failed] = groupSections(entries(jobs), Infinity, 1);
+  expect([failed!.jobs, failed!.buckets[0]!.jobs]).toEqual([3, 3]);
+  expect(failed!.buckets[0]!.blocks).toHaveLength(1);
 });
 
 test("groupSections separates Images, Videos, Upscales, Audio and Dream within each status section", () => {

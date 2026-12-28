@@ -24,7 +24,6 @@ import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
-import { Toolbar } from "../../../ui/toolbar";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { gib } from "./measures";
 
@@ -61,13 +60,6 @@ export default function Workers() {
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (
     <>
-      <Toolbar
-        noun="Workers"
-        start={
-          // The page's title leads the row on a wide screen; a phone's header names it.
-          <h2 class="hidden text-lg font-medium md:block">Workers</h2>
-        }
-      />
       <Show
         when={!awaiting(jobs, queue, paused, services, cards, models)}
         fallback={<LoadingState label="Loading Workers" />}

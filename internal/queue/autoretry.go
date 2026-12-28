@@ -190,7 +190,7 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job, all
 		resize(card, params)
 		moved.Request, _ = json.Marshal(params)
 		if moved, ok := q.fits(ctx, a, moved); ok {
-			return q.Switched(moved, AfterFailure), true
+			return q.Switched(moved, job.Model, AfterFailure), true
 		}
 	}
 	return job, false
@@ -254,10 +254,15 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 	return ids
 }
 
-// Switched says on a job which model it switched to, by the name its card gives it, and why where
-// there is a reason: "Switched to Flux 2 after a failure".
-func (q *Queue) Switched(job store.Job, why string) store.Job {
-	job.Fallback = strings.TrimSpace("Switched to " + q.modelName(job.Model) + " " + why)
+// Switched says on a job which model it switched from, by the name its card gives it, and why:
+// "Switched from Flux 2 after a failure". Its own model shows beside it. Without from, as for a
+// default no longer served, it says which model it switched to.
+func (q *Queue) Switched(job store.Job, from, why string) store.Job {
+	said := "Switched to " + q.modelName(job.Model)
+	if from != "" {
+		said = "Switched from " + q.modelName(from)
+	}
+	job.Fallback = strings.TrimSpace(said + " " + why)
 	return job
 }
 

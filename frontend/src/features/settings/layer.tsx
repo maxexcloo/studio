@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
+import { SectionHeading, SectionTitle, Toolbar } from "../../ui/toolbar";
 import { browsing } from "../browse/open";
 import { beneath, setLayerTitle } from "../shell/pages";
 import { MOVED, useMoved } from "./moved";
@@ -155,6 +156,8 @@ export function Sections(props: {
                   <div
                     class={[
                       "space-y-0.5",
+                      // Clear of the layer's title, as the headings after it are of the rows above them.
+                      run()[0]!.group && "first:pt-2",
                       run()[0]!.apart ? "border-t border-separator pt-2" : "mb-4",
                     ]}
                   >
@@ -184,7 +187,7 @@ export function Sections(props: {
                   ref={(el) => setBodies((all) => ({ ...all, [s().id]: el }))}
                   class={[
                     "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
-                    !s().wide && "pt-4 md:pt-0",
+                    "not-has-[[data-section-toolbar]]:pt-4 md:not-has-[[data-section-toolbar]]:pt-0",
                     HEADER_ROW,
                     current()?.id === s().id ? "flex" : "hidden",
                   ]}
@@ -196,39 +199,30 @@ export function Sections(props: {
                       refreshing={pull.refreshing()}
                     />
                   </Show>
-                  {/* Plays again each time its section shows. */}
-                  <Show
-                    when={!s().wide}
-                    fallback={
-                      <Page class="flex flex-1 animate-view-enter flex-col">
-                        <Guard what={s().title}>
-                          <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
-                            <Dynamic component={s().view} />
-                          </Loading>
-                        </Guard>
-                      </Page>
-                    }
+                  {/* The dialog is as wide as a column reads, so every section shares its edges there. */}
+                  <Page
+                    width={desktop() && !inApp ? "full" : "reading"}
+                    class="flex flex-1 flex-col"
                   >
-                    {/* The dialog is as wide as a column reads, so every section shares its edges there. */}
-                    <Page
-                      width={desktop() && !inApp ? "full" : "reading"}
-                      class="flex flex-1 flex-col"
-                    >
-                      <div class="flex flex-1 animate-view-enter flex-col space-y-5">
-                        <Show when={!s().toolbar}>
-                          {/* As a toolbar, which leads the sections that have one with their title. */}
-                          <h2 class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) hidden h-[var(--toolbar-height,calc(var(--spacing)*14))] shrink-0 items-center bg-overlay px-(--page-inset) text-lg font-medium md:flex">
-                            {s().title}
-                          </h2>
-                        </Show>
+                    {/* Plays again each time its section shows. Its one gap parts every page's boxes. */}
+                    <div class="group/section flex flex-1 animate-view-enter flex-col space-y-5">
+                      {/* A section without a toolbar, or still loading, shows the same row with its title alone. */}
+                      <Show when={desktop()}>
+                        <Toolbar
+                          noun={s().title}
+                          class="group-has-[[data-section-toolbar]]/section:hidden"
+                          start={<SectionHeading>{s().title}</SectionHeading>}
+                        />
+                      </Show>
+                      <SectionTitle value={() => s().title}>
                         <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
                           <Guard what={s().title}>
                             <Dynamic component={s().view} />
                           </Guard>
                         </Loading>
-                      </div>
-                    </Page>
-                  </Show>
+                      </SectionTitle>
+                    </div>
+                  </Page>
                 </div>
               </Show>
             )}

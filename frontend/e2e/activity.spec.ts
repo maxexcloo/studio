@@ -1,20 +1,9 @@
-import type { Page } from "@playwright/test";
-
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { openActivity } from "./helpers";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
 // seeded failure and leave it in place. Another spec's `fixture:fail` can list above it for a moment,
 // so they read the last, oldest, failure.
-
-/** Opens the header's Queue popover. */
-async function openActivity(page: Page) {
-  // WebKit's phone load can be interrupted by the app's own reload to the same address.
-  await expect(() => open(page, "/images")).toPass();
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
-  const queue = page.getByRole("dialog", { name: /^Activity/ });
-  await expect(queue).toBeVisible();
-  return queue;
-}
 
 test("The queue lists a failure plainly without leaking raw errors", async ({ page }) => {
   await open(page, "/images");
@@ -225,15 +214,17 @@ test.describe(() => {
     await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
+    const grip = (id: number) =>
+      queue.locator(`[data-activity-job="${id}"]`).getByRole("button", { name: "Reorder" });
     // The video, first among videos, stays there; the second image goes ahead of the first, past the video between them.
-    await queue.getByRole("button", { name: "Reorder" }).nth(2).focus();
+    await grip(5).focus();
     await page.keyboard.press("ArrowUp");
-    await queue.getByRole("button", { name: "Reorder" }).nth(1).focus();
+    await grip(2).focus();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moved).toEqual([{ ids: [2], position: 0 }]);
   });
 
-  test("Waiting separates Images, Videos and Dream and lets groups, sets and jobs move by clicking @shared", async ({
+  test("Waiting separates Images, Videos and Dream and lets groups and jobs move without a drag @shared", async ({
     page,
   }) => {
     const job = (
@@ -282,7 +273,14 @@ test.describe(() => {
     await expect(queue.getByText(/^Videos\s*1$/)).toBeVisible();
     await expect(queue.getByText(/^Dream\s*1$/)).toBeVisible();
     // Moving the Videos group up places its waiting job ahead of Images.
-    await queue.getByRole("button", { name: "Move Videos Up", exact: true }).click();
+    await queue
+      .locator("[data-order]")
+      .filter({ has: page.getByRole("heading", { name: /^Videos/ }) })
+      .last()
+      .getByRole("button", { name: "Reorder" })
+      .first()
+      .focus();
+    await page.keyboard.press("ArrowUp");
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [20], position: 0 });
     // Inside the 2-image set, moving the second image up reorders it ahead of the first.
     await queue.getByRole("button", { name: "Move Job Up", exact: true }).nth(1).click();

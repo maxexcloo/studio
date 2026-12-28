@@ -289,10 +289,7 @@ export function Files() {
             onChange={setFolder}
           />
         }
-        count={count(
-          DIRS.reduce((n, dir) => n + shown(dir).length, 0),
-          "File",
-        )}
+        count={all().length ? count(all().length, "File") : undefined}
         sort={
           <SortMenu
             groups={SORTS}
@@ -333,43 +330,41 @@ export function Files() {
       <For each={revealed.groups()}>
         {(dir) => (
           <Show when={shown(dir).length}>
-            <div class="pt-5">
-              <Group
-                collapsible
-                title={FOLDERS[dir]}
-                note={bytes(shown(dir).reduce((n, f) => n + f.size, 0))}
-              >
-                <For each={revealed.rows(dir)}>
-                  {(f) => (
-                    <RecordRow
-                      name={f.name}
-                      flags={[
-                        f.orphaned && "Orphaned",
-                        f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
-                      ]}
-                      meta={recordOf(f)?.name}
-                      facts={
-                        <Stats
-                          layout="row"
-                          stats={[
-                            ["Size", bytes(f.size)],
-                            ["Family", f.family ? familyName(f.family) : undefined],
-                            ["Folder", spread() ? f.modelDir : undefined],
-                            ["Updated", dayLabel(f.modified)],
-                          ]}
-                        />
-                      }
-                      menu={menuOf(f)}
-                      {...selectable(
-                        selection,
-                        keyOf(f),
-                        recordOf(f) && (() => openEditor({ entry: recordOf(f)! })),
-                      )}
-                    />
-                  )}
-                </For>
-              </Group>
-            </div>
+            <Group
+              collapsible
+              title={FOLDERS[dir]}
+              note={bytes(shown(dir).reduce((n, f) => n + f.size, 0))}
+            >
+              <For each={revealed.rows(dir)}>
+                {(f) => (
+                  <RecordRow
+                    name={f.name}
+                    flags={[
+                      f.orphaned && "Orphaned",
+                      f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
+                    ]}
+                    meta={recordOf(f)?.name}
+                    facts={
+                      <Stats
+                        layout="row"
+                        stats={[
+                          ["Size", bytes(f.size)],
+                          ["Family", f.family ? familyName(f.family) : undefined],
+                          ["Folder", spread() ? f.modelDir : undefined],
+                          ["Updated", dayLabel(f.modified)],
+                        ]}
+                      />
+                    }
+                    menu={menuOf(f)}
+                    {...selectable(
+                      selection,
+                      keyOf(f),
+                      recordOf(f) && (() => openEditor({ entry: recordOf(f)! })),
+                    )}
+                  />
+                )}
+              </For>
+            </Group>
           </Show>
         )}
       </For>

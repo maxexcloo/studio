@@ -65,74 +65,72 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       .sort(typeOrder);
   return (
     <Show when={!props.filtered && rows().length}>
-      <div class="space-y-5 pt-5">
-        <For each={types()}>
-          {(type) => {
-            const kind = kindFor(type);
-            const list = () => rows().filter((m) => m.kinds.includes(type));
-            return (
-              <Group
-                collapsible
-                title={types().length > 1 ? `Cloud · ${typeTitle(type)}` : "Cloud"}
-                note={list().length}
-              >
-                <For each={list()} keyed={(m) => m.id}>
-                  {(m) => (
-                    <RecordRow
-                      name={m().name}
-                      meta={[
-                        // A family no model names is left out rather than shown as its stored ID.
-                        familyName(m().family) !== m().family && familyName(m().family),
-                        guideOf(m().family),
-                      ]
-                        // The name often says the family, or its guide, already.
-                        .filter((v, i, all) => v && !m().name.includes(v) && all.indexOf(v) === i)
-                        .join(" · ")}
-                      onOpen={() => edit(m())}
-                      menu={() => [
-                        {
-                          label: "Edit",
-                          icon: <Icon of={Pencil} />,
-                          onSelect: () => edit(m()),
-                        },
-                        ...(kind
-                          ? [
-                              {
-                                label: "Use in Composer",
-                                description: ABOUT.inComposer,
-                                icon: <Icon of={WandSparkles} />,
-                                onSelect: () => {
-                                  useModelInComposer(kind, m().id);
-                                  navigate("/create");
-                                },
+      <For each={types()}>
+        {(type) => {
+          const kind = kindFor(type);
+          const list = () => rows().filter((m) => m.kinds.includes(type));
+          return (
+            <Group
+              collapsible
+              title={types().length > 1 ? `Cloud · ${typeTitle(type)}` : "Cloud"}
+              note={list().length}
+            >
+              <For each={list()} keyed={(m) => m.id}>
+                {(m) => (
+                  <RecordRow
+                    name={m().name}
+                    meta={[
+                      // A family no model names is left out rather than shown as its stored ID.
+                      familyName(m().family) !== m().family && familyName(m().family),
+                      guideOf(m().family),
+                    ]
+                      // The name often says the family, or its guide, already.
+                      .filter((v, i, all) => v && !m().name.includes(v) && all.indexOf(v) === i)
+                      .join(" · ")}
+                    onOpen={() => edit(m())}
+                    menu={() => [
+                      {
+                        label: "Edit",
+                        icon: <Icon of={Pencil} />,
+                        onSelect: () => edit(m()),
+                      },
+                      ...(kind
+                        ? [
+                            {
+                              label: "Use in Composer",
+                              description: ABOUT.inComposer,
+                              icon: <Icon of={WandSparkles} />,
+                              onSelect: () => {
+                                useModelInComposer(kind, m().id);
+                                navigate("/create");
                               },
-                            ]
-                          : []),
-                        {
-                          divider: true,
-                          label: "Guide…",
-                          description: ABOUT.guide,
-                          icon: <Icon of={BookOpen} />,
-                          onSelect: () => guide(m()),
-                        },
-                        ...(kind
-                          ? [
-                              {
-                                label: "Show in Gallery",
-                                icon: <Icon of={Images} />,
-                                onSelect: () => showFacet(navigate, kind, "model", m().id),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  )}
-                </For>
-              </Group>
-            );
-          }}
-        </For>
-      </div>
+                            },
+                          ]
+                        : []),
+                      {
+                        divider: true,
+                        label: "Guide…",
+                        description: ABOUT.guide,
+                        icon: <Icon of={BookOpen} />,
+                        onSelect: () => guide(m()),
+                      },
+                      ...(kind
+                        ? [
+                            {
+                              label: "Show in Gallery",
+                              icon: <Icon of={Images} />,
+                              onSelect: () => showFacet(navigate, kind, "model", m().id),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
+              </For>
+            </Group>
+          );
+        }}
+      </For>
     </Show>
   );
 }

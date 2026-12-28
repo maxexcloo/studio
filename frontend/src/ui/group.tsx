@@ -13,56 +13,67 @@ import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Reveal } from "./reveal";
 export { Section } from "./section";
 
-/** A box's header row: its name, then any note and its one action at the right. */
-const GroupHeader = (props: {
+/** A box's header row: its name with any count beside it, then any other note and its one action at the right. */
+export const GroupHeader = (props: {
   title?: JSX.Element;
   note?: JSX.Element;
   action?: JSX.Element;
   /** Collapsible header toggle: renders the title and note as a disclosure button with a chevron. */
   open?: boolean;
   onToggle?: () => void;
+  /** A quieter heading inside a box. */
+  small?: boolean;
 }) => (
   <div class="flex min-h-11 items-center gap-3 py-2">
-    <Show
-      when={props.onToggle}
-      fallback={
-        <>
-          <h3 class="min-w-0 grow truncate text-sm font-medium">{props.title}</h3>
-          <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
-        </>
-      }
+    {/* The count stands beside the heading, not in it, so the heading keeps its name. */}
+    <div
+      class={[
+        "relative flex min-w-0 grow items-center gap-1.5",
+        props.small ? "text-xs tracking-wide text-muted uppercase" : "text-sm",
+      ]}
     >
-      <h3 class="min-w-0 grow text-sm font-medium">
-        <button
-          type="button"
-          aria-expanded={props.open ? "true" : "false"}
-          onClick={() => props.onToggle?.()}
-          class="-my-2 flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left outline-none focus-visible:status-focused"
-        >
-          <Icon
-            of={ChevronDown}
-            class={[
-              "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
-              !props.open && "-rotate-90",
-            ]}
-          />
-          <span class="min-w-0 grow truncate">{props.title}</span>
-        </button>
-      </h3>
-      <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
-    </Show>
+      <Show
+        when={props.onToggle}
+        fallback={<h3 class="min-w-0 truncate font-medium">{props.title}</h3>}
+      >
+        <h3 class="min-w-0 font-medium">
+          {/* Pressed anywhere on the header, its count included. */}
+          <button
+            type="button"
+            aria-expanded={props.open ? "true" : "false"}
+            onClick={() => props.onToggle?.()}
+            class="flex w-full cursor-pointer items-center gap-2 text-left [text-transform:inherit] outline-none after:absolute after:inset-x-0 after:-inset-y-3 after:rounded-md focus-visible:after:status-focused"
+          >
+            <Icon
+              of={ChevronDown}
+              class={[
+                "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
+                !props.open && "-rotate-90",
+              ]}
+            />
+            <span class="min-w-0 truncate">{props.title}</span>
+          </button>
+        </h3>
+      </Show>
+      <Show when={typeof props.note === "number"}>
+        <span class="shrink-0 text-muted tabular-nums">{props.note}</span>
+      </Show>
+    </div>
+    <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
+      {typeof props.note === "number" ? undefined : props.note}
+    </span>
     <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>
 );
 
 /**
- * A box of rows with dividers, under a header row: its title, then any count or note
+ * A box of rows with dividers, under a header row: its title with any count beside it, then any note
  * and its one action (a `⋯` menu or a button acting on all its rows) at the right. Given `empty`,
  * that line stands centred under the header, or in the box's place unboxed.
  */
 export function Group(props: {
   title?: JSX.Element;
-  /** What describes the list, such as a count, at the header's right. */
+  /** What describes the list: a number is its count, beside the title; anything else sits at the header's right. */
   note?: JSX.Element;
   /** The header's one action: the `⋯` menu of what it names, or a button acting on all its rows. */
   action?: JSX.Element;
@@ -70,10 +81,15 @@ export function Group(props: {
   collapsible?: boolean;
   /** Initial state when `collapsible` (defaults to open). */
   defaultOpen?: boolean;
+  /** Whether it is open, where the screen keeps that itself, with `onToggle`. */
+  open?: boolean;
+  onToggle?: () => void;
   empty?: JSX.Element;
   children?: JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const [own, setOwn] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const open = () => props.open ?? own();
+  const toggle = () => (props.onToggle ? props.onToggle() : setOwn((o) => !o));
   const folds = () => !!props.collapsible && !!props.title && !props.empty;
   return (
     <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
@@ -87,7 +103,7 @@ export function Group(props: {
             note={props.note}
             action={props.action}
             open={folds() ? open() : undefined}
-            onToggle={folds() ? () => setOpen((o) => !o) : undefined}
+            onToggle={folds() ? toggle : undefined}
           />
         </Show>
         <Show

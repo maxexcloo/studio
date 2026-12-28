@@ -45,7 +45,7 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	own := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
 	var moved store.Job
 	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &moved); err != nil || moved.ID != own.ID ||
-		moved.Model != radiancefake.ImageModel || moved.Fallback != "Switched to Fixture Image at the cloud limit" {
+		moved.Model != radiancefake.ImageModel || moved.Fallback != "Switched from Grok Imagine Image at the cloud limit" {
 		t.Fatalf("a person's cloud job the provider's limit refused did not rerun locally: %+v %v", moved, err)
 	}
 	// Only a failed cloud video may be asked for again locally.
@@ -84,7 +84,7 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	if done.Fallback != "Switched to Fixture Image at the cloud limit" || item.Fallback != done.Fallback {
+	if done.Fallback != "Switched from Grok Imagine Image at the cloud limit" || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
 	// A cloud job makes one result, so a count makes that many jobs.

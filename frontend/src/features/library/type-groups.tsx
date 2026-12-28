@@ -51,17 +51,15 @@ export function TypeGroups<T extends { id: string }>(props: {
   const done = createMemo((was?: boolean) => was || revealed.done());
   return (
     <>
-      <div class="space-y-5 pt-5 empty:hidden">
-        <For each={revealed.groups()} keyed={(f) => f.id}>
-          {(f) => (
-            <Group collapsible title={heading(f())} note={f().rows.length}>
-              <For each={revealed.rows(f())} keyed={(row) => row.id}>
-                {props.children}
-              </For>
-            </Group>
-          )}
-        </For>
-      </div>
+      <For each={revealed.groups()} keyed={(f) => f.id}>
+        {(f) => (
+          <Group collapsible title={heading(f())} note={f().rows.length}>
+            <For each={revealed.rows(f())} keyed={(row) => row.id}>
+              {props.children}
+            </For>
+          </Group>
+        )}
+      </For>
       <Show when={done()}>{props.after}</Show>
     </>
   );
