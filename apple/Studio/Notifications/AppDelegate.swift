@@ -3,21 +3,11 @@ import UserNotifications
 
 /// Takes what the system hands an app only through its delegate: Apple's token, and a tapped notification.
 final class AppDelegate: NSObject, UNUserNotificationCenterDelegate {
-  weak var app: AppModel? {
-    didSet { open() }
-  }
-  /// A notification that opened the app before its account did.
-  private var link: URL?
-
-  func open() {
-    guard let link, let session = app?.session else { return }
-    self.link = nil
-    session.follow(link)
-  }
+  weak var app: AppModel?
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    link = (response.notification.request.content.userInfo["url"] as? String).flatMap(URL.init)
-    open()
+    // Held until a window shows the account, which may first have to sign in.
+    if let link = (response.notification.request.content.userInfo["url"] as? String).flatMap(URL.init) { Inbox.shared.link = link }
   }
 
   /// An open app shows the event itself, so only the list keeps a notification that arrives then.

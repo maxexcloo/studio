@@ -9,6 +9,11 @@
     func showsLiveWork() -> some View { modifier(LiveWork()) }
   }
 
+  /// Takes down what an account signed out of was making.
+  @concurrent nonisolated func endLiveWork() async {
+    for activity in Activity<WorkAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+  }
+
   /// Follows the queue while the app can, then leaves the time the run should end for the system to count to.
   private struct LiveWork: ViewModifier {
     static let setting = "liveActivities"

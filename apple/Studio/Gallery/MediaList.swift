@@ -42,6 +42,8 @@ final class MediaList {
   @ObservationIgnored private var more: Task<Void, Never>?
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var started = false
+  /// Its last read failed, so what it shows may be old.
+  @ObservationIgnored private var unread = false
   @ObservationIgnored private var describing: Task<Void, Never>?
 
   private static let page = 100
@@ -90,9 +92,11 @@ final class MediaList {
       pending = page.pending == true
       describe()
       state = .ready
+      unread = false
       let cache = session.account.cache
       Task { await cache.save(page.items) }
     } catch {
+      unread = true
       state = items.isEmpty ? .failed(error.localizedDescription) : .ready
     }
   }
@@ -189,7 +193,7 @@ final class MediaList {
     case .galleryPurged(let removed):
       remove(Set(removed.ids))
     case .reset:
-      Task { await reload() }
+      if !session.rereading || unread { Task { await reload() } }
     default:
       break
     }
