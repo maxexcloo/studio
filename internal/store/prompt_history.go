@@ -267,9 +267,11 @@ func (s *Store) MediaPromptHistory(ctx context.Context, account, id int64) (Prom
 }
 
 // TrailPromptHistory is the history of the newest item on an Iterate trail asked for with a prompt.
+// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the trail.
 func (s *Store) TrailPromptHistory(ctx context.Context, account int64, trail, prompt string) (PromptHistory, error) {
 	var id int64
-	err := s.read.QueryRowContext(ctx, "SELECT id FROM media WHERE account_id = ? AND origin_ref = ? AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
+	err := s.read.QueryRowContext(ctx, `SELECT id FROM media INDEXED BY media_origin_ref
+		WHERE account_id = ? AND origin_ref = ? AND origin_ref <> '' AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
 		account, trail, strings.TrimSpace(prompt)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
