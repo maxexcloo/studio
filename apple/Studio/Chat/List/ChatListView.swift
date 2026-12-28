@@ -11,13 +11,15 @@ struct ChatListView: View {
 
   @State private var search = ""
   @State private var selection: Set<String>?
+  /// The chat last pressed, or that the Mac's arrow keys are on.
+  @State private var marked: String?
   @State private var deleting: [ChatConversation]?
   @State private var settings = false
   @FocusState private var searching: Bool
 
   var body: some View {
     let list = store.list
-    List {
+    List(selection: $marked.marking(unless: selection != nil)) {
       ForEach(list.groups) { group in
         Section {
           ForEach(group.chats) { row($0) }
@@ -31,6 +33,11 @@ struct ChatListView: View {
     #else
       .listStyle(.sidebar)
     #endif
+    .rowKeys(on: selection == nil ? marked : nil) { id in
+      if let chat = list.chats.first(where: { $0.id == id }) { press(chat) }
+    } delete: { id in
+      if let chat = list.chats.first(where: { $0.id == id }), chat.status != "running" { deleting = [chat] }
+    }
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
     .navigationTitle(selection.map { $0.isEmpty ? "Select Chats" : "\($0.count) Selected" } ?? "Chat")
@@ -71,6 +78,9 @@ struct ChatListView: View {
   }
 
   private func press(_ chat: ChatConversation) {
+    let last = marked
+    marked = chat.id
+    if let clicked = Set.clicked(chat.id, in: store.list.groups.flatMap { $0.chats.map(\.id) }, from: last, having: selection) { return selection = clicked }
     if selection != nil {
       if selection!.remove(chat.id) == nil { selection!.insert(chat.id) }
       return

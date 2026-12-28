@@ -51,3 +51,46 @@ struct FindKeys: ViewModifier {
     #endif
   }
 }
+
+/// How the Mac's lists answer the arrow keys, Return, Delete, and a click with ⌘ or ⇧ held. iPhone and iPad keep to taps.
+extension View {
+  /// Return opens the marked row, and Delete asks to delete it.
+  @ViewBuilder func rowKeys<ID: Hashable>(on marked: ID?, open: @escaping (ID) -> Void, delete: @escaping (ID) -> Void) -> some View {
+    #if os(macOS)
+      onKeyPress(.return) {
+        guard let marked else { return .ignored }
+        open(marked)
+        return .handled
+      }
+      .onDeleteCommand(perform: marked.map { id in { delete(id) } })
+    #else
+      self
+    #endif
+  }
+}
+
+extension Binding {
+  /// The row the Mac's arrow keys are on, while no rows are being chosen.
+  func marking<ID: Hashable>(unless choosing: Bool) -> Binding<ID?>? where Value == ID? {
+    #if os(macOS)
+      choosing ? nil : self
+    #else
+      nil
+    #endif
+  }
+}
+
+extension Set {
+  /// The rows chosen once one is clicked with ⌘ held, or with ⇧ every row from the last, as in Finder; none for a plain click.
+  static func clicked(_ id: Element, in all: [Element], from last: Element?, having chosen: Self?) -> Self? {
+    #if os(macOS)
+      let held = NSEvent.modifierFlags
+      if held.contains(.shift), let from = last.flatMap({ all.firstIndex(of: $0) }), let to = all.firstIndex(of: id) {
+        return (chosen ?? []).union(all[min(from, to)...max(from, to)])
+      }
+      return held.contains(.command) || held.contains(.shift) ? (chosen ?? []).symmetricDifference([id]) : nil
+    #else
+      nil
+    #endif
+  }
+}

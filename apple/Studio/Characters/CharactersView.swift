@@ -116,7 +116,7 @@ struct CharactersView: View {
 
   private var grid: some View {
     #if os(macOS)
-      CharacterGrid(characters: shown, chosen: chosen?.id, tint: StoreAccent(rawValue: accent).color, tap: tap) { menu($0) }
+      CharacterGrid(characters: shown, chosen: chosen?.id, tint: StoreAccent(rawValue: accent).color, tap: tap, delete: { deleting = $0 }) { menu($0) }
         // Its last cards end above the bar, which the rest pass under.
         .ignoresSafeArea(.container, edges: .bottom)
     #else

@@ -9,6 +9,7 @@ struct StudioCommands: Commands {
   @FocusedValue(\.gallery) private var gallery
   @FocusedValue(\.search) private var search
   @AppStorage("grid.columns") private var columns = 0
+  @AppStorage("grid.feed") private var feed = false
 
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
@@ -38,8 +39,8 @@ struct StudioCommands: Commands {
       Button("Select Items") { gallery?.select() }.disabled(gallery == nil)
     }
     CommandGroup(before: .toolbar) {
-      Button("Larger Tiles") { step(-1) }.keyboardShortcut("+").disabled(gallery == nil)
-      Button("Smaller Tiles") { step(1) }.keyboardShortcut("-").disabled(gallery == nil)
+      Button("Larger Tiles") { step(-1) }.keyboardShortcut("+").disabled(gallery == nil || feed)
+      Button("Smaller Tiles") { step(1) }.keyboardShortcut("-").disabled(gallery == nil || feed)
       Button("Filters…") { gallery?.filter() }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(gallery == nil)
       Button("Go to Date…") { gallery?.date() }.disabled(gallery?.dated != true)
       Button("Refresh") { gallery?.refresh() }.disabled(gallery == nil)

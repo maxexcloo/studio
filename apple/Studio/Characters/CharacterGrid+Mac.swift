@@ -9,6 +9,7 @@
     let chosen: Int?
     let tint: Color
     let tap: (StoreCharacter) -> Void
+    let delete: (StoreCharacter) -> Void
     @ViewBuilder let menu: (StoreCharacter) -> Actions
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -37,6 +38,7 @@
         (view.dataSource, view.delegate, view.prefetchDataSource) = (self, self, self)
         view.register(CardItem.self, forItemWithIdentifier: CardItem.id)
         view.tapped = { [weak self] in self?.character($0).map { self?.grid.tap($0) } }
+        view.pressed = { [weak self] in self?.press($0) ?? false }
         view.asked = { [weak self] path in
           guard let self, let character = character(path) else { return nil }
           return NSHostingMenu(rootView: grid.menu(character).environment(grid.session))
@@ -59,6 +61,29 @@
             if let item = view.item(at: path) as? CardItem { fill(item, path) }
           }
         }
+      }
+
+      /// The arrows choose a character, Return edits it and Delete asks to delete it.
+      private func press(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]), let key = event.specialKey,
+          let at = shown.firstIndex(where: { $0.id == grid.chosen })
+        else { return false }
+        let tops = shown.indices.lazy.map { [view] in view.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame.minY }
+        let across = max(1, tops.prefix { $0 == tops.first }.count)
+        let next: Int
+        switch key {
+        case .leftArrow: next = at - 1
+        case .rightArrow: next = at + 1
+        case .upArrow: next = at - across
+        case .downArrow: next = at + across
+        case .carriageReturn, .enter: grid.tap(shown[at]); return true
+        case .delete, .backspace, .deleteForward: grid.delete(shown[at]); return true
+        default: return false
+        }
+        guard shown.indices.contains(next) else { return true }
+        grid.tap(shown[next])
+        view.scrollToItems(at: [IndexPath(item: next, section: 0)], scrollPosition: .nearestVerticalEdge)
+        return true
       }
 
       private func character(_ path: IndexPath) -> StoreCharacter? {
@@ -100,6 +125,17 @@
   private final class CardsView: NSCollectionView {
     var tapped: (IndexPath) -> Void = { _ in }
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
+    var pressed: (NSEvent) -> Bool = { _ in false }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      // The keys work from the start, unless someone is typing.
+      DispatchQueue.main.async { [self] in if !(window?.firstResponder is NSText) { window?.makeFirstResponder(self) } }
+    }
+
+    override func keyDown(with event: NSEvent) {
+      if !pressed(event) { super.keyDown(with: event) }
+    }
 
     override func mouseUp(with event: NSEvent) {
       super.mouseUp(with: event)

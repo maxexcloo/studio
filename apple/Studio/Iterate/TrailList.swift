@@ -50,6 +50,8 @@ struct TrailList: View {
 
   @State private var search = ""
   @State private var selection: Set<String>?
+  /// The session last pressed, or that the Mac's arrow keys are on.
+  @State private var marked: String?
   @State private var deleting: Set<String>?
   @State private var renaming: TrailSummary?
   @State private var name = ""
@@ -69,12 +71,15 @@ struct TrailList: View {
 
   var body: some View {
     let shown = shown
-    List {
+    List(selection: $marked.marking(unless: selection != nil)) {
       let top = shown.filter(\.pinned)
       if !top.isEmpty { Section("Pinned") { rows(top) } }
       Section { rows(shown.filter { !$0.pinned }) }
     }
     .listStyle(.plain)
+    .rowKeys(on: selection == nil ? marked : nil) { go($0) } delete: { id in
+      if !store.writing(id) { deleting = [id] }
+    }
     .accessibilityIdentifier("sessions")
     .overlay { placeholder(shown) }
     .safeAreaInset(edge: .top, spacing: 0) { if beside { header } }
@@ -129,6 +134,10 @@ struct TrailList: View {
   }
 
   private func press(_ trail: TrailSummary) {
+    let last = marked
+    marked = trail.id
+    let all = shown.filter(\.pinned) + shown.filter { !$0.pinned }
+    if let clicked = Set.clicked(trail.id, in: all.map(\.id), from: last, having: selection) { return selection = clicked }
     if selection != nil {
       if selection!.remove(trail.id) == nil { selection!.insert(trail.id) }
     } else {
