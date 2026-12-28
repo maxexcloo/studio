@@ -10,7 +10,7 @@ struct FindGrid<Header: View, Footer: View>: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.accessibilityReduceMotion) private var still
   @Environment(\.dynamicTypeSize) private var type
-  @AppStorage("browse.arrangement") private var arrangement = FindArrangement.masonry
+  @AppStorage("browse.arrangement") private var arrangement = TileArrangement.masonry
   @AppStorage("browse.columns") private var chosen = 0
   @AppStorage("browse.captions") private var captions = true
   @AppStorage("browse.badges") private var badges = true
@@ -58,11 +58,11 @@ struct FindGrid<Header: View, Footer: View>: View {
     #endif
   }
 
-  private func shape(_ width: Double) -> FindFrames.Shape {
+  private func shape(_ width: Double) -> TileShape {
     // Posts of words read down one column.
     let words = if case .reddit(let query) = list.query { query.kind == .posts } else { false }
     let arrangement = words ? .feed : arrangement
-    var shape = FindFrames.Shape(width: width, gap: arrangement == .feed ? 16 : 2, arrangement: arrangement)
+    var shape = TileShape(width: width, gap: arrangement == .feed ? 16 : 2, arrangement: arrangement)
     if arrangement == .feed {
       shape.width = max(0, width - 32)
       shape.columns = max(1, Int(shape.width / 420))
@@ -86,7 +86,7 @@ struct FindGrid<Header: View, Footer: View>: View {
 
 /// Puts tiles where the listing's frames say, under its header.
 private final class FindGridLayout: GridLayout {
-  var frames = FindFrames()
+  var frames = TileFrames<Find>()
   var left = 0.0
   var width = 0.0
   var head = 0.0
@@ -125,7 +125,7 @@ struct FindCollection {
   let list: FindList
   let session: Session
   let insets: EdgeInsets
-  let shape: (Double) -> FindFrames.Shape
+  let shape: (Double) -> TileShape
   let look: FindTileView.Look
   let plays: Bool
   @Binding var selection: Set<Find.ID>?
@@ -140,7 +140,7 @@ struct FindCollection {
     var grid: FindCollection
     private let layout = FindGridLayout()
     private var view: Collection!
-    private var shape = FindFrames.Shape()
+    private var shape = TileShape()
     private var list: FindList?
     private var items: [Find] = []
     private var version = -1
@@ -247,17 +247,21 @@ struct FindCollection {
       } onChange: { [weak self] in
         Task { @MainActor in if let self, self.grid.list === list { self.arrange() } }
       }
-      let ratio = { [browse] (find: Find) in find.pictures.first.map(browse.ratio) ?? 1 }
+      let height = { [browse] (find: Find) in
+        let ratio = find.pictures.first.map(browse.ratio) ?? 1
+        guard shape.arrangement == .feed else { return shape.height(of: ratio) }
+        return (find.pictures.isEmpty ? shape.words : shape.side / min(max(ratio, 0.66), 3)) + shape.footer
+      }
       let version = list.version
       let update = { [self] in
         items = next
-        layout.frames.update(items, version: version, shape: shape, ratio: ratio)
+        layout.frames.update(items, version: version, shape: shape, tall: height)
       }
       (layout.width, layout.left) = (room, (room - shape.width) / 2)
 
       if list !== self.list {
         (self.list, self.shape, self.focus) = (list, shape, focus)
-        layout.frames = FindFrames()
+        layout.frames = TileFrames<Find>()
         playing = []
         update()
         view.reloadData()

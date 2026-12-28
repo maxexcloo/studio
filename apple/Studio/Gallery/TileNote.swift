@@ -8,6 +8,8 @@ struct TileLook {
   let badges: Bool
   /// Shows each picture whole rather than filling its square.
   let whole: Bool
+  /// How round the pictures' corners are.
+  var corner = 0.0
   /// Marks what hasn't been opened.
   var unviewed = false
   /// Offers Like and Dislike under the pointer.
@@ -17,13 +19,13 @@ struct TileLook {
 /// All a tile shows, so that one item's change fills no other tile again.
 struct TileShown: Equatable {
   let item: StoreMedia
-  let pixels, foot: Double
+  let pixels, foot, corner: Double
   let note: TileNote?
   let badges, whole, unviewed, thumbs, large, selecting: Bool
   var type = DynamicTypeSize.large
 
   init(_ item: StoreMedia, pixels: Double, look: TileLook, large: Bool, foot: Double, selecting: Bool = false) {
-    (self.item, self.pixels, self.foot, note) = (item, pixels, foot, look.notes[item.id])
+    (self.item, self.pixels, self.foot, corner, note) = (item, pixels, foot, look.corner, look.notes[item.id])
     (badges, whole, unviewed, thumbs) = (look.badges, look.whole, look.unviewed, look.thumbs)
     (self.large, self.selecting) = (large, selecting)
   }

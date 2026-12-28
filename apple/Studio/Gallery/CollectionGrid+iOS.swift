@@ -7,6 +7,7 @@
     let shape: GridShape
     let list: MediaList
     let session: Session
+    let arrangement: TileArrangement
     let columns: Int
     let insets: EdgeInsets
     let look: TileLook
@@ -18,7 +19,7 @@
     let menu: (StoreMedia) -> [MenuGroup]
     let delete: ([Int]) -> Void
 
-    func makeCoordinator() -> Coordinator { feed == nil ? Coordinator(self) : FeedCoordinator(self) }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UICollectionView { context.coordinator.make() }
 
     func updateUIView(_ view: UICollectionView, context: Context) {
@@ -26,31 +27,29 @@
       context.coordinator.update(to: self)
     }
 
-    /// Feed's rows are each as tall as their picture. The grid's tiles are one size, which spares it asking for each.
-    final class FeedCoordinator: Coordinator {
-      @objc(collectionView:layout:sizeForItemAtIndexPath:) func collectionView(
-        _ view: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt path: IndexPath
-      ) -> CGSize { size(at: path) }
-    }
-
-    class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
+    final class Coordinator: NSObject, UICollectionViewDelegate, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
       var grid: CollectionGrid
       var refresh: RefreshAction?
       private var view: KeyedCollection!
-      private let layout = UICollectionViewFlowLayout()
+      private let layout = SectionedLayout()
       private var source: UICollectionViewDiffableDataSource<GridSection.Heading?, Int>!
+      /// What the grid holds, as it was last laid out.
+      private var sections: [GridSection] = []
       private var ids: [[Int]] = []
+      private var version = 0
+      private var tiles = TileShape()
       private var shape: GridShape?
+      private weak var list: MediaList?
       private var headings: [GridSection.Heading?] = []
       private var focus: Int?
       private var ahead: [Int: Task<Void, Never>] = [:]
       private var pinched = 0
+      /// Where the fingers were as a pinch changed the columns, until those are laid out.
+      private var pinching: CGPoint?
 
       init(_ grid: CollectionGrid) { self.grid = grid }
 
       func make() -> UICollectionView {
-        layout.minimumInteritemSpacing = GridSection.gap
-        layout.minimumLineSpacing = GridSection.gap
         view = KeyedCollection(frame: .zero, collectionViewLayout: layout)
         // A keyboard's arrows move between the tiles, and Return opens one.
         view.allowsFocus = true
@@ -80,13 +79,13 @@
         let heading = UICollectionView.SupplementaryRegistration<Heading>(elementKind: UICollectionView.elementKindSectionHeader) {
           [weak self] heading, _, path in
           heading.title.text = self?.headings[path.section]?.title
-          heading.margin = self.map { Double($0.layout.sectionInset.left) } ?? 0
+          heading.margin = self.map { $0.layout.margin } ?? 0
         }
         source.supplementaryViewProvider = { view, _, path in view.dequeueConfiguredReusableSupplementary(using: heading, for: path) }
         return view
       }
 
-      private var side: Double { layout.itemSize.width }
+      private var side: Double { tiles.side }
       private var pixels: Double { side * view.traitCollection.displayScale }
 
       private func fill(_ cell: UICollectionViewCell, with id: Int) {
@@ -94,10 +93,10 @@
         if let cell = cell as? TileCell {
           let shows = cell.show(
             item, pixels: pixels, images: grid.session.account.images, look: grid.look, large: grid.feed != nil, foot: grid.feed?.foot ?? 0)
-          if shows, let feed = grid.feed { cell.show(row: feed.row?(item), height: feed.foot) }
+          if shows, grid.feed != nil || cell.rowed { cell.show(row: grid.feed?.row?(item), height: grid.feed?.foot ?? 0) }
         } else {
           let foot = grid.feed?.foot ?? 0
-          let size = CGSize(width: side, height: grid.feed.map { $0.height(of: item, width: side, within: room) - foot } ?? side)
+          let size = CGSize(width: side, height: tiles.height(of: item) - foot)
           let row = grid.feed?.row?(item)
           let session = grid.session
           let look = grid.look
@@ -105,6 +104,7 @@
             cell.contentConfiguration = UIHostingConfiguration {
               VStack(spacing: 0) {
                 MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil, note: look.notes[id], badges: look.badges, unviewed: look.unviewed).environment(session)
+                  .clipShape(.rect(cornerRadius: look.corner))
                 if let row { row.frame(height: foot).disabled(state.isEditing) }
               }
             }
@@ -135,16 +135,9 @@
 
       private var insets = UIEdgeInsets.zero
       private var width = 0.0
-      private var columns = 0
-      private var rowShape: Feed.Shape?
 
       /// The height a feed's picture has to fit in.
       private var room: Double { view.bounds.height - insets.top - insets.bottom }
-
-      fileprivate func size(at path: IndexPath) -> CGSize {
-        guard let feed = grid.feed, let item = source.itemIdentifier(for: path).flatMap(grid.list.item) else { return layout.itemSize }
-        return CGSize(width: side, height: feed.height(of: item, width: side, within: room))
-      }
 
       private func resize() {
         let width = view.bounds.width - view.contentInset.left - view.contentInset.right
@@ -156,31 +149,45 @@
           }
           return
         }
-        let rowShape = grid.feed.map { Feed.Shape(room: room, foot: $0.foot) }
-        guard width != self.width || grid.columns != columns || rowShape != self.rowShape else { return }
-        self.rowShape = rowShape
-        let animated = self.width == width
-        (self.width, columns) = (width, grid.columns)
-        let scale = view.traitCollection.displayScale
-        var side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
-        if grid.feed != nil {
-          side = min(side, Feed.widest)
-          layout.minimumLineSpacing = Feed.gap
-          let margin = ((width - side) / 2).rounded(.down)
-          layout.sectionInset = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
-          for case let heading as Heading in view.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader) { heading.margin = margin }
-        }
+        let next = TileShape.gallery(
+          grid.arrangement, columns: grid.columns, width: width, room: room, foot: grid.feed?.foot ?? 0, scale: view.traitCollection.displayScale)
+        guard next != tiles || width != self.width || heading != headed else { return }
+        let animated = self.width == width && !UIAccessibility.isReduceMotionEnabled
+        hold()
+        (self.width, tiles, headed) = (width, next, heading)
+        plan(keeping: false)
         let apply = { [self] in
-          layout.itemSize = CGSize(width: side, height: side)
-          if grid.feed != nil { layout.invalidateLayout() }
+          layout.invalidateLayout()
           view.layoutIfNeeded()
+          settle()
+          view.layoutIfNeeded()
+          for case let heading as Heading in view.visibleSupplementaryViews(ofKind: SectionedLayout.header) { heading.margin = layout.margin }
         }
-        if animated, !UIAccessibility.isReduceMotionEnabled {
-          UIView.animate(springDuration: 0.35, bounce: 0) { apply() }
-        } else {
-          apply()
-        }
+        if animated { UIView.animate(springDuration: 0.35, bounce: 0) { apply() } } else { apply() }
         for path in view.indexPathsForVisibleItems { refill(path) }
+      }
+
+      private var headed = 0.0
+      private var heading: Double { UIFontMetrics(forTextStyle: .headline).scaledValue(for: GridSection.height) }
+
+      /// Gives the layout what the grid now holds, once there is a width to lay it out in.
+      private func plan(keeping: Bool) {
+        guard width > 0 else { return }
+        layout.plan = SectionedPlan(sections: sections, version: version, shape: tiles, width: width, heading: headed, keeping: keeping)
+      }
+
+      private var top: Double { view.contentOffset.y + view.contentInset.top }
+
+      /// Keeps the tile under a pinch, or the first one showing, where it is through the next change.
+      private func hold() {
+        (layout.inset, layout.room) = (view.contentInset.top, view.bounds.height - view.contentInset.top - view.contentInset.bottom)
+        layout.hold = layout.holding({ source.itemIdentifier(for: $0) }, top: top, under: pinching)
+        pinching = nil
+      }
+
+      private func settle() {
+        if let held = layout.held, abs(held - top) > 0.5 { view.contentOffset.y = held - layout.inset }
+        layout.hold = nil
       }
 
       private func refill(_ path: IndexPath) {
@@ -199,13 +206,19 @@
         let after = next.reduce(0) { $0 + $1.count }
         // A few coming or going move; a page added at the end, or another list, just shows.
         let moves = before > 0 && after > 0 && abs(after - before) < 30 && !UIAccessibility.isReduceMotionEnabled
-        (ids, headings) = (next, nextHeadings)
+        if grid.list === list { hold() } else { layout.clear() }
+        (list, sections, ids, headings) = (grid.list, grid.sections, next, nextHeadings)
+        version += 1
+        plan(keeping: layout.hold != nil && tiles.arrangement == .masonry)
         var snapshot = NSDiffableDataSourceSnapshot<GridSection.Heading?, Int>()
         for (index, items) in next.enumerated() {
           snapshot.appendSections([nextHeadings[index]])
           snapshot.appendItems(items, toSection: nextHeadings[index])
         }
         if moves { source.apply(snapshot) } else { source.applySnapshotUsingReloadData(snapshot) }
+        guard layout.hold != nil else { return }
+        view.layoutIfNeeded()
+        settle()
       }
 
       private func select() {
@@ -336,23 +349,22 @@
       }
 
       @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
-        if gesture.state == .began { pinched = columns }
-        guard gesture.state == .changed else { return }
-        let next = GridOptions.clamp(Int((Double(pinched) / gesture.scale).rounded()))
-        if next != columns { grid.resize(next) }
+        guard tiles.arrangement != .feed else { return }
+        switch gesture.state {
+        case .began: pinched = tiles.columns
+        case .changed:
+          let next = GridSizing.clamp(Int((Double(pinched) / gesture.scale).rounded()))
+          guard next != tiles.columns else { return }
+          pinching = gesture.location(in: view)
+          grid.resize(next)
+        default: break
+        }
       }
 
       // MARK: Scrolling
 
       func collectionView(_ view: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt path: IndexPath) {
         if let id = source.itemIdentifier(for: path) { grid.list.reached(id) }
-      }
-
-      func collectionView(
-        _ view: UICollectionView, layout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int
-      ) -> CGSize {
-        guard headings.indices.contains(section), headings[section] != nil else { return .zero }
-        return CGSize(width: width, height: UIFontMetrics(forTextStyle: .headline).scaledValue(for: GridSection.height))
       }
 
       func collectionView(_ view: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
@@ -458,6 +470,7 @@
       super.init(frame: frame)
       picture.contentMode = .scaleAspectFill
       picture.clipsToBounds = true
+      picture.layer.cornerCurve = .continuous
       picture.backgroundColor = .quaternarySystemFill
       picture.isAccessibilityElement = false
       contentView.addSubview(picture)
@@ -476,6 +489,7 @@
 
     /// Feed's actions, under the picture.
     private var row: (UIView & UIContentView)?
+    var rowed: Bool { row != nil }
     private var foot = 0.0
 
     func show(row next: AnyView?, height: Double) {
@@ -508,6 +522,7 @@
       next.type = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
       guard next != shown else { return false }
       shown = next
+      picture.layer.cornerRadius = look.corner
       picture.contentMode = look.whole ? .scaleAspectFit : .scaleAspectFill
       picture.backgroundColor = look.whole ? .clear : .quaternarySystemFill
       loader.load(item, pixels: pixels, large: large, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
@@ -594,6 +609,7 @@
         if shade.superview == nil {
           contentView.insertSubview(shade, aboveSubview: picture)
         }
+        shade.layer.cornerRadius = picture.layer.cornerRadius
         shade.backgroundColor = .black.withAlphaComponent(0.3)
         shade.isHidden = !state.isEditing || !state.isSelected
         tick.image = state.isSelected ? Self.ticked : Self.empty
