@@ -98,9 +98,9 @@ export const averages = (m: StoreModelPerformance): Stat[] => [
   seconds("Load", m.loadMs),
   share("Failed", m.errorRate),
   share("Second Try", m.retryRate),
-  ["Chosen As", m.reasons?.map((r) => REASONS[r]).join(", ")],
   shown("Input", m.promptTokens, "tokens", compact.format),
   shown("Cached", m.cachedTokens, "tokens", compact.format),
+  ["Chosen As", m.reasons?.map((r) => REASONS[r]).join(", ")],
 ];
 
 export const traffic = (t: PluginTraffic): Stat[] => [
