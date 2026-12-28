@@ -78,13 +78,18 @@ export async function enablePush(label: string) {
   return api.request("POST /api/plugins/push/subscriptions", { body });
 }
 
+/** Ends this browser's subscription, once Studio has dropped its record or the session it goes with. */
+export async function unsubscribePush() {
+  const registration = await getRegistration();
+  await (await registration?.pushManager.getSubscription())?.unsubscribe();
+}
+
 /** Forgets this browser's subscription whatever Studio answers. */
 export async function disablePush() {
   const id = localStorage.getItem(DEVICE);
   try {
     if (id) await api.request("DELETE /api/plugins/push/subscriptions/{id}", { params: { id } });
   } finally {
-    const registration = await getRegistration();
-    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+    await unsubscribePush();
   }
 }
