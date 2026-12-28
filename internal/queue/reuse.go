@@ -37,8 +37,11 @@ type Reuse struct {
 // MaxReuse caps the items one reuse request names.
 const MaxReuse = 50
 
-// SetCloudKind sets what names the kind of media a cloud model makes, empty for any other model.
-func (q *Queue) SetCloudKind(kind func(model string) string) { q.cloudKind = kind }
+// SetCloud sets what names the kind of media a cloud model makes, empty for any other model, and
+// the resolutions it takes, smallest first, none where it lists none.
+func (q *Queue) SetCloud(kind func(model string) string, resolutions func(model string) []string) {
+	q.cloudKind, q.cloudResolutions = kind, resolutions
+}
 
 // ProviderOf is the provider that makes a kind of media with a model: the cloud for Grok models and
 // the others its gateway lists.

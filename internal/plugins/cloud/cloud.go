@@ -142,6 +142,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return queue.Capabilities{}, false
 		}
 		shared.Kind = c.listed.kind
+		shared.Resolutions = func(id string) []string { return resolutions[id] }
 		shared.GenerationModels = func(ctx context.Context) ([]string, error) {
 			listed, err := c.listed.list(ctx)
 			ids := []string{}
@@ -362,8 +363,8 @@ type generationModel struct {
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.
 var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 
-// resolutions are the resolutions a Grok model takes, as xAI documents them; it picks one itself
-// when given none.
+// resolutions are the resolutions a Grok model takes, smallest first, as xAI documents them; it
+// picks one itself when given none.
 var resolutions = map[string][]string{
 	"grok-imagine-image-2.0":      {"1k", "2k"},
 	"grok-imagine-video":          {"480p", "720p"},
