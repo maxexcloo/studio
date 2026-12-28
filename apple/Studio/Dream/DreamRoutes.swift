@@ -17,7 +17,14 @@ struct DreamRoutes: View {
 
   @ViewBuilder private var screen: some View {
     switch route {
+    // The deck keeps its cards' own calmer moves.
     case .dream: DeckScreen()
+    default: pages.calmed()
+    }
+  }
+
+  @ViewBuilder private var pages: some View {
+    switch route {
     case .dreamDiscards: DiscardsView()
     case .dreamProjects: ProjectsView()
     case .dreamProject(let id): ProjectView(id: id).id(id)

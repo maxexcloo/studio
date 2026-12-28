@@ -79,7 +79,6 @@ struct Shell: View {
     #endif
     .createAccessory(shown: !router.full)
     .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
-    .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .onOpenURL {
       session.front(router)
       session.follow($0)
@@ -95,7 +94,8 @@ struct Shell: View {
       .showsLiveWork()
     #endif
     .onChange(of: Inbox.shared.link, initial: true) { _, link in
-      guard let link else { return }
+      // Only the first window to see it opens it.
+      guard let link, Inbox.shared.link == link else { return }
       Inbox.shared.link = nil
       session.front(router)
       session.follow(link)
@@ -318,6 +318,7 @@ private struct OpensSheets: ViewModifier {
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.accessibilityVoiceOverEnabled) private var spoken
   @Environment(Router.self) private var router
 
@@ -350,7 +351,7 @@ struct NoticeBanner: View {
             .accessibilityHint("Opens Activity")
           }
         }
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(calm ? .opacity : .move(edge: .top).combined(with: .opacity))
         .task(id: session.noticed) {
           AccessibilityNotification.Announcement(session.undo == nil ? notice : "\(notice). Undo is at the top of the screen.").post()
           // Undo stays up long enough for VoiceOver to reach.

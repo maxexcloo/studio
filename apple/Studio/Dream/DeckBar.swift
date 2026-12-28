@@ -21,7 +21,7 @@ struct DeckBar: View {
 
   var body: some View {
     VStack(spacing: 14) {
-      DeckTools(entry: entry, item: item, original: original != nil, create: create)
+      DeckTools(entry: entry, item: item, original: original != nil, held: held, judge: judge, create: create)
       // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
       GlassEffectContainer(spacing: 10) {
         HStack(spacing: 10) {
@@ -85,7 +85,10 @@ private struct DeckTools: View {
   @Environment(Session.self) private var session
   let entry: DeckEntry?
   let item: StoreMedia?
+  @Environment(Router.self) private var router
   let original: Bool
+  let held: Bool
+  let judge: (Verdict, DislikeReason?) -> Void
   let create: (ComposerStart) -> Void
 
   var body: some View {
@@ -109,6 +112,14 @@ private struct DeckTools: View {
         ItemActionButton(action: .upscale, item: item)
           .menuStyle(.button)
       }
+      if !original {
+        Menu("Dislike Because", systemImage: "hand.thumbsdown") {
+          ForEach(DislikeReason.allCases, id: \.self) { reason in Button(reason.title) { judge(.dislike, reason) } }
+        }
+        .menuStyle(.button)
+        .disabled(held)
+      }
+      Button("Report…", systemImage: "flag") { if let item { router.sheet = .report(item.id) } }
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
@@ -187,6 +198,9 @@ struct DeckToolbar: ToolbarContent {
     }
     if !wide { ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck, motion: motion) } }
     ToolbarItemGroup(placement: .primaryAction) {
+      if wide, dream.deck.view.sort == .mixed {
+        Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
+      }
       Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: sort) {
           Text("Mixed").tag(DeckView.Sort.mixed)
@@ -194,7 +208,7 @@ struct DeckToolbar: ToolbarContent {
           Text("Oldest First").tag(DeckView.Sort.oldest)
         }
         .pickerStyle(.inline)
-        if dream.deck.view.sort == .mixed {
+        if !wide, dream.deck.view.sort == .mixed {
           Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
         }
       }
@@ -291,6 +305,7 @@ struct DeckStrip: View {
 
 /// Something Taste suggests avoiding, asked once over the deck.
 struct AvoidBanner: View {
+  @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.dynamicTypeSize) private var type
   let dream: Dream
 
@@ -302,9 +317,9 @@ struct AvoidBanner: View {
           .lineLimit(type.isAccessibilitySize ? nil : 2)
           .frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 10) {
-          Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
+          Button("Dismiss") { withAnimation(calm ? nil : .default) { dream.dismiss(ask) } }
           Button("Confirm") {
-            withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
+            withAnimation(calm ? nil : .default) { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
           }
           .buttonStyle(.bordered).buttonBorderShape(.capsule)
         }

@@ -61,7 +61,7 @@ struct RedditScreen: View {
     .inlineTitle()
     .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
-    .searchable(text: $search, isPresented: $searching, prompt: query.liked ? "Search Liked" : "Search or Paste a Link")
+    .searchable(text: $search, isPresented: $searching, prompt: query.liked ? "Search Liked" : "Search Reddit or Paste a Link")
     .findable()
     .searchSuggestions { if !query.liked { suggestions } }
     #if os(iOS)

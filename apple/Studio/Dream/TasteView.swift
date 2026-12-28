@@ -117,7 +117,7 @@ struct TasteView: View {
           Button("Build Character", systemImage: "person.badge.plus") { building = person }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .accessibilityHint("Writes and pictures them")
+            .accessibilityHint("Writes and pictures them.")
         }
       }
     } header: {
@@ -188,7 +188,7 @@ struct TasteView: View {
             await session.perform { _ = try await session.send(API.postTasteRefresh()) }
             dream.taste.changed()
           }
-          .accessibilityHint("Learns again from everything you've made and rated")
+          .accessibilityHint("Learns again from everything you've made and rated.")
         }
       }
     }
@@ -204,7 +204,7 @@ struct TasteView: View {
             Text("Learnt from \(counted(ask.count, "request"))").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
-          Button("Remove") { withAnimation { dream.dismiss(ask) } }.buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
+          Button("Remove") { withAnimation { dream.dismiss(ask) } }.fixedSize().buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
         }
       }
     }
@@ -318,17 +318,20 @@ extension DreamLikeRate {
 }
 
 extension View {
-  /// A row of written words, which a tap edits and a swipe removes.
+  /// A row of written words, which a tap edits, with Remove beside it.
   fileprivate func editable(edit: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
-    Button(action: edit) {
-      HStack {
-        frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+    HStack(spacing: 16) {
+      Button(action: edit) {
+        HStack {
+          frame(maxWidth: .infinity, alignment: .leading)
+          Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+        }
+        .contentShape(.rect)
       }
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityHint("Edits it")
+      Button("Remove", systemImage: "trash", role: .destructive, action: remove).labelStyle(.iconOnly).buttonStyle(.borderless)
     }
-    .buttonStyle(.plain)
-    .accessibilityHint("Edits it")
     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
     .contextMenu {
       Button("Edit", systemImage: "pencil", action: edit)

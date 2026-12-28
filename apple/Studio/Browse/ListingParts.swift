@@ -44,6 +44,7 @@ extension View {
 
 private struct Selecting: ViewModifier {
   @Environment(Session.self) private var session
+  @Environment(\.accessibilityReduceMotion) private var calm
   let list: FindList
   @Binding var selection: Set<Find.ID>?
 
@@ -51,7 +52,8 @@ private struct Selecting: ViewModifier {
     content
       .overlay(alignment: .bottom) {
         if selection != nil {
-          ActionBar { FindSelectionActions(list: list, selection: $selection) }.padding(12).transition(.move(edge: .bottom).combined(with: .opacity))
+          ActionBar { FindSelectionActions(list: list, selection: $selection) }.padding(12)
+            .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
       }
       .animation(.snappy, value: selection == nil)
@@ -100,7 +102,7 @@ private struct FindSelectionActions: View {
         .disabled(finds.allSatisfy { $0.pictures.isEmpty })
       Menu("Collect", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).likes) } }
       if session.has(plugin: "dream") {
-        Menu("Project", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
+        Menu("Project", systemImage: "moon.stars") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
       }
     }
     .disabled(finds.isEmpty)

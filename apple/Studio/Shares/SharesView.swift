@@ -69,17 +69,17 @@ struct SharesView: View {
     }
     .padding(.vertical, 4)
     .contextMenu { actions(link) }
-    .swipeActions { Button("Revoke…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
+    .swipeActions { Button("Revoke Link…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
   }
 
   @ViewBuilder private func actions(_ link: SharesChatLink) -> some View {
     if let url = link.url.flatMap(URL.init) {
       ShareLink("Share", item: url)
-      Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+      Button("Copy Public Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
     }
-    AsyncButton { await update(link) } label: { Label("Update", systemImage: "arrow.clockwise") }
+    AsyncButton { await update(link) } label: { Label("Update Link", systemImage: "arrow.clockwise") }
       .accessibilityHint("Adds what came since.")
-    Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
+    Button("Revoke Link…", systemImage: "minus.circle", role: .destructive) { revoking = link }
   }
 
   private func load() async {
@@ -128,13 +128,13 @@ struct ItemLinksView: View {
             RowActions {
               if let url = made[link.id] ?? link.url.flatMap(URL.init) {
                 ShareLink("Share", item: url)
-                Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+                Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
               }
-              Button("Revoke…", systemImage: "minus.circle", role: .destructive) { revoking = link }
+              Button("Revoke Link…", systemImage: "minus.circle", role: .destructive) { revoking = link }
             }
           }
           .padding(.vertical, 4)
-          .swipeActions { Button("Revoke…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
+          .swipeActions { Button("Revoke Link…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
         }
         AsyncButton { await make() } label: { Label("New Link", systemImage: "plus") }
       } footer: {

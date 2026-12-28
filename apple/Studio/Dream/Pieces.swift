@@ -60,15 +60,16 @@ struct TasteTag: View {
   private struct Shape: ViewModifier {
     let prominent: Bool
     let tall: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     func body(content: Content) -> some View {
       content
         .font(tall ? .subheadline : .caption.weight(.medium))
-        .lineLimit(1)
+        .lineLimit(type.isAccessibilitySize ? 4 : 1)
         .foregroundStyle(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         .padding(.horizontal, tall ? 12 : 8)
         .padding(.vertical, tall ? 7 : 3)
-        .background(prominent ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
+        .background(prominent ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: type.isAccessibilitySize ? 16 : 100))
     }
   }
 }
@@ -121,6 +122,9 @@ extension View {
 }
 
 private struct Notices: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var type
+  @Environment(\.accessibilityReduceMotion) private var calm
+  @Environment(\.accessibilityVoiceOverEnabled) private var spoken
   let dream: Dream
 
   func body(content: Content) -> some View {
@@ -128,7 +132,7 @@ private struct Notices: ViewModifier {
       .safeAreaInset(edge: .bottom) {
         if let notice = dream.notice {
           HStack(spacing: 14) {
-            Text(notice.text).font(.subheadline).lineLimit(2)
+            Text(notice.text).font(.subheadline).lineLimit(type.isAccessibilitySize ? 4 : 2)
             if let run = notice.run {
               Button(notice.action) {
                 dream.notice = nil
@@ -141,10 +145,10 @@ private struct Notices: ViewModifier {
           .padding(.vertical, 12)
           .glassEffect(.regular.interactive(), in: .capsule)
           .padding()
-          .transition(.move(edge: .bottom).combined(with: .opacity))
+          .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
           .task(id: notice.id) {
             AccessibilityNotification.Announcement(notice.text).post()
-            guard (try? await Task.sleep(for: .seconds(7))) != nil, dream.notice?.id == notice.id else { return }
+            guard (try? await Task.sleep(for: .seconds(spoken ? 30 : 7))) != nil, dream.notice?.id == notice.id else { return }
             dream.notice = nil
           }
         }

@@ -165,7 +165,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "→", title: "Next"),
           Shortcut(keys: "K or Space", title: "Play or Pause"),
           Shortcut(keys: "←", title: "Previous"),
-          Shortcut(keys: "P", title: "Recreate in Create"),
+          Shortcut(keys: "P", title: "Recreate in Composer"),
           Shortcut(keys: "R", title: "Run Again"),
           Shortcut(keys: "U", title: "Show the Original or the Upscale, or Upscale"),
           Shortcut(keys: "T", title: "Thumbnails"),

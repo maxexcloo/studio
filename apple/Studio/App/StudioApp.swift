@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -7,6 +8,7 @@ struct StudioApp: App {
   #else
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   #endif
+  @Environment(\.scenePhase) private var phase
   @State private var app = AppModel()
 
   init() {
@@ -22,17 +24,21 @@ struct StudioApp: App {
         #endif
         .environment(app)
         .task {
-          await app.start()
           delegate.app = app
+          await app.start()
         }
     }
     #if os(macOS)
       .defaultSize(width: 1280, height: 860)
     #endif
+    .onChange(of: phase, initial: true) { app.paused = phase == .background }
     .commands { StudioCommands(app: app) }
     #if os(macOS)
-      .commands { SidebarCommands() }
-      .commands { DreamCommands(app: app) }
+      .commands {
+        SidebarCommands()
+        ActionCommands()
+        DreamCommands(app: app)
+      }
     #endif
 
     // One item in a window of its own.
@@ -128,13 +134,24 @@ private struct RootView: View {
   @ViewBuilder private var phase: some View {
     switch app.phase {
     case .starting:
-      Color.clear
+      Color.clear.holdsLinks()
     case .signedOut(let notice):
-      SignInView(notice: notice)
+      SignInView(notice: notice).holdsLinks()
     case .signedIn(let session):
       Shell()
         .environment(session)
         .id(ObjectIdentifier(session))
     }
+  }
+}
+
+extension View {
+  /// Keeps what a widget or the system's search asked to open until the account shows.
+  fileprivate func holdsLinks() -> some View {
+    onOpenURL { Inbox.shared.link = $0 }
+      .onContinueUserActivity(CSSearchableItemActionType) { found in
+        guard let id = found.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+        Inbox.shared.link = URL(string: "studio://images/\(id)")
+      }
   }
 }

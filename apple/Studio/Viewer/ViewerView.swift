@@ -190,7 +190,8 @@ struct ViewerView: View {
       if let item, chrome, !raised {
         VStack(spacing: 8) {
           thumbnails
-          ItemBar(item: item).frame(maxWidth: 560)
+          ItemBar(item: item) { Button("Delete", systemImage: "trash", role: .destructive) { deleting = true } }
+            .frame(maxWidth: 560)
         }
           .padding(.horizontal, 12)
           .padding(.bottom, 4)
@@ -388,7 +389,7 @@ private struct ViewerPage: View {
 
     func body(content: Content) -> some View {
       content.toolbar {
-        ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
+        ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .iterate, .upscale], [.collect, .chat, .share, .save]], id: \.self) { actions in
           ToolbarItemGroup(placement: .primaryAction) {
             ForEach(actions) { ShownAction(action: $0, shown: shown) }
           }
@@ -397,6 +398,7 @@ private struct ViewerPage: View {
         ToolbarItemGroup(placement: .primaryAction) {
           Button("Thumbnails", systemImage: "squares.below.rectangle") { strip.toggle() }.help("Thumbnails")
           Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
+          Button("Delete", systemImage: "trash") { deleting = true }.help("Delete")
           ShownMenu(shown: shown, deleting: $deleting)
         }
       }
@@ -421,6 +423,10 @@ private struct ViewerPage: View {
       case .edit: press("Edit", "paintbrush") { router.sheet = .change([$0.id], .edit) }
       case .animate: press(shown.video ? "Extend" : "Animate", "film") { router.sheet = .change([$0.id], .animate) }
       case .recreate: press("Recreate", "arrow.clockwise") { router.sheet = .change([$0.id], .recreate) }
+      case .iterate:
+        press("Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: $0.id))) }.help("Continue in Iterate")
+      case .chat: press("Chat", "bubble.left") { router.open(.newChat(ChatStart(pictures: [$0.id]))) }.help("Chat About This")
+      case .save: press("Save", "square.and.arrow.down") { session.save([$0]) }.help(Session.saveTitle)
       case .upscale:
         MenuButton(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right") {
           shown.item.map { session.upscaleMenu(for: $0, versions: shown.versions) } ?? []

@@ -187,6 +187,7 @@ private struct ReadMarks: View {
 private struct ChatListItem: View, Equatable {
   @Environment(ChatStore.self) private var store
   @Environment(\.chatsBeside) private var beside
+  @Environment(\.colorSchemeContrast) private var contrast
   let entry: ChatList.Entry
   let selected: Bool?
   let press: () -> Void
@@ -199,7 +200,7 @@ private struct ChatListItem: View, Equatable {
     let chat = entry.chat
     Button(action: press) { ChatListRow(chat: chat, unread: entry.unread, selected: selected) }
       .buttonStyle(.plain)
-      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(0.15)) : nil)
+      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(contrast == .increased ? 0.35 : 0.15)) : nil)
       .onAppear { store.list.reached(chat.id) }
       .contextMenu {
         if selected == nil {
@@ -221,6 +222,7 @@ private struct ChatListItem: View, Equatable {
 
 /// A chat's newest picture, title, last line or the line a search matched, and when it changed.
 private struct ChatListRow: View {
+  @Environment(\.dynamicTypeSize) private var type
   let chat: ChatConversation
   let unread: Bool
   let selected: Bool?
@@ -237,15 +239,15 @@ private struct ChatListRow: View {
       .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10)).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(chat.title).fontWeight(unread ? .semibold : .medium).lineLimit(1)
+          Text(chat.title).fontWeight(unread ? .semibold : .medium).lineLimit(type.isAccessibilitySize ? 3 : 1)
           if unread { Circle().fill(.tint).frame(width: 8, height: 8).accessibilityLabel("Unread") }
           Spacer(minLength: 0)
           Text(when).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
         }
         if chat.status == "running" {
-          Text(chat.waiting?.isEmpty == false ? chat.waiting! : "Replying…").font(.subheadline).lineLimit(1)
+          Text(chat.waiting?.isEmpty == false ? chat.waiting! : "Replying…").font(.subheadline).lineLimit(type.isAccessibilitySize ? 2 : 1)
         } else {
-          Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 2 : 1)
         }
       }
       if let selected {

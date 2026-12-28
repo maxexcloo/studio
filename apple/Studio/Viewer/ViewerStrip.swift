@@ -200,13 +200,14 @@ private struct StripRow: View, Equatable {
 
 /// Keeps the item in view centred.
 private struct Following: View {
+  @Environment(\.accessibilityReduceMotion) private var calm
   let marked: Marked
   let first: Int?
   let reader: ScrollViewProxy
 
   var body: some View {
     Color.clear
-      .onChange(of: marked.id) { withAnimation(.snappy) { reader.scrollTo(marked.id, anchor: .center) } }
+      .onChange(of: marked.id) { withAnimation(calm ? nil : .snappy) { reader.scrollTo(marked.id, anchor: .center) } }
       .onChange(of: first, initial: true) { reader.scrollTo(marked.id, anchor: .center) }
   }
 }

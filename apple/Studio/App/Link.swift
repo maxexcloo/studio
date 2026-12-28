@@ -73,6 +73,13 @@ extension Route {
 extension Session {
   /// Opens a link from outside the app, saying so where it names something this Studio doesn't have.
   func follow(_ link: URL) {
+    guard me != nil else {
+      Task {
+        await known()
+        if me != nil { follow(link) } else { problem = "Studio couldn't be reached to open that link." }
+      }
+      return
+    }
     let parts = (link.scheme == "studio" ? [link.host() ?? ""] : []) + link.pathComponents.filter { $0 != "/" }
     if parts.first == "create" {
       // `/create/12` works from an item.

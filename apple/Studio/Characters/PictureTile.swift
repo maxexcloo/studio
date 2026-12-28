@@ -86,7 +86,7 @@ struct PictureActions: View {
         Button(picture == nil ? "Make" : "Make Again", systemImage: picture == nil ? "sparkles" : "arrow.clockwise") { maker.make(role) }
           .accessibilityLabel(picture == nil ? "Make \(role.title)" : "Make \(role.title) Again")
       }
-      Button("Choose", systemImage: "photo.on.rectangle") { ask = PictureAsk(role: role, way: .choose) }
+      Button("Choose…", systemImage: "photo.on.rectangle") { ask = PictureAsk(role: role, way: .choose) }
         .accessibilityLabel("Choose \(role.title)")
       Menu("Upload", systemImage: "square.and.arrow.up") {
         Button("From Photos…", systemImage: "photo.on.rectangle.angled") { ask = PictureAsk(role: role, way: .photos) }

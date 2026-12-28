@@ -53,7 +53,7 @@ struct DeckScreen: View {
         // The system's inspector keeps room for a bar that Full Screen hid.
         if wide, details, !full {
           Divider().ignoresSafeArea()
-          inspector.frame(width: 340).transition(.move(edge: .trailing))
+          inspector.frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
         }
       #endif
     }
@@ -84,7 +84,7 @@ struct DeckScreen: View {
       Group {
         switch over {
         case .filters: DeckFilters(deck: deck)
-        case .morning: MorningPicks(dream: dream)
+        case .morning: MorningPicks(dream: dream).calmed()
         case .status: StatusView(dream: dream)
         }
       }
@@ -207,7 +207,7 @@ struct DeckScreen: View {
 
   private func undo() {
     guard deck.canUndo else { return }
-    withAnimation(.snappy) { deck.undo() }
+    withAnimation(calm ? nil : .snappy) { deck.undo() }
   }
 
   /// Like and Dislike rate the original itself while it shows.
@@ -394,6 +394,7 @@ private struct CardHeader: View {
 /// What lies over a card's picture: why it was made, Full Screen, and what to compare it with.
 private struct CardCorners: View {
   @Environment(Session.self) private var session
+  @Environment(\.accessibilityReduceMotion) private var calm
   let entry: DeckEntry
   let liked: Bool
   @Binding var full: Bool
@@ -424,7 +425,7 @@ private struct CardCorners: View {
           }
           Spacer()
           Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") {
-            withAnimation(.smooth(duration: 0.3)) { full = true }
+            withAnimation(calm ? nil : .smooth(duration: 0.3)) { full = true }
           }
           .buttonStyle(CornerButton())
         }
@@ -439,7 +440,7 @@ private struct CardCorners: View {
         .overlay(alignment: .bottom) { if let clip { ClipControls(clip: clip, motion: motion) } }
       }
     }
-    .animation(.snappy, value: liked)
+    .animation(calm ? nil : .snappy, value: liked)
     .modifier(HidesWhileMoving(motion: motion))
   }
 
@@ -503,6 +504,7 @@ private struct PullHaptics: View {
 
 /// A thumb that pops where a double tap marked a result to like.
 private struct LikeBurst: View {
+  @Environment(\.accessibilityReduceMotion) private var calm
   let count: Int
   let at: CGPoint
 
@@ -512,8 +514,8 @@ private struct LikeBurst: View {
       .foregroundStyle(.green)
       .shadow(radius: 6)
       .phaseAnimator([0, 1, 2], trigger: count) { view, phase in
-        view.scaleEffect(phase == 1 ? 1 : 0.4).opacity(phase == 1 ? 1 : 0)
-      } animation: { $0 == 1 ? .bouncy(duration: 0.25) : .easeOut(duration: 0.3) }
+        view.scaleEffect(calm || phase == 1 ? 1 : 0.4).opacity(phase == 1 ? 1 : 0)
+      } animation: { $0 == 1 ? (calm ? .easeOut(duration: 0.15) : .bouncy(duration: 0.25)) : .easeOut(duration: 0.3) }
       .position(at)
       .allowsHitTesting(false)
       .accessibilityHidden(true)

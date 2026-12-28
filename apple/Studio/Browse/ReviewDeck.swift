@@ -88,6 +88,10 @@ struct ReviewDeck: View {
       if deck.still { Button("Animate", systemImage: "film") { top { await browse.animate($0) } } }
       Button("Edit", systemImage: "paintbrush") { top { await browse.edit($0) } }
       Button("Recreate", systemImage: "arrow.clockwise") { top { await browse.recreate($0) } }
+      if let find = deck.settled {
+        if browse.imported(find, 0) == nil { Button("Import", systemImage: "square.and.arrow.down") { top { await browse.importOne($0) } } }
+        FindKeeping(find: find)
+      }
     }
     .padding(12)
   }

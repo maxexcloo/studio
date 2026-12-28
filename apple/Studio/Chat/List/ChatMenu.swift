@@ -7,30 +7,20 @@ import UniformTypeIdentifiers
 /// export, what it made, then Delete.
 struct ChatMenu: View {
   @Environment(ChatStore.self) private var store
-  @Environment(Router.self) private var router
   let chat: ChatConversation
-  /// Whether it holds what a wide toolbar already shows.
-  var pins = true
-  var shares = true
+  /// Whether a wide toolbar already shows its project, organising and links.
+  var spread = false
 
   var body: some View {
     let running = chat.status == "running"
-    if !store.projects.isEmpty {
-      let project = store.attached[chat.id]
+    if !spread {
+      if !store.projects.isEmpty { Section { ChatProject(chat: chat.id).pickerStyle(.menu) } }
       Section {
-        Picker("Project", systemImage: "folder", selection: Binding { project ?? 0 } set: { store.attach(chat.id, to: $0 == 0 ? nil : $0) }) {
-          Text("None").tag(0)
-          ForEach(store.projects, id: \.id) { Text($0.name).tag($0.id) }
-        }
-        .pickerStyle(.menu)
-        if let project { Button("Open Project", systemImage: "arrow.up.right") { router.open(.dreamProject(project)) } }
+        PinButton(chat: chat)
+        Button("Rename…", systemImage: "pencil") { store.asking = .rename(chat) }.disabled(running)
       }
+      Section { ChatSharing(chat: chat) }
     }
-    Section {
-      if pins { PinButton(chat: chat) }
-      Button("Rename…", systemImage: "pencil") { store.asking = .rename(chat) }.disabled(running)
-    }
-    if shares { Section { ChatSharing(chat: chat) } }
     Section {
       ChatGalleryButton(chat: chat, reviews: true)
       ChatGalleryButton(chat: chat)
@@ -38,6 +28,22 @@ struct ChatMenu: View {
     Section { Button("Delete", systemImage: "trash", role: .destructive) { store.asking = .delete(chat) }.disabled(running) }
   }
 
+}
+
+/// The project a chat keeps to, and the way to it.
+struct ChatProject: View {
+  @Environment(ChatStore.self) private var store
+  @Environment(Router.self) private var router
+  let chat: String
+
+  var body: some View {
+    let project = store.attached[chat]
+    Picker("Project", systemImage: "folder", selection: Binding { project ?? 0 } set: { store.attach(chat, to: $0 == 0 ? nil : $0) }) {
+      Text("None").tag(0)
+      ForEach(store.projects, id: \.id) { Text($0.name).tag($0.id) }
+    }
+    if let project { Button("Open Project", systemImage: "arrow.up.right") { router.open(.dreamProject(project)) } }
+  }
 }
 
 /// Shows what a chat made, or with `reviews` goes through what isn't rated yet.

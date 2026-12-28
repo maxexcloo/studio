@@ -178,10 +178,11 @@ extension DreamProject {
 }
 
 private struct ProjectStats: View {
+  @Environment(\.dynamicTypeSize) private var type
   let stats: [(name: String, value: String)]
 
   var body: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 150 : 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
       ForEach(stats, id: \.name) { stat in
         VStack(alignment: .leading, spacing: 1) {
           Text(stat.value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -241,6 +242,12 @@ private struct ProjectCard: View {
         Button("Review \(project.unseen) New", systemImage: "moon.stars") { session.dream.show(project, in: router) }
           .accessibilityLabel("Show in Dream")
       }
+      Toggle("Priority", systemImage: "arrow.up.circle", isOn: Binding { project.favoured } set: { on in
+        session.dream.save(project) { $0.favoured = on }
+      })
+      .toggleStyle(.button)
+      .accessibilityLabel("Higher Priority")
+      .help("Doubles its share of Dream.")
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
@@ -328,9 +335,10 @@ struct ProjectView: View {
         Section("Chats") {
           Preview(items: chats, id: \.chatId) { chat in
             HStack {
-              Button(chat.title) { router.open(.chat(chat.chatId)) }.lineLimit(1)
+              Button(chat.title) { router.open(.chat(chat.chatId)) }.lineLimit(2)
               Spacer()
-              Button("Remove") { remove(chat) }.buttonStyle(.bordered).controlSize(.small)
+              Button("Remove") { remove(chat) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+                .accessibilityHint("Detaches this chat from the project.")
             }
             .buttonStyle(.borderless)
           }
@@ -461,7 +469,7 @@ private struct SourceRow: View {
         HStack(spacing: 12) {
           cover.frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
           VStack(alignment: .leading, spacing: 2) {
-            Text(source.title.isEmpty ? site : source.title).lineLimit(1)
+            Text(source.title.isEmpty ? site : source.title).lineLimit(2)
             Text([site, source.note].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
           }
         }
@@ -470,7 +478,7 @@ private struct SourceRow: View {
       .buttonStyle(.plain)
       Spacer(minLength: 0)
       Button("Remove") { remove(source) }.buttonStyle(.bordered).controlSize(.small)
-        .accessibilityHint("Imported items stay")
+        .accessibilityHint("Removes this source; imported items stay.")
     }
   }
 

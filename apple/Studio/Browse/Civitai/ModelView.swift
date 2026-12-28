@@ -55,10 +55,12 @@ struct ModelView: View {
             .tint(liked ? .green : nil)
           Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
           Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
+          if sizeClass != .compact { FindKeeping(find: find) }
           Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }
         }
       }
     }
+    .menuBar { model.map { FindRows(session: session, finds: [.model($0)]).whole() } ?? [] }
     .task(id: civitai.reads) { await load() }
     .task { browse.start(.civitai) }
   }

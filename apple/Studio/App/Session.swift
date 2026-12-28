@@ -65,8 +65,11 @@ final class Session {
   @ObservationIgnored private var lists: [GalleryQuery: MediaList] = [:]
   @ObservationIgnored private var recent: [GalleryQuery] = []
   @ObservationIgnored private var refreshing: Task<Void, Never>?
+  @ObservationIgnored private var reading: Task<Void, Never>?
   /// A read failed for want of a connection, so what it was for is still missing.
   @ObservationIgnored private var missed = false
+  /// The reset being told only makes up for reads that failed, so a list that has what it asked for keeps its place.
+  @ObservationIgnored private(set) var rereading = false
 
   init(account: StudioAccount) {
     self.account = account
@@ -99,6 +102,7 @@ final class Session {
 
   func stop() {
     refreshing?.cancel()
+    reading?.cancel()
     notice = nil
     uploads.forEach(stop)
     catalogue.stop()
@@ -184,6 +188,14 @@ final class Session {
     }
   }
 
+  /// Waits for the account to be read, as a new one's plugins aren't known until then.
+  func known() async {
+    while me == nil, let reading = refreshing {
+      await reading.value
+      if reading == refreshing { return }
+    }
+  }
+
   // MARK: Live updates
 
   func listen(_ listener: @escaping (StudioEvent) -> Void) -> UUID {
@@ -197,7 +209,22 @@ final class Session {
 
   func unlisten(_ id: UUID) { listeners[id] = nil }
 
-  func receive(_ update: EventStream.Update) {
+  /// Reads Studio's changes once for every window, pausing in the background, where Studio sends notifications instead.
+  func live(paused: Bool) {
+    guard paused == (reading != nil) else { return }
+    reading?.cancel()
+    reading = nil
+    guard !paused else { return }
+    reading = Task { [weak self, events = account.events] in
+      do {
+        for try await update in events.updates() { self?.receive(update) }
+      } catch {
+        self?.ended()
+      }
+    }
+  }
+
+  private func receive(_ update: EventStream.Update) {
     switch update {
     case .opened:
       offline = false
@@ -206,7 +233,9 @@ final class Session {
       if missed {
         missed = false
         refreshAccount()
+        rereading = true
         tell(.reset)
+        rereading = false
       }
     case .lost:
       offline = true
@@ -218,6 +247,11 @@ final class Session {
       tell(event)
       let cache = account.cache
       Task { await cache.apply(event) }
+      switch event {
+      case .mediaDeleted(let gone): Task { await Spotlight.forget([gone.id]) }
+      case .galleryPurged(let gone): Task { await Spotlight.forget(gone.ids) }
+      default: break
+      }
     }
   }
 

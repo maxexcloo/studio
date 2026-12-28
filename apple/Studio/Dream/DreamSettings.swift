@@ -4,6 +4,7 @@ import SwiftUI
 /// What Dream makes and how much. What an administrator set shows without its control.
 struct DreamSettings: View {
   @Environment(Session.self) private var session
+  @Environment(\.dynamicTypeSize) private var type
 
   @State private var local: [String: Int] = [:]
   @State private var limits: [String: Int] = [:]
@@ -139,13 +140,15 @@ struct DreamSettings: View {
       if state.locked.contains(key) {
         locked(title, options.first { $0.0 == now }?.1 ?? "")
       } else {
-        HStack {
+        // Large words would leave the choice beside them no room.
+        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        row {
           VStack(alignment: .leading, spacing: 2) {
             Text(title)
             Text(hint).font(.subheadline).foregroundStyle(.secondary)
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityHidden(true)
-          Spacer(minLength: 8)
           Picker(title, selection: Binding { now } set: { next in save([key: value(next)]) { $0[keyPath: path] = next } }) {
             ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
           }
@@ -171,13 +174,14 @@ struct DreamSettings: View {
         locked(title, "\(now)\(unit)")
       } else {
         SliderRow(title: title, value: now, range: range, step: step, text: "\(now)\(unit)") { slide(state, key, $0) }
-          .usesDefault(changed: now != state.defaults[keyPath: path]) {
+          .usesDefault(changed: now != (usual(state)[key] ?? state.defaults[keyPath: path])) {
             saving?.cancel()
             local = [:]
             // The mix's shares add up to 100, so they go back together.
-            let keys = Self.mix.contains { $0.0 == key } ? Self.mix : [(key, path)]
-            save(Dictionary(uniqueKeysWithValues: keys.map { ($0.0, .number(Double(state.defaults[keyPath: $0.1]))) })) { settings in
-              for (_, path) in keys { settings[keyPath: path] = state.defaults[keyPath: path] }
+            let mix = usual(state)
+            let next = mix[key] == nil ? [key: state.defaults[keyPath: path]] : mix
+            save(next.mapValues { .number(Double($0)) }) { settings in
+              for (key, path) in Self.numbers { if let value = next[key] { settings[keyPath: path] = value } }
             }
           }
       }
@@ -211,6 +215,14 @@ struct DreamSettings: View {
   private static let numbers = mix + [
     ("pauseAfterUnseenImages", \.pauseAfterUnseenImages), ("pauseAfterUnseenVideos", \.pauseAfterUnseenVideos),
   ]
+
+  /// The mix's usual shares. With Compare off its own stays as it was, and the rest share what that leaves.
+  private func usual(_ state: DreamStateView) -> [String: Int] {
+    let shares = Self.mix.map { (key: $0.0, value: state.defaults[keyPath: $0.1]) }
+    if session.has(plugin: "compare") { return Dictionary(uniqueKeysWithValues: shares.map { ($0.key, $0.value) }) }
+    let left = 100 - (local["mixComparisons"] ?? state.settings.mixComparisons)
+    return Self.share(left, among: shares.filter { $0.key != "mixComparisons" })
+  }
 
   /// Moves a slider, sharing what is left of the mix among its others, and saves once it rests.
   private func slide(_ state: DreamStateView, _ key: String, _ value: Int) {

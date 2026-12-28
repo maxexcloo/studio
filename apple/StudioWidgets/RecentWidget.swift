@@ -56,20 +56,34 @@ struct RecentProvider: AppIntentTimelineProvider {
     guard let session = try? await SessionStore().all().first else { return RecentEntry(reason: "Sign in to Studio") }
     let account = StudioAccount(session)
     let grid = RecentGrid(context.family)
+    // The last answer stands in while Studio can't be reached; its pictures are kept already.
+    let last = "recent \(choice.shown.rawValue) \(session)"
+    var items: [StoreMedia] = []
+    var reason = "Nothing here yet"
     do {
       let page = try await account.client.send(
         API.getMedia(
           kind: "image", limit: String(grid.count), sort: "newest", verdict: choice.shown == .liked ? "star" : nil))
-      let side = CGSize(width: context.displaySize.width / Double(grid.columns) * 2, height: context.displaySize.height / Double(grid.rows) * 2)
-      var pictures: [RecentEntry.Picture] = []
-      for item in page.items.prefix(grid.count) {
-        let image = try await account.images.image(ImageRequest(media: item.id, .thumb, pixels: side))
-        pictures.append(RecentEntry.Picture(id: item.id, image: image, label: item.title.isEmpty ? "Picture" : item.title))
-      }
-      return RecentEntry(pictures: pictures, reason: pictures.isEmpty ? "Nothing here yet" : "")
+      items = page.items
+      UserDefaults.standard.set(items.map(\.id), forKey: last)
+      await account.cache.save(items)
     } catch {
-      return RecentEntry(reason: error.localizedDescription)
+      if (error as? StudioError)?.isSignedOut == true { return RecentEntry(reason: "Sign in to Studio") }
+      reason = error.localizedDescription
+      for id in UserDefaults.standard.array(forKey: last) as? [Int] ?? [] {
+        if let item = await account.cache.item(id) { items.append(item) }
+      }
     }
+    let side = CGSize(width: context.displaySize.width / Double(grid.columns) * 2, height: context.displaySize.height / Double(grid.rows) * 2)
+    var pictures: [RecentEntry.Picture] = []
+    for item in items.prefix(grid.count) {
+      guard let image = try? await account.images.image(ImageRequest(media: item.id, .thumb, pixels: side)) else {
+        reason = "Can't load the pictures"
+        continue
+      }
+      pictures.append(RecentEntry.Picture(id: item.id, image: image, label: item.title.isEmpty ? "Picture" : item.title))
+    }
+    return RecentEntry(pictures: pictures, reason: pictures.isEmpty ? reason : "")
   }
 }
 

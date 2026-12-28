@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import Synchronization
 
 /// Studio's changes as they happen, kept open across dropped connections and picked up where they left off.
@@ -131,39 +130,5 @@ struct ServerSentEvents<Bytes: AsyncIteratorProtocol> where Bytes.Element == UIn
       line.removeAll(keepingCapacity: true)
     }
     return nil
-  }
-}
-
-extension View {
-  /// Follows an account's changes while this view shows, pausing in the background, where Studio sends
-  /// notifications instead.
-  public func onStudioEvents(
-    _ stream: EventStream, signedOut: @escaping @MainActor () -> Void,
-    perform: @escaping @MainActor (EventStream.Update) async -> Void
-  ) -> some View {
-    modifier(Follow(stream: stream, signedOut: signedOut, perform: perform))
-  }
-}
-
-private struct Follow: ViewModifier {
-  @Environment(\.scenePhase) private var phase
-  let stream: EventStream
-  let signedOut: @MainActor () -> Void
-  let perform: @MainActor (EventStream.Update) async -> Void
-
-  private struct Reading: Equatable {
-    let stream: ObjectIdentifier
-    let paused: Bool
-  }
-
-  func body(content: Content) -> some View {
-    content.task(id: Reading(stream: ObjectIdentifier(stream), paused: phase == .background)) {
-      guard phase != .background else { return }
-      do {
-        for try await update in stream.updates() { await perform(update) }
-      } catch {
-        signedOut()
-      }
-    }
   }
 }
