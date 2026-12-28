@@ -65,7 +65,7 @@ export default function Dream() {
     {},
   );
   const limit = (key: "imageLimit" | "videoLimit") =>
-    limits()[key] ?? state.data.allocation[key] ?? state.data.limits[key];
+    limits()[key] ?? Math.min(state.data.allocation[key] ?? Infinity, state.data.limits[key]);
   const canMakeLongClips = () =>
     limit("videoLimit") > 0 &&
     !!models.data?.some(
@@ -111,12 +111,7 @@ export default function Dream() {
       const others = activeMix.filter((k) => k !== key);
       if (others.length === 1) {
         const [other] = others;
-        setLocal((l) => ({
-          ...l,
-          mixComparisons: 0,
-          [key]: v,
-          [other]: 100 - v,
-        }));
+        setLocal((l) => ({ ...l, mixComparisons: 0, [key]: v, [other]: 100 - v }));
       } else {
         const [a, b] = others;
         const left = 100 - v;

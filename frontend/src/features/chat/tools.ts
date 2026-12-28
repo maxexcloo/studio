@@ -147,24 +147,15 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
   if (name === "storyboard")
     return records(value.storyboards, value)
       .slice(0, MOST)
-      .map((b) => ({
-        label: b.title || "Open Storyboard",
-        href: `/storyboard/${b.id}`,
-      }));
+      .map((b) => ({ label: b.title || "Open Storyboard", href: `/storyboard/${b.id}` }));
   if (name === "project" || name === "edit_project")
     return records(value.projects, value)
       .filter((p) => p.name)
       .slice(0, MOST)
-      .map((p) => ({
-        label: p.name!,
-        href: `/dream-settings/projects?project=${p.id}`,
-      }));
+      .map((p) => ({ label: p.name!, href: `/dream-settings/projects?project=${p.id}` }));
   if (name === "characters" && typeof value.id === "number" && typeof value.name === "string")
     return [
-      {
-        label: value.name,
-        href: `/settings/characters?q=${encodeURIComponent(value.name)}`,
-      },
+      { label: value.name, href: `/settings/characters?q=${encodeURIComponent(value.name)}` },
     ];
   if (
     name === "gallery" &&
@@ -172,12 +163,7 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
     typeof value.name === "string" &&
     typeof value.count === "number"
   )
-    return [
-      {
-        label: value.name,
-        href: `${mostly(value.kinds)}?view=collection:${value.id}`,
-      },
-    ];
+    return [{ label: value.name, href: `${mostly(value.kinds)}?view=collection:${value.id}` }];
   if (name === "civitai") {
     const models = (Array.isArray(value.items) ? value.items : [value]).filter(
       (r): r is { id: number; name: string; type: string } =>
@@ -187,10 +173,9 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
         typeof r.type === "string",
     );
     if (models.length)
-      return models.slice(0, MOST).map((m) => ({
-        label: m.name,
-        href: `/browse/civitai/models/${m.id}`,
-      }));
+      return models
+        .slice(0, MOST)
+        .map((m) => ({ label: m.name, href: `/browse/civitai/models/${m.id}` }));
   }
   if (name === "reddit" || name === "reddit_look") {
     const raw =

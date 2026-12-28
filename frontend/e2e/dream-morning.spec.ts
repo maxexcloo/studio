@@ -4,7 +4,7 @@ import { routeCards, routeMorning } from "./helpers-dream";
 // Dream's cards come from a route: the fake Radiance makes none.
 test.use({ serviceWorkers: "block" });
 
-test("Morning Picks opens without marking anything, steers both ways and deals a pick", async ({
+test("Morning Picks opens without marking anything, rates and steers from its tiles and deals a pick", async ({
   page,
   request,
 }) => {
@@ -36,9 +36,13 @@ test("Morning Picks opens without marking anything, steers both ways and deals a
   await expect(sheet.getByText("6 Results · 42 min")).toBeVisible();
   expect(marks).toEqual([]);
 
-  await sheet.getByRole("button", { name: "Steer Dream Toward This" }).first().click();
+  const steer = async (name: string) => {
+    await sheet.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await steer("Steer Dream Toward This");
   await expect(tiles).toHaveCount(2);
-  await sheet.getByRole("button", { name: "Steer Dream Away From This" }).first().click();
+  await steer("Steer Dream Away From This");
   await expect(tiles).toHaveCount(1);
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[0]).toEqual({ path: "POST 9001 more", body: { mediaId: ids[0] } });
@@ -49,6 +53,16 @@ test("Morning Picks opens without marking anything, steers both ways and deals a
   await sheet.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(tiles).toHaveCount(2);
   await expect.poll(() => sent.at(-1)?.path).toBe("DELETE 9002 verdict");
+  for (const [name, action] of [
+    ["Like", "like"],
+    ["Dislike", "dislike"],
+  ] as const) {
+    await sheet.getByRole("button", { name, exact: true }).first().click();
+    await expect(tiles).toHaveCount(1);
+    await expect.poll(() => sent.at(-1)).toEqual({ path: "PUT 9002 verdict", body: { action } });
+    await sheet.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(tiles).toHaveCount(2);
+  }
 
   await sheet.getByRole("button", { name: "Show Pick 3 in Dream" }).click();
   await expect(sheet).toHaveCount(0);

@@ -145,8 +145,8 @@ func readMorning(ctx context.Context, tx *sql.Tx, account int64) (int64, builtMo
 }
 
 // buildMorning picks the best results made since a time that wait in the deck, and sums up what the
-// verdicts since then taught. A pick is a card of one result, which More of This and Less of This
-// can steer by; a comparison, pair or series is judged whole in the deck.
+// verdicts since then taught. A pick is a card of one result, which one verdict judges and Dream can
+// steer by; a comparison, pair or series is judged whole in the deck.
 func (s *service) buildMorning(ctx context.Context, account, since int64) (builtMorning, error) {
 	var out builtMorning
 	cardOf := map[int64]int64{}

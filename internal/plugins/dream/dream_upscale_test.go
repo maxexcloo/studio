@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
@@ -27,17 +28,25 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"8x"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"4x"}`, nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
-	var made struct {
+	type result struct {
 		ID      int64
 		Results []struct{ ID int64 }
 	}
-	if json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &made) != nil || len(made.Results) != 1 {
-		t.Fatal("the card's image was not made")
+	picture := func(prompt string) (made result) {
+		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":"fixture-image","request":{"prompt":%q}}`, prompt), nil, 202).Body.Close()
+		if json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &made) != nil || len(made.Results) != 1 {
+			t.Fatal("the card's image was not made")
+		}
+		return made
 	}
+	made := picture("a lantern in fog")
 	apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'image','ready','a lantern in fog','New idea',1)`)
 	apitest.Exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, made.ID)
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/1/verdict", dreamAPI), `{"action":"keep"}`, nil, 204).Body.Close()
+	// A character kept since comes no sooner, as their pictures stay as made.
+	apitest.Exec(t, f, `INSERT INTO dream_cards(id,account_id,format,members,source,kind,status,prompt,reason,created_at,decided_at)
+		VALUES (2,1,'set',6,'character','image','decided','a sailor','Someone new',1,?)`, time.Now().Add(time.Hour).UnixMilli())
+	apitest.Exec(t, f, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (2,?,'keep')`, picture("a sailor").Results[0].ID)
 
 	// Once Dream runs and the account's own work is idle, it upscales the kept result as its own work.
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()

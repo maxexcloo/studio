@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ArrowUpRight, Images, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
+import { ArrowUpRight, Images, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -13,15 +13,14 @@ import { ready } from "../../queries/client";
 import {
   useDeletedProjects,
   useDeleteProject,
+  useEditProject,
   useProjects,
   useProposals,
   useRestoreProject,
-  useSaveProject,
 } from "../../queries/dream-projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { FilterFacets } from "../../ui/filter-facets";
 import { FilterPopup } from "../../ui/filter-popup";
@@ -32,30 +31,25 @@ import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { showResults } from "../gallery/show-results";
+import { SuggestionsButton } from "../settings/suggestions-button";
 import { savePrefs } from "./deck-prefs";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
 import { bringsProject } from "./proposal-diff";
+import { NO_FILTERS } from "./state";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "name", label: "Name" }],
-  [
-    {
-      value: "created",
-      label: "Created",
-      order: ["Newest First", "Oldest First"],
-    },
-  ],
+  [{ value: "created", label: "Created", order: ["Newest First", "Oldest First"] }],
 ];
 const STATUSES = [
   { value: "enabled", label: "Enabled" },
   { value: "disabled", label: "Disabled" },
   { value: "deleted", label: "Deleted" },
 ];
-const GRID = "grid gap-3 md:grid-cols-2";
 const [sorting, setSorting] = persisted("library-projects-sort", {
   by: "name" as Sort,
   descending: false,
@@ -67,7 +61,6 @@ export function Projects() {
   const archived = useDeletedProjects();
   const deleted = () => ready(archived) ?? [];
   const proposals = useProposals();
-  const navigate = useNavigate();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
@@ -85,14 +78,7 @@ export function Projects() {
   const facets = () => {
     const opts = STATUSES.filter((s) => status() === s.value || having(s.value).length);
     return opts.length > 1 || status() || deleted().length
-      ? [
-          {
-            title: "Status",
-            value: status(),
-            options: opts,
-            onChange: setStatus,
-          },
-        ]
+      ? [{ title: "Status", value: status(), options: opts, onChange: setStatus }]
       : [];
   };
   // Created lists the newest first, as its menu offers that direction first.
@@ -103,22 +89,6 @@ export function Projects() {
     having(status()).filter((p) => matches(`${p.name} ${p.brief.description}`)),
   );
   const shown = createMemo(() => listed().sort(order(sorting.by, sorting.descending ? -1 : 1)));
-  const Card = (props: { project: DreamProject }) => (
-    <ProjectCard
-      project={props.project}
-      suggestions={
-        proposals.data.filter((x) => x.projectId === props.project.id && !bringsProject(x)).length
-      }
-      onEdit={() => setEditing(props.project)}
-    />
-  );
-  const Cards = () => (
-    <div class={GRID}>
-      <For each={shown()} keyed={(p) => p.id}>
-        {(p) => <Card project={p()} />}
-      </For>
-    </div>
-  );
   return (
     <>
       <Toolbar
@@ -145,17 +115,7 @@ export function Projects() {
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
-        tools={
-          <Button
-            variant="ghost"
-            label="Suggestions"
-            title={proposals.data.length ? `Suggestions · ${proposals.data.length}` : undefined}
-            onClick={() => navigate("/dream-settings/suggestions")}
-          >
-            <Icon of={Lightbulb} />
-            <Show when={proposals.data.length}>{(n) => <CountBadge count={n()} />}</Show>
-          </Button>
-        }
+        tools={<SuggestionsButton count={proposals.data.length} />}
         primary={
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Icon of={Plus} />
@@ -170,7 +130,19 @@ export function Projects() {
           <Empty>{projects.data.length || q() || status() ? "No Matches" : "No Projects"}</Empty>
         }
       >
-        <Cards />
+        <div class="grid gap-3 md:grid-cols-2">
+          <For each={shown()} keyed={(p) => p.id}>
+            {(p) => (
+              <ProjectCard
+                project={p()}
+                suggestions={
+                  proposals.data.filter((x) => x.projectId === p().id && !bringsProject(x)).length
+                }
+                onEdit={() => setEditing(p())}
+              />
+            )}
+          </For>
+        </div>
       </Show>
       <ProjectSheet
         id={open()}
@@ -188,7 +160,7 @@ function ProjectCard(props: {
   suggestions: number;
   onEdit: () => void;
 }) {
-  const save = useSaveProject();
+  const edit = useEditProject();
   const restore = useRestoreProject();
   const remove = useDeleteProject((gone) =>
     undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id)),
@@ -197,11 +169,6 @@ function ProjectCard(props: {
   const p = () => props.project;
   const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
   const names = useLimitNames();
-  const set = (patch: Partial<DreamProject>) =>
-    save.mutate({
-      id: p().id,
-      input: { ...p(), ...patch, constraints: p().constraints },
-    });
   return (
     <article
       class={["space-y-3 rounded-lg bg-(--card-surface) p-4", { "opacity-70": !p().enabled }]}
@@ -267,12 +234,7 @@ function ProjectCard(props: {
                       label: "Show in Dream",
                       icon: <Icon of={WandSparkles} />,
                       onSelect: () => {
-                        savePrefs({
-                          kind: "",
-                          source: "",
-                          model: "",
-                          project: String(p().id),
-                        });
+                        savePrefs({ ...NO_FILTERS, kind: "", project: String(p().id) });
                         navigate("/dream");
                       },
                     },
@@ -305,7 +267,11 @@ function ProjectCard(props: {
       </Show>
       <Stats layout="row" stats={projectStats(p())} />
       <Show when={!p().archived}>
-        <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
+        <SwitchRow
+          label="Enabled"
+          checked={p().enabled}
+          onChange={(enabled) => edit(p(), { enabled })}
+        />
       </Show>
     </article>
   );

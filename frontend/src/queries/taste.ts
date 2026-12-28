@@ -31,10 +31,7 @@ export const useSaveTaste = () => {
       if (!previous) return;
       queryClient.setQueryData(key, {
         ...previous,
-        preferences: {
-          ...previous.preferences,
-          ...patch,
-        } as TasteProfile["preferences"],
+        preferences: { ...previous.preferences, ...patch } as TasteProfile["preferences"],
       });
       return () => queryClient.setQueryData(key, previous);
     }),
@@ -69,11 +66,7 @@ export const useRateLora = () => {
     });
     const likes = without(p.likes),
       dislikes = without(p.dislikes);
-    if (rating)
-      (rating === "star" ? likes : dislikes).refs.push({
-        kind: "loras",
-        id: name,
-      });
+    if (rating) (rating === "star" ? likes : dislikes).refs.push({ kind: "loras", id: name });
     save.mutate({ likes, dislikes });
   };
 };
@@ -92,14 +85,21 @@ export const useTasteAction = () =>
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tasteKeys.all }),
   }));
 
-/** Removes something Taste learnt you keep asking for, for good; taste.changed rereads the profile. */
-export const useDismissAsk = () =>
-  useMutation(() => ({
+const showProfile = (change: (p: TasteProfile) => Partial<TasteProfile>) =>
+  queryClient.setQueryData<TasteProfile | null>(key, (p) => p && { ...p, ...change(p) });
+
+/** Removes something Taste learnt you keep asking for, for good, at once on every screen. */
+export const useDismissAsk = () => {
+  const dismiss = useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/taste/asks/{id}", {
-        params: { id: String(id) },
-      }),
+      api.request("DELETE /api/plugins/taste/asks/{id}", { params: { id: String(id) } }),
   }));
+  return optimistic(dismiss, (id: number) => {
+    const gone = queryClient.getQueryData<TasteProfile>(key)?.asks?.filter((a) => a.id === id);
+    showProfile((p) => ({ asks: p.asks?.filter((a) => a.id !== id) }));
+    return () => showProfile((p) => ({ asks: [...(p.asks ?? []), ...(gone ?? [])] }));
+  });
+};
 
 /** Adds a note, or edits one given its ID; taste.changed rereads the profile. */
 export const useSaveNote = () =>
@@ -110,18 +110,14 @@ export const useSaveNote = () =>
             params: { id: String(note.id) },
             body: { text: note.text },
           })
-        : api.request("POST /api/plugins/taste/notes", {
-            body: { text: note.text },
-          }),
+        : api.request("POST /api/plugins/taste/notes", { body: { text: note.text } }),
   }));
 
 /** Removes a note; taste.changed rereads the profile. */
 export const useRemoveNote = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/taste/notes/{id}", {
-        params: { id: String(id) },
-      }),
+      api.request("DELETE /api/plugins/taste/notes/{id}", { params: { id: String(id) } }),
   }));
 
 /** Avoidances only Dream's passes suggest, until confirmed or dismissed; none while Taste is off. */
@@ -143,28 +139,43 @@ export const useConfirmAvoid = () => {
     const dislikes = queryClient.getQueryData<TasteProfile>(key)?.preferences.dislikes;
     if (!dislikes) return;
     const ref = { kind: "words", id: phrase, never: true };
-    return save.mutate({
-      dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] },
-    });
+    return save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
   };
 };
 
-export const decideSuggestion = (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
-  api.request("PUT /api/plugins/taste/suggestions/{id}", {
-    params: { id: String(d.id) },
-    body: { action: d.action, phrase: d.phrase },
-  });
-export const undoSuggestion = (id: number) =>
-  api.request("DELETE /api/plugins/taste/suggestions/{id}", {
-    params: { id: String(id) },
-  });
-
-/** Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups; taste.changed rereads the profile. */
-export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) =>
-  useMutation(() => ({
-    onSuccess,
-    mutationFn: decideSuggestion,
+const showTidyUps = (back: TasteSuggestion[]) =>
+  void showProfile((p) => ({
+    suggestions: [
+      ...(p.suggestions ?? []).filter((s) => !back.some((x) => x.id === s.id)),
+      ...back,
+    ].sort((a, b) => a.id - b.id),
   }));
+/** Takes tidy-ups off every screen at once, and answers what shows them again. */
+export const hideTidyUps = (gone: TasteSuggestion[]) => {
+  showProfile((p) => ({
+    suggestions: p.suggestions?.filter((s) => !gone.some((x) => x.id === s.id)),
+  }));
+  return () => showTidyUps(gone);
+};
 
-/** Takes back an accepted or refused tidy-up, which waits again. */
-export const useUndoSuggestion = () => useMutation(() => ({ mutationFn: undoSuggestion }));
+type Decision = { suggestion: TasteSuggestion; action: "accept" | "refuse"; phrase?: string };
+export const decideSuggestion = ({ suggestion, action, phrase }: Decision) =>
+  api.request("PUT /api/plugins/taste/suggestions/{id}", {
+    params: { id: String(suggestion.id) },
+    body: { action, phrase },
+  });
+/**
+ * Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups, whose card goes
+ * at once and comes back if that is refused; `onSuccess` hears of it once it lands.
+ */
+export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) => {
+  const decide = useMutation(() => ({ onSuccess, mutationFn: decideSuggestion }));
+  return optimistic(decide, ({ suggestion }: Decision) => hideTidyUps([suggestion]));
+};
+/** Takes back an accepted or refused tidy-up, which shows again. */
+export const undoSuggestion = async (id: number) =>
+  showTidyUps([
+    await api.request("DELETE /api/plugins/taste/suggestions/{id}", {
+      params: { id: String(id) },
+    }),
+  ]);

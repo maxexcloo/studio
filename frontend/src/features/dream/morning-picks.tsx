@@ -1,8 +1,8 @@
-import { CircleMinus, CirclePlus, Undo2 } from "lucide";
+import { Sparkles, Split, Undo2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamCard, DreamMorning } from "../../api/types.gen";
+import type { DreamCard, DreamMorning, StoreMedia } from "../../api/types.gen";
 import { count, duration, long } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
@@ -10,6 +10,7 @@ import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../.
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { ContextMenu } from "../../ui/context-menu";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -17,7 +18,8 @@ import { Page } from "../../ui/page";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextLink } from "../../ui/text-link";
-import { PILL, TileButton, TileFoot, TileHead } from "../../ui/tile-corners";
+import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
+import { TileThumbs } from "../gallery/tile-actions";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
 import { savePrefs } from "./deck-prefs";
@@ -82,6 +84,21 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
     savePrefs({ ...NO_FILTERS, kind: card.kind as DreamKind });
     setOpen(false);
   };
+  /** A pick's `⋯`: keeps it and steers Dream toward it, or discards it and steers away. */
+  const steering = (card: DreamCard, media: StoreMedia) => [
+    {
+      label: "Steer Dream Toward This",
+      description: "Keeps it too.",
+      icon: <Icon of={Sparkles} />,
+      onSelect: () => judge(card, sendMore(card, media.id)),
+    },
+    {
+      label: "Steer Dream Away From This",
+      description: "Discards it too.",
+      icon: <Icon of={Split} />,
+      onSelect: () => judge(card, sendVerdict(card, { action: "dislike", reason: "similar" })),
+    },
+  ];
   const unliked = () => (props.morning.unliked ?? []).filter((m) => m.modelName);
   return (
     <Sheet
@@ -108,57 +125,45 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
               {(c) => (
                 <Show when={mediaOf(c())[0]}>
                   {(m) => (
-                    <div class="relative aspect-square overflow-hidden rounded-tile bg-default">
-                      <button
-                        type="button"
-                        aria-label={`Show ${titleOfCard(c(), m())} in Dream`}
-                        class="block size-full cursor-pointer outline-none focus-visible:status-focused"
-                        onClick={() => deal(c())}
-                      >
-                        <img
-                          src={thumbUrl(m())}
-                          alt=""
-                          draggable="false"
-                          class="size-full object-cover"
+                    <ContextMenu items={() => steering(c(), m())}>
+                      <div class="relative aspect-square overflow-hidden rounded-tile bg-default">
+                        <button
+                          type="button"
+                          aria-label={`Show ${titleOfCard(c(), m())} in Dream`}
+                          class="block size-full cursor-pointer outline-none focus-visible:status-focused"
+                          onClick={() => deal(c())}
+                        >
+                          <img
+                            src={thumbUrl(m())}
+                            alt=""
+                            draggable="false"
+                            class="size-full object-cover"
+                          />
+                        </button>
+                        <TileHead
+                          shown="always"
+                          actions="always"
+                          more={<TileMore />}
+                          badges={
+                            <Show when={m().duration}>
+                              {(s) => <span class={PILL}>{duration(s())}</span>}
+                            </Show>
+                          }
                         />
-                      </button>
-                      <TileHead
-                        shown="always"
-                        actions="never"
-                        badges={
-                          <Show when={m().duration}>
-                            {(s) => <span class={PILL}>{duration(s())}</span>}
-                          </Show>
-                        }
-                      />
-                      <TileFoot
-                        caption="always"
-                        title={titleOfCard(c(), m())}
-                        detail={modelOf(c(), modelName, m().id)}
-                        buttons={
-                          <span class="flex gap-1">
-                            <TileButton
-                              label="Steer Dream Toward This"
-                              icon={CirclePlus}
-                              onClick={() => judge(c(), sendMore(c(), m().id))}
+                        <TileFoot
+                          caption="always"
+                          title={titleOfCard(c(), m())}
+                          detail={modelOf(c(), modelName, m().id)}
+                          buttons={
+                            <TileThumbs
+                              item={m()}
+                              onStar={() => judge(c(), sendVerdict(c(), { action: "like" }))}
+                              onHide={() => judge(c(), sendVerdict(c(), { action: "dislike" }))}
                             />
-                            <TileButton
-                              label="Steer Dream Away From This"
-                              icon={CircleMinus}
-                              onClick={() =>
-                                judge(
-                                  c(),
-                                  sendVerdict(c(), {
-                                    action: "dislike",
-                                    reason: "similar",
-                                  }),
-                                )
-                              }
-                            />
-                          </span>
-                        }
-                      />
-                    </div>
+                          }
+                        />
+                      </div>
+                    </ContextMenu>
                   )}
                 </Show>
               )}

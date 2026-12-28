@@ -14,24 +14,19 @@ test("A suggested change shows each field it changes, its project counts it, and
     data: { name, brief, enabled: true },
   });
   const project = (await created.json()) as { id: number };
+  const proposal = {
+    createdAt: 1,
+    draft: { name, brief: { ...brief, avoid: "fog" }, constraints: {}, enabled: false },
+    evidence: [id],
+    id: 9302,
+    kind: "brief",
+    projectId: project.id,
+    status: "pending",
+    title: "Avoid fog",
+    why: "You reported fog in 3 of its results",
+  };
   await page.route("**/api/plugins/dream/inbox?*", (route) =>
-    route.fulfill({
-      json: {
-        proposals: [
-          {
-            createdAt: 1,
-            draft: { name, brief: { ...brief, avoid: "fog" }, constraints: {}, enabled: false },
-            evidence: [id],
-            id: 9302,
-            kind: "brief",
-            projectId: project.id,
-            status: "pending",
-            title: "Avoid fog",
-            why: "You reported fog in 3 of its results",
-          },
-        ],
-      },
-    }),
+    route.fulfill({ json: { proposals: [proposal] } }),
   );
   await open(page, "/dream-settings/projects");
   const listed = page.getByRole("article").filter({ hasText: name });
@@ -39,7 +34,7 @@ test("A suggested change shows each field it changes, its project counts it, and
   await listed.getByRole("link", { name, exact: true }).click();
   await page
     .getByRole("dialog", { name, exact: true })
-    .getByRole("link", { name: "1 Suggestion", exact: true })
+    .getByRole("button", { name: "Suggestions", exact: true })
     .click();
   await expect(page).toHaveURL(/\/dream-settings\/suggestions$/);
   const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
@@ -47,14 +42,17 @@ test("A suggested change shows each field it changes, its project counts it, and
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
   await expect(card.getByText("Disabled")).toBeVisible();
   await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
-  // Decline acts at once, asking no reason, and offers Undo.
+  // Decline takes the card away at once, asking no reason, and Undo brings it back.
   await page.route("**/api/plugins/dream/inbox/9302/decision", (route) =>
-    route.fulfill({ json: { id: 9302, status: "dismissed", title: "Avoid fog" } }),
+    route.fulfill({
+      json: route.request().method() === "PUT" ? { ...proposal, status: "dismissed" } : proposal,
+    }),
   );
   const declined = page.waitForRequest((r) => r.url().endsWith("/inbox/9302/decision"));
   await card.getByRole("button", { name: "Decline", exact: true }).click();
   expect((await declined).postDataJSON()).toEqual({ action: "dismiss" });
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await card.getByRole("link", { name: "Open Result" }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });
@@ -132,12 +130,15 @@ test("A suggested project starts in one press, and Undo brings the suggestion ba
     why: "From 14 liked harbour pictures",
   };
   let started = 0;
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
   await page.route("**/api/plugins/dream/inbox?*", (route) =>
     route.fulfill({ json: { proposals: started ? [] : [proposal] } }),
   );
   // A real project stands in for the one accepting makes, and its events refresh the page.
   await page.route("**/api/plugins/dream/inbox/9501/decision", async (route) => {
     if (route.request().method() === "PUT") {
+      await answered;
       const made = await request.post("/api/plugins/dream/projects", { data: draft });
       started = (await made.json()).id;
       await route.fulfill({ json: { ...proposal, status: "accepted", appliedId: started } });
@@ -159,7 +160,9 @@ test("A suggested project starts in one press, and Undo brings the suggestion ba
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await card.getByRole("button", { name: "Start", exact: true }).click();
+  // It goes before Studio answers, so it never offers Start again.
   await expect(card).toHaveCount(0);
+  answer();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
 });
@@ -223,14 +226,14 @@ test("Taste's waiting suggestions show on Dream and in Suggestions until each is
   const first = cards.filter({ hasText: "sea mist" });
   await first.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(cards).toHaveCount(1);
-  expect(decided.get(9601)).toBe("accept");
+  await expect.poll(() => decided.get(9601)).toBe("accept");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(cards).toHaveCount(2);
   await first.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(cards).toHaveCount(1);
   await cards.getByRole("button", { name: "Decline", exact: true }).click();
   await expect(cards).toHaveCount(0);
-  expect(decided.get(9602)).toBe("refuse");
+  await expect.poll(() => decided.get(9602)).toBe("refuse");
   await open(page, "/dream");
   await expect(more).toBeVisible();
   await expect(more).toHaveText("");

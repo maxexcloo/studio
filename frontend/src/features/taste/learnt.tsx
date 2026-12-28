@@ -58,7 +58,7 @@ function EntryMenu(props: { entry: Entry; label: string; onAdd: Add }) {
                 label: "Remove",
                 icon: <Icon of={Trash2} />,
                 divider: true,
-                onSelect: () => dismiss.mutate(props.entry.ask!),
+                onSelect: () => void dismiss(props.entry.ask!),
               },
             ]
           : []),

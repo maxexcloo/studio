@@ -47,20 +47,18 @@ function Age(props: { proposal: DreamProposal }) {
 function Choices(props: Props) {
   // The notice waits for the decision to land; a refusal reports itself.
   const decide = useDecide((p) => props.onDecided(p));
-  const busy = () => decide.isPending || props.proposal.status !== "pending";
   const decline = (reason?: string) =>
-    decide.mutate({ id: props.proposal.id, action: "dismiss", reason });
+    void decide({ id: props.proposal.id, action: "dismiss", reason });
   return (
     <div class="flex flex-wrap justify-end gap-2">
       <Button
         variant="ghost"
         size="sm"
-        disabled={busy()}
         onClick={() => {
           const { id } = props.proposal;
           props.onEdit({
             proposal: props.proposal,
-            accept: (draft) => decide.mutate({ id, action: "accept", draft }),
+            accept: (draft) => void decide({ id, action: "accept", draft }),
           });
         }}
       >
@@ -86,16 +84,12 @@ function Choices(props: Props) {
           },
         ]}
       >
-        <Button variant="secondary" size="sm" disabled={busy()} onClick={() => decline()}>
+        <Button variant="secondary" size="sm" onClick={() => decline()}>
           <Icon of={X} />
           Decline
         </Button>
       </ContextMenu>
-      <Button
-        size="sm"
-        disabled={busy()}
-        onClick={() => decide.mutate({ id: props.proposal.id, action: "accept" })}
-      >
+      <Button size="sm" onClick={() => void decide({ id: props.proposal.id, action: "accept" })}>
         {acceptLabel(props.proposal)}
         <Icon of={Check} />
       </Button>

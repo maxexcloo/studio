@@ -2,7 +2,8 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { DreamProposal } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
-import { useProjects, useProposals, useUndoDecision } from "../../queries/dream-projects";
+import { settle } from "../../queries/client";
+import { undoDecision, useProjects, useProposals } from "../../queries/dream-projects";
 import { Section } from "../../ui/section";
 import { ProjectForm } from "./project-form";
 import { bringsProject } from "./proposal-diff";
@@ -12,12 +13,11 @@ import { type Editing, SuggestedChange, SuggestedProject } from "./suggestions";
 export function DreamSuggestions() {
   const proposals = useProposals();
   const projects = useProjects();
-  const undo = useUndoDecision(() => {});
   const [editing, setEditing] = createSignal<Editing>();
   const decided = (p: DreamProposal) =>
     undoable(
       `${p.status !== "accepted" ? "Declined" : bringsProject(p) ? "Started" : "Accepted"} “${p.title}”`,
-      () => undo.mutate(p.id),
+      () => void settle([undoDecision(p.id)]),
     );
   const newest = (brings: boolean) =>
     proposals.data.filter((p) => bringsProject(p) === brings).sort((a, b) => b.id - a.id);

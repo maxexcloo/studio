@@ -226,6 +226,13 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 	if rules.Override == "off" {
 		out.Locked = append(out.Locked, "paused")
 	}
+	// A kind without a model for Dream offers no limit.
+	if !s.runs("image", s.home(out.accountState, "image")) {
+		out.Limits.ImageLimit, out.Image = 0, quota{}
+	}
+	if !s.runs("video", s.home(out.accountState, "video")) {
+		out.Limits.VideoLimit, out.Video = 0, quota{}
+	}
 	out.Ready, out.Pending = out.Counts.Image.Ready+out.Counts.Video.Ready, out.Counts.Image.Pending+out.Counts.Video.Pending
 	out.Cloud = s.cloudStatusOf(ctx, out.accountState, cloudToday)
 	return out, nil

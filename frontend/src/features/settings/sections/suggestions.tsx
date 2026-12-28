@@ -32,7 +32,7 @@ export default function Suggestions() {
   );
   const tidyUps = () => taste.data?.suggestions ?? [];
   return (
-    <div class="flex w-full flex-1 flex-col space-y-5 pb-8">
+    <>
       <Toolbar
         noun="Suggestions"
         tools={
@@ -41,13 +41,7 @@ export default function Suggestions() {
               variant="ghost"
               label="Clear Suggestions"
               title="Clear Suggestions · Words to avoid wait for an answer."
-              disabled={clear.isPending}
-              onClick={() =>
-                clear.mutate({
-                  proposals: waiting().projects > 0,
-                  tidyUps: tidyUps(),
-                })
-              }
+              onClick={() => void clear({ proposals: waiting().projects > 0, tidyUps: tidyUps() })}
             >
               <Icon of={X} />
             </Button>
@@ -58,7 +52,7 @@ export default function Suggestions() {
             <Button
               variant="secondary"
               title="Looks for projects and changes to them."
-              disabled={suggest.isPending}
+              pending={suggest.isPending}
               onClick={() => suggest.mutate()}
             >
               <Icon of={Lightbulb} />
@@ -67,16 +61,18 @@ export default function Suggestions() {
           </Show>
         }
       />
-      <Show when={waiting().all} fallback={<Empty>No Suggestions</Empty>}>
-        <Loading>
-          <Show when={waiting().projects}>
-            <DreamSuggestions />
-          </Show>
-          <Show when={waiting().taste}>
-            <TasteSuggestions suggestions={tidyUps()} />
-          </Show>
-        </Loading>
+      <Show when={!waiting().all}>
+        <Empty>No Suggestions</Empty>
       </Show>
-    </div>
+      <Loading>
+        {/* Stays once its last card goes, as its form may still be closing. */}
+        <Show when={hasPlugin(me, "dream")}>
+          <DreamSuggestions />
+        </Show>
+        <Show when={waiting().taste}>
+          <TasteSuggestions suggestions={tidyUps()} />
+        </Show>
+      </Loading>
+    </>
   );
 }

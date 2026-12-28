@@ -46,6 +46,7 @@ test("Dream's menu opens its settings beside its records, and closing them retur
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/dream-settings\/settings$/);
   await expect(title(page, "Settings")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Characters", exact: true })).toBeVisible();
   for (const name of ["Extend Videos To", "Upscale", "Exploration"])
     await expect(page.getByRole("radiogroup", { name, exact: true })).toBeVisible();
   for (const name of [

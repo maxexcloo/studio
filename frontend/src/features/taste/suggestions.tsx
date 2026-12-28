@@ -4,12 +4,13 @@ import { For, Show } from "solid-js";
 import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { undoable } from "../../lib/undo";
+import { settle } from "../../queries/client";
 import {
+  undoSuggestion,
   useConfirmAvoid,
   useDecideSuggestion,
   useDismissAsk,
   useSuggestedAvoids,
-  useUndoSuggestion,
 } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
@@ -48,12 +49,7 @@ function Avoid(props: { ask: TasteAsk }) {
       <h3 class="text-base font-medium wrap-break-word">Avoid “{props.ask.phrase}” Everywhere</h3>
       <p class="text-sm text-muted">You often dislike it.</p>
       <div class="flex flex-wrap justify-end gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={dismiss.isPending}
-          onClick={() => dismiss.mutate(props.ask.id)}
-        >
+        <Button variant="secondary" size="sm" onClick={() => void dismiss(props.ask.id)}>
           <Icon of={X} />
           Decline
         </Button>
@@ -71,10 +67,10 @@ type Line = { label: string; before: string[]; after: string[] };
 
 function Suggestion(props: { suggestion: TasteSuggestion }) {
   const name = useRefName();
-  const undo = useUndoSuggestion();
   const decide = useDecideSuggestion((s) =>
-    undoable(`${s.status === "accepted" ? "Accepted" : "Declined"} “${s.title}”`, () =>
-      undo.mutate(s.id),
+    undoable(
+      `${s.status === "accepted" ? "Accepted" : "Declined"} “${s.title}”`,
+      () => void settle([undoSuggestion(s.id)]),
     ),
   );
   const labels = (refs: TasteRef[] | null | undefined, rules: boolean) =>
@@ -116,7 +112,7 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
       ...(props.suggestion.change.dislikes.add ?? []),
     ].find((r) => r.kind === "words" || r.kind === "tags");
   const accept = (phrase?: string) =>
-    decide.mutate({ id: props.suggestion.id, action: "accept", phrase });
+    void decide({ suggestion: props.suggestion, action: "accept", phrase });
   return (
     <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
@@ -171,13 +167,12 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
         <Button
           variant="secondary"
           size="sm"
-          disabled={decide.isPending}
-          onClick={() => decide.mutate({ id: props.suggestion.id, action: "refuse" })}
+          onClick={() => void decide({ suggestion: props.suggestion, action: "refuse" })}
         >
           <Icon of={X} />
           Decline
         </Button>
-        <Button size="sm" disabled={decide.isPending} onClick={() => accept()}>
+        <Button size="sm" onClick={() => accept()}>
           Accept
           <Icon of={Check} />
         </Button>

@@ -3,15 +3,15 @@ import { Pencil, Undo2 } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamProject, DreamProjectInputInput } from "../../api/types.gen";
+import type { DreamProject } from "../../api/types.gen";
 import { leave } from "../../lib/back";
-import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
 import { mediaOf } from "../../queries/dream";
 import {
   useAttachChat,
+  useEditProject,
   useProject,
   useProjectChats,
   useProjectResults,
@@ -19,7 +19,6 @@ import {
   useProposals,
   useRemoveSource,
   useRestoreProject,
-  useSaveProject,
 } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -32,10 +31,10 @@ import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
-import { TextLink } from "../../ui/text-link";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
+import { SuggestionsButton } from "../settings/suggestions-button";
 import { useOpenViewer } from "../viewer/link";
 import { castNames, limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";
@@ -61,6 +60,9 @@ export function ProjectSheet(props: {
   onEdit: (p: DreamProject) => void;
 }) {
   const navigate = useNavigate();
+  const proposals = useProposals();
+  const suggested = () =>
+    (ready(proposals) ?? []).filter((x) => x.projectId === props.id && !bringsProject(x)).length;
   const close = () => leave(() => navigate("/dream-settings/projects", { replace: true }));
   return (
     <Sheet
@@ -71,6 +73,7 @@ export function ProjectSheet(props: {
         <Show when={props.project}>
           {(p) => (
             <Show when={!p().archived} fallback={<RestoreButton id={p().id} />}>
+              <Show when={suggested()}>{(n) => <SuggestionsButton count={n()} />}</Show>
               <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
                 <Icon of={Pencil} />
                 Edit
@@ -123,46 +126,14 @@ function Body(props: { project: DreamProject }) {
   const navigate = useNavigate();
   const me = useMe();
   const openViewer = useOpenViewer();
-  const save = useSaveProject();
+  const edit = useEditProject();
   const names = useLimitNames();
   const animate = useAnimateChoices(() => props.project.animationTheme ?? "");
-  const proposals = useProposals();
   const results = useProjectResults(() => props.project.id);
   const attached = useProjectChats(() => hasPlugin(me, "chat"));
   const attach = useAttachChat();
   const chats = () => (attached.data ?? []).filter((c) => c.projectId === props.project.id);
   const p = () => props.project;
-  // Only what a project's input holds goes back; the server refuses any other field.
-  const set = (patch: Partial<DreamProjectInputInput>) => {
-    const {
-      name,
-      brief,
-      constraints,
-      animationTheme,
-      cast,
-      enabled,
-      favoured,
-      localTaste,
-      tryOff,
-      version,
-    } = p();
-    save.mutate({
-      id: p().id,
-      input: {
-        name,
-        brief,
-        constraints,
-        animationTheme,
-        cast,
-        enabled,
-        favoured,
-        localTaste,
-        tryOff,
-        version,
-        ...patch,
-      },
-    });
-  };
   const brief = () =>
     [
       ["Description", p().brief.description],
@@ -173,48 +144,39 @@ function Body(props: { project: DreamProject }) {
     ].filter(([, v]) => v);
   const cast = () => castNames(p().cast, names);
   const limits = () => limitBadges(p().constraints, names);
-  const suggested = () =>
-    (ready(proposals) ?? []).filter((x) => x.projectId === p().id && !bringsProject(x));
   const items = () => results.data.flatMap(mediaOf);
   /** Dream's own score of each result, by media id. */
   const scores = () =>
     new Map(results.data.flatMap((c) => c.choices ?? []).map((c) => [c.mediaId, c.aiScore]));
   return (
     <div class="space-y-5">
-      <Show when={suggested().length}>
-        {(n) => (
-          <p class="text-sm">
-            <TextLink href="/dream-settings/suggestions">{count(n(), "Suggestion")}</TextLink>
-          </p>
-        )}
-      </Show>
       <Stats stats={projectStats(p(), true)} />
       <Show when={!p().archived}>
         <Group title="Settings">
           <SwitchRow
             label="Enabled"
             checked={p().enabled}
-            onChange={(enabled) => set({ enabled })}
+            onChange={(enabled) => edit(p(), { enabled })}
           />
           <SwitchRow
             label="Add & Try by Itself"
             hint="Installs what's added and tries it first."
             checked={!p().tryOff}
-            onChange={(on) => set({ tryOff: !on })}
+            onChange={(on) => edit(p(), { tryOff: !on })}
           />
           <Show when={hasPlugin(me, "taste")}>
             <SwitchRow
               label="Contribute to Taste"
               hint="Future ratings shape your account's Taste too."
               checked={!p().localTaste}
-              onChange={(on) => set({ localTaste: !on })}
+              onChange={(on) => edit(p(), { localTaste: !on })}
             />
           </Show>
           <SwitchRow
             label="Higher Priority"
             hint="Doubles its share of project turns."
             checked={p().favoured}
-            onChange={(favoured) => set({ favoured })}
+            onChange={(favoured) => edit(p(), { favoured })}
           />
         </Group>
       </Show>
@@ -351,11 +313,7 @@ function Body(props: { project: DreamProject }) {
   );
 }
 
-const SITES: Record<string, string> = {
-  civitai: "Civitai",
-  gallery: "Gallery",
-  reddit: "Reddit",
-};
+const SITES: Record<string, string> = { civitai: "Civitai", gallery: "Gallery", reddit: "Reddit" };
 
 /** What was added to the project from Civitai, Reddit or the gallery; Remove keeps what it brought. */
 function Sources(props: { project: number }) {
@@ -388,10 +346,7 @@ function Sources(props: { project: number }) {
                 s.media?.length
                   ? () =>
                       openViewer(
-                        {
-                          id: s.media![0]!,
-                          kind: s.kind === "video" ? "video" : "image",
-                        },
+                        { id: s.media![0]!, kind: s.kind === "video" ? "video" : "image" },
                         s.media!,
                       )
                   : s.link

@@ -103,11 +103,7 @@ describe("toolInfo", () => {
     expect(info.context).toBe("Image");
     expect(info.badge).toBe("1 Model");
     expect(info.rows).toEqual([
-      {
-        title: "Flux 2",
-        badges: ["Fast", "Default", "Edits", "LoRAs"],
-        detail: undefined,
-      },
+      { title: "Flux 2", badges: ["Fast", "Default", "Edits", "LoRAs"], detail: undefined },
     ]);
   });
 
@@ -128,11 +124,7 @@ describe("toolInfo", () => {
     expect(listed.context).toBe("Flux 2");
     expect(listed.badge).toBe("1 LoRA");
     expect(listed.rows).toEqual([
-      {
-        title: "Ink Wash",
-        badges: ["0.8 (0.4–1)"],
-        detail: "Sumi-e wash texture.",
-      },
+      { title: "Ink Wash", badges: ["0.8 (0.4–1)"], detail: "Sumi-e wash texture." },
     ]);
 
     const detail = toolInfo(
@@ -192,10 +184,7 @@ describe("toolInfo", () => {
         status: "running",
         ready: 9,
         pending: 3,
-        counts: {
-          image: { ready: 7, pending: 2 },
-          video: { ready: 2, pending: 1 },
-        },
+        counts: { image: { ready: 7, pending: 2 }, video: { ready: 2, pending: 1 } },
         image: { used: 12, limit: 30 },
         video: { used: 3, limit: 10 },
         today: {
@@ -214,15 +203,7 @@ describe("toolInfo", () => {
       "{}",
       JSON.stringify({
         queue: { paused: false },
-        jobs: [
-          {
-            id: 1,
-            kind: "video",
-            model: "ltx-2",
-            status: "running",
-            prompt: "Harbour fog",
-          },
-        ],
+        jobs: [{ id: 1, kind: "video", model: "ltx-2", status: "running", prompt: "Harbour fog" }],
         waiting: [],
       }),
       resolve,
@@ -250,13 +231,7 @@ describe("toolInfo", () => {
   });
 
   it("lists the jobs Control Activity stopped in Studio's words", () => {
-    const job = {
-      id: 1,
-      kind: "image",
-      model: "flux-2",
-      prompt: "Fog",
-      status: "cancelled",
-    };
+    const job = { id: 1, kind: "image", model: "flux-2", prompt: "Fog", status: "cancelled" };
     expect(info("control_queue", { action: "cancel" }, [job]).rows).toEqual([
       { title: "Fog", badges: ["Stopped", "Image", "Flux 2"] },
     ]);
@@ -296,12 +271,7 @@ describe("toolInfo", () => {
         { action: "stacks" },
         {
           saved: [{ name: "Night", loras: [{ name: "ink_v2", strength: 0.8 }] }],
-          liked: [
-            {
-              loras: [{ name: "ink_v2" }, { name: "glow", strength: 1 }],
-              liked: 4,
-            },
-          ],
+          liked: [{ loras: [{ name: "ink_v2" }, { name: "glow", strength: 1 }], liked: 4 }],
         },
       ).rows,
     ).toEqual([
@@ -312,17 +282,7 @@ describe("toolInfo", () => {
       info(
         "comparisons",
         { action: "list" },
-        {
-          comparisons: [
-            {
-              id: 4,
-              title: "Fog",
-              prompt: "p",
-              status: "done",
-              variants: [{}, {}],
-            },
-          ],
-        },
+        { comparisons: [{ id: 4, title: "Fog", prompt: "p", status: "done", variants: [{}, {}] }] },
       ).rows,
     ).toEqual([{ title: "Fog", badges: ["Done", "2 Variants"], detail: "p" }]);
     expect(
@@ -346,15 +306,7 @@ describe("toolInfo", () => {
       "dream",
       { action: "discards" },
       {
-        results: [
-          {
-            key: "k",
-            mediaId: 7,
-            kind: "image",
-            prompt: "Fog",
-            reason: "similar",
-          },
-        ],
+        results: [{ key: "k", mediaId: 7, kind: "image", prompt: "Fog", reason: "similar" }],
         nextCursor: "",
       },
     );
