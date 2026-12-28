@@ -59,9 +59,7 @@ struct FilterChips: View {
       .padding(.vertical, 4)
     }
     .scrollIndicators(.hidden)
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .tint(.accentColor)
+    .chip()
     .font(.subheadline)
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .accessibilityIdentifier("gallery-filters")
@@ -104,9 +102,7 @@ struct ChatRuns: View {
         } label: {
           Label(query.view == chat ? "Whole Chat" : query.view.title, systemImage: "rectangle.stack").lineLimit(1)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(query.view == chat ? .secondary : .accentColor)
+        .chip(on: query.view != chat)
         .font(.subheadline)
         .padding(.horizontal, 12)
         .padding(.vertical, 4)

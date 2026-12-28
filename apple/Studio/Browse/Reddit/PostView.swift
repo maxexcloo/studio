@@ -97,7 +97,8 @@ struct PostDetails: View {
         FlowLayout(spacing: 6) {
           ForEach(flags(made), id: \.self) { flag in
             Text(flag).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-              .background(flag == "NSFW" ? AnyShapeStyle(.red.opacity(0.2)) : AnyShapeStyle(.quaternary), in: .capsule)
+              .foregroundStyle(flag == "NSFW" ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+              .background(.quaternary, in: .capsule)
           }
         }
       }

@@ -263,7 +263,7 @@ struct GalleryView: View {
 
   @ViewBuilder private var arranging: some View {
     Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
-    Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
+    Button("Filters", systemImage: query.filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { filtering = true }
       .badge(query.filters)
   }
 
@@ -304,7 +304,6 @@ struct GalleryView: View {
               arrived = []
               router.open(.gallery(new))
             }
-            .tint(.accentColor)
           }
           if let day = query.day {
             Button { query.day = nil } label: {
@@ -313,7 +312,6 @@ struct GalleryView: View {
                 Image(systemName: "xmark").imageScale(.small)
               }
             }
-            .tint(.accentColor)
             .accessibilityLabel("Leave \(day.formatted(date: .long, time: .omitted))")
           }
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
@@ -323,7 +321,7 @@ struct GalleryView: View {
             Button { router.open(.review(GalleryQuery(kind: query.kind))) } label: {
               HStack(spacing: 5) {
                 Label("Review", systemImage: "rectangle.stack")
-                Text(count, format: .number.notation(.compactName)).monospacedDigit().opacity(0.6)
+                Text(count, format: .number.notation(.compactName)).monospacedDigit().foregroundStyle(.secondary)
               }
             }
           }
@@ -340,8 +338,7 @@ struct GalleryView: View {
             } label: {
               Label(query.view.collection == nil ? "Collections" : query.view.title, systemImage: "folder")
             }
-            .buttonStyle(.bordered)
-            .tint(query.view.collection == nil ? .secondary : .accentColor)
+            .chip(on: query.view.collection != nil)
           }
           savedViews
           Divider().frame(height: 20)
@@ -362,20 +359,16 @@ struct GalleryView: View {
         HStack(spacing: 4) { arranging }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
-          .tint(query.filters > 0 ? .accentColor : .secondary)
           .padding(.leading, 12)
       }
       // An action rather than a view, so it reads as text beside the filled views.
       Button { selection = [] } label: { Text("Select").frame(minHeight: 44).contentShape(.rect) }
         .buttonStyle(.borderless)
-        .tint(.accentColor)
         .fontWeight(.medium)
         .disabled(list.isEmpty)
         .padding(.horizontal, 12)
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .tint(.secondary)
+    .chip()
     .font(.subheadline)
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .accessibilityIdentifier("gallery-views")
@@ -414,7 +407,7 @@ struct GalleryView: View {
       } label: {
         Label(open?.name ?? "Saved Views", systemImage: open == nil ? "bookmark" : "bookmark.fill")
       }
-      .tint(open == nil ? .secondary : .accentColor)
+      .chip(on: open != nil)
       .accessibilityIdentifier("saved-views")
     }
   }
@@ -573,10 +566,10 @@ private struct Chip: View {
     Button(action: choose) {
       HStack(spacing: 5) {
         Text(title)
-        if let count { Text(count, format: .number.notation(.compactName)).monospacedDigit().opacity(0.6) }
+        if let count { Text(count, format: .number.notation(.compactName)).monospacedDigit().foregroundStyle(on ? .primary : .secondary) }
       }
     }
-    .tint(on ? .accentColor : .secondary)
+    .chip(on: on)
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }

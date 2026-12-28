@@ -2,38 +2,31 @@ import StudioKit
 import SwiftUI
 
 extension StoreAccent {
-  /// The accents Studio offers, its own first.
+  /// The accents an account can pick, the system's own first.
   static let offered: [(accent: Self, title: String)] = [
-    (.studio, "Studio"), (.red, "Red"), (.orange, "Orange"), (.green, "Green"), (.teal, "Teal"), (.cyan, "Cyan"),
+    (.studio, "System"), (.red, "Red"), (.orange, "Orange"), (.green, "Green"), (.teal, "Teal"), (.cyan, "Cyan"),
     (.blue, "Blue"), (.violet, "Violet"), (.grape, "Grape"), (.pink, "Pink"),
   ]
 
-  /// The web app's colour of the same name.
-  var color: Color {
+  /// The system's colour of the same name, which follows dark and Increase Contrast; none for Studio's own, so the
+  /// device's tint shows.
+  var tint: Color? {
     switch rawValue {
-    case "red": Color(hex: 0xff6b6b)
-    case "orange": Color(hex: 0xff922b)
-    case "green": Color(hex: 0x51cf66)
-    case "teal": Color(hex: 0x20c997)
-    case "cyan": Color(hex: 0x22c4dd)
-    case "blue": Color(hex: 0x4dabf7)
-    case "violet": Color(hex: 0x9b87ff)
-    case "grape": Color(hex: 0xd17ff0)
-    case "pink": Color(hex: 0xf783ac)
-    default: Color("AccentColor")
+    case "red": .red
+    case "orange": .orange
+    case "green": .green
+    case "teal": .teal
+    case "cyan": .cyan
+    case "blue": .blue
+    case "violet": .indigo
+    case "grape": .purple
+    case "pink": .pink
+    default: nil
     }
   }
 
-  /// The colour behind white text, which the accent itself is too bright for.
-  var fill: Color {
-    Self.offered.dropFirst().contains { $0.accent == self } ? color.mix(with: .black, by: 0.42) : Color("AccentFill")
-  }
-}
-
-extension Color {
-  fileprivate nonisolated init(hex: Int) {
-    self.init(red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255, blue: Double(hex & 0xff) / 255)
-  }
+  /// For what takes a colour rather than the tint around it.
+  var color: Color { tint ?? .accentColor }
 }
 
 extension View {
@@ -49,7 +42,7 @@ private struct Appearing: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .tint(StoreAccent(rawValue: accent).color)
+      .tint(StoreAccent(rawValue: accent).tint)
       .preferredColorScheme(scheme == "auto" ? nil : scheme == "light" ? .light : .dark)
       .onChange(of: session.catalogue.preferences, initial: true) { _, preferences in
         guard let preferences else { return }
@@ -78,14 +71,14 @@ struct AppearanceSettings: View {
       } header: {
         Text("Accent")
       } footer: {
-        Text("Colours Create, progress and what is on or chosen.")
+        Text("Colours Create, progress and what is on or chosen. System follows this device, and is Studio's own colour in a browser.")
       }
       Section {
         ColourSchemePicker()
         // Its menu keeps the accent it was made in.
         .id(appearance?.accent)
       } footer: {
-        Text("Your account keeps these, so Studio in a browser matches.")
+        Text("Your account keeps these, so Studio in a browser follows them.")
       }
     }
     .formStyle(.grouped)

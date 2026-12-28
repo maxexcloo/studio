@@ -105,7 +105,7 @@ struct CommentRow<Extra: View>: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
           Text(author).fontWeight(.medium).lineLimit(1)
-          if original { Text("OP").fontWeight(.bold).foregroundStyle(.tint) }
+          if original { Text("OP").fontWeight(.bold).foregroundStyle(.secondary) }
           Text(Date(timeIntervalSince1970: Double(created)), format: .relative(presentation: .named))
           if let score {
             Text("\(Image(systemName: score.symbol)) \(score.count.formatted(.number.notation(.compactName)))")

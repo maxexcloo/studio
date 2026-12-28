@@ -15,7 +15,7 @@ struct SettingsView: View {
           HStack(spacing: 14) {
             Image(systemName: "person.crop.circle.fill")
               .font(.largeTitle)
-              .foregroundStyle(.tint)
+              .foregroundStyle(.secondary)
             VStack(alignment: .leading) {
               Text(session.me?.name ?? "Account").font(.headline)
               Text(session.account.session.server.name).font(.subheadline).foregroundStyle(.secondary)

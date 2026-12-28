@@ -548,7 +548,7 @@
     private static let ticked = UIImage(
       systemName: "checkmark.circle.fill",
       withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3).applying(
-        UIImage.SymbolConfiguration(paletteColors: [.white, UIColor(named: "AccentColor") ?? .tintColor])))?.withRenderingMode(.alwaysOriginal)
+        UIImage.SymbolConfiguration(paletteColors: [.white, .systemBlue])))?.withRenderingMode(.alwaysOriginal)
     private static let dot = UIImage(
       systemName: "circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
     private static let empty = UIImage(systemName: "circle", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3))

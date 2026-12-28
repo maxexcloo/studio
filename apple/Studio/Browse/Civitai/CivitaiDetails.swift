@@ -182,8 +182,7 @@ struct TagCloud: View {
       }
       if names.count > 12 { Button(all ? "Show Less" : "Show \(names.count - 12) More") { all.toggle() }.buttonStyle(.borderless) }
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
+    .chip()
     .controlSize(.small)
   }
 }

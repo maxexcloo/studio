@@ -232,14 +232,11 @@ struct CompareView: View {
                 Image(systemName: winner ? "trophy.fill" : "trophy").font(.system(size: 19)).frame(height: 22)
                 Text(winner ? "Clear Winner" : "Pick Winner").font(.caption2).lineLimit(1)
               }
-              .padding(.horizontal, 12)
-              .frame(minHeight: 52)
-              .contentShape(.capsule)
+              .frame(minHeight: 40)
               .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .glassEffect(.regular.tint(Color(.accentFill)).interactive(), in: .capsule)
+            .prominent()
+            .buttonBorderShape(.capsule)
           }
           ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .upscale, .share, .collect]) {
             if item.kind == "video" {

@@ -109,8 +109,7 @@ struct LibraryListView: View {
             .accessibilityLabel("Remove \(facet.rawValue): \(filter.chosen[facet] ?? "")")
           }
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
+        .chip()
         #if os(macOS)
           .padding(.horizontal)
         #endif
@@ -123,11 +122,9 @@ struct LibraryListView: View {
 
   @ViewBuilder private func choice(_ title: String, _ type: String) -> some View {
     let on = filter.type == type
-    if on {
-      Button(title) {}.prominent().accessibilityAddTraits(.isSelected)
-    } else {
-      Button(title) { filter.type = type }
-    }
+    Button(title) { filter.type = type }
+      .chip(on: on)
+      .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -220,16 +217,20 @@ private struct LibraryFilterView: View {
           }
           .padding(.vertical, 2)
         }
-        .swipeActions(edge: .leading) { LibraryRating(row: row).tint(tint) }
+        .swipeActions(edge: .leading) {
+          LibraryRating(row: row, dislikes: false).tint(.green)
+          LibraryRating(row: row, likes: false).tint(.red)
+        }
         .swipeActions { LibraryUses(row: row).tint(tint) }
         .contextMenu { LibraryItemMenu(row: row) }
     }
 
-    private var tint: Color { StoreAccent(rawValue: accent).fill }
+    private var tint: Color { StoreAccent(rawValue: accent).color }
 
     private var uses: some View {
       HStack(spacing: 14) {
         LibraryRating(row: row, dislikes: false).labelStyle(.iconOnly)
+          .foregroundStyle(session.library.ratings[row.id] == true ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
         LibraryUses(row: row).labelStyle(.titleAndIcon).font(.subheadline)
       }
       .foregroundStyle(.tint)
@@ -245,7 +246,7 @@ private struct LibraryFilterView: View {
           HStack(spacing: 6) {
             Text(row.name).font(.body.weight(.medium)).lineLimit(2)
             if width == .compact, row.group == .loras, session.library.ratings[row.id] == true {
-              Image(systemName: "hand.thumbsup.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Liked")
+              Image(systemName: "hand.thumbsup.fill").font(.caption).foregroundStyle(.green).accessibilityLabel("Liked")
             }
           }
           if !row.line.isEmpty { Text(row.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
@@ -281,16 +282,19 @@ struct LibraryUses: View {
 struct LibraryRating: View {
   @Environment(Session.self) private var session
   let row: LibraryRow
-  /// Off where there is only room for what is done most.
+  /// Either is off where there is only room for what is done most, or each is a colour of its own.
+  var likes = true
   var dislikes = true
 
   var body: some View {
     if row.rates(in: session) {
       let liked = session.library.ratings[row.id]
-      Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
-        session.library.rate(row.id, true)
+      if likes {
+        Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
+          session.library.rate(row.id, true)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: liked)
       }
-      .sensoryFeedback(.impact(weight: .light), trigger: liked)
       if dislikes {
         Button(liked == false ? "Undo Dislike" : "Dislike", systemImage: liked == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
           session.library.rate(row.id, false)

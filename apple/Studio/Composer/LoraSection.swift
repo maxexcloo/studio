@@ -112,12 +112,10 @@ private struct LoraRow: View {
             if on { next.removeAll { $0 == word } } else { next.append(word) }
             lora.triggers = next.count == words.count ? nil : next
           }
-          .tint(on ? .accentColor : .secondary)
+          .chip(on: on)
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
       .controlSize(.small)
     }
     .scrollIndicators(.hidden)

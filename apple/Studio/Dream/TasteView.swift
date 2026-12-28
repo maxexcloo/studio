@@ -324,7 +324,7 @@ extension View {
       Button(action: edit) {
         HStack {
           frame(maxWidth: .infinity, alignment: .leading)
-          Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+          Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .contentShape(.rect)
       }

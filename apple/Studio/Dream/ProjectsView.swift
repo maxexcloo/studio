@@ -24,8 +24,7 @@ struct ProjectsView: View {
           Button { router.open(.dreamSuggestions(project: nil)) } label: {
             Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
           }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
+          .chip()
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding([.top, .horizontal])
         }
