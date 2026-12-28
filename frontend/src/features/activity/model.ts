@@ -78,8 +78,10 @@ export type Entry = {
   done: number;
   total: number;
   ids: number[];
-  /** Whether its jobs run one request on different models. */
+  /** Whether its jobs were asked of different models; one that switched after a failure compares nothing. */
   comparison: boolean;
+  /** The model its heading names. */
+  model: string;
   /** Whether its jobs were asked for different things, so its heading can't name what it makes. */
   varied: boolean;
 };
@@ -102,7 +104,8 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       section = sectionOf(run[0]),
       shown = seen.get(group)!,
       listed = byGroup.get(group)!.length,
-      total = Math.max(shown.size, listed + (done?.[group] ?? 0));
+      total = Math.max(shown.size, listed + (done?.[group] ?? 0)),
+      asked = [...shown.values()].filter((j) => !j.fallback).map((j) => j.model);
     return {
       id: `${section} ${group}`,
       section,
@@ -113,7 +116,8 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       done: total - listed,
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
-      comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
+      comparison: new Set(asked).size > 1,
+      model: asked[0] ?? run[0].model,
       varied: new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
@@ -184,12 +188,12 @@ export type SectionGroup = {
  * Groups entries into Status sections (Running, Waiting, Failed), and inside each section
  * separates generation types (Images, Videos, Audio, Upscales) and Dream (always last).
  * Non-Dream buckets follow the queue order of their earliest job so whatever runs next shows first.
+ * Counts cover every row; only the first `listed` rows, and `limit` jobs, are laid out.
  */
-export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
+export function groupSections(rows: Entry[], limit: number, listed = rows.length): SectionGroup[] {
   const out: SectionGroup[] = [];
   let left = limit;
-  for (const e of rows) {
-    if (left <= 0) break;
+  for (const [i, e] of rows.entries()) {
     let sec = out.find((s) => s.section === e.section);
     if (!sec) out.push((sec = { section: e.section, jobs: 0, buckets: [] }));
     let bucket = sec.buckets.find((b) => b.bucket === e.bucket);
@@ -207,7 +211,7 @@ export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
       if (!e.dream && dreamAt >= 0) sec.buckets.splice(dreamAt, 0, bucket);
       else sec.buckets.push(bucket);
     }
-    bucket.blocks.push({ entry: e, rows: left });
+    if (left > 0 && i < listed) bucket.blocks.push({ entry: e, rows: left });
     bucket.jobs += e.jobs.length;
     for (const j of e.jobs) if (j.status === "queued") bucket.waitingIds.push(j.id);
     sec.jobs += e.jobs.length;

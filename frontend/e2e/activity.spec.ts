@@ -1,20 +1,9 @@
-import type { Page } from "@playwright/test";
-
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { openActivity } from "./helpers";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
 // seeded failure and leave it in place. Another spec's `fixture:fail` can list above it for a moment,
 // so they read the last, oldest, failure.
-
-/** Opens the header's Queue popover. */
-async function openActivity(page: Page) {
-  // WebKit's phone load can be interrupted by the app's own reload to the same address.
-  await expect(() => open(page, "/images")).toPass();
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
-  const queue = page.getByRole("dialog", { name: /^Activity/ });
-  await expect(queue).toBeVisible();
-  return queue;
-}
 
 test("The queue lists a failure plainly without leaking raw errors", async ({ page }) => {
   await open(page, "/images");
@@ -221,14 +210,16 @@ test.describe(() => {
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
-    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed)$/ });
-    await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
+    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed) \d+$/ });
+    await expect(sections).toHaveText([/^Running/, /^Waiting/, /^Failed/]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
+    const grip = (id: number) =>
+      queue.locator(`[data-activity-job="${id}"]`).getByRole("button", { name: "Reorder" });
     // The video, first among videos, stays there; the second image goes ahead of the first, past the video between them.
-    await queue.getByRole("button", { name: "Reorder" }).nth(2).focus();
+    await grip(5).focus();
     await page.keyboard.press("ArrowUp");
-    await queue.getByRole("button", { name: "Reorder" }).nth(1).focus();
+    await grip(2).focus();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moved).toEqual([{ ids: [2], position: 0 }]);
   });

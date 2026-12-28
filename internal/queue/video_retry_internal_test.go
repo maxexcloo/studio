@@ -219,7 +219,7 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 			if end.Model == "first" {
 				return
 			}
-			if end.Fallback != "Switched to Sibling after a failure" {
+			if end.Fallback != "Switched from First after a failure" {
 				t.Errorf("the switched job says %q", end.Fallback)
 			}
 			// What was asked goes with the job; what the new model wouldn't take stays behind.

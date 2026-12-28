@@ -64,6 +64,9 @@ export type RowContext = {
   /** Which rows are open, kept by the panel so a row its group remounts stays open. */
   open: (id: number) => boolean;
   toggle: (id: number) => void;
+  /** Which sections, headings and runs are folded, by key, and folding or unfolding one. */
+  folded: (key: string) => boolean;
+  fold: (key: string) => void;
 };
 
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
@@ -155,6 +158,8 @@ export function JobRow(props: {
     job().provider === "cloud" &&
     job().kind === "video" &&
     models.data?.some((m) => makes(m, "video"));
+  const shrinks = () =>
+    failed() && job().retryable && job().requestSummary?.size && job().errorCode === "memory";
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
   const name = () => named(job().model);
@@ -186,9 +191,12 @@ export function JobRow(props: {
   const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
   const meta = () =>
     line([
-      // A run names its model in its heading, or in each row's title where it compares models; a
-      // reason to wait takes the model's place, so a phone shows it whole.
-      !props.run && !reason() && name(),
+      // A run names its model in its heading, or in each row's title where it compares models, so
+      // only a job that switched names its own; a reason to wait takes the model's place, so a
+      // phone shows it whole.
+      (!props.run || (!props.run.comparison && job().model !== props.run.model)) &&
+        !reason() &&
+        name(),
       reason(),
       waitIn(),
       (!props.run || props.mixed) && gpuMode(),
@@ -313,6 +321,13 @@ export function JobRow(props: {
           <>
             <span class={["block empty:hidden", brief() && !reason() && "truncate"]}>{meta()}</span>
             <span class="block empty:hidden">{about()}</span>
+            <Show when={failed()}>
+              <span class="block text-danger">{job().error}</span>
+            </Show>
+            <span class="block empty:hidden">{job().fallback}</span>
+            <Show when={job().enhanceSkipped}>
+              <span class="block">Enhance failed, so the prompt ran as written.</span>
+            </Show>
             <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
           </>
         }
@@ -373,12 +388,9 @@ export function JobRow(props: {
             </div>
           </Show>
         </Show>
-        <Show when={failed()}>
+        <Show when={shrinks() || localVideo()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p class="text-xs wrap-break-word text-danger">{job().error}</p>
-            <Show
-              when={job().retryable && job().requestSummary?.size && job().errorCode === "memory"}
-            >
+            <Show when={shrinks()}>
               <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
                 Retry Smaller
               </Button>
@@ -389,12 +401,6 @@ export function JobRow(props: {
               </Button>
             </Show>
           </div>
-        </Show>
-        <Show when={job().fallback}>
-          <p class="text-xs text-muted">{job().fallback}</p>
-        </Show>
-        <Show when={job().enhanceSkipped}>
-          <p class="text-xs text-muted">Enhance failed, so the prompt ran as written.</p>
         </Show>
         <Show when={open()}>
           <Show when={live() && previews()[0]}>

@@ -346,3 +346,13 @@ export async function pluginsOff(page: Page, off: Record<string, Record<string, 
     });
   });
 }
+
+/** Opens the header's Queue popover. */
+export async function openActivity(page: Page) {
+  // WebKit's phone load can be interrupted by the app's own reload to the same address.
+  await expect(() => open(page, "/images")).toPass();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: /^Activity/ });
+  await expect(queue).toBeVisible();
+  return queue;
+}

@@ -468,7 +468,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 					job.Run = scope + "/" + strings.ToLower(subjects[i])
 				}
 				if switched {
-					job = s.Queue.Switched(job, "")
+					job = s.Queue.Switched(job, "", "")
 				}
 				jobs = append(jobs, job)
 				results += n

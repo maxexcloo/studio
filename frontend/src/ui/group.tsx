@@ -14,7 +14,7 @@ import { Reveal } from "./reveal";
 export { Section } from "./section";
 
 /** A box's header row: its name, then any note and its one action at the right. */
-const GroupHeader = (props: {
+export const GroupHeader = (props: {
   title?: JSX.Element;
   note?: JSX.Element;
   action?: JSX.Element;
@@ -70,10 +70,15 @@ export function Group(props: {
   collapsible?: boolean;
   /** Initial state when `collapsible` (defaults to open). */
   defaultOpen?: boolean;
+  /** Whether it is open, where the screen keeps that itself, with `onToggle`. */
+  open?: boolean;
+  onToggle?: () => void;
   empty?: JSX.Element;
   children?: JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const [own, setOwn] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const open = () => props.open ?? own();
+  const toggle = () => (props.onToggle ? props.onToggle() : setOwn((o) => !o));
   const folds = () => !!props.collapsible && !!props.title && !props.empty;
   return (
     <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
@@ -87,7 +92,7 @@ export function Group(props: {
             note={props.note}
             action={props.action}
             open={folds() ? open() : undefined}
-            onToggle={folds() ? () => setOpen((o) => !o) : undefined}
+            onToggle={folds() ? toggle : undefined}
           />
         </Show>
         <Show
