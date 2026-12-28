@@ -55,6 +55,7 @@ final class FindTileView: NativeView {
     var badges = true
     var captions = true
     var type = DynamicTypeSize.large
+    var corner = 0.0
     var selected: Bool?
   }
 
@@ -71,6 +72,7 @@ final class FindTileView: NativeView {
   private var find: Find?
   private var marks = FindMarks()
   private var look = Look()
+  var corner: Double { look.corner }
   private var showing: (address: String, request: ImageRequest, veiled: Bool)?
   private var loading: Task<Void, Never>?
   private var player: ClipView.Player?
@@ -92,7 +94,7 @@ final class FindTileView: NativeView {
     cap.colors = [CGColor(gray: 0, alpha: 0.4), CGColor(gray: 0, alpha: 0)]
     dim.backgroundColor = CGColor(gray: 0, alpha: 0.3)
     for layer in [picture, shade, cap, pill, dim] {
-      layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull()]
+      layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull(), "cornerRadius": NSNull()]
       root.addSublayer(layer)
     }
     for layer in [shade, cap, pill, dim] { layer.isHidden = true }
@@ -125,6 +127,9 @@ final class FindTileView: NativeView {
     if find != self.find || marks != self.marks || look != self.look {
       if find.id != self.find?.id { play(false, session) }
       (self.find, self.marks, self.look) = (find, marks, look)
+      // Each layer is rounded itself, as clipping the whole tile takes a pass of its own.
+      for layer in [picture, shade, cap, dim] { layer.cornerRadius = look.corner }
+      player?.layer.cornerRadius = look.corner
       write(find)
     }
     if let first = find.pictures.first { load(first.thumbnail, size, session.account.images) }
@@ -145,7 +150,8 @@ final class FindTileView: NativeView {
     if on, let clip = find?.pictures.first?.clip, let asset = session.clip(clip) {
       let next = ClipView.Player(asset)
       next.layer.frame = bounds
-      next.layer.actions = ["bounds": NSNull(), "position": NSNull()]
+      (next.layer.cornerRadius, next.layer.masksToBounds) = (look.corner, true)
+      next.layer.actions = ["bounds": NSNull(), "position": NSNull(), "cornerRadius": NSNull()]
       root.insertSublayer(next.layer, above: picture)
       player = next
     } else {

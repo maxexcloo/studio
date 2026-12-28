@@ -31,7 +31,7 @@ struct FindGrid<Header: View, Footer: View>: View {
     GeometryReader { whole in
       ZStack(alignment: .topLeading) {
         FindCollection(
-          list: list, session: session, insets: whole.safeAreaInsets, shape: shape, look: .init(badges: badges, captions: captions, type: type),
+          list: list, session: session, insets: whole.safeAreaInsets, shape: shape, look: .init(badges: badges, captions: captions, type: type, corner: arrangement == .masonry ? 8 : 0),
           plays: clips && showing && phase == .active && !still, selection: $selection, header: hosted(header), footer: hosted(footer),
           resize: { chosen = $0 }, place: { place = $0 })
         if let place {
@@ -62,12 +62,14 @@ struct FindGrid<Header: View, Footer: View>: View {
     // Posts of words read down one column.
     let words = if case .reddit(let query) = list.query { query.kind == .posts } else { false }
     let arrangement = words ? .feed : arrangement
-    var shape = TileShape(width: width, gap: arrangement == .feed ? 16 : 2, arrangement: arrangement)
+    var shape = TileShape(width: width, gap: arrangement == .feed ? 16 : arrangement == .masonry ? 6 : 2, arrangement: arrangement)
     if arrangement == .feed {
       shape.width = max(0, width - 32)
       shape.columns = max(1, Int(shape.width / 420))
       (shape.footer, shape.words) = (footerHeight, wordsHeight)
     } else {
+      // As Gallery's: masonry keeps the gap at its edges too, and a grid runs to them.
+      if arrangement == .masonry { shape.width = max(1, width - 12) }
       shape.columns = FindArrangementMenu.columns(chosen, width: width)
     }
     return shape
@@ -857,7 +859,7 @@ struct FindCollection {
         let marked = isSelected && (collectionView as? GridView)?.selecting == false
         view.layer?.borderWidth = marked ? 4 : 0
         view.layer?.borderColor = NSColor.controlAccentColor.cgColor
-        view.layer?.cornerRadius = (shown as? NSView)?.layer?.cornerRadius ?? 0
+        view.layer?.cornerRadius = (shown as? FindTileView)?.corner ?? (shown as? NSView)?.layer?.cornerRadius ?? 0
       }
     }
 
