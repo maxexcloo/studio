@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
@@ -29,6 +31,9 @@ func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, p
 	if err := s.enhance(ctx, a, job, params); err != nil {
 		return err
 	}
+	if err := s.adaptMotion(ctx, a, *job, params); err != nil {
+		return err
+	}
 	parts := queue.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
@@ -42,6 +47,86 @@ func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, p
 	}
 	queue.SetClipParts(params, parts)
 	return nil
+}
+
+// adaptMotion writes a clip's motion prompt again for the model a retry or fallback moved it to,
+// when that is of another family than the one it was written for: each family reads its own form. The
+// job keeps the prompt it was written with, so a later move adapts that one. A failed rewrite sends
+// the prompt without the other family's labels.
+func (s *service) adaptMotion(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	var prompt string
+	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+		return nil
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return err
+	}
+	family := func(id string) string { return radiance.Kin(models, id)[0] }
+	target := family(job.Model)
+	from := []string{s.movedFrom(ctx, models, job)}
+	if job.RetryOf != 0 {
+		if first, err := s.Store.Job(ctx, a.ID, job.RetryOf); err == nil {
+			from = append(from, family(first.Model))
+		}
+	}
+	if motion.Adapted(prompt, target) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
+		return nil
+	}
+	send := func(text string) { params["prompt"], _ = json.Marshal(text) }
+	written, err := s.adapted(ctx, a, models, job, target, params, prompt)
+	switch {
+	case err == nil:
+		send(written)
+	case ctx.Err() != nil:
+		return err
+	default:
+		slog.Warn("write a moved clip's prompt for its new model", "job", job.ID, "model", job.Model, "error", err)
+		if target != motion.H3Family && !motion.Adapted(prompt, target) {
+			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "))
+		}
+	}
+	return nil
+}
+
+// movedFrom is the family of the model a job last switched from, by the name its Fallback gives it: a
+// cloud model's where Radiance lists none so named, and the job's own where a default changed.
+func (s *service) movedFrom(ctx context.Context, models []radiance.Model, job store.Job) string {
+	name, switched := strings.CutPrefix(job.Fallback, "Switched from ")
+	if !switched {
+		return radiance.Kin(models, job.Model)[0]
+	}
+	for _, m := range models {
+		if strings.HasPrefix(name+" ", radiance.NameOfCard(ctx, s.Store, m.ID, m)+" ") {
+			return radiance.Kin(models, m.ID)[0]
+		}
+	}
+	return radiance.CloudFamily
+}
+
+func (s *service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, family string, params map[string]json.RawMessage, prompt string) (string, error) {
+	writer, err := s.writer(ctx, a, "")
+	if err != nil {
+		return "", err
+	}
+	video, err := s.generation(ctx, models, job.Model)
+	if err != nil {
+		return "", err
+	}
+	b := motion.Brief{Model: job.Model, Family: family, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
+	var seconds json.Number
+	if json.Unmarshal(params["seconds"], &seconds) == nil {
+		b.Seconds, _ = seconds.Float64()
+	}
+	if b.Guides, err = s.guides(ctx, a, models, job.Model); err != nil {
+		return "", err
+	}
+	if b.Opening, b.Closing, err = s.partFrames(ctx, a.ID, job); err != nil {
+		return "", err
+	}
+	ctx = radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
+	written, err := writeAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
+	return written.Prompt, err
 }
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from

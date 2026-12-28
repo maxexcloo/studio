@@ -200,6 +200,8 @@ type nextStep struct {
 	Label   string `json:"label"`
 	Brief   string `json:"brief,omitempty"`
 	Request string `json:"request"`
+	// kind is a motion idea's kind, which the item's next set leaves out.
+	kind string
 }
 
 type loraPick struct {
@@ -900,7 +902,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 }
 
 // suggestNext asks the assistant model for one menu's next steps: motion ideas, asked for once more
-// when too few are usable, or changes where motion is nil. When an image is available it prefers a
+// when a slot is left unfilled, or changes where motion is nil. When an image is available it prefers a
 // vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
 // or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
 func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion *motionAsk, cloudOnly bool) ([]nextStep, error) {
@@ -914,7 +916,7 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 		if motion != nil {
 			var used []string
 			ideas = append(ideas, parsed.Motion...)
-			if list, used = motion.keep(ideas); len(list) < fewestIdeas && !asked {
+			if list, used = motion.keep(ideas); len(list) < motionIdeasCount && !asked {
 				asked = true
 				return motion.more(used)
 			}
