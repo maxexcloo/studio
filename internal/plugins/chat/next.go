@@ -57,10 +57,11 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
 	}
-	text := "The chat so far:\n" + strings.Join(origin, "\n") + "\n\nThe latest exchange:\nUser: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
+	text := "User: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
 	if len(tools) > 0 {
 		text += "\nTools the reply called: " + strings.Join(tools, ", ")
 	}
+	text += "\n\nThe chat this exchange ends:\n" + strings.Join(origin, "\n")
 	var next []string
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
