@@ -8,6 +8,7 @@ import { useUpscalers } from "../../queries/edits";
 import { chooseModels } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { type Batch, each, forSeveral } from "../../ui/menu-items";
 import { useUpscaleVersions } from "../viewer/upscales";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale-sizes";
@@ -24,8 +25,14 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     versions = useUpscaleVersions();
   const hint = keys ? keyHint(RATING_KEYS.upscale) : undefined;
   const dims = (d: { width: number; height: number }) => `${d.width} × ${d.height}`;
+  // What a size makes shows on several only while they are one size.
+  const madeOf =
+    (hint: string) =>
+    ({ items }: Batch) => ({
+      hint: new Set(items.map(dims)).size === 1 ? hint : undefined,
+    });
   // The first size is ticked while the remembered one isn't offered, as it then runs.
-  const sizeItems = (sizes: [string, string, string?][]): MenuItem[] =>
+  const sizeItems = (sizes: [string, string, string][]): MenuItem[] =>
     sizes.map(([key, label, hint], i) => ({
       section: i ? undefined : "Size",
       label,
@@ -33,6 +40,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       checked: sizes.some(([k]) => k === choices.size()) ? choices.size() === key : !i,
       keepOpen: true,
       onSelect: () => choices.setSize(key),
+      several: madeOf(hint),
     }));
   // The scales the image's upscaler runs, then the long sides it reaches, as "2K", each with
   // what it makes.
@@ -62,6 +70,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
         checked: !fitted,
         keepOpen: true,
         onSelect: () => choices.setSize("largest"),
+        several: madeOf(dims(fits.at(-1)!)),
       },
       ...fits.map((f) => ({
         label: `${f.scale}×`,
@@ -69,6 +78,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
         checked: fitted && choices.size() === `${f.scale}x`,
         keepOpen: true,
         onSelect: () => choices.setSize(`${f.scale}x`),
+        several: madeOf(dims(f)),
       })),
     ];
   };
@@ -102,6 +112,12 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       },
     ];
   };
+  /** Runs a model on each of several items it makes larger. */
+  const on = (id: string) =>
+    each(
+      (m) => jobs.upscale(m, choices.sizeRequest(), id),
+      (m) => engines(m).some((e) => e.id === id),
+    );
   // Each model upscales at once, remembered for next time; Choose… runs several, remembering none.
   const models = (m: StoreMedia): MenuItem[] => {
     const all = engines(m);
@@ -120,13 +136,31 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
         choices.setEngine(e.id);
         jobs.upscale(m, choices.sizeRequest(), e.id);
       },
+      several: (batch: Batch) => {
+        const all = on(e.id)(batch);
+        return {
+          ...all,
+          hint: undefined,
+          onSelect: () => {
+            choices.setEngine(e.id);
+            all.onSelect();
+          },
+        };
+      },
     }));
     if (all.length < 2) return rows;
     const runs = all.map((e) => ({
       label: e.name,
       onSelect: () => jobs.upscale(m, choices.sizeRequest(), e.id),
+      several: on(e.id),
     }));
-    return [...rows, chooseModels("Upscale", runs)];
+    return [
+      ...rows,
+      {
+        ...chooseModels("Upscale", runs),
+        several: (batch) => chooseModels("Upscale", forSeveral(runs, batch)),
+      },
+    ];
   };
   // A clip already as large as every upscaler makes it says so in its models' place.
   const menu = (m: StoreMedia): MenuItem[] => [

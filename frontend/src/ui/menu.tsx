@@ -9,7 +9,7 @@ import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
-import { redLast } from "./menu-items";
+import { type Batch, redLast } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -24,7 +24,7 @@ export type MenuItem = {
   /** A brand's logo shown in place of the icon and label, which stays for screen readers. */
   logo?: JSX.Element;
   onSelect?: () => void;
-  /** A link the row is: a plain pick runs `onSelect`, a modified or middle click opens it as the browser would. */
+  /** A link the row is: a plain pick runs `onSelect`, a modified or middle click is the browser's. */
   href?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -39,6 +39,8 @@ export type MenuItem = {
   split?: boolean;
   /** Runs as the submenu opens, so its rows load only when wanted. */
   onOpen?: () => void;
+  /** What an item's row changes to run on several (`forSeveral`); without it a selection leaves the row out, as for one item only. */
+  several?: (batch: Batch) => Partial<MenuItem>;
   section?: string;
   /** A divider before this row. */
   divider?: boolean;

@@ -401,7 +401,7 @@ export default function Viewer() {
         const m = item();
         if (m?.prompt)
           actions
-            .rerun(m, { label: "Run Again" }, (model) => actions.again(m, keptSeed(m), model))
+            .rerun(m, { label: "Run Again" }, (x, model) => actions.again(x, keptSeed(x), model))
             .onSelect?.();
       },
     },

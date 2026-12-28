@@ -19,245 +19,79 @@ import {
   useCollectionsHolding,
   useRemoveFromCollection,
 } from "../../queries/views";
-import { askText, chooseModels, taken } from "../../ui/dialogs";
+import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { addItemReference, referenceFailed } from "../composer/draft";
+import { type Batch, forSeveral, shared } from "../../ui/menu-items";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
 import { JOIN_MOST, openJoin } from "./dialogs";
-import { keptSeed } from "./recreate-menu";
 import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
-type Actions = ReturnType<typeof useItemActions>;
-type Each = (fn: (m: StoreMedia) => void) => () => void;
-/** The most images one comparison holds, as the Compare plugin allows. */
-
-type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) => void };
-
-/** The item's entry at a menu path, unless it or a parent is unavailable. */
-const at = (items: MenuItem[] | undefined, path: string[]): MenuItem | undefined => {
-  const [label, ...rest] = path;
-  const i = items?.find((x) => x.label === label);
-  return !i || i.disabled ? undefined : rest.length ? at(i.items, rest) : i;
+/** The selected items, the item menus their rows come from, and what keeps those that failed selected. */
+type Selected = {
+  picked: StoreMedia[];
+  actions: ReturnType<typeof useItemActions>;
+  keep: (ids: number[]) => void;
 };
+const batch = (sel: Selected, items = sel.picked): Batch => ({ items, done: sel.keep });
 
-/** The first item's choices, submenus included, each applied to every selected item. */
-const applied = (
-  sel: Applied,
-  menu: (m: StoreMedia) => MenuItem[],
-  keepAsIs: (i: MenuItem) => boolean,
-) => {
-  const apply = (i: MenuItem, path: string[]): MenuItem => {
-    if (keepAsIs(i)) return i;
-    const run = () => {
-      sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
-      sel.keep([]);
-    };
-    if (i.items)
-      return {
-        ...i,
-        disabled: false,
-        ...(i.split && i.onSelect && { onSelect: run }),
-        items: i.items.map((x) => apply(x, [...path, x.label])),
-      };
-    return { ...i, onSelect: run };
-  };
-  return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
-};
-
-/**
- * The first item's rows with a bare `Automatic` where the others' Automatic comes to another model,
- * as it names one only while every selected item would run on it.
- */
-const agreed = (rows: MenuItem[], others: MenuItem[][]): MenuItem[] =>
-  rows.map((row, k) => {
-    const theirs = others.map((o) => o[k]);
-    const next = row.items
-      ? {
-          ...row,
-          items: agreed(
-            row.items,
-            theirs.map((t) => t?.items ?? []),
-          ),
-        }
-      : row;
-    return row.label.startsWith("Automatic · ") && theirs.some((t) => t?.label !== row.label)
-      ? { ...next, label: "Automatic" }
-      : next;
-  });
-
-/** One selected item for each model the rest were made on, as Automatic follows an item's model. */
-const others = (sel: Applied) => {
-  const seen = new Set([sel.picked[0]?.model]);
-  return sel.picked.filter((m) => !seen.has(m.model) && seen.add(m.model));
-};
-
-/** The first item's Animate choices, each run on every selected item in one request. */
-export const animateItems = (sel: Applied): MenuItem[] =>
-  agreed(
-    sel.actions.menus.animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep }),
-    others(sel).map((m) => sel.actions.menus.animate(m, false)),
-  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Check Prompt)/.test(i.label));
+export const animateItems = (sel: Selected): MenuItem[] =>
+  forSeveral(sel.actions.menus.animate(sel.picked[0]!), batch(sel));
 
 /** What Animate's own label runs on several items at once, where the assistant can write their motion. */
-export const animateDefault = (sel: Applied): Partial<MenuItem> => {
+export const animateDefault = (sel: Selected): Partial<MenuItem> => {
   const { animate } = sel.actions.menus;
   return sel.picked[0] && animate.canRunAll(sel.picked[0])
     ? {
         description: ABOUT.animateEach,
         split: true,
-        onSelect: () => animate.runAll({ items: sel.picked, done: sel.keep }),
+        onSelect: () => animate.runAll(batch(sel)),
       }
     : {};
 };
 
-/** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
-export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] => {
-  const rows = agreed(
-    applied(
-      sel,
-      (m) => sel.actions.menus.edit(m, false),
-      (i) => i.checked !== undefined || !!i.section?.includes("Model"),
-    ),
-    others(sel).map((m) => sel.actions.menus.edit(m, false)),
-  )
-    .filter(
-      (i) =>
-        (i.label === REFERENCE && sel.picked[0]?.kind === "image") ||
-        (i.label !== REFERENCE &&
-          !i.label.startsWith("Check Prompt") &&
-          !i.label.includes("Composer") &&
-          i.label !== "Custom…" &&
-          i.label !== "Paint Mask…"),
-    )
-    .map((i) => (i.label === REFERENCE ? { ...i, onSelect: () => reference(sel) } : i));
-  const clips = sel.picked.length;
-  if (sel.picked[0]?.kind !== "video" || clips < 2 || clips > JOIN_MOST) return rows;
-  // Among the clip's other new versions, A–Z.
-  return rows.toSpliced(
-    rows.findIndex((i) => i.label === "Reverse"),
-    0,
-    {
-      label: "Join Clips…",
-      description: "Plays them as one new video.",
-      icon: <Icon of={ListVideo} />,
-      onSelect: () => {
-        // The order they were chosen in, which the dialog can change.
-        const chosen = [...selection("video")];
-        openJoin(
-          sel.picked.toSorted((a, b) => chosen.indexOf(a.id) - chosen.indexOf(b.id)),
-          () => sel.keep([]),
-        );
-      },
+/** Edit's rows, with Join Clips for as many clips as one video takes. */
+export const editItems = (sel: Selected): MenuItem[] => {
+  const joins =
+    sel.picked[0]!.kind === "video" && sel.picked.length >= 2 && sel.picked.length <= JOIN_MOST;
+  const join = shared({
+    label: "Join Clips…",
+    description: "Plays them as one new video.",
+    icon: <Icon of={ListVideo} />,
+    onSelect: () => {
+      // The order they were chosen in, which the dialog can change.
+      const chosen = [...selection("video")];
+      openJoin(
+        sel.picked.toSorted((a, b) => chosen.indexOf(a.id) - chosen.indexOf(b.id)),
+        () => sel.keep([]),
+      );
     },
-  );
+  });
+  return forSeveral(sel.actions.menus.edit(sel.picked[0]!, joins ? [join] : []), batch(sel));
 };
-const REFERENCE = "Reference in Composer";
 
-/** Opens the composer once and adds each selected image as a reference, in order. */
-export function useReferenceSelected() {
-  const navigate = useNavigate();
-  return (sel: Applied) => {
-    void (async () => {
-      for (const m of sel.picked) await addItemReference(m);
-    })().catch(referenceFailed);
-    sel.keep([]);
-    navigate("/create");
-  };
-}
-
-/** Upscale's models and sizes for the selected items, built from the upscalers that can grow them. */
-export function upscaleItems(sel: Applied): MenuItem[] {
+/** Upscale's models and sizes for the items an upscaler can grow, offering the sizes of the smallest. */
+export function upscaleItems(sel: Selected): MenuItem[] {
   const growable = sel.picked.filter((m) => sel.actions.menus.upscale.grows(m));
-  if (!growable.length) return [];
-  const smallest = [...growable].sort((a, b) => a.width * a.height - b.width * b.height)[0]!;
-  const all = sel.actions.menus.upscale(smallest);
-  const models: MenuItem[] = [];
-  const sizes: MenuItem[] = [];
-  let section = "";
-  for (const row of all) {
-    if (row.section) section = row.section;
-    if (section === "Model") models.push(row);
-    else if (section === "Size") sizes.push(row);
-  }
-  const runModel = (label: string) => () => {
-    for (const m of growable) {
-      const row = sel.actions.menus.upscale(m).find((r) => r.label === label && !r.disabled);
-      row?.onSelect?.();
-    }
-    sel.keep([]);
-  };
-  const wired = models
-    .filter((r) => r.label !== "Choose…")
-    .map((r) => ({ ...r, hint: undefined, onSelect: runModel(r.label) }));
-  const sameSize = growable.every(
-    (m) => m.width === smallest.width && m.height === smallest.height,
-  );
-  return [
-    ...wired,
-    ...(wired.length >= 2 ? [chooseModels("Upscale", wired)] : []),
-    ...sizes.map((r) => ({ ...r, hint: sameSize ? r.hint : undefined })),
-  ];
+  const [smallest] = growable.toSorted((a, b) => a.width * a.height - b.width * b.height);
+  return smallest ? forSeveral(sel.actions.menus.upscale(smallest), batch(sel, growable)) : [];
 }
 
-export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
-  const base = applied(sel, sel.actions.menus.recreate, (i) => !!i.toggle);
-  const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
-  // Run Again's models apply to each item, Original Model running each on its own; an item made on
-  // the model picked has it as its Original Model. Choose… runs the models ticked from the
-  // first item's list the same way.
-  const runAgain = base.find((i) => i.label === "Run Again");
-  const onModel = (label: string) => () => {
-    for (const m of sel.picked) {
-      const rows = at(sel.actions.menus.recreate(m), ["Run Again"])?.items ?? [];
-      const row =
-        rows.find((x) => x.label === label && !x.disabled) ??
-        rows.find((x) => x.label === "Original Model" && x.hint === label);
-      row?.onSelect?.();
-    }
-    sel.keep([]);
-  };
-  const row = (i: MenuItem): MenuItem =>
-    // Same Seed keeps the seed of each item that has one.
-    i.toggle
-      ? { ...i, disabled: !sel.picked.some((m) => m.settings.seed) }
-      : i.onSelect && !i.disabled
-        ? { ...i, onSelect: onModel(i.label) }
-        : i;
-  const models = runAgain?.items?.filter((i) => i.label !== "Choose…" && !i.toggle).map(row) ?? [];
-  const runnable = sel.picked.some((m) => m.prompt);
-  const more = base.find((i) => i.label === "More Like This" && !i.disabled);
-  return [
-    // More Like This writes for each item from its own prompt.
-    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
-    runAgain?.items
-      ? {
-          ...runAgain,
-          split: true,
-          disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
-          items: runAgain.items.map((i) =>
-            i.label === "Choose…" ? { ...i, ...chooseModels("Run", models) } : row(i),
-          ),
-        }
-      : {
-          label: "Run Again",
-          description: ABOUT.runAgain,
-          icon: iconOf("Run Again"),
-          disabled: !runnable,
-          onSelect: each((m) => m.prompt && sel.actions.again(m, keptSeed(m))),
-        },
-  ];
-};
+/** Recreate's rows, read from an item with a prompt, as one without greys them. */
+export const recreateItems = (sel: Selected): MenuItem[] =>
+  forSeveral(
+    sel.actions.menus.recreate(sel.picked.find((m) => m.prompt) ?? sel.picked[0]!),
+    batch(sel),
+  );
 
 /** Compare, for 2 or more selected images, opening the comparison it makes. */
 export function useCompareSelected() {
   const me = useMe(),
     compare = useCompareMedia(),
     navigate = useNavigate();
-  return (sel: Applied): MenuItem | undefined =>
+  return (sel: Selected): MenuItem | undefined =>
     hasPlugin(me, "compare") && sel.picked[0]?.kind === "image" && sel.picked.length >= 2
       ? {
           label: "Compare",

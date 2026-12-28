@@ -15,7 +15,7 @@ import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
+import { choice, shared } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { setBrowsing } from "../browse/open";
 import {
@@ -193,19 +193,17 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       label: "More Like This",
       description: "Writes variations of its prompt.",
       icon: <Icon of={Sparkles} />,
-      disabled: !m.prompt || !writer(),
     };
-    const run = (generationModel?: string) =>
-      more.mutate({ id: m.id, model: writer()!, generationModel, count: likeThis.count });
-    return runMenu(rerun, m, row, run, [
-      choice(
-        "Count",
-        <Icon of={Hash} />,
-        MORE_COUNTS.map((n) => ({ label: String(n), value: n })),
-        likeThis.count,
-        (count) => setLikeThis({ count }),
-      ),
-    ]);
+    const run = (x: StoreMedia, generationModel?: string) =>
+      more.mutate({ id: x.id, model: writer()!, generationModel, count: likeThis.count });
+    const count = choice(
+      "Count",
+      <Icon of={Hash} />,
+      MORE_COUNTS.map((n) => ({ label: String(n), value: n })),
+      likeThis.count,
+      (count) => setLikeThis({ count }),
+    );
+    return runMenu(rerun, m, row, run, [shared(count)], (x) => !!x.prompt && !!writer());
   };
 
   // Review on what the item was made with: a folded chat's tile stands for all of it, any other
@@ -298,9 +296,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             setBrowsing(undefined);
             navigate(newTrailPath(m.id));
           },
-      // In the viewer a video gives the frame showing.
-      referenceInComposer: (m) =>
-        compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),
+      // Each in order; in the viewer a video gives the frame showing.
+      referenceInComposer: (items) =>
+        compose(
+          () =>
+            void (async () => {
+              for (const m of items) await addItemReference(m, options.frameAt?.());
+            })().catch(referenceFailed),
+        ),
     }),
     recreate: useRecreateMenu({
       jobs,

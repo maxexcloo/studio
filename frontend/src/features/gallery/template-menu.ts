@@ -27,17 +27,17 @@ export function templateFolders(styles: LibraryTemplate[]) {
 export const templateLine = (s: LibraryTemplate) =>
   recordLine(s.description, firstLine(s.instruction));
 
-/** Library templates as a submenu per folder. */
+/** Library templates as a submenu per folder, each row with what `press` makes it do. */
 export const templateGroups = (
   styles: LibraryTemplate[],
-  run: (s: LibraryTemplate) => void,
+  press: (s: LibraryTemplate) => Pick<MenuItem, "onSelect" | "several">,
 ): MenuItem[] =>
   templateFolders(styles).map(({ label, list }) => ({
     label,
     items: list.map((s) => ({
       label: s.name,
       description: templateLine(s),
-      onSelect: () => run(s),
+      ...press(s),
     })),
   }));
 

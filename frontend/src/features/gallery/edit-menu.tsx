@@ -22,7 +22,7 @@ import { offered, useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, byLabel, choice, group } from "../../ui/menu-items";
+import { byFamily, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
@@ -43,29 +43,23 @@ export function useEditSettings() {
   const choices = useItemChoices(),
     modelName = useModelName(),
     media = useMediaModels();
-  return (m?: StoreMedia): MenuItem[] => {
-    const editors = offered(media.loaded("image"), m && choices.editModel(m)).filter(
-      (x) => x.caps.edit,
-    );
-    const rows =
-      editors.length > 1
-        ? [
-            choice(
-              "Model",
-              <Icon of={FileCog} />,
-              [
-                { label: choices.editUnset(m), value: "" },
-                ...byFamily(
-                  editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
-                  (x) => ({ label: x.name, value: x.id }),
-                ),
-              ],
-              choices.editChoice(),
-              choices.setEditModel,
-            ),
-          ]
-        : [];
-    return rows;
+  return (m: StoreMedia): MenuItem[] => {
+    const editors = offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
+    const model = (items: StoreMedia[]) =>
+      choice(
+        "Model",
+        <Icon of={FileCog} />,
+        [
+          { label: choices.editUnset(items), value: "" },
+          ...byFamily(
+            editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
+            (x) => ({ label: x.name, value: x.id }),
+          ),
+        ],
+        choices.editChoice(),
+        choices.setEditModel,
+      );
+    return editors.length > 1 ? [{ ...model([m]), several: ({ items }) => model(items) }] : [];
   };
 }
 
@@ -101,7 +95,7 @@ export function useEditMenu(ctx: {
   editInComposer: (m: StoreMedia) => void;
   /** Opens the composer's mask editor on the item, on `model`, which takes a mask. */
   maskInComposer: (m: StoreMedia, model: string) => void;
-  referenceInComposer: (m: StoreMedia) => void;
+  referenceInComposer: (items: StoreMedia[]) => void;
   /** Starts an Iterate trail from the picture; none on a trail, whose own Continue From Here does. */
   iterate?: (m: StoreMedia) => void;
 }) {
@@ -115,12 +109,15 @@ export function useEditMenu(ctx: {
     clipEditor = useClipEditor();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   // The change templates for an action, run by the assistant, and Custom…; none without it.
-  const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>, now = false) =>
+  const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
     ideaSections(
       ctx.writing()
         ? templateGroups(
             ctx.templates().filter((t) => allows(t, "edit")),
-            (t) => ctx.change(m, { template: t.id }, now),
+            (t) => ({
+              onSelect: () => ctx.change(m, { template: t.id }),
+              several: each((x) => ctx.change(x, { template: t.id }, true)),
+            }),
           )
         : [],
       ideas,
@@ -145,19 +142,29 @@ export function useEditMenu(ctx: {
     label: "Reference in Composer",
     icon: icon(ImagePlus),
     disabled: !takesReferences(),
-    onSelect: () => ctx.referenceInComposer(m),
+    onSelect: () => ctx.referenceInComposer([m]),
+    // Pictures go together, and a clip only gives the frame its viewer shows.
+    several:
+      m.kind === "image"
+        ? ({ items, done }) => ({
+            onSelect: () => {
+              ctx.referenceInComposer(items);
+              done([]);
+            },
+          })
+        : undefined,
   });
-  const video = (m: StoreMedia, suggest = true): MenuItem[] => [
-    ...(clipEditor(m)
-      ? [...(suggest ? reviewing() : []), ...changes(m, { options: [], refresh: [] }, !suggest)]
-      : []),
-    ...VIDEO_EDITS.map(([label, id, of, description], i) => ({
-      label,
-      description,
-      icon: icon(of),
-      divider: i === 0 && !!clipEditor(m),
-      onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
-    })),
+  const video = (m: StoreMedia, added: MenuItem[]): MenuItem[] => [
+    ...(clipEditor(m) ? [...reviewing(), ...changes(m, { options: [], refresh: [] })] : []),
+    ...byLabel([
+      ...VIDEO_EDITS.map(([label, id, of, description]) => ({
+        label,
+        description,
+        icon: icon(of),
+        ...onEach(m, (x) => videoEdit.mutate({ id: x.id, edit: id }).catch(noop)),
+      })),
+      ...added,
+    ]).map((row, i) => ({ ...row, divider: i === 0 && !!clipEditor(m) })),
     // Its frame's two rows are one group, whichever leads it.
     ...[
       reference(m),
@@ -166,27 +173,28 @@ export function useEditMenu(ctx: {
         description: ABOUT.saveFrame,
         icon: icon(ImageDown),
         // Outside the viewer no frame is showing, so the clip's last one is saved.
-        onSelect: () =>
+        ...onEach(m, (x) =>
           saveFrame
-            .mutate({ id: m.id, at: ctx.options.frameAt?.() ?? Math.max(0, m.duration - 0.01) })
+            .mutate({ id: x.id, at: ctx.options.frameAt?.() ?? Math.max(0, x.duration - 0.01) })
             .catch(noop),
+        ),
       },
     ].map((item, i) => ({ ...item, divider: i === 0 })),
   ];
   const editable = (m: StoreMedia) =>
     offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
-  const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
-    if (m.kind === "video") return video(m, suggest);
+  /** `added` are a selection's own rows, which join a clip's new versions. */
+  const menu = (m: StoreMedia, added: MenuItem[] = []): MenuItem[] => {
+    if (m.kind === "video") return video(m, added);
     const editors = editable(m);
     // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
-    const ideas =
-      suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
+    const ideas = ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     return [
       ...settings(m),
-      ...(suggest ? reviewing() : []),
-      ...changes(m, ideas, !suggest),
+      ...reviewing(),
+      ...changes(m, ideas),
       ...group(
         byLabel([
           {
@@ -223,5 +231,5 @@ export function useEditMenu(ctx: {
   /** Edit in Composer, as its row runs it: nothing while no model edits. */
   const canCompose = (m: StoreMedia) => editable(m).length > 0;
   const inComposer = (m: StoreMedia) => void (canCompose(m) && ctx.editInComposer(m));
-  return Object.assign(menu, { canCompose, inComposer });
+  return Object.assign(menu, { canCompose, inComposer, reference: ctx.referenceInComposer });
 }

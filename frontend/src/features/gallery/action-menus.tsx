@@ -10,7 +10,7 @@ import {
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
-import type { Batch } from "./animate-menu";
+import { type Batch, shared } from "../../ui/menu-items";
 import type { Options, useItemJobs } from "./item-jobs";
 import type { Mode } from "./suggestions";
 
@@ -27,7 +27,7 @@ type Key = keyof Loaded["menus"];
 const mountIn = <T,>(owner: Owner | null, hooks: () => T) =>
   untrack(runWithOwner(owner, () => createMemo(() => untrack(hooks))));
 
-const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
+const PENDING: MenuItem[] = [shared({ label: "Loading…", disabled: true })];
 /** How long an item shows before its suggestions are asked for, so paging past one asks nothing. */
 export const PREPARE_AFTER = 500;
 
@@ -62,22 +62,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   if ("requestIdleCallback" in window) requestIdleCallback(start);
   else setTimeout(start);
   const menu =
-    (key: Key) =>
-    (m: StoreMedia, suggest?: boolean): MenuItem[] => {
+    <K extends Key>(key: K) =>
+    (...of: Parameters<Loaded["menus"][K]>): MenuItem[] => {
       const l = loaded();
       if (!l) return (start(), PENDING);
-      return l.menus[key](m, suggest);
+      return (l.menus[key] as (...of: Parameters<Loaded["menus"][K]>) => MenuItem[])(...of);
     };
-  const animate =
-    () =>
-    (m: StoreMedia, suggest?: boolean, batch?: Batch): MenuItem[] => {
-      const l = loaded();
-      if (!l) return (start(), PENDING);
-      return l.menus.animate(m, suggest, batch);
-    };
+
   return {
     menus: {
-      animate: Object.assign(animate(), {
+      animate: Object.assign(menu("animate"), {
         canCompose: (m: StoreMedia) => loaded()?.menus.animate.canCompose(m) ?? false,
         inComposer: (m: StoreMedia) => loaded()?.menus.animate.inComposer(m) ?? start(),
         canRunAll: (m: StoreMedia) => loaded()?.menus.animate.canRunAll(m) ?? false,
@@ -87,6 +81,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       edit: Object.assign(menu("edit"), {
         canCompose: (m: StoreMedia) => loaded()?.menus.edit.canCompose(m) ?? false,
         inComposer: (m: StoreMedia) => loaded()?.menus.edit.inComposer(m) ?? start(),
+        reference: (items: StoreMedia[]) => loaded()?.menus.edit.reference(items) ?? start(),
       }),
       recreate: Object.assign(menu("recreate"), {
         defaultRun: (m: StoreMedia) => loaded()?.menus.recreate.defaultRun(m),

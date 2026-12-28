@@ -7,7 +7,7 @@ import { offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, byLabel, choice } from "../../ui/menu-items";
+import { type Batch, byFamily, byLabel, choice, shared } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
 import { ideaSections, reviewRow } from "./idea-sections";
@@ -17,9 +17,6 @@ import type { useSuggestions } from "./suggestions";
 import { suits, templateGroups, toggled } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
-
-/** The selected items an Animate menu runs on together, and what to keep selected after. */
-export type Batch = { items: StoreMedia[]; done: (failed: number[]) => void };
 
 /** The settings an item animates with, as its Animate menu's rows: Length, and Model where there are several. */
 function useAnimateSettings() {
@@ -36,32 +33,31 @@ function useAnimateSettings() {
     const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
     const { choices: seconds, whole } = lengths(caps ?? { kind: "video" });
     const longer = seconds.find((s) => s > whole);
-    return [
+    const model = (items: StoreMedia[]) =>
       choice(
-        "Length",
-        <Icon of={Timer} />,
-        [0, ...seconds].map((s) => ({
-          section: s && s === longer ? "Longer, Made in Parts" : undefined,
-          label: s ? `${s} s` : "Default",
-          value: s,
-        })),
-        choices.length(),
-        choices.setLength,
-      ),
-      ...(video.length > 1
-        ? [
-            choice(
-              "Model",
-              <Icon of={FileCog} />,
-              [
-                { label: choices.videoUnset(m), value: "" },
-                ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
-              ],
-              choices.videoChoice(),
-              choices.setVideoModel,
-            ),
-          ]
-        : []),
+        "Model",
+        <Icon of={FileCog} />,
+        [
+          { label: choices.videoUnset(items), value: "" },
+          ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
+        ],
+        choices.videoChoice(),
+        choices.setVideoModel,
+      );
+    const length = choice(
+      "Length",
+      <Icon of={Timer} />,
+      [0, ...seconds].map((s) => ({
+        section: s && s === longer ? "Longer, Made in Parts" : undefined,
+        label: s ? `${s} s` : "Default",
+        value: s,
+      })),
+      choices.length(),
+      choices.setLength,
+    );
+    return [
+      shared(length),
+      ...(video.length > 1 ? [{ ...model([m]), several: ({ items }: Batch) => model(items) }] : []),
     ];
   };
   return { settings, videoModels };
@@ -129,7 +125,7 @@ export function useAnimateMenu(
     const others = saved.filter((id) => !ticked.includes(id));
     return offered.length
       ? [
-          {
+          shared({
             label: "Modifiers",
             icon: <Icon of={SlidersHorizontal} />,
             hint: ticked.length ? String(ticked.length) : undefined,
@@ -145,26 +141,26 @@ export function useAnimateMenu(
                   ),
                 ),
             })),
-          },
+          }),
         ]
       : [];
   };
   // Without the assistant only templates with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
-  const menu = (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
+  const menu = (m: StoreMedia): MenuItem[] => {
     const ideas =
-      suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
+      m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
       ...animating.settings(m),
       ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
       ...ideaSections(
-        templateGroups(themes(), (t) =>
-          batch
-            ? animating.runAll(batch, { theme: t.id }, t.video!)
-            : writing()
-              ? animating.run(m, { theme: t.id })
-              : animating.motion(m, t.video!),
-        ),
+        templateGroups(themes(), (t) => ({
+          onSelect: () =>
+            writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
+          several: (batch) => ({
+            onSelect: () => animating.runAll(batch, { theme: t.id }, t.video!),
+          }),
+        })),
         ideas,
         {
           label: "Custom…",

@@ -122,9 +122,9 @@ export function useMakeMenus() {
           model: item.model ?? m.model,
           settings: { ...m.settings, loras: item.loras ?? m.settings.loras },
         };
-        return menus[use](own, false);
+        return menus[use](own);
       });
     };
-    return chosen(menus[use](asMedia(item), false), real, ran);
+    return chosen(menus[use](asMedia(item)), real, ran);
   };
 }

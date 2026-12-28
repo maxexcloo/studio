@@ -33,7 +33,7 @@ import {
 } from "../../queries/settings";
 import { chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily } from "../../ui/menu-items";
+import { type Batch, byFamily, each, forSeveral } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { automaticEditor, automaticVideo } from "./item-models";
 import { itemContext } from "./suggestions";
@@ -94,11 +94,17 @@ export function useItemChoices() {
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
   // An unset model names Studio's default where it has one, as Settings does; without one it
-  // names the model Studio picks for the item.
-  const unset = (id: string | undefined, list: MediaModel[], automatic?: MediaModel) => {
+  // names the model Studio picks for the items, while it picks one for them all.
+  const unset = (
+    id: string | undefined,
+    list: MediaModel[],
+    items: StoreMedia[],
+    pick: (m: StoreMedia) => MediaModel | undefined,
+  ) => {
     const m = saved(id, list);
     if (m) return `Default · ${m.name}`;
-    return automatic ? `Automatic · ${automatic.name}` : "Automatic";
+    const [automatic, other] = new Set(items.map(pick));
+    return automatic && !other ? `Automatic · ${automatic.name}` : "Automatic";
   };
   const editModel = (m: StoreMedia) =>
     (saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m)))?.id;
@@ -134,15 +140,15 @@ export function useItemChoices() {
       )?.id,
     /** The account's own video model, empty on Automatic. */
     videoChoice: () => saved(preferences.data?.videoModel, models.loaded("video"))?.id ?? "",
-    /** What the Edit menu's unset Model comes to for an item; several items each get their own. */
-    editUnset: (m?: StoreMedia) =>
-      unset(undefined, editors(), m && automaticEditor(editors(), family(m))),
-    videoUnset: (m: StoreMedia) =>
-      unset(
-        studio.data?.videoModel,
-        models.loaded("video"),
-        automaticVideo(models.loaded("video"), m.model),
-      ),
+    /** What the Edit menu's unset Model comes to for the items. */
+    editUnset: (items: StoreMedia[]) => {
+      const list = editors();
+      return unset(undefined, list, items, (m) => automaticEditor(list, family(m)));
+    },
+    videoUnset: (items: StoreMedia[]) => {
+      const list = models.loaded("video");
+      return unset(studio.data?.videoModel, list, items, (m) => automaticVideo(list, m.model));
+    },
     setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
@@ -404,48 +410,81 @@ export const withChange = (prompt: string, change: string) => {
  * list of the models of its kind that can, its family first, and greyed when there are none.
  * `pick` lists every runnable model (including the item's own when runnable), then Original Model
  * and Choose… (to run several) after a divider, the row's own label running the item's own model.
+ * On several items it runs on those that `can`, each on its own model or on the one picked.
  */
 function useRerun() {
   const local = useModels(),
     cloud = useCloudModels(),
     models = useMediaModels();
-  return (m: StoreMedia, row: MenuItem, run: (model?: string) => void, pick = false): MenuItem => {
+  return (
+    m: StoreMedia,
+    row: MenuItem,
+    run: (m: StoreMedia, model?: string) => void,
+    {
+      can = (x) => !!x.prompt,
+      pick = false,
+    }: { can?: (m: StoreMedia) => boolean; pick?: boolean } = {},
+  ): MenuItem => {
     const list = models.loaded(m.kind as "image" | "video" | "audio");
-    const own = list.find((x) => x.id === m.model);
+    const ownOf = (x: StoreMedia) => list.find((y) => y.id === x.model);
+    const own = ownOf(m);
     // An item with no model, or one whose models are still loading, runs as it is.
-    const runsAsIs = !m.model || (own ? canRun(own) : !local.isSuccess || !cloud.isSuccess);
+    const runsAsIs = (x: StoreMedia) => {
+      const its = ownOf(x);
+      return !x.model || (its ? canRun(its) : !local.isSuccess || !cloud.isSuccess);
+    };
     // Speech and music take different text, so a clip runs only on models of its own kind.
-    const available = offered(list).filter(
-      (x) =>
-        canRun(x) && (m.kind !== "audio" || (!!own && x.caps.audioKind === own.caps.audioKind)),
-    );
+    const takes = (x: StoreMedia, model: MediaModel) =>
+      x.kind !== "audio" || (!!ownOf(x) && model.caps.audioKind === ownOf(x)!.caps.audioKind);
+    const base: MenuItem = { ...row, disabled: !can(m), several: each((x) => run(x), can) };
+    const available = offered(list).filter((x) => canRun(x) && takes(m, x));
     const others = available.filter((x) => x.id !== m.model);
-    if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
-    if (!others[0]) return { ...row, disabled: true };
+    if (runsAsIs(m) && !(pick && others[0])) return { ...base, onSelect: () => run(m) };
+    if (!others[0]) return { ...base, disabled: true };
+    const onOwn = each(
+      (x) => run(x),
+      (x) => can(x) && runsAsIs(x),
+    );
     const original: MenuItem = {
       label: "Original Model",
       hint: own?.name,
-      disabled: !runsAsIs,
+      disabled: !runsAsIs(m),
       divider: true,
-      onSelect: () => run(),
+      onSelect: () => run(m),
+      several: (batch) => ({
+        ...onOwn(batch),
+        hint: batch.items.every((x) => x.model === m.model) ? own?.name : undefined,
+      }),
     };
     const rows = byFamily(
       available,
-      (x) => ({
-        label: x.name,
-        onSelect: () => run(x.id === m.model ? undefined : x.id),
-      }),
+      (model) => {
+        const on = (x: StoreMedia) => run(x, model.id === x.model ? undefined : model.id);
+        return {
+          label: model.name,
+          onSelect: () => on(m),
+          several: each(on, (x) => can(x) && takes(x, model)),
+        };
+      },
       local.data?.find((x) => x.id === m.model)?.familyName,
     );
     const ownInRows = available.some((x) => x.id === m.model);
-    const choose = pick && (runsAsIs || others[1]);
+    const choose = pick && (runsAsIs(m) || others[1]);
     return {
-      ...row,
-      ...(runsAsIs && { split: true, onSelect: () => run() }),
+      ...base,
+      ...(runsAsIs(m) && { split: true, onSelect: () => run(m) }),
       items: [
         ...rows,
         original,
-        ...(choose ? [chooseModels("Run", ownInRows ? rows : [...rows, original])] : []),
+        ...(choose
+          ? [
+              {
+                ...chooseModels("Run", ownInRows ? rows : [...rows, original]),
+                several: (batch: Batch) =>
+                  chooseModels("Run", forSeveral([...rows, original], batch)),
+              },
+            ]
+          : []),
       ],
     };
   };

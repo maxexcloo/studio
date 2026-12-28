@@ -19,7 +19,7 @@ test("templates list in a submenu per folder, Pick for Me first, without Map.gro
         template("Pick for Me", { group: "Camera", pick: true }),
         template("Arc Around", { group: "Camera" }),
       ],
-      () => {},
+      () => ({}),
     );
     expect(items.map((i) => i.label)).toEqual(["Camera", "People"]);
     expect(items[0]!.items?.map((i) => i.label)).toEqual(["Pick for Me", "Arc Around", "Push In"]);
@@ -35,7 +35,7 @@ test("a template marked uncensored lists only under Uncensored, with a folder or
       template("Loose", { uncensored: true }),
       template("Plain", { group: "Style" }),
     ],
-    () => {},
+    () => ({}),
   );
   expect(items.map((i) => [i.label, i.items?.map((s) => s.label)])).toEqual([
     ["Style", ["Plain"]],

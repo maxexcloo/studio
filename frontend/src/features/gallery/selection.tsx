@@ -36,7 +36,6 @@ import {
   upscaleItems,
   useCollectionItems,
   useCompareSelected,
-  useReferenceSelected,
 } from "./selection-menus";
 import { chosen, selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
@@ -82,7 +81,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const collectionItems = useCollectionItems();
   const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
-  const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
   // Chat gets the items themselves, so "all of these" means them; audio clips don't attach to chat.
   const chatItems = (): MenuItem[] =>
@@ -129,7 +127,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 ...createAction("recreate"),
                 split: true,
                 onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
-                items: recreateItems(sel(), each),
+                items: recreateItems(sel()),
               },
             ]
           : []
@@ -150,9 +148,12 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                     ...createAction("edit"),
                     ...(props.kind === "image" && {
                       split: true,
-                      onSelect: () => referenceSelected(sel()),
+                      onSelect: () => {
+                        actions.menus.edit.reference(picked());
+                        keep([]);
+                      },
                     }),
-                    items: editItems(sel(), referenceSelected),
+                    items: editItems(sel()),
                   },
                 ]
               : []),
@@ -162,7 +163,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 split: true,
                 onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
               }),
-              items: recreateItems(sel(), each),
+              items: recreateItems(sel()),
             },
             ...(upscaleItems(sel()).length
               ? [
