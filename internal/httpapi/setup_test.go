@@ -78,8 +78,6 @@ func TestRadianceAddressFailuresSayWhy(t *testing.T) {
 		io.WriteString(w, body)
 	}))
 	defer server.Close()
-	gone := httptest.NewServer(nil)
-	gone.Close()
 	for _, c := range []struct {
 		url, key string
 		status   int
@@ -93,7 +91,7 @@ func TestRadianceAddressFailuresSayWhy(t *testing.T) {
 		{server.URL, "", 401, ``, "asks for a key"},
 		{server.URL, "wrong", 401, ``, "refused Studio's key"},
 		{server.URL, "", 503, ``, "HTTP 503"},
-		{gone.URL, "", 200, ``, "Nothing answers"},
+		{"http://127.0.0.1:1", "", 200, ``, "Nothing answers"},
 		{"localhost:8000", "", 200, ``, "whole address"},
 		{strings.Replace(server.URL, "http:", "https:", 1), "", 200, ``, "doesn't use HTTPS"},
 	} {

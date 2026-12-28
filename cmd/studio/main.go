@@ -108,7 +108,7 @@ func run() error {
 		}
 		runCtx, restart := context.WithCancelCause(ctx)
 		settings.Restart = func() { restart(errRestart) }
-		err = serveWith(runCtx, cfg, store.Open, settings, exePath, func() { restart(errUpdateRestart) })
+		err = serveWith(runCtx, cfg, store.Open, settings, nil, exePath, func() { restart(errUpdateRestart) })
 		cause := context.Cause(runCtx)
 		restart(nil)
 		if err != nil || (!errors.Is(cause, errRestart) && !errors.Is(cause, errUpdateRestart)) {
@@ -140,12 +140,13 @@ var (
 )
 
 // serve runs Studio. Given settings, the app settings stored in its database fill what the file
-// leaves out of cfg.
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) error {
-	return serveWith(ctx, cfg, open, settings, "", nil)
+// leaves out of cfg. A test hands over the listener it holds, as a port let go is anyone's to take.
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, listener net.Listener) error {
+	return serveWith(ctx, cfg, open, settings, listener, "", nil)
 }
 
-func serveWith(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, exePath string, onUpdateRestart func()) (err error) {
+// serveWith listens at cfg's address unless given a listener.
+func serveWith(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, listener net.Listener, exePath string, onUpdateRestart func()) (err error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -384,9 +385,10 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			tasks.Go(name, func() { task(ctx) })
 		}
 	}
-	listener, err := net.Listen("tcp", cfg.Server.Address())
-	if err != nil {
-		return err
+	if listener == nil {
+		if listener, err = net.Listen("tcp", cfg.Server.Address()); err != nil {
+			return err
+		}
 	}
 	errs := make(chan error, 1)
 	go func() { errs <- server.Serve(listener) }()
