@@ -246,12 +246,6 @@ func (s *Store) Administrators(ctx context.Context) ([]int64, error) {
 	return Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
-func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error) {
-	var restricted bool
-	err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM restricted_models WHERE model=?)", model).Scan(&restricted)
-	return restricted, err
-}
-
 // Unreviewed names a Library collection's records no administrator has reviewed, which choosers
 // and Studio's own choices leave out unless something already uses one. What has no record counts
 // as reviewed.
@@ -268,23 +262,6 @@ func (s *Store) Unreviewed(ctx context.Context, kind string) (map[string]bool, e
 			return nil, err
 		}
 		result[id] = true
-	}
-	return result, rows.Err()
-}
-
-func (s *Store) RestrictedModels(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model FROM restricted_models ORDER BY model")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := map[string]bool{}
-	for rows.Next() {
-		var model string
-		if err := rows.Scan(&model); err != nil {
-			return nil, err
-		}
-		result[model] = true
 	}
 	return result, rows.Err()
 }

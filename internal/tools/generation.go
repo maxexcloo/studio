@@ -1474,9 +1474,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 		cloudAllowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 			(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
 		if cloudAllowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {
-			if strings.HasSuffix(chosen, "-uncensored") {
-				cloudAllowed = false
-			} else if restricted, err := s.Store.RestrictedModel(ctx, chosen); err != nil || restricted {
+			if restricted, err := s.Store.RestrictedModel(ctx, chosen); err != nil || restricted {
 				cloudAllowed = false
 			}
 		}
@@ -1517,9 +1515,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {
-				if strings.HasSuffix(assistant.Model, "-uncensored") {
-					blocked = true
-				} else if restricted, err := s.Store.RestrictedModel(ctx, assistant.Model); err != nil || restricted {
+				if restricted, err := s.Store.RestrictedModel(ctx, assistant.Model); err != nil || restricted {
 					blocked = true
 				}
 			}
@@ -1639,7 +1635,7 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 	if err != nil {
 		return nil, err
 	}
-	var restricted map[string]bool
+	var restricted *store.Restricted
 	if !a.Access.Features["uncensoredModels"] {
 		var err error
 		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
@@ -1652,7 +1648,7 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 		if kind != "" && card.Kind != kind {
 			continue
 		}
-		if restricted[id] {
+		if restricted.Has(id) {
 			continue
 		}
 		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}

@@ -107,6 +107,7 @@ export function Models() {
     nameOf,
     savedOf,
     uncensoredOf,
+    namedUncensored,
     keyOf,
     guideOf,
     usedOf,
@@ -234,6 +235,7 @@ export function Models() {
               id: m.id,
               name: nameOf(m.id),
               uncensored: uncensoredOf(m.id),
+              namedUncensored: namedUncensored(m.id),
               data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
             },
           },
@@ -430,6 +432,7 @@ export function Models() {
           savedOf={savedOf}
           nameOf={nameOf}
           uncensoredOf={uncensoredOf}
+          namedUncensored={namedUncensored}
         />
       </Selected>
       <Show when={shownCard()}>

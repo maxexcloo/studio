@@ -55,14 +55,14 @@ type offered struct {
 	plugin.Services
 	account    store.Account
 	restricted map[string]bool // LoRAs
-	models     map[string]bool // restricted models
+	models     *store.Restricted
 	cards      map[string]queue.Capabilities
 	unread     map[store.Provider]bool
 	loras      map[string][]string
 }
 
 func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offered, error) {
-	o := &offered{Services: s, account: a, models: map[string]bool{}, cards: map[string]queue.Capabilities{}, unread: map[store.Provider]bool{}, loras: map[string][]string{}}
+	o := &offered{Services: s, account: a, cards: map[string]queue.Capabilities{}, unread: map[store.Provider]bool{}, loras: map[string][]string{}}
 	var err error
 	if o.restricted, err = RestrictedLoRAs(ctx, s.Store, a); err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offer
 			o.unread[store.ProviderCloud] = true
 		}
 		for _, id := range ids {
-			if card, ok := s.Cloud.Generation(id); ok && !o.models[id] {
+			if card, ok := s.Cloud.Generation(id); ok && !o.models.Has(id) {
 				o.cards[id] = card
 			}
 		}
@@ -100,7 +100,7 @@ func (o *offered) cloud() bool {
 // allows reports whether the account may see a combination at all: one that needs a feature or
 // plugin it doesn't have is left out rather than called gone.
 func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
-	return !o.models[model] && (o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
+	return !o.models.Has(model) && (o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
 		(len(loras) == 0 || o.account.Access.Features["loras"]) &&
 		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[l.Name] })
 }

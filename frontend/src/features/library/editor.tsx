@@ -24,6 +24,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
+import { Locked } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -273,16 +274,25 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             !(entry.kind === "models" && cloudKind(entry.id))
           }
         >
-          <SwitchRow
-            label="Uncensored"
-            hint="Shown only to accounts allowed uncensored models."
-            checked={entry.uncensored}
-            onChange={(on) =>
-              setEntry((e) => {
-                e.uncensored = on;
-              })
+          <Locked
+            why={
+              entry.namedUncensored
+                ? "The model's ID says it is uncensored, so this stays on."
+                : undefined
             }
-          />
+          >
+            <SwitchRow
+              label="Uncensored"
+              hint="Shown only to accounts allowed uncensored models."
+              checked={entry.uncensored}
+              disabled={entry.namedUncensored}
+              onChange={(on) =>
+                setEntry((e) => {
+                  e.uncensored = on;
+                })
+              }
+            />
+          </Locked>
         </Show>
         <Fields
           id={entry.id}

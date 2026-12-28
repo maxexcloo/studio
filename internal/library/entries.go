@@ -36,6 +36,8 @@ type Entry struct {
 	Data        json.RawMessage `json:"data"`
 	Uncensored  bool            `json:"uncensored"`
 	Version     int64           `json:"version"`
+	// Named says a model's ID says it is uncensored, so Uncensored is on whatever the record holds.
+	Named bool `json:"namedUncensored,omitempty"`
 	// Installed says whether a LoRA's file is in Radiance's lora-dir, where Studio can tell.
 	Installed *bool `json:"installed,omitempty"`
 	// Source is what Civitai says of a LoRA's file, from the metadata file beside it in Radiance.
@@ -84,11 +86,18 @@ func (l library) scope(kind string, account store.Account) (int64, bool) {
 	}
 }
 
+// byName turns Uncensored on for a model whose ID says it is.
+func (e *Entry) byName() {
+	e.Named = e.Kind == modelKind && store.NamedUncensored(e.ID)
+	e.Uncensored = e.Uncensored || e.Named
+}
+
 func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var raw string
 	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version)
 	e.Data = json.RawMessage(raw)
+	e.byName()
 	return e, err
 }
 
@@ -100,6 +109,7 @@ func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	var changed bool
 	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt, &at, &by, &changed)
 	e.Data = json.RawMessage(raw)
+	e.byName()
 	if at.Valid {
 		e.Reviewed = &Review{By: by, At: at.Int64, Changed: changed}
 	}
@@ -117,7 +127,7 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 		rows, err := tx.QueryContext(ctx, "SELECT "+saved+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
 			AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
 			AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
-				(? OR NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
+				(? OR NOT named_uncensored(id) AND NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
 			ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, account.Access.AllModels, string(allowed), uncensored, limit)
 		if err != nil {
 			return err

@@ -138,7 +138,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
 	// on once; "" when ctx doesn't allow it or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {
-		if !radiance.MayUncensor(ctx) || strings.HasSuffix(model, "-uncensored") {
+		if !radiance.MayUncensor(ctx) || store.NamedUncensored(model) {
 			return ""
 		}
 		all, err := models(ctx)

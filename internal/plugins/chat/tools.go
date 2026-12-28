@@ -103,7 +103,7 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 	return usual, err
 }
 
-// localUncensored reports whether a Radiance model is marked uncensored, so uncensored writing
+// localUncensored reports whether a Radiance model is uncensored, so uncensored writing
 // keeps it even while it isn't loaded.
 func (s *service) localUncensored(ctx context.Context, model string) bool {
 	marked, err := s.Store.RestrictedModel(ctx, model)

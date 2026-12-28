@@ -35,16 +35,17 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 	if err != nil {
 		return f, err
 	}
+	// A pool's members share its restriction.
+	pooled := map[string]bool{}
 	for _, m := range models {
-		// A pool's members share its restriction.
 		for _, member := range m.Pool {
-			uncensored[member] = uncensored[member] || uncensored[m.ID]
+			pooled[member] = pooled[member] || uncensored.Has(m.ID)
 		}
 	}
 	for _, m := range models {
 		f.Families[m.ID] = m.Metadata.FamilyName
 		f.ModelTraits[m.ID] = []string{"censored"}
-		if uncensored[m.ID] {
+		if uncensored.Has(m.ID) || pooled[m.ID] {
 			f.ModelTraits[m.ID][0] = "uncensored"
 		}
 		if card := cards[m.ID]; card.Generates() {

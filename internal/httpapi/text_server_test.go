@@ -71,8 +71,8 @@ func TestTextServerOutageKeepsItsModelsRecords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if listed != step.kept || restricted["text-talker"] != step.kept {
-			t.Errorf("text server %s: record %v, Uncensored mark %v, want %v", step.name, listed, restricted["text-talker"], step.kept)
+		if listed != step.kept || restricted.Has("text-talker") != step.kept {
+			t.Errorf("text server %s: record %v, Uncensored mark %v, want %v", step.name, listed, restricted.Has("text-talker"), step.kept)
 		}
 	}
 }

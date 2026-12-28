@@ -193,6 +193,8 @@ type modelSummary struct {
 	Name string `json:"name"`
 	// Uncensored models are listed only to accounts with Uncensored Models access.
 	Uncensored bool `json:"uncensored,omitempty"`
+	// Named says its ID says it is uncensored, which no mark takes back.
+	Named bool `json:"namedUncensored,omitempty"`
 }
 
 type modelList struct {
@@ -218,7 +220,7 @@ func (l library) models(ctx context.Context, a store.Account, _ plugin.None) (mo
 		if m.Member {
 			continue
 		}
-		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted[m.ID]})
+		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: store.NamedUncensored(m.ID)})
 	}
 	return modelList{out}, nil
 }
