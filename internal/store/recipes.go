@@ -39,7 +39,7 @@ func (r Recipe) LoRAsOnly() Recipe {
 }
 
 func (r Recipe) valid() bool {
-	whole := slices.Contains([]string{"image", "video", "audio"}, r.Kind) && r.Model != ""
+	whole := slices.Contains(Kinds, r.Kind) && r.Model != ""
 	return r.Name != "" && utf8.RuneCountInString(r.Name) <= 60 && (whole || r.Kind == "" && r.Model == "" && len(r.Settings.LoRAs) > 0) &&
 		len(r.Model) <= 256 && lorasValid(r.Settings.LoRAs)
 }

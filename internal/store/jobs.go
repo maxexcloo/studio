@@ -133,6 +133,9 @@ const (
 	SpeedSide = "side-by-side"
 )
 
+// Kinds are what a run makes.
+var Kinds = []string{"image", "video", "audio"}
+
 // Speeds are the choices SpeedOf takes.
 var Speeds = []string{"automatic", SpeedFull, SpeedSide}
 

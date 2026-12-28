@@ -315,6 +315,12 @@ func (a Account) Shown(presets []ChatPreset) []ChatPreset {
 	})
 }
 
+// What a chat or preset may set, "" for the default.
+var (
+	Thinkings = []string{"", "off", "low", "medium", "high"}
+	Varieties = []string{"", "low", "high"}
+)
+
 // PresetsValid reports whether chat presets are few, named once each and within a chat's limits.
 func PresetsValid(presets []ChatPreset) bool {
 	names := map[string]bool{}
@@ -322,7 +328,7 @@ func PresetsValid(presets []ChatPreset) bool {
 		name := strings.ToLower(p.Name)
 		if p.Name == "" || len(p.Name) > 60 || strings.TrimSpace(p.Name) != p.Name || names[name] || len(p.Model) > 256 ||
 			len(p.Instructions) > MaxChatInstructions || len(p.Servers) > 50 ||
-			!slices.Contains([]string{"", "off", "low", "medium", "high"}, p.Thinking) || !slices.Contains([]string{"", "low", "high"}, p.Variety) {
+			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) {
 			return false
 		}
 		names[name] = true

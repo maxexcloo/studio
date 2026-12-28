@@ -19,12 +19,8 @@ import (
 
 const writerProperty = `"model":{"type":"string","description":"A text model to write with; omit for the default text model."}`
 
-// What a chat or preset may set, "" for the default, and what chat_presets does.
-var (
-	thinkings     = []string{"", "off", "low", "medium", "high"}
-	varieties     = []string{"", "low", "high"}
-	presetActions = []string{"list", "save", "delete"}
-)
+// presetActions is what chat_presets does.
+var presetActions = []string{"list", "save", "delete"}
 
 func (s *service) tools() map[string]plugin.Tool {
 	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
@@ -55,9 +51,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "rename":{"type":"string","description":"save: its new name."},
 "everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
 "model":{"type":"string","description":"save: the chat model; a new preset needs one."},
-"thinking":{`+plugin.Enum(thinkings...)+`,"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
+"thinking":{`+plugin.Enum(store.Thinkings...)+`,"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
 "instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
-"variety":{`+plugin.Enum(varieties...)+`,"description":"save: how varied replies are; empty for the default."},
+"variety":{`+plugin.Enum(store.Varieties...)+`,"description":"save: how varied replies are; empty for the default."},
 "servers":{"type":"array","items":{"type":"string"},"description":"save: IDs of the outside MCP servers it turns on, as other presets list them."},
 "uncensored":{"type":"boolean","description":"save: list it only to accounts allowed uncensored models."}`, `"action"`),
 			Description: "List, save or delete chat presets, the setups a new chat can start from: a model, thinking, instructions and variety. A user's own preset stands in for one offered to everyone by the same name. Change them only when the user asks."},

@@ -104,12 +104,18 @@ const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's 
 "recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."},
 "recipe_loras_only":{"type":"boolean","description":"Take only the recipe's LoRAs, not its model or settings."}`
 
+// The resolutions a call may name: a clip's short side, and an image's scale.
+var (
+	clipResolutions = []string{"480p", "720p", "1080p"}
+	imageTiers      = []string{"1K", "2K", "4K"}
+)
+
 // generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
 // model writes arguments in this order, and Chat queues each prompt as it is written.
-const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
+var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
-"tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
+"tier":{` + plugin.Enum(queue.Tiers...) + `,"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
@@ -121,11 +127,11 @@ const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"
 "muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when finished."},
-"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
+"speed":{` + plugin.Enum(store.Speeds...) + `,"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
 "song":{"type":"integer","description":"Gallery audio or video ID used as soundtrack (where supported)."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when asked.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"LoRA name from loras."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Override strength (0 omits it; omit for LoRA default)."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
-"resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"Native video scale or higher image resolution (where supported)."},
+"resolution":{` + plugin.Enum(slices.Concat(clipResolutions, imageTiers)...) + `,"description":"Native video scale or higher image resolution (where supported)."},
 "dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple)."},
 "seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
@@ -177,14 +183,14 @@ func (s services) generationTools() map[string]plugin.Tool {
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
 `+recipeSchema+`,
-"kind":{"enum":["image","video","audio"],"description":"What the other model makes."},
+"kind":{`+plugin.Enum(store.Kinds...)+`,"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+enhanceSuffix, ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
-		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","audio","chat"],"description":"Only models of this kind."}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."}`, ""),
 			Description: modelsDesc},
 	}
 }
@@ -286,7 +292,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	pictures := store.CharacterReferences(characters)
-	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
+	if !slices.Contains(store.Kinds, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxToolResults))
 	}
 	if len(args.Notes) > 2000 {
@@ -1364,7 +1370,7 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 		native := max(card.MaxPixels, area)
 		if side*side > native {
 			offered := []string{}
-			for _, tier := range []string{"1K", "2K", "4K"} {
+			for _, tier := range imageTiers {
 				if n := imageTier(tier); n*n <= native {
 					offered = append(offered, tier)
 				}
@@ -1372,7 +1378,7 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 			return "", invalid("this model doesn't make " + strings.ToUpper(args.Resolution) + " natively; choose " + strings.Join(offered, " or ") + ", or leave resolution out")
 		}
 		area = side * side
-	case args.Resolution == "480p" || args.Resolution == "720p" || args.Resolution == "1080p":
+	case slices.Contains(clipResolutions, args.Resolution):
 		short, _ := strconv.Atoi(strings.TrimSuffix(args.Resolution, "p"))
 		area = int(float64(short*short) * max(ratio, 1/ratio))
 	case args.Resolution != "":
