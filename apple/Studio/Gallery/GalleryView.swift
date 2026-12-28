@@ -351,7 +351,7 @@ struct GalleryView: View {
       }
       .scrollIndicators(.hidden)
       if full {
-        HStack(spacing: 4) { arranging }
+        HStack(spacing: 0) { arranging.frame(minWidth: 40, minHeight: 44).contentShape(.rect) }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .padding(.leading, 12)

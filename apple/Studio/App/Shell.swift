@@ -393,7 +393,7 @@ private struct PlaceView: View {
     @Bindable var router = router
     NavigationStack(path: $router[place]) {
       RouteView(route: place.root)
-        .showsActivity()
+        .showsActivity(besideSearch: place == .gallery || place == .browse)
         .navigationDestination(for: Route.self) { RouteView(route: $0) }
     }
     .environment(\.zoomSpace, space)
@@ -402,9 +402,9 @@ private struct PlaceView: View {
 
 extension View {
   /// Activity at the top right of a place on iPhone.
-  func showsActivity() -> some View {
+  func showsActivity(besideSearch: Bool = false) -> some View {
     #if os(iOS)
-      modifier(ShowsActivity())
+      modifier(ShowsActivity(besideSearch: besideSearch))
     #else
       self
     #endif
@@ -413,13 +413,15 @@ extension View {
 
 #if os(iOS)
   private struct ShowsActivity: ViewModifier {
+    let besideSearch: Bool
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
       content.toolbar {
         if sizeClass == .compact, !router.immersed {
-          ToolbarItem(placement: .topBarPinnedTrailing) { ActivityButton() }
+          // Pinned beside a search button, it shuts the field as it opens.
+          ToolbarItem(placement: besideSearch ? .topBarTrailing : .topBarPinnedTrailing) { ActivityButton() }
         }
       }
     }

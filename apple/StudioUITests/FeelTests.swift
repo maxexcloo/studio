@@ -53,6 +53,8 @@ final class FeelTests: XCTestCase {
     open()
     let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
     app.buttons["Search"].firstMatch.tap()
+    pause(2)
+    keep("used-open")
     app.typeText("fixture")
     pause(2)
     app.swipeUp()
@@ -90,6 +92,13 @@ final class FeelTests: XCTestCase {
       keep("browse-\(site)-closed")
       print("FEEL \(site) field after \(app.searchFields.firstMatch.exists) keyboard \(app.keyboards.count)")
     }
+  }
+
+  /// Swiping from place to place, and back.
+  func testSwiping() {
+    open()
+    for step in 1...3 { app.swipeLeft(); pause(1.5); keep("swipe-\(step)") }
+    for step in 4...6 { app.swipeRight(); pause(1.5); keep("swipe-\(step)") }
   }
 
   func testCreate() {
