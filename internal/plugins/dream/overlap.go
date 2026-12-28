@@ -204,6 +204,7 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 	}
 	projectVectors, otherVectors, newVectors := vectors[:len(projects)], vectors[len(projects):len(projects)+len(others)], vectors[len(projects)+len(others):]
 	var out []proposal
+	var failed error
 	n := 0
 	for _, idea := range drafted {
 		if idea.Kind != "project" {
@@ -254,7 +255,8 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 			continue
 		}
 		if err != nil {
-			return out, err
+			failed = errors.Join(failed, err)
+			continue
 		}
 		draft.Brief.Description = reply.Description
 		out = append(out, proposal{by: "dream", Kind: "brief", key: "widen:" + strconv.FormatInt(id, 10) + ":" + strings.ToLower(idea.Draft.Name),
@@ -265,7 +267,7 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 	if ok {
 		out = append(out, merge)
 	}
-	return out, err
+	return out, errors.Join(failed, err)
 }
 
 // merging suggests folding the most alike two projects that aren't archived into one, the older
