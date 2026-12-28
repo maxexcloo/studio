@@ -38,9 +38,10 @@ final class CharacterMaker {
   func begin(_ start: CharacterStart) {
     if listening == nil { listening = session.listen { [weak self] in self?.receive($0) } }
     nameTaken = false
-    if let making, making.id == start.character?.id, start.source == nil || making.source == start.source { return }
+    if let making, making.id == start.saved?.id, making.card == start.card, start.source == nil || making.source == start.source { return }
     var next = start.character.map(Making.init) ?? Making()
     if start.character == nil { next.start(from: start.source) }
+    if let card = start.card { (next.id, next.card) = (nil, card) }
     making = next
     (jobs, previews, early, written) = ([:], [:], [:], nil)
     writing = false
@@ -325,8 +326,13 @@ final class CharacterMaker {
 }
 
 /// What the character wizard opens on: a saved character to change, or a new one, from a picture when
-/// given. One left unfinished opens as it was.
+/// given, or one Dream suggests. One left unfinished opens as it was.
 struct CharacterStart: Hashable {
   var character: StoreCharacter?
+  /// The Dream card the character is on, unsaved until Create keeps it.
+  var card: Int?
   var source: Int?
+
+  /// The character it changes, which is already saved.
+  var saved: StoreCharacter? { card == nil ? character : nil }
 }

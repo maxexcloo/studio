@@ -5,8 +5,6 @@ import SwiftUI
 struct CharactersView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  /// The character a link names, which opens once they have loaded.
-  @State var opening: Int?
   @AppStorage("characters.sort") private var sort = Sort.name
 
   enum Sort: String, CaseIterable, Identifiable {
@@ -28,7 +26,7 @@ struct CharactersView: View {
   @State private var failure: String?
   @State private var search = ""
   @State private var deleting: StoreCharacter?
-  /// The character the bar's actions are for: the one last tapped, else the first.
+  /// On the Mac, the character the bar's actions are for: the one last clicked, else the first.
   @State private var picked: Int?
 
   /// The characters as searched and sorted, worked out as either changes rather than while drawing.
@@ -73,28 +71,29 @@ struct CharactersView: View {
   private func edit(_ character: StoreCharacter) { router.sheet = .character(CharacterStart(character: character)) }
 
   var body: some View {
-    let chosen = chosen
     grid
-    .safeAreaBar(edge: .bottom) {
-      if let chosen {
-        ActionBar {
-          uses(chosen, short: true)
-          Button(.change) { edit(chosen) }
-        } delete: {
-          Button(.delete, asks: true) { deleting = chosen }
-            .confirmationDialog(
-              "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
-            ) { character in
-              Button("Delete", role: .destructive) { delete(character) }
-            } message: { _ in
-              Text("Its pictures stay in your gallery.")
-            }
+    #if os(macOS)
+      .safeAreaBar(edge: .bottom) {
+        if let chosen {
+          ActionBar {
+            CharacterUses(character: chosen, short: true)
+            Button(.change) { edit(chosen) }
+          } delete: {
+            Button(.delete, asks: true) { deleting = chosen }
+          }
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .accessibilityElement(children: .contain)
+          .accessibilityLabel(chosen.name)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(chosen.name)
       }
+    #endif
+    .confirmationDialog(
+      "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
+    ) { character in
+      Button("Delete", role: .destructive) { delete(character) }
+    } message: { _ in
+      Text("Its pictures stay in your gallery.")
     }
     .overlay { standIn(shown.isEmpty) }
     .searchable(text: $search, placement: .alwaysShown, prompt: "Search Characters")
@@ -121,13 +120,13 @@ struct CharactersView: View {
 
   private var rows: [MenuGroup] {
     var groups = [MenuGroup(rows: [.button("New Character…", "plus") { router.sheet = .character(CharacterStart()) }])]
-    guard let chosen else { return groups }
-    var uses: [MenuRow] = [
-      .button("Edit \(chosen.name)…", "pencil") { edit(chosen) },
-      .button("Use in Composer", "sparkles") { router.sheet = .composer(.character(chosen)) },
-    ]
-    if session.has(plugin: "chat") { uses.append(.button("Chat About This", "bubble.left.and.bubble.right") { chat(chosen) }) }
-    groups += [MenuGroup(rows: uses), MenuGroup(rows: [.button("Delete \(chosen.name)", "trash", destructive: true) { deleting = chosen }])]
+    #if os(macOS)
+      guard let chosen else { return groups }
+      groups += [
+        MenuGroup(rows: CharacterUses.rows(for: chosen, session: session)),
+        MenuGroup(rows: [.button(.delete, "Delete \(chosen.name)") { deleting = chosen }]),
+      ]
+    #endif
     return groups
   }
 
@@ -140,14 +139,11 @@ struct CharactersView: View {
       ScrollView {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap, alignment: .top), count: columns), alignment: .leading, spacing: 20) {
           ForEach(shown) { character in
-            let on = character.id == chosen?.id
-            Button { tap(character) } label: {
-              CharacterCard(character: character, width: side, chosen: on)
+            Button { open(character) } label: {
+              CharacterCard(character: character, width: side)
             }
             .buttonStyle(.light)
             .contextMenu { menu(character) }
-            .accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityHint(on ? "Edits the character." : "Chooses the character.")
           }
         }
         .padding()
@@ -158,10 +154,14 @@ struct CharactersView: View {
     #endif
   }
 
-  /// The first tap chooses a character for the bar, and the next edits it.
-  private func tap(_ character: StoreCharacter) {
-    if character.id == chosen?.id { edit(character) } else { picked = character.id }
-  }
+  private func open(_ character: StoreCharacter) { router.open(.character(character.id)) }
+
+  #if os(macOS)
+    /// The first click chooses a character for the bar, and the next opens them.
+    private func tap(_ character: StoreCharacter) {
+      if character.id == chosen?.id { open(character) } else { picked = character.id }
+    }
+  #endif
 
   @ViewBuilder private func standIn(_ empty: Bool) -> some View {
     if let failure, characters == nil {
@@ -171,42 +171,19 @@ struct CharactersView: View {
     } else if empty, !search.isEmpty {
       NoResults(search: search)
     } else if empty {
-      ContentUnavailableView {
-        Label("No Characters", systemImage: "person.crop.rectangle.stack")
-      } description: {
-        Text("A character keeps one person the same across everything you make.")
-      } actions: {
-        Button("New Character") { router.sheet = .character(CharacterStart()) }
-          .prominent()
-      }
+      EmptyList(
+        "No Characters", symbol: "person.crop.rectangle.stack", about: "A character keeps one person the same across everything you make.",
+        action: ("New Character", { router.sheet = .character(CharacterStart()) }))
     }
   }
 
   @ViewBuilder private func menu(_ character: StoreCharacter) -> some View {
     Section {
-      Button(.change) { edit(character) }
-      uses(character)
+      Button(.change, StudioAction.change.menuTitle) { edit(character) }
+      CharacterUses(character: character)
     }
     Section {
       Button(.delete) { deleting = character }
-    }
-  }
-
-  /// What a character is used for: in its menu, and in the bar by shorter names.
-  @ViewBuilder private func uses(_ character: StoreCharacter, short: Bool = false) -> some View {
-    Group {
-      Button(short ? "Create" : "Use in Composer", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
-        .accessibilityLabel("Use in Composer")
-      if session.has(plugin: "storyboard") {
-        AsyncButton { await storyboard(character) } label: {
-          Label(short ? "Storyboard" : "New Storyboard", systemImage: "rectangle.split.3x1")
-        }
-        .accessibilityLabel("New Storyboard")
-      }
-      if session.has(plugin: "chat") {
-        Button(short ? "Chat" : "Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
-          .accessibilityLabel("Chat About This")
-      }
     }
   }
 
@@ -214,13 +191,6 @@ struct CharactersView: View {
     do {
       let list = try await session.send(API.getCharacters())
       (characters, failure) = (list, nil)
-      if let opening {
-        self.opening = nil
-        if let character = list.first(where: { $0.id == opening }) {
-          picked = character.id
-          edit(character)
-        }
-      }
     } catch is CancellationError {
     } catch {
       failure = error.localizedDescription
@@ -244,31 +214,17 @@ struct CharactersView: View {
       if await !session.perform({ _ = try await session.send(API.deleteCharacters(id: character.id)) }) { characters = before }
     }
   }
-
-  private func storyboard(_ character: StoreCharacter) async {
-    await session.perform {
-      let made = try await session.send(
-        API.postStoryboardStoryboards(body: StoryboardCreateFormInput(characters: [character.id])))
-      router.open(.storyboard(made.id))
-    }
-  }
-
-  private func chat(_ character: StoreCharacter) {
-    router.open(.newChat(ChatStart(characters: [character.id], hint: "What would you like to make with \(character.name)?")))
-  }
 }
 
 #if os(iOS)
   private struct CharacterCard: View {
     let character: StoreCharacter
     let width: Double
-    let chosen: Bool
 
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
           .clipShape(.card)
-          .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
         Text(character.name)
           .font(.headline)
           .lineLimit(2)

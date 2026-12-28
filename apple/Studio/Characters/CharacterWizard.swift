@@ -25,7 +25,7 @@ struct CharacterWizard: View {
       Group {
         if maker.making != nil { form } else { Color.clear }
       }
-      .navigationTitle(start.character == nil ? "New Character" : "Edit Character")
+      .navigationTitle(start.saved == nil ? "New Character" : "Edit Character")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -48,10 +48,11 @@ struct CharacterWizard: View {
   }
 
   @ViewBuilder private var confirm: some View {
-    if start.character != nil || maker.step == .pictures {
-      Button(start.character == nil ? "Create" : "Save") {
+    if start.saved != nil || maker.step == .pictures {
+      Button(start.saved == nil ? "Create" : "Save") {
         Task {
           guard let character = await maker.save() else { return }
+          if let card = start.card { session.dream.deck.keep(card, as: character) }
           saved(character)
           dismiss()
         }
@@ -78,7 +79,7 @@ struct CharacterWizard: View {
       case .details: DetailsStep()
       case .pictures: PicturesStep(preview: $preview, ask: $ask, chosen: $chosen)
       }
-      if let character = start.character {
+      if let character = start.saved {
         Section {
           Button("Delete Character", systemImage: "trash", role: .destructive) { deleting = true }
             .confirmationDialog("Delete \(character.name)", isPresented: $deleting, titleVisibility: .visible) {

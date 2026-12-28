@@ -67,7 +67,7 @@ final class Router {
   var full: Bool {
     if immersed { return true }
     return switch self[place].last {
-    case .item, .review, .chat, .newChat, .characters, .comparison, .trail, .web: true
+    case .item, .review, .chat, .newChat, .character, .comparison, .trail, .web: true
     case .find(let find): find.full
     default: false
     }

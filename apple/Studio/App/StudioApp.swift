@@ -40,13 +40,13 @@ struct StudioApp: App {
     #if os(iOS)
       .onChange(of: phase, initial: true) { app.paused = phase == .background }
     #endif
-    .commands { StudioCommands(app: app) }
+    .commands {
+      StudioCommands(app: app)
+      ActionCommands()
+      DreamCommands(app: app)
+    }
     #if os(macOS)
-      .commands {
-        SidebarCommands()
-        ActionCommands()
-        DreamCommands(app: app)
-      }
+      .commands { SidebarCommands() }
     #endif
 
     // One item in a window of its own.
