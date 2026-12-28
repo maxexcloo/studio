@@ -1,6 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { dateTime, duration } from "../../lib/format";
-import { mediaLoraNames } from "../viewer/facts";
 
 /** H3's description section, which holds what the clip shows; its other sections are sound. */
 const DESCRIPTION = /integrated_multimodal_description:\s*([\s\S]*?)(?:\n\s*\n|\n[a-z_]+:|$)/;
@@ -46,20 +45,14 @@ export function sideLabel(axis: string | undefined, label: string, name: (id: st
 export const ownLabel = (label?: string, sides?: { model?: string }[]) =>
   sides?.some((s) => s.model === label) ? undefined : label;
 
-/** Consistent metadata line for a deck card: model, LoRAs, clip length, and when it was made. */
+/** Consistent metadata line for a deck card: model, clip length, and when it was made. */
 export const mediaCaption = (
   media: StoreMedia | undefined,
   model: string | undefined,
-  loraTitle?: (id: string) => string | undefined,
   createdAt?: number,
 ) => {
   const time = media?.createdAt || createdAt || 0;
-  return [
-    model,
-    ...mediaLoraNames(media, loraTitle),
-    media?.duration ? duration(media.duration) : "",
-    time > 0 ? dateTime(time) : "",
-  ]
+  return [model, media?.duration ? duration(media.duration) : "", time > 0 ? dateTime(time) : ""]
     .filter(Boolean)
     .join(" · ");
 };

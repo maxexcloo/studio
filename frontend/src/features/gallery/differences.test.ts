@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
 import { contrast } from "./contrast.ts";
-import { differences, lineOf } from "./differences.ts";
+import { differences, lineOf, unsaidLoras } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -12,7 +12,10 @@ const badges = (...changes: Partial<StoreMedia>[]) => {
     item: media(i + 1, { prompt: "a fjord", modelName: "Kromoss", ...change }),
   }));
   const differs = differences(cells);
-  return cells.map((c) => differs.get(c.item.id)?.badge);
+  return cells.map((c) => {
+    const badge = differs.get(c.item.id)?.badge;
+    return badge && lineOf(badge);
+  });
 };
 
 test("the model shows when it varies", () => {
@@ -22,8 +25,8 @@ test("the model shows when it varies", () => {
 test("a shared model gives way to what varies, such as a LoRA's short name", () => {
   const lora = (name: string) => ({ settings: { loras: [{ name, strength: 1 }] } });
   expect(badges(lora("detail.safetensors"), lora("grain"), {})).toEqual([
-    "detail 1",
-    "grain 1",
+    "1 detail",
+    "1 grain",
     "No LoRA",
   ]);
 });
@@ -53,7 +56,7 @@ test("a badge prefers what the fewest related tiles share", () => {
       { settings: { guidance: 2, steps: 8 } },
       { settings: { guidance: 1, loras: [{ name: "grain", strength: 1 }], steps: 4 } },
     ),
-  ).toEqual(["No LoRA · 8 Steps", "No LoRA · CFG 2", "grain 1 · 4 Steps"]);
+  ).toEqual(["No LoRA · 8 Steps", "No LoRA · CFG 2", "1 grain · 4 Steps"]);
 });
 
 test("items side by side are named by what differs, never by what they share", () => {
@@ -105,4 +108,24 @@ test("a tile's line gives values", () => {
   );
   const { parts } = differences(cells).get(2)!;
   expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512 × \d+$/);
+});
+
+test("a caption leaves out the LoRAs its Differences name and keeps those the run shares", () => {
+  const items = [0.4, 0.8].map((strength, i) =>
+    media(i + 1, {
+      prompt: "a fjord",
+      settings: {
+        loras: [
+          { name: "detail", strength },
+          { name: "grain", strength: 1 },
+        ],
+      },
+    }),
+  );
+  const differs = differences(items.map((item) => ({ type: "media" as const, item }))).get(2)!;
+  const names = (said?: typeof differs.parts) => unsaidLoras(items[1], said).map((l) => l.name);
+  expect(lineOf(differs.parts)).toBe("0.8 detail");
+  expect(names(differs.parts)).toEqual(["grain"]);
+  expect(names(differs.badge)).toEqual(["grain"]);
+  expect(names()).toEqual(["detail", "grain"]);
 });

@@ -75,6 +75,9 @@ export const bytes = (n: number) =>
         ? `${(n / 1e6).toFixed(1)} MB`
         : `${(n / 1e9).toFixed(1)} GB`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A LoRA with its strength first, which a long name then never cuts off: "0.8 Detail". */
+export const strengthFirst = (name: string, strength?: number) =>
+  strength == null ? name : `${Number(strength.toFixed(2))} ${name}`;
 /** "16 Steps", unless the model's name already gives its steps, as Radiance names fixed-step models. */
 export const stepsLabel = (steps: number | undefined, model: string) =>
   steps && !/\d+ steps/i.test(model) ? `${steps} Steps` : "";

@@ -18,13 +18,13 @@ test("Pulling the gallery down reads its items again", async ({ page, request })
   await read;
 });
 
-test("A tile puts its LoRAs under its model, and the viewer's details stay on one line", async ({
+test("A tile puts its LoRAs under its model, and the viewer's bar keeps one height with them or without", async ({
   page,
   request,
 }) => {
   const prompt = unique("A tide chart");
   // A lone result fills the row, so two make narrow tiles.
-  await generate(request, { prompt });
+  const [plain] = (await generate(request, { prompt })).results;
   const { results } = await generate(request, { prompt });
   const id = results[0]!;
   await page.route(/\/api\/events/, () => {});
@@ -48,14 +48,17 @@ test("A tile puts its LoRAs under its model, and the viewer's details stay on on
   expect((await lora.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
   await open(page, `/images/${id}`);
   await viewerReady(page);
-  // However much it holds, the line under the title cuts short rather than wrapping.
-  const line = page
-    .locator("[data-viewer] header[data-chrome]")
-    .first()
-    .getByText(/Harbour Ink \(0\.8\)/);
+  // Its LoRAs have a line of their own, which cuts short rather than wrapping.
+  const header = page.locator("[data-viewer] header[data-chrome]").first();
+  const line = header.getByText("0.8 Harbour Ink", { exact: true });
   await expect(line).toBeVisible();
   const lines = await line.evaluate(
     (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
   );
   expect(Math.round(lines)).toBe(1);
+  const { height } = (await header.boundingBox())!;
+  await open(page, `/images/${plain}`);
+  await viewerReady(page);
+  await expect(header.getByText("Fixture Image")).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeCloseTo(height, 0);
 });

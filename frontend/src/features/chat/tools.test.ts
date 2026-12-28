@@ -268,8 +268,8 @@ describe("toolInfo", () => {
         },
       ).rows,
     ).toEqual([
-      { title: "Night", badges: undefined, detail: "Ink Wash 0.8" },
-      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, Soft Glow 1" },
+      { title: "Night", badges: undefined, detail: "0.8 Ink Wash" },
+      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, 1 Soft Glow" },
     ]);
     expect(
       info(

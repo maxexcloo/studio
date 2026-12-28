@@ -2,6 +2,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
+import { strengthFirst } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 
 /** What a job was sent with (prompt, negative prompt, settings and references) and a plain failure note. */
@@ -13,7 +14,7 @@ export function Sent(props: { job: StoreJob }) {
     const id = sep > 0 ? raw.slice(0, sep) : raw;
     const strength = sep > 0 ? raw.slice(sep + 1) : "";
     const label = loraNames().get(id) ?? id;
-    return strength ? `${label} (${strength})` : label;
+    return strengthFirst(label, strength ? Number(strength) : undefined);
   };
   const settings = () => {
     const s = props.job.requestSummary ?? {};

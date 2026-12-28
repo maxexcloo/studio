@@ -1,15 +1,15 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
 // settings that differ within its run, in a fixed order. Desktop writes them under the tile
-// ("Detail 0.8 · CFG 4"); a phone tile shows the shortest of them as a badge.
+// ("0.8 Detail · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../api/types.gen";
-import { stepsLabel } from "../../lib/format";
+import { stepsLabel, strengthFirst } from "../../lib/format";
 import type { Cell } from "./layout";
 
-/** What a tile differs in from its run, and its phone badge. */
-export type Differs = { parts: Part[]; badge: string };
+/** What a tile differs in from its run, and those of it its phone badge has room for. */
+export type Differs = { parts: Part[]; badge: Part[] };
 
-/** A setting a tile differs in: its name, its value, how a line writes it and the badge's shorter form. */
-export type Part = { label: string; value: string; text: string; short: string };
+/** A setting a tile differs in: its name, its value, how a line writes it, the badge's shorter form and the LoRA it names. */
+export type Part = { label: string; value: string; text: string; short: string; lora?: string };
 const part = (label: string, value: string, text: string, short = text): Part => ({
   label,
   value,
@@ -58,8 +58,11 @@ export function factsOf(item: StoreMedia): Facts {
     loras: loras.length
       ? loras.map((l): [string, Part] => {
           const name = item.loraNames?.[l.name] ?? l.name.replace(/\.safetensors$/i, "");
-          const value = `${name} ${Number(Number(l.strength).toFixed(2))}`;
-          return [`lora:${l.name}`, part("LoRA", value, `LoRA ${value}`, value)];
+          const value = strengthFirst(name, l.strength);
+          return [
+            `lora:${l.name}`,
+            { ...part("LoRA", value, `LoRA ${value}`, value), lora: l.name },
+          ];
         })
       : [["lora", part("LoRA", "None", "No LoRA")]],
     rest: [
@@ -164,8 +167,12 @@ function runDiffers(items: Facts[]): [number, Differs][] {
   });
 }
 
-/** The line under a desktop tile, each difference as its value ("Kromoss · detail 0.8 · CFG 4"). */
+/** The line under a desktop tile or in a phone's badge, each difference as its value ("Kromoss · 0.8 Detail · CFG 4"). */
 export const lineOf = (parts: Part[]) => parts.map((p) => p.short).join(" · ");
+
+/** An item's LoRAs but those its Differences already name (`said`), for its tile's caption. */
+export const unsaidLoras = (item: StoreMedia, said: Part[] = []) =>
+  (item.settings?.loras ?? []).filter((l) => !said.some((p) => p.lora === l.name));
 
 /** Characters a phone badge holds before it truncates. */
 const BADGE = 22;
@@ -182,5 +189,5 @@ function badgeOf(parts: Part[], shared: number[]) {
     if (kept.length && next.map((n) => parts[n].short).join(" · ").length > BADGE) continue;
     kept.splice(0, kept.length, ...next);
   }
-  return kept.map((n) => parts[n].short).join(" · ");
+  return kept.map((n) => parts[n]);
 }

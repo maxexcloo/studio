@@ -56,6 +56,8 @@ export function ViewerShell(props: {
   layer?: string;
   topLayer?: boolean;
   heading: JSX.Element;
+  /** Keeps the header three lines tall, so the media stays put between items with fewer. */
+  threeLines?: boolean;
   position?: string;
   phoneHeaderTools?: JSX.Element;
   onFullScreen: () => void;
@@ -184,7 +186,12 @@ export function ViewerShell(props: {
           <header
             data-chrome
             ref={trackBar("top")}
-            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
+            class={[
+              "pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1",
+              props.threeLines
+                ? "min-h-[calc(env(safe-area-inset-top)+var(--spacing-three-lines)+--spacing(2)+1px)]"
+                : "min-h-12",
+            ]}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               {props.heading}
