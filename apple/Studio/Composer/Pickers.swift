@@ -399,13 +399,13 @@ struct RecentPrompts: View {
 
   /// Studio keeps them until Undo has passed.
   private func clear() {
-    let (session, composer, place, field, kind) = (session, composer, place, field, composer.kind.rawValue)
+    let (composer, place) = (composer, place)
     composer.cleared.insert(place)
     session.say("Recent cleared") {
       composer.cleared.remove(place)
     } lapsed: {
       Task {
-        await session.perform { _ = try await session.send(API.deletePrompts(field: field, kind: kind)) }
+        await composer.forgetRecent(place)
         composer.cleared.remove(place)
       }
     }

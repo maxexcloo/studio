@@ -38,10 +38,16 @@ final class Composer {
 
   private static let place = URL.applicationSupportDirectory.appending(path: "drafts.json")
   /// The Recent lists cleared but for Undo, each by its field and output.
-  var cleared: Set<String> = []
+  var cleared: Set<String> = [] {
+    didSet { if keeps { UserDefaults.standard.set(cleared.sorted(), forKey: Self.clearing) } }
+  }
+  private static let clearing = "clearedRecents"
 
   /// Drops the drafts of an account no longer used here, whose references name its own items.
-  static func forget() { try? FileManager.default.removeItem(at: place) }
+  static func forget() {
+    try? FileManager.default.removeItem(at: place)
+    UserDefaults.standard.removeObject(forKey: clearing)
+  }
 
   static let mostLoras = 8
   private static let taken = "Draft replaced"
@@ -62,6 +68,19 @@ final class Composer {
     drafts = kept.drafts
     shelf = kept.shelf
     kind = .image
+    cleared = Set(keeps ? UserDefaults.standard.stringArray(forKey: Self.clearing) ?? [] : [])
+    // What was cleared as the app closed, before its Undo had passed.
+    for place in cleared {
+      Task {
+        await forgetRecent(place)
+        cleared.remove(place)
+      }
+    }
+  }
+
+  func forgetRecent(_ place: String) async {
+    let parts = place.split(separator: " ").map(String.init)
+    await session.perform { _ = try await session.send(API.deletePrompts(field: parts[0], kind: parts[1])) }
   }
 
   var draft: Draft {
@@ -724,7 +743,7 @@ final class Composer {
       provider: model.provider, request: request)
   }
 
-  /// Queues the draft. With Review Prompt First on, the enhanced prompt shows first and the next run sends it.
+  /// Queues the draft. With Check Prompt First on, the enhanced prompt shows first and the next run sends it.
   func generate(reviewing: Bool = true) async -> Bool {
     guard !sending, blocker == nil else { return false }
     sending = true

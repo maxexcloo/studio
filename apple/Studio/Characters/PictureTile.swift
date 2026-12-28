@@ -177,7 +177,7 @@ private struct MakingOverlay: View {
         }
         .clipped()
       } else {
-        Rectangle().fill(.regularMaterial)
+        Rectangle().fill(.quaternary)
       }
       if let progress = job?.progress, progress > 0 {
         ProgressView(value: Double(progress), total: 100)

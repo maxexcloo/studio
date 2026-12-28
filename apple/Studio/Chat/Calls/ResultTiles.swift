@@ -131,7 +131,7 @@ struct PendingTile: View {
           .font(.caption2.weight(.medium)).monospacedDigit().lineLimit(1)
           .foregroundStyle(value.status == "failed" ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
           .padding(.horizontal, 7).padding(.vertical, 3)
-          .background(.regularMaterial, in: .capsule)
+          .background(.background, in: .capsule)
           .padding(6)
           .padding(.trailing, job.stoppable ? 30 : 0)
       }
