@@ -106,6 +106,7 @@ struct Shell: View {
     #endif
     #if os(iOS)
       .modifier(CreatePanel())
+      .modifier(SwipesPlaces())
       .showsLiveWork()
     #endif
     .onChange(of: Inbox.shared.link, initial: true) { _, link in

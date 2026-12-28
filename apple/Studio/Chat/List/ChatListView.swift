@@ -40,6 +40,7 @@ struct ChatListView: View {
     }
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
+    .keepsSwipes(selection != nil)
     .navigationTitle(selection.map { $0.isEmpty ? "Select Chats" : "\($0.count) Selected" } ?? "Chat")
     // Beside a chat its buttons leave no room for a title, but while choosing.
     .toolbar(removing: beside && selection == nil ? .title : nil)
