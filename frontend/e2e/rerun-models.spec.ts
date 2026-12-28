@@ -195,7 +195,12 @@ test("LoRAs ticked in Edit stay on for the item and leave the account's defaults
 }) => {
   const prompt = unique("A drifting cove");
   const [made] = (await generate(request, { prompt })).results;
-  const before = await (await request.get("/api/preferences")).json();
+  // Only the models: the last visit is saved there as well.
+  const defaults = async () => {
+    const { editModel, videoModel } = await (await request.get("/api/preferences")).json();
+    return { editModel, videoModel };
+  };
+  const before = await defaults();
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   await tile(page, made!).click({ button: "right" });
@@ -204,5 +209,5 @@ test("LoRAs ticked in Edit stay on for the item and leave the account's defaults
   const row = page.getByRole("menuitemcheckbox", { name: /^Fixture Adapter/ });
   await row.click();
   await expect(row).toBeChecked();
-  expect(await (await request.get("/api/preferences")).json()).toEqual(before);
+  expect(await defaults()).toEqual(before);
 });
