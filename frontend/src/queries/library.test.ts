@@ -1,8 +1,10 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { LibraryEntry } from "../api/types.gen";
 
 const request = vi.fn(async (_route: string, _input: { body: LibraryEntry }) => ({}));
+// Test files share their modules, so the next one must not load these mocks.
+afterAll(() => void vi.resetModules());
 vi.mock("../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
 vi.mock("./settings", () => ({}));
 vi.mock("./models", () => ({}));
