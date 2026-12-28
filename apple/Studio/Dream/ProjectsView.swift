@@ -199,7 +199,7 @@ private struct ProjectRows: View {
   let delete: () -> Void
 
   var body: some View {
-    let badges = badges
+    let badges = self.badges
     NavigationLink(value: Route.dreamProject(project.id)) {
       VStack(alignment: .leading, spacing: 8) {
         Text(project.name).font(.headline)
