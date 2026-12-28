@@ -135,8 +135,15 @@ test("A reload over a menu's and Browse's entries leaves no press that does noth
   await open(page, "/images");
   await open(page, "/administration/loras");
   await settings(page).getByRole("button", { name: "More", exact: true }).first().click();
+  const asked: string[][] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === "/api/plugins/civitai/models") asked.push(url.searchParams.getAll("kind"));
+  });
   await pick(page, "Browse Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  // It asks for its list once, already of LoRAs, so no tile is replaced under the press.
+  expect(asked).toEqual([["lora"]]);
   const detail = page.getByRole("dialog", { name: "Viewer", exact: true });
   const browse = browser(page);
   await expect(detail).toBeVisible();

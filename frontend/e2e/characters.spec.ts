@@ -63,6 +63,33 @@ test("New Character writes and pictures a person from one upload", async ({ page
   expect((await saved())!.expressions).toBeTruthy();
 });
 
+test("An item's menu opened before the saved people load keeps its Character row @shared", async ({
+  page,
+  request,
+}) => {
+  const name = unique("Early");
+  await request.post("/api/characters", { data: { name, appearance: "a baker" } });
+  const id = await upload(request, `${unique("Early")}.png`, [70, 110, 160]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/characters", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "More");
+  const row = page.getByRole("menuitem", { name: "Character", exact: true });
+  await expect(row).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "New Character…", exact: true })).toHaveCount(0);
+  const place = await row.boundingBox();
+  release();
+  await expect(row).toBeEnabled();
+  expect(await row.boundingBox()).toEqual(place);
+  await row.click();
+  await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+});
+
 test("A character starts from an item's menu and keeps its place when closed @shared", async ({
   page,
   request,

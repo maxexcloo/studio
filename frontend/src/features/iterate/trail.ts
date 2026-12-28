@@ -2,8 +2,14 @@
 import { QueryObserver } from "@tanstack/solid-query";
 import { createSignal, snapshot, untrack } from "solid-js";
 
-import type { ChatTrailStepWritten, StoreJob, StudioRequest } from "../../api/types.gen";
-import { cachedJob, finished } from "../../data/core";
+import type {
+  ChatTrailStepWritten,
+  StoreJob,
+  StoreMedia,
+  StudioRequest,
+} from "../../api/types.gen";
+import type { Pages } from "../../data/cache/lists";
+import { cachedJob, finished, keys } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
@@ -23,6 +29,8 @@ export type Pending = {
   key: number;
   /** The trail it joins, whichever one shows. */
   trail: string;
+  /** The newest job known as it was sent, which its own come after. */
+  after: number;
   /** Whether Studio is still writing its prompt, before it has any jobs. */
   writing: boolean;
   prompt: string;
@@ -140,6 +148,16 @@ export function leaveTrail(ref: string) {
   if (ref === trail()) show(fresh());
 }
 
+/** The newest job this page knows of that may be of a trail: one under way, or one whose results it lists. */
+const newestJob = (ref: string) =>
+  Math.max(
+    0,
+    ...(queryClient.getQueryData<StoreJob[]>(keys.queueJobs) ?? []).map((job) => job.id),
+    ...(
+      queryClient.getQueryData<Pages<StoreMedia>>(keys.media(trailSteps(ref)))?.pages ?? []
+    ).flatMap((page) => (page.items ?? []).map((m) => m.jobId ?? 0)),
+  );
+
 const MAX_VARIATIONS = 8;
 /** A varied step's name: what was typed, as an instruction. */
 const varyTitle = (typed: string) =>
@@ -173,6 +191,7 @@ export async function sendStep(
   const step: Pending = {
     key,
     trail: ref,
+    after: newestJob(ref),
     writing,
     prompt: mode.varying || typed,
     change: mode.varying ? varyTitle(typed.trim()) : undefined,

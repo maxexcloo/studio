@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
-import { play, releaseVideo } from "../lib/play";
+import { play, playOn, releaseVideo } from "../lib/play";
 import { attached } from "../lib/ref";
 import { watchSeen } from "../lib/seen";
 import { saveSound, sound } from "../lib/sound";
@@ -79,12 +79,12 @@ export function Clip(props: {
         }}
         onCanPlay={() => {
           // WebKit can silently drop an initial play() called before metadata arrives.
-          if (untrack(on) && !untrack(framed) && video.paused) play(video);
+          if (untrack(on) && !untrack(framed)) playOn(video);
         }}
         onError={() => {
           if (!props.media.lost || !video.src.startsWith("blob:")) return;
           video.src = props.media.lost();
-          if (untrack(on)) play(video);
+          if (untrack(on)) playOn(video);
         }}
         // Clear until its first frame plays, showing the card's still: WebKit can paint a blank frame first.
         class={[

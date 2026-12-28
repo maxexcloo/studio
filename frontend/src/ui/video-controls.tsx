@@ -2,7 +2,7 @@ import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { duration } from "../lib/format";
-import { play, playWhileSeen } from "../lib/play";
+import { play, playWhileSeen, stop } from "../lib/play";
 import { withKeys } from "../lib/shortcuts";
 import { doubleTapper, TAP_SLOP } from "../lib/taps";
 import { Icon } from "./icon";
@@ -77,8 +77,11 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
     loaded,
     toggle: () => {
       const v = video();
-      if (v?.paused) play(v);
-      else v?.pause();
+      if (!v) return;
+      // By what its button says, as a start under way or lost leaves the video itself saying otherwise.
+      if (!playing()) return play(v);
+      stop(v);
+      setPlaying(false);
     },
     seek: (to: number) => {
       const v = video();
@@ -152,7 +155,7 @@ export function VideoControls(props: {
     if (pausing || seeking) return;
     if (!v.paused) {
       pausing = true;
-      return v.pause();
+      return stop(v);
     }
     if (next === undefined) return;
     const to = next;

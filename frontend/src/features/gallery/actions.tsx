@@ -223,7 +223,7 @@ export function useItemActions(options: Options = {}) {
               id: "project",
               group: "discover" as const,
             })),
-            ...(character && character.items ? [character] : []),
+            ...(character ? [character] : []),
             ...(hasPlugin(me, "chat")
               ? [
                   {
@@ -235,8 +235,6 @@ export function useItemActions(options: Options = {}) {
                   },
                 ]
               : []),
-            // With nobody saved it is New Character…, after Chat About This.
-            ...(character && !character.items ? [character] : []),
             // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
             ...menus
               .discover(m)

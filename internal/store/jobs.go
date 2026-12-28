@@ -746,7 +746,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		}
 		ids := make([]int64, 0, len(results))
 		for i := range results {
-			results[i].AccountID = j.AccountID
+			results[i].AccountID, results[i].JobID = j.AccountID, &j.ID
 			results[i].ParentID, results[i].Characters = parent, shown
 			if typed != "" {
 				if results[i].Prompt != typed {
