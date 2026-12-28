@@ -165,7 +165,7 @@ final class SectionedLayout: GridLayout {
     /// The nearest tile an arrow points at. The system's own arrows change column among tiles of mixed heights.
     func beside(_ path: IndexPath, _ key: NSEvent.SpecialKey) -> IndexPath? {
       guard let from = frame(at: path) else { return nil }
-      let near = paths(from: from.minY - 4000, to: from.maxY + 4000).compactMap { path in frame(at: path).map { (path: path, frame: $0) } }
+      let near = paths(from: from.minY - 4000, to: from.maxY + 4000).compactMap { path in frame(at: path).map { (path, $0) } }
         .filter { _, next in
           switch key {
           case .upArrow: next.maxY <= from.minY && next.minX < from.maxX && next.maxX > from.minX
@@ -175,7 +175,7 @@ final class SectionedLayout: GridLayout {
           }
         }
       func far(_ next: CGRect) -> Double { hypot(next.midX - from.midX, next.midY - from.midY) }
-      return near.min { far($0.frame) < far($1.frame) }?.path
+      return near.min { far($0.1) < far($1.1) }?.0
     }
   #endif
 }
