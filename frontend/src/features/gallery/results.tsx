@@ -251,10 +251,6 @@ export function Results(props: {
   const shown = () =>
     desktop() ? page() === galleryPage(props.kind) : props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 1 && byDay(c());
-  const scrubberDays = createMemo(() => {
-    const days = props.days ?? [];
-    return c().sort === "oldest" ? [...days].reverse() : days;
-  });
   const moreDealt = () => {
     if (dealt.hasNextPage && !dealt.isFetchingNextPage) void dealt.fetchNextPage();
   };
@@ -455,7 +451,7 @@ export function Results(props: {
       <Show when={scrubbing()}>
         <Loading fallback={null}>
           <Scrubber
-            days={scrubberDays()}
+            days={props.days ?? []}
             scroller={props.scroller}
             shown={shown()}
             place={(top) => grid?.place(top)}

@@ -202,10 +202,10 @@ test("Clicking the date scrubber's track lands on the day there with the oldest 
   await expect(gallery.getByRole("button", { name: /^All\b/ })).toBeVisible();
   await expect(gallery.getByRole("button", { name: /^Found\b/ })).toHaveCount(0);
 
-  // The track keeps the newest day at its top, so the same day is under the pointer; it lands at
-  // the top of the list, with the older days paging in above it.
+  // The track follows the list, the oldest day at its top; the day under the pointer lands at the
+  // top of the list, with the older days paging in above it.
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
-  expect(day).toBe(sydney(items[24 * 15]!.createdAt));
+  expect(day).toBe(sydney(items[(39 - 24) * 15]!.createdAt));
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
   await landsAtTop(gallery, heading);
 });
