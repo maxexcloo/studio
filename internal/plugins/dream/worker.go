@@ -148,16 +148,19 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 // for, as the cloud's refusal moves it, is withdrawn: its sides would no longer differ as planned.
 // A character is ready with all its pictures alone (characterStep makes them in turn).
 func (s *service) reconcile(ctx context.Context, account int64) error {
-	if err := s.rerun(ctx, account); err != nil {
+	tried, err := s.rerun(ctx, account)
+	if err != nil {
 		return err
 	}
+	seen, _ := json.Marshal(tried)
 	type change struct {
 		ID      int64
 		Status  string
 		Project bool
 	}
 	var changes []change
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		// A member that failed since rerun looked waits for its next pass.
 		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards AS c
 		  SET status=CASE WHEN c.source='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.fallback!='') THEN 'withdrawn'
@@ -168,13 +171,14 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was stopped')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')
-		  WHERE c.account_id=? AND c.status='generating'
+		  WHERE c.account_id=?1 AND c.status='generating'
 		    AND (c.source!='character' OR (SELECT count(DISTINCT d.label) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		        WHERE d.card_id=c.id AND d.active=1 AND j.status='done')=c.members)
 		    AND NOT EXISTS (
 		        SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		        WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('queued','running','cancelling'))
-		  RETURNING id,status,project_id IS NOT NULL`, account)
+		        WHERE d.card_id=c.id AND d.active=1 AND (j.status IN ('queued','running','cancelling')
+		          OR j.status='failed' AND j.temporary=1 AND d.rerun<iif(c.source='comparison',1,2) AND j.id NOT IN (SELECT value FROM json_each(?2))))
+		  RETURNING id,status,project_id IS NOT NULL`, account, string(seen))
 		if err != nil {
 			return err
 		}
@@ -205,7 +209,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 // its place on the card, while Dream runs and today's allowance has room. One that fails again, or
 // whose model couldn't load (radiance.LoadFailed), runs a last time on the closest working model
 // Dream may use; a comparison's side keeps its model.
-func (s *service) rerun(ctx context.Context, account int64) error {
+func (s *service) rerun(ctx context.Context, account int64) (tried []int64, err error) {
 	type member struct {
 		Card, Job  int64
 		Label      string
@@ -213,7 +217,7 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 		Reruns     int
 	}
 	var failed []member
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,c.source='comparison',d.rerun FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun<iif(c.source='comparison',1,2)
 			AND j.status='failed' AND j.temporary=1`, account)
@@ -227,15 +231,19 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 		})
 		return err
 	})
+	tried = make([]int64, len(failed))
+	for i, m := range failed {
+		tried[i] = m.Job
+	}
 	if err != nil || len(failed) == 0 {
-		return err
+		return tried, err
 	}
 	a, err := s.Store.EnabledAccount(ctx, account)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return tried, nil
 	}
 	if err != nil {
-		return err
+		return tried, err
 	}
 	for _, m := range failed {
 		old, err := s.Store.JobRequest(ctx, account, m.Job)
@@ -255,14 +263,14 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 			err = s.readmit(ctx, a, m.Card, m.Label, reruns, old)
 		}
 		if err != nil && ctx.Err() != nil {
-			return ctx.Err()
+			return tried, ctx.Err()
 		}
 		// A member Studio can't run again now stays failed with the card.
 		if err != nil && !errors.Is(err, errConflict) {
 			slog.Warn("Dream could not run a failed member again", "card", m.Card, "job", m.Job, "error", err)
 		}
 	}
-	return nil
+	return tried, nil
 }
 
 // readmit queues a failed member's job again in its place on its card, as its reruns-th rerun.

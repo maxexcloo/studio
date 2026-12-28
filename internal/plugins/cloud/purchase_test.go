@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -58,8 +59,20 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 				t.Fatal(err)
 			}
 			job = settle(t, db, job)
-			// A retry would start within a millisecond.
-			time.Sleep(200 * time.Millisecond)
+			if test.submits == 1 {
+				// A retry would start within a millisecond.
+				time.Sleep(200 * time.Millisecond)
+			} else {
+				for deadline := time.Now().Add(20 * time.Second); submits.Load() < test.submits && time.Now().Before(deadline); {
+					time.Sleep(10 * time.Millisecond)
+				}
+				// The retry is a job of its own, in the first one's place.
+				jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+				if err != nil || len(jobs) != 1 {
+					t.Fatalf("the retry's job: %+v %v", jobs, err)
+				}
+				job = settle(t, db, jobs[0])
+			}
 			if submits.Load() != test.submits || job.Status != "failed" || job.Error != test.error {
 				t.Fatalf("%d submits ended %s (%q), want %d and failed (%q)", submits.Load(), job.Status, job.Error, test.submits, test.error)
 			}
