@@ -324,8 +324,9 @@ final class LibraryTests: XCTestCase {
     app.launch()
     app.buttons["Library"].firstMatch.tap()
     tap("Share Links")
-    XCTAssert(app.buttons["Revoke Link…"].firstMatch.waitForExistence(timeout: 10))
-    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Shared '")).firstMatch.tap()
+    let shared = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Chat · Shared '")).firstMatch
+    XCTAssert(shared.waitForExistence(timeout: 10))
+    shared.tap()
     pause()
     keep("shared-chat")
   }
@@ -478,16 +479,19 @@ final class LibraryTests: XCTestCase {
   func testShares() {
     open("Library")
     tap("Share Links")
-    let revoke = app.buttons["Revoke Link…"].firstMatch
-    XCTAssert(revoke.waitForExistence(timeout: 10))
+    let links = app.buttons.matching(NSPredicate(format: "label CONTAINS ' · Shared '"))
+    let chat = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Chat · Shared '")).firstMatch
+    XCTAssert(chat.waitForExistence(timeout: 10))
     keep("shares")
-    let before = app.buttons.matching(identifier: "Revoke Link…").count
+    let before = links.count
+    chat.press(forDuration: 1)
     tap("Update Link")
     pause()
-    revoke.tap()
+    chat.press(forDuration: 1)
+    tap("Revoke Link…")
     tap("Revoke Link")
     pause()
-    XCTAssertEqual(app.buttons.matching(identifier: "Revoke Link…").count, before - 1)
+    XCTAssertEqual(links.count, before - 1)
     keep("shares-after")
   }
 
