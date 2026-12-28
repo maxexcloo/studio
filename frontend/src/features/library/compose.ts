@@ -1,7 +1,17 @@
+import { flush } from "solid-js";
+
 import type { LibraryEntry } from "../../api/types.gen";
-import { loraStrength } from "../../data/models";
-import { useModels } from "../../queries/models";
-import { draft, switchKind, updateDraft, type Kind } from "../composer/draft";
+import { canRun, firstReady, loraStrength } from "../../data/models";
+import { offered, useMediaModels, useModels } from "../../queries/models";
+import { useWorkDefaults } from "../../queries/settings";
+import {
+  chooseModel,
+  composer,
+  draft,
+  type Kind,
+  switchKind,
+  updateDraft,
+} from "../composer/draft";
 import { dataOf } from "./parts";
 
 /** Whether Use in Composer means something for the record. */
@@ -18,13 +28,37 @@ export function useLoraKind() {
   };
 }
 
-/** Use in Composer: a LoRA joins the stack of the draft its family makes. */
-export function useInComposer(e: LibraryEntry, kind?: Kind) {
-  if (kind) switchKind(kind);
-  if (draft().loras.some((l) => l.name === e.id)) return;
-  updateDraft({
-    loras: [...draft().loras, { name: e.id, strength: loraStrength(dataOf(e)), enabled: true }],
-  });
+/**
+ * Use in Composer: a LoRA joins the stack of the draft its family makes, turned on, and the draft
+ * moves to a model that takes it where its own doesn't.
+ */
+export function useLoraInComposer() {
+  const kindOf = useLoraKind(),
+    local = useModels(),
+    models = useMediaModels(),
+    work = useWorkDefaults();
+  return (e: LibraryEntry) => {
+    const kind = kindOf(e);
+    if (kind) {
+      const { family } = dataOf(e);
+      const usual = work.isSuccess ? work.data[`${kind}Model`] : undefined;
+      const own = composer[kind].model || usual;
+      const takers = offered(models.loaded(kind), own).filter(
+        (m) => m.caps.loras && local.data?.find((x) => x.id === m.id)?.family === family,
+      );
+      const ready = takers.filter(canRun);
+      const to = ready.find((m) => m.id === usual) ?? firstReady(ready);
+      switchKind(kind);
+      flush();
+      if (to && !takers.some((m) => m.id === own)) chooseModel(to);
+    }
+    const { loras } = draft();
+    updateDraft({
+      loras: loras.some((l) => l.name === e.id)
+        ? loras.map((l) => (l.name === e.id ? { ...l, enabled: true } : l))
+        : [...loras, { name: e.id, strength: loraStrength(dataOf(e)), enabled: true }],
+    });
+  };
 }
 
 /** Use in Composer for a model: the composer for its output with it chosen. */

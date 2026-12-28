@@ -28,7 +28,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
-import { usable, useInComposer, useLoraKind } from "./compose";
+import { usable, useLoraInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
 import { importRecords, readRecords } from "./import-records";
 import { unreviewed, waiting } from "./review";
@@ -92,7 +92,7 @@ export function useRecordMenu() {
   const remove = useDeleteItem();
   const save = useSaveItem();
   const mark = useMarkReviewed();
-  const kindOf = useLoraKind();
+  const inComposer = useLoraInComposer();
   return (
     e: LibraryEntry,
     extra: MenuItem[] = [],
@@ -129,7 +129,7 @@ export function useRecordMenu() {
       });
     const compose = usable(e)
       ? () => {
-          useInComposer(e, kindOf(e));
+          inComposer(e);
           navigate("/create");
         }
       : use;

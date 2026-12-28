@@ -1,4 +1,14 @@
-import { Download, ExternalLink, Film, ImageDown, Images, Layers, Library, User } from "lucide";
+import {
+  Download,
+  ExternalLink,
+  Film,
+  ImageDown,
+  Images,
+  Layers,
+  Library,
+  User,
+  WandSparkles,
+} from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
 import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
@@ -336,6 +346,10 @@ const sampleImports = (m: Model, v: CivitaiModelVersion, handoff: Handoff): Exte
       ]
     : [];
 
+/** The installed LoRA a model is here; a listing may not say which version, so its own page finds its record too. */
+const installedOf = (m: Model, v: CivitaiModelVersion, mine: Mine) =>
+  mine.lora(v.libraryId)?.installed ? v.libraryId : mine.installed(m.id)?.id;
+
 /** A model's main action, as its viewer's bar leads with it: where it is in the Library, or installing or updating it. */
 function modelMain(
   m: Model,
@@ -349,8 +363,7 @@ function modelMain(
     install: (version: number | { id: number; replaces: string }) => void;
   },
 ): ExternalAction | undefined {
-  // A listing may not say which version is here, so the model's own page finds its record too.
-  const here = on.mine.lora(v.libraryId)?.installed ? v.libraryId : on.mine.installed(m.id)?.id;
+  const here = installedOf(m, v, on.mine);
   const old = (m.modelVersions ?? []).find(
     (o) => o.id !== v.id && o.baseModel === v.baseModel && on.mine.lora(o.libraryId)?.installed,
   );
@@ -372,16 +385,18 @@ function modelMain(
   };
 }
 
-/** What a model leads with, in its tile's menu and its page's bar: its main action, then Recreate from its first sample. */
+/** What a model leads with in its tile's menu: its main action, Use in Composer once installed, then Recreate from its first sample. */
 export function modelActs(
   m: Model,
   v: CivitaiModelVersion,
   on: Parameters<typeof modelMain>[2],
 ): ExternalAction[] {
   const main = modelMain(m, v, on);
+  const use = on.handoff.useLora(installedOf(m, v, on.mine));
   const recreate = USES.find((u) => u.use === "recreate")!;
   return [
     ...(main ? [main] : []),
+    ...(use ? [{ label: "Use in Composer", icon: WandSparkles, run: use }] : []),
     ...(v.images?.[0]?.id
       ? [
           {
