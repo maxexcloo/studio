@@ -29,14 +29,12 @@ const SECTIONS = [
 const title = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true, level: 2 });
 
-test("Every settings section opens at its own address, administrators included @shared", async ({
-  page,
-}) => {
-  for (const [id, name] of SECTIONS) {
+// A test each, as loading every page in one outlasts its time on a busy runner.
+for (const [id, name] of SECTIONS)
+  test(`The settings section at ${id} opens at its own address @shared`, async ({ page }) => {
     await open(page, `/${id}`);
-    await expect(title(page, name), `${id} shows its heading`).toBeVisible();
-  }
-});
+    await expect(title(page, name)).toBeVisible();
+  });
 
 test("Dream's menu opens its settings beside its records, and closing them returns to Dream @shared", async ({
   page,
