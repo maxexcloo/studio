@@ -133,7 +133,7 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
 "resolution":{` + plugin.Enum(slices.Concat(clipResolutions, imageTiers)...) + `,"description":"Native video scale or higher image resolution (where supported)."},
 "dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
-"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple)."},
+"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple; a video gets the nearest size its model makes)."},
 "seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
 "steps":{"type":"integer","minimum":1,"description":"Sampling steps; omit for model default."},

@@ -18,7 +18,7 @@ import { Reveal } from "../../ui/reveal";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { ASPECTS as SHAPES, dimensions, tiers } from "../composer/profile";
+import { askedSize, dimensions, ASPECTS as SHAPES, tiers } from "../composer/profile";
 import { ASPECTS, RANGES, type LimitNames } from "./limits";
 
 const KINDS = ["image", "video"] as const;
@@ -113,10 +113,10 @@ export function ProjectLimits(props: {
   const sizes = (kind: Kind): MenuItem[] =>
     tiers(kind).map((t) => {
       const items = SHAPES[kind]
-        .map((a) => dimensions(a, t.pixels))
+        .map((a) => ({ ...dimensions(a, t.pixels), aspect: a }))
         .filter((d) => !chosen(kind).includes(`${d.w}x${d.h}`))
         .map((d) => ({
-          label: d.label,
+          label: kind === "video" ? d.aspect : d.label,
           onSelect: () => setSizes(kind, [...chosen(kind), `${d.w}x${d.h}`]),
         }));
       return { label: t.name, items, disabled: !items.length };
@@ -197,7 +197,7 @@ export function ProjectLimits(props: {
           <NameChips
             label={kind === "image" ? "Image Resolutions" : "Video Resolutions"}
             value={chosen(kind)}
-            name={(s) => s.replace("x", " × ")}
+            name={(s) => askedSize(kind, s)}
             onChange={(v) => setSizes(kind, v)}
           >
             <Menu

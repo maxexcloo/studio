@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -248,6 +249,8 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	var refused string
 	if upscaler {
 		size, refused = upscaleVideo(capabilities, fields, parts)
+	} else {
+		_, _, refused = Canvas(fields)
 	}
 	switch {
 	case refused == "" && !validPriority(fields["priority"]):
@@ -288,6 +291,58 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 		v.mu.Unlock()
 		respond(w, http.StatusOK, job)
 	}
+}
+
+// The sizes of the fake's video models, as Radiance's current ones: sides in steps of canvasStep, at
+// most canvasArea pixels and 4:1, from canvasEdge on the short side when a target names none.
+const (
+	canvasStep = 32
+	canvasEdge = 768
+	canvasArea = 1344 * canvasEdge
+)
+
+// Canvas is the size of the clip a video request asks for by its size, or by its target's aspect_ratio
+// and short_edge, and why Radiance would refuse it. The clip served stays the fixture's own.
+func Canvas(fields map[string]any) (width, height int, refused string) {
+	target, _ := fields["target"].(map[string]any)
+	if text, ok := fields["target"].(string); ok && json.Unmarshal([]byte(text), &target) != nil {
+		return 0, 0, "target: expected an object"
+	}
+	aspect, shaped := target["aspect_ratio"]
+	edge, edged := target["short_edge"]
+	if size, sized := fields["size"]; sized {
+		if n, _ := fmt.Sscanf(fmt.Sprint(size), "%dx%d", &width, &height); n != 2 || width <= 0 || height <= 0 {
+			return 0, 0, "size: expected WIDTHxHEIGHT"
+		}
+		if shaped || edged {
+			return 0, 0, "size: give size or target's aspect_ratio and short_edge, not both"
+		}
+		if width%canvasStep != 0 || height%canvasStep != 0 || width*height > canvasArea || max(width, height) > 4*min(width, height) {
+			return 0, 0, fmt.Sprintf("size: %dx%d is not a size this model makes", width, height)
+		}
+		return width, height, ""
+	}
+	w, h, short := 1344.0, 768.0, float64(canvasEdge)
+	if shaped {
+		if n, _ := fmt.Sscanf(fmt.Sprint(aspect), "%g:%g", &w, &h); n != 2 || w <= 0 || h <= 0 {
+			return 0, 0, "target: aspect_ratio must be w:h (16:9) or auto"
+		}
+	}
+	if edged {
+		var whole bool
+		if short, whole = edge.(float64); !whole || short < 1 || short != math.Floor(short) {
+			return 0, 0, "target: short_edge must be a positive whole number of pixels"
+		}
+	}
+	if max(w, h) > 4*min(w, h) {
+		return 0, 0, "target: the aspect ratio may be at most 4:1 either way"
+	}
+	scale := short / min(w, h)
+	if area := w * h * scale * scale; area > canvasArea {
+		scale *= math.Sqrt(canvasArea / area)
+	}
+	side := func(v float64) int { return max(canvasStep, int(math.RoundToEven(v*scale/canvasStep))*canvasStep) }
+	return side(w), side(h), ""
 }
 
 func (v *videoJobs) list(w http.ResponseWriter, _ *http.Request) {

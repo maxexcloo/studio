@@ -1242,6 +1242,7 @@ var refusedSettings = map[string]string{
 	"num_inference_steps": "This model doesn't take that step count",
 	"scheduler":           "This model doesn't take that scheduler",
 	"size":                "This model doesn't make that size — try another size",
+	"target":              "This model doesn't make that shape — try another shape",
 }
 
 // responseReason words an error Radiance answered with.

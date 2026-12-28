@@ -263,7 +263,7 @@ func again(old store.Job) store.Job {
 }
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
-// memory for, and archives the original. Admitting it rounds the size to the model's multiple.
+// memory for, and archives the original. The size is rounded to one the model makes.
 func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (store.Job, error) {
 	if err := q.letGo(ctx, a.ID, id); err != nil {
 		return store.Job{}, err

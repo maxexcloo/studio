@@ -250,8 +250,7 @@ func TestAJobMovingToAnotherModelTakesASizeThatModelMakes(t *testing.T) {
 		card       radiance.Model
 		give, want string
 	}{
-		{video, `{"size":"1920x1088"}`, `{"target":{"aspect_ratio":"30:17"}}`},
-		{video, `{"size":"1280x720","target":{"duration_seconds":5}}`, `{"target":{"aspect_ratio":"16:9","duration_seconds":5}}`},
+		{video, `{"size":"1920x1088"}`, `{"size":"1920x1088"}`},
 		{video, `{"prompt":"a gum tree"}`, `{"prompt":"a gum tree"}`},
 		{image, `{"size":"2048x2048"}`, `{"size":"1024x1024"}`},
 		{image, `{"size":"768x512"}`, `{"size":"768x512"}`},

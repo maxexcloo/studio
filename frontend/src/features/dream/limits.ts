@@ -1,4 +1,5 @@
 import type { DreamCast, DreamConstraints } from "../../api/types.gen";
+import { askedSize } from "../composer/profile";
 
 /** The shapes a project may keep to. */
 export const ASPECTS: Record<string, string> = {
@@ -42,7 +43,7 @@ export function limitBadges(c: DreamConstraints, names: LimitNames) {
     ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((id) => `LoRA ${names.lora(id)}`)),
     ...(c.aspects ?? []).map((a) => ASPECTS[a] ?? a),
     ...(c.resolutions?.image ?? []),
-    ...(c.resolutions?.video ?? []),
+    ...(c.resolutions?.video ?? []).map((size) => askedSize("video", size)),
     ...(c.transparent === undefined ? [] : [c.transparent ? "Transparent" : "Opaque"]),
     ...RANGES.flatMap(range),
   ];

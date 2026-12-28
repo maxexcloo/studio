@@ -49,9 +49,10 @@ func (v Video) Failure() error {
 // StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so
 // a request carrying them (FilePart, as data URLs) goes as a multipart form and any other as JSON.
 // Radiance answers once the model has loaded, which can wait behind other work on its GPUs, so
-// the call waits as long as ctx allows.
+// the call waits as long as ctx allows. A size goes as framed says, whoever asked for it.
 func (c *Client) StartVideo(ctx context.Context, request map[string]json.RawMessage) (Video, error) {
 	ctx = context.WithValue(ctx, patientKey{}, true)
+	request = framed(request)
 	var v Video
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(request)), FilePart) {
 		payload, err := json.Marshal(request)
@@ -66,6 +67,38 @@ func (c *Client) StartVideo(ctx context.Context, request map[string]json.RawMess
 	}
 	body, err := c.send(ctx, http.MethodPost, "/v1/videos", contentType, payload)
 	return v, decodeBody(body, err, &v)
+}
+
+// framed is a video request with its size as a target of the same shape and short side. A video
+// model takes only sizes in steps its card doesn't state, and refuses the rest; from a target it
+// rounds to its own nearest size, at most its largest. A size it does make comes back as it was.
+func framed(request map[string]json.RawMessage) map[string]json.RawMessage {
+	var size string
+	_ = json.Unmarshal(request["size"], &size)
+	width, height := Size(size)
+	if width <= 0 || height <= 0 {
+		return request
+	}
+	target := map[string]json.RawMessage{}
+	_ = json.Unmarshal(request["target"], &target)
+	if target == nil || target["aspect_ratio"] != nil || target["short_edge"] != nil {
+		// Radiance refuses a clip framed twice.
+		return request
+	}
+	target["aspect_ratio"], _ = json.Marshal(Aspect(width, height))
+	target["short_edge"], _ = json.Marshal(min(width, height))
+	sent := maps.Clone(request)
+	delete(sent, "size")
+	sent["target"], _ = json.Marshal(target)
+	return sent
+}
+
+// Aspect is a shape as Radiance's w:h, in lowest terms.
+func Aspect(width, height int) string {
+	d := width
+	for r := height; r != 0; d, r = r, d%r {
+	}
+	return fmt.Sprintf("%d:%d", width/d, height/d)
 }
 
 // FilePart reports whether a video request field is one Radiance reads only as a file part.

@@ -4,6 +4,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { strengthFirst } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
+import { askedSize } from "../composer/profile";
 
 /** What a job was sent with (prompt, negative prompt, settings and references) and a plain failure note. */
 export function Sent(props: { job: StoreJob }) {
@@ -21,7 +22,8 @@ export function Sent(props: { job: StoreJob }) {
     return [
       s.count && s.count > 1 && `${s.count} Images`,
       s.aspectRatio,
-      s.size?.replace("x", " × "),
+      // A cloud clip is made in the shape it names; the size beside it is for a local model it may move to.
+      !(props.job.kind === "video" && s.aspectRatio) && s.size && askedSize(props.job.kind, s.size),
       s.seconds && `${s.seconds} s`,
       s.steps && `${s.steps} Steps`,
       s.seed && `Seed ${s.seed}`,

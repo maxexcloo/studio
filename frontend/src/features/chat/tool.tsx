@@ -18,6 +18,7 @@ import { Icon } from "../../ui/icon";
 import { Highlighted } from "../../ui/markdown-code";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
+import { askedSize } from "../composer/profile";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { isHeld, Own, thread } from "./ask";
@@ -387,10 +388,8 @@ function Generation(props: {
     if (running()) return `${doing} ${what}`;
     return failed() ? `${what} Failed` : `${done} ${what}`;
   };
-  const shape = () => {
-    const s = known()[0]?.requestSummary;
-    return s?.aspectRatio ?? s?.size?.replace("x", " × ") ?? inputs()?.aspect;
-  };
+  const shape = ({ kind, requestSummary: s }: StoreJob) =>
+    s?.aspectRatio ?? (s?.size && askedSize(kind, s.size));
   const detail = () =>
     [
       props.outcome.person && "Run by You",
@@ -399,7 +398,7 @@ function Generation(props: {
           ? known().map((j) => name(j.model))
           : [inputs()?.model && name(inputs()!.model)],
       ),
-      shape(),
+      known().map(shape)[0] ?? inputs()?.aspect,
     ]
       .filter(Boolean)
       .join(" · ");

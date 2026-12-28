@@ -106,8 +106,8 @@ export function SizeChip() {
   const choices = () => (sizes.current()?.cloud ? resolutions(sizes.current()!, draft()) : []);
   const resolution = () =>
     draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
-  // The chip reads the size's aspect, then its tier where the model offers one, else its long side;
-  // unset, the model's own size's.
+  // The chip reads the size's aspect, then its tier where the model offers one, else a clip's short
+  // side or a picture's long one; unset, the model's own size's.
   const summary = () => {
     if (sizes.reference()) return `Reference · ${sizes.reference()}`;
     const { w, h } = parse(sizes.size());
@@ -120,7 +120,7 @@ export function SizeChip() {
         ? sizes.tier()
         : undefined;
     if (!w && !tier) return "Default Size";
-    return `${w ? aspectOf(w, h, sizes.current()?.cloud ? sizes.aspects() : undefined) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
+    return `${w ? aspectOf(w, h, sizes.current()?.cloud ? sizes.aspects() : undefined) : draft().aspect} · ${tier ? resolutionLabel(tier) : composer.kind === "video" ? `${Math.min(w, h)}p` : Math.max(w, h)}`;
   };
   return (
     <PickerChip
@@ -226,7 +226,12 @@ function SizePicker(props: {
                       <Shape aspect={a} />
                     </span>
                   }
-                  hint={current()?.cloud ? undefined : own().replace("x", " × ")}
+                  // A clip is made at its model's nearest size, whose pixels only the file can tell.
+                  hint={
+                    current()?.cloud || caps().kind === "video"
+                      ? undefined
+                      : own().replace("x", " × ")
+                  }
                   onClick={() => {
                     pick(a, current()?.cloud ? undefined : tier());
                     props.close();
@@ -245,6 +250,7 @@ function SizePicker(props: {
 
 /** A width and height of one's own, applied as typed once both make a size the model takes. */
 function CustomSize(props: { caps: QueueCapabilities; size: string }) {
+  const video = () => props.caps.kind === "video";
   // What is being typed; the size it was rounded to shows once the field is left.
   const [typed, setTyped] = createSignal<{ w?: string; h?: string }>({});
   const now = () => {
@@ -282,11 +288,14 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
               onBlur={() => setTyped({})}
               onKeyDown={(e) => step(side, e)}
               inputmode="numeric"
-              placeholder={`Multiple of ${props.caps.sizeMultiple ?? 16}`}
+              placeholder={video() ? "Pixels" : `Multiple of ${props.caps.sizeMultiple ?? 16}`}
             />
           )}
         </For>
       </div>
+      <Show when={video()}>
+        <p class="text-xs text-muted">Made at the model's nearest size.</p>
+      </Show>
     </div>
   );
 }
