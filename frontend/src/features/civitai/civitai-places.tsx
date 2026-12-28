@@ -1,81 +1,85 @@
 import { BookmarkPlus, Pencil, Plus, Trash2 } from "lucide";
+import { createMemo } from "solid-js";
 
-import {
-  useCivitaiPages,
-  useDeleteCivitaiList,
-  useDeleteCivitaiPage,
-  useSaveCivitaiList,
-  useSaveCivitaiPage,
-} from "../../queries/civitai";
-import { ready } from "../../queries/client";
+import { useDeleteCivitaiList, useSaveCivitaiList } from "../../queries/civitai";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, titled } from "../browse/place-menu";
-import { followAction, type Following } from "./civitai-following";
 import type { Saved } from "./civitai-lists";
 import {
   type Filter,
   isMedia,
-  openPath,
-  SEARCHED,
+  openSaved,
+  openSearch,
+  openSearchOf,
+  searchHolds,
+  searchToSave,
   setView,
   showOnly,
   view,
 } from "./civitai-options";
+import { save, saveAction, unsave, type SavedPlaces } from "./civitai-saved-places";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Where Civitai is looking, for the kind shown, laid out as the gallery's Show: the current place
- * and its actions, All, the creators followed and what was liked, then its collections and saved
- * searches, making a place, and deleting the current collection or search last.
+ * Where Civitai is looking, laid out as the gallery's Show: the current place and its actions, All,
+ * what the creators followed made and what was liked, then its collections and the creators, models
+ * and searches saved, which open under any kind, making a place, and deleting the current collection
+ * or search last.
  */
 export function useCivitaiPlace(props: {
   saved: Saved;
-  following: Following;
-  /** The listing on screen as a search to save, where it can be. */
-  listing: () => { name: string; path: string } | undefined;
+  places: SavedPlaces;
+  /** Opens a model's own page, as its place does under Models. */
+  onModel: (model: { id: number; name: string }) => void;
 }) {
-  const pages = useCivitaiPages();
   const hides = useHides("civitai");
-  const savePage = useSaveCivitaiPage(),
-    removePage = useDeleteCivitaiPage(),
-    saveList = useSaveCivitaiList(),
+  const saveList = useSaveCivitaiList(),
     removeList = useDeleteCivitaiList();
-  // Each tab lists the searches saved of its kind.
-  const searches = () => (ready(pages) ?? []).filter((p) => p.path.startsWith(`/${view.tab}?`));
-  const search = () => searches().find((p) => p.path === props.listing()?.path);
+  const search = createMemo(() => openSearchOf(props.places.searches()));
   const list = () => (view.saved ? props.saved.lists().find((l) => l.id === view.list) : undefined);
-  // A model's images or videos, as More Images lists them.
-  const model = () => (isMedia() ? (view.post ?? view.version ?? view.model)?.name : undefined);
-  const all = () => !view.following && !view.saved && !view.creator && !model() && !search();
-  const visiting = () =>
-    view.saved || view.following || search() ? undefined : (model() ?? (view.creator || undefined));
+  const listing = () => !view.saved && !view.following;
+  // One model's own, saved or as More Images lists them, else a version's or post's.
+  const part = () => (isMedia() ? (view.post ?? view.version)?.name : undefined);
+  const model = () => {
+    const own = listing() && !search() && !part() ? view.model : undefined;
+    return own && (props.places.models().find((m) => m.key === String(own.id))?.name ?? own.name);
+  };
+  const creator = () => (listing() && !search() && !part() && !view.model ? view.creator : "");
+  const all = () => listing() && !view.creator && !view.model && !part() && !search();
+  const visiting = () => {
+    if (!listing() || search()) return undefined;
+    if (part()) return part();
+    if (model()) return props.places.has("model", String(view.model!.id)) ? undefined : model();
+    return creator() && !props.places.has("creator", creator()) ? creator() : undefined;
+  };
   const title = () =>
     view.saved
       ? (list()?.name ?? "Liked")
       : view.following
         ? "Following"
-        : (model() ?? search()?.name ?? (view.creator || "All"));
+        : (search()?.name ?? part() ?? model() ?? (creator() || "All"));
 
-  /** Whether the title already says what a filter does: a creator's own place, or all a saved search holds. */
+  /** Whether the title already says what a filter does: a creator's own place, or what a saved search holds. */
   const tells = (key: Filter) =>
-    !view.saved &&
-    !view.following &&
-    !model() &&
-    (search() ? SEARCHED.includes(key) : key === "creator");
+    search() ? searchHolds(search()!.key, key) : key === "creator" && !!creator();
 
-  const nameSearch = (page: { id: string; name: string; path: string }, saved: boolean) =>
+  const nameSearch = (of: { key: string; name: string }, saved: boolean) =>
     askText({
       title: saved ? "Rename Search" : "Save Search",
       label: "Name",
       action: saved ? "Rename" : "Save",
-      initial: page.name,
-      refuse: taken(ready(pages) ?? [], saved ? page.name : undefined),
-      run: (name) => void savePage.mutate({ ...page, name }).catch(() => {}),
+      initial: of.name,
+      refuse: taken(props.places.searches(), saved ? of.name : undefined),
+      run: (name) => {
+        save("search", of.key, name);
+        // Its tag goes by name under Models, so the search stays open there.
+        if (!saved && isMedia()) setView({ tag: view.mediaTag?.name ?? "" });
+      },
     });
   const nameList = (of?: { id: number; name: string }) =>
     askText({
@@ -91,31 +95,9 @@ export function useCivitaiPlace(props: {
           .catch(() => {}),
     });
 
-  const following = (): MenuItem => {
-    const names = props.following.names();
-    const row = {
-      label: "Following",
-      checked: view.following || props.following.has(view.creator),
-      onSelect: () => showOnly({ tab: view.tab, following: true }),
-    };
-    // Clicking Following opens Newest From All directly; the chevron opens individual creators.
-    return names.length
-      ? {
-          ...row,
-          split: true,
-          items: byLabel(
-            names.map((name) => ({
-              label: name,
-              checked: !view.following && !view.saved && same(name, view.creator),
-              onSelect: () => showOnly({ tab: view.tab, creator: name }),
-            })),
-          ),
-        }
-      : row;
-  };
-  // The place's own non-destructive actions, Follow first in a section of its own.
+  // The place's own non-destructive actions, Follow or Save Model first in a section of its own.
   const placeActions = (): MenuItem[] => [
-    ...followAction(props.following),
+    ...(search() ? [] : saveAction(props.places)),
     ...group([
       ...(list()
         ? [
@@ -167,13 +149,13 @@ export function useCivitaiPlace(props: {
             icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => {
-              const { id, name } = search()!;
+              const { key, name } = search()!;
               confirmAction({
                 title: "Delete Search",
                 action: "Delete",
                 body: `${name} is deleted; the listing stays as it is.`,
                 danger: true,
-                run: () => void removePage.mutate(id).catch(() => {}),
+                run: () => unsave("search", key),
               });
             },
           },
@@ -182,7 +164,7 @@ export function useCivitaiPlace(props: {
   ];
   const actions = (): MenuItem[] => [...placeActions(), ...group(dangerActions())];
   const items = (): MenuItem[] => [
-    // One the rows below don't show: a model's or post's pictures, or a creator.
+    // One the rows below don't show: a model or creator not saved, or a post's pictures.
     ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
     {
       divider: Boolean(visiting()),
@@ -190,7 +172,11 @@ export function useCivitaiPlace(props: {
       checked: all(),
       onSelect: () => showOnly({ tab: view.tab }),
     },
-    following(),
+    {
+      label: "Following",
+      checked: view.following,
+      onSelect: () => showOnly({ tab: view.tab, following: true }),
+    },
     {
       label: "Liked",
       checked: view.saved && !list(),
@@ -205,11 +191,33 @@ export function useCivitaiPlace(props: {
       })),
     ),
     ...titled(
-      "Saved Searches",
-      byLabel(searches()).map((p) => ({
+      "Creators",
+      byLabel(
+        props.places.creators().map((name) => ({
+          label: name,
+          checked: same(name, creator()),
+          onSelect: () => openSaved({ creator: name }),
+        })),
+      ),
+    ),
+    ...titled(
+      "Models",
+      byLabel(props.places.models()).map((m) => ({
+        label: m.name,
+        checked: !!model() && m.key === String(view.model?.id),
+        onSelect: () => {
+          const model = { id: Number(m.key), name: m.name };
+          openSaved({ model });
+          if (view.tab === "models") props.onModel(model);
+        },
+      })),
+    ),
+    ...titled(
+      "Searches",
+      byLabel(props.places.searches()).map((p) => ({
         label: p.name,
-        checked: p.id === search()?.id,
-        onSelect: () => openPath(p.path),
+        checked: p.key === search()?.key,
+        onSelect: () => openSearch(p.key),
       })),
     ),
     ...hiddenPlace("civitai", hides.items(), {
@@ -224,15 +232,18 @@ export function useCivitaiPlace(props: {
       icon: <Icon of={Plus} />,
       onSelect: () => nameList(),
     },
-    ...(!search() && props.listing()
+    ...(!search() && searchToSave()
       ? [
           {
             label: "Save Search…",
             icon: <Icon of={BookmarkPlus} />,
-            onSelect: () => nameSearch({ id: crypto.randomUUID(), ...props.listing()! }, false),
+            onSelect: () => nameSearch(searchToSave()!, false),
           },
         ]
       : []),
   ];
-  return { title, tells, items, actions };
+  /** The name of the tag an open search filters images and videos by where it has no ID for it. */
+  const tag = () =>
+    (isMedia() && !view.mediaTag && new URLSearchParams(search()?.key).get("tag")) || undefined;
+  return { title, tells, items, actions, tag };
 }

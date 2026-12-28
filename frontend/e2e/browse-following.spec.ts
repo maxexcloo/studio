@@ -56,7 +56,7 @@ test("Follow keeps a subreddit among Reddit's places, with one feed of everythin
   await expect(await placeAction(page, "Follow")).toBeVisible();
 });
 
-test("A followed Civitai creator opens from the places' Following, which lists the newest from all of them", async ({
+test("A followed Civitai creator is one of its places, beside Following, which lists the newest from all of them", async ({
   page,
 }) => {
   const creator = `artist${unique("").trim()}`.replace(/[^\w.-]/g, "");
@@ -75,7 +75,7 @@ test("A followed Civitai creator opens from the places' Following, which lists t
   const more = page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true });
   await more.click();
   const followed = page.waitForResponse(
-    (r) => r.request().method() === "PUT" && r.url().includes("/follows/"),
+    (r) => r.request().method() === "PUT" && r.url().includes("/places/creator/"),
   );
   await page.getByRole("menuitem", { name: `Follow ${creator}`, exact: true }).click();
   await followed;
@@ -102,18 +102,45 @@ test("A followed Civitai creator opens from the places' Following, which lists t
   await browser(page)
     .getByRole("button", { name: /^Places: / })
     .click();
-  await page.getByRole("menuitem", { name: "More in Following", exact: true }).click();
   await page.getByRole("menuitemradio", { name: creator, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`creator=${creator}`));
   await (await placeAction(page, "Unfollow")).click();
   await expect
-    .poll(async () => (await (await page.request.get("/api/plugins/civitai/follows")).json()).items)
+    .poll(async () => await (await page.request.get("/api/plugins/civitai/places")).text())
     .not.toContain(creator);
+});
+
+test("A saved Civitai model opens itself under Models and its pictures under Images and Videos", async ({
+  page,
+}) => {
+  const name = unique("Reeds");
+  await civitaiPictures(page);
+  // Named by this run, as the fixture has one model.
+  await page.route(/\/api\/plugins\/civitai\/places$/, (route) =>
+    route.fulfill({ json: { items: [{ kind: "model", key: "7", name }] } }),
+  );
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  const asked = page.waitForRequest((r) => /\/civitai\/media\?.*modelId=7/.test(r.url()));
+  await showPlace(page, name);
+  await asked;
+  await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
+  await showTab(page, "Videos");
+  await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
+  await expect(page).toHaveURL(/\/videos\?.*model=7/);
+  await showTab(page, "Models");
+  await expect(civitaiViewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/models\/7\?/);
+  await page.keyboard.press("Escape");
+  await expect(civitaiViewer(page)).toHaveCount(0);
+  await expect(browser(page).locator("[data-tile]")).toHaveCount(1);
+  await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
+  await expect(await placeAction(page, "Unsave Model")).toBeVisible();
 });
 
 test("Civitai's Following says when nobody is followed @shared", async ({ page }) => {
   await civitaiPictures(page);
-  await page.route("**/api/plugins/civitai/follows", (route) =>
+  await page.route("**/api/plugins/civitai/places", (route) =>
     route.fulfill({ json: { items: [] } }),
   );
   await openSource(page, "Civitai");

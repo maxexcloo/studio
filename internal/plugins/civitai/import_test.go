@@ -162,6 +162,10 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	migrations, _ := fs.Sub(contents, "migrations")
+	if err := db.MigratePlugin(t.Context(), "civitai", migrations); err != nil {
+		t.Fatal(err)
+	}
 	defer db.Close()
 	if err := library.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)

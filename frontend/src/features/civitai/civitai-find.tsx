@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { useCivitaiFollows } from "../../queries/civitai";
+import { useCivitaiPlaces } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -25,6 +25,10 @@ export function matches(item: CivitaiItem, q: string) {
     .split(/\s+/)
     .every((word) => text.includes(word));
 }
+
+/** Whether an image or video has a tag by name, where one is asked for. */
+export const tagged = (item: CivitaiItem, tag: string | undefined) =>
+  !tag || !!item.tags?.some((t) => t.name.toLowerCase() === tag.toLowerCase());
 
 /** How many are read for a search before it asks, and the most it reads in all. */
 const STEP = 2000;
@@ -96,13 +100,13 @@ export const searchedSoFar = (read: number) => `Searched ${count(read)}`;
 
 /** Empty listing state while scanning pages, once nothing matches, or with nobody followed. */
 export function NoMatches(props: { more: Pages; paused: boolean; read: number; media: boolean }) {
-  const follows = useCivitaiFollows();
-  const nobody = () => view.following && !ready(follows)?.length;
+  const places = useCivitaiPlaces();
+  const nobody = () => view.following && !ready(places)?.some((p) => p.kind === "creator");
   return (
     <Show
       when={!nobody()}
       fallback={
-        <Show when={ready(follows)} fallback={<Pending what="Following" query={follows} />}>
+        <Show when={ready(places)} fallback={<Pending what="Following" query={places} />}>
           <Empty>Nobody Followed</Empty>
         </Show>
       }

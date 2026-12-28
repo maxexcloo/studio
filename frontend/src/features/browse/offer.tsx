@@ -1,4 +1,6 @@
 import {
+  BookmarkMinus,
+  BookmarkPlus,
   Box,
   Eye,
   EyeOff,
@@ -49,6 +51,8 @@ export type Offer = {
   like: () => void;
   /** Add to Collection's rows (`collectionRows`). */
   collections: MenuItem[];
+  /** Keeping a model among the places. */
+  save?: { saved: boolean; toggle: () => void };
   /** Who and where to follow. */
   follows: { name: string; following: boolean; toggle: () => void }[];
   /** A subreddit's Add to Feed rows. */
@@ -124,13 +128,22 @@ export const collectionRow = (items: MenuItem[]): MenuItem => ({
   items,
 });
 
-/** Keeping it in a feed, a collection or a project, A–Z. */
+/** Keeping it in a feed, a collection, a project or the places, A–Z. */
 const addRows = (o: Offer): MenuItem[] => [
   ...(o.feeds
     ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
     : []),
   collectionRow(o.collections),
   ...(o.project ?? []),
+  ...(o.save
+    ? [
+        {
+          label: o.save.saved ? "Unsave Model" : "Save Model",
+          icon: <Icon of={o.save.saved ? BookmarkMinus : BookmarkPlus} />,
+          onSelect: o.save.toggle,
+        },
+      ]
+    : []),
 ];
 
 const hideRow = (o: Offer, h: Hideable): MenuItem => ({

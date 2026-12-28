@@ -38,16 +38,17 @@ import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
 import { CloneHost } from "./civitai-clone";
 import { CivitaiModel, type Opened } from "./civitai-detail";
-import { found, matches, NoMatches, searchedSoFar, useScan } from "./civitai-find";
-import { useFollowing } from "./civitai-following";
+import { found, matches, NoMatches, searchedSoFar, tagged, useScan } from "./civitai-find";
 import { Grid } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
 import {
   mediaEntry,
+  mediaOf,
   modelEntry,
   modelActs,
+  modelOf,
   pageOf,
   refOf,
   hiddenEntry,
@@ -59,9 +60,8 @@ import {
   isMedia,
   installedOnly,
   kept,
-  listingName,
-  listingPath,
   installable,
+  oneModel,
   openPlace,
   period,
   place as address,
@@ -80,26 +80,15 @@ import {
 import { useCivitaiPlace } from "./civitai-places";
 import { CivitaiReview } from "./civitai-review";
 import { SavedSort, SavedTab, useSavedEntries } from "./civitai-saved";
+import { useSavedPlaces } from "./civitai-saved-places";
 import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
-import { FeedCard, feedHeight, MediaTile, ModelTile } from "./civitai-tiles";
+import { FeedCard, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
 ];
-const modelOf = (e: Entry) => ("model" in e ? e.model : undefined);
-const mediaOf = (e: Entry) => ("item" in e ? e.item : undefined);
-/** A tile's height for its lane: a feed's card, a grid's even tiles or a masonry's own shapes. */
-const height = (e: Entry, lane: number) => {
-  if (view.display === "feed") return feedHeight(e, lane);
-  const of = mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0];
-  const shape = Math.min(2.2, Math.max(0.5, (of && of.width / of.height) || 1));
-  const even = modelOf(e) ? 0.8 : 1;
-  return lane / (view.display === "grid" ? even : shape);
-};
-const thumbnail = (e: Entry) =>
-  (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
 /** A listing page this full of matches is worth following with another unasked. */
 export default function Civitai() {
   onSettled(() => {
@@ -111,11 +100,7 @@ export default function Civitai() {
   const me = useMe(),
     mine = useMine(),
     saved = useSaved(),
-    handoff = useHandoff(mine),
-    listing = () => {
-      const path = !view.following && listingPath(mine.asked());
-      return path ? { name: listingName(), path } : undefined;
-    };
+    handoff = useHandoff(mine);
   const installs = useInstalls(),
     install = useCivitaiInstall(),
     installing = useInstalling();
@@ -151,6 +136,8 @@ export default function Civitai() {
     });
   };
   const [model, setModel] = createSignal<Opened>();
+  const places = useSavedPlaces();
+  const here = useCivitaiPlace({ saved, places, onModel: setModel });
   const [viewer, setViewer] = createSignal<{
     items: () => CivitaiItem[];
     start: number;
@@ -221,11 +208,13 @@ export default function Civitai() {
   createEffect(
     () => {
       const v = viewer();
-      return address({ model: model(), media: seen() ?? v?.items()[v.start] });
+      return address({ model: model(), media: seen() ?? v?.items()[v.start] }, !!here.tag());
     },
     (at) => void setPlace("civitai", at),
   );
 
+  /** Whether Models lists by ID, as what is installed and a model alone are. */
+  const byId = () => installedOnly() || !!oneModel();
   const common = () => ({
     period: period(),
     ...(mine.asked().length ? { baseModel: mine.asked() } : {}),
@@ -252,15 +241,9 @@ export default function Civitai() {
     ...(view.post ? { postId: String(view.post.id) } : {}),
     ...(view.mediaTag ? { tagId: String(view.mediaTag.id) } : {}),
   }));
-  const following = useFollowing();
-  const here = useCivitaiPlace({ saved, following, listing });
   const creator = useCivitaiCreator(() => (view.saved ? undefined : view.creator || undefined));
-  const creators = () => (view.following ? following.names() : undefined);
-  const models = useCivitaiModels(
-      modelQuery,
-      () => view.tab === "models" && !view.installed,
-      creators,
-    ),
+  const creators = () => (view.following ? places.creators() : undefined);
+  const models = useCivitaiModels(modelQuery, () => view.tab === "models" && !byId(), creators),
     media = useCivitaiMedia(mediaQuery, isMedia, creators);
   const source = () => (isMedia() ? media : models);
   /** The listing with what narrows it here, whose place in the scroll is its own. */
@@ -268,38 +251,49 @@ export default function Civitai() {
     view.saved
       ? `saved ${view.tab} ${view.list} ${view.savedSort} ${view.q}`
       : isMedia()
-        ? JSON.stringify([mediaQuery(), view.q, view.prompted, view.hideOwned, view.lengths])
-        : JSON.stringify([modelQuery(), view.hideOwned]);
+        ? JSON.stringify([
+            mediaQuery(),
+            here.tag(),
+            view.q,
+            view.prompted,
+            view.hideOwned,
+            view.lengths,
+          ])
+        : JSON.stringify([modelQuery(), view.hideOwned, oneModel()?.id]);
 
-  const wanted = (i: CivitaiItem) => matches(i, view.q) && kept(i);
+  const wanted = (i: CivitaiItem) => matches(i, view.q) && tagged(i, here.tag()) && kept(i);
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
   // Installed lists what this Studio has, of the kinds, base models and ratings asked for.
   const owned = useCivitaiOwnedModels(
-    () => (mine.owned() ?? []).slice(0, 100),
+    () => (oneModel() ? [oneModel()!.id] : (mine.owned() ?? []).slice(0, 100)),
     () => {
+      if (oneModel()) return {};
       const { baseModel, kind, rating }: CivitaiModelQuery = modelQuery();
       return { ...(baseModel && { baseModel }), ...(kind && { kind }), ...(rating && { rating }) };
     },
-    installedOnly,
+    byId,
   );
   const has = (m: Model) =>
-    m.name.toLowerCase().includes(view.q.toLowerCase()) &&
-    (!view.creator || m.creator?.username?.toLowerCase() === view.creator.toLowerCase()) &&
-    (!view.tag || !!m.tags?.includes(view.tag));
+    !!oneModel() ||
+    (m.name.toLowerCase().includes(view.q.toLowerCase()) &&
+      (!view.creator || m.creator?.username?.toLowerCase() === view.creator.toLowerCase()) &&
+      (!view.tag || !!m.tags?.includes(view.tag)));
   const shownModels = createMemo(() =>
     unique(
-      installedOnly()
-        ? inOrder((ready(owned) ?? []).filter(has), MODEL_ORDER[sort()]!)
+      byId()
+        ? inOrder((ready(owned) ?? []).filter(has), MODEL_ORDER[sort()] ?? (() => 0))
         : (models.data?.pages ?? []).flatMap((p) => p.items ?? []),
-    ).filter((m) => !view.hideOwned || !m.imported),
+    ).filter((m) => oneModel() || !view.hideOwned || !m.imported),
   );
   /** Whether the listing has answered: what is installed is read from this Studio first. */
   const listed = () =>
-    installedOnly()
-      ? !!mine.owned() && (!mine.owned()!.length || !owned.isPending)
-      : !!source().data?.pages;
+    oneModel()
+      ? !owned.isPending
+      : installedOnly()
+        ? !!mine.owned() && (!mine.owned()!.length || !owned.isPending)
+        : !!source().data?.pages;
   const savedEntries = useSavedEntries(saved, () => view.saved);
   const hides = useHides("civitai");
   const keep = { handoff, saved, hides };
@@ -309,7 +303,7 @@ export default function Civitai() {
           .entries()
           .map((e) => (e.kind === "model" ? modelEntry(e.model) : mediaEntry(e.item)))
       : (isMedia() ? shownMedia().map(mediaEntry) : shownModels().map(modelEntry)).filter(
-          (e) => !hiddenEntry(hides, e),
+          (e) => !!oneModel() || !hiddenEntry(hides, e),
         ),
   );
   const viewable = () => entries().flatMap((e) => ("item" in e ? [e.item] : []));
@@ -400,7 +394,7 @@ export default function Civitai() {
         {/* Each listing has its own grid, which opens at the place it was left. */}
         <Show when={place()} keyed>
           {(at) => (
-            <Grid items={entries()} place={at} height={height} thumbnail={thumbnail}>
+            <Grid items={entries()} place={at}>
               {(e) => (
                 <Show
                   when={view.display === "feed"}
@@ -448,6 +442,7 @@ export default function Civitai() {
     if (view.tab !== tab) step();
     setSelected(undefined);
     setView({ tab });
+    if (tab === "models" && view.model) setModel({ ...view.model });
   };
   return (
     <Frame
@@ -491,8 +486,10 @@ export default function Civitai() {
           : undefined
       }
       onUndo={reviewUndo()}
-      onRefresh={() => (view.saved ? savedEntries.refresh() : void source().refetch())}
-      refreshing={view.saved ? savedEntries.refreshing() : source().isRefetching}
+      onRefresh={() =>
+        view.saved ? savedEntries.refresh() : void (byId() ? owned : source()).refetch()
+      }
+      refreshing={view.saved ? savedEntries.refreshing() : (byId() ? owned : source()).isRefetching}
       selection={
         <SelectedBar
           entries={entries().filter((e) => selected()?.has(e.key))}
@@ -512,7 +509,7 @@ export default function Civitai() {
         </Show>
         <Show
           when={listed()}
-          fallback={<Pending what="Civitai" query={installedOnly() ? owned : source()} />}
+          fallback={<Pending what="Civitai" query={byId() ? owned : source()} />}
         >
           <Show
             when={!reviewing()}
@@ -540,15 +537,17 @@ export default function Civitai() {
               }
             >
               {grid()}
-              <More
-                query={more}
-                paused={paused()}
-                searching={scan.searching()}
-                ahead={scan.searching()}
-                note={searchedSoFar(read().length)}
-              />
+              <Show when={!byId()}>
+                <More
+                  query={more}
+                  paused={paused()}
+                  searching={scan.searching()}
+                  ahead={scan.searching()}
+                  note={searchedSoFar(read().length)}
+                />
+              </Show>
             </Show>
-            <Show when={!entries().length && !paused()}>
+            <Show when={!byId() && !entries().length && !paused()}>
               <More query={more} quiet />
             </Show>
           </Show>

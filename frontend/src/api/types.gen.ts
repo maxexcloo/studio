@@ -185,14 +185,6 @@ export interface StudioRoutes {
     response: Array<StoreChatPreset> | null;
     transport: "json";
   };
-  "DELETE /api/plugins/civitai/follows/{username}": {
-    params: { "username": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiFollowList;
-    transport: "json";
-  };
   "DELETE /api/plugins/civitai/hides/{kind}/{key}": {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
@@ -209,12 +201,12 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "DELETE /api/plugins/civitai/pages/{id}": {
-    params: { "id": string; };
+  "DELETE /api/plugins/civitai/places/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: void;
+    response: CivitaiPlaceList;
     transport: "json";
   };
   "DELETE /api/plugins/civitai/runs/{id}": {
@@ -1105,14 +1097,6 @@ export interface StudioRoutes {
     response: CivitaiBaseModels;
     transport: "json";
   };
-  "GET /api/plugins/civitai/follows": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiFollowList;
-    transport: "json";
-  };
   "GET /api/plugins/civitai/hides": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1153,12 +1137,12 @@ export interface StudioRoutes {
     response: CivitaiModel;
     transport: "json";
   };
-  "GET /api/plugins/civitai/pages": {
+  "GET /api/plugins/civitai/places": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: CivitaiPageList;
+    response: CivitaiPlaceList;
     transport: "json";
   };
   "GET /api/plugins/civitai/resources": {
@@ -3049,14 +3033,6 @@ export interface StudioRoutes {
     response: Array<StoreChatPreset> | null;
     transport: "json";
   };
-  "PUT /api/plugins/civitai/follows/{username}": {
-    params: { "username": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiFollowList;
-    transport: "json";
-  };
   "PUT /api/plugins/civitai/hides/{kind}/{key}": {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
@@ -3073,12 +3049,12 @@ export interface StudioRoutes {
     response: CivitaiBookmarkList;
     transport: "json";
   };
-  "PUT /api/plugins/civitai/pages/{id}": {
-    params: { "id": string; };
+  "PUT /api/plugins/civitai/places/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: CivitaiPageFormInput;
-    response: CivitaiPageList;
+    request: CivitaiPlaceFormInput;
+    response: CivitaiPlaceList;
     transport: "json";
   };
   "PUT /api/plugins/civitai/sync": {
@@ -3277,9 +3253,8 @@ export interface StudioEventMap {
   "chat.trail-step": ChatTrailStepWritten;
   "chat.turn": PluginChatTurn;
   "civitai.bookmark.changed": Record<string, never>;
-  "civitai.follows.changed": CivitaiFollowChange;
   "civitai.hides.changed": PluginHideChange;
-  "civitai.pages.changed": CivitaiPageChange;
+  "civitai.places.changed": CivitaiPlaceChange;
   "civitai.runs.changed": Record<string, never>;
   "civitai.sync.changed": Record<string, never>;
   "civitai.updates.checked": Record<string, never>;
@@ -3369,9 +3344,8 @@ export const STUDIO_EVENT_NAMES = [
   "chat.trail-step",
   "chat.turn",
   "civitai.bookmark.changed",
-  "civitai.follows.changed",
   "civitai.hides.changed",
-  "civitai.pages.changed",
+  "civitai.places.changed",
   "civitai.runs.changed",
   "civitai.sync.changed",
   "civitai.updates.checked",
@@ -3613,10 +3587,6 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
-export type CivitaiFollowChange = { "action": string; "username": string; };
-
-export type CivitaiFollowList = { "items": Array<string> | null; };
-
 export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "settings"?: Array<CivitaiSetting>; "steps"?: string; "tool"?: string; };
 
 export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
@@ -3645,11 +3615,11 @@ export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": numb
 
 export type CivitaiModelVersion = { "availability"?: string; "baseModel": string; "earlyAccess"?: boolean; "earlyAccessDeadline"?: string; "earlyAccessEndsAt"?: string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
-export type CivitaiPageChange = { "action": string; "id": string; };
+export type CivitaiPlaceChange = { "action": string; "key": string; "kind": string; };
 
-export type CivitaiPageFormInput = { "name": string; "path": string; };
+export type CivitaiPlaceFormInput = { "name": string; };
 
-export type CivitaiPageList = { "items": Array<CivitaiSavedPage> | null; };
+export type CivitaiPlaceList = { "items": Array<CivitaiSavedPlace> | null; };
 
 export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "modelId"?: number; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
@@ -3661,7 +3631,7 @@ export type CivitaiRunList = { "items": Array<CivitaiWaitingRun> | null; };
 
 export type CivitaiRunLoraInput = { "strength": number; "triggers"?: Array<string> | null; "version": number; };
 
-export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
+export type CivitaiSavedPlace = { "key": string; "kind": string; "name": string; };
 
 export type CivitaiSetting = { "name": string; "value": string; };
 

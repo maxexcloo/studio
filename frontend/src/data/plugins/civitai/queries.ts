@@ -9,7 +9,7 @@ import type {
   CivitaiMediaStats,
   CivitaiModel,
   CivitaiModelVersion,
-  CivitaiSavedPage,
+  CivitaiSavedPlace,
   StudioRoutes,
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
@@ -32,7 +32,7 @@ export type {
   CivitaiMediaStats,
   CivitaiModel,
   CivitaiModelVersion,
-  CivitaiSavedPage,
+  CivitaiSavedPlace,
 };
 export type CivitaiModelQuery = Omit<
   StudioRoutes["GET /api/plugins/civitai/models"]["query"],
@@ -51,13 +51,12 @@ export const civitaiKeys = {
   bookmarks: ["plugin", "civitai", "bookmarks"],
   comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
-  follows: ["plugin", "civitai", "follows"],
   creator: (name: string) => ["plugin", "civitai", "creator", name.toLowerCase()],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
-  pages: ["plugin", "civitai", "pages"],
+  places: ["plugin", "civitai", "places"],
   resources: (versions: string[], hashes: string[]) => [
     "plugin",
     "civitai",
@@ -111,12 +110,6 @@ export const civitaiQueries = {
         api.request("GET /api/plugins/civitai/creators/{username}", { params: { username: name } }),
       queryKey: civitaiKeys.creator(name),
       staleTime: 60 * 60_000,
-    }),
-  /** The creators the account follows, A–Z. */
-  follows: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/plugins/civitai/follows"),
-      queryKey: civitaiKeys.follows,
     }),
   /** The images or videos of the creators followed, as one listing in the query's sort. */
   followedMedia: (creators: string[], query: CivitaiMediaQuery) =>
@@ -203,11 +196,11 @@ export const civitaiQueries = {
       queryKey: civitaiKeys.models(query),
       ...listed,
     }),
-  /** The account's saved creators and searches. */
-  pages: () =>
+  /** The creators the account follows and the models and searches it saved, A–Z. */
+  places: () =>
     queryOptions({
-      queryFn: () => api.request("GET /api/plugins/civitai/pages"),
-      queryKey: civitaiKeys.pages,
+      queryFn: () => api.request("GET /api/plugins/civitai/places"),
+      queryKey: civitaiKeys.places,
     }),
   /** The models an image or video was made with, named by version ID or file hash. */
   resources: (versions: string[], hashes: string[]) =>

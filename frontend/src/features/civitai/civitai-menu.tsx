@@ -12,11 +12,11 @@ import { actionRow, type Hideable, type Offer } from "../browse/offer";
 import { stripLoraTags } from "../browse/prompt";
 import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
-import { followed, toggleFollow } from "./civitai-following";
 import { civitaiPage } from "./civitai-link";
 import type { Ref, Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";
+import { isSaved, toggleSaved } from "./civitai-saved-places";
 import { mediaName } from "./civitai-tiles";
 
 /** Prompt and Civitai tags combined so Taste learns even when a post omits its prompt. */
@@ -33,6 +33,8 @@ export const civitaiPromptOf = (item: CivitaiItem) => {
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
 export const modelEntry = (model: Model): Entry => ({ key: `model:${model.id}`, model });
 export const mediaEntry = (item: CivitaiItem): Entry => ({ key: `media:${item.id}`, item });
+export const modelOf = (e: Entry) => ("model" in e ? e.model : undefined);
+export const mediaOf = (e: Entry) => ("item" in e ? e.item : undefined);
 export const refOf = (e: Entry): Ref =>
   "model" in e
     ? { kind: "model", id: e.model.id, name: e.model.name }
@@ -101,7 +103,7 @@ export function mediaImports(
   ];
 }
 
-/** What the account does with Civitai's items: like, hide and follow. */
+/** What the account does with Civitai's items: like, hide, save and follow. */
 export type Keep = {
   handoff: Handoff;
   saved: Saved;
@@ -175,9 +177,9 @@ const follows = (creator?: string) =>
           name: creator,
           // Read as a menu builds its rows, as the follows change after the offer is made.
           get following() {
-            return followed(creator);
+            return isSaved("creator", creator);
           },
-          toggle: () => toggleFollow(creator),
+          toggle: () => toggleSaved("creator", creator),
         },
       ]
     : [];
@@ -271,6 +273,12 @@ export function modelOffer(
     liked: keep.saved.liked([ref]),
     like: () => keep.saved.toggle([ref]),
     collections: keep.saved.rows([ref]),
+    save: {
+      get saved() {
+        return isSaved("model", String(m.id));
+      },
+      toggle: () => toggleSaved("model", String(m.id), m.name),
+    },
     follows: follows(creator),
     hides: [
       hideOf(keep.hides, modelEntry(m)),
