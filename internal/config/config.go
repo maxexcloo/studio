@@ -87,7 +87,7 @@ type Radiance struct {
 	TextAPIKeyEnv string `yaml:"text-api-key-env" doc:"Environment variable holding the local text server's API key." example:"STUDIO_RADIANCE_TEXT_API_KEY"`
 	TextAPIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
-	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards." default:"automatic" app:"true" live:"true"`
+	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards. Automatic gives work you ask for every card and background work one." default:"automatic" app:"true" live:"true"`
 }
 
 // The ways Studio shares Radiance's cards, radiance.gpu-use's values.

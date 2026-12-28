@@ -359,19 +359,15 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 	return moved, err
 }
 
-// GroupCount is how many images a group's jobs ask for, finished or not, and how many still wait.
-type GroupCount struct{ All, Waiting int }
-
-// GroupImages counts the images each listed group's jobs ask for.
-func (s *Store) GroupImages(ctx context.Context, account int64, groups []int64) (map[int64]GroupCount, error) {
-	counts := make(map[int64]GroupCount, len(groups))
+// GroupWaiting counts the images each listed group's waiting jobs ask for.
+func (s *Store) GroupWaiting(ctx context.Context, account int64, groups []int64) (map[int64]int, error) {
+	counts := make(map[int64]int, len(groups))
 	wanted, err := json.Marshal(groups)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(group_id,id), coalesce(sum(max(coalesce(count,1),1)),0),
-		coalesce(sum(CASE WHEN status='queued' THEN max(coalesce(count,1),1) END),0) FROM jobs
-		WHERE account_id=? AND coalesce(group_id,id) IN (SELECT value FROM json_each(?)) AND kind='image'
+	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(group_id,id), sum(max(coalesce(count,1),1)) FROM jobs
+		WHERE account_id=? AND coalesce(group_id,id) IN (SELECT value FROM json_each(?)) AND kind='image' AND status='queued'
 		GROUP BY coalesce(group_id,id)`, account, string(wanted))
 	if err != nil {
 		return nil, err
@@ -379,8 +375,8 @@ func (s *Store) GroupImages(ctx context.Context, account int64, groups []int64) 
 	defer rows.Close()
 	for rows.Next() {
 		var group int64
-		var count GroupCount
-		if err := rows.Scan(&group, &count.All, &count.Waiting); err != nil {
+		var count int
+		if err := rows.Scan(&group, &count); err != nil {
 			return nil, err
 		}
 		counts[group] = count
