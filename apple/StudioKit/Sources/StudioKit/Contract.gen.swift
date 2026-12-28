@@ -970,6 +970,9 @@ public enum API {
   public static func postPushSubscriptions(body: PushSubscribeRequestInput) -> StudioRequest<PushDevice> {
     StudioRequest("POST", "/api/plugins/push/subscriptions", body: .json(body))
   }
+  public static func postPushSubscriptionsApp(body: PushAppSubscribeRequestInput) -> StudioRequest<PushDevice> {
+    StudioRequest("POST", "/api/plugins/push/subscriptions/app", body: .json(body))
+  }
   public static func postRedditPostsImport(id: String, body: RedditImportFormInput) -> StudioRequest<StoreMedia> {
     StudioRequest("POST", "/api/plugins/reddit/posts/\(Wire.segment(id))/import", body: .json(body))
   }
@@ -4863,6 +4866,20 @@ public struct PromptsCharacterCards: Codable, Equatable, Sendable {
   public var keep: String
 }
 
+public struct PushAppSubscribeRequestInput: Codable, Equatable, Sendable {
+  public var deviceId: String
+  public var environment: String
+  public var label: String
+  public var token: String
+
+  public init(deviceId: String, environment: String, label: String, token: String) {
+    self.deviceId = deviceId
+    self.environment = environment
+    self.label = label
+    self.token = token
+  }
+}
+
 public struct PushBrowserKeysInput: Codable, Equatable, Sendable {
   public var auth: String
   public var p256dh: String
@@ -4892,6 +4909,7 @@ public struct PushDevice: Codable, Equatable, Sendable {
 }
 
 public struct PushDeviceList: Codable, Equatable, Sendable {
+  public var app: Bool
   public var devices: [PushDevice]
 }
 
