@@ -503,7 +503,7 @@ func preview(c Change, results []result) int {
 	return n
 }
 
-// phraseVectors are the embeddings of phrases by lower-case phrase, cached beside the items'.
+// phraseVectors are the embeddings of phrases by lower-case phrase, cached so each is embedded once.
 func (s *service) phraseVectors(ctx context.Context, account int64, phrases []string) (map[string][]float32, error) {
 	out := map[string][]float32{}
 	if s.embedder == nil || len(phrases) == 0 {
@@ -578,7 +578,9 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 				return err
 			}
 		}
-		return nil
+		_, err := tx.ExecContext(ctx, `DELETE FROM taste_vectors WHERE rowid IN (
+			SELECT rowid FROM taste_vectors WHERE account_id=? ORDER BY rowid DESC LIMIT -1 OFFSET 2048)`, account)
+		return err
 	})
 }
 

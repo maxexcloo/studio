@@ -53,7 +53,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 			VALUES (1,1,'image','a.png',1,1,0,'image/png','','m',0)`,
-		"INSERT INTO taste_dirty VALUES (1,99)",
 		"INSERT INTO chat_conversations VALUES ('c',1,'t','m','idle','','',0,0,0)",
 		`INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES ('c','t','user','{"role":"user"}'),('c','t','developer','{}')`,
 		`INSERT INTO chat_recreations VALUES (1,'a picture','{"model":"flux","prompt":"p"}')`,
@@ -78,7 +77,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		return n
 	}
 	for query, want := range map[string]int{
-		"SELECT count(*) FROM taste_dirty":                                                                                                1,
 		"SELECT count(*) FROM chat_messages WHERE role='assistant'":                                                                       1,
 		"SELECT count(*) FROM chat_recreations WHERE model='flux' AND description='a picture'":                                            1,
 		"SELECT count(*) FROM library_items WHERE id IN ('a','b')":                                                                        1,
@@ -87,7 +85,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"SELECT count(*) FROM dream_cards WHERE id=8 AND format='pair' AND provider='cloud' AND decided_by='dream'":                       1,
 		"SELECT count(*) FROM dream_members WHERE card_id=7":                                                                              1,
 		"SELECT count(*) FROM dream_proposals WHERE kind='brief'":                                                                         1,
-		"SELECT count(*) FROM sqlite_master WHERE name IN ('dream_cards_rating','dream_steers_media','taste_dirty_media')":                3,
+		"SELECT count(*) FROM sqlite_master WHERE name IN ('dream_cards_rating','dream_steers_media')":                                    2,
 	} {
 		if got := count(query); got != want {
 			t.Errorf("%s: %d, want %d", query, got, want)
@@ -97,7 +95,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES ('c','t','robot','{}')",
 		"INSERT INTO library_items VALUES (0,'bogus','a','A','',json('{}'),0,1)",
 		"INSERT INTO dream_proposals(account_id,body,status) VALUES (1,'{}','weird')",
-		"INSERT INTO taste_dirty VALUES (1,99)",
 	} {
 		if _, err := db.write.ExecContext(ctx, statement); err == nil {
 			t.Errorf("accepted %s", statement)

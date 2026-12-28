@@ -35,7 +35,7 @@ type embedder interface {
 
 type service struct {
 	plugin.Services
-	// embedder is nil without an embedding model, which leaves Taste to words, choices and ratings.
+	// embedder is nil without an embedding model, which leaves tidy-ups to compare phrases by their words.
 	embedder
 	model string
 	wake  chan struct{}
@@ -56,13 +56,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		s.embedder = deps.Radiance
 	}
 	migrations, _ := fs.Sub(schema, "migrations")
-	wake := func(account int64, _ any) {
-		s.stale(account)
-		s.signal()
-	}
+	stale := func(account int64, _ any) { s.stale(account) }
 	observe := map[string]func(int64, any){
-		store.MediaCreated.Name(): wake, store.MediaDeleted.Name(): wake, store.MediaUpdated.Name(): wake,
-		store.MediaVerdict.Name(): wake, store.GalleryPurged.Name(): wake, plugin.TasteChanged.Name(): wake,
+		store.MediaCreated.Name(): stale, store.MediaDeleted.Name(): stale, store.MediaUpdated.Name(): stale,
+		store.MediaVerdict.Name(): stale, store.GalleryPurged.Name(): stale,
+		// A first entry or request makes an account due a look for tidy-ups.
+		plugin.TasteChanged.Name(): func(account int64, _ any) {
+			s.stale(account)
+			s.signal()
+		},
 		store.JobQueued.Name(): func(int64, any) { s.signal() },
 	}
 	if deps.Enabled("dream") {

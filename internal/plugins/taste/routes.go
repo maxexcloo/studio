@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -18,6 +19,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+var errProvider = plugin.Refuse(http.StatusBadGateway, "Radiance could not analyse your preferences")
 
 // learnt is what Studio learnt from an account's ratings and creations, less what its preferences
 // already say.
@@ -196,24 +199,9 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	open := func(t trait) bool { return owned(p, t) }
 	liked = slices.DeleteFunc(liked, open)
 	disliked = slices.DeleteFunc(disliked, open)
-	var examples []sample
-	for _, item := range training {
-		if item.weight > 0 && item.prompt != "" {
-			examples = append(examples, item)
-		}
-	}
-	scores, err := s.scores(ctx, a.ID, training, examples)
-	if err != nil {
-		return promptIdeas{}, err
-	}
-	order := make([]int, len(scores))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(i, j int) int { return cmp.Compare(scores[j], scores[i]) })
-	likedPrompts := []string{}
-	for _, i := range order[:min(5, len(order))] {
-		likedPrompts = append(likedPrompts, radiance.Truncate(examples[i].prompt, 360))
+	likedPrompts := examples(training, 5)
+	for i, prompt := range likedPrompts {
+		likedPrompts[i] = radiance.Truncate(prompt, 360)
 	}
 	// An idea naming what they never include is dropped, unless their own prompt names it.
 	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(in.Prompt, e) })

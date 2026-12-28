@@ -14,13 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-func (s sample) text() string {
-	if s.prompt != "" {
-		return s.prompt
-	}
-	return strings.TrimSpace(strings.Join([]string{s.title, s.tags}, " "))
-}
-
 // setTags reads the caption tags the gallery describer wrote.
 func (s *sample) setTags(raw string) {
 	if json.Unmarshal([]byte(raw), &s.tagList) == nil {
