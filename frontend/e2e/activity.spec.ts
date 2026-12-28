@@ -121,8 +121,8 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
-    await expect(queue.getByText(/2 Images · Fixture Image$/)).toBeVisible();
-    await expect(queue.getByText(/^0 of 2 Done$/)).toBeVisible();
+    await expect(queue.getByText("Harbour at dusk · 2 Images", { exact: true })).toBeVisible();
+    await expect(queue.getByText("0 of 2 Done · Fixture Image", { exact: true })).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
     // Jobs without a place in line yet run oldest first.
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
@@ -163,8 +163,8 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     // A run's heading names it (without repeating Dream under the Dream bucket) and its rows read what each makes.
-    await expect(queue.getByText(/^Harbour · 2 Images · Fixture Image$/)).toBeVisible();
-    await expect(queue.getByText(/^0 of 2 Done$/)).toBeVisible();
+    await expect(queue.getByText("Harbour · 2 Images", { exact: true })).toBeVisible();
+    await expect(queue.getByText("0 of 2 Done · Fixture Image", { exact: true })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
     // A job of its own says who asked for it on its detail line.
@@ -216,9 +216,8 @@ test.describe(() => {
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
     const grip = (id: number) =>
       queue.locator(`[data-activity-job="${id}"]`).getByRole("button", { name: "Reorder" });
-    // The video, first among videos, stays there; the second image goes ahead of the first, past the video between them.
-    await grip(5).focus();
-    await page.keyboard.press("ArrowUp");
+    // The only video has nothing to move past; the second image goes ahead of the first, past the video between them.
+    await expect(grip(5)).toHaveCount(0);
     await grip(2).focus();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moved).toEqual([{ ids: [2], position: 0 }]);
@@ -283,7 +282,8 @@ test.describe(() => {
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [20], position: 0 });
     // Inside the 2-image set, moving the second image up reorders it ahead of the first.
-    await queue.getByRole("button", { name: "Move Job Up", exact: true }).nth(1).click();
+    await queue.getByRole("button", { name: "More for Job 11", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [11], position: 0 });
   });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
@@ -401,7 +401,7 @@ test.describe(() => {
   test("On a phone a waiting name shows whole, moves from its menu and, held, gives no time", async ({
     page,
   }) => {
-    test.skip(!isPhone(page), "a computer keeps the arrows beside the name");
+    test.skip(!isPhone(page), "a wide screen has room for any name");
     const name = "Lighthouse Above a Cove";
     const job = (id: number, title: string) => ({
       createdAt: id,
@@ -458,7 +458,6 @@ test.describe(() => {
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(queue.getByText(/^Images · Paused/)).toBeVisible();
     await expect(queue.getByText(/Busy|Usually|Starts in/)).toHaveCount(0);
-    await expect(queue.getByRole("button", { name: "Move Job Up", exact: true })).toHaveCount(0);
     await queue
       .locator('[data-activity-job="2"]')
       .getByRole("button", { name: `More for ${name}`, exact: true })
@@ -481,7 +480,7 @@ test("Generate on a phone says Sent before the composer closes", async ({ page }
   await expect(sheet).toHaveCount(0);
 });
 
-test("A waiting row shows its whole reason, not its model again", async ({ page }) => {
+test("A waiting row gives its reason, not its model again, whole once opened", async ({ page }) => {
   const reason = "Waiting for Fixture Video Long Name to finish";
   await page.route("**/api/jobs?*", (route) =>
     route.fulfill({
@@ -511,7 +510,8 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
   );
   const queue = await openActivity(page);
   const line = queue.getByText(reason);
-  await expect(line).toBeVisible();
+  await expect(line).toHaveText(`${reason} · Composer`);
+  await queue.getByRole("button", { name: /^Harbour at dusk/ }).click();
   // Wrapped onto a second line where it doesn't fit, never cut short with an ellipsis.
   expect(
     await line.evaluate(
