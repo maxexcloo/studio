@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -265,6 +263,33 @@ func (s *Server) fleetFile(w http.ResponseWriter) *fleet {
 	return s.fleet
 }
 
+// load reads the fleet file, answering 500 where it can't. Callers hold f.mu.
+func (f *fleet) load(w http.ResponseWriter) ([]byte, bool) {
+	raw, err := f.read()
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
+	}
+	return raw, err == nil
+}
+
+// current reads the fleet file for a change, refusing one whose If-Match doesn't name its version.
+// Callers hold f.mu.
+func (f *fleet) current(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	raw, ok := f.load(w)
+	if !ok {
+		return nil, false
+	}
+	switch strings.Trim(r.Header.Get("If-Match"), `"`) {
+	case "":
+		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
+	case version(raw):
+		return raw, true
+	default:
+		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
+	}
+	return nil, false
+}
+
 func (s *Server) getFleet(w http.ResponseWriter, _ *http.Request) {
 	f := s.fleetFile(w)
 	if f == nil {
@@ -272,9 +297,8 @@ func (s *Server) getFleet(w http.ResponseWriter, _ *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, err := f.read()
-	if err != nil {
-		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
+	raw, ok := f.load(w)
+	if !ok {
 		return
 	}
 	_, models, err := parse(raw)
@@ -297,9 +321,8 @@ func (s *Server) getFleetConfig(w http.ResponseWriter, _ *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, err := f.read()
-	if err != nil {
-		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
+	raw, ok := f.load(w)
+	if !ok {
 		return
 	}
 	reply(w, http.StatusOK, FleetConfig{Version: version(raw), Text: string(raw)})
@@ -314,26 +337,13 @@ func (s *Server) putFleetConfig(w http.ResponseWriter, r *http.Request) {
 		Text      string `json:"text"`
 		CheckOnly bool   `json:"checkOnly,omitempty"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
+	if !decode(w, r, 1<<20, &body) {
 		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, err := f.read()
-	if err != nil {
-		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
-		return
-	}
-	match := strings.Trim(r.Header.Get("If-Match"), `"`)
-	switch {
-	case match == "":
-		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
-		return
-	case match != version(raw):
-		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
+	raw, ok := f.current(w, r)
+	if !ok {
 		return
 	}
 	next := []byte(body.Text)
@@ -361,18 +371,8 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, edit func(models
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, err := f.read()
-	if err != nil {
-		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
-		return
-	}
-	match := strings.Trim(r.Header.Get("If-Match"), `"`)
-	switch {
-	case match == "":
-		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
-		return
-	case match != version(raw):
-		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
+	raw, ok := f.current(w, r)
+	if !ok {
 		return
 	}
 	doc, models, err := parse(raw)
@@ -403,10 +403,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, edit func(models
 func (s *Server) putFleetModel(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	var m FleetModel
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&m) != nil {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
+	if !decode(w, r, 64<<10, &m) {
 		return
 	}
 	if !modelID.MatchString(name) {
@@ -560,18 +557,8 @@ func (s *Server) restoreFleet(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, err := f.read()
-	if err != nil {
-		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
-		return
-	}
-	match := strings.Trim(r.Header.Get("If-Match"), `"`)
-	switch {
-	case match == "":
-		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
-		return
-	case match != version(raw):
-		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
+	raw, ok := f.current(w, r)
+	if !ok {
 		return
 	}
 	previous, err := f.root.ReadFile(f.name + ".previous")

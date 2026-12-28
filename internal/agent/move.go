@@ -31,9 +31,10 @@ const gb = 1 << 30
 // until Studio has had Radiance take the new path, so a failure at any point loses nothing.
 func (s *Server) startMove(w http.ResponseWriter, r *http.Request) {
 	var req Move
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil || req.To == "" {
+	if !decode(w, r, 4<<10, &req) {
+		return
+	}
+	if req.To == "" {
 		problem(w, http.StatusBadRequest, "Invalid JSON request")
 		return
 	}

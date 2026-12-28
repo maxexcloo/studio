@@ -24,18 +24,9 @@ type ModelSizing struct {
 // empty for other formats or unreadable headers.
 func (s *Server) sizing(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := checkListed(directory, name); err != nil {
-		problem(w, http.StatusBadRequest, err.Error())
-		return
-	}
 	s.mu.Lock()
-	busy := s.busy(directory, name)
+	f, ok := s.settled(w, directory, r.URL.Query().Get("modelDir"), name)
 	s.mu.Unlock()
-	if busy {
-		problem(w, http.StatusConflict, "The file is still downloading")
-		return
-	}
-	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
 	if !ok {
 		return
 	}

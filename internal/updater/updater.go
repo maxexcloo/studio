@@ -122,11 +122,6 @@ func InContainer() bool {
 	return false
 }
 
-// AssetName returns the GitHub Release asset name for Studio on a Go OS and architecture pair.
-func AssetName(goos, goarch string) (string, bool) {
-	return AssetNameFor("studio", goos, goarch)
-}
-
 // AssetNameFor returns the GitHub Release asset name for binary ("studio" or "studio-agent") on
 // a Go OS and architecture pair.
 func AssetNameFor(binary, goos, goarch string) (string, bool) {

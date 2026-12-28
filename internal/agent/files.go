@@ -2,7 +2,6 @@ package agent
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,24 +25,17 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
+	if !decode(w, r, 4<<10, &req) {
 		return
 	}
 	// A listed file, one in a dot directory included, may move to a name a new file could take.
-	if err := cmp.Or(checkListed(directory, name), checkName(directory, req.Name)); err != nil {
+	if err := checkName(directory, req.Name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.busy(directory, name) {
-		problem(w, http.StatusConflict, "The file is still downloading")
-		return
-	}
-	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
+	f, ok := s.settled(w, directory, r.URL.Query().Get("modelDir"), name)
 	if !ok {
 		return
 	}
@@ -164,24 +156,12 @@ func (s *Server) checksum(w http.ResponseWriter, r *http.Request) {
 		ModelDir  string `json:"modelDir"`
 		Name      string `json:"name"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
-		return
-	}
-	if err := checkListed(req.Directory, req.Name); err != nil {
-		problem(w, http.StatusBadRequest, err.Error())
+	if !decode(w, r, 4<<10, &req) {
 		return
 	}
 	s.mu.Lock()
-	busy := s.busy(req.Directory, req.Name)
+	f, ok := s.settled(w, req.Directory, req.ModelDir, req.Name)
 	s.mu.Unlock()
-	if busy {
-		problem(w, http.StatusConflict, "The file is still downloading")
-		return
-	}
-	f, ok := s.locate(w, req.Directory, req.ModelDir, req.Name)
 	if !ok {
 		return
 	}
