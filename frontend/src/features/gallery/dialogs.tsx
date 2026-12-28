@@ -35,7 +35,7 @@ export const openJoin = (clips: StoreMedia[], done: () => void) => {
   setJoining({ clips, done });
   setJoinOpen(true);
 };
-/** A repair of part of a picture: what the painted place should show, and the fault as it was named. */
+/** A repair of part of a picture: the instruction for the painted place, and the fault as it was named. */
 export type Fix = { prompt: string; mask: string; fault: string };
 // Kept with the last picture, so the dialog plays its exit.
 const [fixing, setFixing] = createSignal<{

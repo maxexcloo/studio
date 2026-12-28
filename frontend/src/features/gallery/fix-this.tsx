@@ -10,8 +10,8 @@ import { Editor, type MaskEditor } from "../composer/mask-editor";
 import { type Fix, fixOpen, setFixOpen } from "./dialogs";
 
 /**
- * Fix This: the person names a fault, the vision model marks where it is and writes what that part
- * should show, and Fix repairs what is marked. The mask and the words can both be put right first,
+ * Fix This: the person names a fault, the vision model marks where it is and writes the
+ * instruction that puts it right, and Fix repairs what is marked. The mask and the words can both be put right first,
  * or done by hand where nothing was found, as the model can be wrong.
  */
 export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<boolean> }) {
@@ -98,11 +98,11 @@ export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<bo
           <ErrorMessage>Paint the place to fix first.</ErrorMessage>
         </Show>
         <TextArea
-          label="What It Should Show"
+          label="What to Change"
           value={repair()}
           onChange={setRepair}
           maxLength={2000}
-          placeholder="A relaxed hand with five fingers"
+          placeholder="Redraw the hand on the pan with four fingers and a thumb. Keep everything else as it is."
         />
       </div>
     </Modal>

@@ -26,14 +26,15 @@ import (
 // most of them, and never repairs a place the person hasn't seen, as the model can be wrong. A cloud
 // model looks three times at once and the answer the others agree with is kept, as a single look
 // marks the wrong thing or far too much now and then, by chance. A Radiance one looks once, as three
-// would queue on its card.
+// would queue on its card. The edit model is told what to change, never what the place shows: given a
+// description it left a misspelt word as it was and drew what is around a fault again. Every model
+// whose card takes a mask edits by instruction, reading the picture itself.
 
 const (
 	// maxFault is the longest fault a person may name.
 	maxFault = 500
-	// maxRepair is the longest prompt that says what a repaired place shows, and maxAround the
-	// longest part of it that says what else is there.
-	maxRepair, maxAround = 2000, 400
+	// maxRepair is the longest prompt a repair takes.
+	maxRepair = 2000
 	// placeEdge is the long edge of the picture the vision model finds a fault in: a hand is a few
 	// pixels of a thumbnail.
 	placeEdge = 1536
@@ -134,24 +135,27 @@ func (b *box) place() (*Area, string) {
 	return &Area{percent(left - x), percent(top - y), percent(right + x), percent(bottom + y)}, ""
 }
 
-// repairWords is a repair's prompt: the thing put right, then what else its place holds. All of the
-// place is painted again, so whatever goes unnamed there is lost.
-func repairWords(repair, around string) string {
-	repair, around = menuText(repair, maxRepair), menuText(around, maxAround)
-	if repair == "" || around == "" {
-		return repair
+// keepRest ends a repair: its margin is painted again with the fault, and the edit model leaves
+// alone what it is told to.
+const keepRest = "Keep everything else exactly as it is."
+
+// repairWords is a repair's prompt as the edit model takes it: the vision model's instruction, then
+// keepRest; empty without one.
+func repairWords(repair string) string {
+	repair = strings.TrimSpace(strings.TrimSuffix(menuText(repair, maxRepair-len(keepRest)-2), keepRest))
+	if repair == "" {
+		return ""
 	}
 	if !strings.ContainsRune(".!?", rune(repair[len(repair)-1])) {
 		repair += "."
 	}
-	return menuText(repair+" "+around, maxRepair)
+	return repair + " " + keepRest
 }
 
-// sighting is one look's answer: where the fault is, nil where it saw none, and the words for that place.
+// sighting is one look's answer: where the fault is, nil where it saw none, and the instruction that puts it right.
 type sighting struct {
 	Box    *box   `json:"box"`
 	Repair string `json:"repair"`
-	Around string `json:"around"`
 }
 
 // agreed is the sighting whose box overlaps the others' most, the tighter of two alike, whole, as
@@ -273,20 +277,20 @@ func (s *service) sight(ctx context.Context, a store.Account, instruction, pictu
 	return sighting{}, failed
 }
 
-// locateImage has the vision model find a named fault in an image and say what its place should
-// show: the thing put right, and what is around it as it is now.
+// locateImage has the vision model find a named fault in an image and write the instruction that has
+// an edit model put it right.
 func (s *service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) inspection {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	named, _ := json.Marshal(menuText(fault, maxFault))
 	summary, _ := json.Marshal(menuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(
-		"A person says what is wrong with one part of this image. Find that part, and say how it should look once repaired.",
+		"A person says what is wrong with one part of this image. Find that part, and write the edit that puts it right.",
 		`"box" is the whole faulty thing (the whole hand, not one finger), drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it, never cut partway (a flag with its pole from top to bottom, a lamp with its post); part of something large stops at a natural joint (a hand at the wrist). Left and right are as seen in the image unless the words say whose. Where several parts fit, take the one that fits best. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,
-		`"repair" is one sentence in American English describing only what that part shows once it is right: the thing, its position, and the material, light and style around it.`,
-		`"around" is one or two short sentences in American English, at most 40 words, on what else shows inside the box, exactly as it is now and where: what is beside or behind the faulty thing (a stone wall on the right, plain blue sky), and what crosses an edge of the box, as it looks at that edge (a bare forearm from the lower left, a pole that continues below). Never mention a thing wholly outside the box, or how something looks further along: where a bare forearm crosses the edge and its sleeve starts beyond it, say the bare forearm and leave out the sleeve. Say only what you see, and leave out the faulty thing. An empty string where there is nothing else.`,
-		`Neither "repair" nor "around" mentions the box, the fault, an edit or a repair.`,
+		`"repair" is the prompt that has an image model make that edit. `+prompts.Instruct+`. Write one sentence that says which thing it is by how it looks and where it is or what it does, never by a person's left or right, and what it becomes: "Redraw the hand holding the umbrella as a natural hand with four fingers and a thumb, in the same light and skin." Say how it looks once right, not what is wrong with it, and what of its own look stays, such as its color, material and light.`,
+		`For lettering, "repair" gives the wrong word as it is written there and the right one, both in quotes, then spells the right one letter by letter: "Change the word \"COFFE\" on the top line of the sign to \"COFFEE\", spelled C-O-F-F-E-E, in the same white painted letters." Take the right word from the person's words, else from the image's prompt, else from what the lettering plainly means. Escape quotes inside the JSON as shown.`,
+		`"repair" never mentions the box or the rest of the picture, which Studio says to keep. `+prompts.AmericanEnglish,
 		prompts.Data("the person's words and the image's prompt"),
-		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<what that part shows>", "around": "<what else is there, or empty>"}`),
+		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<the instruction, or empty where box is null>"}`),
 		"What is wrong: "+string(named), "The image's prompt: "+string(summary)), picture)
 	switch {
 	case errors.Is(err, errNoVision):
@@ -297,7 +301,7 @@ func (s *service) locateImage(ctx context.Context, a store.Account, prompt, faul
 		slog.Warn("Fix This found no place", "error", err)
 		return inspection{Status: "unavailable", Reason: "Studio could not read this image right now"}
 	}
-	out := inspection{Status: "found", Repair: repairWords(seen.Repair, seen.Around)}
+	out := inspection{Status: "found", Repair: repairWords(seen.Repair)}
 	if out.Area, out.Reason = seen.Box.place(); out.Area == nil {
 		out.Status = "not-found"
 	}
