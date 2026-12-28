@@ -225,6 +225,8 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   const generation = details.locator("section", {
     has: page.getByText("Models & LoRAs", { exact: true }),
   });
+  // Its model comes first, by its file's name as Civitai doesn't list it.
+  await expect(generation.getByRole("listitem").first()).toContainText("inkpunk_v3");
   // Its name opens the model in Browse.
   const lora = generation.getByRole("link", { name: /^Ink Wash/ });
   await expect(generation.getByRole("listitem").filter({ hasText: "Ink Wash" })).toContainText(

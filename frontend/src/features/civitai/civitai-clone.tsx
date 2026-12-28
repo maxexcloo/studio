@@ -5,6 +5,7 @@ import { useCharacters } from "../../queries/characters";
 import {
   importCivitaiMedia,
   useCancelCivitaiRun,
+  useCivitaiMetadata,
   useCivitaiResources,
   useCivitaiRuns,
   useCivitaiRunWhenReady,
@@ -23,7 +24,7 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { toast } from "../../ui/toast";
 import { ModelSelect } from "../settings/model-select";
-import { cloning, refsOf, setCloning, useInstalls } from "./civitai-actions";
+import { cloning, isModel, refsOf, setCloning, useInstalls, withMade } from "./civitai-actions";
 import type { Mine } from "./civitai-mine";
 import { cloneLoras, cloneRequest, recast, type CloneLora } from "./clone-plan";
 
@@ -69,8 +70,10 @@ export function WaitingRun(props: { id: number }) {
 /** Clone: makes an item again here in one go, showing first what stands in for its model and LoRAs. */
 function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const kind = () => (props.item.kind === "video" ? "video" : "image");
-  const made = () => props.item.generation;
-  const named = useCivitaiResources(() => refsOf(props.item));
+  const read = useCivitaiMetadata(() => props.item.id);
+  const item = () => withMade(props.item, ready(read)?.metadata);
+  const made = () => item().generation;
+  const named = useCivitaiResources(() => refsOf(item()));
   const models = useMediaModels(),
     me = useMe(),
     characters = useCharacters(),
@@ -100,9 +103,7 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const suggested = () => suited().find((id) => list().some((m) => m.id === id));
   const model = () => list().find((m) => m.id === (picked() ?? suggested()));
   const theirs = () =>
-    used().find((u) => /^(checkpoint|model)$/i.test(u.type))?.name ??
-    made()?.model ??
-    props.item.baseModel;
+    used().find((u) => isModel(u.type))?.name ?? made()?.model ?? props.item.baseModel;
 
   /** Why a LoRA is left out, if it is. */
   const without = (l: CloneLora) => {
@@ -123,8 +124,8 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
     if (!m) return;
     setError("");
     const c = character();
-    const request = cloneRequest(props.item, m, taken(), m.id === same(), c);
-    const posted = cloneRequest(props.item, m, [], false).prompt;
+    const request = cloneRequest(item(), m, taken(), m.id === same(), c);
+    const posted = cloneRequest(item(), m, [], false).prompt;
     try {
       if (
         c?.appearance.trim() &&

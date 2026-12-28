@@ -80,7 +80,7 @@ export const useCivitaiFollows = () =>
 /** A model's, image's or video's comments on Civitai. */
 export const useCivitaiComments = (kind: "model" | "media", id: () => number) =>
   useObservedPages(() => civitaiQueries.comments(kind, id()));
-/** The metadata in an image's own file, read only when its listing names no prompt. */
+/** All that is known of how an image or video was made, beyond what its listing says. */
 export const useCivitaiMetadata = (id: () => number, enabled: () => boolean = () => true) =>
   useQuery(() => ({ ...civitaiQueries.metadata(id()), enabled: enabled() }));
 /** The images and videos of the post `id` names, where it names one. */

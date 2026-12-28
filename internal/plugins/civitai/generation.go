@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,7 +42,8 @@ type resource struct {
 	Name      string  `json:"name,omitempty"`
 	Type      string  `json:"type,omitempty"`
 	Weight    float64 `json:"weight,omitempty"`
-	// Version and BaseModel come with the name Civitai gives an import's.
+	// ModelID, Version and BaseModel come with the name Civitai gives it.
+	ModelID   int64  `json:"modelId,omitempty"`
 	Version   string `json:"version,omitempty"`
 	BaseModel string `json:"baseModel,omitempty"`
 }
@@ -119,108 +121,210 @@ func readGeneration(raw json.RawMessage, versions []int64) *generation {
 			g.Seed = cmp.Or(g.Seed, parsed.Seed)
 		}
 	}
-	seen := map[int64]bool{}
+	posted, files := versionsIn(meta, versions), filesIn(meta, g.Prompt)
+	if comfyMeta != nil {
+		files = append(files, asResources(comfyMeta.Resources)...)
+	}
+	if g.Model != "" {
+		files = append(files, resource{Hash: loose(meta["Model hash"]), Name: g.Model, Type: "model"})
+	}
+	g.Resources = merged(append(posted, merged(paired(posted, files))...))
+	g.Settings = otherSettings(meta)
+	if g.empty() {
+		return nil
+	}
+	return &g
+}
+
+func (g *generation) empty() bool {
+	return g.Prompt == "" && g.Negative == "" && g.Model == "" && g.Steps == "" && g.Seed == "" && g.Tool == "" &&
+		len(g.Resources) == 0 && len(g.Settings) == 0
+}
+
+// addFile adds what an image's own file says to what its post does, which comes first.
+func (g *generation) addFile(file media.AIMetadata) {
+	g.Prompt, g.Negative, g.Tool = cmp.Or(g.Prompt, file.Prompt), cmp.Or(g.Negative, file.Negative), cmp.Or(g.Tool, file.Tool)
+	g.Model, g.Seed, g.Steps = cmp.Or(g.Model, file.Model), cmp.Or(g.Seed, file.Seed), cmp.Or(g.Steps, file.Steps)
+	g.Sampler, g.Scheduler, g.Guidance = cmp.Or(g.Sampler, file.Sampler), cmp.Or(g.Scheduler, file.Scheduler), cmp.Or(g.Guidance, file.Guidance)
+	files := asResources(file.Resources)
+	if file.Model != "" {
+		files = append(files, resource{Name: file.Model, Type: "model"})
+	}
+	g.Resources = merged(append(slices.Clone(g.Resources), paired(g.Resources, files)...))
+}
+
+// versionsIn reads the models and LoRAs a post names by their Civitai versions, with the strengths
+// its settings give them.
+func versionsIn(meta map[string]json.RawMessage, versions []int64) []resource {
 	var named []struct {
 		Type    string          `json:"type"`
 		Weight  json.RawMessage `json:"weight"`
 		Version int64           `json:"modelVersionId"`
 	}
 	_ = json.Unmarshal(meta["civitaiResources"], &named)
+	var out []resource
 	for _, r := range named {
-		if r.Version > 0 && !seen[r.Version] {
-			seen[r.Version] = true
-			weight, _ := strconv.ParseFloat(loose(r.Weight), 64)
-			g.Resources = append(g.Resources, resource{VersionID: r.Version, Type: r.Type, Weight: weight})
+		if r.Version > 0 {
+			out = append(out, resource{VersionID: r.Version, Type: r.Type, Weight: number(r.Weight)})
 		}
 	}
 	for _, id := range versions {
-		if id > 0 && !seen[id] {
-			seen[id] = true
-			g.Resources = append(g.Resources, resource{VersionID: id})
+		if id > 0 {
+			out = append(out, resource{VersionID: id})
 		}
 	}
-	// Beside versions these are the same files by another name.
-	if len(g.Resources) == 0 {
-		g.Resources = unnumbered(meta, g.Prompt)
-	}
-	if len(g.Resources) == 0 && comfyMeta != nil {
-		for _, r := range comfyMeta.Resources {
-			g.Resources = append(g.Resources, resource{Name: r.Name, Type: r.Type, Weight: r.Weight, Hash: r.Hash})
-		}
-	}
-	g.Settings = otherSettings(meta)
-	if g.Prompt == "" && g.Negative == "" && g.Model == "" && g.Steps == "" && g.Seed == "" && g.Tool == "" &&
-		len(g.Resources) == 0 && len(g.Settings) == 0 {
-		return nil
-	}
-	return &g
+	return merged(out)
 }
 
-// unnumbered reads the models and LoRAs a tool names without their Civitai versions: its list, its
-// numbered LoRA settings, else those its prompt calls.
-func unnumbered(meta map[string]json.RawMessage, prompt string) []resource {
+// fileLists are the settings that list files by name alone, and what each holds.
+var fileLists = []struct{ key, kind string }{
+	{"models", "model"}, {"vaes", "vae"}, {"upscalers", "upscaler"}, {"controlNets", "controlnet"},
+}
+
+// filesIn reads the models and LoRAs a tool names by their files, everywhere one writes them: its
+// lists, its numbered LoRA settings, its prompt and its hashes. One file may come up several times.
+func filesIn(meta map[string]json.RawMessage, prompt string) []resource {
 	var out []resource
-	var files []struct {
-		Type   string          `json:"type"`
-		Name   string          `json:"name"`
-		Hash   string          `json:"hash"`
-		Weight json.RawMessage `json:"weight"`
-	}
-	_ = json.Unmarshal(meta["resources"], &files)
-	for _, r := range files {
-		if r.Name != "" || r.Hash != "" {
-			weight, _ := strconv.ParseFloat(loose(r.Weight), 64)
-			out = append(out, resource{Hash: r.Hash, Name: r.Name, Type: r.Type, Weight: weight})
+	for _, key := range []string{"resources", "additionalResources"} {
+		var files []struct {
+			Type     string          `json:"type"`
+			Name     string          `json:"name"`
+			Hash     string          `json:"hash"`
+			Weight   json.RawMessage `json:"weight"`
+			Strength json.RawMessage `json:"strength"`
 		}
-	}
-	if len(out) > 0 {
-		return out
+		_ = json.Unmarshal(meta[key], &files)
+		for _, r := range files {
+			out = append(out, resource{Hash: r.Hash, Name: r.Name, Type: r.Type, Weight: cmp.Or(number(r.Weight), number(r.Strength))})
+		}
 	}
 	for i := range 20 {
 		key := "Lora_" + strconv.Itoa(i) + " "
-		if name := loose(meta[key+"Model name"]); name != "" {
-			weight, _ := strconv.ParseFloat(loose(meta[key+"Strength model"]), 64)
-			out = append(out, resource{Hash: loose(meta[key+"Model hash"]), Name: name, Type: "lora", Weight: weight})
+		out = append(out, resource{Hash: loose(meta[key+"Model hash"]), Name: loose(meta[key+"Model name"]), Type: "lora",
+			Weight: number(meta[key+"Strength model"])})
+	}
+	out = append(out, asResources(media.PromptLoras(prompt))...)
+	var hashes map[string]string
+	_ = json.Unmarshal(meta["hashes"], &hashes)
+	for _, key := range slices.Sorted(maps.Keys(hashes)) {
+		if hashes[key] == "" {
+			continue
+		}
+		kind, name, _ := strings.Cut(key, ":")
+		switch kind = strings.ToLower(strings.TrimSpace(kind)); kind {
+		case "lyco":
+			kind = "lora"
+		case "vae":
+			name = cmp.Or(name, loose(meta["VAE"]))
+		case "lora", "embed", "model":
+		default:
+			continue
+		}
+		out = append(out, resource{Hash: hashes[key], Name: name, Type: kind})
+	}
+	for _, list := range fileLists {
+		var names []json.RawMessage
+		_ = json.Unmarshal(meta[list.key], &names)
+		for _, name := range names {
+			out = append(out, resource{Name: loose(name), Type: list.kind})
 		}
 	}
-	if len(out) > 0 {
-		return out
+	for i := range out {
+		if found := civitaiURN.FindStringSubmatch(out[i].Name); found != nil {
+			out[i].VersionID, _ = strconv.ParseInt(found[1], 10, 64)
+			out[i].Name = ""
+		}
 	}
-	for _, r := range media.PromptLoras(prompt) {
-		out = append(out, resource{Name: r.Name, Type: r.Type, Weight: r.Weight})
+	return slices.DeleteFunc(out, func(r resource) bool { return r.Name == "" && r.Hash == "" && r.VersionID == 0 })
+}
+
+// civitaiURN is how Civitai's own generator names a file: urn:air:sdxl:lora:civitai:7@70.
+var civitaiURN = regexp.MustCompile(`^urn:air:.*:civitai:\d+@(\d+)$`)
+
+func number(raw json.RawMessage) float64 {
+	n, _ := strconv.ParseFloat(loose(raw), 64)
+	return n
+}
+
+func asResources(list []media.AIResource) []resource {
+	out := make([]resource, len(list))
+	for i, r := range list {
+		out[i] = resource{Hash: r.Hash, Name: r.Name, Type: r.Type, Weight: r.Weight}
 	}
-	var hashes map[string]string
-	if json.Unmarshal(meta["hashes"], &hashes) == nil && len(hashes) > 0 {
-		for _, key := range slices.Sorted(maps.Keys(hashes)) {
-			hash := strings.TrimSpace(hashes[key])
-			if hash == "" {
-				continue
+	return out
+}
+
+// paired gives files the versions a post names them by where nothing else tells they are the same:
+// as many LoRAs, none with a hash, at the same strengths in the same order.
+func paired(posted, files []resource) []resource {
+	var versions []resource
+	for _, r := range posted {
+		if isLora(r.Type) {
+			versions = append(versions, r)
+		}
+	}
+	out := merged(files)
+	var loras []int
+	for i, r := range out {
+		if isLora(r.Type) {
+			if len(loras) == len(versions) || r.Hash != "" || r.VersionID > 0 || r.Weight == 0 || r.Weight != versions[len(loras)].Weight {
+				return out
 			}
-			kind, name, hasPrefix := strings.Cut(key, ":")
-			if !hasPrefix {
-				if key == "model" {
-					out = append(out, resource{Hash: hash, Type: "model"})
-				}
-				continue
-			}
-			kind, name = strings.ToLower(strings.TrimSpace(kind)), strings.TrimSpace(name)
-			if kind != "lora" && kind != "lyco" && kind != "embed" {
-				continue
-			}
-			if kind == "lyco" {
-				kind = "lora"
-			}
-			idx := slices.IndexFunc(out, func(r resource) bool { return strings.EqualFold(r.Name, name) })
-			if idx >= 0 {
-				if out[idx].Hash == "" {
-					out[idx].Hash = hash
-				}
-			} else {
-				out = append(out, resource{Name: name, Hash: hash, Type: kind})
-			}
+			loras = append(loras, i)
+		}
+	}
+	if len(loras) == len(versions) {
+		for i, at := range loras {
+			out[at].VersionID = versions[i].VersionID
 		}
 	}
 	return out
+}
+
+// merged folds a file named twice into one, by its version, hash or name, keeping what each says of
+// it: models first, then LoRAs, then the rest.
+func merged(list []resource) []resource {
+	var out []resource
+	for _, r := range list {
+		r.Name = media.FileTitle(r.Name)
+		i := slices.IndexFunc(out, func(o resource) bool { return sameFile(o, r) })
+		if i < 0 {
+			out = append(out, r)
+			continue
+		}
+		o := &out[i]
+		o.VersionID, o.Hash, o.Name = cmp.Or(o.VersionID, r.VersionID), cmp.Or(o.Hash, r.Hash), cmp.Or(o.Name, r.Name)
+		o.Type, o.Weight = cmp.Or(o.Type, r.Type), cmp.Or(o.Weight, r.Weight)
+		o.ModelID = cmp.Or(o.ModelID, r.ModelID)
+		o.Version, o.BaseModel = cmp.Or(o.Version, r.Version), cmp.Or(o.BaseModel, r.BaseModel)
+	}
+	rank := func(r resource) int {
+		switch {
+		case isCheckpoint(r.Type):
+			return 0
+		case isLora(r.Type):
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(out, func(a, b resource) int { return cmp.Compare(rank(a), rank(b)) })
+	return out
+}
+
+func sameFile(a, b resource) bool {
+	if a.VersionID > 0 && b.VersionID > 0 {
+		return a.VersionID == b.VersionID
+	}
+	// Tools cut a hash to its first characters.
+	if short, long := strings.ToLower(a.Hash), strings.ToLower(b.Hash); fileHash.MatchString(short) && fileHash.MatchString(long) &&
+		(strings.HasPrefix(long, short) || strings.HasPrefix(short, long)) {
+		return true
+	}
+	return a.Name != "" && strings.EqualFold(a.Name, b.Name) && (a.Type == "" || b.Type == "" || isCheckpoint(a.Type) == isCheckpoint(b.Type))
+}
+
+func isCheckpoint(modelType string) bool {
+	return strings.EqualFold(modelType, "checkpoint") || strings.EqualFold(modelType, "model")
 }
 
 // otherNames are the settings worth showing beyond those a generation has places for, by the names

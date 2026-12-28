@@ -175,7 +175,7 @@ export const civitaiQueries = {
       queryKey: civitaiKeys.comments(kind, id),
       staleTime: fresh,
     }),
-  /** The generation metadata an image's file carries, else what Civitai lists for it. */
+  /** How an image or video was made, as its post, its own file and Civitai's names together say. */
   metadata: (id: number) =>
     queryOptions({
       queryFn: () =>

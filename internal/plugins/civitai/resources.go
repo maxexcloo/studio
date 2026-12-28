@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -158,9 +159,10 @@ func (s *service) lookUp(ctx context.Context, refs []string, paths map[string]st
 	return found, errors.Join(failures...)
 }
 
-// named is an item's resources with the names, versions and base models Civitai gives them, for an
-// import to keep; those it can't name now stay as they are.
-func (s *service) named(ctx context.Context, list []resource) []resource {
+// named is an item's resources with the names, versions and base models Civitai gives them, those that
+// prove to be one file as one, and whether Civitai answered for all it was asked. Those it can't name
+// stay as they are, and one the account may not see keeps only what the item says of it.
+func (s *service) named(ctx context.Context, a store.Account, list []resource) ([]resource, bool) {
 	var refs []string
 	paths := map[string]string{}
 	for _, r := range list[:min(len(list), maxResources)] {
@@ -175,20 +177,52 @@ func (s *service) named(ctx context.Context, list []resource) []resource {
 			}
 		}
 	}
-	found, _ := s.lookUp(ctx, refs, paths)
+	found, err := s.lookUp(ctx, refs, paths)
 	out := slices.Clone(list)
 	for i := range out {
-		for j, v := range found {
-			if v.ID <= 0 {
-				continue
-			}
-			if (out[i].VersionID > 0 && v.ID == out[i].VersionID) ||
-				(out[i].VersionID == 0 && out[i].Hash != "" && strings.EqualFold(refs[j], out[i].Hash)) {
-				out[i].VersionID = v.ID
-				out[i].Name, out[i].Type, out[i].Version, out[i].BaseModel = v.Model.Name, v.Model.Type, v.Name, v.BaseModel
-				break
-			}
+		r := &out[i]
+		j := slices.IndexFunc(found, func(v versionDetail) bool { return v.ID > 0 && v.ID == r.VersionID })
+		if j < 0 && r.VersionID == 0 && r.Hash != "" {
+			j = slices.IndexFunc(refs, func(ref string) bool { return strings.EqualFold(ref, r.Hash) })
+		}
+		if j < 0 || found[j].ID == 0 {
+			// A file without a hash is one of the versions found where it bears the name of one's file.
+			j = slices.IndexFunc(found, func(v versionDetail) bool {
+				return r.VersionID == 0 && v.ID > 0 && slices.ContainsFunc(v.Files, func(f modelFile) bool {
+					return strings.EqualFold(media.FileTitle(f.Name), r.Name)
+				})
+			})
+		}
+		if j < 0 {
+			continue
+		}
+		v := found[j]
+		r.VersionID, r.Type = v.ID, v.Model.Type
+		if (v.Model.NSFW != nil && !*v.Model.NSFW) || a.Access.Features["uncensoredModels"] {
+			r.Name, r.ModelID, r.Version, r.BaseModel = v.Model.Name, v.ModelID, v.Name, v.BaseModel
 		}
 	}
-	return out
+	// A checkpoint the post names by version alone is the file left without a version, one for one.
+	unpaired := map[int64]bool{}
+	for i, r := range out {
+		if isCheckpoint(r.Type) && list[i].VersionID > 0 && list[i].Name == "" && list[i].Hash == "" {
+			unpaired[r.VersionID] = true
+		}
+	}
+	for i, r := range out {
+		if list[i].VersionID == 0 {
+			delete(unpaired, r.VersionID)
+		}
+	}
+	out = slices.DeleteFunc(merged(out), func(r resource) bool {
+		if r.VersionID > 0 || !isCheckpoint(r.Type) || len(unpaired) == 0 {
+			return false
+		}
+		for id := range unpaired {
+			delete(unpaired, id)
+			break
+		}
+		return true
+	})
+	return out, err == nil
 }

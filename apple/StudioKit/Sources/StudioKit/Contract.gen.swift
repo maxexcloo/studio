@@ -2203,7 +2203,7 @@ public struct CivitaiListRenameInput: Codable, Equatable, Sendable {
 }
 
 public struct CivitaiMediaMetadata: Codable, Equatable, Sendable {
-  public var metadata: MediaAIMetadata?
+  public var metadata: CivitaiGeneration?
 }
 
 public struct CivitaiMediaPage: Codable, Equatable, Sendable {
@@ -2320,6 +2320,7 @@ public struct CivitaiPageList: Codable, Equatable, Sendable {
 public struct CivitaiResource: Codable, Equatable, Sendable {
   public var baseModel: String?
   public var hash: String?
+  public var modelId: Int?
   public var name: String?
   public var type: String?
   public var version: String?

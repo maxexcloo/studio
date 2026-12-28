@@ -164,39 +164,56 @@ func (s *service) findMedia(ctx context.Context, a store.Account, id int64) (ite
 }
 
 type mediaMetadata struct {
-	Metadata *media.AIMetadata `json:"metadata"`
+	Metadata *generation `json:"metadata"`
 }
 
-// metadata says what generation metadata an image carries in its file (Automatic1111 or ComfyUI),
-// else what Civitai lists for it, which names ComfyUI when its graph came along.
+// metadata says how an image or video was made.
 func (s *service) metadata(ctx context.Context, a store.Account, in mediaRef) (mediaMetadata, error) {
 	record, err := s.findMedia(ctx, a, in.ID)
 	if err != nil {
 		return mediaMetadata{}, err
 	}
-	var found *media.AIMetadata
-	if record.Kind == "image" {
-		found, _ = media.FetchAIMetadata(ctx, s.download, record.URL)
-	}
-	if found == nil {
-		if g := record.Generation; g != nil && (g.Prompt != "" || g.Tool == "ComfyUI") {
-			found = &media.AIMetadata{Tool: cmp.Or(g.Tool, "Civitai"), Prompt: g.Prompt, Negative: g.Negative, Model: g.Model, Seed: g.Seed,
-				Sampler: g.Sampler, Scheduler: g.Scheduler, Steps: g.Steps, Guidance: g.Guidance}
-		}
-	}
-	return mediaMetadata{found}, nil
+	made, _ := s.madeWith(ctx, a, record)
+	return mediaMetadata{made}, nil
 }
 
-// metadataRoute answers metadata for the browser to keep for a day.
+// madeWith is how an item was made: what its post says, what an image's own file (Automatic1111's or
+// ComfyUI's) adds, and the names Civitai gives its models and LoRAs. It is nil when neither says, and
+// false when one couldn't be read just now.
+func (s *service) madeWith(ctx context.Context, a store.Account, record item) (*generation, bool) {
+	var g generation
+	if record.Generation != nil {
+		g = *record.Generation
+	}
+	whole := true
+	if record.Kind == "image" {
+		file, err := media.FetchAIMetadata(ctx, s.download, record.URL)
+		whole = err == nil
+		if file != nil {
+			g.addFile(*file)
+		}
+	}
+	if g.empty() {
+		return nil, whole
+	}
+	resources, answered := s.named(ctx, a, g.Resources)
+	g.Resources = resources
+	return &g, whole && answered
+}
+
+// metadataRoute answers metadata, for the browser to keep for a day once all of it was read.
 func (s *service) metadataRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "Civitai media")
 	if !ok {
 		return
 	}
-	found, err := s.metadata(r.Context(), a, mediaRef{id})
+	record, err := s.findMedia(r.Context(), a, id)
 	if plugin.Respond(w, err, "") {
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-		plugin.JSON(w, 200, found)
+		made, whole := s.madeWith(r.Context(), a, record)
+		if whole {
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+		}
+		plugin.JSON(w, 200, mediaMetadata{made})
 	}
 }
 
@@ -238,13 +255,13 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef)
 		return store.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
 	}
 	var made generation
-	if record.Generation != nil {
-		made = *record.Generation
-		made.Resources = s.named(ctx, made.Resources)
+	from, _ := s.madeWith(ctx, a, record)
+	if from != nil {
+		made = *from
 	}
 	// The settings suit the model that made it, not Studio's, so they stay facts of the source.
 	source := map[string]any{"source": record.Source, "author": record.Username}
-	if record.Generation != nil {
+	if from != nil {
 		source["metadata"] = cmp.Or(made.Tool, "Civitai")
 		source["model_name"] = made.Model
 		source["generation"] = made

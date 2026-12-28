@@ -123,23 +123,24 @@ func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &service{client: client, cache: &answers{entries: map[string]answer{}}, download: &http.Client{Transport: pictures{png.Bytes()}}}
-	read := func(id string) map[string]string {
+	read := func(id string) generation {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", "/media/"+id+"/metadata", nil)
 		r.SetPathValue("id", id)
 		s.metadataRoute(w, r, store.Account{Access: store.Access{Features: map[string]bool{}}})
-		var answer struct{ Metadata map[string]string }
+		var answer struct{ Metadata generation }
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &answer) != nil {
 			t.Fatalf("metadata %s answered %d: %s", id, w.Code, w.Body)
 		}
 		return answer.Metadata
 	}
-	if file := read("5"); file["tool"] != "Automatic1111" || file["prompt"] != "a lantern" || file["model"] != "sdxl" {
-		t.Fatalf("file metadata = %v", file)
+	if file := read("5"); file.Tool != "Automatic1111" || file.Prompt != "a lantern" || file.Model != "sdxl" ||
+		len(file.Resources) != 1 || file.Resources[0].Name != "sdxl" {
+		t.Fatalf("file metadata = %+v", file)
 	}
 	s.download = &http.Client{Transport: pictures{[]byte("\xff\xd8\xff jpeg")}}
-	if listed := read("6"); listed["tool"] != "ComfyUI" || listed["prompt"] != "a moth" {
-		t.Fatalf("listed metadata = %v", listed)
+	if listed := read("6"); listed.Tool != "ComfyUI" || listed.Prompt != "a moth" {
+		t.Fatalf("listed metadata = %+v", listed)
 	}
 }
 
