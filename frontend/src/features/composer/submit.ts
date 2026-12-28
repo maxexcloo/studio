@@ -66,14 +66,15 @@ export function useCount() {
       : draft().count || work.data?.imageCount || 1;
 }
 
-/** The models for the current output and the one the run uses. */
-export function readCurrent() {
+/** The models for the current output and the one the run uses; without `wait`, from what has loaded so far, never failing as they do. */
+export function readCurrent(wait = true) {
   const models = useMediaModels();
   const work = useWorkDefaults();
-  const list = createMemo(() => models.list(composer.kind));
+  const list = createMemo(() => models[wait ? "list" : "loaded"](composer.kind));
+  const defaults = () => (wait ? work.data : ready(work));
   // Studio's default model for the output; audio has none.
   const defaultModel = () =>
-    ({ image: work.data?.imageModel, video: work.data?.videoModel, audio: undefined })[
+    ({ image: defaults()?.imageModel, video: defaults()?.videoModel, audio: undefined })[
       composer.kind
     ];
   // The model picked, else Studio's default for the output, else the first ready.
@@ -127,7 +128,12 @@ export function usePromptText() {
 }
 
 /** Why Generate can't run, and the one action that resolves it where there is one. */
-export type Blocker = { why: string; fix?: { label: string; apply: () => void } };
+export type Blocker = {
+  why: string;
+  /** It only asks for the draft to be written, which an empty one shows by itself. */
+  empty?: boolean;
+  fix?: { label: string; apply: () => void };
+};
 
 /** Why Generate can't run yet, most useful first. */
 function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Blocker[] {
@@ -142,6 +148,7 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
   if (p.caps.kind === "audio")
     return [
       !d.prompt.trim() && {
+        empty: true,
         why: p.caps.audioKind === "music" ? "Write the lyrics." : "Write the text to speak.",
       },
       p.caps.instructionsRequired &&
@@ -161,7 +168,7 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
     !d.prompt.trim() &&
       !varying &&
       !prompts &&
-      !refs && { why: "Write a prompt or add a reference." },
+      !refs && { empty: true, why: "Write a prompt or add a reference." },
     unavailable,
     uploading() && { why: "Wait for the reference upload to finish." },
     busy() && { why: "Wait for the assistant to finish." },

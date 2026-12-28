@@ -43,8 +43,7 @@ export function createHeldPlace(
     for (const row of layout.rows.slice(Math.max(0, at - 1), at + 2))
       for (const t of row.tiles) {
         const y = row.top + t.box.top;
-        if (t.cell.type === "media" && y >= top && (!first || y < first.top))
-          first = { key: t.cell.item.id, top: y };
+        if (y >= top && (!first || y < first.top)) first = { key: t.cell.item.id, top: y };
       }
     anchor = first && (scrolled > 0 || jump()) ? first : undefined;
   };

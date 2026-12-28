@@ -1,40 +1,21 @@
 import type { Kind, Transient } from "./state";
 
-/** The gallery's views: id, label and the page count that sizes it. */
-export const VIEWS: [
-  string,
-  string,
-  (
-    | "all"
-    | "archived"
-    | "chats"
-    | "civitai"
-    | "comparisons"
-    | "disliked"
-    | "dream"
-    | "imported"
-    | "liked"
-    | "reddit"
-    | "review"
-    | "runs"
-    | "uploads"
-    | undefined
-  ),
-][] = [
-  ["all", "All", "all"],
-  ["archived", "Archived", "archived"],
-  ["chats", "Chats", "chats"],
-  ["civitai", "Civitai", "civitai"],
-  ["comparisons", "Comparisons", "comparisons"],
-  ["disliked", "Disliked", "disliked"],
-  ["dream", "Dream", "dream"],
-  ["imported", "Imported", "imported"],
-  ["liked", "Liked", "liked"],
-  ["reddit", "Reddit", "reddit"],
-  ["review", "Review", "review"],
-  ["runs", "Runs", "runs"],
-  ["uploads", "Uploads", "uploads"],
-];
+/** The gallery's views: the ID, which its page count goes by too, and label. */
+export const VIEWS = [
+  ["all", "All"],
+  ["archived", "Archived"],
+  ["chats", "Chats"],
+  ["civitai", "Civitai"],
+  ["comparisons", "Comparisons"],
+  ["disliked", "Disliked"],
+  ["dream", "Dream"],
+  ["imported", "Imported"],
+  ["liked", "Liked"],
+  ["reddit", "Reddit"],
+  ["review", "Review"],
+  ["runs", "Runs"],
+  ["uploads", "Uploads"],
+] as const;
 
 /** Items brought in from outside Studio: Imported, Uploads, then external sources. */
 export const IMPORTED_VIEWS = ["imported", "uploads", "civitai", "reddit"] as const;

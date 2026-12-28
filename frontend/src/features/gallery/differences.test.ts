@@ -8,7 +8,6 @@ import { differences, lineOf, unsaidLoras } from "./differences.ts";
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
   const cells = changes.map((change, i) => ({
-    type: "media" as const,
     item: media(i + 1, { prompt: "a fjord", modelName: "Kromoss", ...change }),
   }));
   const differs = differences(cells);
@@ -75,12 +74,12 @@ test("edits of one picture omit prompt and seed in the gallery, while side by si
     media(1, { prompt: "a fjord, dusk", parentId: 9, settings: { seed: 1, steps: 8 } }),
     media(2, { prompt: "a fjord, dusk, red boat", parentId: 9, settings: { seed: 2, steps: 4 } }),
   ];
-  const cells = edits.map((item) => ({ type: "media" as const, item }));
+  const cells = edits.map((item) => ({ item }));
   expect(lineOf(differences(cells).get(2)!.parts)).toBe("4 Steps");
   const promptAndSeedOnly = [
     media(3, { prompt: "a fjord, dusk", parentId: 10, settings: { seed: 1 } }),
     media(4, { prompt: "a fjord, dusk, red boat", parentId: 10, settings: { seed: 2 } }),
-  ].map((item) => ({ type: "media" as const, item }));
+  ].map((item) => ({ item }));
   expect(differences(promptAndSeedOnly).size).toBe(0);
   const { labels, names, parts } = contrast(edits);
   expect(labels).toEqual(["Prompt", "Steps", "Seed"]);
@@ -102,7 +101,6 @@ test("side by side, a LoRA leads with its strength, so a narrow side never cuts 
 test("a tile's line gives values", () => {
   const cells = [{ modelName: "Kromoss" }, { modelName: "MOSS Turbo", width: 512 }].map(
     (change, i) => ({
-      type: "media" as const,
       item: media(i + 1, { prompt: "a fjord", ...change }),
     }),
   );
@@ -122,7 +120,7 @@ test("a caption leaves out the LoRAs its Differences name and keeps those the ru
       },
     }),
   );
-  const differs = differences(items.map((item) => ({ type: "media" as const, item }))).get(2)!;
+  const differs = differences(items.map((item) => ({ item }))).get(2)!;
   const names = (said?: typeof differs.parts) => unsaidLoras(items[1], said).map((l) => l.name);
   expect(lineOf(differs.parts)).toBe("0.8 detail");
   expect(names(differs.parts)).toEqual(["grain"]);

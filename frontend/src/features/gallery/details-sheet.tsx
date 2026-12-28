@@ -6,7 +6,7 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import type { Part } from "./differences";
-import { originName } from "./origins";
+import { originOf } from "./origins";
 
 const ACTIONS: Record<string, string> = { edit: "Edit", upscale: "Upscale" };
 const VERDICTS: Record<string, string> = { hide: "Disliked", star: "Liked" };
@@ -33,7 +33,7 @@ export function DetailsSheet(props: {
               </Row>
             </Show>
             <Row dense label="Origin">
-              {[originName(props.item.origin), props.item.action && ACTIONS[props.item.action!]]
+              {[originOf(props.item), props.item.action && ACTIONS[props.item.action!]]
                 .filter(Boolean)
                 .join(" · ")}
             </Row>

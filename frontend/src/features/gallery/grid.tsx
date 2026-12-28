@@ -250,7 +250,7 @@ export function Grid(props: GridProps) {
   const sizes = createMemo(() => rows().map((r) => r.height));
   const order = createMemo(() => {
     const all = cells();
-    return untrack(() => all.flatMap((c) => (c.type === "media" ? [c.item.id] : [])));
+    return untrack(() => all.map((c) => c.item.id));
   });
   let grid!: HTMLDivElement;
   const virtual = createVirtualizer(
@@ -390,10 +390,7 @@ export function Grid(props: GridProps) {
     },
   );
 
-  const item = (id: number) =>
-    cells().find(
-      (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
-    )?.item;
+  const item = (id: number) => cells().find((c) => c.item.id === id)?.item;
   const details = useTileDetails(differs);
   // Centres a tile unless all of it is in view, clear of the composer over the scroller's foot
   // (its scroll padding), instantly, from the layout, so a tile not rendered yet scrolls in too.

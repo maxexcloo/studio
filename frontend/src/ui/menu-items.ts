@@ -1,7 +1,57 @@
 import type { JSX } from "@solidjs/web";
 
+import type { StoreMedia } from "../api/types.gen";
 import { collate } from "../lib/sort";
 import type { MenuItem } from "./menu";
+
+/** The selected items a menu's rows run on together, and what hears which of them failed once they have. */
+export type Batch = { items: StoreMedia[]; done: (failed: number[]) => void };
+
+/** A row's `several`: runs on each selected item that `can`, greyed where none can. */
+export const each =
+  (run: (m: StoreMedia) => unknown, can: (m: StoreMedia) => boolean = () => true) =>
+  ({ items, done }: Batch) => {
+    const able = items.filter(can);
+    return {
+      disabled: !able.length,
+      onSelect: () => {
+        able.forEach((m) => run(m));
+        done([]);
+      },
+    };
+  };
+
+/** A row's press on an item, and on each of several. */
+export const onEach = (
+  m: StoreMedia,
+  run: (m: StoreMedia) => unknown,
+): Pick<MenuItem, "onSelect" | "several"> => ({ onSelect: () => run(m), several: each(run) });
+
+/** A setting that selected items share, which a selection's menu shows as one item's does. */
+export const shared = (row: MenuItem): MenuItem => ({
+  ...row,
+  several: () => ({ items: row.items }),
+});
+
+/** An item's rows as they run on several: each by its `several`, and a submenu while any of its rows has one. */
+export const forSeveral = (rows: MenuItem[], batch: Batch): MenuItem[] => {
+  const out: MenuItem[] = [];
+  // What opens a group passes to the group's first row that stays.
+  let lead: Pick<MenuItem, "divider" | "section"> = {};
+  for (const row of rows) {
+    if (row.divider || row.section) lead = { divider: row.divider, section: row.section };
+    const items = row.items && forSeveral(row.items, batch);
+    if (!row.several && !items?.length) continue;
+    out.push({
+      ...row,
+      items: items?.length ? items : undefined,
+      ...row.several?.(batch),
+      ...lead,
+    });
+    lead = {};
+  }
+  return out;
+};
 
 /** A setting's submenu of choices, which stays open as one is picked, its row hinting the choice. */
 export const choice = <T>(

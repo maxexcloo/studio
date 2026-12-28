@@ -134,18 +134,20 @@ async function shareFiles(list: StoreMedia[]) {
   return true;
 }
 
-/** Share for a phone's overflow menu; nothing where files can't be shared. */
-export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => void): MenuItem[] {
+/**
+ * Share for a phone's menu; nothing where files can't be shared. The files are fetched as the menu
+ * opens, so a viewed item costs no more than the copy it shows.
+ */
+export function shareItem(picked: StoreMedia[], keep?: (ids: number[]) => void): MenuItem[] {
   if (!canShareFiles()) return [];
-  const picked = chosen();
   const fits = picked.length <= MAX_SHARE;
-  if (fits) picked.forEach((m) => void prepare(m).catch(() => {}));
   return [
     {
       label: "Share…",
       icon: <Icon of={Share} />,
       disabled: !fits,
-      onSelect: () => void shareFiles(picked).then((shared) => shared && keep([])),
+      onOpen: () => fits && picked.forEach((m) => void prepare(m).catch(() => {})),
+      onSelect: () => void shareFiles(picked).then((shared) => shared && keep?.([])),
     },
   ];
 }
@@ -170,13 +172,6 @@ export async function downloadGif(m: StoreMedia) {
   } finally {
     setMakingGif(undefined);
   }
-}
-
-/** Opens the share sheet with one item's file, fetched now (the viewer has usually loaded it); none where files can't be shared. */
-export function shareOne(m: StoreMedia) {
-  if (!canShareFiles()) return;
-  void prepare(m).catch(() => {});
-  return () => void shareFiles([m]);
 }
 
 /** The picture as a PNG, which every browser's clipboard takes. */

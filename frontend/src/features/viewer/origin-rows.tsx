@@ -11,7 +11,7 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { DetailLink, Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
-import { originName } from "../gallery/origins";
+import { originOf } from "../gallery/origins";
 import { chatOf } from "../gallery/stack";
 import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
 import { useOriginThread } from "./origin";
@@ -35,8 +35,7 @@ export function OriginRows(props: { item: StoreMedia }) {
           // A comparison's own row opens it.
           when={props.item.origin === "compare" ? undefined : thread()}
           fallback={
-            originName(props.item.origin) +
-            (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
+            originOf(props.item) + (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
           }
         >
           {(t) => (
@@ -49,10 +48,7 @@ export function OriginRows(props: { item: StoreMedia }) {
               // oxlint-disable-next-line solid/reactivity -- a click calls it
               onClick={(e: MouseEvent) => t().open && follow(e, t().open!)}
             >
-              {/* A trail's steps are the composer's, made on Iterate. */}
-              {originName(
-                props.item.originRef?.startsWith("trail:") ? "iterate" : props.item.origin,
-              )}
+              {originOf(props.item)}
               {props.item.origin === "dream" && props.item.originDetail
                 ? ` · ${props.item.originDetail}`
                 : ""}

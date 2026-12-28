@@ -63,9 +63,7 @@ export function Discards() {
   const read = useItems(() => (past.isSuccess ? ids() : []));
   const cells = createMemo((): Cell[] => {
     const listed = new Set(ids());
-    return (read.data ?? [])
-      .filter((m) => listed.has(m.id))
-      .map((item) => ({ type: "media" as const, item }));
+    return (read.data ?? []).filter((m) => listed.has(m.id)).map((item) => ({ item }));
   });
   const reasons = createMemo(
     () =>
@@ -77,8 +75,7 @@ export function Discards() {
   );
   const unreviewedCount = createMemo(() => {
     const setAside = reasons();
-    return cells().filter((c) => c.type === "media" && setAside.has(c.item.id) && !c.item.viewedAt)
-      .length;
+    return cells().filter((c) => setAside.has(c.item.id) && !c.item.viewedAt).length;
   });
   // The layer's section scrolls on desktop and the window on a phone.
   const [grid, setGrid] = createSignal<HTMLElement>();

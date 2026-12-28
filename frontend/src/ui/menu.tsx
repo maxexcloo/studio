@@ -1,7 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide";
-import { createMemo, createSignal, For, omit, Show } from "solid-js";
+import { createMemo, createSignal, For, omit, onSettled, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
 import { desktop, standalone } from "../lib/viewport";
@@ -9,7 +9,7 @@ import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
-import { redLast } from "./menu-items";
+import { type Batch, redLast } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -24,7 +24,7 @@ export type MenuItem = {
   /** A brand's logo shown in place of the icon and label, which stays for screen readers. */
   logo?: JSX.Element;
   onSelect?: () => void;
-  /** A link the row is: a plain pick runs `onSelect`, a modified or middle click opens it as the browser would. */
+  /** A link the row is: a plain pick runs `onSelect`, a modified or middle click is the browser's. */
   href?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -37,8 +37,10 @@ export type MenuItem = {
   items?: MenuItem[];
   /** Splits the row so clicking the label runs `onSelect` while the chevron opens `items`. */
   split?: boolean;
-  /** Runs as the submenu opens, so its rows load only when wanted. */
+  /** Runs as the submenu opens, or on a row without one as the row shows, so what it needs loads only when wanted. */
   onOpen?: () => void;
+  /** What an item's row changes to run on several (`forSeveral`); without it a selection leaves the row out, as for one item only. */
+  several?: (batch: Batch) => Partial<MenuItem>;
   section?: string;
   /** A divider before this row. */
   divider?: boolean;
@@ -159,6 +161,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
         let backdrop: HTMLElement | undefined;
         // A link's modified click is the browser's, such as a new tab, so it runs nothing here.
         let modified = false;
+        onSettled(() => void (item().items || item().onOpen?.()));
         const mods = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
         const closeSub = () => setSubOpen(false);
         // A phone drills in, and Back steps up one level.

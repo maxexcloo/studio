@@ -36,7 +36,6 @@ export function Skeleton(props: {
     const cells =
       props.cells ??
       Array.from({ length: rows * props.columns }, (_, i): Cell => ({
-        type: "media",
         item: { id: -1 - i, width: 1, height: 1, createdAt: 0 } as StoreMedia,
       }));
     const made = layout(

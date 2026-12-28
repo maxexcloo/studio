@@ -65,12 +65,6 @@ export function Scrubber(props: {
     while (i + 1 < starts().length && starts()[i + 1] <= Math.min(0.999, f)) i++;
     return i;
   };
-  // The track measured once per press, not on every move.
-  let r: DOMRect | undefined;
-  const dayAt = (y: number) => {
-    r ??= track.getBoundingClientRect();
-    return dayOf(Math.max(0, (y - r.top) / r.height));
-  };
   // Scrolling announces every frame; only another day changes the slider's value.
   let announced = "",
     now = 0;
@@ -83,13 +77,16 @@ export function Scrubber(props: {
     track.setAttribute("aria-valuetext", label(d.period));
   };
   // The thumb and the slider's value follow the day in view, as the track lays days out, rather than
-  // how much of the list has loaded; scrolling never re-renders. Measuring in a hidden page
-  // would lay the whole page out again.
+  // how much of the list has loaded; scrolling never re-renders. New days, which arrive after their
+  // list, move it without a scroll. Measuring in a hidden page would lay the whole page out again.
   createEffect(
-    () => props.shown && props.scroller(),
-    (s) => {
+    () => ({ s: props.shown && props.scroller(), days: props.days }),
+    ({ s }) => {
       if (!s) return;
+      // Whether the days are still unread: a scroll in the same frame reads them first.
+      let due = true;
       const sync = (top: number) => {
+        due = false;
         // The thumb is the finger's until it lets go, and then stays on its day until that shows.
         if (dragging || props.jumping()) return;
         const p = props.place(top),
@@ -101,8 +98,12 @@ export function Scrubber(props: {
         if (active() === undefined) announce(dayOf(at));
       };
       // Read in the next frame, once the page is laid out, rather than amid the change that showed it.
-      nextScrollFrame(s, sync);
-      return onScrollFrame(s, sync);
+      nextScrollFrame(s, (top) => due && sync(top));
+      const stop = onScrollFrame(s, sync);
+      return () => {
+        due = false;
+        stop();
+      };
     },
   );
   const go = (i: number) => {
@@ -119,6 +120,9 @@ export function Scrubber(props: {
   // and lays the gallery out, which a day only passed must not cost.
   let from: number | undefined,
     grip = 0,
+    // The track's place and the thumb's reach along it, measured once per press.
+    r: DOMRect,
+    reach = 1,
     dragging = false,
     waiting: string | undefined,
     rest = 0;
@@ -130,9 +134,8 @@ export function Scrubber(props: {
   const move = (e: PointerEvent) => {
     if (from === undefined || (!dragging && Math.abs(e.clientY - from) < 6)) return;
     dragging = true;
-    r ??= track.getBoundingClientRect();
-    const y = Math.max(0, Math.min(range(), e.clientY - r.top - grip)),
-      i = dayOf(y / range());
+    const y = Math.max(0, Math.min(reach, e.clientY - r.top - grip)),
+      i = dayOf(y / reach);
     moveThumb(y);
     if (i === active()) return;
     setActive(i);
@@ -176,7 +179,8 @@ export function Scrubber(props: {
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);
         from = e.clientY;
-        r = undefined;
+        r = track.getBoundingClientRect();
+        reach = range();
         // The thumb keeps the point it was taken by; taken by the track, it centres on the pointer.
         const held = thumb!.getBoundingClientRect(),
           by = e.clientY - held.top;
@@ -184,7 +188,7 @@ export function Scrubber(props: {
       }}
       onPointerMove={move}
       onPointerUp={(e) => {
-        if (desktop() && from !== undefined && !dragging) go(dayAt(e.clientY));
+        if (desktop() && from !== undefined && !dragging) go(dayOf((e.clientY - r.top) / r.height));
         release();
       }}
       onPointerCancel={release}

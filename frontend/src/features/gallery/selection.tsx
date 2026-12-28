@@ -36,7 +36,6 @@ import {
   upscaleItems,
   useCollectionItems,
   useCompareSelected,
-  useReferenceSelected,
 } from "./selection-menus";
 import { chosen, selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
@@ -82,7 +81,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const collectionItems = useCollectionItems();
   const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
-  const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
   // Chat gets the items themselves, so "all of these" means them; audio clips don't attach to chat.
   const chatItems = (): MenuItem[] =>
@@ -116,69 +114,71 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
   const rate = (verdict: "star" | "hide") => () => run(all(verdict) ? "neutral" : verdict);
+  // Each create menu's rows are built as it opens, not each time the bar reads its actions.
+  const recreate = (): MenuItem => ({
+    ...createAction("recreate"),
+    ...(picked().some((m) => m.prompt) && {
+      split: true,
+      onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
+    }),
+    get items() {
+      return recreateItems(sel());
+    },
+  });
+  const create = (): MenuItem[] => {
+    // Uploaded clips have no text to run again.
+    if (props.kind === "audio") return picked().some((m) => m.prompt) ? [recreate()] : [];
+    const clips = picked().every((m) => m.kind === "video");
+    return [
+      // A selection of clips extends them; one with pictures in it animates.
+      {
+        ...createAction("animate", undefined, clips),
+        ...animateDefault(sel()),
+        get items() {
+          return animateItems(sel());
+        },
+      },
+      ...(props.kind === "image" || clips
+        ? [
+            {
+              ...createAction("edit"),
+              ...(props.kind === "image" && {
+                split: true,
+                onSelect: () => {
+                  actions.menus.edit.reference(picked());
+                  keep([]);
+                },
+              }),
+              get items() {
+                return editItems(sel());
+              },
+            },
+          ]
+        : []),
+      recreate(),
+      ...(picked().some(actions.menus.upscale.grows)
+        ? [
+            {
+              ...createAction("upscale"),
+              split: true,
+              onSelect: () => {
+                picked()
+                  .filter(actions.menus.upscale.grows)
+                  .forEach(actions.menus.upscale.runDefault);
+                keep([]);
+              },
+              get items() {
+                return upscaleItems(sel());
+              },
+            },
+          ]
+        : []),
+    ];
+  };
   // The bulk actions in the shared item-action order, each group its own section; the bar and
   // both menus show them from here.
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
-    create: !loaded()
-      ? []
-      : props.kind === "audio"
-        ? // Uploaded clips have no text to run again.
-          picked().some((m) => m.prompt)
-          ? [
-              {
-                ...createAction("recreate"),
-                split: true,
-                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
-                items: recreateItems(sel(), each),
-              },
-            ]
-          : []
-        : [
-            // A selection of clips extends them; one with pictures in it animates.
-            {
-              ...createAction(
-                "animate",
-                undefined,
-                picked().every((m) => m.kind === "video"),
-              ),
-              ...animateDefault(sel()),
-              items: animateItems(sel()),
-            },
-            ...(props.kind === "image" || picked().every((m) => m.kind === "video")
-              ? [
-                  {
-                    ...createAction("edit"),
-                    ...(props.kind === "image" && {
-                      split: true,
-                      onSelect: () => referenceSelected(sel()),
-                    }),
-                    items: editItems(sel(), referenceSelected),
-                  },
-                ]
-              : []),
-            {
-              ...createAction("recreate"),
-              ...(picked().some((m) => m.prompt) && {
-                split: true,
-                onSelect: each((m) => m.prompt && actions.again(m, keptSeed(m))),
-              }),
-              items: recreateItems(sel(), each),
-            },
-            ...(upscaleItems(sel()).length
-              ? [
-                  {
-                    ...createAction("upscale"),
-                    split: true,
-                    onSelect: () => {
-                      for (const m of picked().filter((x) => actions.menus.upscale.grows(x)))
-                        actions.menus.upscale.runDefault(m);
-                      keep([]);
-                    },
-                    items: upscaleItems(sel()),
-                  },
-                ]
-              : []),
-          ],
+    create: loaded() ? create() : [],
     rate: [
       { label: like(), icon: icon(LIKE), onSelect: rate("star") },
       { label: dislike(), icon: icon(DISLIKE), onSelect: rate("hide") },
@@ -192,7 +192,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           keep([]);
         },
       },
-      ...(loaded() ? shareItem(picked, keep) : []),
+      ...(loaded() ? shareItem(picked(), keep) : []),
     ],
     record: byLabel([
       ...(loaded() && compareSelected(sel())

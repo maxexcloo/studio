@@ -8,7 +8,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, choice, group } from "../../ui/menu-items";
+import { byLabel, choice, each, group } from "../../ui/menu-items";
 import { useRecipeRows } from "../composer/recipes";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
@@ -31,15 +31,16 @@ export const runMenu = (
   rerun: ReturnType<typeof useItemJobs>["rerun"],
   m: StoreMedia,
   row: MenuItem,
-  run: (model?: string) => void,
+  run: (m: StoreMedia, model?: string) => void,
   settings: MenuItem[],
+  can: (m: StoreMedia) => boolean = (x) => !!x.prompt,
 ): MenuItem => {
-  const picked = rerun(m, row, run, true);
+  const picked = rerun(m, row, run, { can, pick: true });
   if (picked.disabled) return picked;
   return {
     ...picked,
     split: true,
-    onSelect: rerun(m, row, run).onSelect,
+    onSelect: rerun(m, row, run, { can }).onSelect,
     items: [
       ...settings,
       // With no other model to run on, its own is the one row under the settings.
@@ -47,7 +48,8 @@ export const runMenu = (
         picked.items ?? [
           {
             label: "Original Model",
-            onSelect: () => run(),
+            onSelect: () => run(m),
+            several: each((x) => run(x), can),
           },
         ],
       ),
@@ -106,7 +108,7 @@ export function useRecreateMenu(ctx: {
     const groups = ctx.writing()
       ? templateGroups(
           ctx.templates().filter((t) => allows(t, "recreate")),
-          (t) => ctx.change(m, { template: t.id }),
+          (t) => ({ onSelect: () => ctx.change(m, { template: t.id }) }),
         )
       : [];
     const settings: MenuItem[] = [...recreating(m), ...(ctx.writing() ? [reviewRow(review)] : [])];
@@ -130,7 +132,6 @@ export function useRecreateMenu(ctx: {
       label: "Run Again",
       description: ABOUT.runAgain,
       icon: icon(Shuffle),
-      disabled: !m.prompt,
       hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
     };
     const saved = m.prompt ? recipes(m.kind, (r) => void withRecipe(m, r)) : [];
@@ -147,11 +148,11 @@ export function useRecreateMenu(ctx: {
     const runs: MenuItem[] =
       // A clip records no seed to run again with.
       m.kind === "audio"
-        ? [rerun(m, againRow, (model) => again(m, {}, model), true), ...recipeRow]
+        ? [rerun(m, againRow, (x, model) => again(x, {}, model), { pick: true }), ...recipeRow]
         : [
             ...(ctx.moreLikeThis ? [ctx.moreLikeThis(m)] : []),
             // oxlint-disable-next-line solid/reactivity -- runs from the menu's row
-            runMenu(rerun, m, againRow, (model) => again(m, keptSeed(m), model), [
+            runMenu(rerun, m, againRow, (x, model) => again(x, keptSeed(x), model), [
               {
                 label: "Same Seed",
                 description: ABOUT.sameSeed,
@@ -159,6 +160,11 @@ export function useRecreateMenu(ctx: {
                 toggle: true,
                 disabled: !m.settings.seed,
                 onSelect: () => setSameSeed((on) => !on),
+                // It keeps the seed of each item that has one.
+                several: ({ items }) => {
+                  const seeded = items.some((x) => x.settings.seed);
+                  return { checked: sameSeed() && seeded, disabled: !seeded };
+                },
               },
             ]),
             ...recipeRow,

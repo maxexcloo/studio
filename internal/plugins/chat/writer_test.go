@@ -146,3 +146,19 @@ func TestWriterChecksScoreExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestASuggestedLoRARunsAtFullStrengthUnlessGivenOne(t *testing.T) {
+	t.Parallel()
+	known := func(name string) library.LoRA {
+		return map[string]library.LoRA{"saved": {Strength: 0.6}, "narrow": {StrengthRange: []float64{0, 0.5}}}[name]
+	}
+	for _, c := range []struct {
+		name        string
+		reply, want float64
+	}{{"saved", 0.9, 0.6}, {"bare", 0.7, 0.7}, {"bare", 0, 1}, {"bare", 9, 1}, {"narrow", 0.9, 0.5}} {
+		picks := loraPicks([]string{c.name}, []loraPick{{Name: c.name, Strength: c.reply}}, known)
+		if len(picks) != 1 || picks[0].Strength != c.want {
+			t.Errorf("%s asked at %v = %+v, want %v", c.name, c.reply, picks, c.want)
+		}
+	}
+}

@@ -1,8 +1,10 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { JSONValue, QueueCapabilities } from "../../api/types.gen";
+import type { ChatAssistantInputInput, JSONValue, QueueCapabilities } from "../../api/types.gen";
+import { reportError } from "../../queries/client";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
+import type { MediaModel } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { PickerHeading } from "../../ui/grouped-picker";
@@ -12,7 +14,7 @@ import { Choice } from "../../ui/picker-chip";
 import { allows, templateFolders, templateLine } from "../gallery/template-menu";
 import { composer, draft, updateDraft, type Draft } from "./draft";
 import { sentPictures } from "./profile";
-import { propose } from "./proposal";
+import { propose, setBusy, stoppable } from "./proposal";
 import { useCurrent } from "./submit";
 
 /** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
@@ -41,6 +43,61 @@ export const draftContext = (caps: QueueCapabilities | undefined) => ({
   referenceIds: sentPictures(draft(), caps ?? { kind: composer.kind }),
   sourceId: draft().parentId,
 });
+
+/** A request to the assistant about the draft as it stands, for the model it runs on. */
+export const draftInput = (
+  action: string,
+  model: string,
+  current: MediaModel | undefined,
+  extra: Partial<ChatAssistantInputInput> = {},
+): ChatAssistantInputInput => ({
+  action,
+  model,
+  generationModel: current?.id,
+  prompt: draft().prompt,
+  ...draftContext(current?.caps),
+  ...extra,
+});
+
+/** Whether a change to the draft edits the pictures it sends or recreates; neither for a video. */
+export const changeMode = (current: MediaModel | undefined) =>
+  current?.caps.kind === "video"
+    ? undefined
+    : draftContext(current?.caps).referenceIds.length
+      ? "edit"
+      : "recreate";
+
+/** Asks the assistant while the composer says `status`, which Stop Assistance ends, then hands on its answer. */
+export async function assist(
+  status: string,
+  body: ChatAssistantInputInput,
+  done: (out: Awaited<ReturnType<typeof askAssistant>>) => void,
+) {
+  setBusy(status);
+  try {
+    const out = await stoppable((signal) => askAssistant(body, signal));
+    if (out) done(out);
+  } catch (e) {
+    reportError(e);
+  } finally {
+    setBusy("");
+  }
+}
+
+/** Asks for a change to the draft's prompt. */
+export const askChange = (
+  model: string,
+  current: MediaModel | undefined,
+  ask: { change?: string; templateId?: string },
+  done: Parameters<typeof assist>[2],
+) => {
+  const mode = changeMode(current);
+  return assist(
+    "Changing Prompt…",
+    draftInput("ask-change", model, current, { ...ask, ...(mode && { mode }) }),
+    done,
+  );
+};
 
 /** The Library's change templates that apply to the draft, in their folders. */
 export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string) => void }) {

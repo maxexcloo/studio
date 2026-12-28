@@ -11,6 +11,7 @@ import type {
 } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
+import { loraStrength } from "../data/models";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
 import { queryClient, ready, shared } from "./client";
 import { useLikeRates } from "./dream";
@@ -100,14 +101,14 @@ export const useLoraTitle = () => {
   const titles = useLoraTitles();
   return (name: string) => titles(name) ?? name;
 };
-/** The strength a LoRA runs at when none is given: its Library record's, else 1, as the server runs it. */
+/** The strength a LoRA runs at when none is given. */
 export const useLoraStrength = shared(() => {
   const entries = useLibraryItems(() => "loras");
   const strengths = createMemo(
     () =>
-      new Map((ready(entries) ?? []).map((e) => [e.id, (e.data as LoraRecord | null)?.strength])),
+      new Map((ready(entries) ?? []).map((e) => [e.id, loraStrength(e.data as LoraRecord | null)])),
   );
-  return (name: string) => strengths().get(name) ?? 1;
+  return (name: string) => strengths().get(name) ?? loraStrength();
 });
 /** The combinations of LoRAs the account likes most, best first. */
 export const useLikedStacks = () =>
@@ -166,7 +167,7 @@ export const useLoras = (
           return {
             name,
             family: data.family || data.base || "",
-            strength: data.strength ?? 0.8,
+            strength: loraStrength(data),
             triggers: wordsOf(data),
             slider: data.slider,
             liked: likedOf(liked.get(name)),

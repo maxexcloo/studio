@@ -1,4 +1,5 @@
 import type { LibraryEntry } from "../../api/types.gen";
+import { loraStrength } from "../../data/models";
 import { useModels } from "../../queries/models";
 import { draft, switchKind, updateDraft, type Kind } from "../composer/draft";
 import { dataOf } from "./parts";
@@ -22,7 +23,7 @@ export function useInComposer(e: LibraryEntry, kind?: Kind) {
   if (kind) switchKind(kind);
   if (draft().loras.some((l) => l.name === e.id)) return;
   updateDraft({
-    loras: [...draft().loras, { name: e.id, strength: dataOf(e).strength ?? 0.8, enabled: true }],
+    loras: [...draft().loras, { name: e.id, strength: loraStrength(dataOf(e)), enabled: true }],
   });
 }
 

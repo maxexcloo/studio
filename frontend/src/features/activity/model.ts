@@ -1,7 +1,7 @@
 // The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
 import { duration } from "../../lib/format";
-import { originName } from "../gallery/origins";
+import { originName, originOf } from "../gallery/origins";
 import {
   marks,
   paceLeft,
@@ -329,8 +329,7 @@ export const origin = (job: StoreJob) =>
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
 /** The heading a job of its own sits under: who asked for it. Neighbours share one, so it comes again wherever the list's order returns to them. */
-export const heading = (job: StoreJob) =>
-  job.origin === "composer" && job.originRef ? "Iterate" : originName(job.origin);
+export const heading = (job: StoreJob) => originOf(job);
 
 /**
  * What a run is: who asked, what every one of its jobs makes, then a comparison, its action and

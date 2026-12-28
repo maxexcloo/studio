@@ -19,7 +19,7 @@ export const BAND = 800;
  * A grid tile: a finished result, the pile it was dealt out from, whose day it keeps, and the
  * heading it lists under, last and in place of its day's, where it has one.
  */
-export type Cell = { type: "media"; item: StoreMedia; from?: StoreMedia; under?: string };
+export type Cell = { item: StoreMedia; from?: StoreMedia; under?: string };
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
 type Placed = { cell: Cell; box: Box };

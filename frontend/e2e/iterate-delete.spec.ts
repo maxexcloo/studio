@@ -45,7 +45,7 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
   // The trail's own More, in its header above the steps'.
   await page.getByRole("button", { name: "More", exact: true }).first().click();
   await pick(page, "Delete");
-  const dialog = page.getByRole("dialog", { name: "Delete Iterate", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Delete Session", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
   for (const id of ids)

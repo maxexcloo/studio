@@ -31,11 +31,11 @@ export const fresh: PickerFilter = {
 
 /**
  * A picker's list query: the gallery or uploads, searched, filtered and sorted, of `only` the kind
- * given, else the gallery's chosen type.
+ * given, else the gallery's chosen picture type.
  */
 export const listOf = (f: PickerFilter, q: string, only?: string) => ({
   origin: f.source === "uploads" ? "upload" : undefined,
-  kind: only ?? (f.source === "gallery" ? f.kind : undefined),
+  kind: only ?? (f.source === "gallery" ? typeOf(f, PICTURE_TYPES) : undefined),
   verdict: f.verdict || undefined,
   sort: f.sort,
   seed: f.sort === "shuffle" ? f.seed : undefined,
@@ -68,6 +68,8 @@ export function PickerBar(props: {
   onFilters: (filters: PickerFilter) => void;
   /** The kinds Type offers, left out where only one kind of item fits. */
   types?: typeof PICTURE_TYPES;
+  /** The one kind listed, as `listOf` takes it. */
+  only?: string;
   /** The files Upload takes, as an input's `accept`. */
   accept: string;
   uploading?: boolean;
@@ -81,11 +83,11 @@ export function PickerBar(props: {
     Number(!!typed() && typeOf(props.filters, typed()!) !== typed()![0]!.value) +
     Number(props.filters.verdict !== fresh.verdict);
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
-  const galleryFacets = useFacets(() => ({
-    origin: props.filters.source === "uploads" ? "upload" : undefined,
-    kind: props.filters.source === "gallery" ? props.filters.kind : undefined,
-    q: props.q || undefined,
-  }));
+  // The ratings among what is listed, whichever is chosen.
+  const galleryFacets = useFacets(() => {
+    const { origin, kind, q } = listOf(props.filters, props.q, props.only);
+    return { origin, kind, q };
+  });
   const ratingOptions = () => {
     const available = galleryFacets.data?.ratings;
     if (!available) return RATING_OPTIONS;

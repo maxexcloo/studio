@@ -1,5 +1,8 @@
+import type { StoreFacetValue } from "../../api/types.gen";
 import { useFacets } from "../../queries/media";
+import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { listFilter } from "./filters";
+import { originName } from "./origins";
 import { choices, viewIsOrigin, type Facet, type Kind } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
@@ -24,6 +27,22 @@ const KEYS: Record<
   origin: "origins",
   tag: "tags",
 };
+
+/**
+ * What a facet's value reads as: Studio's label, which names a Library record however its items
+ * spell it, a model nothing names as words, and a size or aspect in Title Case; else its list's name.
+ */
+export function useFacetName() {
+  const modelName = useModelNameOrId(),
+    familyName = useFamilyName();
+  const own: Partial<Record<Facet, (id: string) => string>> = {
+    family: familyName,
+    model: modelName,
+    origin: originName,
+  };
+  return (f: Facet, v: Pick<StoreFacetValue, "label" | "value">) =>
+    (v.label !== v.value && v.label) || (own[f]?.(v.value) ?? v.value);
+}
 
 /**
  * Each facet's values, and the facets that would narrow the list: more than one value, or one chosen.

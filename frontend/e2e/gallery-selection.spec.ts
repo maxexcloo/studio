@@ -1,4 +1,4 @@
-import { expect, generate, open, solidPng, test, unique } from "./fixtures";
+import { expect, generate, open, solidPng, test, unique, upload } from "./fixtures";
 import { openResults, selectionBar, tile } from "./helpers";
 
 test("An item deleted elsewhere leaves the selection, and the rest are still collected @shared", async ({
@@ -60,4 +60,54 @@ test("A file that can't be imported is named, and the rest still upload @shared"
   ]);
   await expect(page.getByText(/^broken\.png: /)).toBeVisible();
   expect(imported).toEqual([true, false, true]);
+});
+
+test("A selection's Edit offers only what runs on every picture @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An edited jetty");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await tile(page, id!).click();
+  await selectionBar(page).getByRole("button", { name: "Edit", exact: true }).click();
+  const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await expect(row("Reference in Composer")).toBeVisible();
+  // Each opens one picture, so on several only the last would show.
+  await expect(row("Continue in Iterate")).toHaveCount(0);
+  await expect(row("Edit in Composer")).toHaveCount(0);
+  await expect(row("Custom…")).toHaveCount(0);
+});
+
+test("More Like This runs on the chosen pictures with a prompt, and is greyed when none has one @shared", async ({
+  page,
+  request,
+}) => {
+  const words = unique("A wordless beacon");
+  const bare = await upload(request, `${words}.png`, [90, 60, 120]);
+  const [made] = (await generate(request, { prompt: words })).results;
+  // Images leaves uploads out but for a collection's.
+  const { id } = await (
+    await request.post("/api/gallery/collections", { data: { name: words } })
+  ).json();
+  await request.post(`/api/gallery/collections/${id}/media`, { data: { ids: [bare, made] } });
+  await open(page, `/images?view=collection:${id}`);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, bare).click();
+  const recreate = selectionBar(page).getByRole("button", { name: "Recreate", exact: true });
+  const row = page.getByRole("menuitem", { name: "More Like This", exact: true });
+  await recreate.click();
+  await expect(row).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await tile(page, made!).click();
+  await expect(selectionBar(page)).toContainText("2 Selected");
+  await recreate.click();
+  const asked: number[] = [];
+  await page.route("**/api/plugins/chat/more", (route) => {
+    asked.push((route.request().postDataJSON() as { id: number }).id);
+    return route.fulfill({ json: { jobs: [] } });
+  });
+  await row.click();
+  await expect.poll(() => asked).toEqual([made]);
 });

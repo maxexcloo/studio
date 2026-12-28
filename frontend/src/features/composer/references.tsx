@@ -301,6 +301,7 @@ function Picker(props: {
               filters={filters()}
               onFilters={setFilters}
               types={clip() ? (field() === "song" ? SONG_TYPES : undefined) : PICTURE_TYPES}
+              only={clip() ? want() : undefined}
               accept={field() === "song" ? "audio/*,video/*" : `${want()}/*`}
               uploading={upload.isPending}
               onFiles={sent}
