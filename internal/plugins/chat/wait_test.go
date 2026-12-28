@@ -22,13 +22,18 @@ const qwenCard = `{"id":"qwen","capabilities":{"chat":true},"metadata":{"display
 // localFleet is the row Radiance's fleet gives in localChat; none while empty.
 var localFleet string
 
+// localServed is the Chat service localChat's turn runs on.
+var localServed atomic.Pointer[service]
+
+// ample is a hold limit no test reaches, however slow the machine: say gives up on a turn before it.
+const ample = time.Minute
+
 // localChat is testChat on the Radiance model card, which reply answers and count counts tokens
 // for: Chat's turn on c ends with its last turn event, and waited collects what the conversation
 // showed it waiting for.
 func localChat(t *testing.T, limit time.Duration, card string, count func(http.ResponseWriter, *http.Request, *service),
 	reply http.HandlerFunc) (end plugin.ChatTurn, waited []string, content string) {
 	t.Helper()
-	var served atomic.Pointer[service]
 	poll, kept := holdPoll, holdLimit
 	holdPoll, holdLimit = 10*time.Millisecond, limit
 	t.Cleanup(func() { holdPoll, holdLimit = poll, kept })
@@ -39,7 +44,7 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		case "POST /v1/chat/completions/input_tokens":
 			// A read body lets the request's context end when Studio gives up on it.
 			io.Copy(io.Discard, r.Body)
-			count(w, r, served.Load())
+			count(w, r, localServed.Load())
 		case "POST /v1/chat/completions":
 			reply(w, r)
 		case "GET /admin/fleet":
@@ -64,7 +69,7 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		}
 	})
 	s.Radiance, a.Access.AllModels = radiance.New(radianceStub.URL, ""), true
-	served.Store(s)
+	localServed.Store(s)
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen' WHERE id='c'"); err != nil {
 			return err
@@ -109,7 +114,7 @@ const answered = `data: {"choices":[{"delta":{"content":"Herons wait."},"finish_
 
 // A model Radiance loads for the reply shows as loading on the chat until its first token.
 func TestLocalReplyShowsTheModelLoading(t *testing.T) {
-	end, waited, content := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+	end, waited, content := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen")
 		time.Sleep(50 * time.Millisecond)
 		streamed(w, ": loading model qwen", answered, "data: [DONE]")
@@ -120,19 +125,25 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 }
 
 // What the conversation shows of a call being written stays while Studio goes on checking why Radiance
-// holds the reply, and past how long a reply may wait to begin.
+// holds the reply, and past how long a reply may wait to begin. The limit passes only once the line
+// shows, so a slow start never reaches it.
 func TestLocalReplyKeepsShowingItsPrompts(t *testing.T) {
 	piece := func(arguments string) string {
 		return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"arguments":%q}}]}}]}`, arguments)
 	}
 	rounds := 0
-	end, waited, _ := localChat(t, 40*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+	end, waited, _ := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		if rounds++; rounds > 1 {
 			streamed(w, answered, "data: [DONE]")
 			return
 		}
 		streamed(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"name":"generate"}}]}}]}`, piece(`{"prompts":["A heron",`))
-		time.Sleep(100 * time.Millisecond)
+		awaitWaiting(t, "Writing prompts · 1 done")
+		// A check that still ran would now end the reply, and has ten polls to do so.
+		limit := holdLimit
+		holdLimit = 0
+		time.Sleep(10 * holdPoll)
+		holdLimit = limit
 		// The second prompt opens but isn't finished, so the line reads as it did.
 		streamed(w, piece(`"An`))
 		streamed(w, piece(` egret"]}`), `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`, "data: [DONE]")
@@ -150,7 +161,7 @@ func TestLocalReplyKeepsShowingItsPrompts(t *testing.T) {
 
 // A load Radiance gives up on ends the reply with its reason.
 func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
-	end, _, _ := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+	end, _, _ := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen", `event: error`+"\n"+`data: {"error":{"message":"model load timed out","code":"load_timeout"}}`)
 	})
 	if end.Status != "failed" || end.Error != "The model took too long to load" {
@@ -162,7 +173,7 @@ func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
 // Retry-After, saying so, then sends the reply again.
 func TestLocalReplyWaitsForMemory(t *testing.T) {
 	refused := false
-	end, waited, content := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+	end, waited, content := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		if !refused {
 			refused = true
 			w.Header().Set("Retry-After", "1")
@@ -201,10 +212,23 @@ func waitingIn(s *service) string {
 	return s.waiting["c"]
 }
 
+// awaitWaiting returns once the conversation shows its reply waiting for why, failing the test if it
+// never does.
+func awaitWaiting(t *testing.T, why string) {
+	t.Helper()
+	shown := ""
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if shown = waitingIn(localServed.Load()); shown == why {
+			return
+		}
+	}
+	t.Errorf("the chat shows %q, not %q", shown, why)
+}
+
 // Radiance holds a closed model's token count until it opens, so the chat shows it loading first.
 func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 	shown := ""
-	end, waited, content := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+	end, waited, content := localChat(t, ample, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
 		time.Sleep(50 * time.Millisecond)
 		shown = waitingIn(s)
 		fmt.Fprint(w, `{"input_tokens":10}`)
@@ -221,18 +245,15 @@ func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 func TestLocalReplyFollowsTheFleet(t *testing.T) {
 	t.Cleanup(func() { localFleet = "" })
 	localFleet = `{"id":"qwen","state":"loading","doing":"restoring","restore_seconds":3.2}`
-	counting, _, _ := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
-		time.Sleep(100 * time.Millisecond)
-		if shown := waitingIn(s); shown != "Restoring Qwen Local · Usually 3 s" {
-			t.Errorf("the count shows %q", shown)
-		}
+	counting, _, _ := localChat(t, ample, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		awaitWaiting(t, "Restoring Qwen Local · Usually 3 s")
 		fmt.Fprint(w, `{"input_tokens":10}`)
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
 	localFleet = `{"id":"qwen","state":"loading","doing":"loading","load_progress":{"phase":"reading","read_bytes":2,"total_bytes":5}}`
-	end, waited, _ := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(50 * time.Millisecond)
+	end, waited, _ := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+		awaitWaiting(t, "Loading Qwen Local · 40% Read")
 		streamed(w, ": loading model qwen")
 		time.Sleep(50 * time.Millisecond)
 		streamed(w, answered, "data: [DONE]")
@@ -245,7 +266,7 @@ func TestLocalReplyFollowsTheFleet(t *testing.T) {
 // Stop ends a reply whose token count waits for the model to load, leaving an empty reply marked Stopped.
 func TestLocalReplyStopsWhileCounting(t *testing.T) {
 	var served *service
-	end, _, _ := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+	end, _, _ := localChat(t, ample, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
 		served = s
 		s.mu.Lock()
 		stop := s.running["c"]
@@ -282,7 +303,7 @@ func TestLocalReplyStopsWaitingForACount(t *testing.T) {
 func TestLocalReplyCountsAnOpenModel(t *testing.T) {
 	counted := false
 	open := strings.Replace(coldQwen, "cold", "resident", 1)
-	end, waited, content := localChat(t, 3*time.Second, open, func(w http.ResponseWriter, r *http.Request, s *service) {
+	end, waited, content := localChat(t, ample, open, func(w http.ResponseWriter, r *http.Request, s *service) {
 		counted = true
 		fmt.Fprint(w, `{"input_tokens":10}`)
 	}, func(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +318,7 @@ func TestLocalReplyCountsAnOpenModel(t *testing.T) {
 // refusal ends the reply with its reason.
 func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 	refused := false
-	end, waited, content := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+	end, waited, content := localChat(t, ample, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
 		if !refused {
 			refused = true
 			w.Header().Set("Retry-After", "1")
@@ -312,7 +333,7 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for a Graphics Card Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
-	end, _, _ = localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+	end, _, _ = localChat(t, ample, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		fmt.Fprint(w, `{"error":{"code":"model_failed","message":"the model failed to open"}}`)
 	}, nil)
@@ -324,7 +345,7 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 // A title refused for memory waits its Retry-After and asks again, rather than keeping the prompt.
 func TestTitleWaitsForMemory(t *testing.T) {
 	kept := holdLimit
-	holdLimit = 3 * time.Second
+	holdLimit = ample
 	t.Cleanup(func() { holdLimit = kept })
 	var calls atomic.Int32
 	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -392,7 +413,7 @@ func TestLocalReplyContinuesOnceAfterMakingWay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls, last := 0, ""
-			end, waited, content := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+			end, waited, content := localChat(t, ample, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
 				last = string(body)
 				if calls++; calls <= len(test.cuts) {
