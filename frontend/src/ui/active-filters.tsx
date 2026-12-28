@@ -1,7 +1,10 @@
 import type { JSX } from "@solidjs/web";
+import { X } from "lucide";
 import { For, Show } from "solid-js";
 
+import { Button } from "./button";
 import type { FilterFacet } from "./filter-facets";
+import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 import { RemoveButton } from "./remove-button";
 
@@ -30,10 +33,12 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
   );
 }
 
-/** The active filters under a toolbar, one tap each to remove; nothing when none. */
+/** The active filters of a toolbar, one tap each to remove, then a × for them all; nothing when none. */
 export function ActiveFilters(props: {
   active: unknown;
   children: JSX.Element;
+  /** Drops all the chips shown; left out where Back does. */
+  onReset?: () => void;
   /** In the toolbar's row, scrolling sideways rather than wrapping under it. */
   inline?: boolean;
   class?: string;
@@ -42,22 +47,39 @@ export function ActiveFilters(props: {
     <Show when={props.active}>
       <div
         class={[
-          "flex gap-2",
+          "flex items-center gap-2",
           props.inline
-            ? "min-w-0 items-center overflow-x-auto no-scrollbar"
+            ? "min-w-0 overflow-x-auto no-scrollbar"
             : "flex-wrap pb-3 pointer-coarse:gap-y-3",
           props.class,
         ]}
       >
         {props.children}
+        <Show when={props.onReset}>
+          {(reset) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              tone="muted"
+              label="Reset Filters"
+              onClick={() => reset()()}
+            >
+              <Icon of={X} />
+            </Button>
+          )}
+        </Show>
       </div>
     </Show>
   );
 }
 
 /** A Filters panel's chosen facets as chips, in the panel's order, right under a Settings section's toolbar. */
-export const FacetChips = (props: { facets: FilterFacet[] }) => (
-  <ActiveFilters active={props.facets.some((f) => f.value)} class="-mt-5 pb-0">
+export const FacetChips = (props: { facets: FilterFacet[]; onReset: () => void }) => (
+  <ActiveFilters
+    active={props.facets.some((f) => f.value)}
+    onReset={props.onReset}
+    class="-mt-5 pb-0"
+  >
     <For each={props.facets.filter((f) => f.value)} keyed={(f) => f.title}>
       {(f) => (
         <FilterChip

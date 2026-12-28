@@ -57,7 +57,7 @@ export function Frame(props: {
   onClear?: () => void;
   noun?: string;
   filters?: JSX.Element;
-  /** What Filters has chosen, as chips after it on desktop. */
+  /** What Filters has chosen, as chips after search on desktop and under the toolbar on phones. */
   chips?: JSX.Element;
   sort?: JSX.Element;
   /** The tiles' columns, which Zoom sets on desktop and a pinch steps; a feed has none. */
@@ -227,6 +227,7 @@ export function Frame(props: {
                 </Show>
               }
             />
+            <Show when={!desktop() && !props.reviewing}>{props.chips}</Show>
           </div>
         </Show>
       </header>

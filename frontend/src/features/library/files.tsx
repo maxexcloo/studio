@@ -143,6 +143,7 @@ export function Files() {
     [...new Set((files.data?.files ?? []).map(value).filter((v) => !!v))]
       .map((v) => ({ value: v!, label: label(v!) }))
       .sort((a, b) => collate(a.label, b.label));
+  const reset = () => setFilters(NO_FILTERS);
   const facets = (): FilterFacet[] =>
     (
       [
@@ -302,11 +303,7 @@ export function Files() {
         }
         select={<SelectButton selection={selection} disabled={!all().length} />}
         filters={
-          <FilterPopup
-            active={active()}
-            disabled={!facets().length && !active()}
-            onReset={() => setFilters(NO_FILTERS)}
-          >
+          <FilterPopup active={active()} disabled={!facets().length && !active()} onReset={reset}>
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
@@ -323,7 +320,7 @@ export function Files() {
           </Button>
         }
       />
-      <FacetChips facets={facets()} />
+      <FacetChips facets={facets()} onReset={reset} />
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
         <Empty>{q().trim() || folder() || active() ? "No Matches" : "No Files"}</Empty>
       </Show>

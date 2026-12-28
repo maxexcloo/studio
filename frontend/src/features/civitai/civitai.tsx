@@ -15,7 +15,6 @@ import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civit
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { pick } from "../../lib/pick";
-import { desktop } from "../../lib/viewport";
 import {
   useCivitaiInstall,
   useCivitaiMedia,
@@ -471,7 +470,7 @@ export default function Civitai() {
       )}
       onClear={() => setView({ q: "" })}
       filters={<Show when={!view.saved}>{<Filters mine={mine} />}</Show>}
-      chips={<ActiveChips inline />}
+      chips={<ActiveChips tells={here.tells} />}
       sort={
         <Show when={view.saved} fallback={<ListingSort />}>
           <SavedSort />
@@ -505,9 +504,6 @@ export default function Civitai() {
         />
       }
     >
-      <Show when={!desktop() && !reviewing()}>
-        <ActiveChips />
-      </Show>
       <Show when={!view.saved} fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}>
         <Show when={!reviewing() && isMedia() && view.q && entries().length}>
           <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">

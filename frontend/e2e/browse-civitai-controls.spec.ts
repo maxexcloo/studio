@@ -11,6 +11,7 @@ import {
   pickFromMark,
   pickSort,
   places,
+  showPlace,
   showTab,
   sortButton,
 } from "./helpers-browse";
@@ -46,7 +47,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
 });
 
-test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, Select and View", async ({
+test("A phone's toolbar is the gallery's: the place, Filters and search, then Sort, Select and View", async ({
   page,
 }) => {
   test.skip(!isPhone(page), "Desktop's toolbar has the room for its gap");
@@ -60,8 +61,8 @@ test("A phone's toolbar is the gallery's: the place, search and Filters, then So
       .boundingBox())!.x;
   const order = [
     await x(/^Places: /),
-    await x("Search Models"),
     await x("Filters"),
+    await x("Search Models"),
     await x(/^Sort: /),
     await x("Select"),
     await x("View"),
@@ -129,7 +130,7 @@ test("Back steps through Civitai's tabs and items before it leaves Browse", asyn
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Civitai's chips are its active filters alone, and a removed Creator stays out of its field", async ({
+test("Civitai's chips leave out what its place names, and a removed Creator stays out of its field", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Desktop shows the chips beside Filters");
@@ -147,16 +148,27 @@ test("Civitai's chips are its active filters alone, and a removed Creator stays 
   await creator.press("Enter");
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
-  await expect(chips).toHaveCount(2);
-  await browser(page).getByRole("button", { name: "Remove By painter", exact: true }).click();
+  // The place names the creator.
+  await expect(places(page)).toHaveAccessibleName("Places: painter");
   await expect(chips).toHaveCount(1);
+  await browser(page).getByRole("button", { name: "Reset Filters", exact: true }).click();
+  await expect(chips).toHaveCount(0);
+  await expect(places(page)).toHaveAccessibleName("Places: painter");
+  // On top of another place, it is a filter like the rest.
+  await showPlace(page, "Following");
+  await openFilters(page);
+  await creator.fill("painter");
+  await creator.press("Enter");
+  await page.keyboard.press("Escape");
+  await browser(page).getByRole("button", { name: "Remove By painter", exact: true }).click();
+  await expect(chips).toHaveCount(0);
   // Leaving the emptied field never puts the filter back.
   await openFilters(page);
   await expect(creator).toHaveValue("");
   await creator.focus();
   await creator.blur();
   await page.keyboard.press("Escape");
-  await expect(chips).toHaveCount(1);
+  await expect(chips).toHaveCount(0);
 });
 
 test("More Videos lists a model's videos, the model a row of the places", async ({ page }) => {

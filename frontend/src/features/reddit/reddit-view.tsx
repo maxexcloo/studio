@@ -1,5 +1,3 @@
-import { Show } from "solid-js";
-
 import { desktop } from "../../lib/viewport";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { FilterFacets } from "../../ui/filter-facets";
@@ -29,25 +27,13 @@ export const viewItems = (): MenuItem[] => [
   ].map((row, i) => (i ? row : { ...row, section: "Show" })),
 ];
 
-/** What is chosen in Filters, removed at a tap. */
-const Chosen = (props: { inline?: boolean }) => (
-  <div class="shrink-0 empty:hidden">
-    <ActiveFilters active={prefs.hideImported} inline={props.inline}>
-      <FilterChip label="Hide Imported" onRemove={() => savePrefs({ hideImported: false })} />
-    </ActiveFilters>
-  </div>
-);
-
 /** Use Default: imported posts too. */
 const reset = () => savePrefs({ hideImported: false });
 
-/** Filters, as Civitai's: its chips lead its panel on a phone. */
+/** Filters, as Civitai's. */
 export function Filters() {
   return (
     <FilterPopup active={+prefs.hideImported} onReset={reset}>
-      <Show when={!desktop()}>
-        <Chosen />
-      </Show>
       <FilterFacets
         facets={[
           {
@@ -62,5 +48,9 @@ export function Filters() {
   );
 }
 
-/** What Filters has chosen, after it on desktop. */
-export const Chips = () => <Chosen inline />;
+/** What is chosen in Filters, removed at a tap. */
+export const Chips = () => (
+  <ActiveFilters active={prefs.hideImported} inline={desktop()} onReset={reset}>
+    <FilterChip label="Hide Imported" onRemove={reset} />
+  </ActiveFilters>
+);
