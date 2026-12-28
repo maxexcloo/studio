@@ -165,7 +165,11 @@ test("More Images of a model opened from an image lists the model's, and a reloa
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
-  await bar(page).getByRole("button", { name: "More Images", exact: true }).click();
+  // A phone's bar keeps its listings in ⋯.
+  if (isPhone(page)) {
+    await bar(page).getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "More Images", exact: true }).click();
+  } else await bar(page).getByRole("button", { name: "More Images", exact: true }).click();
   await expect(civitaiViewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/browse\/civitai\/images\?.*modelVersion=/);
 });

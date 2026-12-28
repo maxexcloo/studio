@@ -183,12 +183,18 @@ const promptRow = (o: Offer): MenuItem[] =>
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : [];
 
-/** ⋯'s rows beside the bar's own actions: any overflow action, keeping it and Use Prompt, then who made it and where it leads. */
-export const moreRows = (o: Offer): MenuItem[] => [
-  ...byLabel(o.overflow ?? []).map(actionRow),
-  ...(o.overflow?.length
-    ? group([...addRows(o), ...promptRow(o)])
-    : [...addRows(o), ...promptRow(o)]),
+/**
+ * ⋯'s rows beside the bar's own actions: the listings it opens where the bar left them out, any
+ * overflow action, keeping it and Use Prompt, then who made it and where it leads.
+ */
+export const moreRows = (o: Offer, listings = false): MenuItem[] => [
+  ...[
+    listings ? (o.more ?? []).map(actionRow) : [],
+    byLabel(o.overflow ?? []).map(actionRow),
+    [...addRows(o), ...promptRow(o)],
+  ]
+    .filter((rows) => rows.length)
+    .flatMap((rows, i) => (i ? group(rows) : rows)),
   ...leadRows(o),
 ];
 

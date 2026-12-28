@@ -1,6 +1,7 @@
 import { Ellipsis } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { ActionButton, BarDivider } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
@@ -46,7 +47,7 @@ export const MoreMenu = (props: { items: () => MenuItem[] }) => (
   />
 );
 
-/** What a browsed item's bar holds: its first part by name, the listings it opens, then Like, Dislike and ⋯. */
+/** What a browsed item's bar holds: its first part by name, the listings it opens (in ⋯ on a phone, whose row has no room), then Like, Dislike and ⋯. */
 export function OfferBar(props: { offer: Offer; compact: boolean }) {
   const first = () => firstPart(props.offer);
   return (
@@ -57,7 +58,7 @@ export function OfferBar(props: { offer: Offer; compact: boolean }) {
       <Show when={first().length}>
         <BarDivider />
       </Show>
-      <Show when={props.offer.more?.length}>
+      <Show when={desktop() && props.offer.more?.length}>
         <For each={props.offer.more} keyed={(a) => a.label}>
           {(a) => <BarAction action={a()} compact={props.compact} />}
         </For>
@@ -67,7 +68,7 @@ export function OfferBar(props: { offer: Offer; compact: boolean }) {
       <ContextMenu class="contents" items={() => dislikeRows(props.offer)}>
         <DislikeButton on={disliked(props.offer)} onClick={() => hideItem(props.offer)} />
       </ContextMenu>
-      <MoreMenu items={() => moreRows(props.offer)} />
+      <MoreMenu items={() => moreRows(props.offer, !desktop())} />
     </>
   );
 }

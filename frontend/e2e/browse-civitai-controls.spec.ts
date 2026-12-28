@@ -174,11 +174,13 @@ test("Civitai's chips leave out what its place names, and a removed Creator stay
 test("More Videos lists a model's videos, the model a row of the places", async ({ page }) => {
   await openModel(page);
   if (isPhone(page)) await page.keyboard.press("Escape");
-  await page
-    .locator("[data-chrome]")
-    .getByRole("toolbar")
-    .getByRole("button", { name: "More Videos", exact: true })
-    .click();
+  const bar = page.locator("[data-chrome]").getByRole("toolbar");
+  if (isPhone(page)) {
+    // A phone's bar keeps to one line, its listings in ⋯.
+    expect((await bar.boundingBox())!.height).toBeLessThan(60);
+    await bar.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "More Videos", exact: true }).click();
+  } else await bar.getByRole("button", { name: "More Videos", exact: true }).click();
   await expect(viewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/browse\/civitai\/videos\?/);
   // The place names the model, and its menu shows it chosen; All leaves it.
