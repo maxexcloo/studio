@@ -14,7 +14,7 @@ import {
 
 import { refetchVisible, setQueryVisibility, type SetFilter } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
-import { touchOnly } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -82,19 +82,21 @@ export function PageStack() {
     () => [page(), location.pathname] as const,
     () => refetchVisible(queryClient),
   );
-  // Settings, Dream's lists and Administration cover the pages, so a link straight to one mounts no
-  // page beneath it.
+  // Settings, Dream's lists and Administration cover the whole of a phone, so a link straight to one
+  // mounts no page beneath it there; on desktop the page shows around the dialog, which draws first.
   createEffect(
-    () =>
-      /^\/(settings|administration|dream-settings|library)(\/|$)/.test(location.pathname)
-        ? undefined
-        : page(),
-    (p) => {
+    () => {
+      const covered = /^\/(settings|administration|dream-settings|library)(\/|$)/.test(
+        location.pathname,
+      );
+      return [covered && !desktop() ? undefined : page(), covered] as const;
+    },
+    ([p, covered]) => {
       if (!p || untrack(visited).includes(p)) return;
       const visit = () => setVisited((v) => (v.includes(p) ? v : [...v, p]));
       // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
       // indicator respond within a frame rather than waiting for the page to build.
-      if (!untrack(visited).length) visit();
+      if (!untrack(visited).length && !covered) visit();
       else afterPaint(visit);
     },
   );
