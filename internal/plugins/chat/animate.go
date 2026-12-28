@@ -176,7 +176,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, library.ErrTemplate
 		}
 		brief.picks = style.Pick
-		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", nil); err != nil {
+		if brief.Theme, err = style.Direction(ctx, s.Store, a, ""); err != nil {
 			return brief, err
 		}
 		brief.Settle(style.Decides())

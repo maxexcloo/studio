@@ -78,15 +78,14 @@ func TestBuiltInsSitInAtMostFiveFolders(t *testing.T) {
 func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	latest := []string{"a fox leaps a wall"}
 	fixed := Template{Instruction: "Light it from one window."}
-	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit", latest); err != nil || text != fixed.Instruction {
+	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit"); err != nil || text != fixed.Instruction {
 		t.Fatalf("a fixed template should go as written: %q %v", text, err)
 	}
 	dynamic := fixed
 	dynamic.Dynamic = true
-	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit", latest)
-	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") || !strings.Contains(text, latest[0]) {
+	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit")
+	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") {
 		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
 	}
 	pick, err := FindTemplate(t.Context(), db, store.Account{}, "change", "change:pick-social")
@@ -94,7 +93,7 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	for action, selfie := range map[string]bool{"edit": false, "recreate": true} {
-		text, err := pick.Direction(t.Context(), db, store.Account{}, action, nil)
+		text, err := pick.Direction(t.Context(), db, store.Account{}, action)
 		if err != nil || !strings.Contains(text, "- Movie Poster: ") || strings.Contains(text, "- Pick for Me") || strings.Contains(text, "- Mirror Selfie: ") != selfie {
 			t.Fatalf("Pick for Me on %s offers the wrong approaches: %q %v", action, text, err)
 		}

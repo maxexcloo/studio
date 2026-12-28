@@ -636,7 +636,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		if theme.Pick {
 			names = names[:1]
 		}
-		direction, err := theme.Direction(ctx, db, b.account, "", nil)
+		direction, err := theme.Direction(ctx, db, b.account, "")
 		if err != nil {
 			t.Fatal(err)
 		}
