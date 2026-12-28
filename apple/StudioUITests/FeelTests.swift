@@ -103,6 +103,48 @@ final class FeelTests: XCTestCase {
     for step in 4...6 { app.swipeRight(); pause(1.5); keep("swipe-\(step)") }
   }
 
+  /// The deck, its sheets and what they lead to, once `Scripts/fixture-dream.sh` has dealt one.
+  func testDream() {
+    open()
+    app.tabBars.buttons["Dream"].firstMatch.tap()
+    pause(3)
+    keep("dream")
+    print("FEEL dream:", app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { "\($0.label)@\(Int($0.frame.midX)),\(Int($0.frame.midY))" })
+    for name in ["Status", "Make", "Sort", "Details"] {
+      let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+      guard button.exists, button.isHittable else { print("FEEL dream no \(name)"); continue }
+      button.tap()
+      pause(1.5)
+      keep("dream-\(name)")
+      let done = app.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close'}")).firstMatch
+      if done.exists, done.isHittable { done.tap() } else { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() }
+      pause(1.5)
+    }
+    app.swipeRight()
+    pause(2)
+    keep("dream-next")
+  }
+
+  /// Drawers over the viewer and Gallery.
+  func testDrawers() {
+    open()
+    app.buttons["Filters"].firstMatch.tap()
+    pause(1.5)
+    keep("drawer-filters")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    app.collectionViews["gallery"].cells.element(boundBy: 1).tap()
+    pause(2)
+    app.buttons["Details"].firstMatch.tap()
+    pause(1.5)
+    keep("drawer-details")
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    app.buttons["Edit"].firstMatch.tap()
+    pause(2)
+    keep("drawer-edit")
+  }
+
   func testCreate() {
     open()
     keep("bar-Gallery")
