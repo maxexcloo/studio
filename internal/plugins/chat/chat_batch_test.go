@@ -183,10 +183,11 @@ func jobsOf(t *testing.T, f apitest.Fixture) (out []queuedJob) {
 	return out
 }
 
-// until waits for something to hold.
+// until waits for something to hold, long enough for several calls under the race detector on a busy
+// machine, where each can take seconds.
 func until(t *testing.T, what string, holds func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !holds(); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); !holds(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("waited for %s", what)
 		}
@@ -332,6 +333,8 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 			if want := slices.Sorted(slices.Values(test.queued)); !slices.Equal(queued, want) {
 				t.Errorf("queued %q, want %q", queued, want)
 			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
 			drawn := slices.Compact(slices.Sorted(slices.Values(s.drawn)))
 			if len(s.drawn) != test.scenes || len(drawn) != test.scenes ||
 				slices.ContainsFunc(drawn, func(line string) bool {
