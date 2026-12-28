@@ -115,10 +115,10 @@ final class Notifications {
   static func leave() {
     #if os(iOS)
       UIApplication.shared.unregisterForRemoteNotifications()
-      UNUserNotificationCenter.current().setBadgeCount(0)
     #else
       NSApplication.shared.unregisterForRemoteNotifications()
     #endif
+    UNUserNotificationCenter.current().setBadgeCount(0)
     UNUserNotificationCenter.current().removeAllDeliveredNotifications()
   }
 
