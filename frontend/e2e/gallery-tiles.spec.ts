@@ -48,7 +48,7 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
     )
     // Character lists whoever other tests have saved.
     .toMatch(
-      /— Add to Collection Add to Dream Project (Character Chat About This|Chat About This New Character…) Review Run Save as Recipe… Similar —/,
+      /— Add to Collection Add to Dream Project (New Character…|Character) Chat About This Review Run Save as Recipe… Similar —/,
     );
   if (isPhone(page)) return;
   // Revoke Links always shows, greyed until the item has a link, and Add to Dream Project joins while Dream
