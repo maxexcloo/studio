@@ -61,8 +61,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "cast":{"type":"object","additionalProperties":false,"description":"Who the project's people are; leave out for anyone.","properties":{
-"characters":{"type":"array","items":{"type":"integer"},"description":"Saved characters to keep, by ID from characters."},
-"taste":{"type":"boolean","description":"Cast people from the user's Taste cast."}}},
+"characters":{"type":"array","items":{"type":"integer"},"description":"Saved characters to keep, by ID from characters."}}},
 ` + localTasteField + `"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`

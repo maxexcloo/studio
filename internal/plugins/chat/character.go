@@ -12,11 +12,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var characterInstruction = prompts.Lines(`Write a character: a reusable description from the words, pictures, or both (where they disagree, the words win).`,
-	`"appearance" is one concrete 30 to 70 word line naming lasting physical traits (apparent age, build, skin, facial features, eyes, hair, marks) and usual clothing/accessories; leave out pose, expression, setting, lighting, camera and style.`,
-	`State apparent age accurately as shown or described. "name" is the given name or a fitting invented first name; never identify real people.`,
-	prompts.Data("the words and any description of a picture"), prompts.JSON(`{"name": "<name>", "appearance": "<appearance>"}`))
-
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
 // them or both. A text model that can't read pictures works from a description of the first.
 func (s *service) writeCharacter(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
@@ -57,7 +52,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, input ass
 		}
 		text = append(text, "A picture of them: "+description)
 	}
-	instruction := characterInstruction
+	instruction := prompts.WriteCharacter
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {

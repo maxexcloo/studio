@@ -842,7 +842,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 				WHERE c.account_id=? AND m.ai_score IS NULL AND m.ai_attempts<? AND m.ai_due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next)
 		}
 		if err == nil {
-			b.cast, err = s.optionLines(ctx, tx, account, raw)
+			b.cast, err = optionLines(ctx, tx, account, raw)
 		}
 		return err
 	})

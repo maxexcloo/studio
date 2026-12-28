@@ -61,6 +61,8 @@ type inputs struct {
 	// Characters are the saved characters a project's idea shows, whose pictures its jobs take as
 	// references where their model does.
 	Characters []int64 `json:"characters,omitempty"`
+	// Character is whom a character card holds.
+	Character *characterInput `json:"character,omitempty"`
 	// look is a new image idea's drawn look, which later ideas balance against.
 	look
 	// Motion is a clip's plan, which later clips balance against.
@@ -114,7 +116,7 @@ func category(source string) string {
 		return "comparison"
 	case "revisit", "series", "remaster", "extend", "change":
 		return "existing"
-	case "love":
+	case "love", "character":
 		return ""
 	}
 	return "new"
@@ -545,7 +547,7 @@ func (b builder) finish(c *card) {
 			if p, err := b.project(c.ProjectID); err == nil && p != nil {
 				// A clip that opens on a picture keeps whoever it shows.
 				if c.clip.opening == 0 && c.Source == "project" {
-					p.Brief.cast, _ = b.s.castLines(b.ctx, b.tx, b.account.ID, p.Cast)
+					p.Brief.cast, _ = castLines(b.ctx, b.tx, b.account.ID, p.Cast)
 				}
 				c.clip.context = strings.Join(append([]string{"Dream project (" + p.Name + "):"}, p.Brief.lines()...), "\n")
 			}

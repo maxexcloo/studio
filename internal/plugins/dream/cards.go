@@ -25,7 +25,7 @@ type card struct {
 	// Members is how many results the card holds: a comparison has two or three sides, a set a series.
 	Members int `json:"members"`
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
-	// revisit, change, remaster, animate, extend or love); a comparison's Question is what it asks,
+	// revisit, change, remaster, animate, extend, love or character); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
 	Source string `json:"source"`
 	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.
@@ -49,6 +49,8 @@ type card struct {
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
+	// Character is whom a character card holds, with the ID they were saved under once kept.
+	Character *store.Character `json:"character,omitempty"`
 	// Parent is what the first result was made from, shown as its original.
 	Parent *store.Media `json:"parent,omitempty"`
 	// clip is what a video card's motion writer is given while it is proposed.
@@ -119,6 +121,7 @@ var sourceGroups = map[string][]string{
 	"likes":       {"love", "revisit", "series", "change", "animate", "remaster", "extend"},
 	"comparisons": {"comparison"},
 	"projects":    {"project"},
+	"characters":  {"character"},
 }
 
 func groupOf(source string) string {
@@ -326,7 +329,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 		return cardPage{}, plugin.ToolError{Message: "Choose short, medium, long or extended"}
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
-		return cardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons or projects"}
+		return cardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons, projects or characters"}
 	}
 	if q.Project != "" && view == "active" {
 		number, err := strconv.ParseInt(q.Project, 10, 64)
@@ -763,6 +766,7 @@ func embedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []card) er
 				}
 			}
 		}
+		cards[i].Character = characterOf(cards[i])
 		if first := firstMedia(c); first != nil && first.ParentID != nil {
 			parents = append(parents, *first.ParentID)
 		}

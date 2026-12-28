@@ -236,10 +236,6 @@ type Taste struct {
 	// but for what the media in except show.
 	Pass   func(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error
 	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64, except ...int64) error
-	// Cast is the account's cast of people for Dream's taste ideas; AddCast adds one Dream cast
-	// while it has fewer than taste.CastSize.
-	Cast    func(ctx context.Context, tx *sql.Tx, account int64) ([]string, error)
-	AddCast func(ctx context.Context, tx *sql.Tx, account int64, sketch string) error
 }
 
 // Dream is what the Dream plugin offers chats.
@@ -524,7 +520,8 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	return loaded, nil
 }
 
-// order lists the parts of every Studio, then the enabled plugins, each A–Z. A part of every
+// order lists the parts of every Studio, then the enabled plugins, each A–Z but after the plugins it
+// needs, whose tables its migrations may read. A part of every
 // Studio can't be configured.
 func order(registered map[string]Plugin, configs map[string]config.Plugin) ([]string, error) {
 	var core, on []string
@@ -536,10 +533,20 @@ func order(registered map[string]Plugin, configs map[string]config.Plugin) ([]st
 			core = append(core, id)
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(configs)) {
-		if configs[id].Enabled {
-			on = append(on, id)
+	var add func(id string)
+	add = func(id string) {
+		if !configs[id].Enabled || slices.Contains(on, id) {
+			return
 		}
+		if p, ok := registered[id].(dependent); ok {
+			for _, need := range p.Needs() {
+				add(need)
+			}
+		}
+		on = append(on, id)
+	}
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		add(id)
 	}
 	return append(core, on...), nil
 }

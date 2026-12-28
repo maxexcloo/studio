@@ -159,6 +159,15 @@ func (l lists) compile() (*Words, error) {
 // under 18.
 func Refused(texts ...string) bool { return current.Load().Refused(texts...) }
 
+// Ages reports whether the text plainly describes someone under 18, sexual or not, and whether it
+// states an adult's age in years.
+func Ages(text string) (under18, adult bool) {
+	w := current.Load()
+	text = w.plain(text)
+	young, adult := w.aged(text)
+	return young || w.under18.in(text), adult
+}
+
 // Refused is the package's Refused with these words. Few texts name anyone under 18, so that is read
 // first and the sexual terms, which are hashed, only when one does.
 func (w *Words) Refused(texts ...string) bool {
@@ -168,15 +177,25 @@ func (w *Words) Refused(texts ...string) bool {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		text = w.exceptions.cut(digits(strings.ReplaceAll(normalise(text), "_", " ")))
+		text = w.plain(text)
 		read = append(read, text)
 		minor = minor || w.minor(text)
 	}
 	return minor && slices.ContainsFunc(read, w.sexual.in)
 }
 
+// plain is text as the lists match it, without the exceptions.
+func (w *Words) plain(text string) string {
+	return w.exceptions.cut(digits(strings.ReplaceAll(normalise(text), "_", " ")))
+}
+
 func (w *Words) minor(text string) bool {
-	adult := false
+	young, adult := w.aged(text)
+	return young || w.under18.in(text) || !adult && w.unlessAdult.in(text)
+}
+
+// aged reports whether the text states an age under 18, else whether it states an adult's.
+func (w *Words) aged(text string) (young, adult bool) {
 	spots := w.ages.spots(text)
 	for i := range w.ages.list {
 		if w.ages.find(i, text, spots, func(match []int) bool {
@@ -192,10 +211,10 @@ func (w *Words) minor(text string) bool {
 			}
 			return false
 		}) {
-			return true
+			return true, false
 		}
 	}
-	return w.under18.in(text) || !adult && w.unlessAdult.in(text)
+	return false, adult
 }
 
 // terms are the words of a list, whole or as they start, plain or by digest, and its phrases.

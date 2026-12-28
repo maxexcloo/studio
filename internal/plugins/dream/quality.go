@@ -184,7 +184,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
 			Scan(&mediaID, &cardID, &prompt, &b.Description, &b.Styles, &b.Avoid, &raw, &needsReview)
 		if err == nil && needsReview {
-			b.cast, err = s.optionLines(ctx, tx, account, raw)
+			b.cast, err = optionLines(ctx, tx, account, raw)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
