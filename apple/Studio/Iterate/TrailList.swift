@@ -175,7 +175,7 @@ struct TrailList: View {
           EmptyList(
             "No Sessions", symbol: "arrow.trianglehead.2.clockwise", about: "Describe an image, then change it step by step.", action: start)
         } else {
-          NoResults(search: search, clear: filters == 0 ? nil : clear)
+          NoResults(search: search, clear: filters == 0 ? nil : { clear() })
         }
       }
     }
