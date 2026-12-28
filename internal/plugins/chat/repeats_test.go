@@ -124,4 +124,11 @@ func TestSkeletonFindsSharedEndings(t *testing.T) {
 	if got := skeleton(series, fresh, "Keep it a"+style); len(got) != 0 {
 		t.Fatalf("words the person asked for: skeleton = %v", got)
 	}
+	// A first batch's second prompt is already caught, its first never is, and a lone one passes.
+	if got := skeleton(nil, generate(series[:2]...).Function.Arguments, ""); len(got) != 1 || len(got[1]) != 1 {
+		t.Fatalf("a first batch: skeleton = %v", got)
+	}
+	if got := skeleton(nil, generate(series[0]).Function.Arguments, ""); len(got) != 0 {
+		t.Fatalf("a lone first prompt: skeleton = %v", got)
+	}
 }

@@ -134,7 +134,7 @@ func TestChatWritesEachSceneAlone(t *testing.T) {
 		case "/v1/chat/completions":
 			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
-			if system := messages[0]["content"]; strings.Contains(system, "one picture of a series") {
+			if system := messages[0]["content"]; strings.Contains(system, "for one picture or clip") {
 				_, line, _ := strings.Cut(system, "Drawn choices for this picture: ")
 				line, _, _ = strings.Cut(line, "\n")
 				mu.Lock()
