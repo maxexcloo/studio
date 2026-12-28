@@ -14,7 +14,7 @@ struct ChatMenu: View {
   var body: some View {
     let running = chat.status == "running"
     if !spread {
-      if !store.projects.isEmpty { Section { ChatProject(chat: chat.id).pickerStyle(.menu) } }
+      if store.keepsProjects { Section { ChatProject(chat: chat.id).pickerStyle(.menu) } }
       Section {
         PinButton(chat: chat)
         Button(.rename, "Rename…") { store.asking = .rename(chat) }.disabled(running)
@@ -38,11 +38,12 @@ struct ChatProject: View {
 
   var body: some View {
     let project = store.attached[chat]
-    Picker("Project", systemImage: "folder", selection: Binding { project ?? 0 } set: { store.attach(chat, to: $0 == 0 ? nil : $0) }) {
+    Picker("Dream Project", systemImage: "folder", selection: Binding { project ?? 0 } set: { store.attach(chat, to: $0 == 0 ? nil : $0) }) {
       Text("None").tag(0)
       ForEach(store.projects, id: \.id) { Text($0.name).tag($0.id) }
     }
-    if let project { Button("Open Project", systemImage: "arrow.up.right") { router.open(.dreamProject(project)) } }
+    Button("New Project…", systemImage: "plus") { store.asking = .project(chat) }
+    if let project { Button("Open Dream Project", systemImage: "arrow.up.right") { router.open(.dreamProject(project)) } }
   }
 }
 
@@ -103,7 +104,7 @@ struct ChatSharing: View {
         Button("Copy Public Link", systemImage: "globe") { session.copy("Link", url.absoluteString) }
       }
       Button("Update Link", systemImage: "arrow.clockwise") { Task { _ = await store.share(chat.id) } }.disabled(unsaid)
-      Button("Revoke Link", systemImage: "network.slash", role: .destructive) { Task { await store.revoke(chat.id) } }
+      Button(.revoke) { Task { await store.revoke(chat.id) } }
     }
   }
 }
@@ -111,6 +112,8 @@ struct ChatSharing: View {
 /// What a chat's menu asks before it acts.
 enum ChatQuestion: Equatable {
   case rename(ChatConversation), share(ChatConversation), delete(ChatConversation)
+  /// A new Dream project the chat, by its ID, will keep to.
+  case project(String)
 }
 
 /// Asks what a chat's menu needs, once for wherever the menu was.
@@ -144,6 +147,15 @@ struct ChatQuestions: ViewModifier {
       .modifier(
         DeletesChats(
           chats: Binding { if case .delete(let chat) = store.asking { [chat] } else { nil } } set: { if $0 == nil { store.asking = nil } }))
+      .sheet(isPresented: shown { if case .project = $0 { true } else { false } }) {
+        if case .project(let chat) = store.asking {
+          ProjectForm(
+            start: .drafted(.plain(), write: session.catalogue.writes ? { .plain("", DreamBriefInput(description: try await store.brief(of: chat))) } : nil),
+            dream: session.dream
+          ) { store.attach(chat, to: $0) }
+          .environment(session)
+        }
+      }
       .onChange(of: store.asking) { if case .rename(let chat) = store.asking { title = chat.title } }
   }
 

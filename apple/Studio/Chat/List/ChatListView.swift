@@ -41,9 +41,10 @@ struct ChatListView: View {
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
     .keepsSwipes(selection != nil)
-    .navigationTitle(selection.map { $0.isEmpty ? "Select Chats" : "\($0.count) Selected" } ?? "Chat")
-    // Beside a chat its buttons leave no room for a title, but while choosing.
-    .toolbar(removing: beside && selection == nil ? .title : nil)
+    .navigationTitle("Chat")
+    // Beside a chat its buttons leave no room for a title.
+    .toolbar(removing: beside ? .title : nil)
+    .safeAreaBar(edge: .bottom) { if let selection { chosen(list.chats.filter { selection.contains($0.id) }) } }
     .searchable(text: $search, placement: placement, prompt: "Search Chats")
     .searchFocused($searching)
     .findable($searching)
@@ -64,7 +65,7 @@ struct ChatListView: View {
     })
     .sheet(isPresented: $settings) {
       NavigationStack {
-        ChatSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settings = false } } }
+        ChatSettingsView().toolbar { CloseButton() }
       }
       .environment(session).environment(store)
     }
@@ -97,30 +98,36 @@ struct ChatListView: View {
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .ready:
         if list.query.search.isEmpty, list.query.filters == 0 {
-          ContentUnavailableView("No Chats", systemImage: "bubble.left.and.bubble.right")
+          EmptyList(
+            "No Chats", symbol: "bubble.left.and.bubble.right", about: "Ask for pictures, ideas or changes in your own words.",
+            action: ("New Chat", { open?(.newChat(ChatStart())) }))
         } else {
-          ContentUnavailableView {
-            Label("No Matches", systemImage: "magnifyingglass")
-          } actions: {
-            Button("Clear Search & Filters") {
-              search = ""
-              list.query = ChatList.Query(sort: list.query.sort)
-            }
-          }
+          NoResults(search: search, clear: list.query.filters == 0 ? nil : { list.query = ChatList.Query(search: list.query.search, sort: list.query.sort) })
         }
       }
     }
   }
 
+  private func chosen(_ chats: [ChatConversation]) -> some View {
+    let pinned = !chats.isEmpty && chats.allSatisfy { $0.pinned == true }
+    return ActionBar {
+      Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
+        for chat in chats where (chat.pinned == true) == pinned { store.change(chat, ChatConversationEditInput(pinned: !pinned)) { $0.pinned = !pinned } }
+        selection = nil
+      }
+      .disabled(chats.isEmpty)
+    } share: {
+    } delete: {
+      Button(.delete, asks: true) { deleting = chats }.disabled(chats.isEmpty || chats.contains { $0.status == "running" })
+    }
+    .padding(.bottom, 8)
+  }
+
   @ToolbarContentBuilder private func toolbar(_ list: ChatList) -> some ToolbarContent {
     if let selection {
-      let chosen = list.chats.filter { selection.contains($0.id) }
-      ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button("Select All", systemImage: "checklist") { self.selection = Set(list.chats.map(\.id)) }
-        Button(.delete) { deleting = chosen }
-          .disabled(chosen.isEmpty || chosen.contains { $0.status == "running" })
-      }
+      SelectionToolbar(
+        things: "Chats", count: selection.count, all: !list.chats.isEmpty && list.chats.allSatisfy { selection.contains($0.id) },
+        selectAll: { self.selection = Set(list.chats.map(\.id)) }, selectNone: { self.selection = [] }, done: { self.selection = nil })
     } else {
       ToolbarItemGroup(placement: extras) {
         Button("Settings", systemImage: "gear") { settings = true }

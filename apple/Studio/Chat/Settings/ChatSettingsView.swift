@@ -175,8 +175,13 @@ struct PresetForm: View {
   /// Shows the setup to change, rather than saving a chat's as it is.
   var edits = false
   @State private var everyone = false
+  /// The preset as it was opened.
+  @State private var began: StoreChatPresetInput?
+  @FocusState private var instructing: Bool
 
   private var name: String { preset.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  private var problem: String? { taken ? "A preset already has this name." : name.count > 60 ? "A name can be up to 60 characters." : nil }
 
   /// Editing never quietly replaces another preset; saving a chat's setup does, as its hint says.
   private var taken: Bool {
@@ -189,9 +194,15 @@ struct PresetForm: View {
     NavigationStack {
       Form {
         Section {
-          NamedField(name: "Name") { TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper")) }
+          NamedField(name: "Name") { TextField("Name", text: $preset.name, prompt: Text("Storyboard Helper")).submitLabel(edits ? .next : .done).onSubmit { instructing = edits } }
         } footer: {
-          if taken { Text("A preset already has this name.").foregroundStyle(.red) } else if !hint.isEmpty { Text(hint) }
+          if let problem {
+            Text(problem).foregroundStyle(.red)
+          } else if name.isEmpty || preset.model.isEmpty {
+            Text([hint, "It needs a name\(edits ? " and a model" : "") to be saved."].filter { !$0.isEmpty }.joined(separator: " "))
+          } else if !hint.isEmpty {
+            Text(hint)
+          }
         }
         if edits { setup }
         let shares = offers && session.administrator && !store.singleUser
@@ -214,25 +225,28 @@ struct PresetForm: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton("Save") {
             var saved = preset
             saved.name = name
             if await store.save(saved, replacing: replacing, everyone: everyone) { dismiss() }
           }
-          .disabled(name.isEmpty || name.count > 60 || preset.model.isEmpty || taken)
+          .disabled(problem != nil || name.isEmpty || preset.model.isEmpty)
         }
       }
+      .cancels(unsaved: began.map { $0 != preset || everyone } ?? false)
+      .onAppear { began = began ?? preset }
     }
     #if os(macOS)
       .frame(width: 460, height: edits ? 520 : 300)
+    #else
+      .presentationSizing(.form)
     #endif
   }
 
   @ViewBuilder private var setup: some View {
     Section("Instructions") {
-      TextField("Instructions", text: $preset.instructions.or(""), axis: .vertical).labelsHidden().lineLimit(4...12)
+      TextField("Instructions", text: $preset.instructions.or(""), axis: .vertical).labelsHidden().lineLimit(4...12).focused($instructing)
     }
     Section {
       Picker("Model", selection: $preset.model) {
@@ -274,6 +288,11 @@ private struct ServerForm: View {
   @State private var name: String
   @State private var address: String
   @State private var token = ""
+  @FocusState private var field: Field?
+
+  private enum Field { case name, address, token }
+
+  private var ready: Bool { !name.trimmed.isEmpty && !address.trimmed.isEmpty }
 
   init(server: McpOutsideServer?) {
     self.server = server
@@ -284,17 +303,20 @@ private struct ServerForm: View {
   var body: some View {
     NavigationStack {
       Form {
-        NamedField(name: "Name") { TextField("Name", text: $name, prompt: Text("Home Assistant")) }
+        NamedField(name: "Name") { TextField("Name", text: $name, prompt: Text("Home Assistant")).focused($field, equals: .name).submitLabel(.next).onSubmit { field = .address } }
         NamedField(name: "Address") {
           TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/mcp"))
             .autocorrectionDisabled()
             #if os(iOS)
               .textInputAutocapitalization(.never).keyboardType(.URL)
             #endif
+            .focused($field, equals: .address).submitLabel(.next).onSubmit { field = .token }
         }
         NamedField(name: "Token") {
           SecureField("Token", text: $token, prompt: Text(server?.kept == true ? "Unchanged" : "Optional"))
+            .focused($field, equals: .token).submitLabel(.done)
         }
+        if !ready { Section {} footer: { Text("Add a name and an address.") } }
       }
       .formStyle(.grouped)
       .navigationTitle(server == nil ? "New Server" : "Edit Server")
@@ -302,18 +324,20 @@ private struct ServerForm: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton("Save") {
             let form = McpServerFormInput(address: address, name: name, token: token.isEmpty ? nil : token)
             if await store.change(server.map { API.putMcpServers(id: $0.id, body: form) } ?? API.postMcpServers(body: form)) { dismiss() }
           }
-          .disabled([name, address].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+          .disabled(!ready)
         }
       }
+      .cancels(unsaved: name != server?.name ?? "" || address != server?.address ?? "" || !token.isEmpty)
     }
     #if os(macOS)
-      .frame(width: 440, height: 260)
+      .frame(width: 440, height: 300)
+    #else
+      .presentationSizing(.form)
     #endif
   }
 }
@@ -352,7 +376,7 @@ private struct ServerTools: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
       .task { await load() }
     }
     #if os(macOS)

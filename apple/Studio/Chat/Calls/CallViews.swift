@@ -347,7 +347,7 @@ private struct MadeCard: View {
   /// The card's own rows, ahead of the item's.
   @ViewBuilder private var more: some View {
     if call.reruns, let inputs = call.inputs, !inputs.items.isEmpty || !inputs.prompts.isEmpty {
-      Button("Recreate in Composer", systemImage: "arrow.clockwise") { compose(inputs) }
+      Button("Recreate in Create", systemImage: "arrow.clockwise") { compose(inputs) }
     }
     if session.administrator { Toggle("Details", systemImage: "curlybraces", isOn: $detailed) }
   }
