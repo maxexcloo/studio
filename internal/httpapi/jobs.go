@@ -313,6 +313,8 @@ func (a API) jobHistory(ctx context.Context, account store.Account, in jobID) (j
 type jobSettings struct {
 	Settings store.Settings `json:"settings"`
 	Mask     string         `json:"mask,omitempty"`
+	// Characters are the saved characters the job shows.
+	Characters []int64 `json:"characters"`
 }
 
 // jobSettings answers what a job asked for, by Studio's names and with its mask, for Edit in
@@ -326,7 +328,7 @@ func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (
 		Mask string `json:"mask"`
 	}
 	_ = json.Unmarshal(job.Request, &request)
-	return jobSettings{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask}, nil
+	return jobSettings{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask, job.Characters}, nil
 }
 
 func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {

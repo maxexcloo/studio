@@ -267,19 +267,33 @@ func (s *Store) MediaPromptHistory(ctx context.Context, account, id int64) (Prom
 }
 
 // TrailPromptHistory is the history of the newest item on an Iterate trail asked for with a prompt.
-// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the trail.
 func (s *Store) TrailPromptHistory(ctx context.Context, account int64, trail, prompt string) (PromptHistory, error) {
-	var id int64
-	err := s.read.QueryRowContext(ctx, `SELECT id FROM media INDEXED BY media_origin_ref
-		WHERE account_id = ? AND origin_ref = ? AND origin_ref <> '' AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
-		account, trail, strings.TrimSpace(prompt)).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	id, err := s.trailItem(ctx, account, trail, prompt)
+	if err != nil || id == 0 {
 		return nil, err
 	}
 	return s.MediaPromptHistory(ctx, account, id)
+}
+
+// TrailCharacters are who the newest item on an Iterate trail asked for with a prompt shows.
+func (s *Store) TrailCharacters(ctx context.Context, account int64, trail, prompt string) ([]int64, error) {
+	id, err := s.trailItem(ctx, account, trail, prompt)
+	if err != nil || id == 0 {
+		return nil, err
+	}
+	return s.ShownCharacters(ctx, Job{AccountID: account, ParentID: &id})
+}
+
+// trailItem is the newest item on an Iterate trail asked for with a prompt, 0 for none. Naming the
+// reference as set lets media_origin_ref, which indexes only set ones, find the trail.
+func (s *Store) trailItem(ctx context.Context, account int64, trail, prompt string) (id int64, err error) {
+	err = s.read.QueryRowContext(ctx, `SELECT id FROM media INDEXED BY media_origin_ref
+		WHERE account_id = ? AND origin_ref = ? AND origin_ref <> '' AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
+		account, trail, strings.TrimSpace(prompt)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
 }
 
 // JobPromptHistory is a job's history so far, empty for one from before steps were kept.

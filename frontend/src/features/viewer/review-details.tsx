@@ -17,11 +17,11 @@ export const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (
 );
 
 /** What a deck's Details offers of an item's actions, the deck's own bar holding the rest. */
-const OFFERED = ["open-0", "collection", "project", "chat", "report"];
+const OFFERED = ["open-0", "collection", "project", "character", "chat", "report"];
 
 /**
  * A deck of gallery items' Details, Review's or a storyboard's stills': the shown result's, with Open,
- * its organising, Chat About This and Report from the item's own menu under its ⋯.
+ * its organising, Character, Chat About This and Report from the item's own menu under its ⋯.
  */
 export function ReviewDetails(props: {
   open: boolean;

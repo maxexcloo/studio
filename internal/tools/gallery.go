@@ -92,6 +92,7 @@ func (s services) searchSchema() json.RawMessage {
 "families":{"type":"array","items":{"type":"string"},"description":"Only items from these model families, as models lists them."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
+"characters":{"type":"array","items":{"type":"string"},"description":"Only items showing any of these saved characters, by name."},
 "sizes":{"type":"array","items":{`+plugin.Enum(sizes...)+`},"description":"Only items whose long edge is in these bands."},
 "aspects":{"type":"array","items":{`+plugin.Enum(taste.Orientations...)+`},"description":"Only items of these shapes."},
 "origins":{"type":"array","items":{`+plugin.Enum(origins...)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Imported items list only when asked for."},
@@ -123,7 +124,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{`+plugin.Enum(resultActions...)+`,"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"action":{`+plugin.Enum(resultActions...)+`,"description":"get: items with links, the collections each is in and the saved characters it shows; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
 "everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
@@ -183,6 +184,7 @@ type searchArgs struct {
 	Seed       string   `json:"seed"`
 	LoRAs      []string `json:"loras"`
 	Tags       []string `json:"tags"`
+	Characters []string `json:"characters"`
 	Sizes      []string `json:"sizes"`
 	Aspects    []string `json:"aspects"`
 	Origins    []string `json:"origins"`
@@ -217,7 +219,7 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(ctx, args, views, collections)
+	filter, err := s.filter(ctx, a, args, views, collections)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +349,7 @@ func (s services) addDescribed(ctx context.Context, a store.Account, filter stor
 }
 
 // filter is the gallery filter search's arguments name, on top of the saved view they name.
-func (s services) filter(ctx context.Context, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
+func (s services) filter(ctx context.Context, a store.Account, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
 	filter := store.GalleryFilter{}
 	if args.View != "" {
 		found := false
@@ -397,6 +399,16 @@ func (s services) filter(ctx context.Context, args searchArgs, views []store.Vie
 		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
 		if len(*list.from) > 0 {
 			*list.to = *list.from
+		}
+	}
+	if len(args.Characters) > 0 {
+		characters, err := s.cast(ctx, a, args.Characters)
+		if err != nil {
+			return filter, err
+		}
+		filter.Characters = nil
+		for _, id := range store.CharacterIDs(characters) {
+			filter.Characters = append(filter.Characters, strconv.FormatInt(id, 10))
 		}
 	}
 	if args.Viewed != nil {
@@ -552,6 +564,10 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if err != nil {
 			return nil, err
 		}
+		characters, err := s.Store.Characters(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
 			switch {
@@ -581,6 +597,13 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			if err != nil {
 				return nil, err
 			}
+			shown := []string{}
+			for _, c := range characters {
+				if slices.Contains(item.Characters, c.ID) {
+					shown = append(shown, c.Name)
+				}
+			}
+			out["characters"] = shown
 			steps, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
 			if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
 				out["promptHistory"] = taken
@@ -906,7 +929,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(ctx, search, views, collections)
+	filter, err := s.filter(ctx, a, search, views, collections)
 	if err != nil {
 		return nil, err
 	}

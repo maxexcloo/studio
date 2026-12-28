@@ -448,6 +448,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 				job := in.Job(kind, provider)
 				job.Model = model
+				if args.Characters != nil {
+					job.Characters = store.CharacterIDs(characters)
+				}
 				if len(characters) > 0 {
 					names := make([]string, len(characters))
 					for i, character := range characters {

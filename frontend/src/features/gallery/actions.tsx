@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import {
   Check,
   Clapperboard,
@@ -12,7 +11,6 @@ import {
   RefreshCw,
   SquareCheck,
   Trash2,
-  UserRoundPlus,
 } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -28,9 +26,8 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
-import { toast } from "../../ui/toast";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
-import { openCharacter } from "../characters/open";
+import { useCharacterRow } from "../characters/row";
 import { openReport } from "../viewer/report";
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
@@ -99,7 +96,6 @@ export const divide = (list: ItemAction[]): ItemAction[] =>
 const PICTURE_ONLY = ["animate", "chat", "edit", "project", "upscale"];
 
 export function useItemActions(options: Options = {}) {
-  const navigate = useNavigate();
   const askChat = useAskChat();
   const me = useMe();
   const jobs = useItemJobs(options);
@@ -108,6 +104,7 @@ export function useItemActions(options: Options = {}) {
     del = useDelete(),
     collections = useCollectionItems(),
     toProject = useAddToProject(),
+    toCharacter = useCharacterRow(options.onCharacter),
     copy = copyActions();
 
   const star = (m: StoreMedia) => rating.star(m);
@@ -120,6 +117,11 @@ export function useItemActions(options: Options = {}) {
     // A result Dream still holds joins nothing and has no link, but collecting it accepts its card.
     const waiting = !accept && !!m.hidden && m.action !== "upscale";
     const keep = waiting ? options.keep?.(m) : undefined;
+    const character = m.kind === "image" && {
+      ...toCharacter(() => m.id),
+      id: "character",
+      group: "discover" as const,
+    };
     const recreateDefault = menus.recreate.defaultRun(m);
     return divide([
       {
@@ -221,6 +223,7 @@ export function useItemActions(options: Options = {}) {
               id: "project",
               group: "discover" as const,
             })),
+            ...(character && character.items ? [character] : []),
             ...(hasPlugin(me, "chat")
               ? [
                   {
@@ -232,28 +235,8 @@ export function useItemActions(options: Options = {}) {
                   },
                 ]
               : []),
-            ...(m.kind === "image"
-              ? [
-                  {
-                    id: "character",
-                    group: "discover" as const,
-                    label: "New Character…",
-                    icon: icon(UserRoundPlus),
-                    onSelect: () =>
-                      openCharacter({
-                        source: m.id,
-                        onSaved: (c) =>
-                          void toast.success(`Created ${c.name}`, {
-                            action: options.onCharacter?.(c) ?? {
-                              label: "Open",
-                              onClick: () =>
-                                navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
-                            },
-                          }),
-                      }),
-                  },
-                ]
-              : []),
+            // With nobody saved it is New Character…, after Chat About This.
+            ...(character && !character.items ? [character] : []),
             // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
             ...menus
               .discover(m)

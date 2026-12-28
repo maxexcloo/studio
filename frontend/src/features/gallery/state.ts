@@ -20,8 +20,17 @@ export type Scope = Kind | "discards";
 export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
 /** The kind whose gallery page is at `path`. */
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
-export type Facet = "model" | "family" | "lora" | "aspect" | "size" | "origin" | "tag";
-export const FACETS: Facet[] = ["model", "family", "lora", "aspect", "size", "origin", "tag"];
+export const FACETS = [
+  "model",
+  "family",
+  "lora",
+  "character",
+  "aspect",
+  "size",
+  "origin",
+  "tag",
+] as const;
+export type Facet = (typeof FACETS)[number];
 export type Sort = "newest" | "oldest" | "starred" | "best" | "shuffle";
 export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long" | "extended";
@@ -71,6 +80,7 @@ const fresh = (): Choices => ({
   model: [],
   family: [],
   lora: [],
+  character: [],
   aspect: [],
   size: [],
   origin: [],
@@ -311,11 +321,11 @@ export const showFiltered = (navigate: (to: string) => void, kind: Kind, patch: 
     showAll(kind, patch);
     setTransient(kind, { filtered: true });
   });
-/** Opens the gallery filtered to one model or LoRA, as Details' and Library's links do. */
+/** Opens the gallery filtered to one model, LoRA or character, as Details' and Library's links do. */
 export function showFacet(
   navigate: (to: string) => void,
   kind: Kind,
-  facet: "model" | "lora",
+  facet: "model" | "lora" | "character",
   value: string,
 ) {
   showFiltered(navigate, kind, { [facet]: [value] });

@@ -9,8 +9,10 @@ import { useCancel } from "../../queries/jobs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
+import { FacetChoices } from "../../ui/filter-facets";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
+import { Section } from "../../ui/section";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -25,6 +27,7 @@ import {
   change,
   forget,
   making,
+  move,
   place,
   ROLES,
   type Making,
@@ -361,6 +364,24 @@ function Steps(props: {
                 !ROLES.some(({ role }) => m().pictures[role])
               }
             />
+          </Show>
+          <Show when={last() && m().adding}>
+            {(adding) => (
+              <Section title="Add As">
+                <FacetChoices
+                  title="Add As"
+                  required
+                  scale
+                  value={
+                    adding().role && m().pictures[adding().role!] === adding().id
+                      ? adding().role!
+                      : ""
+                  }
+                  options={ROLES.map(({ role, label }) => ({ value: role, label }))}
+                  onChange={(role) => move(role as Role)}
+                />
+              </Section>
+            )}
           </Show>
           <Show when={last()}>
             <div role="group" aria-label="Pictures" class="grid grid-cols-2 gap-3 md:grid-cols-3">

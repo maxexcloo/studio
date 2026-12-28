@@ -72,6 +72,8 @@ func (a API) saveCharacter(ctx context.Context, account store.Account, in charac
 // pictureForm asks for one of a character's reference pictures, saved or not: its role, the picture
 // they started from, and the run that gathers the character's pictures into one set.
 type pictureForm struct {
+	// ID is the character's once saved.
+	ID int64 `json:"id,omitempty"`
 	characterFields
 	Role     string         `json:"role"`
 	Source   int64          `json:"source,omitempty"`
@@ -89,7 +91,7 @@ func (a API) createCharacterPicture(ctx context.Context, account store.Account, 
 	if err != nil {
 		return store.Job{}, itemError(err)
 	}
-	character := store.Character{Appearance: in.Appearance, Face: in.Face, Body: in.Body}
+	character := store.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := queue.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
 	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
 		!slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, in.Provider) {

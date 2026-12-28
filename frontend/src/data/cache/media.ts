@@ -33,6 +33,7 @@ function instant(value: string | undefined) {
 /** Filters and orders only the server can evaluate, such as tags or a random order. */
 const SERVER_ONLY = [
   "aspect",
+  "character",
   "chats",
   "collection",
   "comparison",

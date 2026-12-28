@@ -62,6 +62,15 @@ func CharacterReferences(characters []Character) []int64 {
 	return ids
 }
 
+// CharacterIDs are the characters' IDs, never nil, as a job says whom it shows.
+func CharacterIDs(characters []Character) []int64 {
+	ids := make([]int64, len(characters))
+	for i, c := range characters {
+		ids[i] = c.ID
+	}
+	return ids
+}
+
 // Prompt starts the prompt with the character's appearance, once: in an H3 prompt, its description.
 func (c Character) Prompt(prompt string) string {
 	appearance := strings.TrimSpace(c.Appearance)
@@ -87,6 +96,79 @@ func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 	var c Character
 	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene, &c.Angle, &c.Expressions, &c.Turnaround)
 	return c, err
+}
+
+// mediaCharacters lists who an item shows, reading shown_characters' two sides by the item, which
+// the view can't in a subquery that aggregates.
+const mediaCharacters = `(SELECT json_group_array(id) FROM (SELECT character_id AS id FROM media_characters WHERE media_id = media.id
+	UNION SELECT c.id FROM characters c WHERE c.account_id = media.account_id AND media.id IN (c.face, c.body, c.scene, c.angle, c.expressions, c.turnaround)))`
+
+// shown reads the account's characters among chosen, in their order, then those the items show.
+func shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64) ([]int64, error) {
+	if len(chosen)+len(items) == 0 {
+		return []int64{}, nil
+	}
+	named, _ := json.Marshal(append([]int64{}, chosen...))
+	from, _ := json.Marshal(append([]int64{}, items...))
+	rows, err := tx.QueryContext(ctx, `SELECT c.id FROM characters c LEFT JOIN json_each(?2) n ON n.value = c.id
+		WHERE c.account_id = ?1 AND (n.value IS NOT NULL OR c.id IN (SELECT character_id FROM shown_characters WHERE media_id IN (SELECT value FROM json_each(?3))))
+		GROUP BY c.id ORDER BY min(n.key) IS NULL, min(n.key), c.id`, account, string(named), string(from))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return append([]int64{}, ids...), err
+}
+
+// ShownCharacters are the characters a job shows: those chosen for it, its parent's where none were
+// said, and those in the pictures and clips it is made from.
+func (s *Store) ShownCharacters(ctx context.Context, j Job) (ids []int64, err error) {
+	var items []int64
+	if j.Characters == nil && j.ParentID != nil {
+		items = append(items, *j.ParentID)
+	}
+	for _, ref := range j.References {
+		if ref.Role != "audio" && ref.Role != "song" {
+			items = append(items, ref.ID)
+		}
+	}
+	err = s.Read(ctx, func(tx *sql.Tx) error {
+		ids, err = shown(ctx, tx, j.AccountID, j.Characters, items)
+		return err
+	})
+	return ids, err
+}
+
+// keepCharacters records who a new item shows: what its job said, else, for one no job made, such as
+// a frame, cut or joined clip, those of the items it came from.
+func keepCharacters(ctx context.Context, tx *sql.Tx, m *Media) ([]int64, error) {
+	var items []int64
+	if m.Characters == nil {
+		if m.ParentID != nil {
+			items = append(items, *m.ParentID)
+		} else {
+			for _, ref := range m.Settings.References {
+				items = append(items, ref.ID)
+			}
+		}
+	}
+	ids, err := shown(ctx, tx, m.AccountID, m.Characters, items)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO media_characters(media_id, character_id) VALUES (?, ?)", m.ID, id); err != nil {
+			return nil, err
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+// countAgain has the gallery count its filters afresh, as who its items show may have changed.
+func countAgain(ctx context.Context, tx *sql.Tx, account int64) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO media_revisions VALUES (?, 1) ON CONFLICT DO UPDATE SET revision = revision + 1", account)
+	return err
 }
 
 func (s *Store) Characters(ctx context.Context, account int64) ([]Character, error) {
@@ -165,9 +247,17 @@ func PutCharacter(ctx context.Context, tx *sql.Tx, account int64, c Character) (
 	if err != nil {
 		return saved, err
 	}
+	if err := countAgain(ctx, tx, account); err != nil {
+		return saved, err
+	}
 	return scanCharacter(tx.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE id=?", c.ID))
 }
 
 func (s *Store) DeleteCharacter(ctx context.Context, account, id int64) error {
-	return s.write.QueryRowContext(ctx, "DELETE FROM characters WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id)
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "DELETE FROM characters WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id); err != nil {
+			return err
+		}
+		return countAgain(ctx, tx, account)
+	})
 }

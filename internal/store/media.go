@@ -60,9 +60,11 @@ type Media struct {
 	// LibreChat, a site or a subreddit.
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what made the item from its parent, one of Actions.
-	Action  string   `json:"action,omitempty"`
-	Caption string   `json:"caption"`
-	Tags    []string `json:"tags"`
+	Action  string `json:"action,omitempty"`
+	Caption string `json:"caption"`
+	// Characters are the saved characters the item shows.
+	Characters []int64  `json:"characters,omitempty"`
+	Tags       []string `json:"tags"`
 	// Fallback says why the run used another model than asked, as a job's does.
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
@@ -117,7 +119,7 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	coalesce((SELECT width FROM media u WHERE u.id = media.upscale_id), 0), coalesce((SELECT height FROM media u WHERE u.id = media.upscale_id), 0),
 	coalesce((SELECT j.updated_at - j.started_at FROM jobs j WHERE j.id = media.job_id AND j.status = 'done' AND j.updated_at > j.started_at),
 		media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0),
-	` + comparisonID + ", " + mediaNames
+	` + comparisonID + ", " + mediaNames + ", " + mediaCharacters
 
 // compared says a comparison includes the item or the job that made it.
 const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
@@ -131,10 +133,10 @@ type scanner interface {
 
 func scanMedia(row scanner) (Media, error) {
 	var m Media
-	var settings, metadata, tags, loras string
+	var settings, metadata, tags, loras, characters string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.SetNotes, &m.UpscaleWidth, &m.UpscaleHeight, &m.RunTime, &m.ComparisonID, &m.ModelName, &loras)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.SetNotes, &m.UpscaleWidth, &m.UpscaleHeight, &m.RunTime, &m.ComparisonID, &m.ModelName, &loras, &characters)
 	if err != nil {
 		return m, err
 	}
@@ -144,7 +146,7 @@ func scanMedia(row scanner) (Media, error) {
 	if metadata != "{}" {
 		m.SourceMetadata = json.RawMessage(metadata)
 	}
-	return m, errors.Join(json.Unmarshal([]byte(settings), &m.Settings), json.Unmarshal([]byte(tags), &m.Tags))
+	return m, errors.Join(json.Unmarshal([]byte(settings), &m.Settings), json.Unmarshal([]byte(characters), &m.Characters), json.Unmarshal([]byte(tags), &m.Tags))
 }
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
@@ -179,6 +181,9 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 			m.ID, m.AccountID, lora.Name); err != nil {
 			return err
 		}
+	}
+	if m.Characters, err = keepCharacters(ctx, tx, m); err != nil {
+		return err
 	}
 	var loras string
 	if err := tx.QueryRowContext(ctx, "SELECT "+mediaNames+" FROM media WHERE id = ?", m.ID).Scan(&m.ModelName, &loras); err != nil {

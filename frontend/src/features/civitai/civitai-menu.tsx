@@ -224,6 +224,7 @@ export function mediaOffer(
     ],
     usePrompt: item.generation?.prompt ? () => keep.handoff.usePrompt(item) : undefined,
     project: keep.handoff.mediaToProject([item]),
+    character: item.kind === "image" ? keep.handoff.toCharacter(item) : undefined,
     goTo: goTo(
       creator,
       item.kind === "video" ? "videos" : "images",

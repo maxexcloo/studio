@@ -82,6 +82,15 @@ export const displayButton = (page: Page, gallery = "Images") =>
 export const pick = (page: Page, name: string) =>
   page.getByRole("menu").getByText(name, { exact: true }).click();
 
+/** Picks New Character… from an item's open menu, within Character once any test has saved someone. */
+export async function pickNewCharacter(page: Page) {
+  const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  const people = row("Character");
+  await expect(people.or(row("New Character…"))).toBeVisible();
+  if (await people.count()) await people.click();
+  await row("New Character…").click();
+}
+
 /** Picks a view; the View menu's checked rows keep it open, so Escape closes it. */
 export async function chooseView(page: Page, view: string, gallery?: string) {
   await viewButton(page, gallery).click();
@@ -134,7 +143,7 @@ export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBe
 export async function viewerAction(page: Page, name: string) {
   if (await action(page, name).count()) return action(page, name).click();
   await action(page, "More").click();
-  await pick(page, name);
+  await (name === "New Character…" ? pickNewCharacter(page) : pick(page, name));
 }
 
 /** Escape until the viewer is gone, the first one perhaps closing a menu or the prompt. */

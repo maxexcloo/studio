@@ -59,6 +59,8 @@ export type Offer = {
   usePrompt?: () => void;
   /** Add to Dream Project's row, none while Dream is off. */
   project?: MenuItem[];
+  /** Character's row for a picture, which imports it first. */
+  character?: MenuItem;
   /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
   /** Its own address in Studio, which a tile's menu opens in a new tab. */
@@ -123,13 +125,14 @@ export const collectionRow = (items: MenuItem[]): MenuItem => ({
   items,
 });
 
-/** Keeping it in a feed, a collection, a project or the places, A–Z. */
+/** Keeping it in a feed, a collection, a project, a character or the places, A–Z. */
 const addRows = (o: Offer): MenuItem[] => [
   ...(o.feeds
     ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
     : []),
   collectionRow(o.collections),
   ...(o.project ?? []),
+  ...(o.character ? [o.character] : []),
   ...(o.save
     ? [
         {

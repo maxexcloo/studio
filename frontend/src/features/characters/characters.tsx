@@ -1,5 +1,14 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ListVideo, MessageSquare, Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
+import {
+  Images,
+  ListVideo,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash2,
+  UserRound,
+  WandSparkles,
+} from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -18,10 +27,13 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
+import { openNewProject, plainDraft } from "../browse/new-project";
 import { picturesOf } from "../composer/character-prompt";
 import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
+import { showCharacter } from "../gallery/show-results";
 import { setDrafting } from "../storyboard/open";
 import { openCharacter } from "./open";
 
@@ -117,15 +129,25 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
         trigger={(t) => <MoreButton {...t} for={c().name} />}
         items={() => [
           { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
-          {
-            label: "Use in Composer",
-            description: ABOUT.inComposer,
-            icon: <Icon of={WandSparkles} />,
-            onSelect: () => {
-              composeWith(c());
-              navigate("/create");
-            },
-          },
+          ...(hasPlugin(me, "dream")
+            ? [
+                {
+                  label: "New Project…",
+                  icon: <Icon of={Plus} />,
+                  onSelect: () =>
+                    openNewProject({
+                      draft: { ...plainDraft(), cast: { characters: [c().id] } },
+                      onCreated: (p) =>
+                        void toast.success(`Created ${p.name}`, {
+                          action: {
+                            label: "Open",
+                            onClick: () => navigate(`/dream-settings/projects?project=${p.id}`),
+                          },
+                        }),
+                    }),
+                },
+              ]
+            : []),
           ...(hasPlugin(me, "storyboard")
             ? [
                 {
@@ -138,6 +160,15 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                 },
               ]
             : []),
+          {
+            label: "Use in Composer",
+            description: ABOUT.inComposer,
+            icon: <Icon of={WandSparkles} />,
+            onSelect: () => {
+              composeWith(c());
+              navigate("/create");
+            },
+          },
           ...(hasPlugin(me, "chat")
             ? [
                 {
@@ -156,6 +187,12 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                 },
               ]
             : []),
+          {
+            label: "Show in Gallery",
+            icon: <Icon of={Images} />,
+            divider: !hasPlugin(me, "chat"),
+            onSelect: () => void showCharacter(navigate, c().id),
+          },
           {
             label: "Delete",
             icon: <Icon of={Trash2} />,

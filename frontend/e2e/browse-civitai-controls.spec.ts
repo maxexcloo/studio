@@ -212,6 +212,8 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     .filter(Boolean);
   // Another test may have imported it.
   const imported = rows.includes("Show in Gallery") ? "Show in Gallery" : "Import";
+  // Or saved a character.
+  const character = rows.includes("Character") ? "Character" : "New Character…";
   // Select, making from it A–Z, rating, keeping it, then its creator and page.
   expect(rows).toEqual([
     "Select",
@@ -224,6 +226,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     "Dislike",
     "Add to Collection",
     "Add to Dream Project",
+    character,
     imported,
     "Hide painter",
     "Follow painter",
@@ -249,6 +252,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   ).toEqual([
     "Add to Collection",
     "Add to Dream Project",
+    character,
     "Use Prompt",
     "Hide painter",
     "Follow painter",

@@ -1,11 +1,10 @@
 import { Show } from "solid-js";
 
 import type { StoreCharacter } from "../../api/types.gen";
-import { useCharacters } from "../../queries/characters";
-import { ready } from "../../queries/client";
 import { CharactersChip } from "../characters/chip";
-import { holds, referencesOf } from "./character-prompt";
+import { referencesOf } from "./character-prompt";
 import { composer, draft, updateDraft } from "./draft";
+import { useDraftCharacters } from "./draft-characters";
 import { clipSlots, sentPictures, slots, takesBoth } from "./profile";
 import { pickCharacter, pictureField } from "./reference-characters";
 import { useCurrent } from "./submit";
@@ -16,7 +15,7 @@ import { useCurrent } from "./submit";
  */
 export function DraftCharactersChip() {
   const { current } = useCurrent();
-  const saved = useCharacters();
+  const kept = useDraftCharacters(current);
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const video = () => composer.kind === "video";
   const room = () =>
@@ -25,10 +24,6 @@ export function DraftCharactersChip() {
       : slots(caps(), draft().videoMode).length;
   const pictures = () => draft()[pictureField()];
   const sent = () => sentPictures(draft(), caps());
-  const kept = () =>
-    (ready(saved) ?? [])
-      .filter((c) => holds({ ...draft(), pictures: pictures() }, c, sent()))
-      .map((c) => c.id);
   const pick = (c: StoreCharacter, add: boolean) => {
     // With no frames chosen, a video that takes one or the other takes their pictures.
     if (

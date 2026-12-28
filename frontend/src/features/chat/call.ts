@@ -121,6 +121,10 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
   };
 }
 
+/** The saved characters a call names, in lower case, as Studio finds them in any. */
+export const callCharacters = (json: string | undefined) =>
+  list(parse(json).characters).map((c) => text(c).trim().toLowerCase());
+
 /** A call's arguments with the inputs that changed from `before` to `after` written in. */
 export function withInputs(
   name: string,

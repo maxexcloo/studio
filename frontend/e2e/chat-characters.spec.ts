@@ -1,6 +1,6 @@
 // The characters a chat keeps: picked beside the message box, or made from one of its results.
 import { expect, open, test, unique, upload } from "./fixtures";
-import { pick, shown } from "./helpers";
+import { pick, pickNewCharacter, shown } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 test("A chat keeps the characters picked for it, and one made from its result @shared", async ({
@@ -41,7 +41,7 @@ test("A chat keeps the characters picked for it, and one made from its result @s
     .getByRole("button", { name: "More", exact: true })
     .first()
     .click();
-  await pick(page, "New Character…");
+  await pickNewCharacter(page);
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(wizard.locator(`img[src*="/${id}/"]`)).toBeVisible();
   await wizard.getByText("Details", { exact: true }).click();

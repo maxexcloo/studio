@@ -1,4 +1,6 @@
 import type { StoreFacetValue } from "../../api/types.gen";
+import { useCharacters } from "../../queries/characters";
+import { ready } from "../../queries/client";
 import { useFacets } from "../../queries/media";
 import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { listFilter, STORED } from "./filters";
@@ -8,6 +10,7 @@ import { choices, viewIsOrigin, type Facet, type Kind } from "./state";
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
   aspect: "Aspect Ratio",
+  character: "Character",
   family: "Family",
   lora: "LoRA",
   model: "Model",
@@ -22,8 +25,12 @@ export const TITLES: Record<Facet, string> = {
  */
 export function useFacetName() {
   const modelName = useModelNameOrId(),
-    familyName = useFamilyName();
+    familyName = useFamilyName(),
+    characters = useCharacters();
   const own: Partial<Record<Facet, (id: string) => string>> = {
+    // One filtered by when it was deleted keeps its place until the filter is taken off.
+    character: (id) =>
+      ready(characters)?.find((c) => String(c.id) === id)?.name ?? "Deleted Character",
     family: familyName,
     model: modelName,
     origin: originName,

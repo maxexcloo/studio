@@ -29,6 +29,7 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 // filterQuery is a gallery filter as an address's query gives it.
 type filterQuery struct {
 	Aspects         []string `json:"-" query:"aspect"`
+	Characters      []string `json:"-" query:"character"`
 	Chats           string   `json:"-" query:"chats"`
 	Collection      string   `json:"-" query:"collection"`
 	Comparison      string   `json:"-" query:"comparison"`
@@ -93,7 +94,7 @@ func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilt
 	f := store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
 		Search: q.Search, Sort: q.Sort, Seed: q.Seed,
 		OriginRef: q.OriginRef, OriginRefPrefix: q.OriginRefPrefix, Review: q.Review, Collection: q.Collection,
-		LoRAs: q.LoRAs, Tags: q.Tags, Sizes: q.Sizes, Aspects: q.Aspects, Origins: q.Origins,
+		LoRAs: q.LoRAs, Tags: q.Tags, Characters: q.Characters, Sizes: q.Sizes, Aspects: q.Aspects, Origins: q.Origins,
 		Comparison: q.Comparison}
 	for out, v := range map[*int64]string{&f.ComparisonID: q.ComparisonID, &f.Set: q.Set} {
 		if v != "" {

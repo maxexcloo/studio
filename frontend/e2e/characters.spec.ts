@@ -70,15 +70,13 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   const id = await upload(request, `${unique("Start")}.png`, [90, 120, 180]);
   await open(page, `/images/${id}`);
   await viewerReady(page);
-  await viewerAction(page, "More");
-  await pick(page, "New Character…");
+  await viewerAction(page, "New Character…");
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(wizard.locator(`img[src*="/${id}/"]`)).toBeVisible();
   await wizard.getByRole("textbox", { name: "Description", exact: true }).fill("a sailor");
   await wizard.getByRole("button", { name: "Close", exact: true }).click();
   await expect(wizard).toBeHidden();
-  await viewerAction(page, "More");
-  await pick(page, "New Character…");
+  await viewerAction(page, "New Character…");
   await expect(wizard.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
     "a sailor",
   );
@@ -99,9 +97,43 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   await wizard.getByRole("button", { name: "Next", exact: true }).click();
   await wizard.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByText(`Created ${name}`, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/characters\?q=/);
-  await expect(page.getByRole("button", { name: `Edit ${name}`, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use in Composer", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue("a sailor");
+});
+
+test("An item joins a saved character from its menu, and Cancel leaves them alone @shared", async ({
+  page,
+  request,
+}) => {
+  const face = await upload(request, `${unique("Face")}.png`, [200, 120, 90]);
+  const id = await upload(request, `${unique("Joins")}.png`, [120, 90, 180]);
+  const name = unique("Oona");
+  await request.post("/api/characters", { data: { name, appearance: `${name}, tall`, face } });
+  const saved = async () =>
+    ((await (await request.get("/api/characters")).json()) as Record<string, unknown>[]).find(
+      (c) => c.name === name,
+    )!;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  const wizard = page.getByRole("dialog", { name: "Edit Character", exact: true });
+  const add = async () => {
+    await viewerAction(page, "More");
+    await page.getByRole("menuitem", { name: "Character", exact: true }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    await expect(wizard.getByRole("radio", { name: "Full Body", exact: true })).toBeChecked();
+  };
+  await add();
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  expect((await saved()).body).toBeFalsy();
+
+  await add();
+  await wizard.getByRole("radio", { name: "Scene", exact: true }).click();
+  await wizard.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(`Added to ${name}`, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+  const now = await saved();
+  expect([now.face, now.body ?? 0, now.scene]).toEqual([face, 0, id]);
 });
 
 test("A character made from the composer joins the draft @shared", async ({ page }) => {

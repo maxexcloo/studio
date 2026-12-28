@@ -88,6 +88,9 @@ type Job struct {
 	ResultTitle string `json:"-"`
 	// Draft says a bulk run made the job small, as Images Bulk Draft asks, which its results keep.
 	Draft bool `json:"-"`
+	// Characters are the saved characters the job shows, which its results keep. Before admission nil
+	// is unsaid, which takes its parent's, and empty is none.
+	Characters []int64 `json:"-"`
 	// History is the steps the prompt took, read where the whole request is.
 	History PromptHistory `json:"-"`
 	// EnhanceSkipped marks a job from before a failed Enhance failed its job: its prompt ran as written.
@@ -261,7 +264,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
-	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code`
+	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code, characters`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title, draft, prompt_history"
 
 // releaseColumns leave out a job's place in line, which costs a count per queued job, for
@@ -272,14 +275,14 @@ var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result
 func scanJob(row scanner) (Job, error) {
 	var j Job
 	var s JobRequestSummary
-	var results, loras, references, request, triggers, history string
+	var results, loras, references, request, triggers, history, characters string
 	var addOns sql.NullString
 	var upscale UpscaleAfter
 	var upscaleAfter bool
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history)
 	if err != nil {
 		return j, err
 	}
@@ -291,7 +294,7 @@ func scanJob(row scanner) (Job, error) {
 		return j, err
 	}
 	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
-		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers))
+		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers), json.Unmarshal([]byte(characters), &j.Characters))
 	if addOns.Valid {
 		err = errors.Join(err, json.Unmarshal([]byte(addOns.String), &j.EnhanceAddOns))
 	}
@@ -440,16 +443,20 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 		upscale = *j.UpscaleAfter
 	}
 	addOns := addOnsColumn(j.EnhanceAddOns)
+	characters, err := json.Marshal(append([]int64{}, j.Characters...))
+	if err != nil {
+		return j, err
+	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, retry_attempts, prompt,
-			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, draft, prompt_history)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, draft, prompt_history, characters)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, addOns, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Draft, j.History.column(),
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Draft, j.History.column(), string(characters),
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}
@@ -712,10 +719,14 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, typed, negative, named string
+		var action, typed, negative, named, characters string
 		// Results keep the prompt and negative prompt as asked, not the expanded ones Radiance ran.
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt, result_title FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative, &named); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt, result_title, characters FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative, &named, &characters); err != nil {
+			return err
+		}
+		var shown []int64
+		if err := json.Unmarshal([]byte(characters), &shown); err != nil {
 			return err
 		}
 		if from == UpgradeOrigin {
@@ -736,7 +747,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		ids := make([]int64, 0, len(results))
 		for i := range results {
 			results[i].AccountID = j.AccountID
-			results[i].ParentID = parent
+			results[i].ParentID, results[i].Characters = parent, shown
 			if typed != "" {
 				if results[i].Prompt != typed {
 					results[i].Settings.Sent = results[i].Prompt

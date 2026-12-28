@@ -105,6 +105,7 @@ export function cloneRequest(
   const own = loras.filter((l) => l.installed);
   return {
     prompt: character ? withCharacter(character, prompt) : prompt,
+    ...(character && { characters: [character.id] }),
     ...(caps.negative && made?.negative && { negative: made.negative }),
     ...(shape && { size: `${shape.w}x${shape.h}` }),
     ...(seed !== undefined && Number.isSafeInteger(seed) && seed >= 0 && { seed }),

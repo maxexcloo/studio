@@ -43,6 +43,9 @@ func CharacterPicture(c store.Character, role string, source int64, provider sto
 		Enhance: "off", EnhanceAddOns: &[]string{},
 	}.Job("image", provider)
 	job.Model = model
+	if c.ID != 0 {
+		job.Characters = []int64{c.ID}
+	}
 	if len(references) > 0 {
 		job.ParentID, job.Action = &references[0].ID, "edit"
 	}

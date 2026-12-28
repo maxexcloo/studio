@@ -1,0 +1,23 @@
+// Who the composer's draft shows, which its Characters chip ticks and its run records.
+import { useCharacters } from "../../queries/characters";
+import { ready } from "../../queries/client";
+import type { MediaModel } from "../../queries/models";
+import { holds } from "./character-prompt";
+import { composer, draft } from "./draft";
+import { sentPictures } from "./profile";
+import { pictureField } from "./reference-characters";
+
+/** The IDs of the saved characters the draft shows on `current`. */
+export function useDraftCharacters(current: () => MediaModel | undefined) {
+  const saved = useCharacters();
+  return () => {
+    const d = draft(),
+      characters = ready(saved);
+    // Studio drops any since deleted, so until they load those the draft holds stand.
+    if (!characters) return d.characters.map((c) => c.id);
+    const sent = sentPictures(d, current()?.caps ?? { kind: composer.kind });
+    return characters
+      .filter((c) => holds({ ...d, pictures: d[pictureField()] }, c, sent))
+      .map((c) => c.id);
+  };
+}

@@ -1,4 +1,5 @@
 import { expect, isPhone, test, upload } from "./fixtures";
+import { pickNewCharacter } from "./helpers";
 import {
   browser,
   civitaiPictures,
@@ -105,4 +106,28 @@ test("A Civitai image's Whole Post lists its post's images together, kept in the
   await page.goBack();
   await expect(civitaiViewer(page)).toBeAttached();
   await expect(page).not.toHaveURL(/post=5/);
+});
+
+test("A Civitai image starts a character once it has imported, without leaving Browse", async ({
+  page,
+  request,
+}) => {
+  await civitaiPictures(page);
+  const id = await upload(request, "civitai-person.png", [60, 90, 120]);
+  const imported = await (await request.get(`/api/media/${id}`)).json();
+  await page.route("**/api/plugins/civitai/media/*/import", (route) =>
+    route.fulfill({ json: imported }),
+  );
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page)
+    .getByRole("link", { name: "Image by painter", exact: true })
+    .first()
+    .click({ button: "right" });
+  await pickNewCharacter(page);
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await expect(wizard.locator(`img[src*="/${id}/"]`)).toBeVisible();
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await expect(browser(page)).toBeAttached();
 });
