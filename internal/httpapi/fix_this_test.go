@@ -31,7 +31,7 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 		t.Fatalf("a fault that isn't there: %+v", none)
 	}
 	got := inspect("the branch is cut short")
-	if got.Status != "found" || got.Area == nil || !strings.HasSuffix(got.Repair, "soft daylight. The trunk continues below, with plain sky behind.") {
+	if got.Status != "found" || got.Area == nil || !strings.HasPrefix(got.Repair, "Redraw the cut upper branch") || !strings.HasSuffix(got.Repair, "soft daylight. Keep everything else exactly as it is.") {
 		t.Fatalf("a fault that is: %+v", got)
 	}
 	edit := func(extra string, status int) (out struct{ Jobs []store.Job }) {

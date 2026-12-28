@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -35,7 +36,7 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 		s := cloudLooks(nil)
 		s.Store = db
 		s.Assistant.CloudChat = func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
-			if !strings.Contains(messages[0].Content, `"six fingers"`) || len(messages[0].Images) != 1 {
+			if !strings.Contains(messages[0].Content, `"six fingers"`) || !strings.Contains(messages[0].Content, prompts.Instruct) || len(messages[0].Images) != 1 {
 				t.Errorf("asked %+v", messages)
 			}
 			return reply, failure
@@ -67,6 +68,10 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 			t.Errorf("%s: %+v %+v", name, got, got.Area)
 		}
 	}
+	sign := `{"box":{"left":200,"top":300,"right":400,"bottom":400},"repair":"Change the word \"BRAED\" to \"BREAD\", spelled B-R-E-A-D."}`
+	if got := locate(sign, nil); got.Repair != `Change the word "BRAED" to "BREAD", spelled B-R-E-A-D. `+keepRest {
+		t.Errorf("a misspelt sign is repaired by %q", got.Repair)
+	}
 	if got := locate("", radiance.ErrRefused); !strings.Contains(got.Reason, "declined") {
 		t.Errorf("a refusal reads %q", got.Reason)
 	}
@@ -88,7 +93,7 @@ func cloudLooks(look func(ctx context.Context, n int) (string, error)) *service 
 }
 
 func seenAt(left, top, right, bottom int, repair string) string {
-	return fmt.Sprintf(`{"box":{"left":%d,"top":%d,"right":%d,"bottom":%d},"repair":%q,"around":"Around %s"}`, left, top, right, bottom, repair, repair)
+	return fmt.Sprintf(`{"box":{"left":%d,"top":%d,"right":%d,"bottom":%d},"repair":%q}`, left, top, right, bottom, repair)
 }
 
 // Three looks at once keep the answer the others agree with, with its own words.
@@ -132,11 +137,7 @@ func TestThreeLooksKeepTheAnswerTheyAgreeOn(t *testing.T) {
 				// Two nulls end it with the third still out.
 				defer time.Sleep(time.Second)
 				got, err := s.sight(t.Context(), store.Account{}, "find it", "")
-				around := ""
-				if c.want != "" {
-					around = "Around " + c.want
-				}
-				if !errors.Is(err, c.err) || got.Repair != c.want || got.Around != around || (got.Box == nil) != (c.want == "") {
+				if !errors.Is(err, c.err) || got.Repair != c.want || (got.Box == nil) != (c.want == "") {
 					t.Errorf("%s: %+v %v", name, got, err)
 				}
 			})
@@ -267,21 +268,21 @@ func TestALocalModelLooksOnce(t *testing.T) {
 	}
 }
 
-// A repair's words keep what else its place holds, as all of it is painted again.
-func TestARepairsWordsKeepWhatIsAroundIt(t *testing.T) {
+// A repair is the vision model's instruction and one sentence that keeps the rest, once.
+func TestARepairKeepsTheRestOfItsPlace(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("a", maxRepair)
-	for _, c := range [][3]string{
-		{"A red flag on a pole.", "The pole continues below. ", "A red flag on a pole. The pole continues below."},
-		{"A red flag", "Plain sky behind.", "A red flag. Plain sky behind."},
-		{"A red flag", "", "A red flag"},
-		{"", "Plain sky behind.", ""},
+	for in, want := range map[string]string{
+		"Straighten the flag's pole.":             "Straighten the flag's pole. " + keepRest,
+		" Straighten the\nflag's pole ":           "Straighten the flag's pole. " + keepRest,
+		"Straighten the flag's pole. " + keepRest: "Straighten the flag's pole. " + keepRest,
+		`Change "BRAED" to "BREAD"`:               `Change "BRAED" to "BREAD". ` + keepRest,
+		"":                                        "",
 	} {
-		if got := repairWords(c[0], c[1]); got != c[2] {
-			t.Errorf("%q around %q reads %q", c[0], c[1], got)
+		if got := repairWords(in); got != want {
+			t.Errorf("%q reads %q", in, got)
 		}
 	}
-	if got := repairWords(long, "Plain sky."); len([]rune(got)) > maxRepair {
+	if got := repairWords(strings.Repeat("a", maxRepair)); len([]rune(got)) > maxRepair || !strings.HasSuffix(got, keepRest) {
 		t.Errorf("%d letters", len([]rune(got)))
 	}
 }
@@ -329,7 +330,7 @@ func TestAnAreasMaskIsWhiteThereAlone(t *testing.T) {
 func TestChatAsksBeforeItEditsAnArea(t *testing.T) {
 	t.Parallel()
 	edit := (&service{}).tools()["edit"]
-	if !asks(edit, `{"id":1,"change":"A hand.","area":{"left":1,"top":1,"right":9,"bottom":9}}`) || asks(edit, `{"id":1,"change":"Make it night"}`) {
+	if !asks(edit, `{"id":1,"change":"Redraw the hand.","area":{"left":1,"top":1,"right":9,"bottom":9}}`) || asks(edit, `{"id":1,"change":"Make it night"}`) {
 		t.Fatal("only an area's edit waits for the person")
 	}
 	var schema struct{ Properties map[string]json.RawMessage }

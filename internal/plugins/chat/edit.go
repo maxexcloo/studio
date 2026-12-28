@@ -25,8 +25,8 @@ type EditInput struct {
 	Context         string `json:"context,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	Count           int    `json:"count,omitempty"`
-	// Area keeps an image's edit to that part of it, its prompt then Change as given: what the part
-	// should show, as Inspect's Repair says it.
+	// Area keeps an image's edit to that part of it, its prompt then Change as given: the
+	// instruction for the part, as Inspect's Repair words it.
 	Area *Area `json:"area,omitempty"`
 	// LoRAs run the change, none when empty; unset keeps the item's own on its own model.
 	LoRAs *[]store.LoRA `json:"loras,omitempty"`
@@ -150,7 +150,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 func (s *service) editArea(ctx context.Context, a store.Account, item store.Media, input EditInput) (editResult, error) {
 	prompt := strings.TrimSpace(input.Change)
 	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
-		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what it should show"}
+		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what to change there"}
 	}
 	model, err := s.areaModel(ctx, a, item, input.GenerationModel)
 	if err != nil {

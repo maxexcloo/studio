@@ -237,11 +237,11 @@ describe("toolInfo", () => {
       {
         status: "found",
         area: { left: 1, top: 1, right: 9, bottom: 9 },
-        repair: "A relaxed hand.",
+        repair: "Redraw the hand on the pan.",
       },
     );
     expect(found.badge).toBe("Place Found");
-    expect(found.lines).toEqual([["Repair", "A relaxed hand."]]);
+    expect(found.lines).toEqual([["Repair", "Redraw the hand on the pan."]]);
     expect(info("inspect_image", { id: 1 }, { status: "not-found" }).badge).toBe("Not Found");
   });
 

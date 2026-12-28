@@ -10,7 +10,7 @@ test("Fix This marks the fault a person names and repairs only that as a new ver
   await pick(page, "Fix This…");
   const dialog = page.getByRole("dialog", { name: "Fix This", exact: true });
   const fault = dialog.getByRole("textbox", { name: "What's Wrong", exact: true });
-  const shows = dialog.getByRole("textbox", { name: "What It Should Show", exact: true });
+  const change = dialog.getByRole("textbox", { name: "What to Change", exact: true });
   const fix = dialog.getByRole("button", { name: "Fix", exact: true });
   const painted = (x: number, y: number) =>
     dialog
@@ -34,7 +34,9 @@ test("Fix This marks the fault a person names and repairs only that as a new ver
 
   await fault.fill("The branch is cut short");
   await dialog.getByRole("button", { name: "Find", exact: true }).click();
-  await expect(shows).toHaveValue(/^A whole upper branch.*The trunk continues below/);
+  await expect(change).toHaveValue(
+    /^Redraw the cut upper branch.*Keep everything else exactly as it is\.$/,
+  );
   await expect.poll(() => painted(0.25, 0.3)).toBeGreaterThan(0);
   expect(await painted(0.8, 0.8)).toBe(0);
 
@@ -49,7 +51,7 @@ test("Fix This marks the fault a person names and repairs only that as a new ver
   expect(job.fault).toBe("The branch is cut short");
   expect(job.request.feather).toBeGreaterThan(0);
   expect(job.request.mask).toMatch(/^data:image\/png/);
-  expect(job.request.prompt).toMatch(/^A whole upper branch/);
+  expect(job.request.prompt).toMatch(/^Redraw the cut upper branch/);
   await expect(dialog).toBeHidden();
   await expect
     .poll(async () => (await (await request.get(`/api/media/${media}/versions`)).json()).length)

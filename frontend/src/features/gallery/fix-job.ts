@@ -30,7 +30,7 @@ export function useFix(options: Options) {
           feather: models.data?.find((x) => x.id === model)?.capabilities.feather
             ? softness(m)
             : undefined,
-          // The words already say what the place shows, so nothing rewrites them.
+          // The words are the instruction the model needs, so nothing rewrites them.
           enhance: OFF,
           enhanceAddOns: [],
           history: stepped(
