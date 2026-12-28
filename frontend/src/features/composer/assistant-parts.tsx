@@ -33,12 +33,13 @@ export function applyPatch(
     });
 }
 
-/** What else shapes the draft's generation, for a writer: its enabled LoRAs and the pictures its model takes. */
+/** What else shapes the draft's generation, for a writer: its enabled LoRAs, the pictures its model takes and the item it came from. */
 export const draftContext = (caps: QueueCapabilities | undefined) => ({
   loras: draft()
     .loras.filter((l) => l.enabled)
     .map((l) => l.name),
   referenceIds: sentPictures(draft(), caps ?? { kind: composer.kind }),
+  sourceId: draft().parentId,
 });
 
 /** The Library's change templates that apply to the draft, in their folders. */

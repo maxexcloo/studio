@@ -183,6 +183,7 @@ function ReviewStrip() {
           generationModel: model.id,
           prompt,
           referenceIds: untrack(() => (editing(draft(), model) ? draft().references : undefined)),
+          sourceId: untrack(() => draft().parentId),
         },
         ac.signal,
       )

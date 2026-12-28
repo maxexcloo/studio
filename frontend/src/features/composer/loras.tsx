@@ -146,6 +146,7 @@ function Picker(props: {
         model: model(),
         prompt,
         referenceIds: editing(draft(), current()) ? draft().references : undefined,
+        sourceId: draft().parentId,
       });
       const before = stack();
       const added = (loras ?? [])

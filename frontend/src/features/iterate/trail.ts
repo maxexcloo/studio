@@ -150,12 +150,13 @@ const varyTitle = (typed: string) =>
  * the step on that, which then heads it. A change that asks to vary something, or a prompt being
  * varied, runs a job for each prompt written, all in one step. Studio writes apart from this page,
  * so this returns once it has the step; `failed` hears a step that came to nothing afterwards while
- * its trail still shows, and a toast says so otherwise. A prompt sent `verbatim` runs as written.
+ * its trail still shows, and a toast says so otherwise. A prompt sent `verbatim` runs as written,
+ * and `source` is the item the draft came from, whose context the writer reads.
  */
 export async function sendStep(
   body: Body,
   submit: (body: Body) => Promise<StoreJob>,
-  mode: { verbatim: boolean; varying: string },
+  mode: { verbatim: boolean; varying: string; source?: number },
   failed: (message: string) => void,
 ) {
   const key = Date.now();
@@ -224,6 +225,7 @@ export async function sendStep(
       title: step.change,
       vary: !!mode.varying,
       variants,
+      sourceId: mode.source,
       job: { kind, model, provider, request },
     });
   } catch (e) {

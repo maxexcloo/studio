@@ -10,7 +10,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -188,7 +187,7 @@ func (s *service) origin(ctx context.Context, account int64, item, origin store.
 		})
 		for _, line := range [][2]string{{"Why shown", reason}, {"Question", question}} {
 			if text := strings.Join(strings.Fields(line[1]), " "); text != "" {
-				parts = append(parts, line[0]+": "+radiance.Truncate(text, 400))
+				parts = append(parts, line[0]+": "+text)
 			}
 		}
 	}
@@ -203,18 +202,18 @@ func (s *service) origin(ctx context.Context, account int64, item, origin store.
 		).Scan(&name, &description, &styles, &avoid)
 	})
 	if name = strings.TrimSpace(name); name != "" {
-		parts = append(parts, "Dream project: "+radiance.Truncate(name, 140))
+		parts = append(parts, "Dream project: "+name)
 	} else if origin.OriginDetail != "" {
-		parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
+		parts = append(parts, "Dream project: "+strings.TrimSpace(origin.OriginDetail))
 	}
 	if d := strings.TrimSpace(description); d != "" {
-		parts = append(parts, "Project brief: "+radiance.Line(d, 240))
+		parts = append(parts, "Project brief: "+strings.Join(strings.Fields(d), " "))
 	}
 	if st := strings.TrimSpace(styles); st != "" {
-		parts = append(parts, "Project art direction: "+radiance.Line(st, 180))
+		parts = append(parts, "Project art direction: "+strings.Join(strings.Fields(st), " "))
 	}
 	if av := strings.TrimSpace(avoid); av != "" {
-		parts = append(parts, "Project avoid: "+radiance.Line(av, 140))
+		parts = append(parts, "Project avoid: "+strings.Join(strings.Fields(av), " "))
 	}
 	return parts
 }

@@ -17,7 +17,7 @@ import (
 
 var nextInstruction = prompts.Lines("Suggest two to four short messages the person might send next in this chat, each at most eight words, written as the person speaking to the assistant, in their language.",
 	"Make each a different kind of step. After pictures or video were made: a variation, a change to them, animating them (only after pictures) and a new direction. Otherwise, natural follow-ups to the reply.",
-	"Never suggest what the reply already did or something the person already asked for.",
+	"Make each fit the whole chat: its direction, characters and what the person has settled on. Never suggest what the chat already did or made, something the person already asked for, or anything they said no to or turned down.",
 	prompts.Data("the supplied text"), prompts.JSON(`{"next": ["<message>", …]}`))
 
 // offerNext offers the person short next messages under a chat's newest reply. A failure leaves
@@ -42,10 +42,26 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 	if safety.Refused(request) {
 		return
 	}
+	origin, err := s.chatContext(ctx, a.ID, c.ID, 0, 0)
+	if err != nil {
+		slog.Warn("Read a chat's direction to suggest next messages", "conversation", c.ID, "error", err)
+	}
+	made, err := s.madeInChat(ctx, a.ID, c.ID)
+	if err != nil {
+		slog.Warn("Read what a chat made to suggest next messages", "conversation", c.ID, "error", err)
+	}
+	if len(made) > 0 {
+		origin = append(origin, "Already made in the chat, newest first: "+strings.Join(made, "; "))
+	}
+	steering, err := s.taste(ctx, a.ID, "suggestions")
+	if err != nil {
+		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
+	}
 	text := "User: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
 	if len(tools) > 0 {
 		text += "\nTools the reply called: " + strings.Join(tools, ", ")
 	}
+	text += "\n\nThe chat this exchange ends:\n" + strings.Join(origin, "\n")
 	var next []string
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
@@ -60,7 +76,7 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 		next = next[:min(len(next), 4)]
 		return ""
 	}
-	messages := []radiance.ChatMessage{{Role: "system", Content: nextInstruction}, {Role: "user", Content: text}}
+	messages := []radiance.ChatMessage{{Role: "system", Content: nextInstruction + steering}, {Role: "user", Content: text}}
 	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
 		slog.Warn("Suggest next chat messages", "conversation", c.ID, "error", err)
 		return

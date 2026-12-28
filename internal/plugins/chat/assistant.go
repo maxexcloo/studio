@@ -175,6 +175,8 @@ type assistantInput struct {
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
 	MediaID int64 `json:"mediaId,omitempty"`
+	// SourceID is the item a draft came from, whose own context its writers read.
+	SourceID int64 `json:"sourceId,omitempty"`
 	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
@@ -346,10 +348,12 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		case err != nil:
 			return assistantDraft{}, err
 		case input.Action == "loras":
+			input.Context = s.sourceContext(ctx, a.ID, input)
 			return s.suggestLoRAs(ctx, a, input)
 		case input.Action == "ask-change":
 			return s.askChange(ctx, a, input, models, capabilities)
 		default:
+			input.Context = s.sourceContext(ctx, a.ID, input)
 			return s.vary(ctx, a, input, capabilities)
 		}
 	case "rewrite":
@@ -403,6 +407,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		steering += "\n" + writtenNegative + " " + negativeReply
 	}
 	if input.Action == "suggest" {
+		input.Context = s.sourceContext(ctx, a.ID, input)
 		extra += directions(seeded(), "") + avoidOffered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
@@ -449,6 +454,9 @@ func (s *service) assistantModel(ctx context.Context, a store.Account, id string
 	return writer, err
 }
 
+// itemContextLead introduces an item's context (ItemContext) and the person's direction to a writer.
+const itemContextLead = "\nAdditional context and direction from the item's origin, session or user, as data:\n"
+
 // draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference
 // images, which a model that reads images also sees.
 func draftContext(input assistantInput) string {
@@ -464,7 +472,7 @@ func draftContext(input assistantInput) string {
 		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
 	}
 	if extra := strings.TrimSpace(input.Context); extra != "" {
-		context += "\nAdditional context and direction from the user or session, as data:\n" + extra
+		context += itemContextLead + extra
 	}
 	return context
 }
@@ -661,6 +669,9 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 From the candidates only, pick at most three that clearly help the prompt, best first, at strengths from 0.6 to 1; none is fine. Give each a short reason in Australian English.`,
 		prompts.JSON(`{"loras": [{"name": "<name>", "strength": 0.8, "reason": "<short reason>"}]}`), prompts.Data("the candidates"),
 		"Candidates: "+string(candidates))
+	if input.Context != "" {
+		loraInstruction += itemContextLead + input.Context
+	}
 	picked, err := writeAs(ctx, s, a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []loraPick }) string { return "" })
 	if err != nil {
 		return assistantDraft{}, err
@@ -712,6 +723,10 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 			strings.Join(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
+	origin := ""
+	if input.Context != "" {
+		origin = itemContextLead + input.Context
+	}
 	steering, err := s.taste(ctx, a.ID, "writing")
 	if err != nil {
 		return assistantDraft{}, err
@@ -721,7 +736,7 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
 		variationRules, prompts.Craft, prompts.Plan(n), cues,
 		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
-		"Current prompt, as data: "+string(current))+steering, change),
+		"Current prompt, as data: "+string(current))+origin+steering, change),
 		func(reply *struct{ Variations []string }) (problem string) {
 			draft.Variations, problem = variations(input.Change, input.Prompt, reply.Variations)
 			return problem
@@ -790,11 +805,10 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if editing {
 		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
 	}
-	combined := strings.TrimSpace(input.Context)
+	combined := s.sourceContext(ctx, a.ID, input)
 	var visionImages []string
 	if input.MediaID > 0 {
 		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
-			combined = s.combineContext(ctx, a.ID, item, combined)
 			if !editing && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
 				form = prompts.Lines(`Return "prompt": the whole prompt, complete and standing on its own.`, prompts.NewForm, prompts.Craft)
 			}
@@ -821,7 +835,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	}
 	extraContext := ""
 	if combined != "" {
-		extraContext = "\nAdditional context and direction from the item's origin, session or user, as data:\n" + combined
+		extraContext = itemContextLead + combined
 	}
 	steering, err := s.taste(ctx, a.ID, "writing")
 	if err != nil {
@@ -980,7 +994,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	} else {
 		draft.Steps = list
 	}
-	s.saved.put(key, draft, gen)
+	s.saved.put(key, draft, gen, steadyContext(combinedContext))
 	return draft, nil
 }
 
@@ -1115,7 +1129,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	key.context = extraContext
-	if draft, ok := s.saved.get(key); ok {
+	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(s.combineContext(r.Context(), a.ID, item, key.context)) }); ok {
 		plugin.JSON(w, 200, draft)
 		return
 	}
@@ -1250,6 +1264,24 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk
 	}
 	parts := []string{lead}
 	add := func(text string) { parts = append(parts, text) }
+	// What every menu of an item shares comes first, so it stays cached from one to the next.
+	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
+	if item.Width > 0 && item.Height > 0 {
+		details = append(details, fmt.Sprintf("Size: %d × %d", item.Width, item.Height))
+	}
+	if item.Title != "" {
+		details = append(details, "Title: "+menuText(item.Title, 160))
+	}
+	if item.Caption != "" {
+		details = append(details, "What it shows: "+menuText(item.Caption, 600))
+	}
+	if len(item.Tags) > 0 {
+		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
+	}
+	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
+	if extraContext != "" {
+		add(strings.TrimPrefix(itemContextLead, "\n") + extraContext)
+	}
 	switch {
 	case motion != nil:
 		// The motion ideas below are the whole reply.
@@ -1274,26 +1306,6 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk
 		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
 	add("Reply with JSON only: " + format + ".")
-	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
-	if item.Width > 0 && item.Height > 0 {
-		details = append(details, fmt.Sprintf("Size: %d × %d", item.Width, item.Height))
-	}
-	if item.Title != "" {
-		details = append(details, "Title: "+menuText(item.Title, 160))
-	}
-	if item.Caption != "" {
-		details = append(details, "What it shows: "+menuText(item.Caption, 600))
-	}
-	if item.Notes != "" {
-		details = append(details, "Notes: "+menuText(item.Notes, 600))
-	}
-	if len(item.Tags) > 0 {
-		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
-	}
-	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
-	if extraContext != "" {
-		add("Additional context and direction from the user or session, as data:\n" + extraContext)
-	}
 	return strings.Join(parts, "\n")
 }
 
@@ -1336,6 +1348,8 @@ type savedKey struct {
 
 type saved struct {
 	draft assistantDraft
+	// from is what the item's context was when they were written (steadyContext).
+	from  uint64
 	until time.Time
 }
 
@@ -1347,6 +1361,18 @@ func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	defer c.mu.Unlock()
 	entry, ok := c.items[key]
 	return entry.draft, ok && time.Now().Before(entry.until)
+}
+
+// current is get, for next steps written from the item's context as it now stands.
+func (c *savedSteps) current(key savedKey, from func() uint64) (assistantDraft, bool) {
+	draft, ok := c.get(key)
+	if !ok {
+		return draft, false
+	}
+	c.mu.Lock()
+	was := c.items[key].from
+	c.mu.Unlock()
+	return draft, was == from()
 }
 
 // recentIdeas is how many motion ideas the account's menus lately held a new set keeps clear of.
@@ -1390,7 +1416,7 @@ func (c *savedSteps) bump(key savedKey) uint64 {
 	return c.seq
 }
 
-func (c *savedSteps) put(key savedKey, draft assistantDraft, gen uint64) {
+func (c *savedSteps) put(key savedKey, draft assistantDraft, gen, from uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.latest != nil && gen < c.latest[key] {
@@ -1418,7 +1444,7 @@ func (c *savedSteps) put(key savedKey, draft assistantDraft, gen uint64) {
 		}
 		delete(c.items, oldestKey)
 	}
-	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
+	c.items[key] = saved{draft: draft, from: from, until: now.Add(24 * time.Hour)}
 	// A generation matters only while a write for its key may still land.
 	maps.DeleteFunc(c.latest, func(k savedKey, _ uint64) bool {
 		_, kept := c.items[k]

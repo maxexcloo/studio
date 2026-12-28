@@ -3479,7 +3479,7 @@ export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Arr
 
 export type ChatAssistantDraft = { "action"?: ChatChangeAction; "aspect"?: string; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<ChatNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; };
 
-export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
+export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
@@ -3557,7 +3557,7 @@ export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDr
 
 export type ChatTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
 
-export type ChatTrailStepInputInput = { "basePrompt": string; "change"?: string; "job": ChatTrailJobInput; "key"?: string; "model": string; "title"?: string; "trail": string; "variants"?: number; "vary"?: boolean; };
+export type ChatTrailStepInputInput = { "basePrompt": string; "change"?: string; "job": ChatTrailJobInput; "key"?: string; "model": string; "sourceId"?: number; "title"?: string; "trail": string; "variants"?: number; "vary"?: boolean; };
 
 export type ChatTrailStepStarted = { "key": string; "status": string; "trail": string; };
 

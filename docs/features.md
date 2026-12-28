@@ -49,7 +49,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 
 ## Find Ideas
 
-- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing, Animate's as six different kinds of small scene, paced to its **Length**. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
+- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing, Animate's as six different kinds of small scene, paced to its **Length**. They follow the chat, Dream project or Iterate trail a picture came from: its instructions, characters, what you asked for and what you turned down. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
 - **Templates:** ready-made changes and motions in a few folders (story, camera, people, scenes, outfits, social looks and styles) that administrators can edit or extend in Administration › Templates. One with **Adapt to Picture** on finds its own way to do it with what each picture shows, and **Pick for Me** chooses the one in its folder that suits the picture best.
 - **Prompt Ideas:** with an empty prompt, AI Tools suggests prompts informed by your Taste profile.
 - **More Like This:** writes fresh variations of an item's prompt and runs them.

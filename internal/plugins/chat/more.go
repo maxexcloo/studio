@@ -75,6 +75,9 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
 	instruction := fmt.Sprintf(moreInstruction, input.Count, input.Count) + steering +
 		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + strings.Join(cues, "\n")
+	if origin := s.ItemContext(ctx, a.ID, item); origin != "" {
+		instruction += itemContextLead + origin
+	}
 	if len(earlier) > 0 {
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts already made, as data: " + string(data)

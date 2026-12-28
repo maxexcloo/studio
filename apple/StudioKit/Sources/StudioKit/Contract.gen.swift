@@ -1573,10 +1573,11 @@ public struct ChatAssistantInputInput: Codable, Equatable, Sendable {
   public var prompt: String?
   public var referenceIds: [Int]?
   public var settings: [String: JSONValue]?
+  public var sourceId: Int?
   public var templateId: String?
   public var variants: Int?
 
-  public init(action: String, addOns: [String]? = nil, change: String? = nil, context: String? = nil, generationModel: String? = nil, issue: String? = nil, loras: [String]? = nil, mediaId: Int? = nil, mode: ChatChangeAction? = nil, model: String, offered: [String]? = nil, prompt: String? = nil, referenceIds: [Int]? = nil, settings: [String: JSONValue]? = nil, templateId: String? = nil, variants: Int? = nil) {
+  public init(action: String, addOns: [String]? = nil, change: String? = nil, context: String? = nil, generationModel: String? = nil, issue: String? = nil, loras: [String]? = nil, mediaId: Int? = nil, mode: ChatChangeAction? = nil, model: String, offered: [String]? = nil, prompt: String? = nil, referenceIds: [Int]? = nil, settings: [String: JSONValue]? = nil, sourceId: Int? = nil, templateId: String? = nil, variants: Int? = nil) {
     self.action = action
     self.addOns = addOns
     self.change = change
@@ -1591,6 +1592,7 @@ public struct ChatAssistantInputInput: Codable, Equatable, Sendable {
     self.prompt = prompt
     self.referenceIds = referenceIds
     self.settings = settings
+    self.sourceId = sourceId
     self.templateId = templateId
     self.variants = variants
   }
@@ -2000,17 +2002,19 @@ public struct ChatTrailStepInputInput: Codable, Equatable, Sendable {
   public var job: ChatTrailJobInput
   public var key: String?
   public var model: String
+  public var sourceId: Int?
   public var title: String?
   public var trail: String
   public var variants: Int?
   public var vary: Bool?
 
-  public init(basePrompt: String, change: String? = nil, job: ChatTrailJobInput, key: String? = nil, model: String, title: String? = nil, trail: String, variants: Int? = nil, vary: Bool? = nil) {
+  public init(basePrompt: String, change: String? = nil, job: ChatTrailJobInput, key: String? = nil, model: String, sourceId: Int? = nil, title: String? = nil, trail: String, variants: Int? = nil, vary: Bool? = nil) {
     self.basePrompt = basePrompt
     self.change = change
     self.job = job
     self.key = key
     self.model = model
+    self.sourceId = sourceId
     self.title = title
     self.trail = trail
     self.variants = variants
