@@ -762,6 +762,15 @@ var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and 
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
 func (s *service) turn(ctx context.Context, account int64, c Conversation, model radiance.Model) (*Message, error) {
+	// early queues a reply's first generate call as its prompts are written, and ends however the turn
+	// does.
+	var early *batch
+	defer func() {
+		if early != nil {
+			early.cancel(nil)
+			early.close()
+		}
+	}()
 	records, err := s.records(ctx, account, c.ID, 0, true)
 	if err != nil {
 		return nil, err
@@ -1042,9 +1051,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var stats *Stats
 		var written strings.Builder
 		var begun atomic.Bool
-		// early queues the reply's first generate call as its prompts are written; kept is what the
-		// thread holds of it once the reply is cut short, and interrupted whether the person did that.
-		var early *batch
+		// kept is what the thread holds of early once the reply is cut short, and interrupted whether
+		// the person did that.
 		var kept []Message
 		interrupted := false
 		for attempt := 0; ; attempt++ {
@@ -1292,10 +1300,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		prior := len(records)
 		whole := Message{ChatMessage: reply, Stats: stats}
 		if early != nil {
-			if err = early.saveReply(ctx, &records, whole); err != nil {
-				early.cancel(err)
-				early.close()
-			}
+			err = early.saveReply(ctx, &records, whole)
 		} else {
 			err = s.save(ctx, account, c, &records, whole)
 		}

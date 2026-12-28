@@ -145,6 +145,7 @@ func (b *batch) steered() bool { return errors.Is(context.Cause(b.ctx), errSteer
 // run writes a call's scenes, or takes the prompts it gives, queues each as it is ready and returns
 // what the model hears of the call. It fails only when a stop ends the turn.
 func (b *batch) run(scenes int) (any, error) {
+	defer b.close()
 	list := generatePrompts(string(b.args))
 	b.total = len(list)
 	var messages [][]radiance.ChatMessage
@@ -158,7 +159,6 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 		var err error
 		if messages, err = b.scenePrompts(b.ctx, b.a, b.c, b.args, scenes); err != nil {
-			b.close()
 			if b.parent.Err() != nil {
 				return nil, context.Cause(b.parent)
 			}
@@ -166,7 +166,6 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 	}
 	if refusal := b.check(b.total); refusal != "" {
-		b.close()
 		if b.parent.Err() != nil {
 			return nil, context.Cause(b.parent)
 		}
@@ -387,7 +386,7 @@ func (b *batch) unfinished(jobs []store.Job, why string) map[string]any {
 	return map[string]any{"jobs": list, "queued": b.queuedAsGiven(), "unfinished": why + so + neverAgain}
 }
 
-// close waits for the prompts on their way to queue and ends the batch.
+// close waits for the prompts on their way to queue and ends the batch. It is safe to repeat.
 func (b *batch) close() {
 	if b.closed {
 		return
@@ -396,6 +395,7 @@ func (b *batch) close() {
 	b.checking.Wait()
 	close(b.ready)
 	<-b.worked
+	b.cancel(nil)
 	b.service.mu.Lock()
 	if b.batches[b.c.ID] == b {
 		delete(b.batches, b.c.ID)
@@ -409,7 +409,6 @@ func (b *batch) close() {
 func (b *batch) finish(wrote error) (any, error) {
 	b.close()
 	steered, late := b.steered(), errors.Is(context.Cause(b.ctx), errLate)
-	b.cancel(nil)
 	jobs := b.shared.Jobs()
 	if len(jobs) > 0 {
 		b.name(jobs)
