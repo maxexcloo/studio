@@ -94,10 +94,10 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 	if len(saved.Items) != 1 || saved.Items[0].ID != 42 || saved.Items[0].Note != "Try at 0.6" || len(saved.Items[0].Lists) != 1 || saved.Items[0].Lists[0] != list.ID {
 		t.Fatalf("bookmarks: %+v", saved)
 	}
-	var follows struct{ Items []string }
-	call("civitai_save", `{"action":"follow","username":"maker"}`, &follows)
-	if len(follows.Items) != 1 || follows.Items[0] != "maker" {
-		t.Fatalf("follows: %+v", follows)
+	var places struct{ Items []struct{ Kind, Key string } }
+	call("civitai_save", `{"action":"save","kind":"creator","username":"maker"}`, &places)
+	if len(places.Items) != 1 || places.Items[0].Kind != "creator" || places.Items[0].Key != "maker" {
+		t.Fatalf("places: %+v", places)
 	}
 
 	call("reddit_save", `{"action":"like","id":"1ybrmel","list":"Skies"}`, nil)

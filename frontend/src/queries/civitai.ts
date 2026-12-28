@@ -74,9 +74,9 @@ export const useCivitaiModels = (
       : civitaiQueries.models(query())),
     enabled: enabled(),
   }));
-/** The creators the account follows on Civitai, kept by Studio. */
-export const useCivitaiFollows = () =>
-  useObserved(() => ({ ...civitaiQueries.follows(), select: (r) => r.items ?? [] }));
+/** The creators the account follows and the models and searches it saved, kept by Studio. */
+export const useCivitaiPlaces = () =>
+  useObserved(() => ({ ...civitaiQueries.places(), select: (r) => r.items ?? [] }));
 /** A model's, image's or video's comments on Civitai. */
 export const useCivitaiComments = (kind: "model" | "media", id: () => number) =>
   useObservedPages(() => civitaiQueries.comments(kind, id()));
@@ -91,23 +91,6 @@ export const useCivitaiCreator = (name: () => string | undefined) =>
   useObserved(() => ({ ...civitaiQueries.creator(name() ?? ""), enabled: !!name(), retry: false }));
 export const useCivitaiEnums = () =>
   useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
-export const useCivitaiPages = () =>
-  useQuery(() => ({ ...civitaiQueries.pages(), select: (r) => r.items ?? [] }));
-export const useSaveCivitaiPage = () =>
-  useMutation(() => ({
-    mutationFn: (v: { id: string; name: string; path: string }) =>
-      api.request("PUT /api/plugins/civitai/pages/{id}", {
-        params: { id: v.id },
-        body: { name: v.name, path: v.path },
-      }),
-    onSuccess: (r) => queryClient.setQueryData(civitaiKeys.pages, r),
-  }));
-export const useDeleteCivitaiPage = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/plugins/civitai/pages/{id}", { params: { id } }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.pages }),
-  }));
 /** What the account saved, newest first, by kind: a model and an image can share an ID. */
 export const useCivitaiBookmarks = () =>
   useQuery(() => ({

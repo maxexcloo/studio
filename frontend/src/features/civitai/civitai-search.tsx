@@ -24,7 +24,9 @@ export function SearchField(props: {
       setText(now());
       return props.onLink(link);
     }
-    if (value.trim() !== now()) setView({ q: value.trim() });
+    // Words under Models look through all of them, not one open alone.
+    if (value.trim() !== now())
+      setView({ q: value.trim(), ...(view.tab === "models" && { model: undefined }) });
   };
   // A tab or a saved search brings its own words.
   createEffect(now, (q) => {

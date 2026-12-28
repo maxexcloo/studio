@@ -231,13 +231,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/lists/{id}", Handler: plugin.Handle(s.deleteList)},
 			{Method: "GET", Path: "/sync", Handler: plugin.Handle(s.sync)}, {Method: "PUT", Path: "/sync", Handler: plugin.Handle(s.connect)},
 			{Method: "POST", Path: "/sync", Handler: plugin.HandleStatus(202, s.syncNow)}, {Method: "DELETE", Path: "/sync", Handler: plugin.Handle(s.disconnect)},
-			{Method: "GET", Path: "/pages", Handler: plugin.Handle(s.listPages)},
-			{Method: "PUT", Path: "/pages/{id}", Handler: plugin.Handle(s.savePage)},
-			{Method: "DELETE", Path: "/pages/{id}", Handler: plugin.Handle(s.deletePage)},
+			{Method: "GET", Path: "/places", Handler: plugin.Handle(s.listPlaces)},
+			{Method: "PUT", Path: "/places/{kind}/{key}", Handler: plugin.Handle(s.savePlace)},
+			{Method: "DELETE", Path: "/places/{kind}/{key}", Handler: plugin.Handle(s.removePlace)},
 			{Method: "GET", Path: "/creators/{username}", Handler: plugin.Handle(s.creator)},
-			{Method: "GET", Path: "/follows", Handler: plugin.Handle(s.listFollows)},
-			{Method: "PUT", Path: "/follows/{username}", Handler: plugin.Handle(s.follow)},
-			{Method: "DELETE", Path: "/follows/{username}", Handler: plugin.Handle(s.unfollow)},
 			{Method: "GET", Path: "/hides", Handler: plugin.Handle(s.hiding.Listing)},
 			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Hide)},
 			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
@@ -247,22 +244,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 
 var (
 	bookmarksChanged = events.Of[struct{}]("civitai.bookmark.changed")
-	followsChanged   = events.Of[followChange]("civitai.follows.changed")
 	hidesChanged     = events.Of[plugin.HideChange]("civitai.hides.changed")
-	pagesChanged     = events.Of[pageChange]("civitai.pages.changed")
+	placesChanged    = events.Of[placeChange]("civitai.places.changed")
 	syncChanged      = events.Of[struct{}]("civitai.sync.changed")
 	updatesChecked   = events.Of[struct{}]("civitai.updates.checked")
 )
-
-type followChange struct {
-	Action   string `json:"action"`
-	Username string `json:"username"`
-}
-
-type pageChange struct {
-	Action string `json:"action"`
-	ID     string `json:"id"`
-}
 
 // modelTypes are Civitai's names for the kinds of model Studio browses.
 var modelTypes = map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "dora": "DoRA",

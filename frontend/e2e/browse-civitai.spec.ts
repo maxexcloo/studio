@@ -324,7 +324,7 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from the places menu", async ({
+test("A saved Civitai search says so, reopens under any kind and is renamed and deleted from the places menu", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -339,10 +339,10 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   const field = page.getByRole("textbox", { name: "Name", exact: true });
   await places(page).click();
   await row("Save Search…").click();
-  await expect(field).toHaveValue(new RegExp(`^Models · "${term}"`));
+  await expect(field).toHaveValue(`"${term}"`);
   await field.press("Enter");
   await expectPlaceMenu(page, ["Rename Search…"], "Delete Search");
-  // Renamed from the places menu, it opens again from any other listing of its kind.
+  // Renamed from the places menu, it opens again from any other listing, under every kind.
   await (await placeAction(page, "Rename Search…")).click();
   const name = unique("Mossy");
   await field.fill(name);
@@ -352,6 +352,8 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await showPlace(page, name);
   await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
   await expect(page).toHaveURL(new RegExp(`q=${term.replace(" ", "\\+")}`));
+  await showTab(page, "Images");
+  await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
   await places(page).click();
   await expect(saved(name)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");

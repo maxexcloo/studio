@@ -304,6 +304,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Dislike",
     "Add to Collection",
     "Add to Dream Project",
+    "Save Model",
     "Import",
     "Hide painter",
     "Follow painter",

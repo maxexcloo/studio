@@ -70,17 +70,14 @@ public enum API {
   public static func deleteChatPresets(name: String? = nil) -> StudioRequest<[StoreChatPreset]> {
     StudioRequest("DELETE", "/api/plugins/chat/presets", query: [Wire.query("name", name)])
   }
-  public static func deleteCivitaiFollows(username: String) -> StudioRequest<CivitaiFollowList> {
-    StudioRequest("DELETE", "/api/plugins/civitai/follows/\(Wire.segment(username))")
-  }
   public static func deleteCivitaiHides(kind: String, key: String) -> StudioRequest<PluginHiddenList> {
     StudioRequest("DELETE", "/api/plugins/civitai/hides/\(Wire.segment(kind))/\(Wire.segment(key))")
   }
   public static func deleteCivitaiLists(id: Int) -> StudioRequest<Nothing> {
     StudioRequest("DELETE", "/api/plugins/civitai/lists/\(Wire.segment(id))")
   }
-  public static func deleteCivitaiPages(id: String) -> StudioRequest<Nothing> {
-    StudioRequest("DELETE", "/api/plugins/civitai/pages/\(Wire.segment(id))")
+  public static func deleteCivitaiPlaces(kind: String, key: String) -> StudioRequest<CivitaiPlaceList> {
+    StudioRequest("DELETE", "/api/plugins/civitai/places/\(Wire.segment(kind))/\(Wire.segment(key))")
   }
   public static func deleteCivitaiRuns(id: Int) -> StudioRequest<CivitaiRunList> {
     StudioRequest("DELETE", "/api/plugins/civitai/runs/\(Wire.segment(id))")
@@ -403,9 +400,6 @@ public enum API {
   public static func getCivitaiEnums() -> StudioRequest<CivitaiBaseModels> {
     StudioRequest("GET", "/api/plugins/civitai/enums")
   }
-  public static func getCivitaiFollows() -> StudioRequest<CivitaiFollowList> {
-    StudioRequest("GET", "/api/plugins/civitai/follows")
-  }
   public static func getCivitaiHides() -> StudioRequest<PluginHiddenList> {
     StudioRequest("GET", "/api/plugins/civitai/hides")
   }
@@ -421,8 +415,8 @@ public enum API {
   public static func getCivitaiModels(id: Int) -> StudioRequest<CivitaiModel> {
     StudioRequest("GET", "/api/plugins/civitai/models/\(Wire.segment(id))")
   }
-  public static func getCivitaiPages() -> StudioRequest<CivitaiPageList> {
-    StudioRequest("GET", "/api/plugins/civitai/pages")
+  public static func getCivitaiPlaces() -> StudioRequest<CivitaiPlaceList> {
+    StudioRequest("GET", "/api/plugins/civitai/places")
   }
   public static func getCivitaiResources(hash: [String] = [], version: [String] = []) -> StudioRequest<CivitaiResourceList> {
     StudioRequest("GET", "/api/plugins/civitai/resources", query: [Wire.query("hash", hash), Wire.query("version", version)])
@@ -1108,17 +1102,14 @@ public enum API {
   public static func putChatPresets(name: String? = nil, body: ChatPresetFormInput) -> StudioRequest<[StoreChatPreset]> {
     StudioRequest("PUT", "/api/plugins/chat/presets", query: [Wire.query("name", name)], body: .json(body))
   }
-  public static func putCivitaiFollows(username: String) -> StudioRequest<CivitaiFollowList> {
-    StudioRequest("PUT", "/api/plugins/civitai/follows/\(Wire.segment(username))")
-  }
   public static func putCivitaiHides(kind: String, key: String, body: PluginHideFormInput) -> StudioRequest<PluginHiddenList> {
     StudioRequest("PUT", "/api/plugins/civitai/hides/\(Wire.segment(kind))/\(Wire.segment(key))", body: .json(body))
   }
   public static func putCivitaiLists(id: Int, body: CivitaiListRenameInput) -> StudioRequest<CivitaiBookmarkList> {
     StudioRequest("PUT", "/api/plugins/civitai/lists/\(Wire.segment(id))", body: .json(body))
   }
-  public static func putCivitaiPages(id: String, body: CivitaiPageFormInput) -> StudioRequest<CivitaiPageList> {
-    StudioRequest("PUT", "/api/plugins/civitai/pages/\(Wire.segment(id))", body: .json(body))
+  public static func putCivitaiPlaces(kind: String, key: String, body: CivitaiPlaceFormInput) -> StudioRequest<CivitaiPlaceList> {
+    StudioRequest("PUT", "/api/plugins/civitai/places/\(Wire.segment(kind))/\(Wire.segment(key))", body: .json(body))
   }
   public static func putCivitaiSync(body: CivitaiKeyFormInput) -> StudioRequest<CivitaiSyncStatus> {
     StudioRequest("PUT", "/api/plugins/civitai/sync", body: .json(body))
@@ -1207,9 +1198,8 @@ public enum StudioEvent: Equatable, Sendable {
   case chatTrailStep(ChatTrailStepWritten)
   case chatTurn(PluginChatTurn)
   case civitaiBookmarkChanged
-  case civitaiFollowsChanged(CivitaiFollowChange)
   case civitaiHidesChanged(PluginHideChange)
-  case civitaiPagesChanged(CivitaiPageChange)
+  case civitaiPlacesChanged(CivitaiPlaceChange)
   case civitaiRunsChanged
   case civitaiSyncChanged
   case civitaiUpdatesChecked
@@ -1300,9 +1290,8 @@ public enum StudioEvent: Equatable, Sendable {
     case "chat.trail-step": self = .chatTrailStep(try Wire.decode(ChatTrailStepWritten.self, from: data))
     case "chat.turn": self = .chatTurn(try Wire.decode(PluginChatTurn.self, from: data))
     case "civitai.bookmark.changed": self = .civitaiBookmarkChanged
-    case "civitai.follows.changed": self = .civitaiFollowsChanged(try Wire.decode(CivitaiFollowChange.self, from: data))
     case "civitai.hides.changed": self = .civitaiHidesChanged(try Wire.decode(PluginHideChange.self, from: data))
-    case "civitai.pages.changed": self = .civitaiPagesChanged(try Wire.decode(CivitaiPageChange.self, from: data))
+    case "civitai.places.changed": self = .civitaiPlacesChanged(try Wire.decode(CivitaiPlaceChange.self, from: data))
     case "civitai.runs.changed": self = .civitaiRunsChanged
     case "civitai.sync.changed": self = .civitaiSyncChanged
     case "civitai.updates.checked": self = .civitaiUpdatesChecked
@@ -2135,15 +2124,6 @@ public struct CivitaiCreatorInfo: Codable, Equatable, Sendable {
   public var username: String
 }
 
-public struct CivitaiFollowChange: Codable, Equatable, Sendable {
-  public var action: String
-  public var username: String
-}
-
-public struct CivitaiFollowList: Codable, Equatable, Sendable {
-  public var items: [String]
-}
-
 public struct CivitaiGeneration: Codable, Equatable, Sendable {
   public var guidance: String?
   public var model: String?
@@ -2298,23 +2278,22 @@ public struct CivitaiModelVersion: Codable, Equatable, Sendable {
   public var trainedWords: [String]
 }
 
-public struct CivitaiPageChange: Codable, Equatable, Sendable {
+public struct CivitaiPlaceChange: Codable, Equatable, Sendable {
   public var action: String
-  public var id: String
+  public var key: String
+  public var kind: String
 }
 
-public struct CivitaiPageFormInput: Codable, Equatable, Sendable {
+public struct CivitaiPlaceFormInput: Codable, Equatable, Sendable {
   public var name: String
-  public var path: String
 
-  public init(name: String, path: String) {
+  public init(name: String) {
     self.name = name
-    self.path = path
   }
 }
 
-public struct CivitaiPageList: Codable, Equatable, Sendable {
-  public var items: [CivitaiSavedPage]
+public struct CivitaiPlaceList: Codable, Equatable, Sendable {
+  public var items: [CivitaiSavedPlace]
 }
 
 public struct CivitaiResource: Codable, Equatable, Sendable {
@@ -2364,10 +2343,10 @@ public struct CivitaiRunLoraInput: Codable, Equatable, Sendable {
   }
 }
 
-public struct CivitaiSavedPage: Codable, Equatable, Sendable {
-  public var id: String
+public struct CivitaiSavedPlace: Codable, Equatable, Sendable {
+  public var key: String
+  public var kind: String
   public var name: String
-  public var path: String
 }
 
 public struct CivitaiSetting: Codable, Equatable, Sendable {

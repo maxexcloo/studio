@@ -114,7 +114,7 @@ func modelURL(id int64) string {
 }
 
 // annotate marks imports on models and keeps only the version images at the rating
-// levels asked for, which never exceed what the account may see.
+// levels asked for, which never exceed what the account may see. Saved ones take their names of now.
 func (s *service) annotate(ctx context.Context, account store.Account, models []model, levels int) error {
 	keys := []string{}
 	versionIDs := []int64{}
@@ -170,7 +170,7 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			m.Imported = m.Imported || isLora(m.Type) && v.Imported
 		}
 	}
-	return nil
+	return s.renamePlaces(ctx, account, models)
 }
 
 // imageID reads an image's ID from its address, which names the file by it; a model's own page

@@ -32,7 +32,7 @@ const (
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"civitai": {Title: "Civitai", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["models","model","media","metadata","comments","base_models","liked","follows","pages","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made, with its models and LoRAs; comments on a model or media; base_models names the base_model filters; liked lists the liked models, images and videos and their collections; follows the creators followed; pages the saved pages; hidden what the user hid; sync the link to the user's Civitai account."},
+"action":{"enum":["models","model","media","metadata","comments","base_models","liked","saved","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made, with its models and LoRAs; comments on a model or media; base_models names the base_model filters; liked lists the liked models, images and videos and their collections; saved the creators followed and the models and searches saved; hidden what the user hid; sync the link to the user's Civitai account."},
 "id":{"type":"integer","description":"model, metadata and comments: the model or media."},
 "query":{"type":"string","description":"models: words to search for."},
 "kind":{"type":"string","description":"models: model, lora, locon, dora, embedding, controlnet, upscaler, vae or workflow; media: image or video; comments: model or media."},
@@ -45,21 +45,20 @@ func (s *service) tools() map[string]plugin.Tool {
 "period":{"enum":["AllTime","Year","Month","Week","Day"],"description":"models and media: the time the sort covers."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page."},
 "page":{"type":"integer","description":"models and media: the page, where no cursor is given."}`, `"action"`),
-			Description: "Browse Civitai: search models and read one, list images and videos with their prompts and how one was made, read comments, and list what the user likes, their collections, followed creators and saved pages."},
+			Description: "Browse Civitai: search models and read one, list images and videos with their prompts and how one was made, read comments, and list what the user likes, their collections, and the creators, models and searches they saved."},
 		"civitai_save": {Title: "Like & Import From Civitai", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["like","unlike","create_list","rename_list","delete_list","follow","unfollow","save_page","delete_page","sync","import","hide","unhide"],"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); follow or unfollow a creator; save_page saves or renames a listing; delete_page; sync the user's Civitai account now; import an image or video into the gallery with its prompt, by id, or several by ids, such as a model version's media."},
-"kind":{"enum":["model","media","creator"],"description":"like and unlike: what the ids are, model or media; hide and unhide: what id or username names."},
+"action":{"enum":["like","unlike","create_list","rename_list","delete_list","save","unsave","sync","import","hide","unhide"],"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); save keeps a creator (Follow), a model or a search to come back to under models, images and videos alike, or renames a saved search, and unsave drops it; sync the user's Civitai account now; import an image or video into the gallery with its prompt, by id, or several by ids, such as a model version's media."},
+"kind":{"enum":["model","media","creator","search"],"description":"like and unlike: what the ids are, model or media; hide and unhide: media, model or creator, as id or username names it; save and unsave: creator, model or search."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":200,"description":"like and unlike: the models or media; import: the images and videos."},
 "note":{"type":"string","description":"like: replaces the items' note."},
 "add":{"type":"integer","description":"like: the collection to add them to."},
 "from":{"type":"integer","description":"like: the collection to take them out of."},
 "list":{"type":"integer","description":"rename_list and delete_list: the collection."},
-"name":{"type":"string","description":"create_list, rename_list and save_page: the name; hide: what the Hidden list calls it."},
-"username":{"type":"string","description":"follow, unfollow, hide and unhide: the creator."},
-"page":{"type":"string","description":"save_page and delete_page: the page's ID, letters, digits, - and _; a new one saves a new page."},
-"path":{"type":"string","description":"save_page: the listing, /models, /images or /videos with its filters, such as /models?username=someone&types=lora."},
-"id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media."}`, `"action"`),
-			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, follow creators, save listings as pages, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
+"name":{"type":"string","description":"create_list, rename_list and saving a search: the name; hide: what the Hidden list calls it."},
+"username":{"type":"string","description":"save, unsave, hide and unhide: the creator."},
+"search":{"type":"string","description":"save and unsave: the search as a query of q (words) or tag, with username or modelId to look through one creator's or model's, such as q=moss+garden&username=someone."},
+"id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media; save and unsave: the model."}`, `"action"`),
+			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, save creators, models and searches, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
 		"civitai_look": {Title: "Look at Civitai Media", ReturnsImages: true, Call: s.lookTool, InputSchema: plugin.Schema(`
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":6,"description":"Up to six Civitai media IDs to look at."},
 "model":{"type":"integer","minimum":1,"description":"A Civitai model ID to inspect up to six of its top example media."},
@@ -237,16 +236,14 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		return s.enums(ctx, a, plugin.None{})
 	case "liked":
 		return s.bookmarks(ctx, a, plugin.None{})
-	case "follows":
-		return s.listFollows(ctx, a, plugin.None{})
-	case "pages":
-		return s.listPages(ctx, a, plugin.None{})
+	case "saved":
+		return s.listPlaces(ctx, a, plugin.None{})
 	case "hidden":
 		return s.hiding.Listing(ctx, a, plugin.None{})
 	case "sync":
 		return s.sync(ctx, a, plugin.None{})
 	}
-	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "follows", "pages", "hidden", "sync"})
+	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "saved", "hidden", "sync"})
 }
 
 func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -260,14 +257,13 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		List     int64   `json:"list"`
 		Name     string  `json:"name"`
 		Username string  `json:"username"`
-		Page     string  `json:"page"`
-		Path     string  `json:"path"`
+		Search   string  `json:"search"`
 		ID       int64   `json:"id"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	list, creator, page := listRef{args.List}, creatorRef{args.Username}, pageRef{args.Page}
+	list := listRef{args.List}
 	switch args.Action {
 	case "like", "unlike":
 		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
@@ -291,14 +287,19 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		return s.renameList(ctx, a, listRename{list, listForm{args.Name}})
 	case "delete_list":
 		return s.deleteList(ctx, a, list)
-	case "follow":
-		return s.follow(ctx, a, creator)
-	case "unfollow":
-		return s.unfollow(ctx, a, creator)
-	case "save_page":
-		return s.savePage(ctx, a, pageForm{page, args.Name, args.Path})
-	case "delete_page":
-		return s.deletePage(ctx, a, page)
+	case "save", "unsave":
+		place := placeKey{args.Kind, args.Search}
+		switch args.Kind {
+		case "creator":
+			place.Key = args.Username
+		case "model":
+			place.Key = strconv.FormatInt(args.ID, 10)
+			args.Name = ""
+		}
+		if args.Action == "unsave" {
+			return s.removePlace(ctx, a, place)
+		}
+		return s.savePlace(ctx, a, placeForm{place, args.Name})
 	case "sync":
 		return s.syncNow(ctx, a, plugin.None{})
 	case "hide", "unhide":
@@ -324,8 +325,8 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return s.importMedia(ctx, a, mediaRef{args.ID})
 	}
-	return nil, plugin.Choose([]string{"like", "unlike", "create_list", "rename_list", "delete_list", "follow", "unfollow", "hide", "unhide",
-		"save_page", "delete_page", "sync", "import"})
+	return nil, plugin.Choose([]string{"like", "unlike", "create_list", "rename_list", "delete_list", "save", "unsave", "hide", "unhide",
+		"sync", "import"})
 }
 
 // imported is what became of one image or video a tool imports among several.

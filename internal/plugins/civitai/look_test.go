@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,6 +59,10 @@ func TestCivitaiLookByIDsModelAndVersion(t *testing.T) {
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	migrations, _ := fs.Sub(contents, "migrations")
+	if err := db.MigratePlugin(t.Context(), "civitai", migrations); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()

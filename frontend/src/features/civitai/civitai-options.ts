@@ -141,7 +141,7 @@ export type View = {
   /** Models filter by a tag's name, media by its ID. */
   tag: string;
   mediaTag?: Named;
-  /** The model, or one version of it, whose images show. */
+  /** The model, or one version of it, whose images show; Models shows the model itself. */
   model?: Named;
   version?: Named;
   /** The post whose images and videos show together. */
@@ -212,15 +212,12 @@ export const isMedia = () => view.tab === "images" || view.tab === "videos";
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
 const NO_FILTERS = { ...FILTERS, hideOwned: false, installed: false };
 export type Filter = keyof typeof NO_FILTERS;
-/** The filters a saved search's path holds. */
-export const SEARCHED: Filter[] = ["bases", "creator", "mediaTag", "ratings", "tag", "types"];
 /** Use Default: no filters, or none of those named. */
 export const clearFilters = (keys = Object.keys(NO_FILTERS) as Filter[]) =>
   setView(Object.fromEntries(keys.map((k) => [k, NO_FILTERS[k]])) as Partial<View>);
 /** Whether the listing is one creator's or model's, or those followed, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
-  view.following ||
-  (isMedia() ? !!(view.creator || view.model || view.version || view.post) : !!view.creator);
+  view.following || !!(view.creator || view.model || (isMedia() && (view.version || view.post)));
 /** The kind of listing on screen. */
 export const kind = (): Kind => view.tab;
 /** Which sorts the listing keeps its own in: Following's are apart from All's. */
@@ -342,94 +339,96 @@ const only = (patch: Partial<View>) =>
     ...patch,
   });
 
-/** The listing on screen as a saved search's path, as Studio's server takes it; Saved has none. */
-export function listingPath(bases: string[]) {
-  if (view.saved) return undefined;
-  const p = new URLSearchParams();
-  if (view.tab === "models") {
-    if (view.q) p.set("query", view.q);
-    for (const t of view.types) p.append("types", t);
-    if (view.tag) p.set("tag", view.tag);
-  } else {
-    if (view.q) p.set("prompt", view.q);
-    if (view.model) p.set("modelId", String(view.model.id));
-    if (view.version) p.set("modelVersionId", String(view.version.id));
-    if (view.post) p.set("postId", String(view.post.id));
-    if (view.mediaTag) {
-      p.set("tag", view.mediaTag.name);
-      p.set("tagId", String(view.mediaTag.id));
-    }
-  }
-  for (const b of bases) p.append("baseModels", b);
-  if (view.creator) p.set("username", view.creator);
-  for (const r of view.ratings) p.append("rating", r);
-  p.set("sort", sort());
-  p.set("period", period());
-  return `/${view.tab}?${p}`;
-}
+/** The model whose own page Models lists alone, where one is the place open. */
+export const oneModel = () => (view.tab === "models" ? view.model : undefined);
+/** Opens a saved place under the kind shown, its sort, time and filters staying as they are. */
+export const openSaved = (patch: Partial<View>) =>
+  showOnly({ tab: view.tab, within: period(), ...patch });
 
-/** What a saved search of the listing on screen is called: whose or what it is, then what narrows it. */
-export function listingName() {
-  const tab = TABS.find((t) => t.value === view.tab)!.label;
-  const media = isMedia();
-  const usual = USUAL[kind()];
-  return [
-    view.creator ? `${view.creator}'s ${tab}` : tab,
-    view.q && `"${view.q}"`,
-    ...(media
-      ? [view.model?.name, view.version?.name, view.post?.name, view.mediaTag?.name]
-      : [view.tag]),
-    ...view.ratings.map((r) => RATINGS[r]),
-    ...(media ? [] : view.types.map((t) => TYPES[t])),
-    ...view.bases,
-    sort() !== usual.sort && sort(),
-    period() !== (scoped() || !ranked(sort()) ? "AllTime" : usual.period) && PERIODS[period()],
-  ]
+/** The words or tag on screen as a search to save, with whose or which model's they look through. */
+export function searchToSave() {
+  const tag = isMedia() ? view.mediaTag?.name : view.tag;
+  if (view.saved || view.following || !(view.q || tag)) return undefined;
+  const id = tag === view.mediaTag?.name && view.mediaTag?.id;
+  const p = new URLSearchParams({
+    ...(view.q && { q: view.q }),
+    ...(tag && { tag }),
+    ...(id && { tagId: String(id) }),
+    ...(view.creator && { username: view.creator }),
+    ...(view.model && { modelId: String(view.model.id) }),
+    ...(isMedia() && view.version && { modelVersionId: String(view.version.id) }),
+    ...(isMedia() && view.post && { postId: String(view.post.id) }),
+  });
+  const name = [view.creator, view.q && `"${view.q}"`, view.model?.name, tag]
     .filter(Boolean)
     .join(" · ")
     .slice(0, 80);
+  return { key: p.toString(), name };
 }
 
-/** Opens a saved search's path in place of the current filters. */
-export function openPath(path: string) {
-  step();
-  const url = new URL(path, "https://studio.invalid");
-  const p = url.searchParams;
-  const tab = url.pathname.slice(1) as Tab;
-  const media = tab !== "models";
-  const tagId = Number(p.get("tagId"));
+/** The filters a search saved long ago may hold, each a list. */
+const HOLDS = { types: "types", baseModels: "bases", rating: "ratings" } as const;
+
+/**
+ * Whether a saved search is the listing on screen. Images and videos filter by a tag's ID, so `tag`
+ * is the name of the one that place was opened with where they have none.
+ */
+const isSearch = (key: string, tag: string | undefined) => {
+  const p = new URLSearchParams(key);
+  const now = {
+    q: view.q,
+    tag,
+    username: view.creator,
+    modelId: view.model?.id,
+    modelVersionId: view.version?.id,
+    postId: view.post?.id,
+  };
+  return (
+    Object.entries(now).every(
+      ([field, value]) => (p.get(field) ?? "").toLowerCase() === String(value ?? "").toLowerCase(),
+    ) &&
+    Object.entries(HOLDS).every(
+      ([field, list]) =>
+        !p.has(field) || p.getAll(field).sort().join() === view[list].toSorted().join(),
+    )
+  );
+};
+/** Whether a saved search holds a filter: always its creator and tag, the rest where it kept them. */
+export const searchHolds = (key: string, filter: Filter) =>
+  ["creator", "mediaTag", "tag"].includes(filter) ||
+  Object.entries(HOLDS).some(
+    ([field, list]) => list === filter && new URLSearchParams(key).has(field),
+  );
+/** The saved search open, under any kind; the one that also holds its filters before one that doesn't. */
+export function openSearchOf<T extends { key: string }>(searches: T[]) {
+  if (view.saved || view.following) return undefined;
+  const byLength = searches.toSorted((a, b) => b.key.length - a.key.length);
+  const own = isMedia() ? view.mediaTag?.name : view.tag;
+  return (
+    byLength.find((s) => isSearch(s.key, own || view.tag)) ??
+    byLength.find((s) => isSearch(s.key, own))
+  );
+}
+
+/** Opens a saved search under the kind shown. */
+export function openSearch(key: string) {
+  const p = new URLSearchParams(key);
   const named = (key: string, noun: string) =>
-    p.get(key) ? { id: Number(p.get(key)), name: `${noun} ${p.get(key)}` } : undefined;
-  setView({
-    ...FILTERS,
-    following: false,
-    saved: false,
-    list: undefined,
-    tab,
-    q: p.get("query") ?? p.get("prompt") ?? "",
-    types: p.getAll("types"),
-    bases: p.getAll("baseModels"),
-    ratings: p.getAll("rating"),
+    p.has(key) ? { id: Number(p.get(key)), name: `${noun} ${p.get(key)}` } : undefined;
+  const tag = p.get("tag") ?? "";
+  openSaved({
+    q: p.get("q") ?? "",
     creator: p.get("username") ?? "",
-    within: p.get("period") ?? "AllTime",
-    sorts: {
-      ...view.sorts,
-      [tab]: {
-        sort: p.get("sort") ?? USUAL[tab as Kind].sort,
-        // One creator's or model's time is its own, not its kind's.
-        period: ["username", "modelId", "modelVersionId"].some((key) => p.has(key))
-          ? view.sorts[tab as Kind].period
-          : (p.get("period") ?? "AllTime"),
-      },
-    },
-    ...(media
-      ? {
-          mediaTag: tagId ? { id: tagId, name: p.get("tag") ?? "Tag" } : undefined,
-          model: named("modelId", "Model"),
-          version: named("modelVersionId", "Version"),
-          post: named("postId", "Post"),
-        }
-      : { tag: p.get("tag") ?? "" }),
+    tag,
+    mediaTag: p.has("tagId") ? { id: Number(p.get("tagId")), name: tag } : undefined,
+    model: named("modelId", "Model"),
+    version: named("modelVersionId", "Version"),
+    post: named("postId", "Post"),
+    ...Object.fromEntries(
+      Object.entries(HOLDS).flatMap(([field, list]) =>
+        p.has(field) ? [[list, p.getAll(field)]] : [],
+      ),
+    ),
   });
 }
 
@@ -449,16 +448,17 @@ export type Open = {
  * The listing as Browse's address holds it, with what is open over it: "/models?sort=Newest",
  * "/models/7?version=70" or "/images/42".
  */
-export function place(open: Open = {}) {
+export function place(open: Open = {}, tagged = false) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
-  // Model tag belongs only to Models, never leaking into Images or Videos addresses.
-  if (view.tab === "models" && view.tag) p.set("tag", view.tag);
+  // A tag's name belongs to Models, or to a saved search open under Images or Videos.
+  if ((view.tab === "models" || tagged) && view.tag) p.set("tag", view.tag);
   if (view.following) p.set("following", "1");
   if (view.saved) p.set("saved", view.list ? String(view.list) : "");
-  // A model's, version's or tag's scope is of images and videos, so Models' address leaves it out.
+  // A version's, post's or tag ID's scope is of images and videos, so Models' address leaves it out.
   for (const key of NAMED)
-    if (isMedia() && view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
+    if ((isMedia() || key === "model") && view[key])
+      p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (!view.saved) {
     p.set("sort", sort());
     if (ranked(sort()) && spans()) p.set("period", period());

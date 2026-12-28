@@ -1,4 +1,4 @@
-// Civitai's own changes: bookmarks and pages refresh the saved lists. The keys are written out so
+// Civitai's own changes: bookmarks and places refresh the saved lists. The keys are written out so
 // these handlers load without the queries.
 import type { QueryClient } from "@tanstack/query-core";
 
@@ -16,9 +16,8 @@ const refresh = (key: string[]) => (_payload: unknown, client: QueryClient) =>
 export default {
   events: {
     "civitai.bookmark.changed": refresh(["plugin", "civitai", "bookmarks"]),
-    "civitai.follows.changed": refresh(["plugin", "civitai", "follows"]),
     "civitai.hides.changed": refresh(["plugin", "civitai", "hides"]),
-    "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
+    "civitai.places.changed": refresh(["plugin", "civitai", "places"]),
     "civitai.runs.changed": refresh(["plugin", "civitai", "runs"]),
     "civitai.sync.changed": refresh(["plugin", "civitai", "sync"]),
     // A finished update check marks outdated LoRAs in Library.
