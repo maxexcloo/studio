@@ -61,3 +61,21 @@ test("A file that can't be imported is named, and the rest still upload @shared"
   await expect(page.getByText(/^broken\.png: /)).toBeVisible();
   expect(imported).toEqual([true, false, true]);
 });
+
+test("A selection's Edit offers only what runs on every picture @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An edited jetty");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await tile(page, id!).click();
+  await selectionBar(page).getByRole("button", { name: "Edit", exact: true }).click();
+  const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await expect(row("Reference in Composer")).toBeVisible();
+  // Each opens one picture, so on several only the last would show.
+  await expect(row("Continue in Iterate")).toHaveCount(0);
+  await expect(row("Edit in Composer")).toHaveCount(0);
+  await expect(row("Custom…")).toHaveCount(0);
+});
