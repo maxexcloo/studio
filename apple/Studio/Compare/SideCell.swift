@@ -26,6 +26,7 @@ struct SideCell: View {
       heading.frame(width: width, height: label, alignment: .bottomLeading).padding(.bottom, 4)
       box
         .frame(width: size.width, height: size.height)
+        .moves(with: side.media?.id)
         .overlay { if selected { Rectangle().stroke(.tint, lineWidth: 2).padding(-3) } }
     }
     .frame(width: width)
@@ -144,8 +145,8 @@ private struct SideProgress: View {
         case "held":
           Text("Waits for Your Pick").foregroundStyle(.secondary)
         case "running":
-          Text("Running · \(progress)%").monospacedDigit()
-          ProgressView(value: Double(progress), total: 100).frame(maxWidth: 140).accessibilityHidden(true)
+          Text("Running · \(progress)%").monospacedDigit().contentTransition(.numericText(value: Double(progress))).moves(with: progress)
+          ProgressView(value: Double(progress), total: 100).frame(maxWidth: 140).moves(with: progress).accessibilityHidden(true)
         case "cancelling":
           Text("Stopping").foregroundStyle(.secondary)
         default:

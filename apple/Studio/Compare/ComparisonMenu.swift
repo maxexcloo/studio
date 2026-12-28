@@ -13,7 +13,6 @@ struct ComparisonMenu: View {
   /// Keeps the winner's strength as its LoRA's own, where there is one to keep.
   let save: (() -> Void)?
   let rename: () -> Void
-  let close: () -> Void
 
   var body: some View {
     Section {
@@ -22,27 +21,34 @@ struct ComparisonMenu: View {
         Button("Open Earlier Comparison", systemImage: "arrow.up.right") { router.open(.comparison(parent)) }
       }
       if let first {
-        Button("Recreate in Composer…", systemImage: "arrow.trianglehead.2.clockwise") {
+        Button("Recreate in Create…", systemImage: "arrow.trianglehead.2.clockwise") {
           router.sheet = .composer(.recreate(first.id))
         }
       }
     }
-    if !spread { Section { ComparisonOrganising(model: model, rename: rename, close: close) } }
+    if !spread { Section { ComparisonOrganising(model: model, rename: rename) } }
   }
 }
 
-/// A comparison's name, results and place.
+/// A comparison's name and results.
 struct ComparisonOrganising: View {
   @Environment(Router.self) private var router
   let model: ComparisonModel
   let rename: () -> Void
-  let close: () -> Void
 
   var body: some View {
     Button(.rename, "Rename…", perform: rename).help("Rename")
     if let results = model.gallery {
       Button(.showInGallery) { router.open(.gallery(results)) }.help("Show in Gallery")
     }
+  }
+}
+
+struct ArchiveButton: View {
+  let model: ComparisonModel
+  let close: () -> Void
+
+  var body: some View {
     Button("Archive", systemImage: "archivebox") { Task { if await model.archive(true) { close() } } }.help("Archive")
   }
 }
@@ -86,12 +92,12 @@ struct RunAgain: View {
   }
 
   var body: some View {
-    Menu("Add Variant", systemImage: "plus") { variants }.help("Add Variant")
-    runs
-  }
-
-  @ViewBuilder private var runs: some View {
-    Button("Compare Again", systemImage: "arrow.clockwise") { Task { await model.again(in: session, router) } }.keyboardShortcut("r").help("Compare Again")
+    // A side that was uploaded has no model to run.
+    let models = model.comparison?.variants.map(\.model) ?? []
+    if models.first?.isEmpty == false { Menu("Add Variant", systemImage: "plus") { variants }.help("Add Variant") }
+    if !models.contains("") {
+      Button("Compare Again", systemImage: "arrow.clockwise") { Task { await model.again(in: session, router) } }.keyboardShortcut("r").help("Compare Again")
+    }
     Button { Task { await model.change(in: session, router) } } label: { Label("With Changes…", systemImage: "slider.horizontal.3") }
       .accessibilityLabel("Compare with Changes")
       .help("Compare with Changes")

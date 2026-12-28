@@ -205,6 +205,7 @@ final class ComparisonModel {
       _ = try await session.send(archive ? API.deleteCompareComparisons(id: id) : API.postCompareComparisonsRestore(id: id))
     }
     if done { refresh() }
+    if done, archive { session.say("Comparison Archived", undoes: "Archive Comparison") { Task { _ = await self.archive(false) } } }
     return done
   }
 
