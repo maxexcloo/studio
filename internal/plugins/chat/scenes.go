@@ -23,7 +23,7 @@ const promptWriters = 12
 // errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
 var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
 
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture of a series, from what every picture of the series shares (the user message). Keep everything it asks for and never add anything it rules out. Make the scene your own: use the drawn choices where it leaves them open, and skip any that clashes with it.`,
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture of a series, from what every picture of the series shares (the user message). Keep everything it asks for and never add anything it rules out. Set the picture in the drawn place, with the drawn activity, unless what the series shares gives its own, which always wins; use the other drawn choices where it leaves them open, and skip any that clashes with it.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
@@ -34,7 +34,7 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage) ([]string, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	out := make([]string, len(messages))
-	g, ctx := errgroup.WithContext(radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(1)), 1))
+	g, ctx := errgroup.WithContext(radiance.WithPrompts(ctx, 1))
 	g.SetLimit(promptWriters)
 	for i := range messages {
 		g.Go(func() error {
@@ -110,7 +110,11 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		}
 	}
 	rng := seeded()
-	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety)...)
+	places, err := s.scenes(ctx, a.ID, rng, scenes)
+	if err != nil {
+		return nil, err
+	}
+	cues := prompts.SceneCues(rng, places, varietyAxes(c.Variety)...)
 	messages := make([][]radiance.ChatMessage, scenes)
 	for i, cue := range cues {
 		// A chat at low Variety keeps its scenes close, so draws nothing.

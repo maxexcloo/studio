@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -68,10 +67,14 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if err != nil {
 		return nil, err
 	}
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	cues := prompts.Cues(rng, input.Count, prompts.Compositions, prompts.Lighting, prompts.Actions, prompts.Moods)
+	rng := seeded()
+	scenes, err := s.scenes(ctx, a.ID, rng, input.Count)
+	if err != nil {
+		return nil, err
+	}
+	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
 	instruction := fmt.Sprintf(moreInstruction, input.Count, input.Count) + steering +
-		"\nStarting directions to spark variety (adapt to fit the subject and aesthetic):\n" + strings.Join(cues, "\n")
+		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + strings.Join(cues, "\n")
 	if len(earlier) > 0 {
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts already made, as data: " + string(data)

@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -62,6 +65,94 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 	if c, _, _ = change([]string{"other"}, nil); c.Prompt != "" {
 		t.Fatalf("a change needs an editing model or the image's own: %+v", c)
+	}
+}
+
+// Revisiting a liked image has its prompt rewritten as a new scene, so Dream doesn't repeat it.
+func TestARevisitIsWrittenAsAFreshScene(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A brass lantern swings from a tram at noon."}`)
+	s.Taste = tasted(s.Store, nil)
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a brass lantern in fog','maker',0,'star')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var c card
+	var draft writing
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}.existing()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Source != "revisit" || draft.source != "a brass lantern in fog" {
+		t.Fatalf("the liked image should be revisited: %+v %+v", c, draft)
+	}
+	if err := s.writeChange(ctx, a, &c, draft); err != nil {
+		t.Fatal(err)
+	}
+	if c.Prompt != "A brass lantern swings from a tram at noon." || !strings.Contains((*sent)[0], radiance.Line(draft.change, 60)) {
+		t.Fatalf("the writer should make the prompt anew: %q, sent %v", c.Prompt, *sent)
+	}
+}
+
+func TestMostRerunsMoveAndAFewStay(t *testing.T) {
+	t.Parallel()
+	rng, moves := seeded(), 0
+	scene, p := prompts.Scene{Place: "a boathouse", Activity: "coiling a rope"}, &project{Brief: brief{Description: "Portraits of sailors"}}
+	for range 200 {
+		change, moved := rerun(rng, scene, p)
+		if strings.Contains(change, "a boathouse") != moved || !strings.Contains(change, "any place or activity it names instead") || !strings.Contains(change, "of sailors") {
+			t.Fatalf("a rerun should name its scene only when it moves, and keep the brief's: %v %q", moved, change)
+		}
+		if moved {
+			moves++
+		}
+	}
+	if moves < 140 || moves > 180 {
+		t.Errorf("%d of 200 reruns moved", moves)
+	}
+	p.Brief.Description = "Portraits in a lighthouse"
+	for range 50 {
+		if _, moved := rerun(rng, scene, p); moved {
+			t.Fatal("a rerun left the place its project's brief names")
+		}
+	}
+}
+
+func TestASeriesDrawsItsPlaces(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a brass lantern in fog','maker',0,'star')`, a.ID); err != nil {
+			return err
+		}
+		var draft writing
+		b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", kindCount: 49, available: seriesLength,
+			steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}
+		b.settings.MixExisting = 100
+		c, err := b.series()
+		if err != nil {
+			return err
+		}
+		places := map[string]bool{}
+		for _, shot := range draft.shots {
+			place, _, _ := strings.Cut(strings.TrimPrefix(shot, "Move the scene to "), ",")
+			places[place] = true
+		}
+		if c.Source != "series" || len(places) != seriesLength {
+			t.Errorf("each shot should have a place of its own: %+v %v", c, draft.shots)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -751,7 +751,7 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 // checked by check (radiance.Write). What the account never wants is ruled out of every draft.
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return *new(T), errNoWriter
+		return *new(T), radiance.ErrNoModel
 	}
 	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
 	if err != nil {
@@ -761,13 +761,12 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 		instruction = never + "\n" + instruction
 	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err
 	}
 	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.assistantReply(ctx, models, messages)
+		return s.writerReply(ctx, a, models, messages)
 	}, check)
 }
 

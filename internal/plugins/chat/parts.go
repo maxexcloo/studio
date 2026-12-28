@@ -87,7 +87,7 @@ func (s *service) writeParts(ctx context.Context, a store.Account, job store.Job
 			b.Closing = closing
 		}
 		b.Theme = partTheme(whole, i, len(parts))
-		written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, writer, b.Messages(), func(w *motion.Written) string {
+		written, err := writeAs(ctx, s, a, writer, b.Messages(), func(w *motion.Written) string {
 			if problem := b.Check(w); problem != "" {
 				return problem
 			}

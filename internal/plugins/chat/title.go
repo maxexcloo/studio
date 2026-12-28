@@ -72,7 +72,7 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 	ctx = radiance.WithBackground(ctx)
 	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check)
-		if err == nil || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
 		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {

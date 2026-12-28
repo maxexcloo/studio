@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -102,7 +103,8 @@ type trait struct {
 }
 
 // Words and tags are learnt by lift: how much more they were liked than the account's results as a
-// whole, so what most prompts hold whatever the verdict teaches nothing.
+// whole, so what most prompts hold whatever the verdict teaches nothing. A place or an activity is
+// never learnt as a like, so new work keeps moving.
 const (
 	// liftPrior is how many undecided results the account's own rate starts from.
 	liftPrior = 10
@@ -127,7 +129,7 @@ func lifted(weights, size map[[2]string]float64, seen map[[2]string]int, samples
 			continue
 		}
 		lift := w - usual*size[name]
-		if seen[name] < least || w*lift <= 0 {
+		if seen[name] < least || w*lift <= 0 || lift > 0 && prompts.NamesScene(name[0]) {
 			delete(weights, name)
 			continue
 		}

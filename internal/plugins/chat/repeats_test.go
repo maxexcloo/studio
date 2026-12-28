@@ -88,9 +88,9 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	for i := range count {
 		positions[i], prompts[i], fresh[i] = i, "An old scene", "A new scene"
 	}
-	room := 0
+	allowed := 0
 	s, a := testChat(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		room = radiance.MaxTokens(ctx)
+		allowed = radiance.MaxTokens(ctx)
 		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
@@ -98,10 +98,13 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	if err != nil || !slices.Equal(generatePrompts(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}
-	if room != 7500 {
-		t.Errorf("a rewrite of %d prompts may write %d tokens, want 7500", count, room)
+	if allowed != 7500 {
+		t.Errorf("a rewrite of %d prompts may write %d tokens, want 7500", count, allowed)
 	}
-	if few, many := rewriteTokens(1), rewriteTokens(100); few != 2000 || many != 16000 {
+	room := func(n int) context.Context {
+		return radiance.WithPrompts(radiance.WithJob(t.Context(), "chat-prompts"), n)
+	}
+	if few, many := radiance.MaxTokens(room(1)), radiance.MaxTokens(room(100)); few != 2000 || many != 16000 {
 		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
 	}
 }
