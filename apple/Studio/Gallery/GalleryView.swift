@@ -1,15 +1,6 @@
 import StudioKit
 import SwiftUI
 
-/// Select as an icon on iPhone, where the views need the room.
-private struct SelectStyle: LabelStyle {
-  let icon: Bool
-
-  func makeBody(configuration: Configuration) -> some View {
-    if icon { configuration.icon.accessibilityLabel(Text("Select")) } else { configuration.title }
-  }
-}
-
 /// A gallery of images, videos or audio, with its views, search, sort and filters.
 struct GalleryView: View {
   @Environment(Session.self) private var session
@@ -359,8 +350,12 @@ struct GalleryView: View {
       }
       // An action rather than a view, so it reads as text beside the filled views.
       Button { selection = [] } label: {
-        Label("Select", systemImage: "checkmark.circle").labelStyle(SelectStyle(icon: sizeClass == .compact)).frame(minHeight: 44).contentShape(.rect)
+        // An icon on iPhone, where the views need the room.
+        Group { if sizeClass == .compact { Image(systemName: "checkmark.circle") } else { Text("Select") } }
+          .frame(minHeight: 44)
+          .contentShape(.rect)
       }
+        .accessibilityLabel("Select")
         .buttonStyle(.borderless)
         .fontWeight(.medium)
         .disabled(list.isEmpty)
@@ -519,7 +514,10 @@ struct GalleryView: View {
 
   @ViewBuilder private var options: some View {
     Picker("Sort", selection: sort) {
-      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { Text($0.title) }
+      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { sort in
+        Text(sort.title)
+        if let about = sort.about { Text(about) }
+      }
     }
     .pickerStyle(.inline)
     if query.byDay { Button("Go to Date…", systemImage: "calendar") { dating = true } }

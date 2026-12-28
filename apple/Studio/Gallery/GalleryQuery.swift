@@ -39,6 +39,15 @@ struct GalleryQuery: Hashable {
       case .shuffle: "Shuffle"
       }
     }
+
+    /// What tells the two apart that sound alike.
+    var about: String? {
+      switch self {
+      case .best: "What you're likely to like."
+      case .starred: "What you've already liked."
+      default: nil
+      }
+    }
   }
 
   enum Rating: String, CaseIterable, Identifiable {

@@ -158,7 +158,10 @@ private struct ReviewScreen: View {
           (next.sort, next.seed) = (sort, Int.random(in: 1..<1_000_000))
           deck.query = next
         }) {
-          ForEach([GalleryQuery.Sort.newest, .oldest, .best, .shuffle]) { Text($0.title) }
+          ForEach([GalleryQuery.Sort.newest, .oldest, .best, .shuffle]) { sort in
+            Text(sort.title)
+            if let about = sort.about { Text(about) }
+          }
         }
         .pickerStyle(.inline)
       }
