@@ -972,7 +972,6 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		}
 		return out
 	}
-	origin := s.ItemContext(ctx, a.ID, item)
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
 	offered, drawn := before.Steps, ""
 	var motion *motionAsk
@@ -995,7 +994,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	} else {
 		draft.Steps = list
 	}
-	s.saved.put(key, draft, gen, steadyContext(origin))
+	s.saved.put(key, draft, gen, steadyContext(combinedContext))
 	return draft, nil
 }
 
@@ -1130,7 +1129,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	key.context = extraContext
-	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(s.ItemContext(r.Context(), a.ID, item)) }); ok {
+	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(s.combineContext(r.Context(), a.ID, item, key.context)) }); ok {
 		plugin.JSON(w, 200, draft)
 		return
 	}
