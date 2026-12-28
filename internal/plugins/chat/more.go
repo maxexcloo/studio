@@ -82,6 +82,11 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts already made, as data: " + string(data)
 	}
+	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, writers := radiance.WithWriters(ctx)
 	// The second reply adds to what the first got right, and two that fall short run what they have.
 	var offered, variations []string
 	_, err = writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
@@ -103,9 +108,12 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if err != nil {
 		return nil, err
 	}
-	jobs := []store.Job{}
+	jobs, writer := []store.Job{}, cmp.Or(writers.Last(), input.Model)
 	for _, prompt := range variations {
-		job, err := s.Queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
+		job, err := s.Queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff,
+			History: func(prompt string) store.PromptHistory {
+				return made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: store.StepVaried, Model: writer, Prompt: prompt, Negative: item.Settings.Negative})
+			}})
 		if err != nil {
 			return nil, err
 		}

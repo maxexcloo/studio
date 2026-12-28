@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -80,14 +81,31 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if err != nil {
 		return editResult{}, err
 	}
-	draft, err := s.assist(ctx, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
+	written, writers := radiance.WithWriters(ctx)
+	draft, err := s.assist(written, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
 		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode), Variants: input.Count})
 	if err != nil {
 		return editResult{}, err
 	}
+	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil {
+		return editResult{}, err
+	}
+	change := radiance.Truncate(input.Change, maxChange)
+	if input.Template != "" {
+		template, err := s.style(ctx, a, "change", input.Template)
+		if err != nil {
+			return editResult{}, err
+		}
+		change = template.Name
+	}
+	steps := func(kind store.PromptStepKind, prompt string) store.PromptHistory {
+		return made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
+	}
 	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {
-		reuse := queue.Reuse{Settings: shape, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff}
+		reuse := queue.Reuse{Settings: shape, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
+			History: func(prompt string) store.PromptHistory { return steps(store.StepVaried, prompt) }}
 		if input.Mode == "edit" {
 			reuse.Reference = true
 		} else {
@@ -100,7 +118,8 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
-	reuse := queue.Reuse{Settings: shape, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff}
+	reuse := queue.Reuse{Settings: shape, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
+		History: func(prompt string) store.PromptHistory { return steps(store.StepChanged, prompt) }}
 	if input.Mode == "edit" {
 		reuse.Reference = true
 	} else {

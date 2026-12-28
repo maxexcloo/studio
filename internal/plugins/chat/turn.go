@@ -1329,12 +1329,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			// A batch saves its result as its prompts queue, which the whole one then replaces.
-			saved := int64(0)
+			saved, written := int64(0), (*writings)(nil)
 			if early != nil && i == 0 && early.complete(call.Function.Arguments) {
 				if result, err = early.finish(nil); err != nil {
 					return nil, err
 				}
-				saved = early.result.ID
+				saved, written = early.result.ID, early.written
 			} else if unclear(call.Function.Arguments) {
 				result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
 			} else if name == findTool {
@@ -1376,6 +1376,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 				var unwritten error
 				var each *batch
+				ctx, wrote := withWritings(ctx, c.Model)
+				written = wrote
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
 					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
 						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
@@ -1425,7 +1427,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if err != nil {
 				return nil, err
 			}
-			if err = s.save(ctx, account, c, &records, Message{ID: saved, Role: "tool", ToolCallID: call.ID, Content: string(raw)}); err != nil {
+			if err = s.save(ctx, account, c, &records, Message{ID: saved, Role: "tool", ToolCallID: call.ID, Content: string(raw), Writers: written.models(name, call.Function.Arguments)}); err != nil {
 				return nil, err
 			}
 		}

@@ -77,7 +77,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
           kind: "video",
           write: () => motionPrompt(m, extra),
           run: async (prompts) => {
-            for (const prompt of prompts) await animatePrompt(m, prompt);
+            for (const { prompt, history } of prompts) await animatePrompt(m, prompt, history);
           },
           settings: () => settings(m),
         })

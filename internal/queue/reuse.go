@@ -32,6 +32,8 @@ type Reuse struct {
 	Recipe bool `json:"-"`
 	// Change, when set, turns each item's prompt into the one that runs.
 	Change func(prompt string) string `json:"-"`
+	// History, when set, is the steps that led to a run's prompt; else admission says where it began.
+	History func(prompt string) store.PromptHistory `json:"-"`
 }
 
 // MaxReuse caps the items one reuse request names.
@@ -117,6 +119,9 @@ func (q *Queue) ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		action = "edit"
 	}
 	job.Model, job.ParentID, job.Action = model, &item.ID, action
+	if r.History != nil {
+		job.History = r.History(prompt).Against(in.Negative)
+	}
 	return job, nil
 }
 

@@ -67,6 +67,8 @@ type inputs struct {
 	look
 	// Motion is a clip's plan, which later clips balance against.
 	Motion *motion.Plan `json:"motion,omitempty"`
+	// Writer is the text model that wrote the card's prompt, or its sides' where it has Prompts.
+	Writer string `json:"writer,omitempty"`
 }
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
@@ -206,6 +208,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	// before is the card written ahead that a new one would run in place of: only the cards that go
 	// first are drafted then, and of those only More Like This builds on liked prompts.
 	firstOnly := before.ID != 0
+	ctx, writers := radiance.WithWriters(ctx)
 	steering := !firstOnly
 	if firstOnly {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -416,6 +419,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return card{}, errUnwritten
 		}
 	}
+	c.wroteBy(writers)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
 		if err != nil {

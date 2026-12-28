@@ -12,7 +12,7 @@ import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import type { Review, Written } from "./review-prompt";
+import type { Checked, Review, Written } from "./review-prompt";
 
 function Failure(props: { title: string; error: Error | null }) {
   return (
@@ -45,23 +45,23 @@ export default function ReviewDialog(props: {
   open: boolean;
   onClose: () => void;
 }) {
-  const [prompts, setPrompts] = createSignal<string[]>([""]);
+  const [prompts, setPrompts] = createSignal<{ text: string; written?: string }[]>([{ text: "" }]);
   const writer = useMutation(() => ({
     mutationFn: () => props.review.write(),
     meta: { inlineError: true },
     onSuccess: (result: Written) => {
       const list = result.prompts.filter((p) => p.trim());
-      setPrompts(list.length ? list : [""]);
+      setPrompts(list.length ? list.map((text) => ({ text, written: text })) : [{ text: "" }]);
     },
   }));
   const queue = useMutation(() => ({
-    mutationFn: (list: string[]) => props.review.run(list, writer.data?.shape),
+    mutationFn: (list: Checked[]) => props.review.run(list, writer.data?.shape),
     meta: { inlineError: true },
     onSuccess: () => props.onClose(),
   }));
   const write = () => {
     queue.reset();
-    setPrompts([""]);
+    setPrompts([{ text: "" }]);
     writer.mutate();
   };
   // Each opening writes afresh.
@@ -73,13 +73,20 @@ export default function ReviewDialog(props: {
   );
   const readyPrompts = () =>
     prompts()
-      .map((p) => p.trim())
-      .filter(Boolean);
+      .filter((p) => p.text.trim())
+      .map(({ text, written }): Checked => {
+        const { from = [], made } = writer.data ?? {};
+        return {
+          prompt: text.trim(),
+          // One changed since runs from what was written, which Studio then says was changed by hand.
+          history: made && written ? [...from, { ...made, prompt: written.trim() }] : undefined,
+        };
+      });
   const updateAt = (index: number, value: string) =>
-    setPrompts((all) => all.map((p, i) => (i === index ? value : p)));
+    setPrompts((all) => all.map((p, i) => (i === index ? { ...p, text: value } : p)));
   const removeAt = (index: number) =>
     setPrompts((all) => (all.length > 1 ? all.filter((_, i) => i !== index) : all));
-  const addPrompt = () => setPrompts((all) => [...all, ""]);
+  const addPrompt = () => setPrompts((all) => [...all, { text: "" }]);
   const run = (e: Event) => {
     e.preventDefault();
     const list = readyPrompts();
@@ -139,7 +146,7 @@ export default function ReviewDialog(props: {
                 hideLabel
                 label="Prompt"
                 class="flex-1"
-                value={prompts()[0] ?? ""}
+                value={prompts()[0]?.text ?? ""}
                 onChange={(v) => updateAt(0, v)}
                 readOnly={writer.isPending}
                 rows={3}
@@ -170,7 +177,7 @@ export default function ReviewDialog(props: {
                   <TextArea
                     hideLabel
                     label={`Prompt ${i + 1}`}
-                    value={text()}
+                    value={text().text}
                     onChange={(v) => updateAt(i, v)}
                     rows={3}
                   />

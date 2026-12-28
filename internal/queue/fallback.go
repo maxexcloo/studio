@@ -39,6 +39,7 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	}
 	local.RetryAttempts = job.RetryAttempts
 	local.EnhanceAddOns, local.ResultTitle, local.Draft = job.EnhanceAddOns, job.ResultTitle, job.Draft
+	local.History = job.History.Before()
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
 	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
@@ -93,7 +94,7 @@ const unenhanced = "off"
 // defaults apply, and reports whether the model can take it.
 func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
 	job.Enhance = cmp.Or(job.Enhance, unenhanced)
-	moved, err := q.prepare(ctx, a, job, 0)
+	moved, err := q.prepare(context.WithValue(ctx, movingKey{}, true), a, job, 0)
 	if err != nil {
 		return job, false
 	}
@@ -132,6 +133,10 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	if err != nil {
 		return false, err
 	}
+	// It moves with the prompt as asked, which its new model's run expands for itself.
+	r.run.mu.Lock()
+	job.Request, job.History = r.run.job.Request, r.run.job.History
+	r.run.mu.Unlock()
 	local, ok := q.fallback(ctx, a, job, reason)
 	if !ok {
 		return false, nil
@@ -143,8 +148,8 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	q.sample(r.run, errFellBack)
 	moved := r.run.job
-	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.EnhanceAddOns, moved.Fallback = local.Kind, local.Provider, local.Model,
-		local.Request, local.Enhance, local.EnhanceAddOns, local.Fallback
+	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.EnhanceAddOns, moved.Fallback, moved.History = local.Kind, local.Provider, local.Model,
+		local.Request, local.Enhance, local.EnhanceAddOns, local.Fallback, local.History
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err != nil {
 		return true, err

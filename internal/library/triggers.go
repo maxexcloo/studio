@@ -22,40 +22,49 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 	if err := l.negatives(ctx, a, job, params); err != nil {
 		return err
 	}
-	if err := l.triggers(ctx, job.LoRATriggers, params); err != nil {
+	used, err := l.triggers(ctx, job.LoRATriggers, params)
+	if err != nil {
 		return err
 	}
 	parts := queue.ClipParts(params)
 	for i := range parts {
 		part := maps.Clone(params)
 		part["prompt"], _ = json.Marshal(parts[i].Prompt)
-		if err := l.triggers(ctx, job.LoRATriggers, part); err != nil {
+		inPart, err := l.triggers(ctx, job.LoRATriggers, part)
+		if err != nil {
 			return err
+		}
+		for _, name := range inPart {
+			if !slices.Contains(used, name) {
+				used = append(used, name)
+			}
 		}
 		_ = json.Unmarshal(part["prompt"], &parts[i].Prompt)
 	}
 	if len(parts) > 0 {
 		queue.SetClipParts(params, parts)
 	}
+	queue.Note(job, params, store.StepTriggers, "", strings.Join(used, ", "))
 	return nil
 }
 
 // triggers leads the prompt with the trigger words of each LoRA the job names, in stack order,
 // once each, skipping any the prompt already says. chosen maps a LoRA to the words chosen for it,
-// none when empty; a LoRA it leaves out adds all of its words.
-func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) error {
+// none when empty; a LoRA it leaves out adds all of its words. It returns the names of those whose
+// words it added.
+func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) ([]string, error) {
 	var prompt string
 	loras := store.LoRAsOf(params)
 	if json.Unmarshal(params["prompt"], &prompt) != nil || len(loras) == 0 {
-		return nil
+		return nil, nil
 	}
 	prompt = strings.TrimSpace(prompt)
-	var lead []string
+	var lead, used []string
 	for _, lora := range loras {
-		name := lora.Name
+		name, before := lora.Name, len(lead)
 		words, err := l.triggerWords(ctx, name, lora.Strength)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if picked, ok := chosen[name]; ok {
 			words = slices.DeleteFunc(words, func(word string) bool {
@@ -67,11 +76,14 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 				lead = append(lead, word)
 			}
 		}
+		if len(lead) > before {
+			used = append(used, l.Store.LibraryName(ctx, "lora", name))
+		}
 	}
 	if len(lead) > 0 {
 		params["prompt"], _ = json.Marshal(strings.Join(append(lead, prompt), ", "))
 	}
-	return nil
+	return used, nil
 }
 
 // triggerWords are the words a LoRA's record adds at a strength (triggersOf).

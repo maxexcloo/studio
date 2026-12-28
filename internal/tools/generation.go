@@ -298,6 +298,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 	}
+	asked := slices.Clone(prompts)
 	for i := range prompts {
 		for _, character := range slices.Backward(characters) {
 			prompts[i] = character.Prompt(prompts[i])
@@ -474,6 +475,14 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 				job := in.Job(kind, provider)
 				job.Model = model
+				if len(characters) > 0 {
+					names := make([]string, len(characters))
+					for i, character := range characters {
+						names[i] = character.Name
+					}
+					job.History = s.Queue.Beginning(ctx, asked[i], settings.Negative).
+						With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: settings.Negative})
+				}
 				if i < len(args.Titles) {
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
 				}

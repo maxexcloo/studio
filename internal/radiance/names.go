@@ -80,6 +80,14 @@ func ModelNamer(ctx context.Context, db *store.Store) func(string) string {
 	}
 }
 
+// ShownHistory is a prompt's history as people read it, its models by name.
+func ShownHistory(ctx context.Context, db *store.Store, h store.PromptHistory) store.PromptHistory {
+	if len(h) == 0 {
+		return nil
+	}
+	return h.Shown(ModelNamer(ctx, db))
+}
+
 // NameOfCard names a model whose card is in hand as NameOfModel does, with the card's own name
 // for a Studio whose Library hasn't read the cards.
 func NameOfCard(ctx context.Context, db *store.Store, id string, card Model) string {

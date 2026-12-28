@@ -127,7 +127,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 		t.Fatalf("the page shows items %v, want the made and attached ones %v", media, want)
 	}
 	for _, hidden := range []string{"payslip", "Standing instruction", "Early draft", "Somewhere else", "Another Chat", "call_fixture", "fixture-chat",
-		"private jetty", "attached fern", "account", "stats", "tool_calls"} {
+		"private jetty", "attached fern", "account", "stats", "tool_calls", "writers", "promptHistory", `"history"`} {
 		if strings.Contains(string(raw), hidden) {
 			t.Errorf("the page gives away %q: %s", hidden, raw)
 		}

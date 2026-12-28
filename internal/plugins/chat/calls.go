@@ -27,6 +27,9 @@ var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true
 // tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
 func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
+	if ctx.Value(writingsKey{}) == nil {
+		ctx, _ = withWritings(ctx, c.Model)
+	}
 	ctx = queue.WithAsked(ctx, asked)
 	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
@@ -62,13 +65,16 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 		return c, err
 	}
 	var call radiance.ChatCall
-	var asked, latest string
+	var asked, latest, model string
 	for _, m := range records {
 		if m.Role == "user" {
 			latest = m.Content
 		}
 		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
-			call, asked = m.Calls[i], latest
+			call, asked, model = m.Calls[i], latest, c.Model
+			if m.Stats != nil {
+				model = m.Stats.Model
+			}
 		}
 	}
 	name := call.Function.Name
@@ -112,6 +118,14 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
 		given := args
+		work, written := withWritings(work, model)
+		// Prompts the person wrote over the call's are theirs.
+		was := generatePrompts(call.Function.Arguments)
+		for i, prompt := range generatePrompts(string(given)) {
+			if i < len(was) {
+				wrote(work, was[i], prompt, store.StepEdited, "")
+			}
+		}
 		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
 		var result any
 		ran := int64(0)
@@ -141,7 +155,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 			result, err = s.runTool(work, a, c, asked, name, tool, args)
 		}
 		if err == nil {
-			err = s.save(work, a.ID, c, &saved, Message{ID: ran, ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
+			err = s.save(work, a.ID, c, &saved, Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
 		}
 		s.mu.Lock()
 		delete(s.running, c.ID)

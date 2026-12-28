@@ -106,6 +106,7 @@ func (a API) Routes() []Route {
 		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
 		{Pattern: "GET /api/jobs", Handler: plugin.Handle(a.listJobs)},
 		{Pattern: "GET /api/jobs/{id}", Handler: plugin.Handle(a.job)},
+		{Pattern: "GET /api/jobs/{id}/history", Handler: plugin.Handle(a.jobHistory)},
 		{Pattern: "GET /api/jobs/{id}/settings", Handler: plugin.Handle(a.jobSettings)},
 		{Pattern: "GET /api/jobs/{id}/previews/{index}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.preview)},
 		{Pattern: "DELETE /api/jobs/{id}", Handler: plugin.HandleStatus(http.StatusAccepted, a.cancelJob)},

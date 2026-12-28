@@ -108,7 +108,7 @@ export function useRecreateMenu(ctx: {
     const groups = ctx.writing()
       ? templateGroups(
           ctx.templates().filter((t) => allows(t, "recreate")),
-          (t) => ({ onSelect: () => ctx.change(m, { template: t.id }) }),
+          (t) => ({ onSelect: () => ctx.change(m, { template: t.id, name: t.name }) }),
         )
       : [];
     const settings: MenuItem[] = [...recreating(m), ...(ctx.writing() ? [reviewRow(review)] : [])];

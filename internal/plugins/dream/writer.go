@@ -829,6 +829,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 			return nil
 		}
 	}
+	ctx, writers := radiance.WithWriters(ctx)
 	written := make([]string, c.Members)
 	sides := make([]side, c.Members)
 	start := rand.IntN(len(selected))
@@ -842,6 +843,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	}
 	in.Sides = sides
 	in.Prompts = written
+	in.Writer = writers.Last()
 	*c = withInputs(*c, in)
 	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 }
@@ -888,6 +890,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	}
 	// A clip on another model than the liked one's has none to write for until its jobs choose it, so
 	// both takes keep the liked clip's prompt.
+	ctx, writers := radiance.WithWriters(ctx)
 	if err := s.writeClip(ctx, a, &take, cards, seconds, longClips); err != nil && in.Model != "" && s.Assistant != nil && s.Radiance != nil {
 		return err
 	}
@@ -896,6 +899,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	if written.Motion != nil {
 		in.Motion = written.Motion
 		in.Prompts = []string{c.Prompt, take.Prompt}
+		in.Writer = writers.Last()
 		if take2Sec, ok := written.Params["seconds"]; ok {
 			var take1Params map[string]any
 			if likedSec, ok := liked.params["seconds"]; ok {

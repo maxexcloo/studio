@@ -574,10 +574,42 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			}
 			out := plugin.MediaLinks(item)
 			out["collections"] = names
+			if err != nil {
+				return nil, err
+			}
+			steps, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+			if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
+				out["promptHistory"] = taken
+			}
 			return out, err
 		})
 	}
 	return nil, plugin.Choose([]string{"get", "versions", "export"})
+}
+
+// promptStep is a step of a prompt's history as tools give it: its words only where it changed them.
+type promptStep struct {
+	Step     store.PromptStepKind `json:"step"`
+	Model    string               `json:"model,omitempty"`
+	Detail   string               `json:"detail,omitempty"`
+	Prompt   string               `json:"prompt,omitempty"`
+	Negative string               `json:"negative,omitempty"`
+}
+
+func (s services) promptHistory(ctx context.Context, h store.PromptHistory) []promptStep {
+	var out []promptStep
+	prompt, negative := "", ""
+	for _, step := range radiance.ShownHistory(ctx, s.Store, h) {
+		p := promptStep{Step: step.Step, Model: step.ModelName, Detail: step.Detail}
+		if step.Prompt != prompt {
+			p.Prompt, prompt = step.Prompt, step.Prompt
+		}
+		if step.Negative != negative {
+			p.Negative, negative = step.Negative, step.Negative
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // each runs an action per item and reports one item's failure beside the others' results.

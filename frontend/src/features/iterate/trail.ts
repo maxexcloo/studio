@@ -1,6 +1,6 @@
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { QueryObserver } from "@tanstack/solid-query";
-import { createSignal, untrack } from "solid-js";
+import { createSignal, snapshot, untrack } from "solid-js";
 
 import type { ChatTrailStepWritten, StoreJob, StudioRequest } from "../../api/types.gen";
 import { cachedJob, finished } from "../../data/core";
@@ -11,6 +11,7 @@ import { queryClient } from "../../queries/client";
 import { askTrailStep } from "../../queries/composer";
 import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
+import { askedFor } from "../composer/prompt-steps";
 import { settleProposal } from "../composer/proposal";
 import { barPage } from "../shell/pages";
 import { fresh, show, trail } from "./shown";
@@ -73,15 +74,15 @@ export function leaveModes() {
 
 /** Replaces the composer's text as its mode changes, with Undo when that loses something typed. */
 function replaceDraft(prompt: string) {
-  const before = draft().prompt,
+  const { prompt: before, history } = snapshot(draft()),
     restore = leaveModes();
   if (before.trim() && before !== prompt)
     undoable("Draft replaced", () => {
-      updateDraft({ prompt: before });
+      updateDraft({ prompt: before, history });
       restore();
     });
   settleProposal();
-  updateDraft({ prompt });
+  updateDraft({ prompt, history: askedFor(prompt, draft().negative) });
 }
 
 /** Puts a step's prompt in the composer to edit. */

@@ -48,7 +48,7 @@ type enhanceKey struct {
 	model, style, addOns, prompt, negative string
 }
 
-type enhancement struct{ prompt, negative string }
+type enhancement struct{ prompt, negative, model, guide string }
 
 // prepareEnhance settles a job's enhancement when it's admitted: the level and add-ons the job
 // names, else, for a prompt a person typed in Studio, the account's, which drop a style that's gone
@@ -159,8 +159,10 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 		s.enhanced.mu.Unlock()
 	}
 	params["prompt"], _ = json.Marshal(written.prompt)
+	queue.Note(job, params, store.StepEnhanced, written.model, written.guide)
 	if written.negative != "" {
 		params["negative_prompt"], _ = json.Marshal(written.negative)
+		queue.Note(job, params, store.StepNegative, written.model, "")
 	}
 	return nil
 }
@@ -199,11 +201,12 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 	for _, ref := range job.References {
 		input.ReferenceIDs = append(input.ReferenceIDs, ref.ID)
 	}
+	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.assist(ctx, a, input)
 	if err != nil {
 		return enhancement{}, err
 	}
-	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative}
+	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative, model: writers.Last(), guide: draft.Guide}
 	if out.prompt == "" {
 		return enhancement{}, errReply
 	}

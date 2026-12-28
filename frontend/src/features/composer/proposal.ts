@@ -1,12 +1,14 @@
 // The prompt assistant's state: a proposal replaces the prompt in place, with a summary and Undo.
-import { createSignal } from "solid-js";
+import { createSignal, snapshot } from "solid-js";
 
 import { draft, updateDraft } from "./draft";
+import { type PromptSteps, stepped, type StepMade } from "./prompt-steps";
 
 let nextProposal = 0;
 const [proposal, setProposal] = createSignal<{
   id: number;
   before: string;
+  historyBefore?: PromptSteps;
   after: string;
   summary: string;
   /** The negative prompt it replaced, when the proposal wrote one. */
@@ -66,6 +68,8 @@ export type ProposeOptions = {
   summary?: string;
   enhanced?: boolean;
   negative?: string;
+  /** What wrote it, for its Prompt History; without one the prompt starts afresh. */
+  made?: StepMade;
   /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
   review?: boolean;
 };
@@ -76,22 +80,32 @@ export type ProposeOptions = {
  */
 export function propose(after: string, options: ProposeOptions | string = {}) {
   const opts = typeof options === "string" ? { summary: options } : options;
+  const from = snapshot(draft());
+  let history = opts.made && stepped(from, opts.made, { prompt: after });
+  if (opts.made && opts.negative)
+    history = stepped(
+      { prompt: after, negative: from.negative, history },
+      { step: "negative", model: opts.made.model },
+      { negative: opts.negative },
+    );
   setProposal({
     id: ++nextProposal,
-    before: draft().prompt,
+    before: from.prompt,
+    historyBefore: from.history,
     after,
     summary: opts.summary ?? summarise(draft().prompt, after),
     review: opts.review ?? true,
     ...(opts.negative && { negativeBefore: draft().negative }),
   });
   setPreview(opts.enhanced ? after.trim() : "");
-  updateDraft({ prompt: after, ...(opts.negative && { negative: opts.negative }) });
+  updateDraft({ prompt: after, history, ...(opts.negative && { negative: opts.negative }) });
 }
 export function undoProposal() {
   const p = proposal();
   if (!p) return false;
   updateDraft({
     prompt: p.before,
+    history: p.historyBefore,
     ...(p.negativeBefore !== undefined && { negative: p.negativeBefore }),
   });
   setProposal(null);

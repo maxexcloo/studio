@@ -1,5 +1,5 @@
 import { Ellipsis, UserRound } from "lucide";
-import { flush, For, Show } from "solid-js";
+import { flush, For, Show, snapshot } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
@@ -13,6 +13,7 @@ import { ROLES } from "../characters/making";
 import { joined, parted, picturesOf } from "./character-prompt";
 import { composer, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
+import { stepped } from "./prompt-steps";
 
 /** The draft's list a character's pictures join: a video's reference pictures, never its frames. */
 export const pictureField = () => (composer.kind === "video" ? "pictures" : "references");
@@ -25,7 +26,21 @@ export function pickCharacter(c: StoreCharacter, add: boolean) {
   const { prompt, characters } = draft(),
     field = pictureField();
   const next = (add ? joined : parted)({ prompt, characters, pictures: draft()[field] }, c);
-  updateDraft({ prompt: next.prompt, characters: next.characters, [field]: next.pictures });
+  updateDraft({
+    prompt: next.prompt,
+    characters: next.characters,
+    [field]: next.pictures,
+    // Beside no prompt yet, the appearance is where what is typed starts.
+    ...(add &&
+      prompt.trim() &&
+      next.prompt !== prompt && {
+        history: stepped(
+          snapshot(draft()),
+          { step: "characters", detail: c.name },
+          { prompt: next.prompt },
+        ),
+      }),
+  });
 }
 
 /** Use in Composer: the character joins the image draft. */

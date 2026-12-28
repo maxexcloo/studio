@@ -1,0 +1,84 @@
+import { ChevronDown } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import type { StoreJob } from "../../api/types.gen";
+import { finished } from "../../data/core";
+import { useChatModels } from "../../queries/chat";
+import { useModelName } from "../../queries/models";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import type { PromptSteps } from "../composer/prompt-steps";
+import { JobPromptHistory } from "../viewer/prompt-history";
+
+/** The names of text models, each once: a reply or prompt one began and another took over names both. */
+export function useWriterNames() {
+  const chatModels = useChatModels();
+  const modelName = useModelName();
+  return (models: string[]) =>
+    [
+      ...new Set(
+        models.map(
+          (id) =>
+            (chatModels.isSuccess ? chatModels.data?.find((m) => m.id === id)?.name : undefined) ??
+            modelName(id),
+        ),
+      ),
+    ]
+      .filter(Boolean)
+      .join(" & ");
+}
+
+/** Where a call's prompt taken to the composer began. */
+export const writtenBy = (prompt = "", writers: string[] = []): PromptSteps | undefined =>
+  prompt.trim() ? [{ step: "written", model: writers.at(-1), prompt: prompt.trim() }] : undefined;
+
+/** Who wrote a call's prompts, unfolding to the path each one took. */
+export const Writers = (props: { models: string[]; jobs: StoreJob[] }) => (
+  <Show when={props.models.length}>
+    <Written models={props.models} jobs={props.jobs} />
+  </Show>
+);
+
+function Written(props: { models: string[]; jobs: StoreJob[] }) {
+  const names = useWriterNames();
+  const [open, setOpen] = createSignal(false);
+  const done = () => props.jobs.filter(finished);
+  return (
+    <>
+      <div class="flex min-h-8 items-center gap-2 text-xs text-muted">
+        <Show when={names(props.models)}>
+          {(who) => (
+            <span class="min-w-0 truncate">
+              {props.jobs.length > 1 ? "Prompts" : "Prompt"} by {who()}
+            </span>
+          )}
+        </Show>
+        <Show when={done().length}>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="-my-1 -mr-3 ml-auto shrink-0"
+            tone="muted"
+            aria-expanded={open()}
+            onClick={() => setOpen((o) => !o)}
+          >
+            Prompt History
+            <Icon of={ChevronDown} class={["transition-transform", { "rotate-180": open() }]} />
+          </Button>
+        </Show>
+      </div>
+      <Show when={open()}>
+        <div class="expand space-y-1.5">
+          <For each={done()} keyed={(j) => j.id}>
+            {(job, i) => (
+              <JobPromptHistory
+                job={job()}
+                title={done().length > 1 ? job().title || `Prompt ${i() + 1}` : ""}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+    </>
+  );
+}

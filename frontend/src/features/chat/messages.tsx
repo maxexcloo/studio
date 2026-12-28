@@ -92,6 +92,8 @@ export function Messages(props: {
   const derived = createMemo(() => {
     const list = messages();
     const results = new Map<string, string>();
+    const writers = new Map<string, string[]>();
+    const turnModels = new Map<string, string[]>();
     const turnParts = new Map<string, string[]>();
     const turnEnd = new Map<string, number>();
     const versionsOf = new Map<number, ChatVersions>();
@@ -104,6 +106,8 @@ export function Messages(props: {
         firstAfterUser = undefined;
       } else if (m.role === "assistant") {
         asker = m.id;
+        if (m.stats?.model)
+          turnModels.set(m.turn, [...(turnModels.get(m.turn) ?? []), m.stats.model]);
         if (!firstAfterUser) firstAfterUser = m.versions;
         if (firstAfterUser) versionsOf.set(m.id, firstAfterUser);
         // A turn shows only its newest plan, ticked as far as the reply got.
@@ -118,6 +122,7 @@ export function Messages(props: {
         }
       } else if (m.role === "tool" && m.tool_call_id) {
         results.set(`${asker}:${m.tool_call_id}`, m.content ?? "");
+        if (m.writers) writers.set(`${asker}:${m.tool_call_id}`, m.writers);
       }
       turnEnd.set(m.turn, m.id);
     }
@@ -139,7 +144,7 @@ export function Messages(props: {
         }
       }
     }
-    return { results, turnText, turnEnd, versionsOf, lost, plans, turnAudio };
+    return { results, writers, turnModels, turnText, turnEnd, versionsOf, lost, plans, turnAudio };
   });
   // Each turn's run in the gallery, for its reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
@@ -352,6 +357,8 @@ export function Messages(props: {
                       id={props.id}
                       message={m()}
                       results={derived().results}
+                      writers={derived().writers}
+                      models={derived().turnModels.get(m().turn) ?? []}
                       text={derived().turnText.get(m().turn) ?? ""}
                       model={model()}
                       ends={

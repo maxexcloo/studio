@@ -32,9 +32,9 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
-// others and none takes on their sentence skeleton. wrote takes each as it comes, from several calls at once. One that
+// others and none takes on their sentence skeleton. wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
 // can't be written keeps those not begun from being asked for.
-func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, wrote func(i int, prompt string)) error {
+func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
 	var g errgroup.Group
 	g.SetLimit(promptWriters)
@@ -44,6 +44,7 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 			if failed.Load() || ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
+			ctx, writers := radiance.WithWriters(ctx)
 			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
@@ -54,7 +55,7 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 				failed.Store(true)
 				return err
 			}
-			wrote(i, reply.Prompt)
+			wrote(i, reply.Prompt, writers.Last())
 			return nil
 		})
 	}
@@ -86,9 +87,10 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		return nil, err
 	}
 	list := make([]string, scenes)
-	wrote := s.progress(a, c, scenes)
-	if err := s.eachPrompt(ctx, a, s.writerModel(ctx, a, c.Model), messages, func(i int, prompt string) {
-		wrote()
+	progressed, shared := s.progress(a, c, scenes), generatePrompts(string(arguments))
+	if err := s.eachPrompt(ctx, a, s.writerModel(ctx, a, c.Model), messages, func(i int, prompt, model string) {
+		progressed()
+		wrote(ctx, shared[0], prompt, store.StepWritten, model)
 		list[i] = prompt
 	}); err != nil {
 		return nil, fmt.Errorf("%w: %w", errScenes, err)
@@ -233,7 +235,10 @@ func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model st
 	for i, p := range order {
 		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
-	if err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) { list[order[i]] = prompt }); err != nil {
+	if err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt, model string) {
+		wrote(ctx, list[order[i]], prompt, store.StepReworded, model)
+		list[order[i]] = prompt
+	}); err != nil {
 		return nil, err
 	}
 	var args map[string]json.RawMessage

@@ -21,6 +21,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
   if (p.caps.kind === "audio")
     return plain({
       prompt: d.prompt.trim(),
+      history: d.history,
       instructions: p.caps.instructions ? d.instructions?.trim() || undefined : undefined,
       voice: p.caps.voice || p.caps.voiceLibrary ? d.voice || undefined : undefined,
       seconds: d.seconds || undefined,
@@ -30,6 +31,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     const [w = 0, h = 0] = d.size.split("x").map(Number);
     return plain({
       prompt: d.prompt.trim(),
+      history: d.history,
       enhance: d.enhance,
       enhanceAddOns: d.enhanceAddOns,
       count: !video && count > 1 ? count : undefined,
@@ -48,6 +50,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
   return plain({
     prompt: d.prompt.trim(),
+    history: d.history,
     negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
     count: video ? undefined : count,
     size: d.size || undefined,

@@ -31,13 +31,14 @@ func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, p
 	if err := s.enhance(ctx, a, job, params); err != nil {
 		return err
 	}
-	if err := s.adaptMotion(ctx, a, *job, params); err != nil {
+	if err := s.adaptMotion(ctx, a, job, params); err != nil {
 		return err
 	}
 	parts := queue.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
+	ctx, writers := radiance.WithWriters(ctx)
 	if err := s.writeParts(ctx, a, *job, params, parts); err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -46,6 +47,7 @@ func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, p
 		return nil
 	}
 	queue.SetClipParts(params, parts)
+	queue.Note(job, params, store.StepParts, writers.Last(), "")
 	return nil
 }
 
@@ -53,7 +55,7 @@ func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, p
 // when that is of another family than the one it was written for: each family reads its own form. The
 // job keeps the prompt it was written with, so a later move adapts that one. A failed rewrite sends
 // the prompt without the other family's labels.
-func (s *service) adaptMotion(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (s *service) adaptMotion(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
 		return nil
@@ -64,7 +66,7 @@ func (s *service) adaptMotion(ctx context.Context, a store.Account, job store.Jo
 	}
 	family := func(id string) string { return radiance.Kin(models, id)[0] }
 	target := family(job.Model)
-	from := []string{s.movedFrom(ctx, models, job)}
+	from := []string{s.movedFrom(ctx, models, *job)}
 	if job.RetryOf != 0 {
 		if first, err := s.Store.Job(ctx, a.ID, job.RetryOf); err == nil {
 			from = append(from, family(first.Model))
@@ -73,17 +75,21 @@ func (s *service) adaptMotion(ctx context.Context, a store.Account, job store.Jo
 	if motion.Adapted(prompt, target) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
 		return nil
 	}
-	send := func(text string) { params["prompt"], _ = json.Marshal(text) }
-	written, err := s.adapted(ctx, a, models, job, target, params, prompt)
+	send := func(text, model string) {
+		params["prompt"], _ = json.Marshal(text)
+		queue.Note(job, params, store.StepAdapted, model, "")
+	}
+	ctx, writers := radiance.WithWriters(ctx)
+	written, err := s.adapted(ctx, a, models, *job, target, params, prompt)
 	switch {
 	case err == nil:
-		send(written)
+		send(written, writers.Last())
 	case ctx.Err() != nil:
 		return err
 	default:
 		slog.Warn("write a moved clip's prompt for its new model", "job", job.ID, "model", job.Model, "error", err)
 		if target != motion.H3Family && !motion.Adapted(prompt, target) {
-			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "))
+			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "), "")
 		}
 	}
 	return nil

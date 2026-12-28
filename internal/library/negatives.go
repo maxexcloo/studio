@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,14 +29,17 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 	if err != nil || !capabilities[job.Model].Negative {
 		return err
 	}
+	var guided string
 	var added []string
 	if job.FollowsGuides() {
-		g, err := guideFor(ctx, l.Store, a, radiance.Kin(models, job.Model))
+		g, name, err := guideFor(ctx, l.Store, a, radiance.Kin(models, job.Model))
 		if err != nil {
 			return err
 		}
-		added = append(added, g.Negative)
+		added, guided = append(added, g.Negative), name
 	}
+	guides := len(added)
+	var names []string
 	for _, lora := range store.LoRAsOf(params) {
 		e, err := get(ctx, l.Store, 0, "loras", lora.Name)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -47,7 +52,7 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 		if err := json.Unmarshal(e.Data, &data); err != nil {
 			return err
 		}
-		added = append(added, data.Negative)
+		added, names = append(added, data.Negative), append(names, cmp.Or(e.Name, lora.Name))
 	}
 	var negative string
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
@@ -56,15 +61,32 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 	if negative = strings.TrimSpace(negative); negative != "" {
 		lead = []string{negative}
 	}
-	for _, text := range added {
-		for _, entry := range negativeEntries(text) {
-			if !slices.ContainsFunc(said, func(s string) bool { return strings.EqualFold(s, entry) }) {
-				said, lead = append(said, entry), append(lead, entry)
+	add := func(texts []string) (from []int) {
+		for i, text := range texts {
+			before := len(lead)
+			for _, entry := range negativeEntries(text) {
+				if !slices.ContainsFunc(said, func(s string) bool { return strings.EqualFold(s, entry) }) {
+					said, lead = append(said, entry), append(lead, entry)
+				}
+			}
+			if len(lead) > before {
+				from = append(from, i)
 			}
 		}
+		if len(from) > 0 {
+			params["negative_prompt"], _ = json.Marshal(strings.Join(lead, ", "))
+		}
+		return from
 	}
-	if merged := strings.Join(lead, ", "); merged != negative {
-		params["negative_prompt"], _ = json.Marshal(merged)
+	if len(add(added[:guides])) > 0 {
+		queue.Note(job, params, store.StepGuide, "", guided)
+	}
+	if from := add(added[guides:]); len(from) > 0 {
+		used := make([]string, len(from))
+		for i, at := range from {
+			used[i] = names[at]
+		}
+		queue.Note(job, params, store.StepLoRAs, "", strings.Join(used, ", "))
 	}
 	return nil
 }

@@ -32,6 +32,7 @@ import { runContext, toolInfo } from "./tool-info";
 import { ChatMedia, ToolDetails } from "./tool-view";
 import { toolLine, toolOutcome, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
+import { Writers, writtenBy } from "./writers";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
@@ -47,6 +48,8 @@ export function Tool(props: {
   name: string;
   arguments?: string;
   result?: string;
+  /** The text models that wrote its prompts. */
+  writers?: string[];
   /** The conversation and the call's ID, for running it again; `busy` while a reply runs. */
   conversation: string;
   callId: string;
@@ -100,6 +103,7 @@ export function Tool(props: {
               arguments={props.arguments}
               pending={props.result === undefined}
               outcome={outcome()}
+              writers={props.writers}
               rerun={!!listed()?.rerun}
               conversation={props.conversation}
               callId={props.callId}
@@ -195,6 +199,7 @@ export function Tool(props: {
 export function Tools(props: {
   calls: RadianceChatCall[];
   result: (call: string) => string | undefined;
+  writers: (call: string) => string[] | undefined;
   /** The call that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
   plan?: string;
@@ -265,6 +270,7 @@ export function Tools(props: {
       name={call().function.name}
       arguments={call().function.arguments}
       result={props.result(call().id)}
+      writers={props.writers(call().id)}
       conversation={props.conversation}
       callId={call().id}
       busy={props.busy}
@@ -323,6 +329,7 @@ function Generation(props: {
   arguments?: string;
   pending: boolean;
   outcome: ReturnType<typeof toolOutcome>;
+  writers?: string[];
   rerun: boolean;
   conversation: string;
   callId: string;
@@ -405,12 +412,14 @@ function Generation(props: {
     );
   const strengthOf = useLoraStrength();
   const toComposer = async (i: CallInputs) => {
+    const history = writtenBy(i.prompts[0], props.writers);
     if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
       recreate(await fetchItem(i.items[0]!));
-      if (i.prompts[0]) updateDraft({ prompt: i.prompts[0] });
+      if (i.prompts[0]) updateDraft({ prompt: i.prompts[0], history });
     } else
       composeDraft(i.kind, {
         prompt: i.prompts[0] ?? "",
+        history,
         ...(i.model && { model: i.model }),
         ...(i.aspect && { aspect: i.aspect }),
         ...(i.count && { count: i.count }),
@@ -509,6 +518,7 @@ function Generation(props: {
         </Show>
       </div>
       <Show when={inputs()}>{(i) => <Inputs inputs={i()} />}</Show>
+      <Writers models={props.writers ?? []} jobs={known()} />
       <Show when={props.outcome.error}>{(error) => <ErrorMessage>{error()}</ErrorMessage>}</Show>
       <Show when={props.outcome.jobs.length}>
         <For each={groups()} keyed={false}>
