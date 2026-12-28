@@ -13,18 +13,14 @@ import (
 // already decides. Story, Camera, Lens and Tone come from the craft catalogues; Speech is how its
 // spoken line is used, "" for a clip that carries itself on sound alone.
 type Plan struct {
-	Energy  string `json:"energy"`
-	Shots   int    `json:"shots"`
-	Story   string `json:"story,omitempty"`
-	Camera  string `json:"camera,omitempty"`
-	Lens    string `json:"lens,omitempty"`
-	Tone    string `json:"tone,omitempty"`
-	Speech  string `json:"speech,omitempty"`
-	Summary string `json:"summary,omitempty"`
+	Energy string `json:"energy"`
+	Shots  int    `json:"shots"`
+	Story  string `json:"story,omitempty"`
+	Camera string `json:"camera,omitempty"`
+	Lens   string `json:"lens,omitempty"`
+	Tone   string `json:"tone,omitempty"`
+	Speech string `json:"speech,omitempty"`
 }
-
-// ShownClips is how many of the latest clips a writer sees, to make different things happen.
-const ShownClips = 4
 
 // PlanHistory is how many of the latest clips' plans a new one is balanced against.
 const PlanHistory = 20

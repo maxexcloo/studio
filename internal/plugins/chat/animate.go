@@ -266,8 +266,8 @@ func (s *service) combineContext(ctx context.Context, account int64, item store.
 	}
 }
 
-// recentMotions returns action summaries of the account's latest videos so Animate avoids
-// repeating the same movement and camera move across clips.
+// recentMotions returns action summaries of the account's latest videos, which a menu's motion ideas
+// keep apart from.
 func (s *service) recentMotions(ctx context.Context, account int64) []string {
 	var out []string
 	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -413,7 +413,6 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if _, err := s.model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
-		brief.Recent = s.recentMotions(ctx, a.ID)
 	}
 	// Each clip gets a plan and prompt of its own, so several of one picture differ as much as those
 	// of several pictures, up to maxTakes; a prompt someone reviewed makes them all.

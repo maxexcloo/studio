@@ -706,7 +706,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	if len(*sent) != callsAfterClip {
 		t.Fatalf("retry re-ran LLM for love clip card: %d -> %d", callsAfterClip, len(*sent))
 	}
-	plans, _, err := s.recentClips(ctx, a.ID)
+	plans, err := s.recentClips(ctx, a.ID)
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
 	}

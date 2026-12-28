@@ -66,6 +66,8 @@ var motionSlots = [][]motionKind{
 
 const (
 	motionIdeasCount = 6
+	// shownClips is how many of the latest clips a menu's writer sees; keep checks its ideas against them all.
+	shownClips = 4
 	// surprises is how many of a menu's ideas come from the first slot.
 	surprises = 2
 )
@@ -209,7 +211,7 @@ func (m *motionAsk) instruction() string {
 			`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": `+string(shown)+`, "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
 	if len(m.clips) > 0 {
 		lines = append(lines, "The person's latest clips, as data; make different things happen:")
-		for _, clip := range m.clips[:min(motion.ShownClips, len(m.clips))] {
+		for _, clip := range m.clips[:min(shownClips, len(m.clips))] {
 			lines = append(lines, "- "+menuText(clip, 120))
 		}
 	}

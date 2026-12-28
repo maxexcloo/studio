@@ -993,11 +993,10 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	// The plan varies the clip from Dream's latest in every part its theme leaves open.
-	plans, recent, err := s.recentClips(ctx, a.ID)
+	plans, err := s.recentClips(ctx, a.ID)
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
 	}
-	brief.Recent = recent
 	brief.Direct(plans, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
 	// takes the rest of the tries, so the clip still gets its motion.
@@ -1053,7 +1052,6 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	c.Prompt = trimPrompt(written.Prompt)
 	changed := false
 	if brief.Plan != nil {
-		brief.Plan.Summary = radiance.Line(written.Summary, 160)
 		in.Motion = brief.Plan
 		changed = true
 	}
@@ -1115,38 +1113,28 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	c.Prompt = trimPrompt(written.Prompt)
 }
 
-// recentClips are the plans of Dream's latest clips, newest first, and concise action summaries of
-// its latest clips (preferring stored motion summaries, else the motion-bearing body of the prompt).
-func (s *service) recentClips(ctx context.Context, account int64) (plans []motion.Plan, prompts []string, err error) {
+// recentClips are the plans of Dream's latest clips, newest first.
+func (s *service) recentClips(ctx context.Context, account int64) (plans []motion.Plan, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT prompt,coalesce(inputs->'motion','') FROM dream_cards WHERE account_id=? AND kind='video'
+		rows, err := tx.QueryContext(ctx, `SELECT coalesce(inputs->'motion','') FROM dream_cards WHERE account_id=? AND kind='video'
 			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, account, motion.PlanHistory)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var prompt, raw string
-			if err := rows.Scan(&prompt, &raw); err != nil {
+			var raw string
+			if err := rows.Scan(&raw); err != nil {
 				return err
 			}
 			var plan motion.Plan
 			if json.Unmarshal([]byte(raw), &plan) == nil {
 				plans = append(plans, plan)
 			}
-			if len(prompts) < motion.ShownClips {
-				summary := strings.TrimSpace(plan.Summary)
-				if summary == "" {
-					summary = motion.ActionPreview(prompt)
-				}
-				if summary != "" {
-					prompts = append(prompts, summary)
-				}
-			}
 		}
 		return rows.Err()
 	})
-	return plans, prompts, err
+	return plans, err
 }
 
 // seeingReply has a model that reads images write the clip while looking at the picture it opens on:
