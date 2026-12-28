@@ -88,9 +88,9 @@ describe("card captions", () => {
       },
       loraNames: { "raw_id.safetensors": "raw_id.safetensors" },
     });
-    expect(mediaLoraNames(clip, loraTitle)).toEqual(["Soft Glow (0.7)"]);
+    expect(mediaLoraNames(clip, loraTitle)).toEqual(["0.7 Soft Glow"]);
     expect(mediaCaption(clip, "Wan 2.2", loraTitle)).toBe(
-      `Wan 2.2 · Soft Glow (0.7) · 0:08 · ${when}`,
+      `Wan 2.2 · 0.7 Soft Glow · 0:08 · ${when}`,
     );
   });
 
@@ -101,7 +101,7 @@ describe("card captions", () => {
       loraNames: { grain: "Film Grain" },
     });
     expect(mediaCaption(img, "Flux 2", loraTitle, createdAt)).toBe(
-      `Flux 2 · Film Grain (0.5) · ${when}`,
+      `Flux 2 · 0.5 Film Grain · ${when}`,
     );
   });
 });

@@ -3,6 +3,7 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
+import { strengthFirst } from "../../lib/format";
 import { useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
 import { useMediaModels } from "../../queries/models";
@@ -146,7 +147,7 @@ export function CallEditor(props: {
                   removeLabel={`Remove ${titleOf(l.name)}`}
                   onRemove={() => set({ loras: inputs().loras.filter((x) => x !== l) })}
                 >
-                  {l.strength === undefined ? titleOf(l.name) : `${titleOf(l.name)} ${l.strength}`}
+                  {strengthFirst(titleOf(l.name), l.strength)}
                 </Chip>
               )}
             </For>

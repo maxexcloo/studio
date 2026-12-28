@@ -52,7 +52,7 @@ test("A tile puts its LoRAs under its model, and the viewer's details stay on on
   const line = page
     .locator("[data-viewer] header[data-chrome]")
     .first()
-    .getByText(/Harbour Ink \(0\.8\)/);
+    .getByText("0.8 Harbour Ink");
   await expect(line).toBeVisible();
   const lines = await line.evaluate(
     (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),

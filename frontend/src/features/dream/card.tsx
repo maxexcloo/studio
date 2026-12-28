@@ -1,6 +1,6 @@
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { dateTime, duration } from "../../lib/format";
+import { dateTime, duration, strengthFirst } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
 import { mediaLoraNames } from "../viewer/facts";
 import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
@@ -78,7 +78,7 @@ export const sideDetail = (
   const loras = (media.settings.loras ?? [])
     .map((l) => ({ ...l, title: loraTitle(l.name) ?? media.loraNames?.[l.name] ?? l.name }))
     .filter((l) => !label.includes(l.title))
-    .map((l) => `${l.title} ${l.strength}`);
+    .map((l) => strengthFirst(l.title, l.strength));
   const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
   return [card.axis !== "model" && model, ...loras, card.axis === "wording" && `${opening}…`]
     .filter(Boolean)
@@ -134,7 +134,7 @@ export const captionOf = (
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   const side = sideOf(card, media, modelName, loraTitle);
   const loras = mediaLoraNames(media, loraTitle).filter(
-    (entry) => !side?.includes(entry.replace(/ \([^)]+\)$/, "")),
+    (entry) => !side?.includes(entry.replace(/^-?[\d.]+ /, "")),
   );
   const time = media.createdAt || card.createdAt;
   return [
