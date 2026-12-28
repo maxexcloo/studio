@@ -143,14 +143,14 @@ final class LibraryTests: XCTestCase {
     app.buttons["Cancel"].firstMatch.tap()
     pause()
     choose("Mara")
-    tap("Storyboard")
+    tap("New Storyboard")
     pause(2)
     keep("character-storyboard")
     XCTAssertFalse(app.navigationBars["Characters"].exists)
     back()
     choose("Otis")
     // In it already where the walk has been before.
-    if !app.buttons["In Taste Cast"].exists { tap("Taste Cast") }
+    if !app.buttons["In Taste Cast"].exists { tap("Add to Taste Cast") }
     XCTAssert(app.buttons["In Taste Cast"].waitForExistence(timeout: 5))
     choose("June")
     confirm("Delete") {
@@ -224,14 +224,14 @@ final class LibraryTests: XCTestCase {
     tap("More")
     tap("Share Links")
     tap("New Link")
-    let revoke = app.buttons["Revoke…"].firstMatch
+    let revoke = app.buttons["Revoke Link…"].firstMatch
     XCTAssert(revoke.waitForExistence(timeout: 10))
     keep("item-links")
-    tap("Copy")
+    tap("Copy Link")
     revoke.tap()
     tap("Revoke Link")
     pause(2)
-    XCTAssertFalse(app.buttons["Revoke…"].exists)
+    XCTAssertFalse(app.buttons["Revoke Link…"].exists)
   }
 
   /// Rows leave and return at once where Reduce Motion is on.
@@ -317,7 +317,7 @@ final class LibraryTests: XCTestCase {
     app.launch()
     app.buttons["Library"].firstMatch.tap()
     tap("Share Links")
-    XCTAssert(app.buttons["Revoke…"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssert(app.buttons["Revoke Link…"].firstMatch.waitForExistence(timeout: 10))
     app.buttons.matching(NSPredicate(format: "label CONTAINS 'Shared '")).firstMatch.tap()
     pause()
     keep("shared-chat")
@@ -471,16 +471,16 @@ final class LibraryTests: XCTestCase {
   func testShares() {
     open("Library")
     tap("Share Links")
-    let revoke = app.buttons["Revoke…"].firstMatch
+    let revoke = app.buttons["Revoke Link…"].firstMatch
     XCTAssert(revoke.waitForExistence(timeout: 10))
     keep("shares")
-    let before = app.buttons.matching(identifier: "Revoke…").count
-    tap("Update")
+    let before = app.buttons.matching(identifier: "Revoke Link…").count
+    tap("Update Link")
     pause()
     revoke.tap()
     tap("Revoke Link")
     pause()
-    XCTAssertEqual(app.buttons.matching(identifier: "Revoke…").count, before - 1)
+    XCTAssertEqual(app.buttons.matching(identifier: "Revoke Link…").count, before - 1)
     keep("shares-after")
   }
 
