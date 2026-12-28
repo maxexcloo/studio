@@ -468,6 +468,20 @@ func (m Model) Stated() bool {
 	return json.Unmarshal(m.Card, &card) == nil && present(card.Capabilities) != nil
 }
 
+// Closed reports whether the model's card says Radiance would have to load it, or is loading it, to
+// answer. A state Studio doesn't know, or none, says nothing, so it isn't closed.
+func (m Model) Closed() bool {
+	return slices.Contains([]string{"cold", "loading", "closing", "failed", "parked"}, m.State)
+}
+
+// ModelNamed is the model id names among models, or one with only its ID where it isn't listed.
+func ModelNamed(models []Model, id string) Model {
+	if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id }); i >= 0 {
+		return models[i]
+	}
+	return Model{ID: id}
+}
+
 // ResidentChat is a chat model already open on Radiance: preferred when it is, else the first.
 // Work that must answer quickly uses it, so it never waits for a model to load.
 func ResidentChat(models []Model, preferred string) (string, bool) {

@@ -34,10 +34,15 @@ func begun(ctx context.Context) {
 	}
 }
 
-// Begin makes a chat call, given up on where its reply doesn't begin within limit, 0 for no limit,
-// or, with leave, as soon as Radiance has to load its model. Giving up is a context.DeadlineExceeded,
-// so it counts as busy (Busy) or out, while ctx itself goes on.
-func Begin[T any](ctx context.Context, limit time.Duration, leave bool, call func(context.Context) (T, error)) (T, error) {
+// Begin makes a chat call to m, given up on where its reply doesn't begin within limit, 0 for no
+// limit, or, with leave, where Radiance has to load m: before asking where m's card says so (Closed),
+// as Radiance finishes a load it was asked for though nobody waits, else as soon as Radiance does.
+// Giving up is a context.DeadlineExceeded, so it counts as busy (Busy) or out, while ctx itself goes on.
+func Begin[T any](ctx context.Context, m Model, limit time.Duration, leave bool, call func(context.Context) (T, error)) (T, error) {
+	if leave && m.Closed() {
+		var none T
+		return none, errCold
+	}
 	bound, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	stop, again := func() {}, func() {}

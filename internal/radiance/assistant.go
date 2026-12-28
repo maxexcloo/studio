@@ -90,7 +90,8 @@ func (a *Assistant) loads(ctx context.Context, away bool) bool {
 
 // Answer answers messages with the call's model (For): a cloud one, else, while it is out or none is
 // named, the Radiance one Local picks among list's. An account's uncensored model on Radiance gives
-// way to the usual cloud one where it isn't loaded or fails. It is ErrNoModel without either.
+// way to the usual cloud one where it isn't loaded or fails, unless that is out too. It is
+// ErrNoModel without either.
 func (a *Assistant) Answer(ctx context.Context, client *Client, list func(context.Context) ([]Model, error), messages []ChatMessage, waiting bool) (string, error) {
 	if model, _ := a.For(ctx); CloudModel(model) {
 		if reply, ok, err := a.AskCloud(Fit(ctx, Model{ID: model}), messages); err != nil || ok {
@@ -101,27 +102,30 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 	if err != nil {
 		return "", err
 	}
+	ask := func(m Model, limit time.Duration, leave bool) (string, error) {
+		reply, err := Begin(Fit(ctx, m), m, limit, leave, func(ctx context.Context) (ChatMessage, error) {
+			return client.Chat(ctx, m.ID, messages, nil, nil)
+		})
+		return WithoutThinking(reply.Content), err
+	}
+	own := a.Preferred(ctx).ID
+	if usual, _ := a.usual(ctx); own != "" && !CloudModel(own) && CloudModel(usual) && a.CloudChat != nil && !a.resting(usual) {
+		chose(ctx, own, store.ReasonUncensored)
+		reply, err := ask(ModelNamed(models, own), LocalWait, true)
+		if err == nil || ctx.Err() != nil || Declined("", err) {
+			return reply, err
+		}
+		slog.Info("A Radiance text model isn't ready; the cloud writes", "job", Job(ctx), "model", own, "error", err)
+		cloud := WithPreferred(ctx, Model{})
+		if reply, ok, err := a.AskCloud(Fit(cloud, Model{ID: usual}), messages); ok || err != nil {
+			return reply, err
+		}
+	}
 	model, ok := a.Local(ctx, models, "", waiting)
 	if !ok {
 		return "", ErrNoModel
 	}
-	usual, _ := a.usual(ctx)
-	spare := a.Preferred(ctx).ID == model && CloudModel(usual) && a.CloudChat != nil && !a.resting(usual)
-	limit := time.Duration(0)
-	if spare {
-		limit = LocalWait
-	}
-	reply, err := Begin(FitTo(ctx, models, model), limit, spare, func(ctx context.Context) (ChatMessage, error) {
-		return client.Chat(ctx, model, messages, nil, nil)
-	})
-	if spare && err != nil && ctx.Err() == nil && !Declined("", err) {
-		slog.Info("A Radiance text model isn't ready; the cloud writes", "job", Job(ctx), "model", model, "error", err)
-		ctx = WithPreferred(ctx, Model{})
-		if reply, ok, cloudErr := a.AskCloud(Fit(ctx, Model{ID: usual}), messages); ok || cloudErr != nil {
-			return reply, cloudErr
-		}
-	}
-	return WithoutThinking(reply.Content), err
+	return ask(ModelNamed(models, model), 0, false)
 }
 
 // Listed is a list of models already read, for Answer.
