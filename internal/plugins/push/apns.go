@@ -39,8 +39,7 @@ type appleAlert struct {
 		Sound  string `json:"sound"`
 		Thread string `json:"thread-id,omitempty"`
 	} `json:"aps"`
-	URL          string `json:"url"`
-	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+	URL string `json:"url"`
 }
 
 // apnsTransport sends to the native app through Apple with the settings' key.
@@ -59,7 +58,7 @@ func apnsTransport(cfg settings, key string, do func(*http.Request) (*http.Respo
 		var alert appleAlert
 		alert.APS.Alert.Title, alert.APS.Alert.Body, alert.APS.Sound = message.Title, message.Body, "default"
 		alert.APS.Badge, alert.APS.Thread = message.Badge, message.Tag
-		alert.URL, alert.ThumbnailURL = message.URL, message.ThumbnailURL
+		alert.URL = message.URL
 		body, err := json.Marshal(alert)
 		if err != nil {
 			return Result{}, err
@@ -136,7 +135,8 @@ func (p *apnsProvider) token(now time.Time) (string, error) {
 	signed.Header["kid"] = p.keyID
 	value, err := signed.SignedString(p.key)
 	if err == nil {
-		p.value, p.issued = value, now
+		// Without its monotonic reading, which stops while the computer sleeps as Apple's clock doesn't.
+		p.value, p.issued = value, now.Round(0)
 	}
 	return value, err
 }
