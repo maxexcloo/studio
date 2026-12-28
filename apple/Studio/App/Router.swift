@@ -48,7 +48,9 @@ final class Router {
   /// Whether what is open in a place takes the tab bar's room. The tabs ask, not the page: one that hides them
   /// itself keeps them away until it has wholly closed.
   func coversTabs(in place: Place, beside: Bool) -> Bool {
-    switch self[place].last {
+    // Iterate beside its list on iPad only takes Create's room.
+    if immersed, place == self.place, !beside || place != .iterate { return true }
+    return switch self[place].last {
     case .item, .review, .comparison, .trail, .web, .find(.post): true
     case .chat, .newChat: !beside
     case .find(let find): find.full
