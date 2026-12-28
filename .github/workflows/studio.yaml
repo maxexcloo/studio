@@ -109,7 +109,10 @@ jobs:
           project-tools: true
           tools: arbitre node oxfmt shellcheck
       - run: mise run setup
+      # A hung Go test fails with every goroutine's stack before the job runs out of time, as the others' do.
       - run: mise run check
+        env:
+          GOFLAGS: -timeout=5m
       - name: Prune Stale Go Build Cache
         if: github.event_name == 'push'
         run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
@@ -152,7 +155,7 @@ jobs:
           case "$PACKAGES" in
             rest) go list ./... | grep -vE '/internal/(httpapi|plugins|queue)(/|$)' ;;
             *) go list "./internal/$PACKAGES/..." ;;
-          esac | xargs go test -vet=off -race
+          esac | xargs go test -vet=off -race -timeout 10m
         env:
           PACKAGES: ${{ matrix.packages }}
       - name: Prune Stale Go Build Cache
@@ -430,7 +433,7 @@ jobs:
           go-version-file: go.mod
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress
-      - run: go test -vet=off ./internal/store ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
+      - run: go test -vet=off -timeout 5m ./internal/store ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
 
   verified:
     name: Verified

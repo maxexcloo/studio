@@ -1050,7 +1050,6 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var reply radiance.ChatMessage
 		var stats *Stats
 		var written strings.Builder
-		var begun atomic.Bool
 		// kept is what the thread holds of early once the reply is cut short, and interrupted whether
 		// the person did that.
 		var kept []Message
@@ -1071,14 +1070,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			deltas, thinking := batchDeltas(stream(replyStreamed)), batchDeltas(stream(thinkingStreamed))
 			written.Reset()
-			begun.Store(false)
+			begins := &beginning{}
+			begin := func() { begins.begin(func() { s.wait(account, c.ID, "") }) }
 			started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
 			piece := func() {
 				if first.IsZero() {
 					first = time.Now()
-					begun.Store(true)
-					s.wait(account, c.ID, "")
 				}
+				begin()
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
@@ -1088,25 +1087,29 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			// Prompts take most of a step to write, so the thread shows them coming.
 			early = nil
-			firstCall, read := "", 0
+			firstCall, last, resent := "", "", false
 			replying = radiance.WithCalling(replying, func(call radiance.ChatCall) {
-				begun.Store(true)
+				begin()
 				if firstCall == "" {
 					firstCall = call.ID
 				}
-				if call.Function.Name != "generate" {
+				// What was on its way as the reply ended still arrives.
+				if call.Function.Name != "generate" || resent {
 					return
 				}
-				if early != nil && call.ID == firstCall && len(call.Function.Arguments) < read {
+				args := call.Function.Arguments
+				// A call only ever grows, so one that reads otherwise is its reply sent again.
+				if early != nil && call.ID == firstCall && !strings.HasPrefix(args, last) {
+					resent = true
 					stopReply(errResent)
 					return
 				}
 				// Only a quote can finish a prompt.
-				more := strings.Contains(call.Function.Arguments[min(read, len(call.Function.Arguments)):], `"`)
-				if read = len(call.Function.Arguments); !more && read > 0 {
+				more := strings.Contains(args[min(len(last), len(args)):], `"`)
+				if last = args; !more && args != "" {
 					return
 				}
-				given := readCall(call.Function.Arguments)
+				given := readCall(args)
 				s.wait(account, c.ID, writingPrompts(len(given.prompts), given.expected()))
 				// The calls before it could change what a later one makes, so only the first queues early.
 				if call.ID == "" || call.ID != firstCall {
@@ -1144,9 +1147,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					select {
 					case <-done:
 					case <-timer.C:
-						if !begun.Load() {
-							s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model))
-						}
+						begins.before(func() { s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model)) })
 					}
 				})
 				reply, err = s.chat(replying, c.Model, history, offered, write)
@@ -1154,7 +1155,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				slow.Wait()
 				s.wait(account, c.ID, "")
 			} else {
-				reply, err = s.localReply(replying, account, c, opening, held, history, offered, write, &begun)
+				reply, err = s.localReply(replying, account, c, opening, held, history, offered, write, begins)
 				if err == nil {
 					opening = ""
 				} else if radiance.MadeWay(err) {
@@ -1202,7 +1203,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				break
 			}
 			// What it was reasoning is lost, so writing it again is its one more try.
-			continued = begun.Load() && radiance.MadeWay(err)
+			continued = begins.hasBegun() && radiance.MadeWay(err)
 			delay := retryDelay(attempt, retryAfter)
 			slog.Warn("Chat reply failed transiently; retrying", "conversation", c.ID, "model", c.Model, "attempt", attempt+1, "delay", delay, "error", err)
 			s.wait(account, c.ID, s.retryLine(ctx, c, err))

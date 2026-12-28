@@ -110,6 +110,35 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 	}
 }
 
+// What the conversation shows of a call being written stays while Studio goes on checking why Radiance
+// holds the reply, and past how long a reply may wait to begin.
+func TestLocalReplyKeepsShowingItsPrompts(t *testing.T) {
+	piece := func(arguments string) string {
+		return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"arguments":%q}}]}}]}`, arguments)
+	}
+	rounds := 0
+	end, waited, _ := localChat(t, 40*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+		if rounds++; rounds > 1 {
+			streamed(w, answered, "data: [DONE]")
+			return
+		}
+		streamed(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"name":"generate"}}]}}]}`, piece(`{"prompts":["A heron",`))
+		time.Sleep(100 * time.Millisecond)
+		// The second prompt opens but isn't finished, so the line reads as it did.
+		streamed(w, piece(`"An`))
+		streamed(w, piece(` egret"]}`), `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`, "data: [DONE]")
+	})
+	shown := 0
+	for _, why := range waited {
+		if why == "Writing prompts · 1 done" {
+			shown++
+		}
+	}
+	if end.Status != "idle" || shown != 1 {
+		t.Fatalf("turn %v, waited %v", end, waited)
+	}
+}
+
 // A load Radiance gives up on ends the reply with its reason.
 func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
 	end, _, _ := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {

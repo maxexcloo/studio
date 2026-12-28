@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/queue"
@@ -24,12 +23,46 @@ var holdPoll, holdLimit = queue.HoldPoll, queue.HoldLimit
 // waitingForModel is a reply Radiance holds for no reason its fleet gives.
 const waitingForModel = "Waiting for the model"
 
+// beginning is a reply its model has yet to begin. What it waits for shows only until then, so a check
+// that began earlier never replaces what the conversation shows of the reply itself.
+type beginning struct {
+	mu    sync.Mutex
+	begun bool
+}
+
+// begin says the model has sent something, running clear the first time.
+func (b *beginning) begin(clear func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.begun {
+		b.begun = true
+		clear()
+	}
+}
+
+// before runs do unless the reply has begun, holding its beginning up meanwhile, and reports whether
+// it did.
+func (b *beginning) before(do func()) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.begun {
+		do()
+	}
+	return !b.begun
+}
+
+func (b *beginning) hasBegun() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.begun
+}
+
 // localReply answers with a Radiance model as the queue runs a job: until the first token it says
 // on the conversation why Radiance holds the reply (opening, until Radiance gives a reason: loading
 // the model unless it is open), sends it again after a refusal for memory's Retry-After, and fails with the reason once it
-// has waited holdLimit since start. begun reports whether the model has sent anything yet.
+// has waited holdLimit since start. begins knows once the model has sent anything.
 func (s *service) localReply(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
-	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
+	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begins *beginning) (radiance.ChatMessage, error) {
 	defer s.wait(account, c.ID, "")
 	name := s.modelName(ctx, c.Model)
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
@@ -38,7 +71,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		if shown != nil {
 			shown(model)
 		}
-		s.wait(account, c.ID, loadingLine(name))
+		begins.before(func() { s.wait(account, c.ID, loadingLine(name)) })
 	})
 	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
@@ -48,19 +81,21 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		var watch sync.WaitGroup
 		// check asks Radiance's fleet why it holds the reply, as soon as it is sent and every holdPoll.
 		check := func() bool {
-			if begun.Load() {
-				s.wait(account, c.ID, "")
+			if begins.hasBegun() {
 				return false
 			}
-			// A check that finds no reason keeps what the reply last showed, such as Loading.
-			if why, _ := reason(attempt); why != "" {
-				s.wait(account, c.ID, named(why, name))
-			}
-			if time.Since(start) >= holdLimit {
-				stop(s.held(c.ID))
-				return false
-			}
-			return true
+			why, _ := reason(attempt)
+			ended := false
+			waits := begins.before(func() {
+				// A check that finds no reason keeps what the reply last showed, such as Loading.
+				if why != "" {
+					s.wait(account, c.ID, named(why, name))
+				}
+				if ended = time.Since(start) >= holdLimit; ended {
+					stop(s.held(c.ID))
+				}
+			})
+			return waits && !ended
 		}
 		watch.Go(func() {
 			ticker := time.NewTicker(holdPoll)
@@ -81,7 +116,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 			return reply, held
 		}
 		stop(nil)
-		if err == nil || begun.Load() {
+		if err == nil || begins.hasBegun() {
 			return reply, err
 		}
 		if err = s.waitForMemory(ctx, account, c, start, err); err != nil {
