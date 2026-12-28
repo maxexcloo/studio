@@ -29,8 +29,11 @@ defaults:
     shell: bash
 
 jobs:
+  # After the build the UI tests wait for, as GitHub cancels a job it finds no Mac for in time.
   mac:
     name: Mac
+    needs: build
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
