@@ -135,7 +135,7 @@ export function ProjectLimits(props: {
   const loraGroups = (chosen: string[]) => (q: string) =>
     familyGroups(
       (loras.data ?? [])
-        .filter((l) => chosen.includes(l.id) || !l.version || !!l.reviewed)
+        .filter((l) => chosen.includes(l.id) || !!l.reviewed)
         .map((l) => {
           const family = (l.data as { family?: string } | undefined)?.family;
           return { id: l.id, name: l.name, family: (family && familyName(family)) || "Other" };

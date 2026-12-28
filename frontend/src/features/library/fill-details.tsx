@@ -109,6 +109,7 @@ export function FillDetails() {
     const v = dataOf(e)[key as keyof RecordData];
     if (key === "family") return familyName(String(v));
     if (key === "role") return ROLES.find((r) => r.value === v)?.label ?? String(v);
+    if (key === "strengthRange") return (v as number[]).join(" to ");
     return Array.isArray(v) ? v.join(", ") : String(v ?? "");
   };
   const submit = async (review?: boolean) => {

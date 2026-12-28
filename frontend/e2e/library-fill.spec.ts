@@ -91,3 +91,52 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(page.getByText("Available LoRA", { exact: true })).toBeVisible();
   await expect(page.getByText("Installed LoRA", { exact: true })).toHaveCount(0);
 });
+
+test("Check Each opens every LoRA not reviewed in turn, saving it as reviewed or skipping it @shared", async ({
+  page,
+}) => {
+  const lora = (id: string, name: string, reviewed?: object) => ({
+    id,
+    kind: "loras",
+    name,
+    description: "Soft fog over water",
+    installed: true,
+    uncensored: id === "harbour-ink",
+    version: 2,
+    reviewed,
+    data: { filled: { name: { by: "suggested", value: name } } },
+  });
+  let items = [
+    lora("harbour-ink", "Harbour Ink"),
+    lora("harbour-old", "Harbour Old", { at: 1, by: "Alex" }),
+    lora("harbour-wash", "Harbour Wash"),
+  ];
+  await page.route(/\/api\/library\/items\/loras(\?|$)/, (route) =>
+    route.fulfill({ json: { items } }),
+  );
+  const saved: { id: string; name: string; review?: boolean; uncensored: boolean }[] = [];
+  await page.route("**/api/library/items/loras/*", (route) => {
+    const entry = route.request().postDataJSON();
+    saved.push(entry);
+    items = items.map((l) => (l.id === entry.id ? { ...entry, reviewed: { at: 2 } } : l));
+    return route.fulfill({ json: entry });
+  });
+  await open(page, "/administration/loras");
+  await expect(page.getByText("2 LoRAs not reviewed", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Check Each", exact: true }).click();
+  const first = page.getByRole("dialog", { name: "Check LoRA 1 of 2", exact: true });
+  await first.getByLabel("Name", { exact: true }).fill("Harbour Ink Wash");
+  await first.getByRole("button", { name: "Save & Mark Reviewed", exact: true }).click();
+  const second = page.getByRole("dialog", { name: "Check LoRA 2 of 2", exact: true });
+  await expect(second.getByLabel("Name", { exact: true })).toHaveValue("Harbour Wash");
+  await second.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(second).toBeHidden();
+  await expect(page.getByText("1 LoRA not reviewed", { exact: true })).toBeVisible();
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({
+    id: "harbour-ink",
+    name: "Harbour Ink Wash",
+    review: true,
+    uncensored: true,
+  });
+});

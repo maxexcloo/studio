@@ -42,11 +42,13 @@ type Request = {
   versions?: boolean;
   /** The fields Fill Details found or suggested, named in a line above the form. */
   filled?: Pick<LibraryFilled, "found" | "suggested">;
+  /** One of several checked in turn, which Skip and Save & Mark Reviewed move on from. */
+  step?: { title: string; next: () => Promise<void> };
 };
 const listed = (keys: string[]) =>
   new Intl.ListFormat("en-AU").format(keys.map((k) => FIELDS[k] ?? k));
 const [request, setRequest] = createSignal<Request>();
-export const openEditor = (r: Request) => setRequest(r);
+export const openEditor = (r?: Request) => setRequest(r);
 export const editing = () => !!request();
 
 const NOUN: Record<string, string> = {
@@ -125,7 +127,13 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const id = () => entry.id || slug(entry.name);
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
+  const [moving, setMoving] = createSignal(false);
+  const move = () => {
+    setMoving(true);
+    return props.request.step!.next();
+  };
   const ready = () =>
+    !moving() &&
     !!entry.name.trim() &&
     !taken() &&
     !save.isPending &&
@@ -135,10 +143,13 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const reviewing = () => !isNew() && waiting(props.request.entry);
   const submit = (review = isNew() ? !props.request.imported : !waiting(props.request.entry)) => {
     if (ready())
-      void save.mutate({ ...snapshot(entry), id: id(), review }).then(props.onClose, () => {});
+      void save
+        .mutate({ ...snapshot(entry), id: id(), review })
+        .then(props.request.step ? move : props.onClose, () => {});
   };
   const verb = () => (isNew() ? "New" : "Edit");
-  const title = () => `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
+  const title = () =>
+    props.request.step?.title ?? `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
   return (
     <Sheet
       open={props.open}
@@ -161,14 +172,28 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="record-editor"
-            variant={reviewing() ? "secondary" : "primary"}
-            disabled={!ready()}
+          <Show
+            when={props.request.step}
+            fallback={
+              <Button
+                type="submit"
+                form="record-editor"
+                variant={reviewing() ? "secondary" : "primary"}
+                disabled={!ready()}
+              >
+                {isNew() ? "Create" : "Save"}
+              </Button>
+            }
           >
-            {isNew() ? "Create" : "Save"}
-          </Button>
+            <Button
+              variant="secondary"
+              pending={moving()}
+              disabled={save.isPending}
+              onClick={() => void move()}
+            >
+              Skip
+            </Button>
+          </Show>
           <Show when={reviewing()}>
             <Button disabled={!ready()} onClick={() => submit(true)}>
               Save & Mark Reviewed
@@ -182,7 +207,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
         class="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          submit(props.request.step ? true : undefined);
         }}
       >
         <Show when={save.error}>

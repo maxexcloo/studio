@@ -115,7 +115,7 @@ export function useRecordMenu() {
           openEditor({ entry: { ...blank(e.kind, e), id }, isNew: true });
         },
       });
-    if (waiting(e))
+    if (e.version && waiting(e))
       own.push({
         label: "Mark Reviewed",
         icon: <Icon of={BadgeCheck} />,
@@ -144,8 +144,9 @@ export function useRecordMenu() {
       ...(compose
         ? [
             {
-              // An administrator tries a record no one has reviewed before choosers offer it.
-              label: unreviewed(e) ? "Try" : "Use in Composer",
+              // An administrator tries a record no one has reviewed before choosers offer it; they
+              // offer LoRAs regardless.
+              label: unreviewed(e) && e.kind !== "loras" ? "Try" : "Use in Composer",
               description: ABOUT.inComposer,
               icon: <Icon of={WandSparkles} />,
               onSelect: compose,
