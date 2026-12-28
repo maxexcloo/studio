@@ -144,9 +144,11 @@ struct PillButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var on = false
   #if os(iOS)
-    private let (height, target) = (36.0, 44.0)
+    private let height = 36.0
+    private let target = 44.0
   #else
-    private let (height, target) = (28.0, 32.0)
+    private let height = 28.0
+    private let target = 32.0
   #endif
 
   func makeBody(configuration: Configuration) -> some View {
