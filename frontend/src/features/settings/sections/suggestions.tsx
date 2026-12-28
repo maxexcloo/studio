@@ -1,4 +1,4 @@
-import { Lightbulb, X } from "lucide";
+import { Lightbulb, ListX } from "lucide";
 import { lazy, Loading, Show } from "solid-js";
 
 import { count } from "../../../lib/format";
@@ -43,7 +43,7 @@ export default function Suggestions() {
               title="Clear Suggestions · Words to avoid wait for an answer."
               onClick={() => void clear({ proposals: waiting().projects > 0, tidyUps: tidyUps() })}
             >
-              <Icon of={X} />
+              <Icon of={ListX} />
             </Button>
           </Show>
         }
