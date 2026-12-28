@@ -67,6 +67,12 @@ if [ ! -e "$dir/data/seeded" ]; then
 	done
 	make '{"kind":"audio","model":"fixture-music","request":{"prompt":"A shanty, we sail till dawn","instructions":"Folk"}}'
 	touch "$dir/data/seeded"
+	# Ready once everything is made.
+	until curl -sf "$origin/api/jobs?status=queued,running,cancelling" | grep -q '"items":\[\]'; do sleep 0.5; done
+	if ! curl -sf "$origin/api/jobs?status=failed" | grep -q '"items":\[\]'; then
+		echo "The fake Radiance's pictures couldn't be kept: does ffmpeg have libwebp?" >&2
+		exit 1
+	fi
 fi
 echo "Studio is at $origin"
 wait $studio

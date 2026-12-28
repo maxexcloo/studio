@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# GitHub's Macs can take a while to start, so a run keeps its place and a newer push replaces only the waiting one.
+# On main a run finishes once started; on a branch a newer push replaces it.
 concurrency:
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
   group: apple-${{ github.ref }}
 
 env:
@@ -46,11 +46,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          tools: node
       - name: Build
         run: |
+          npm ci --prefix frontend --no-audit --no-fund
+          npm run build --prefix frontend
           xcodebuild build-for-testing -project apple/Studio.xcodeproj -scheme Studio -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/derived" -quiet ARCHS=arm64
-          tar -C "$RUNNER_TEMP/derived/Build" -czf "$RUNNER_TEMP/products.tar.gz" Products
+          tar -C "$RUNNER_TEMP/derived/Build" -czf "$RUNNER_TEMP/products.tar.gz" Products -C "$GITHUB_WORKSPACE" frontend/dist
       - uses: actions/upload-artifact@v7
         with:
           name: products
@@ -67,20 +73,24 @@ jobs:
       # A job GitHub finds no Mac for within about 15 minutes is cancelled, so only a few ask at once.
       max-parallel: 3
       matrix:
-        device: [iPhone, iPad]
+        # GitHub has few Macs, so a push to a branch tries iPhone alone and starting it by hand tries both.
+        device: ${{ fromJSON(github.event_name == 'push' && github.ref != 'refs/heads/main' && '["iPhone"]' || '["iPhone", "iPad"]') }}
         suite: [BrowseTests, ChatTests, CompareTests, DreamTests, LibraryTests, StudioTests]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      # Homebrew's ffmpeg can't write WebP, which Studio keeps its pictures' thumbnails in.
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          go-version-file: go.mod
+          tools: ffmpeg go node
       - uses: actions/download-artifact@v8
         with:
           name: products
           path: ${{ runner.temp }}
       - name: Start Studio
         run: |
-          command -v ffmpeg > /dev/null || brew install --quiet ffmpeg
+          # Studio serves the web app the build job made.
+          tar -xzf "$RUNNER_TEMP/products.tar.gz" frontend/dist
           script=fixture.sh
           if [ "$SUITE" = BrowseTests ]; then script=fixture-browse.sh; fi
           "apple/Scripts/$script" > "$RUNNER_TEMP/fixture.log" 2>&1 &
@@ -90,12 +100,12 @@ jobs:
             timeout=$((timeout - 2))
             [ $timeout -gt 0 ] || { tail -50 "$RUNNER_TEMP/fixture.log"; exit 1; }
           done
-          if [ "$SUITE" = DreamTests ]; then sleep 10; apple/Scripts/fixture-dream.sh; fi
+          if [ "$SUITE" = DreamTests ]; then apple/Scripts/fixture-dream.sh; fi
         env:
           SUITE: ${{ matrix.suite }}
       - name: Test
         run: |
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/products.tar.gz"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/products.tar.gz" Products
           # The folding iPhone lays its bars out differently, and the tests follow an ordinary one.
           id=$(xcrun simctl list devices available --json |
             jq -r --arg device "$DEVICE" '[.devices | to_entries | sort_by(.key) | reverse[] | .value[] | select(.name | startswith($device) and (endswith("Duo") | not))][0].udid')
