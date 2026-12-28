@@ -62,6 +62,8 @@ final class Router {
 
   /// Set by a screen that fills the display while it does, such as Dream's Full Screen.
   var immersed = false
+  /// Where Import is asked to bring something in from.
+  var importing: ImportSource?
 
   /// Whether something fills the screen, with its own actions where Create would be.
   var full: Bool {

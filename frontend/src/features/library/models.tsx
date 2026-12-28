@@ -198,6 +198,7 @@ export function Models() {
       },
       {
         label: m.pinned ? "Unpin" : "Pin",
+        slot: "Pin",
         description: m.pinned ? "Lets Radiance unload it." : "Radiance never unloads it.",
         icon: <Icon of={m.pinned ? PinOff : Pin} />,
         onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),

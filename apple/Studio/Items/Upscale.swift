@@ -71,7 +71,17 @@ extension Session {
   }
 
   /// Upscales at the size asked for, or the nearest the upscaler makes.
-  func upscale(_ item: StoreMedia, with engine: QueueUpscaleEngine, to size: UpscaleSize) async {
+  func upscale(_ items: [StoreMedia], with engine: QueueUpscaleEngine, to size: UpscaleSize) async {
+    var made: [StoreJob] = []
+    await perform {
+      for item in items { made.append(try await send(API.postJobs(body: upscaling(item, with: engine, to: size)))) }
+    }
+    guard !made.isEmpty else { return }
+    began(made.count == 1 ? "Upscaling" : "Upscaling \(made.count) Items", made)
+    finished(with: items.map(\.id))
+  }
+
+  private func upscaling(_ item: StoreMedia, with engine: QueueUpscaleEngine, to size: UpscaleSize) -> HttpapiJobFormInput {
     let sizes = engine.sizes(for: item)
     let size = sizes.first { $0.size == size }?.size ?? (item.kind == "video" ? sizes.last : sizes.first)?.size ?? .scale(2)
     var request = StoreJobInputInput()
@@ -80,7 +90,7 @@ extension Session {
     case .target(let edge): request.target = edge
     case .largest: break
     }
-    await submit(HttpapiJobFormInput(kind: "upscale", model: engine.id, parentId: item.id, request: request), saying: "Upscaling")
+    return HttpapiJobFormInput(kind: "upscale", model: engine.id, parentId: item.id, request: request)
   }
 
   /// Turns between an item's original and its latest upscale, or makes its first as last chosen.
@@ -92,7 +102,7 @@ extension Session {
       } else {
         let engines = upscalers(for: item)
         guard let engine = engines.first(where: { $0.id == catalogue.preferences?.upscaleEngine }) ?? engines.first else { return }
-        await upscale(item, with: engine, to: UpscaleSize(catalogue.preferences?.upscaleSize))
+        await upscale([item], with: engine, to: UpscaleSize(catalogue.preferences?.upscaleSize))
       }
     }
   }
@@ -118,7 +128,7 @@ extension Session {
           rows: engines.map { engine in
             .button(engine.name) { [self] in
               catalogue.save(StorePreferencesInput(upscaleEngine: engine.id))
-              Task { await upscale(item, with: engine, to: size) }
+              Task { await upscale([item], with: engine, to: size) }
             }
           }))
       let sizes = (engines.first { $0.id == catalogue.preferences?.upscaleEngine } ?? engines[0]).sizes(for: item)

@@ -4,7 +4,6 @@ import SwiftUI
 /// An item and its upscales, any two of them under one divider.
 struct UpscaleCompare: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   let id: Int
 
   @State private var sides: [SplitSide] = []
@@ -30,7 +29,7 @@ struct UpscaleCompare: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
       .task { await load() }
     }
     #if os(macOS)

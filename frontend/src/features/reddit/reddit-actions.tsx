@@ -453,6 +453,7 @@ export function useReddit() {
           ? [
               {
                 label: "Show in Gallery",
+                slot: "Import",
                 icon: Images,
                 run: () => view(item, media[index]?.kind),
               },

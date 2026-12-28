@@ -29,7 +29,8 @@ extension Session {
     }
   }
 
-  func delete(_ ids: [Int]) async {
+  @discardableResult
+  func delete(_ ids: [Int]) async -> Bool {
     await perform {
       if ids.count == 1 {
         _ = try await send(API.deleteMedia(id: ids[0]))
@@ -59,7 +60,8 @@ extension Session {
     }
   }
 
-  func uncollect(_ ids: [Int], from collection: String) async {
+  @discardableResult
+  func uncollect(_ ids: [Int], from collection: String) async -> Bool {
     await perform { _ = try await send(API.deleteGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids))) }
   }
 
@@ -107,15 +109,31 @@ nonisolated extension StoreIDs {
   }
 }
 
-/// What an item's menu holds, in the order of every action: rating, making from it, organising, sharing, its record, and Delete.
+/// What can be done to an item, in the order of every action.
 struct ItemMenuRows {
-  let rating, making, organising, sharing, record, deleting: [MenuRow]
+  /// `making` holds what is used most, and `alike`, `adding`, `copying` and `more` open from rows of their own.
+  let rating, sharing, making, alike, adding, copying, more, deleting: [MenuRow]
 
-  var groups: [MenuGroup] { groups() }
+  /// An item's menu: a row of symbols, what makes something of it, the rest a level down, and Delete. The screen's
+  /// own rows come first, and `without` names those its bar shows already.
+  func groups(opening: [MenuRow] = [], without: Set<String> = []) -> [MenuGroup] {
+    func kept(_ rows: [MenuRow]) -> [MenuRow] { rows.filter { !without.contains($0.title) } }
+    let below = [("More Like This", "square.on.square.dashed", alike), ("Add To", "plus", adding), ("Copy", StudioAction.copy.symbol, copying), ("More", "ellipsis", more)]
+    return [
+      MenuGroup(rows: opening), MenuGroup(rows: kept(rating + sharing), symbols: true), MenuGroup(rows: kept(making)),
+      MenuGroup(rows: below.flatMap { title, symbol, rows in
+        let rows = kept(rows)
+        // One alone needs no level of its own.
+        return rows.count < 2 ? rows : [MenuRow(title: title, symbol: symbol, does: .open([MenuGroup(rows: rows)]))]
+      }),
+      MenuGroup(rows: kept(deleting)),
+    ].filter { !$0.rows.isEmpty }
+  }
 
-  /// The whole menu, with the screen's own rows first.
-  func groups(opening: [MenuRow] = []) -> [MenuGroup] {
-    [opening, rating, making, organising, sharing, record, deleting].map { MenuGroup(rows: $0) }
+  /// All of it in view, for the menu bar.
+  var whole: [MenuGroup] {
+    [rating, making, alike, adding, sharing, [MenuRow(title: "Copy", symbol: StudioAction.copy.symbol, does: .open([MenuGroup(rows: copying)]))] + more, deleting]
+      .map { MenuGroup(rows: $0) }
   }
 
   /// `among` is the list it shows in, whose folded tiles stand for a whole chat.
@@ -135,47 +153,49 @@ struct ItemMenuRows {
       making.append(.button(.animate, item.kind == "video" ? "Extend…" : nil) { change(.animate) })
     }
     making.append(.button(.recreate) { change(.recreate) })
-    if !item.prompt.isEmpty { making.append(.button(.runAgain) { Changing(items: [item], mode: .recreate, session: session).again() }) }
-    if StudioAction.iterate.suits(item, in: session) { making.append(.button(.iterate) { router.open(.trail(Trail.fresh(from: item.id))) }) }
     if session.canUpscale(item) {
       making.append(MenuRow(title: "Upscale", symbol: StudioAction.upscale.symbol, does: .open(session.upscaleMenu(for: item))))
     }
     self.making = making
 
-    var organising: [MenuRow] = []
-    if StudioAction.chat.suits(item, in: session) { organising.append(.button(.chat) { router.open(.newChat(ChatStart(pictures: [item.id]))) }) }
-    organising.append(.button(.collect) { router.sheet = .collections([item.id]) })
-    if StudioAction.project.suits(item, in: session) { organising.append(.button(.project) { router.sheet = .projects([item.id]) }) }
-    if still { organising.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) }) }
-    organising.append(.button("Similar", "square.on.square.dashed") {
+    var alike: [MenuRow] = []
+    if !item.prompt.isEmpty { alike.append(.button(.runAgain) { Changing(items: [item], mode: .recreate, session: session).again() }) }
+    if StudioAction.iterate.suits(item, in: session) { alike.append(.button(.iterate) { router.open(.trail(Trail.fresh(from: item.id))) }) }
+    alike.append(.button("Similar", "square.on.square.dashed") {
       var query = GalleryQuery(kind: kind)
       query.similar = [item.id]
       router.open(.gallery(query))
     })
     if among?.view != .chats, let run = item.setId, !audio, item.hidden != true {
-      organising.append(.button("Review Run", "rectangle.stack") {
+      alike.append(.button("Review Run", "rectangle.stack") {
         let name = item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run"
         router.open(.review(GalleryQuery(kind: kind, view: .run(id: run, name: name))))
       })
     }
     if item.origin == "chat", let chat = item.originRef, !audio, item.hidden != true, session.has(plugin: "chat") {
-      organising.append(.button("Review Chat", "bubble.left.and.text.bubble.right") {
+      alike.append(.button("Review Chat", "bubble.left.and.text.bubble.right") {
         router.open(.review(GalleryQuery(kind: kind, view: .source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat"))))
       })
     }
-    if let open = session.openWindow { organising.append(.button(.open) { open(item.id) }) }
-    self.organising = organising
+    self.alike = alike
 
-    var sharing = [
-      MenuRow(
-        title: StudioAction.share.menuTitle, symbol: StudioAction.share.symbol, does: .share(MediaFile(item: item, client: session.account.client)))
-    ]
-    if session.canSave(item) { sharing.append(.button(.save) { session.save([item]) }) }
-    if item.kind == "video" { sharing.append(.button("Download GIF", "photo.stack") { session.saveGif(of: item) }) }
-    sharing.append(MenuRow(title: "Copy", symbol: StudioAction.copy.symbol, does: .open([MenuGroup(rows: session.copies(of: item))])))
-    if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
-    self.sharing = sharing
-    record = [.button("Title & Notes…", "pencil") { router.sheet = .notes(item.id) }, .button(.report) { router.sheet = .report(item.id) }]
+    var adding: [MenuRow] = []
+    if StudioAction.chat.suits(item, in: session) { adding.append(.button(.chat) { router.open(.newChat(ChatStart(pictures: [item.id]))) }) }
+    adding.append(.button(.collect) { router.sheet = .collections([item.id]) })
+    if StudioAction.project.suits(item, in: session) { adding.append(.button(.project) { router.sheet = .projects([item.id]) }) }
+    if still { adding.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) }) }
+    self.adding = adding
+
+    sharing =
+      [MenuRow(title: StudioAction.share.menuTitle, symbol: StudioAction.share.symbol, does: .share(MediaFile(item: item, client: session.account.client)))]
+      + (session.canSave(item) ? [.button(.save) { session.save([item]) }] : [])
+    copying = session.copies(of: item)
+    var more: [MenuRow] = [.button("Title & Notes…", "pencil") { router.sheet = .notes(item.id) }]
+    if item.kind == "video" { more.append(.button("Download GIF", "photo.stack") { session.saveGif(of: item) }) }
+    if session.offers(.itemLinks(item.id)) { more.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
+    if let open = session.openWindow { more.append(.button(.open) { open(item.id) }) }
+    more.append(.button(.report) { router.sheet = .report(item.id) })
+    self.more = more
     deleting = [.button(.delete, nil, delete)]
   }
 
@@ -192,22 +212,15 @@ struct ItemMenu<Opening: View, Making: View>: View {
   var delete: () -> Void
   /// The titles of rows the screen leaves out.
   var without: Set<String> = []
-  /// The screen's own rows, such as Select and Iterate's Continue From Here.
+  /// The screen's own rows, before the item's and after them.
   @ViewBuilder var opening: Opening
   @ViewBuilder var making: Making
 
   var body: some View {
-    let rows = ItemMenuRows(item: item, session: session, delete: delete)
     Section { opening }
-    MenuGroups(groups: [MenuGroup(rows: kept(rows.rating))])
-    Section {
-      MenuRows(rows: kept(rows.making))
-      making
-    }
-    MenuGroups(groups: [rows.organising, rows.sharing, rows.record, rows.deleting].map { MenuGroup(rows: kept($0)) })
+    MenuGroups(groups: ItemMenuRows(item: item, session: session, delete: delete).groups(without: without))
+    Section { making }
   }
-
-  private func kept(_ rows: [MenuRow]) -> [MenuRow] { without.isEmpty ? rows : rows.filter { !without.contains($0.title) } }
 }
 
 extension ItemMenu where Opening == EmptyView, Making == EmptyView {

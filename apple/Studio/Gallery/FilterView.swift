@@ -1,19 +1,28 @@
 import StudioKit
 import SwiftUI
 
-/// The gallery's filters, each choice with how many items it would leave.
+/// The gallery's order and filters, each choice with how many items it would leave.
 struct FilterView: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   @Binding var query: GalleryQuery
+  /// Whether there are ratings enough to sort by Best.
+  var best = false
 
   @State private var facets: StoreGalleryFacets?
   @State private var failure: String?
 
-
   var body: some View {
     NavigationStack {
       Form {
+        if !query.reviewing, query.similar.isEmpty {
+          Section {
+            Picker("Sort By", selection: $query.sorting) {
+              ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || best || query.sort == .best }) { Text($0.title) }
+            }
+          } footer: {
+            if let about = query.sort.about { Text(about) }
+          }
+        }
         Section {
           if query.view.rating == nil {
             choice("Rating", $query.rating, GalleryQuery.Rating.allCases.map { ($0, $0.title, $0.rawValue) }, facets?.ratings)
@@ -48,18 +57,16 @@ struct FilterView: View {
         } else {
           ProgressView().frame(maxWidth: .infinity)
         }
+        if query.filters > 0 { Button("Reset Filters") { query = query.cleared() } }
       }
       .formStyle(.grouped)
       .drawerGround()
-      .navigationTitle("Filters")
+      .navigationTitle(query.reviewing ? "Filters" : "Sort & Filter")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Reset") { query = query.cleared() }.disabled(query.filters == 0)
-        }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
       .task(id: query) { await load() }
     }

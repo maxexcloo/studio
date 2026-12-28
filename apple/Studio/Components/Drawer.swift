@@ -73,6 +73,7 @@ private struct Details<Words: View>: ViewModifier {
               .navigationBarTitleDisplayMode(.inline)
               .toolbar { CloseButton { shown = false } }
           }
+          .grows(from: "details")
           .drawer()
           // What it is about stays bright and in use behind it.
           .presentationBackgroundInteraction(.enabled(upThrough: .medium))

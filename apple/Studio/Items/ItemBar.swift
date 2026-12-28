@@ -105,6 +105,8 @@ struct RatingLabel: View {
     } icon: {
       Image(systemName: on ? action.symbol + ".fill" : action.symbol)
         .foregroundStyle(on ? AnyShapeStyle(action == .like ? Color.green : .red) : AnyShapeStyle(.primary))
+        .contentTransition(.symbolEffect(.replace))
+        .moves(with: on)
     }
   }
 }

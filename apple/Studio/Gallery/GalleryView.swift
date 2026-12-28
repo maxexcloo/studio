@@ -23,6 +23,7 @@ struct GalleryView: View {
   @State private var selection: Set<Int>?
   @State private var deleting: [Int]?
   @State private var opened = OpenedGallery()
+  @State private var marked = OpenedItem()
 
   /// When the app was left, and what finished before it returned, newest first.
   @State private var left: Date?
@@ -43,7 +44,7 @@ struct GalleryView: View {
   private var list: MediaList { session.list(query) }
 
   private func grid(_ list: MediaList) -> some View {
-    MediaGrid(list: list, selection: $selection, delete: { deleting = $0 })
+    MediaGrid(list: list, selection: $selection, mark: { marked.show($0) }, delete: delete)
       .safeAreaBar(edge: .top, spacing: 0) {
         if selection == nil {
           VStack(spacing: 0) {
@@ -62,7 +63,7 @@ struct GalleryView: View {
       }
       .safeAreaBar(edge: .bottom) {
         if selection != nil {
-          SelectionBar(list: list, selection: $selection) { deleting = $0 }
+          SelectionBar(list: list, selection: $selection, delete: delete)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
         }
@@ -88,6 +89,27 @@ struct GalleryView: View {
 
   var body: some View {
     let list = list
+    asking(following(list))
+      .focusedSceneValue(\.gallery, opened)
+      #if os(macOS)
+        .focusedSceneValue(\.item, marked)
+      #endif
+      .onChange(of: query, initial: true) { opened.query = query }
+      .onChange(of: counts?.best) { opened.best = counts?.best == true }
+      .onAppear {
+        marked.delete = { if let item = marked.current { delete([item.id]) } }
+        opened.change = { query = $0 }
+        opened.filter = { filtering = true }
+        opened.date = { dating = true }
+        opened.select = { selection = selection == nil ? [] : nil }
+        opened.refresh = { Task { await self.list.reload() } }
+      }
+      // A selection lasts until something is done with it.
+      .onChange(of: session.finished) { if let done = session.finished, selection == done.items { withMotion { selection = nil } } }
+  }
+
+  /// The grid, kept up with what is asked of it and what Studio says.
+  private func following(_ list: MediaList) -> some View {
     grid(list)
       .task(id: search) {
         // The list follows a moment after typing stops.
@@ -109,6 +131,13 @@ struct GalleryView: View {
         default: break
         }
       }
+      .refreshable { await list.reload() }
+      .onChange(of: query.byDay) { if !query.byDay { query.day = nil } }
+  }
+
+  /// What it asks before it does something.
+  private func asking(_ content: some View) -> some View {
+    content
       .alert(naming?.title ?? "", isPresented: $naming.presence(), presenting: naming) { what in
         TextField("Name", text: $name)
         Button("Cancel", role: .cancel) {}
@@ -118,29 +147,26 @@ struct GalleryView: View {
         Button("Cancel", role: .cancel) {}
         Button("Delete", role: .destructive) { discard(what) }
       } message: { Text($0.says) }
-      .focusedSceneValue(\.gallery, opened)
-      .onChange(of: query, initial: true) { opened.dated = query.byDay }
-      .onAppear {
-        opened.filter = { filtering = true }
-        opened.date = { dating = true }
-        opened.select = { selection = selection == nil ? [] : nil }
-        opened.refresh = { Task { await self.list.reload() } }
-      }
-      .refreshable { await list.reload() }
-      .choices(isPresented: $filtering) { FilterView(query: $query).environment(session) }
       .choices(isPresented: $dating) { DatePlaces(query: $query).environment(session) }
-      .onChange(of: query.byDay) { if !query.byDay { query.day = nil } }
       .confirmationDialog(
-        deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),
-        titleVisibility: .visible, presenting: deleting
+        "Delete \(deleting?.count ?? 0) Items?", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
       ) { ids in
-        Button("Delete", role: .destructive) {
-          selection = nil
-          Task { await session.delete(ids) }
+        Button("Delete \(ids.count) Items", role: .destructive) {
+          Task { if await session.delete(ids) { session.finished(with: ids) } }
         }
       } message: { _ in
         Text("This can't be undone.")
       }
+  }
+
+  /// One goes at once, with Undo; several can't be brought back, so they are asked about.
+  private func delete(_ ids: [Int]) {
+    if ids.count == 1, let item = list.item(ids[0]) {
+      session.delete(item)
+      session.finished(with: ids)
+    } else if !ids.isEmpty {
+      deleting = ids
+    }
   }
 
   /// Finds what finished while the app was away, told only over the plain gallery it lands in.
@@ -167,35 +193,36 @@ struct GalleryView: View {
   @ViewBuilder private func placeholder(_ list: MediaList) -> some View {
     if list.isEmpty {
       switch list.state {
-      case .loading: ProgressView()
+      case .loading: GreyTiles()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
       case .ready where list.pending:
-        ContentUnavailableView("Not Ready Yet", systemImage: "hourglass", description: Text("Studio is still looking at this item."))
+        EmptyList("Not Ready Yet", symbol: "hourglass", about: "Studio is still looking at this item.")
           .task {
             while !Task.isCancelled, list.pending {
               guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
               await list.reload()
             }
           }
+      case .ready where query == GalleryQuery(kind: query.kind) && session.queue.pending.contains { $0.tile.kind == query.kind.rawValue }: EmptyView()
       case .ready:
         if query.narrowed {
-          ContentUnavailableView {
-            Label("Nothing Found", systemImage: "magnifyingglass")
-          } actions: {
-            Button("Clear Search & Filters") {
+          NoResults(
+            search: query.search.trimmed,
+            clear: query.filters == 0 ? nil : {
               search = ""
               query = query.cleared()
               query.search = ""
-            }
-          }
+            })
+        } else if let gap {
+          EmptyList(
+            gap, symbol: "exclamationmark.triangle",
+            action: session.administrator ? ("Connect Radiance", { router.open(.web(.setup)) }) : nil)
+        } else if query.view == .all {
+          EmptyList(
+            query.view.nothing(of: query.kind), symbol: query.kind.symbol, about: "What you make and import shows here.",
+            action: ("Create", { router.sheet = .composer(.blank) }))
         } else {
-          ContentUnavailableView {
-            Label(gap ?? query.view.nothing(of: query.kind), systemImage: gap == nil ? query.kind.symbol : "exclamationmark.triangle")
-          } actions: {
-            if gap != nil {
-              if session.administrator { Button("Connect Radiance") { router.open(.web(.setup)) } }
-            } else if query.view == .all { Button("Create…") { router.sheet = .composer(.blank) } }
-          }
+          EmptyList(query.view.nothing(of: query.kind), symbol: query.kind.symbol)
         }
       }
     }
@@ -215,11 +242,7 @@ struct GalleryView: View {
 
   @ToolbarContentBuilder private func toolbar(_ list: MediaList) -> some ToolbarContent {
     if let selection {
-      ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItem(placement: .principal) {
-        Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
-      }
-      ToolbarItem(placement: .primaryAction) {
+      ToolbarItem(placement: .cancellationAction) {
         let all = !list.isEmpty && selection.count >= list.items.count
         Button(all ? "Select None" : "Select All") {
           if all {
@@ -229,10 +252,21 @@ struct GalleryView: View {
           }
         }
       }
+      ToolbarItem(placement: .principal) {
+        Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
+          .contentTransition(.numericText())
+          .moves(with: selection.count)
+      }
+      ToolbarItem(placement: .confirmationAction) { Button("Done") { withMotion { self.selection = nil } } }
     } else {
       if root {
         ToolbarItem(placement: titlePlacement) { kinds }
         ToolbarItem(placement: .navigation) { AccountMenu() }
+        #if os(iOS)
+          if sizeClass == .compact { ToolbarItem(placement: .topBarLeading) { tools } } else {
+            ToolbarItem(placement: .topBarTrailing) { ImportMenu() }
+          }
+        #endif
       }
       if !root, query.view.run != nil || query.view.ref != nil {
         ToolbarItem(placement: .primaryAction) {
@@ -242,8 +276,14 @@ struct GalleryView: View {
       if !root {
         ToolbarItem(placement: .primaryAction) { Button("Select") { selection = [] }.disabled(list.isEmpty) }
       }
-      if !full { ToolbarItemGroup(placement: .primaryAction) { arranging } }
+      if !full {
+        ToolbarItemGroup(placement: .primaryAction) {
+          view
+          sortAndFilter
+        }
+      }
       #if os(macOS)
+        if root { ToolbarItem(placement: .primaryAction) { ImportMenu() } }
         ToolbarItemGroup(placement: .primaryAction) {
           ActivityButton()
           Button("Create", systemImage: "plus") { router.sheet = .composer(.blank) }
@@ -261,11 +301,42 @@ struct GalleryView: View {
     #endif
   }
 
-  @ViewBuilder private var arranging: some View {
-    Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
-    Button("Filters", systemImage: query.filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { filtering = true }
-      .badge(query.filters)
+  private var view: some View {
+    Menu("View", systemImage: "square.grid.2x2") {
+      GridOptions(query: $query)
+      if query.byDay { Button("Go to Date…", systemImage: "calendar") { dating = true } }
+    }
   }
+
+  private var sortAndFilter: some View {
+    Button { filtering = true } label: {
+      Label(.sortFilter).symbolVariant(query.filters > 0 ? .circle.fill : .none)
+    }
+    .accessibilityValue(query.filters > 0 ? "\(query.filters) On" : "")
+    .growsFrom("filters")
+    .popover(isPresented: $filtering) {
+      FilterView(query: $query, best: counts?.best == true).environment(session).grows(from: "filters")
+        #if os(iOS)
+          .frame(idealWidth: 400, idealHeight: 560)
+        #endif
+    }
+  }
+
+  #if os(iOS)
+    /// The parts of Studio beside the gallery, which iPad and the Mac keep in the sidebar.
+    private var tools: some View {
+      Menu("Tools", systemImage: "wrench.and.screwdriver") {
+        Section {
+          Button(.iterate) { router.follow(.iterate) }
+          if session.offers(.comparisons) { Button(.compare) { router.open(.comparisons) } }
+          if session.offers(.storyboards) { Button("Storyboards", systemImage: "rectangle.3.group") { router.open(.storyboards) } }
+          Button("Characters", systemImage: "person.crop.rectangle.stack") { router.open(.characters) }
+          if router.folded { Button("Library", systemImage: Place.library.symbol) { router.open(.library) } }
+        }
+        Section("Import") { ImportChoices() }
+      }
+    }
+  #endif
 
   /// Under iPad's tabs a title would take a row of its own.
   private var titlePlacement: ToolbarItemPlacement {
@@ -278,7 +349,7 @@ struct GalleryView: View {
 
   private var kinds: some View { KindPicker(kind: $query.kind).accessibilityIdentifier("gallery-kinds") }
 
-  /// The gallery's views and the parts of Studio beside them, one tap each, with Select kept in reach.
+  /// What narrows the gallery, one tap each, with Select kept in reach.
   private var views: some View {
     HStack(spacing: 8) {
       ScrollView(.horizontal) {
@@ -327,23 +398,19 @@ struct GalleryView: View {
             .chip(on: query.view.collection != nil)
           }
           savedViews
-          Divider().frame(height: 20)
-          ImportMenu()
-          if router.folded { Button("Library", systemImage: Place.library.symbol) { router.open(.library) } }
-          Button(.iterate) { router.follow(.iterate) }
-          if session.offers(.comparisons) {
-            Button(.compare) { router.open(.comparisons) }
-          }
-          if session.offers(.storyboards) {
-            Button("Storyboards", systemImage: "rectangle.3.group") { router.open(.storyboards) }
-          }
-          Button("Characters", systemImage: "person.crop.rectangle.stack") { router.open(.characters) }
         }
         .padding(.leading, 12)
       }
       .scrollIndicators(.hidden)
       if full {
-        HStack(spacing: 0) { arranging.frame(minWidth: 40, minHeight: 44).contentShape(.rect) }
+        HStack(spacing: 0) {
+          Group {
+            view
+            sortAndFilter
+          }
+          .frame(minWidth: 40, minHeight: 44)
+          .contentShape(.rect)
+        }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .padding(.leading, 12)
@@ -512,26 +579,6 @@ struct GalleryView: View {
     return scope.plugin.map(session.has) ?? (scope != .archived || counts != nil)
   }
 
-  @ViewBuilder private var options: some View {
-    Picker("Sort", selection: sort) {
-      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { sort in
-        Text(sort.title)
-        if let about = sort.about { Text(about) }
-      }
-    }
-    .pickerStyle(.inline)
-    if query.byDay { Button("Go to Date…", systemImage: "calendar") { dating = true } }
-    GridOptions(query: $query)
-  }
-
-  /// Shuffling again deals a new order.
-  private var sort: Binding<GalleryQuery.Sort> {
-    Binding { query.sort } set: {
-      query.seed = Int.random(in: 1..<1_000_000)
-      query.sort = $0
-    }
-  }
-
   /// A run's items land together, so they are counted once they have.
   private func countSoon() {
     counting?.cancel()
@@ -545,7 +592,7 @@ struct GalleryView: View {
     async let counts = session.send(API.getGalleryCounts(kind: query.kind.rawValue))
     async let collections = session.send(API.getGalleryCollections())
     async let saves = session.send(API.getGalleryViews())
-    if let counts = try? await counts { self.counts = counts }
+    if let counts = try? await counts { withMotion(self.counts == nil ? .none : .snappy) { self.counts = counts } }
     if let collections = try? await collections { self.collections = collections }
     if root, let saves = try? await saves { self.saves = saves.compactMap(SavedView.init) }
   }
@@ -562,7 +609,7 @@ private struct Chip: View {
     Button(action: choose) {
       HStack(spacing: 5) {
         Text(title)
-        if let count { Text(count, format: .number.notation(.compactName)).monospacedDigit().foregroundStyle(on ? .primary : .secondary) }
+        if let count { Text(count, format: .number.notation(.compactName)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(on ? .primary : .secondary) }
       }
     }
     .chip(on: on)

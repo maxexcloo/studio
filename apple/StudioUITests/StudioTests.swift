@@ -114,15 +114,11 @@ final class StudioTests: XCTestCase {
     }
     pause()
 
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     pause()
     keep("filters")
-    app.buttons["Done"].firstMatch.tap()
+    app.buttons["Close"].firstMatch.tap()
 
-    app.buttons["Sort & Size"].firstMatch.tap()
-    pause()
-    keep("sort-menu")
-    app.buttons["Newest First"].firstMatch.tap()
     app.buttons["Select"].firstMatch.tap()
     tiles.element(boundBy: 0).tap()
     tiles.element(boundBy: 2).tap()
@@ -131,7 +127,8 @@ final class StudioTests: XCTestCase {
     let from = tiles.element(boundBy: 3).frame
     let across = tiles.allElementsBoundByIndex.first { $0.frame.minX != from.minX && $0.frame.minY < from.midY && $0.frame.maxY > from.midY }
     // Sideways, as a drag up or down scrolls.
-    tiles.element(boundBy: 3).press(forDuration: 0.05, thenDragTo: across!)
+    let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: from.midX, dy: from.midY))
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: across!.frame.midX - from.midX, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
     let more = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' Selected' AND label != '2 Selected'")).firstMatch
     XCTAssert(more.waitForExistence(timeout: 2))
     keep("selected")
@@ -154,7 +151,7 @@ final class StudioTests: XCTestCase {
     pause()
     keep("upscale-menu")
     app.collectionViews.buttons.firstMatch.tap()
-    XCTAssert(app.buttons["Upscaling"].waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label IN {'Upscaling', 'Upscale Ready'}")).firstMatch.waitForExistence(timeout: 5))
     keep("upscaling")
   }
 
@@ -195,7 +192,7 @@ final class StudioTests: XCTestCase {
       keep("create-reviewed")
       app.buttons["generate"].firstMatch.tap()
     }
-    let made = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+    let made = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
     XCTAssert(made.waitForExistence(timeout: 5))
     keep("create-sent")
   }
@@ -526,7 +523,7 @@ final class StudioTests: XCTestCase {
   /// Goes to a day of the gallery, and leaves it.
   func testDates() {
     open()
-    app.buttons["Sort & Size"].firstMatch.tap()
+    app.buttons["View"].firstMatch.tap()
     app.buttons["Go to Date…"].firstMatch.tap()
     // The fixture's pictures were made today, or before midnight.
     let days = [Date.now, .now - 86400].map { $0.formatted(.dateTime.weekday(.wide)) }
@@ -822,7 +819,8 @@ final class StudioTests: XCTestCase {
       }
       return button
     }
-    reachStrip("Import").tap()
+    let tools = app.buttons["Tools"].firstMatch
+    (tools.exists ? tools : app.buttons["Import"].firstMatch).tap()
     pause()
     keep("import-menu")
     app.buttons["From Clipboard"].firstMatch.tap()
@@ -848,7 +846,7 @@ final class StudioTests: XCTestCase {
 
     // Only Grid's squares can show their pictures whole.
     for name in ["Grid", "Differences", "Compact Days", "Whole Pictures"] {
-      app.buttons["Sort & Size"].firstMatch.tap()
+      app.buttons["View"].firstMatch.tap()
       let row = app.descendants(matching: .any)[name].firstMatch
       XCTAssert(row.waitForExistence(timeout: 5))
       if name == "Differences" { keep("show-menu") }
@@ -858,12 +856,13 @@ final class StudioTests: XCTestCase {
     pause(2)
     keep("tiles-noted")
     for name in ["Differences", "Compact Days", "Whole Pictures", "Default"] {
-      app.buttons["Sort & Size"].firstMatch.tap()
+      app.buttons["View"].firstMatch.tap()
       app.descendants(matching: .any)[name].firstMatch.tap()
       pause()
     }
 
     app.collectionViews["gallery"].cells.element(boundBy: 1).press(forDuration: 1)
+    app.buttons["More Like This"].firstMatch.tap()
     app.buttons["Similar"].firstMatch.tap()
     XCTAssert(app.buttons["Loose"].firstMatch.waitForExistence(timeout: 5))
     app.buttons["Loose"].firstMatch.tap()
@@ -906,7 +905,7 @@ final class StudioTests: XCTestCase {
     keep("run-again")
     if app.buttons["Run Again"].firstMatch.exists {
       app.buttons["Run Again"].firstMatch.tap()
-      XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
+      XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
     }
     if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
     // Its words must differ from the draft's for the draft to be kept.
@@ -976,7 +975,7 @@ final class StudioTests: XCTestCase {
       }
       pause()
       keep("create-" + kind.lowercased() + "-lower")
-      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      let making = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
       app.buttons["generate"].firstMatch.tap()
       if !making.waitForExistence(timeout: 4) {
         app.buttons["generate"].firstMatch.tap()
@@ -1083,7 +1082,7 @@ final class StudioTests: XCTestCase {
     XCTAssert(gallery.cells.firstMatch.isHittable)
     for _ in 0..<2 {
       app.buttons["generate"].firstMatch.tap()
-      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      let making = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
       if !making.waitForExistence(timeout: 4) {
         app.buttons["generate"].firstMatch.tap()
         XCTAssert(making.waitForExistence(timeout: 5))
@@ -1135,6 +1134,7 @@ final class StudioTests: XCTestCase {
   func testReporting() {
     open()
     app.collectionViews["gallery"].cells.element(boundBy: 2).press(forDuration: 1)
+    app.buttons.matching(identifier: "More").allElementsBoundByIndex.last?.tap()
     app.buttons["Report…"].firstMatch.tap()
     let hands = app.buttons["Hands"].firstMatch
     XCTAssert(hands.waitForExistence(timeout: 5))
@@ -1142,7 +1142,7 @@ final class StudioTests: XCTestCase {
     hands.tap()
     keep("report")
     app.buttons["Fix & Run Again"].firstMatch.tap()
-    XCTAssert(app.buttons["Reported. Running Again"].waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts["Reported. Running Again"].waitForExistence(timeout: 5))
     keep("reported")
   }
 

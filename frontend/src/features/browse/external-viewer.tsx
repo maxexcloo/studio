@@ -51,6 +51,8 @@ export type ExternalItem = {
 
 export type ExternalAction = {
   label: string;
+  /** What its bar and menus sort it by, where the label changes as it is used (`Import`, then `Show in Gallery`). */
+  slot?: string;
   /** The icon itself, drawn anew wherever the action shows, as one drawn twice leaves the first blank. */
   icon: IconNode;
   run: () => unknown;

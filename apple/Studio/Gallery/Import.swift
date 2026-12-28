@@ -3,53 +3,72 @@ import StudioKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Brings media in from Photos, Files, the clipboard or a link.
+/// Where media comes in from.
+enum ImportSource { case photos, files, link }
+
+/// Import in a toolbar.
 struct ImportMenu: View {
+  var body: some View {
+    Menu("Import", systemImage: "square.and.arrow.down.on.square") { ImportChoices() }.help("Import")
+  }
+}
+
+struct ImportChoices: View {
   @Environment(Session.self) private var session
-  @State private var choosing = false
-  @State private var photos: [PhotosPickerItem] = []
-  @State private var browsing = false
-  @State private var linking = false
-  @State private var link = ""
+  @Environment(Router.self) private var router
 
   var body: some View {
-    Menu("Import", systemImage: "square.and.arrow.down.on.square") {
-      Button("Photos…", systemImage: "photo.on.rectangle") { choosing = true }
-      Button("Files or Folders…", systemImage: "folder") { browsing = true }
-      Button("From Clipboard", systemImage: "document.on.clipboard") { session.importClipboard() }
-      Button("From URL…", systemImage: "link") {
-        link = ""
-        linking = true
-      }
-    }
-    .photosPicker(isPresented: $choosing, selection: $photos, matching: .any(of: [.images, .videos]))
-    .onChange(of: photos) {
-      guard !photos.isEmpty else { return }
-      let chosen = photos
-      photos = []
-      Task {
-        await session.perform {
-          var files: [URL] = []
-          for photo in chosen { if let file = try await photo.loadTransferable(type: BroughtFile.self) { files.append(file.url) } }
-          await session.bring(files)
+    Button("Photos…", systemImage: "photo.on.rectangle") { router.importing = .photos }
+    Button("Files or Folders…", systemImage: "folder") { router.importing = .files }
+    Button("From Clipboard", systemImage: "document.on.clipboard") { session.importClipboard() }
+    Button("From URL…", systemImage: "link") { router.importing = .link }
+  }
+}
+
+extension View {
+  /// Asks for what a source holds, and brings it in.
+  func imports(_ asking: Binding<ImportSource?>) -> some View { modifier(Imports(asking: asking)) }
+}
+
+private struct Imports: ViewModifier {
+  @Environment(Session.self) private var session
+  @Binding var asking: ImportSource?
+  @State private var photos: [PhotosPickerItem] = []
+  @State private var link = ""
+
+  private func asks(_ source: ImportSource) -> Binding<Bool> { Binding { asking == source } set: { if !$0, asking == source { asking = nil } } }
+
+  func body(content: Content) -> some View {
+    content
+      .photosPicker(isPresented: asks(.photos), selection: $photos, matching: .any(of: [.images, .videos]))
+      .onChange(of: photos) {
+        guard !photos.isEmpty else { return }
+        let chosen = photos
+        photos = []
+        Task {
+          await session.perform {
+            var files: [URL] = []
+            for photo in chosen { if let file = try await photo.loadTransferable(type: BroughtFile.self) { files.append(file.url) } }
+            await session.bring(files)
+          }
         }
       }
-    }
-    .fileImporter(isPresented: $browsing, allowedContentTypes: [.image, .movie, .audio, .folder], allowsMultipleSelection: true) { result in
-      if let files = try? result.get() { Task { await session.bring(files) } }
-    }
-    .alert("Import From URL", isPresented: $linking) {
-      TextField("https://", text: $link)
-        #if os(iOS)
-          .keyboardType(.URL)
-          .textInputAutocapitalization(.never)
-        #endif
-        .autocorrectionDisabled()
-      Button("Cancel", role: .cancel) {}
-      Button("Import") {
-        if let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) { Task { await session.bring(link: url) } }
+      .fileImporter(isPresented: asks(.files), allowedContentTypes: [.image, .movie, .audio, .folder], allowsMultipleSelection: true) { result in
+        if let files = try? result.get() { Task { await session.bring(files) } }
       }
-    }
+      .alert("Import From URL", isPresented: asks(.link)) {
+        TextField("https://", text: $link)
+          #if os(iOS)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+          #endif
+          .autocorrectionDisabled()
+        Button("Cancel", role: .cancel) { link = "" }
+        Button("Import") {
+          if let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) { Task { await session.bring(link: url) } }
+          link = ""
+        }
+      }
   }
 }
 
@@ -183,7 +202,14 @@ extension Session {
           return
         }
         for kind in [UTType.image, .movie] where !provider.registeredContentTypes(conformingTo: kind).isEmpty {
-          Task { await perform { await bring([try await BroughtFile(from: provider, as: kind).url]) } }
+          Task {
+            await perform {
+              guard let file = try? await BroughtFile(from: provider, as: kind) else {
+                throw Refusal("The clipboard couldn't be read. Studio may need Paste from Other Apps allowed in the Settings app.")
+              }
+              await bring([file.url])
+            }
+          }
           return
         }
       }

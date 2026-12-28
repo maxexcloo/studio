@@ -188,8 +188,8 @@ func TestADaysIdeasVary(t *testing.T) {
 	// Every base medium comes up, and no part of the look repeats from the last idea that had one.
 	media := spread(briefs, by["medium"])
 	for _, o := range baseMedia {
-		if media[o.value] == 0 {
-			t.Errorf("no idea was %q", o.value)
+		if media[o.Value] == 0 {
+			t.Errorf("no idea was %q", o.Value)
 		}
 	}
 	for _, name := range []string{"medium", "framing", "lighting", "palette", "twist"} {

@@ -704,17 +704,17 @@ final class CompareTests: XCTestCase {
   private func open(_ place: String, large: Bool = false) {
     app.launchArguments = (large ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []) + ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]
     app.launch()
-    XCTAssert(app.scrollViews["gallery-views"].buttons["Iterate"].waitForExistence(timeout: 40))
+    XCTAssert(app.scrollViews["gallery-views"].waitForExistence(timeout: 40))
     pause()
-    let views = app.scrollViews["gallery-views"]
-    let button = views.buttons[place]
-    XCTAssert(button.waitForExistence(timeout: 5))
-    pause()
-    for _ in 0..<16 where button.frame.maxX > views.frame.maxX - 90 {
-      views.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
-        .press(forDuration: 0.05, thenDragTo: views.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    let tools = app.buttons["Tools"].firstMatch
+    if tools.exists {
+      tools.tap()
+    } else if !app.staticTexts[place].exists {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch.tap()
     }
-    button.tap()
+    let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
+    XCTAssert(row.waitForExistence(timeout: 5))
+    row.tap()
   }
 
   private func pause() { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: 1) }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -32,6 +33,25 @@ type Template struct {
 	Group TemplateGroup `json:"group,omitempty"`
 	// Unreviewed says no administrator has reviewed it, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
+}
+
+// Decides are the parts of a clip an Animate template or modifier settles, and whether it asks for
+// people to speak: a Camera template only the move and any other what happens, with a camera or
+// speech only where it names one.
+func (t Template) Decides() (parts motion.Parts, talk bool) {
+	if t.Instruction == "" {
+		return motion.Parts{}, false
+	}
+	named := motion.Named(t.Instruction)
+	switch {
+	case t.Modifier:
+		return motion.Parts{Camera: named.Camera, Speech: named.Speech, Silent: named.Silent}, false
+	case t.Group == GroupCamera:
+		return motion.Parts{Camera: true}, false
+	case t.Group == GroupActing:
+		return motion.Parts{Events: true, Speech: true, Silent: named.Silent}, !named.Silent
+	}
+	return motion.Parts{Events: true}, false
 }
 
 // TemplateGroup is a submenu Animate and change templates are grouped under.

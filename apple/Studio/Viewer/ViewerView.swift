@@ -19,7 +19,6 @@ struct ViewerView: View {
   @State private var among: GalleryQuery
   @State private var chrome = true
   @State private var details = false
-  @State private var deleting = false
   @State private var opened = OpenedItem()
   @State private var keys = PageKeys()
   @FocusState private var keyed: Bool
@@ -75,7 +74,7 @@ struct ViewerView: View {
         .toolbar { toolbar }
       #else
         .navigationTitle(title ?? item?.label ?? "")
-        .modifier(ViewerToolbar(shown: shown, strip: $strip, details: $details, deleting: $deleting))
+        .modifier(ViewerToolbar(shown: shown, strip: $strip, details: $details, delete: delete))
         .onChange(of: item, initial: true) {
           shown.show(item, in: session)
           if title == nil { title = item?.label }
@@ -104,19 +103,14 @@ struct ViewerView: View {
         }
         .onDisappear { list.focus = current }
       #endif
-      .confirmationDialog("Delete Item", isPresented: $deleting, titleVisibility: .visible) {
-        Button("Delete", role: .destructive) { remove() }
-      } message: {
-        Text("This can't be undone.")
-      }
       .focusedSceneValue(\.item, opened)
       .onChange(of: item, initial: true) { opened.show(item) }
-      .onAppear { (opened.thumbnails, opened.details, opened.delete) = ({ strip.toggle() }, { details.toggle() }, { deleting = true }) }
+      .onAppear { (opened.thumbnails, opened.details, opened.delete) = ({ strip.toggle() }, { details.toggle() }, delete) }
       .focusable()
       .focused($keyed)
       .focusEffectDisabled()
       .onAppear { keyed = true }
-      .onChange(of: details || deleting || router.sheet != nil) { _, covered in if !covered { keyed = true } }
+      .onChange(of: details || router.sheet != nil) { _, covered in if !covered { keyed = true } }
       .onKeyPress(phases: [.down, .repeat], action: pressed)
       .arrows(arrows)
   }
@@ -178,7 +172,7 @@ struct ViewerView: View {
       if let item, chrome, !raised {
         VStack(spacing: 8) {
           thumbnails
-          ItemBar(item: item) { deleting = true }
+          ItemBar(item: item, delete: delete)
             .frame(maxWidth: 560)
         }
           .padding(.horizontal, 12)
@@ -202,8 +196,8 @@ struct ViewerView: View {
         ToolbarItemGroup(placement: .primaryAction) {
           Button("Thumbnails", systemImage: "squares.below.rectangle") { withMotion { strip.toggle() } }
             .accessibilityAddTraits(strip ? .isSelected : [])
-          Button(.details) { details.toggle() }
-          Menu(.more) { ItemMenu(item: item) { deleting = true } }
+          Button(.details) { details.toggle() }.growsFrom("details")
+          Menu(.more) { ItemMenu(item: item, delete: delete, without: inBar) {} making: {} }
         }
       }
     }
@@ -229,7 +223,7 @@ struct ViewerView: View {
     guard press.phase == .down else { return .ignored }
     switch press.key {
     case .escape: return leave()
-    case .delete, .deleteForward: return hit(item) { _ in deleting = true }
+    case .delete, .deleteForward: return hit(item) { _ in delete() }
     default: break
     }
     switch press.characters.lowercased() {
@@ -302,11 +296,11 @@ struct ViewerView: View {
   }
 
   /// Moves to the neighbour before the item goes, or closes with the last.
-  private func remove() {
+  private func delete() {
     guard let item, let index = list.index(of: item.id) else { return }
     let next = list.items.indices.contains(index + 1) ? index + 1 : index - 1
     if list.items.indices.contains(next) { current = list.items[next].id } else { dismiss() }
-    Task { await session.delete([item.id]) }
+    session.delete(item)
   }
 
   /// Marks an item viewed once it has stayed in view.
@@ -319,6 +313,9 @@ struct ViewerView: View {
 }
 
 #if os(iOS)
+  /// What the bar shows, which the menu needn't.
+  private let inBar: Set<String> = Set((StudioAction.bar + [.delete]).flatMap { [$0.menuTitle, "Undo \($0.title)"] } + ["Extend…", "Upscale"])
+
   extension View {
     @ViewBuilder fileprivate func zoomsFrom(_ id: Int, in space: Namespace.ID?) -> some View {
       if let space { navigationTransition(.zoom(sourceID: id, in: space)) } else { self }
@@ -369,27 +366,56 @@ private struct ViewerPage: View {
     }
   }
 
+  /// The viewer's toolbar in three groups: rating, making, and the rest. View › Customise Toolbar… changes what it holds.
   private struct ViewerToolbar: ViewModifier {
     let shown: Shown
     @Binding var strip: Bool
     @Binding var details: Bool
-    @Binding var deleting: Bool
+    let delete: () -> Void
 
     func body(content: Content) -> some View {
-      content.toolbar {
-        ForEach([[StudioAction.accept, .like, .dislike], [.edit, .animate, .recreate, .iterate, .upscale], [.collect, .chat, .share, .save]], id: \.self) { actions in
-          ToolbarItemGroup(placement: .primaryAction) {
-            ForEach(actions) { ShownAction(action: $0, shown: shown) }
-          }
-          ToolbarSpacer(.fixed)
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button("Thumbnails", systemImage: "squares.below.rectangle") { strip.toggle() }.help("Thumbnails")
-          Button(.details) { details.toggle() }.help("Details")
-          Button(.delete, asks: true) { deleting = true }.help("Delete")
-          ShownMenu(shown: shown, deleting: $deleting)
-        }
+      content.toolbar(id: "viewer") {
+        rating
+        ToolbarSpacer(.fixed)
+        making
+        ToolbarSpacer(.fixed)
+        keeping
+        record
       }
+    }
+
+    @ToolbarContentBuilder private var rating: some CustomizableToolbarContent {
+      item(.accept)
+      item(.like)
+      item(.dislike)
+    }
+
+    @ToolbarContentBuilder private var making: some CustomizableToolbarContent {
+      item(.edit)
+      item(.animate)
+      item(.recreate)
+      item(.iterate)
+      item(.upscale)
+    }
+
+    @ToolbarContentBuilder private var keeping: some CustomizableToolbarContent {
+      item(.chat)
+      item(.collect)
+      item(.share)
+      item(.save)
+    }
+
+    @ToolbarContentBuilder private var record: some CustomizableToolbarContent {
+      ToolbarItem(id: "thumbnails", placement: .primaryAction) {
+        Button("Thumbnails", systemImage: "squares.below.rectangle") { withMotion { strip.toggle() } }.help("Thumbnails")
+      }
+      ToolbarItem(id: "details", placement: .primaryAction) { Button(.details) { details.toggle() }.help("Details") }
+      ToolbarItem(id: "delete", placement: .primaryAction) { Button(.delete, asks: true, perform: delete).help("Delete") }
+      ToolbarItem(id: "more", placement: .primaryAction) { ShownMenu(shown: shown, delete: delete) }
+    }
+
+    private func item(_ action: StudioAction) -> some CustomizableToolbarContent {
+      ToolbarItem(id: action.rawValue, placement: .primaryAction) { ShownAction(action: action, shown: shown) }
     }
   }
 
@@ -440,11 +466,11 @@ private struct ViewerPage: View {
   private struct ShownMenu: View {
     @Environment(Session.self) private var session
     let shown: Shown
-    @Binding var deleting: Bool
+    let delete: () -> Void
 
     var body: some View {
       MenuButton(title: "More", symbol: "ellipsis") {
-        shown.item.map { ItemMenuRows(item: $0, session: session) { deleting = true }.groups } ?? []
+        shown.item.map { ItemMenuRows(item: $0, session: session, delete: delete).groups() } ?? []
       }
       .help("More")
     }

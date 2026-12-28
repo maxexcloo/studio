@@ -25,7 +25,7 @@ extension View {
 // MARK: Motion & haptics
 
 /// Changes state as every screen does, or at once where the person asked for less motion.
-func withMotion<Result>(_ animation: Animation = .snappy, _ body: () throws -> Result) rethrows -> Result {
+func withMotion<Result>(_ animation: Animation? = .snappy, _ body: () throws -> Result) rethrows -> Result {
   #if os(iOS)
     let calm = UIAccessibility.isReduceMotionEnabled
   #else
@@ -54,6 +54,43 @@ extension SensoryFeedback {
   static let failed = Self.error
   /// A card let go.
   static let thrown = Self.impact(weight: .light)
+}
+
+// MARK: Growing from a button
+
+extension EnvironmentValues {
+  /// Where the buttons that sheets grow from are, in each window.
+  @Entry var growth: Namespace.ID?
+}
+
+extension View {
+  /// Marks a button that opens a sheet, which grows from it.
+  func growsFrom(_ id: String) -> some View { modifier(GrowsFrom(id: id)) }
+
+  /// Has a sheet's content grow from the button that opened it.
+  func grows(from id: String) -> some View { modifier(Grows(id: id)) }
+}
+
+private struct GrowsFrom: ViewModifier {
+  @Environment(\.growth) private var space
+  let id: String
+
+  func body(content: Content) -> some View {
+    if let space { content.matchedTransitionSource(id: id, in: space) } else { content }
+  }
+}
+
+private struct Grows: ViewModifier {
+  @Environment(\.growth) private var space
+  let id: String
+
+  func body(content: Content) -> some View {
+    #if os(iOS)
+      if let space, UIDevice.current.userInterfaceIdiom == .phone { content.navigationTransition(.zoom(sourceID: id, in: space)) } else { content }
+    #else
+      content
+    #endif
+  }
 }
 
 // MARK: Closing

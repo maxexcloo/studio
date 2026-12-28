@@ -9,27 +9,36 @@ struct JobRow: View {
   let section: QueueSection
   /// The run it is listed in, which already says who asked and on which model.
   let run: QueueRun?
+  /// The reason to wait its run's heading gives for every job.
+  let said: String
 
   private var job: StoreJob { entry.job }
   private var model: String { session.catalogue.model(job.model)?.name ?? "" }
 
+  /// Whether its run's heading says all there is to say but its title, so it takes one line.
+  private var short: Bool { run != nil && entry.queued && detail.isEmpty && job.fallback?.isEmpty != false && job.enhanceSkipped != true }
+
   var body: some View {
     NavigationLink(value: entry.id) {
       HStack(spacing: 12) {
-        JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.thumbnail)
+        JobPicture(entry: entry).frame(width: 48, height: short ? 28 : 48).clipShape(.thumbnail)
         VStack(alignment: .leading, spacing: 3) {
           Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(type.isAccessibilitySize ? 3 : 1)
-          if entry.starts != nil || (entry.failed && job.retryAt != nil) {
-            TimelineView(.periodic(from: .now, by: 1)) { caption($0.date) }
-          } else {
-            caption(.now)
-          }
+          if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(type.isAccessibilitySize ? 3 : 1) }
           if entry.live { JobProgress(entry: entry) }
           if let failure = entry.failure { Text(failure).font(.caption).foregroundStyle(.red) }
           JobRemarks(job: job).font(.caption)
           if entry.failed { FlowLayout(spacing: 8) { Recovery(job: job) }.buttonStyle(.bordered).controlSize(.small) }
         }
         Spacer(minLength: 0)
+        if entry.starts != nil || (entry.failed && job.retryAt != nil) {
+          TimelineView(.periodic(from: .now, by: 1)) { time in
+            if let due = entry.due(at: time.date) {
+              Text(due).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .accessibilityLabel(entry.queued ? "Starts in \(due)" : due)
+            }
+          }
+        }
         action.labelStyle(.iconOnly).buttonStyle(.borderless)
       }
     }
@@ -60,9 +69,6 @@ struct JobRow: View {
       if job.retryable { Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(entry.id) }.help("Retry") }
       Button("Clear", systemImage: "xmark") { session.queue.cancel(entry.id) }.help("Clear")
     } else {
-      if entry.queued, section.runs.first?.jobs.first?.id != entry.id {
-        Button("Move to Front", systemImage: "arrow.up.to.line") { toFront() }.help("Move to Front")
-      }
       Button("Stop", systemImage: "stop.fill") { session.queue.cancel(entry.id) }
         .disabled(job.status == "cancelling")
         .help("Stop")
@@ -70,33 +76,25 @@ struct JobRow: View {
   }
 
   private func toFront() {
-    if let first = section.runs.first?.jobs.first, first.id != entry.id { session.queue.move([entry.id], before: [first.id]) }
+    if let first = section.runs.lazy.flatMap(\.waiting).first, first.id != entry.id { session.queue.move([entry.id], before: [first.id]) }
   }
 
   private func toBack() {
-    if let last = section.runs.last?.jobs.last, last.id != entry.id { session.queue.move([entry.id], after: [last.id]) }
+    if let last = section.runs.last(where: { !$0.waiting.isEmpty })?.waiting.last, last.id != entry.id { session.queue.move([entry.id], after: [last.id]) }
   }
 
-  @ViewBuilder private func caption(_ now: Date) -> some View {
-    let detail = detail(at: now)
-    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(3) }
-  }
-
-  private func detail(at now: Date) -> String {
+  private var detail: String {
     let model = session.catalogue.model(job.model)
+    let why = job.reasonToWait(loading: model?.status == .loading)
     var parts: [String] = []
-    if entry.queued, let waiting = job.waiting, !waiting.isEmpty {
-      parts.append(waiting)
-    } else if entry.queued, model?.status == .loading {
-      parts.append("Loading Model")
-    } else if run == nil {
+    if !why.isEmpty { if why != said { parts.append(why) } } else if run == nil || (run?.comparison == false && job.model != run?.first.model) {
       parts.append(model?.name ?? "")
     }
-    if let due = entry.due(at: now) { parts.append(due) }
-    if run == nil, let speed = job.speedName(twoWays: model?.twoWays == true) { parts.append(speed) }
+    guard run == nil else { return parts.joined(separator: " · ") }
+    if let speed = job.speedName(twoWays: model?.twoWays == true) { parts.append(speed) }
     if entry.queued, session.queue.holds(job) { parts.append("Paused") }
     if entry.queued, let usual = session.queue.times[job.model] { parts.append("Usually \(about(usual / 1000).lowercasedFirst)") }
-    if run == nil { parts.append(job.asker) }
+    parts.append(job.asker)
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }
 }
@@ -204,7 +202,7 @@ private struct JobMenu: View {
   var body: some View {
     let job = entry.job
     if let kind = GalleryQuery.Kind(rawValue: job.kind) {
-      Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
+      Button(.create) { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
       Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
@@ -232,6 +230,7 @@ extension Session {
         let sent = try await send(API.getJobsSettings(id: job.id))
         var draft = Draft(settings: sent.settings, prompt: job.prompt ?? "", model: job.model, kind: kind)
         draft.mask = sent.mask
+        if job.status == "failed" { draft.replaces = job.id }
         router.sheet = .composer(.draft(kind, draft))
       }
     }
@@ -278,7 +277,7 @@ struct JobView: View {
             } label: {
               GeometryReader { area in MediaImage(id: result.id, variant: .display, size: area.size) }
                 .aspectRatio(Double(max(1, result.width)) / Double(max(1, result.height)), contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 10))
+                .clipShape(.thumbnail)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open Result")
@@ -297,7 +296,7 @@ struct JobView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxHeight: 360)
-                .clipShape(.rect(cornerRadius: 10))
+                .clipShape(.thumbnail)
             }
           }
         }
@@ -324,7 +323,7 @@ struct JobView: View {
       }
       if here, entry.starts != nil || job.retryAt != nil {
         TimelineView(.periodic(from: .now, by: 1)) { time in
-          if let due = entry.due(at: time.date) { Text(due).foregroundStyle(.secondary).monospacedDigit() }
+          if let due = entry.due(at: time.date) { Text(entry.queued ? "Starts in \(due)" : due).foregroundStyle(.secondary).monospacedDigit() }
         }
       }
       JobRemarks(job: job)
@@ -358,7 +357,7 @@ struct JobView: View {
       }
     }
     if let kind = GalleryQuery.Kind(rawValue: job.kind) {
-      Button("Recreate in Composer", systemImage: "repeat") { session.recreate(job, as: kind) }
+      Button(.create) { session.recreate(job, as: kind) }
     }
     if let origin = job.origin(in: session) {
       Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
