@@ -242,7 +242,8 @@ private struct ProposalView: View {
 
   var body: some View {
     let project = dream.project(proposal.projectId)
-    VStack(alignment: .leading, spacing: 12) {
+    // Each a row of its own.
+    Group {
       VStack(alignment: .leading, spacing: 4) {
         Text(proposal.title).font(.headline)
         Text([Self.kinds[proposal.kind] ?? project?.name ?? "", Date(milliseconds: proposal.createdAt).ago, goes].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -262,7 +263,6 @@ private struct ProposalView: View {
       }
       Decision(edit: edit, decline: { decline(nil) }, why: why, accept: accept)
     }
-    .padding(.vertical, 8)
   }
 
   private func part(_ label: String, _ text: () -> Text) -> some View {
@@ -290,7 +290,7 @@ private struct TidyUp: View {
 
   var body: some View {
     let change = suggestion.change
-    VStack(alignment: .leading, spacing: 12) {
+    Group {
       VStack(alignment: .leading, spacing: 4) {
         Text(suggestion.title).font(.headline)
         Text(["Taste", Date(milliseconds: suggestion.createdAt).ago].joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
@@ -302,7 +302,6 @@ private struct TidyUp: View {
       line("Learnt", change.forget.map(\.phrase), [])
       Decision(edit: added.map { ref in { edit(ref) } }, decline: { decide("refuse") }, accept: { decide("accept") })
     }
-    .padding(.vertical, 8)
   }
 
   @ViewBuilder private func line(_ label: String, _ gone: [String], _ added: [String]) -> some View {
