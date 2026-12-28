@@ -531,10 +531,10 @@ final class DreamTests: XCTestCase {
       }
     #endif
     let steer = app.buttons["Steer Toward This"].firstMatch
-    if steer.frame.maxX > app.frame.maxX { slide(at: steer.frame.midY) }
+    app.buttons["Make"].firstMatch.tap()
+    pause()
     steer.tap()
-    pause(2)
-    XCTAssertFalse(steer.isEnabled)
+    XCTAssert(app.buttons["Dream Will Make More Like This"].firstMatch.waitForExistence(timeout: 5))
     keep("steered")
 
     pill("Suggestions")
@@ -663,6 +663,13 @@ final class DreamTests: XCTestCase {
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     for _ in 0..<3 where !(row.exists && row.isHittable) { app.swipeUp(); pause() }
     row.tap()
+    pause()
+  }
+
+  /// Scrolls the row of buttons at a height along.
+  private func slide(at y: Double) {
+    let from = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: y))
+    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -app.frame.width * 0.8, dy: 0)))
     pause()
   }
 

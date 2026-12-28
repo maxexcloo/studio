@@ -217,6 +217,7 @@ struct TasteReferencePicker: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Add to \(list.title)")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

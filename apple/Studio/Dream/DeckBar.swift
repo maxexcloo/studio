@@ -335,6 +335,7 @@ struct DeckFilters: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .overlay { if deck.facets == nil { ProgressView() } }
       .navigationTitle("Filters")
       #if os(iOS)

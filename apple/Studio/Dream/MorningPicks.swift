@@ -35,6 +35,7 @@ struct MorningPicks: View {
           unliked(morning.unliked)
         }
       }
+      .drawerGround()
       .navigationTitle("Morning Picks")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

@@ -197,6 +197,7 @@ private struct DeleteDiscards: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Delete All Discards")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

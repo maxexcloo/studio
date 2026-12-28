@@ -94,6 +94,7 @@ struct StatusView: View {
         places
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Status")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

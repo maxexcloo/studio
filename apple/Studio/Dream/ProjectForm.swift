@@ -86,6 +86,7 @@ struct ProjectForm: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle(title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

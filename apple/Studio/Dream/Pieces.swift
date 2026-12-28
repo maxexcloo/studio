@@ -124,11 +124,6 @@ extension View {
     #endif
   }
 
-  /// The system's own sheet at half height, which scrolling grows.
-  func drawer() -> some View {
-    presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-  }
-
   /// Says what was just done, with its Undo, for a few seconds over the screen's foot.
   func notices(_ dream: Dream) -> some View { modifier(Notices(dream: dream)) }
 
@@ -208,6 +203,7 @@ private struct Asking: ViewModifier {
     NavigationStack {
       Form { TextField(ask.label, text: $text, axis: .vertical).lineLimit(4...12).labelsHidden().accessibilityLabel(ask.label) }
         .formStyle(.grouped)
+        .drawerGround()
         .navigationTitle(ask.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)

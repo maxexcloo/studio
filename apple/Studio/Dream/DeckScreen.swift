@@ -197,6 +197,7 @@ struct DeckScreen: View {
       #else
         NavigationStack {
           about
+            .drawerGround()
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { details = false } } }
