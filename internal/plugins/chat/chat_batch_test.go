@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -416,4 +417,313 @@ func TestChatNeverQueuesAPromptTwiceAfterARestart(t *testing.T) {
 	}
 	until(t, "the run's name", func() bool { return jobsOf(t, f)[0].Title == "Named Run" })
 	oneRun(t, jobsOf(t, f), "Named Run")
+}
+
+// opening is a generate call's settings, total last, up to where its prompts start.
+func opening(settings string, total int) string {
+	return fmt.Sprintf(`{%s"total":%d,"prompts":[`, settings, total)
+}
+
+func quoted(prompt string) string {
+	raw, _ := json.Marshal(prompt)
+	return string(raw)
+}
+
+// A prompt the chat's model writes itself queues while the model still writes the next, as one run,
+// and the finished call takes the place of what the thread showed of it.
+func TestChatQueuesPromptsAsTheyStream(t *testing.T) {
+	t.Parallel()
+	next := make(chan struct{})
+	s := &script{reply: func(round int, _ []said, st *stream) {
+		if round > 0 {
+			st.text("Queued.")
+			return
+		}
+		st.chunk(map[string]any{"content": "Here goes."}, "")
+		st.call("one", opening(`"count":1,`, 3), quoted(pictures[0]), ","+quoted(pictures[1])[:12])
+		select {
+		case <-next:
+		case <-st.r.Context().Done():
+			return
+		}
+		st.more(quoted(pictures[1])[12:] + "," + quoted(pictures[2]) + "]}")
+		st.end()
+	}}
+	f := batchStudio(t, t.TempDir(), s.serve(t))
+	path := ask(t, f)
+	until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
+	until(t, "the card", func() bool { return len(read(t, f, path).Messages) == 3 })
+	got := read(t, f, path)
+	if call := got.Messages[1]; got.Conversation.Waiting != "Writing prompts · 1 of 3" || call.Content != "Here goes." || !strings.Contains(call.Calls[0].Function.Arguments, pictures[0]) {
+		t.Fatalf("the thread while the rest are written: %+v", got)
+	}
+	close(next)
+	got = settled(t, f, path)
+	if len(got.Messages) != 4 || got.Messages[1].Content != "Here goes." || !strings.Contains(got.Messages[1].Calls[0].Function.Arguments, pictures[2]) || strings.Contains(got.Messages[2].Content, "unfinished") {
+		t.Fatalf("the finished thread: %+v", got.Messages)
+	}
+	if queued := promptsOf(jobsOf(t, f)); !slices.Equal(queued, pictures[:3]) {
+		t.Fatalf("queued %q", queued)
+	}
+	until(t, "the run's name", func() bool { return jobsOf(t, f)[0].Title == "Named Run" })
+	oneRun(t, jobsOf(t, f), "Named Run")
+	if s.names != 1 {
+		t.Fatalf("the run was named %d times", s.names)
+	}
+}
+
+// A call whose settings are refused, don't all come before its prompts or only try it out queues
+// nothing while it streams.
+func TestChatQueuesNothingEarlyWithoutItsSettings(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		before, after string
+		heard         string
+		queued        int
+	}{
+		"no total":      {before: `{"count":1,"prompts":[`, after: `]}`, heard: `"jobs"`, queued: 2},
+		"settings last": {before: `{"prompts":[`, after: `],"total":2,"count":1,"title":"Work","notes":"Work."}`, heard: `"jobs"`, queued: 2},
+		"unknown model": {before: opening(`"models":["no-such-model"],`, 2), after: `]}`, heard: "no-such-model"},
+		"dry run":       {before: opening(`"dry_run":true,`, 2), after: `]}`, heard: `"dryRun"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			next, heard := make(chan struct{}), make(chan string, 1)
+			s := &script{reply: func(round int, messages []said, st *stream) {
+				if round > 0 {
+					heard <- lastResult(messages)
+					st.text("Done.")
+					return
+				}
+				st.call("one", test.before, quoted(pictures[0])+",")
+				<-next
+				st.more(quoted(pictures[1]) + test.after)
+				st.end()
+			}}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			path := ask(t, f)
+			until(t, "the first prompt", func() bool { return strings.HasPrefix(read(t, f, path).Conversation.Waiting, "Writing prompts · 1") })
+			time.Sleep(50 * time.Millisecond)
+			if jobs := jobsOf(t, f); len(jobs) > 0 {
+				t.Errorf("queued early: %+v", jobs)
+			}
+			close(next)
+			if got := <-heard; !strings.Contains(got, test.heard) {
+				t.Errorf("the model heard %s", got)
+			}
+			settled(t, f, path)
+			if jobs := jobsOf(t, f); len(jobs) != test.queued {
+				t.Errorf("queued %+v", jobs)
+			}
+		})
+	}
+}
+
+// A setting given after prompts that have queued can't reach them, so nothing more queues and the
+// model hears which run without it; a title given late still names the run.
+func TestChatHearsOfSettingsAfterItsPrompts(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		after, heard, title string
+	}{
+		"setting": {`],"aspect":"16:9"}`, "gave aspect after its prompts", "Named Run"},
+		"title":   {`],"title":"Working Lives","notes":"People at work."}`, `"jobs"`, "Working Lives"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			next, heard := make(chan struct{}), make(chan string, 1)
+			s := &script{reply: func(round int, messages []said, st *stream) {
+				if round > 0 {
+					heard <- lastResult(messages)
+					st.text("Done.")
+					return
+				}
+				st.call("one", opening("", 2), quoted(pictures[0])+",", quoted(pictures[1]))
+				<-next
+				st.more(test.after)
+				st.end()
+			}}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			path := ask(t, f)
+			until(t, "both pictures to queue", func() bool { return len(jobsOf(t, f)) == 2 })
+			close(next)
+			if got := <-heard; !strings.Contains(got, test.heard) {
+				t.Errorf("the model heard %s", got)
+			}
+			settled(t, f, path)
+			until(t, "the run's name", func() bool { return jobsOf(t, f)[0].Title == test.title })
+			oneRun(t, jobsOf(t, f), test.title)
+		})
+	}
+}
+
+// A streamed call cut short by a dropped connection or a restart never queues a prompt twice, even when the model gives them all again.
+func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
+	t.Parallel()
+	again := func(id string, st *stream) {
+		st.call(id, opening(`"repeat":true,`, 3), quoted(pictures[0])+",", quoted(pictures[1])+",", quoted(pictures[2])+"]}")
+		st.end()
+	}
+	for name, test := range map[string]struct {
+		// act cuts the first reply short in place of its connection dropping.
+		act func(f *apitest.Fixture, dir, url string)
+	}{
+		"dropped": {},
+		"restarted": {act: func(f *apitest.Fixture, dir, url string) {
+			f.Stop()
+			*f = batchStudio(t, dir, url)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cut, heard := make(chan struct{}), make(chan string, 4)
+			s := &script{reply: func(round int, messages []said, st *stream) {
+				switch round {
+				case 0:
+					st.call("one", opening("", 3), quoted(pictures[0])+",", quoted(pictures[1])[:9])
+					select {
+					case <-cut:
+					case <-st.r.Context().Done():
+					}
+				case 1:
+					heard <- lastResult(messages)
+					again("two", st)
+				default:
+					heard <- lastResult(messages)
+					st.text("Queued.")
+				}
+			}}
+			dir, url := t.TempDir(), s.serve(t)
+			f := batchStudio(t, dir, url)
+			path := ask(t, f)
+			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
+			if test.act != nil {
+				test.act(&f, dir, url)
+			} else {
+				close(cut)
+			}
+			if got := <-heard; !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
+				t.Fatalf("the model heard %s", got)
+			}
+			if got := <-heard; !strings.Contains(got, "already queued") {
+				t.Fatalf("a prompt given again was answered %s", got)
+			}
+			if got := settled(t, f, path); got.Conversation.Status != "idle" {
+				t.Fatalf("the reply ended %+v", got.Conversation)
+			}
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, pictures[:3]) {
+				t.Fatalf("queued %q", got)
+			}
+			until(t, "the run's name", func() bool { return jobsOf(t, f)[0].Title == "Named Run" })
+			oneRun(t, jobsOf(t, f), "Named Run")
+		})
+	}
+}
+
+// Stopping or steering a reply while it writes prompts keeps what has queued and queues no more; a
+// message is read at once, without waiting for the rest.
+func TestChatStopsAStreamedBatchPartway(t *testing.T) {
+	t.Parallel()
+	for name, send := range map[string]string{"stop": "", "steer": `{"content":"At night instead","steer":true}`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			heard := make(chan []said, 4)
+			s := &script{reply: func(round int, messages []said, st *stream) {
+				if round > 0 {
+					heard <- messages
+					st.text("One is queued.")
+					return
+				}
+				st.call("one", opening("", 3), quoted(pictures[0])+",", quoted(pictures[1])[:9])
+				<-st.r.Context().Done()
+			}}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			path := ask(t, f)
+			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
+			if send == "" {
+				apitest.Request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
+				settled(t, f, path)
+				send = `{"content":"What is queued?"}`
+			}
+			apitest.Request(t, f, "POST", path+"/messages", send, nil, 202).Body.Close()
+			got := <-heard
+			settled(t, f, path)
+			if result := lastResult(got); !strings.Contains(result, "1 of its prompts queued") || strings.Contains(result, "sent a message") != (name == "steer") {
+				t.Errorf("the model heard %s", result)
+			}
+			if last := got[len(got)-1]; last.Role != "user" {
+				t.Errorf("the model was last sent %+v", last)
+			}
+			if jobs := jobsOf(t, f); !slices.Equal(promptsOf(jobs), pictures[:1]) {
+				t.Errorf("queued %+v", jobs)
+			}
+		})
+	}
+}
+
+// cloudChat stands in for the Cloud plugin's chat models.
+type cloudChat plugin.Cloud
+
+func (c cloudChat) Configure(plugin.Services, map[string]any) (plugin.Contribution, error) {
+	cloud := plugin.Cloud(c)
+	return plugin.Contribution{Cloud: &cloud}, nil
+}
+
+// A gateway that sends a request again after some of its reply has streamed, as one does without a
+// setting the model refuses, gets no second batch from the same words.
+func TestChatQueuesNothingFromAReplySentAgain(t *testing.T) {
+	t.Parallel()
+	for name, id := range map[string]string{"same call": "one", "another call": "other"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			queued, heard := make(chan struct{}), make(chan string, 1)
+			whole := func(id string, st *stream) {
+				st.call(id, opening("", 3), quoted(pictures[3])+",", quoted(pictures[4])+",", quoted(pictures[5])+"]}")
+				st.end()
+			}
+			s := &script{reply: func(round int, messages []said, st *stream) {
+				switch round {
+				case 0:
+					st.call("one", opening("", 3), quoted(pictures[0])+",")
+					<-queued
+				case 1:
+					whole(id, st)
+				default:
+					heard <- lastResult(messages)
+					st.text("One is queued.")
+				}
+			}}
+			url := s.serve(t)
+			gateway := radiance.NewGateway(url, "")
+			talker := radiance.Model{ID: "cloud/talker"}
+			talker.Capabilities.Chat, talker.Capabilities.Tools = true, true
+			var once sync.Once
+			cloud := cloudChat{
+				Kind:   func(string) string { return "" },
+				Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{talker}, nil },
+				Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (reply radiance.ChatMessage, err error) {
+					send := func() { reply, err = gateway.Chat(ctx, model, messages, tools, delta) }
+					send()
+					if err != nil {
+						once.Do(send)
+					}
+					return reply, err
+				},
+			}
+			f := apitest.PluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud, "library": library.Plugin{}},
+				map[string]config.Plugin{"chat": {Enabled: true}, "cloud": {Enabled: true}})
+			base := "/api/plugins/chat/conversations"
+			path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"cloud/talker"}`, nil, 201)).ID
+			apitest.Request(t, f, "POST", path+"/messages", `{"content":"Pictures of people at work"}`, nil, 202).Body.Close()
+			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
+			close(queued)
+			if got := <-heard; !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
+				t.Errorf("the model heard %s", got)
+			}
+			settled(t, f, path)
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, pictures[:1]) {
+				t.Errorf("queued %q", got)
+			}
+		})
+	}
 }

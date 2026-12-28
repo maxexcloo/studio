@@ -101,7 +101,12 @@ func (s *service) nameRun(ctx context.Context, a store.Account, c Conversation, 
 	if was == "" {
 		named.Title = ""
 	}
-	sets, err := s.Store.NameRun(ctx, a.ID, jobs, was, named.Title, named.Notes)
+	return s.applyName(ctx, a, jobs, was, named.Title, named.Notes)
+}
+
+// applyName titles queued jobs' runs still titled was and notes those without any.
+func (s *service) applyName(ctx context.Context, a store.Account, jobs []int64, was, title, notes string) error {
+	sets, err := s.Store.NameRun(ctx, a.ID, jobs, was, title, notes)
 	if err != nil {
 		return err
 	}

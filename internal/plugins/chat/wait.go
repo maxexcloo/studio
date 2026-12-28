@@ -171,35 +171,6 @@ func writingPrompts(done, total int) string {
 	return "Writing prompts"
 }
 
-// promptsSoFar counts the finished entries of "prompts" in a generate call's arguments, which may
-// still be streaming.
-func promptsSoFar(arguments string) int {
-	decoder := json.NewDecoder(strings.NewReader(arguments))
-	depth, count, inside := 0, 0, false
-	for {
-		token, err := decoder.Token()
-		if err != nil {
-			return count
-		}
-		switch token := token.(type) {
-		case json.Delim:
-			if token == '{' || token == '[' {
-				depth++
-				continue
-			}
-			if depth--; inside {
-				return count
-			}
-		case string:
-			if inside {
-				count++
-			} else if depth == 1 && token == "prompts" {
-				inside = true
-			}
-		}
-	}
-}
-
 // named is a reason Radiance's fleet gives, with a loading model named name, as the picker names
 // it: a pool's member loads under the pool's name.
 func named(why, name string) string {

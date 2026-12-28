@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -56,12 +57,20 @@ type batch struct {
 	final    []string
 	rejected map[int]string
 
-	// Only the goroutine that queues uses these until it ends.
+	// saving is held while a prompt queues or the reply is saved, so the thread has one of each. The
+	// rest is the queueing goroutine's until it ends, but for whole, which says all of the reply is
+	// saved.
+	saving  sync.Mutex
+	whole   bool
 	copies  map[string]int
 	queued  []int
 	out     any
+	refused string
 	result  Message
-	pending *Message
+	pending []Message
+	closed  bool
+	// late is a streamed call once it is whole.
+	late streamedCall
 }
 
 // batchCall is the generate call a batch queues.
@@ -83,6 +92,13 @@ type batchCall struct {
 	tell func(result any) string
 	// rerun is a run the person asked for from a call's card, which no message cuts short.
 	rerun bool
+
+	// answer is the reply a call still being written belongs to, saved with its first job, which
+	// shown then tells; settings are the call's as its model gave them, and halt ends the reply.
+	answer   *Message
+	shown    *atomic.Bool
+	settings map[string]json.RawMessage
+	halt     func(error)
 }
 
 func (s *service) newBatch(ctx context.Context, a store.Account, c Conversation, call batchCall) *batch {
@@ -114,10 +130,17 @@ func (s *service) steerBatch(id string) {
 	s.mu.Lock()
 	b := s.batches[id]
 	s.mu.Unlock()
-	if b != nil {
-		b.cancel(errSteered)
+	if b == nil {
+		return
+	}
+	b.cancel(errSteered)
+	if b.halt != nil {
+		b.halt(errSteered)
 	}
 }
+
+// steered reports whether a message of the person's ended the batch.
+func (b *batch) steered() bool { return errors.Is(context.Cause(b.ctx), errSteered) }
 
 // run writes a call's scenes, or takes the prompts it gives, queues each as it is ready and returns
 // what the model hears of the call. It fails only when a stop ends the turn.
@@ -236,6 +259,12 @@ func (b *batch) add(prompt string) {
 // work queues the prompts that are ready, one at a time, until the batch ends.
 func (b *batch) work() {
 	defer close(b.worked)
+	if b.answer != nil {
+		// A call still being written has its settings checked here, so its model isn't held up.
+		if b.refused = b.check(1); b.refused != "" {
+			b.cancel(errors.New(b.refused))
+		}
+	}
 	for i := range b.ready {
 		if b.ctx.Err() == nil {
 			b.queue(i)
@@ -245,6 +274,8 @@ func (b *batch) work() {
 
 // queue queues the prompt at i, with its place in the thread's result.
 func (b *batch) queue(i int) {
+	b.saving.Lock()
+	defer b.saving.Unlock()
 	b.mu.Lock()
 	prompt := b.final[i]
 	b.mu.Unlock()
@@ -278,27 +309,59 @@ func (b *batch) queue(i int) {
 }
 
 // record saves the thread's result for the call as it stands once jobs are queued, for a reply cut
-// short after them.
+// short after them, and the reply itself while its model still writes it.
 func (b *batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	b.pending = nil
+	var pending []Message
+	if b.answer != nil && !b.whole {
+		reply, err := putMessage(ctx, tx, b.c, b.soFar())
+		if err != nil {
+			return err
+		}
+		pending = append(pending, reply)
+	}
 	m := b.result
 	m.ChatMessage = radiance.ChatMessage{Role: "tool", ToolCallID: b.id, Content: b.tell(b.unfinished(append(b.shared.Jobs(), jobs...), cutShort))}
 	saved, err := putMessage(ctx, tx, b.c, m)
 	if err == nil {
-		b.pending = &saved
+		b.pending = append(pending, saved)
 	}
 	return err
 }
 
-// show takes the result just saved as the thread's.
+// show takes the messages just saved as the thread's.
 func (b *batch) show() {
-	b.result = *b.pending
-	messageSaved.Publish(b.Publish, b.a.ID, threadMessage{b.c.ID, b.result})
+	for _, m := range b.pending {
+		if m.Role == "tool" {
+			b.result = m
+		} else {
+			b.answer = &m
+			// What the reply said is in its message now.
+			b.shown.Store(true)
+			b.service.mu.Lock()
+			delete(b.drafts, b.c.ID)
+			b.service.mu.Unlock()
+		}
+		messageSaved.Publish(b.Publish, b.a.ID, threadMessage{b.c.ID, m})
+	}
+}
+
+// queuedAsGiven are the prompts queued so far, as the call gave them.
+func (b *batch) queuedAsGiven() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]string, len(b.queued))
+	for i, at := range b.queued {
+		out[i] = b.given[at]
+	}
+	return out
 }
 
 // What the model hears of a call whose prompts did not all queue.
 const (
 	cutShort     = "This call was cut short."
 	cutBySteer   = "The person sent a message while this call's prompts were being written, so it stopped there; follow their message."
+	cutByOrder   = "This call gave %s after its prompts, so those already queued run without it. Give every other argument before prompts."
 	cutByWriter  = "Studio could not write the rest of these scenes; write each prompt that is left yourself in prompts."
 	neverAgain   = " The prompts in queued will be made: never queue them again. Queue what is left only if the request still wants it."
 	noneCutSteer = "The person sent a message before any of these queued; follow their message."
@@ -317,21 +380,19 @@ func (b *batch) unfinished(jobs []store.Job, why string) map[string]any {
 	for i, j := range jobs {
 		list[i] = job{j.ID, j.Kind, j.Model, j.Status}
 	}
-	b.mu.Lock()
-	queued := make([]string, len(b.queued))
-	for i, at := range b.queued {
-		queued[i] = b.given[at]
-	}
-	b.mu.Unlock()
 	so := fmt.Sprintf(" %d of its prompts queued.", len(b.queued))
 	if b.total > 0 {
 		so = fmt.Sprintf(" %d of its %d prompts queued.", len(b.queued), b.total)
 	}
-	return map[string]any{"jobs": list, "queued": queued, "unfinished": why + so + neverAgain}
+	return map[string]any{"jobs": list, "queued": b.queuedAsGiven(), "unfinished": why + so + neverAgain}
 }
 
 // close waits for the prompts on their way to queue and ends the batch.
 func (b *batch) close() {
+	if b.closed {
+		return
+	}
+	b.closed = true
 	b.checking.Wait()
 	close(b.ready)
 	<-b.worked
@@ -347,7 +408,7 @@ func (b *batch) close() {
 // written, and returns what the model hears of the call. It fails only when a stop ends the turn.
 func (b *batch) finish(wrote error) (any, error) {
 	b.close()
-	steered := errors.Is(context.Cause(b.ctx), errSteered)
+	steered, late := b.steered(), errors.Is(context.Cause(b.ctx), errLate)
 	b.cancel(nil)
 	jobs := b.shared.Jobs()
 	if len(jobs) > 0 {
@@ -363,6 +424,8 @@ func (b *batch) finish(wrote error) (any, error) {
 	switch {
 	case len(jobs) > 0 && steered && len(b.queued)+len(turnedDown) < max(b.total, len(b.given)):
 		return b.with(turnedDown, b.unfinished(jobs, cutBySteer)), nil
+	case len(jobs) > 0 && late:
+		return b.with(turnedDown, b.unfinished(jobs, fmt.Sprintf(cutByOrder, strings.Join(b.late.afterwards(), ", ")))), nil
 	case len(jobs) > 0 && wrote != nil:
 		return b.with(turnedDown, b.unfinished(jobs, cutByWriter)), nil
 	case len(jobs) > 0:
@@ -378,6 +441,8 @@ func (b *batch) finish(wrote error) (any, error) {
 		return map[string]string{"error": noneCutSteer}, nil
 	case wrote != nil:
 		return map[string]string{"error": errScenes.Error()}, nil
+	case b.refused != "":
+		return map[string]string{"error": b.refused}, nil
 	case len(turnedDown) == 1:
 		return map[string]string{"error": turnedDown[0].Reason}, nil
 	}
@@ -398,6 +463,7 @@ func (b *batch) name(jobs []store.Job) {
 	for i, at := range b.queued {
 		prompts[i] = b.final[at]
 	}
+	b.nameLate(ids)
 	b.nameUnnamed(b.a, b.c, b.asked, b.args, prompts, ids, b.was)
 }
 

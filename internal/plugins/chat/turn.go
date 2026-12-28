@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -741,7 +742,7 @@ func (s *service) instruction() string {
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
-		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. For requests of more than five described prompts, split them into sequential generate calls of 4 to 5 prompts sharing the same title and total so the first images start generating immediately while you write the rest. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
+		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. Write a request's described prompts in one generate call, or several of up to 20 sharing the same title and total, giving the other arguments first, then total, then prompts, as each image starts once its prompt is written. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
 		tasteFirst +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given) without repeating earlier prompts unless asked for the same prompt word for word. " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
@@ -1041,17 +1042,26 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var stats *Stats
 		var written strings.Builder
 		var begun atomic.Bool
+		// early queues the reply's first generate call as its prompts are written; kept is what the
+		// thread holds of it once the reply is cut short, and interrupted whether the person did that.
+		var early *batch
+		var kept []Message
+		interrupted := false
 		for attempt := 0; ; attempt++ {
 			// What the last attempt streamed leaves the open thread as this one starts.
 			if streamed {
 				draftDropped.Publish(s.Publish, account, droppedDraft{c.ID})
 			}
-			deltas := batchDeltas(func(text string) {
-				s.stream(account, c, replyStreamed, text)
-			})
-			thinking := batchDeltas(func(text string) {
-				s.stream(account, c, thinkingStreamed, text)
-			})
+			// Text after a call that is already in the thread comes with the rest of the reply.
+			saved := &atomic.Bool{}
+			stream := func(kind events.Kind[streamedText]) func(string) {
+				return func(text string) {
+					if !saved.Load() {
+						s.stream(account, c, kind, text)
+					}
+				}
+			}
+			deltas, thinking := batchDeltas(stream(replyStreamed)), batchDeltas(stream(thinkingStreamed))
 			written.Reset()
 			begun.Store(false)
 			started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
@@ -1064,15 +1074,43 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-			replying := ctx
+			replying, stopReply := context.WithCancelCause(ctx)
 			if effort := thinkingEffort(c); effort != "" && model.Capabilities.Reasoning {
-				replying = radiance.WithReasoningEffort(ctx, effort)
+				replying = radiance.WithReasoningEffort(replying, effort)
 			}
 			// Prompts take most of a step to write, so the thread shows them coming.
+			early = nil
+			firstCall, read := "", 0
 			replying = radiance.WithCalling(replying, func(call radiance.ChatCall) {
 				begun.Store(true)
-				if call.Function.Name == "generate" {
-					s.wait(account, c.ID, writingPrompts(promptsSoFar(call.Function.Arguments), 0))
+				if firstCall == "" {
+					firstCall = call.ID
+				}
+				if call.Function.Name != "generate" {
+					return
+				}
+				if early != nil && call.ID == firstCall && len(call.Function.Arguments) < read {
+					stopReply(errResent)
+					return
+				}
+				// Only a quote can finish a prompt.
+				more := strings.Contains(call.Function.Arguments[min(read, len(call.Function.Arguments)):], `"`)
+				if read = len(call.Function.Arguments); !more && read > 0 {
+					return
+				}
+				given := readCall(call.Function.Arguments)
+				s.wait(account, c.ID, writingPrompts(len(given.prompts), given.expected()))
+				// The calls before it could change what a later one makes, so only the first queues early.
+				if call.ID == "" || call.ID != firstCall {
+					return
+				}
+				if early == nil {
+					if tool, ok := usable["generate"]; ok {
+						early = s.streamedBatch(ctx, a, c, call, given, tool, records, asked, written.String(), saved, stopReply)
+					}
+				}
+				if early != nil {
+					early.take(given.prompts)
 				}
 			})
 			replying = radiance.WithoutCap(radiance.WithThinking(replying, func(text string) {
@@ -1111,6 +1149,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				reply, err = s.localReply(replying, account, c, open, held, history, offered, write, &begun)
 				open = open || err == nil
 			}
+			stopReply(nil)
 			thinking.close()
 			deltas.close()
 			// Dropped before the reply is saved, so a thread never reads it beside its saved message.
@@ -1124,6 +1163,24 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			if !firstAnswer.IsZero() {
 				stats.FirstAnswerMS = firstAnswer.Sub(started).Milliseconds()
+			}
+			if early != nil {
+				cut := err
+				if err == nil && !early.continues(reply) {
+					cut = errResent
+				}
+				if cut != nil {
+					var saveErr error
+					if kept, saveErr = early.abandon(stats); saveErr != nil {
+						return nil, saveErr
+					}
+					if interrupted = early.steered() && ctx.Err() == nil; interrupted || len(kept) > 0 {
+						err = cut
+						break
+					}
+					// Nothing had queued, so a reply that is whole queues as any other.
+					early = nil
+				}
 			}
 			if err == nil || written.Len() > 0 || continued || attempt >= len(RetryDelays) {
 				break
@@ -1141,6 +1198,33 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				return nil, waitErr
 			}
 			held = time.Now()
+		}
+		// A reply cut short once prompts of it queued never starts over: it carries on from the
+		// thread, which says what is queued.
+		if interrupted || len(kept) > 0 {
+			called = called || len(kept) > 0
+			if text := radiance.WithoutThinking(written.String()); len(kept) == 0 && text != "" {
+				if err := s.save(ctx, account, c, &records, Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: text}, Stats: stats}); err != nil {
+					return nil, err
+				}
+			}
+			records = append(records, kept...)
+			if interrupted {
+				continue
+			}
+			retryAfter, transient := transientChatError(ctx, err)
+			if !transient || continued {
+				return nil, err
+			}
+			continued = true
+			slog.Warn("Chat stream dropped after prompts queued; continuing once", "conversation", c.ID, "model", c.Model, "queued", len(early.shared.Jobs()), "error", err)
+			s.wait(account, c.ID, "Retrying "+s.displayModelName(ctx, c.Model)+"…")
+			waitErr := sleepCtx(ctx, retryDelay(0, retryAfter))
+			s.wait(account, c.ID, "")
+			if waitErr != nil {
+				return nil, waitErr
+			}
+			continue
 		}
 		// A stopped or broken reply keeps the text written so far; a transient mid-stream drop
 		// saves what arrived and continues once automatically instead of stopping mid-sentence.
@@ -1206,7 +1290,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		// The reply and each tool result are saved as they come, so a restart resumes after the
 		// calls that finished rather than making their work again.
 		prior := len(records)
-		if err = s.save(ctx, account, c, &records, Message{ChatMessage: reply, Stats: stats}); err != nil {
+		whole := Message{ChatMessage: reply, Stats: stats}
+		if early != nil {
+			if err = early.saveReply(ctx, &records, whole); err != nil {
+				early.cancel(err)
+				early.close()
+			}
+		} else {
+			err = s.save(ctx, account, c, &records, whole)
+		}
+		if err != nil {
 			return nil, err
 		}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
@@ -1221,7 +1314,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			// A batch saves its result as its prompts queue, which the whole one then replaces.
 			saved := int64(0)
-			if unclear(call.Function.Arguments) {
+			if early != nil && i == 0 && early.complete(call.Function.Arguments) {
+				if result, err = early.finish(nil); err != nil {
+					return nil, err
+				}
+				saved = early.result.ID
+			} else if unclear(call.Function.Arguments) {
 				result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
 			} else if name == findTool {
 				result = findTools(searchable, call.Function.Arguments, &found)
@@ -1266,18 +1364,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
 						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
 					}
-					earlier := slices.Clone(reply.Calls[:i])
-					for _, m := range records[:prior] {
-						earlier = append(earlier, m.Calls...)
-					}
-					before := earlierPrompts(earlier)
-					var request string
-					for _, m := range slices.Backward(records[:prior]) {
-						if m.Role == "user" && m.Content != "" {
-							request = m.Content
-							break
-						}
-					}
+					before, request := askedBefore(records[:prior], reply.Calls[:i])
 					cut := queuedBeforeCut(records)
 					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0) {
 						// Each prompt queues as it is written; what a call cut short queued never does again.
@@ -1384,6 +1471,19 @@ func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, 
 		s.wait(a.ID, c.ID, writingPrompts(0, 0))
 	}
 	return s.checked(ctx, a, c, args, check), nil
+}
+
+// askedBefore are the prompts of the thread's generate calls and those before one in its reply, and the
+// person's latest words.
+func askedBefore(records []Message, calls []radiance.ChatCall) (before []string, request string) {
+	calls = slices.Clone(calls)
+	for _, m := range records {
+		calls = append(calls, m.Calls...)
+		if m.Role == "user" && m.Content != "" {
+			request = m.Content
+		}
+	}
+	return earlierPrompts(calls), request
 }
 
 // A promptCheck is what a generate call's prompts are checked against: the thread's earlier

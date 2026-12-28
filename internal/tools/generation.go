@@ -98,14 +98,13 @@ const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt 
 const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; other arguments change it."},
 "recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."}`
 
-const generateSchema = `"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."},
-"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
+// generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
+// model writes arguments in this order, and Chat queues each prompt as it is written.
+const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
-"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
@@ -130,7 +129,10 @@ const generateSchema = `"prompt":{"type":"string","description":"One finished, s
 "strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"Edit strength from the first reference (where supported)."},
 "sampler":{"type":"string","description":"Sampler supported by the model."},
 "scheduler":{"type":"string","description":"Scheduler supported by the model."},
-"settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."}`
+"settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."},
+"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
+"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
