@@ -22,11 +22,13 @@ type Source struct {
 	CheckedAt int64 `json:"checkedAt"`
 }
 
-// sourceOf reads a LoRA's metadata file, nil when Civitai has no record of the file.
+// sourceOf reads a LoRA's metadata file, nil when it says nothing of where the
+// file is from or what it is.
 func sourceOf(raw json.RawMessage) *Source {
 	var m struct {
-		Name    string `json:"model_name"`
-		Civitai struct {
+		Name      string `json:"model_name"`
+		BaseModel string `json:"base_model"`
+		Civitai   struct {
 			ID           int64    `json:"id"`
 			ModelID      int64    `json:"modelId"`
 			Name         string   `json:"name"`
@@ -44,11 +46,11 @@ func sourceOf(raw json.RawMessage) *Source {
 			CheckedAt   int64    `json:"checkedAt"`
 		} `json:"studio"`
 	}
-	if json.Unmarshal(raw, &m) != nil || m.Studio.Source == "" {
+	if json.Unmarshal(raw, &m) != nil || m.Studio.Source == "" && m.Studio.Description == "" && !m.Studio.NSFW {
 		return nil
 	}
 	return &Source{URL: m.Studio.Source, ModelID: m.Civitai.ModelID, VersionID: m.Civitai.ID, Name: m.Name,
-		Version: m.Civitai.Name, BaseModel: m.Civitai.BaseModel, Creator: m.Studio.Creator,
+		Version: m.Civitai.Name, BaseModel: firstOf(m.Civitai.BaseModel, m.BaseModel), Creator: m.Studio.Creator,
 		Description: m.Studio.Description, Licence: m.Studio.Licence, TriggerWords: m.Civitai.TrainedWords,
 		Tags: m.Studio.Tags, Uncensored: m.Studio.NSFW, Previews: m.Studio.Previews, CheckedAt: m.Studio.CheckedAt}
 }

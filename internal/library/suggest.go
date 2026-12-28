@@ -50,8 +50,9 @@ func topTags(header map[string]string, limit int) []string {
 
 // suggestLora asks the Library's text model for what Fill Details couldn't find: a tidy name,
 // a description, a role, trigger words and tags, from what the file and its source say. It answers
-// nothing, without error, where no text model is set.
-func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, source *Source, header map[string]string) (loraSuggestion, error) {
+// nothing, without error, where no text model is set. Its name and description follow the reviewed
+// records given.
+func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, source *Source, header map[string]string, reviewed []string) (loraSuggestion, error) {
 	if l.Assistant == nil {
 		return loraSuggestion{}, nil
 	}
@@ -73,10 +74,14 @@ func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, 
 	}
 	instruction := "You fill in a LoRA's record in an image generation studio's library, from what its file and source say.\n" +
 		"Reply with only a JSON object: " +
-		`{"name": "<a tidy title in Title Case, from its file name>", "description": "<one or two plain sentences on what it does>", ` +
+		`{"name": "<a short title in Title Case: what it is for, without the trainer, base model, rank, file size or version>", "description": "<what it does, as one phrase of three to twelve words in Australian English, without a full stop; a slider's starts Slider for and says what positive and negative do>", ` +
 		`"role": "<one of ` + strings.Join(roles, ", ") + `>", "triggers": ["<the words that call it up, only where the facts give them>"], ` +
 		`"tags": ["<up to six short lowercase tags for what it shows>"]}` + "\n" +
-		"Use only what the facts say; leave a field empty rather than guess.\n\n" + strings.Join(facts, "\n")
+		"Use only what the facts say; leave a field empty rather than guess.\n"
+	if len(reviewed) > 0 {
+		instruction += "Write the name and description as these finished records do:\n" + strings.Join(reviewed, "\n") + "\n"
+	}
+	instruction += "\n" + strings.Join(facts, "\n")
 	ctx = radiance.WithJob(ctx, "library-fill")
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		list := func(ctx context.Context) ([]radiance.Model, error) {
@@ -89,7 +94,7 @@ func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, 
 		return reply, err
 	}
 	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(s *loraSuggestion) string {
-		s.Name, s.Description = strings.TrimSpace(s.Name), strings.TrimSpace(s.Description)
+		s.Name, s.Description = strings.TrimSpace(s.Name), strings.TrimSuffix(strings.TrimSpace(s.Description), ".")
 		if s.Role != "" && !slices.Contains(roles, s.Role) {
 			return "role must be one of " + strings.Join(roles, ", ") + "."
 		}

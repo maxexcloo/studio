@@ -13,7 +13,7 @@ import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { Controls } from "../../ui/toolbar";
 import { loraLine } from "../library/parts";
-import { NotReviewed } from "../library/review";
+import { CheckInLibrary } from "../library/review";
 import { draft } from "./draft";
 import { LoraChoice } from "./lora-choice";
 import { SCROLLS } from "./picker";
@@ -69,9 +69,8 @@ export function LoraChoices(props: {
   const titleOf = useLoraTitle();
   const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
-  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit, nor
-  // one no administrator has reviewed unless it is chosen.
-  const candidates = createMemo(() =>
+  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
+  const offered = createMemo(() =>
     props.all.filter(
       (l) =>
         !l.hidden &&
@@ -79,9 +78,6 @@ export function LoraChoices(props: {
         (browse.scope === "all" || props.usable(l.name)) &&
         (l.role !== "edit" || props.chosen(l.name) || editing(draft(), current())),
     ),
-  );
-  const offered = createMemo(() =>
-    candidates().filter((l) => !l.unreviewed || props.chosen(l.name)),
   );
   const families = createMemo(() =>
     [...new Set(offered().map((l) => l.family))]
@@ -104,6 +100,9 @@ export function LoraChoices(props: {
       )
       .sort(sorters(titleOf)[browse.sort]);
   });
+  /** Those no administrator has reviewed come last, under a heading of their own. */
+  const reviewed = createMemo(() => list().filter((l) => !l.unreviewed));
+  const unreviewed = createMemo(() => list().filter((l) => l.unreviewed));
   const hasUnusable = createMemo(() =>
     props.all.some(
       (l) =>
@@ -140,6 +139,22 @@ export function LoraChoices(props: {
       : []),
   ];
   const activeFilters = () => Number(browse.scope === "all") + Number(!!family());
+  const Row = (row: { lora: LibraryLora }) => (
+    <LoraChoice
+      lora={row.lora}
+      title={titleOf(row.lora.name)}
+      detail={[
+        row.lora.family && familyOf(row.lora.family),
+        loraLine(row.lora),
+        row.lora.liked !== null && `${row.lora.liked}% Liked`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      on={props.chosen(row.lora.name)}
+      disabled={!props.usable(row.lora.name) && !props.chosen(row.lora.name)}
+      onClick={() => props.onPick(row.lora)}
+    />
+  );
   return (
     <div class="contents" {...pickerKeys}>
       {props.head}
@@ -177,29 +192,26 @@ export function LoraChoices(props: {
         }
       >
         <div class={SCROLLS}>
-          <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
-            <For each={list()} keyed={(l) => l.name}>
-              {(l) => (
-                <LoraChoice
-                  lora={l()}
-                  title={titleOf(l().name)}
-                  detail={[
-                    l().family && familyOf(l().family),
-                    loraLine(l()),
-                    l().liked !== null && `${l().liked}% Liked`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  on={props.chosen(l().name)}
-                  disabled={!props.usable(l().name) && !props.chosen(l().name)}
-                  onClick={() => props.onPick(l())}
-                />
-              )}
-            </For>
-          </ul>
+          <Show when={reviewed().length}>
+            <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
+              <For each={reviewed()} keyed={(l) => l.name}>
+                {(l) => <Row lora={l()} />}
+              </For>
+            </ul>
+          </Show>
+          <Show when={unreviewed().length}>
+            <div class="flex min-h-9 items-center justify-between gap-2">
+              <h4 class="text-xs text-muted">Not Reviewed</h4>
+              <CheckInLibrary section="loras" />
+            </div>
+            <ul aria-label="LoRAs Not Reviewed" class="space-y-0.5 max-md:-mx-2">
+              <For each={unreviewed()} keyed={(l) => l.name}>
+                {(l) => <Row lora={l()} />}
+              </For>
+            </ul>
+          </Show>
         </div>
       </Show>
-      <NotReviewed count={candidates().length - offered().length} section="loras" />
     </div>
   );
 }

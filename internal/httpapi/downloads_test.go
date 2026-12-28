@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
@@ -165,11 +166,6 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	loras := t.TempDir()
-	for _, name := range []string{"canon_krea2.safetensors", "styled.safetensors"} {
-		if err := os.WriteFile(filepath.Join(loras, name), []byte("weights"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	models := t.TempDir()
 	// The fake fleet names fixture-video's file; the others match by their stems.
 	for _, name := range []string{"fixture-image.rad", "fixture-video-frames.rad", "fixture-video-weights-v4.rad"} {
@@ -191,6 +187,13 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		})
 	for id, name := range map[string]string{"styled": "Styled Look", "absent": "Absent"} {
 		apitest.Request(t, f, "PUT", "/api/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{"family":"flux"}}`, nil, 201).Body.Close()
+	}
+	// Put there once Studio has looked for files to record, which it next does in an hour.
+	time.Sleep(200 * time.Millisecond)
+	for _, name := range []string{"canon_krea2.safetensors", "styled.safetensors"} {
+		if err := os.WriteFile(filepath.Join(loras, name), []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	list := apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))

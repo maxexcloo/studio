@@ -39,6 +39,7 @@ import { useBrowseItems } from "../browse/entries";
 import { usePageHere } from "../browse/page";
 import { useInstalls } from "../civitai/civitai-actions";
 import { showFacet } from "../gallery/state";
+import { CheckLoras } from "./check-loras";
 import { useLoraKind } from "./compose";
 import { AddFile } from "./downloads";
 import { editing, openEditor } from "./editor";
@@ -447,6 +448,7 @@ export function Loras() {
       />
       <FacetChips facets={facets()} onReset={reset} />
       <FillProgress />
+      <CheckLoras loras={loras.data ?? []} />
       <Show
         when={shown().length}
         fallback={

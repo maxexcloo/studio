@@ -45,6 +45,39 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await expect(ink).toHaveAttribute("aria-pressed", "false");
 });
 
+test("The LoRA picker lists LoRAs not reviewed last, under a heading @shared", async ({
+  page,
+  seeded,
+}) => {
+  await withLoras(page, seeded);
+  await page.route(/\/api\/library\/items\/loras/, (route) => {
+    const items = ["Film Grain", "Ink Wash"].map((name) => ({
+      id: name.toLowerCase().replace(" ", "-"),
+      kind: "loras",
+      name,
+      description: "",
+      installed: true,
+      uncensored: false,
+      version: 1,
+      reviewed: name === "Ink Wash" ? { by: "", at: 1 } : undefined,
+      data: {},
+    }));
+    return route.fulfill({ json: { items } });
+  });
+  await open(page, "/create");
+  await chip(page, "LoRAs").click();
+  const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
+  await expect(picker.getByRole("list", { name: "LoRA Choices", exact: true })).toHaveText(
+    /Ink Wash/,
+  );
+  const last = picker.getByRole("list", { name: "LoRAs Not Reviewed", exact: true });
+  const grain = last.getByRole("button", { name: /^Film Grain/ });
+  await grain.click();
+  await expect(grain).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Show in Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/administration\/loras\?reviewed=no/);
+});
+
 test("A stacked LoRA is replaced by another in its place, and All Off switches the stack off", async ({
   page,
   seeded,

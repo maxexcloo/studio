@@ -44,6 +44,8 @@ export const FIELDS: Record<string, string> = {
   name: "Name",
   role: "Role",
   source: "Source",
+  strength: "Default Strength",
+  strengthRange: "Strengths",
   tags: "Tags",
   triggers: "Trigger Words",
 };

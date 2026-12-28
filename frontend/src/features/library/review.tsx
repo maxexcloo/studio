@@ -9,19 +9,19 @@ import { Button } from "../../ui/button";
 import type { FilterFacet } from "../../ui/filter-facets";
 import { BulkButton } from "./selection";
 
-/** A record no administrator has reviewed yet; what has no record has nothing to review. */
-export const unreviewed = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
-  !!e?.version && !e.reviewed;
+/** What no administrator has reviewed yet: a record, or a LoRA's file still without one. */
+export const unreviewed = (e?: Pick<LibraryEntry, "installed" | "reviewed" | "version">) =>
+  !!e && !e.reviewed && (e.version > 0 || !!e.installed);
 
 /** A reviewed record a version was saved to since without review: a new file, or Chat's change. */
 export const changed = (e?: Pick<LibraryEntry, "reviewed">) => !!e?.reviewed?.changed;
 
 /** A record waiting for an administrator to read it: never reviewed, or changed since. */
-export const waiting = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
+export const waiting = (e?: Pick<LibraryEntry, "installed" | "reviewed" | "version">) =>
   unreviewed(e) || changed(e);
 
 /** The mark on a waiting record's row. */
-export const reviewMark = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
+export const reviewMark = (e?: Pick<LibraryEntry, "installed" | "reviewed" | "version">) =>
   unreviewed(e) ? "Not Reviewed" : changed(e) ? "Changed" : "";
 
 /** Who reviewed a record and when, for its editor. */
@@ -72,7 +72,7 @@ export function MarkReviewed(props: {
   onDone?: () => void;
 }) {
   const mark = useMarkReviewed();
-  const waits = () => props.records.filter(waiting) as LibraryEntry[];
+  const waits = () => props.records.filter((e) => waiting(e) && e!.version > 0) as LibraryEntry[];
   return (
     <Show when={waits().length}>
       <BulkButton
@@ -87,19 +87,33 @@ export function MarkReviewed(props: {
   );
 }
 
+/** Opens the Library on a section's records no one has reviewed. */
+const useOpenUnreviewed = (section: "loras" | "models") => {
+  const navigate = useNavigate();
+  return () => navigate(`/administration/${section}?reviewed=no`);
+};
+
 /** At a chooser's foot, for administrators: how many it leaves out unreviewed, opening the Library on them. */
 export function NotReviewed(props: { count: number; section: "loras" | "models" }) {
   const me = useMe();
-  const navigate = useNavigate();
+  const show = useOpenUnreviewed(untrack(() => props.section));
   return (
     <Show when={isAdmin(me) && props.count}>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="self-start"
-        onClick={() => navigate(`/administration/${props.section}?reviewed=no`)}
-      >
+      <Button variant="ghost" size="sm" class="self-start" onClick={show}>
         {props.count} Not Reviewed
+      </Button>
+    </Show>
+  );
+}
+
+/** Beside a chooser's Not Reviewed heading, for administrators: the way to the Library's. */
+export function CheckInLibrary(props: { section: "loras" | "models" }) {
+  const me = useMe();
+  const show = useOpenUnreviewed(untrack(() => props.section));
+  return (
+    <Show when={isAdmin(me)}>
+      <Button variant="ghost" size="sm" onClick={show}>
+        Show in Library
       </Button>
     </Show>
   );

@@ -21,14 +21,14 @@ func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 			return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"style","triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour "]}`, nil
 		}}}}
 	header := map[string]string{"ss_tag_frequency": `{"set":{"boats":3,"ink wash":9},"more":{"boats":7}}`}
-	got, err := l.suggestLora(t.Context(), Entry{ID: "harbour_ink_v2", Name: "Harbour Ink V2"}, map[string]any{"base": "SDXL 1.0"}, &Source{}, header)
+	got, err := l.suggestLora(t.Context(), Entry{ID: "harbour_ink_v2", Name: "Harbour Ink V2"}, map[string]any{"base": "SDXL 1.0"}, &Source{}, header, []string{"Harbour Fog: Soft fog over water"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(asked, "Most frequent training tags: boats, ink wash") || !strings.Contains(asked, "Base model: SDXL 1.0") {
+	if !strings.Contains(asked, "Most frequent training tags: boats, ink wash") || !strings.Contains(asked, "Base model: SDXL 1.0") || !strings.Contains(asked, "Harbour Fog: Soft fog over water") {
 		t.Errorf("the text model should read the file's facts: %s", asked)
 	}
-	if got.Role != "style" || !slices.Equal(got.Triggers, []string{"harbour ink"}) || !slices.Equal(got.Tags, []string{"ink", "harbour"}) {
+	if got.Description != "Ink wash harbours" || got.Role != "style" || !slices.Equal(got.Triggers, []string{"harbour ink"}) || !slices.Equal(got.Tags, []string{"ink", "harbour"}) {
 		t.Errorf("suggestion: %+v", got)
 	}
 }
