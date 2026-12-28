@@ -101,8 +101,9 @@ func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"version":"1.0","models":[{"id":"qwen","state":"waiting","waiting":2,"waiting_for":"accelerator"},`+
+			`{"id":"flux","state":"loading","doing":"restoring","vram_bytes_by_card":{"1":4096}},`+
 			`{"id":"qwen:lora","adapter":true,"state":"waiting","waiting":2}],`+
-			`"cards":[{"card":0,"free_bytes":2147483648,"total_bytes":34359738368},{"card":1,"free_bytes":17179869184}]}`)
+			`"cards":[{"card":0,"free_bytes":2147483648,"vram_bytes":34359738368},{"card":1,"free_bytes":17179869184}]}`)
 	}))
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
@@ -110,6 +111,11 @@ func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
 	if len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 || got[0].Waiting != 2 ||
 		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 || got[1].Waiting != 2 {
 		t.Fatalf("cards: %+v", got)
+	}
+	// A model Radiance is moving is on each card's list, with what it holds there.
+	if want := (httpapi.CardModel{Model: "flux", Bytes: 4096, Doing: "restoring"}); len(got[0].Models) != 1 || got[0].Models[0].Bytes != 0 ||
+		len(got[1].Models) != 1 || got[1].Models[0] != want {
+		t.Fatalf("models on the cards: %+v", got)
 	}
 }
 

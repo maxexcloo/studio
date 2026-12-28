@@ -49,6 +49,7 @@ type HistoryModel struct {
 	Adapter          bool             `json:"adapter,omitempty"`
 	Parent           string           `json:"parent,omitempty"`
 	State            string           `json:"state"`
+	Doing            string           `json:"doing,omitempty"`
 	Cards            []int            `json:"cards,omitempty"`
 	VRAMBytesPerCard int64            `json:"vram_bytes_per_card,omitempty"`
 	VRAMBytesByCard  map[string]int64 `json:"vram_bytes_by_card,omitempty"`

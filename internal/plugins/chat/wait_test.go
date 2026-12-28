@@ -19,6 +19,9 @@ import (
 // qwenCard is the Radiance card of the model "qwen", without the context that has Chat count tokens.
 const qwenCard = `{"id":"qwen","capabilities":{"chat":true},"metadata":{"display_name":"Qwen Local"}}`
 
+// localFleet is the row Radiance's fleet gives in localChat; none while empty.
+var localFleet string
+
 // localChat is testChat on the Radiance model card, which reply answers and count counts tokens
 // for: Chat's turn on c ends with its last turn event, and waited collects what the conversation
 // showed it waiting for.
@@ -39,6 +42,12 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 			count(w, r, served.Load())
 		case "POST /v1/chat/completions":
 			reply(w, r)
+		case "GET /admin/fleet":
+			if localFleet == "" {
+				http.NotFound(w, r)
+				return
+			}
+			fmt.Fprint(w, `{"models":[`+localFleet+`]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -204,6 +213,32 @@ func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 	})
 	if end.Status != "idle" || content != "Herons wait." || shown != "Loading Qwen Local" || fmt.Sprint(waited) != "[Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, shown %q, waited %v", end, content, shown, waited)
+	}
+}
+
+// A reply and the count before it say that Radiance restores their model, and how far a load is,
+// which Radiance's keepalive naming the model doesn't set back.
+func TestLocalReplyFollowsTheFleet(t *testing.T) {
+	t.Cleanup(func() { localFleet = "" })
+	localFleet = `{"id":"qwen","state":"loading","doing":"restoring","restore_seconds":3.2}`
+	counting, _, _ := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		time.Sleep(100 * time.Millisecond)
+		if shown := waitingIn(s); shown != "Restoring Qwen Local · Usually 3 s" {
+			t.Errorf("the count shows %q", shown)
+		}
+		fmt.Fprint(w, `{"input_tokens":10}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, answered, "data: [DONE]")
+	})
+	localFleet = `{"id":"qwen","state":"loading","doing":"loading","load_progress":{"phase":"reading","read_bytes":2,"total_bytes":5}}`
+	end, waited, _ := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+		streamed(w, ": loading model qwen")
+		time.Sleep(50 * time.Millisecond)
+		streamed(w, answered, "data: [DONE]")
+	})
+	if counting.Status != "idle" || end.Status != "idle" || fmt.Sprint(waited) != "[Loading Qwen Local Loading Qwen Local · 40% Read]" {
+		t.Fatalf("turns %v and %v, waited %v", counting, end, waited)
 	}
 }
 

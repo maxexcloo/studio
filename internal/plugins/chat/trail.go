@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -179,14 +180,15 @@ func asText(text string) json.RawMessage {
 
 // backgroundTrailStep writes and queues a step, and tells the account's pages how it went.
 func (s *service) backgroundTrailStep(a store.Account, input trailStepInput) {
-	ctx, cancel := context.WithTimeout(s.Context, trailStepBudget)
+	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), trailStepBudget)
 	defer cancel()
+	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
 	out, err := s.writeTrailStep(ctx, a, input)
 	if err != nil {
 		if s.Context.Err() != nil {
 			err = errStopping
 		}
-		slog.Warn("Studio could not write an Iterate step", "trail", input.Trail, "error", err)
+		slog.Warn("Studio could not write an Iterate step", "trail", input.Trail, "trace", radiance.Trace(ctx), "error", err)
 		out = trailStepWritten{Error: plugin.Words(answer(err))}
 	}
 	out.Trail, out.Key = input.Trail, input.Key

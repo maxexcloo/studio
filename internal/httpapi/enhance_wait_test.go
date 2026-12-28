@@ -142,7 +142,7 @@ func TestEnhanceWaitsOutALoadWithoutACloud(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(said, func(why string) bool {
-		return strings.HasPrefix(why, "Waiting for ") && strings.HasSuffix(why, " to load")
+		return strings.HasPrefix(why, "Loading ") && strings.HasSuffix(why, " · 40% Read")
 	}) {
 		t.Errorf("the picture said %q while its text model loaded", said)
 	}

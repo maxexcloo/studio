@@ -463,7 +463,11 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 	}
 	expanded := q.expansions[job.ID]
 	delete(q.expansions, job.ID)
-	ctx, cancel := context.WithCancel(q.ctx)
+	ctx := radiance.WithTrace(q.ctx)
+	if expanded != nil {
+		ctx = expanded.trace
+	}
+	ctx, cancel := context.WithCancel(ctx)
 	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	if active.paced {
@@ -511,15 +515,19 @@ type expansion struct {
 	done chan struct{}
 	job  store.Job
 	err  error
-	// loading is the text model Radiance is loading for the rewrite, until its reply begins; q.mu guards it.
+	// loading is the text model the rewrite waits on Radiance to load, until its reply begins; q.mu guards it.
 	loading string
+	// why is what holds that model or how far its load is, as Radiance last said; q.mu guards it.
+	why string
+	// trace names the job's work in Radiance's log, its rewrite and its run alike (radiance.WithTrace).
+	trace context.Context
 }
 
 // expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
 // it takes its model, so the model never waits on the rewrite; a group's jobs take turns, so each
 // reuses the first one's rewrite. The job starts in queue order once its model is free. q.mu is held.
 func (q *Queue) expandAhead(job store.Job) {
-	e := &expansion{done: make(chan struct{})}
+	e := &expansion{done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
 	group := cmp.Or(job.GroupID, job.ID)
 	previous := q.expandTail[group]
 	q.expansions[job.ID], q.expandTail[group] = e, e.done
@@ -535,17 +543,40 @@ func (q *Queue) expandAhead(job store.Job) {
 				return
 			}
 		}
+		ctx, cancel := context.WithCancel(e.trace)
+		unfollow := func() {}
+		// asked follows the rewrite's request from the start, as Radiance says it loads the model only
+		// after a keepalive; "" once the reply begins.
+		asked := func(model string) {
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			unfollow()
+			unfollow = q.followLoad(ctx, e, model)
+		}
 		loading := func(model string) {
 			q.mu.Lock()
 			changed := e.loading != model
-			e.loading = model
+			if changed {
+				e.loading, e.why = model, ""
+			}
 			q.mu.Unlock()
 			if changed {
 				// Apart from the reply being read, which a release could hold up.
 				q.wg.Go(q.releaseNext)
 			}
 		}
-		e.job, e.err = q.expanded(radiance.WithBegun(radiance.WithLoading(q.ctx, loading), func() { loading("") }), job)
+		rewrite := radiance.WithAsked(radiance.WithLoading(ctx, func(model string) {
+			q.mu.Lock()
+			held := e.loading != ""
+			q.mu.Unlock()
+			if !held {
+				loading(model)
+				// The first look may have come before the load began, so this looks again.
+				asked(model)
+			}
+		}), asked)
+		e.job, e.err = q.expanded(radiance.WithBegun(rewrite, func() { asked(""); loading("") }), job)
+		cancel()
 		close(e.done)
 		q.mu.Lock()
 		if q.expandTail[group] == e.done {
@@ -555,6 +586,28 @@ func (q *Queue) expandAhead(job store.Job) {
 		// In queue order, as the model may have come free for an earlier job.
 		q.releaseNext()
 	})
+}
+
+// followLoad keeps what e waits on to what Radiance says holds model, none for "", until the returned
+// func is called or ctx ends. q.mu is held.
+func (q *Queue) followLoad(ctx context.Context, e *expansion, model string) (unfollow func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	if reason := q.holdReason(model); model != "" && reason != nil {
+		q.wg.Go(func() {
+			FollowLoad(ctx, reason, func(why string) {
+				q.mu.Lock()
+				moved := why != "" && why != e.why && ctx.Err() == nil
+				if moved {
+					e.loading, e.why = model, why
+				}
+				q.mu.Unlock()
+				if moved {
+					q.wg.Go(q.releaseNext)
+				}
+			})
+		})
+	}
+	return cancel
 }
 
 // expanding reports whether a waiting job's request is still being rewritten ahead of its model.
@@ -580,7 +633,12 @@ func (q *Queue) rewriting(id int64) bool {
 
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
 func ownWork(job store.Job) bool {
-	return !job.Background() && (job.Provider == "" || job.Provider == store.ProviderRadiance)
+	return !job.Background() && onRadiance(job)
+}
+
+// onRadiance reports whether a job runs on Radiance rather than the cloud.
+func onRadiance(job store.Job) bool {
+	return job.Provider == "" || job.Provider == store.ProviderRadiance
 }
 
 // ownWorkInFlight reports whether anyone's own work on Radiance is in flight or deferred;
@@ -997,8 +1055,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				}
 			}
 			if err == nil {
-				reporter = &Reporter{queue: q, run: active, batch: batch}
+				reporter = &Reporter{queue: q, run: active, batch: batch, look: make(chan struct{}, 1)}
 				job.Member = active.member
+				if onRadiance(job) {
+					slog.Info("Generation job goes to Radiance", "id", job.ID, "model", cmp.Or(job.Member, job.Model), "trace", radiance.Trace(ctx))
+				}
 				err = q.runWithin(ctx, active, provider, job, reporter)
 			}
 		}
@@ -1103,7 +1164,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.mu.Unlock()
 		return q.ctx.Err()
 	}
-	slog.Warn("generation job failed", "id", job.ID, "error", err)
+	slog.Warn("generation job failed", "id", job.ID, "trace", radiance.Trace(ctx), "error", err)
 	job.Status, job.ErrorDetail, job.Temporary = "failed", radiance.Truncate(err.Error(), 2000), !permanent(err)
 	job.Error, job.ErrorCode = userJobError(err)
 	return q.fail(active, job, err)

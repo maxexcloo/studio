@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,12 +115,21 @@ func (a API) fleetPerformance(ctx context.Context) []FleetPerformance {
 	return rows
 }
 
-// Card is one of Radiance's accelerators, its memory and whether requests are waiting for room.
+// Card is one of Radiance's accelerators, its memory, whether requests are waiting for room and the
+// models holding memory on it or that Radiance is moving on or off the cards.
 type Card struct {
-	Card       int   `json:"card"`
-	FreeBytes  int64 `json:"freeBytes"`
-	TotalBytes int64 `json:"totalBytes,omitempty"`
-	Waiting    int   `json:"waiting,omitempty"`
+	Card       int         `json:"card"`
+	FreeBytes  int64       `json:"freeBytes"`
+	TotalBytes int64       `json:"totalBytes,omitempty"`
+	Waiting    int         `json:"waiting,omitempty"`
+	Models     []CardModel `json:"models,omitempty"`
+}
+
+// CardModel is what a model holds on one card and what Radiance is doing with it, such as restoring.
+type CardModel struct {
+	Model string `json:"model"`
+	Bytes int64  `json:"bytes,omitempty"`
+	Doing string `json:"doing,omitempty"`
 }
 
 // cards answers each accelerator's memory and fleet wait pressure for Administration › Workers,
@@ -144,7 +154,13 @@ func (a API) cards(ctx context.Context, account store.Account, _ plugin.None) ([
 			}
 		}
 		for _, c := range fleet.Cards {
-			cards = append(cards, Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes, Waiting: waiting})
+			card := Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes, Waiting: waiting}
+			for _, m := range fleet.Models {
+				if held := m.VRAMByCard[strconv.Itoa(c.Card)]; held > 0 || m.Doing != "" {
+					card.Models = append(card.Models, CardModel{m.ID, held, m.Doing})
+				}
+			}
+			cards = append(cards, card)
 		}
 	}
 	return cards, nil

@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"log/slog"
@@ -17,7 +18,8 @@ const (
 	WaitingForWork   = "Waiting for Other Work to Finish"
 )
 
-// hold is why a waiting job isn't sent yet: the model it waits on, to load or to finish, else why.
+// hold is why a waiting job isn't sent yet: the model it waits on, to load (why saying how far that
+// is, once known) or to finish, else why.
 // soon is one that a release already on its way decides again, so the job shows nothing for it.
 type hold struct {
 	model string
@@ -73,7 +75,7 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 			return &hold{model: job.Model}
 		}
 		if e := q.expansions[job.ID]; e.loading != "" {
-			return &hold{model: e.loading, loads: true}
+			return &hold{model: e.loading, loads: true, why: e.why}
 		}
 		return &hold{why: PreparingPrompt}
 	}
@@ -117,7 +119,7 @@ func (q *Queue) says(h hold, account int64) string {
 	case !q.mayUse(account, h.model):
 		return WaitingForWork
 	case h.loads:
-		return "Waiting for " + q.modelName(h.model) + " to load"
+		return cmp.Or(h.why, "Waiting for "+q.modelName(h.model)+" to load")
 	}
 	return "Waiting for " + q.modelName(h.model) + " to finish"
 }

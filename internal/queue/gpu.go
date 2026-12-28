@@ -289,6 +289,18 @@ type fleetPreloader interface {
 	invalidateFleet()
 }
 
+// holdReason is HoldReason for model on the queue's own Radiance, nil without one.
+func (q *Queue) holdReason(model string) func(context.Context) (why, failure string) {
+	for _, provider := range q.providers {
+		if p, ok := provider.(interface {
+			holdReason(*store.Store, string) func(context.Context) (string, string)
+		}); ok {
+			return p.holdReason(q.db, model)
+		}
+	}
+	return nil
+}
+
 func (q *Queue) invalidateFleet() {
 	for _, provider := range q.providers {
 		if fp, ok := provider.(fleetPreloader); ok {

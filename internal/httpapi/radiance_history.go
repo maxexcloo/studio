@@ -61,9 +61,11 @@ type RadianceHistoryCard struct {
 
 // RadianceHistoryModel is one fleet model's live state and memory footprint.
 type RadianceHistoryModel struct {
-	ID          string  `json:"id"`
-	ModelName   string  `json:"modelName"`
-	State       string  `json:"state"`
+	ID        string `json:"id"`
+	ModelName string `json:"modelName"`
+	State     string `json:"state"`
+	// Doing is what Radiance is doing with the model now, such as restoring.
+	Doing       string  `json:"doing,omitempty"`
 	Cards       []int   `json:"cards,omitempty"`
 	VRAMBytes   int64   `json:"vramBytes,omitempty"`
 	HostBytes   int64   `json:"hostBytes,omitempty"`
@@ -225,6 +227,7 @@ func mapHistoryFleet(f *radiance.HistoryFleet, nameOf func(string) string) *Radi
 			ID:          m.ID,
 			ModelName:   nameOf(m.ID),
 			State:       m.State,
+			Doing:       m.Doing,
 			Cards:       m.Cards,
 			VRAMBytes:   vram,
 			HostBytes:   m.HostBytes + m.HostPinnedBytes,
@@ -269,11 +272,17 @@ func fleetSnapshotFallback(fleet radiance.Fleet, nameOf func(string) string) *Ra
 		if m.Adapter {
 			continue
 		}
+		// A Radiance that doesn't say what each card holds gives only a loaded model's charge.
+		vram := m.VRAM()
+		if m.VRAMByCard == nil && m.State == "resident" {
+			vram = m.Charge * int64(max(m.TP, 1))
+		}
 		models = append(models, RadianceHistoryModel{
 			ID:          m.ID,
 			ModelName:   nameOf(m.ID),
 			State:       m.State,
-			VRAMBytes:   m.Charge * int64(max(m.TP, 1)),
+			Doing:       m.Doing,
+			VRAMBytes:   vram,
 			InFlight:    m.InFlight,
 			Waiting:     m.Waiting,
 			LoadSeconds: m.LoadSeconds,

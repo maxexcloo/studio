@@ -57,6 +57,18 @@ export default function Workers() {
           (m.state === "resident" || m.state === "loading"),
       )
       .toSorted(byName);
+  /** A model's state, being restored apart from loading, and the GPU memory it holds. */
+  const holds = (id: string, state: string) => {
+    const on = (cards.data ?? []).flatMap((c) => c.models?.filter((m) => m.model === id) ?? []);
+    const bytes = on.reduce((sum, m) => sum + (m.bytes ?? 0), 0);
+    const doing =
+      state === "resident"
+        ? "Loaded"
+        : on.some((m) => m.doing === "restoring")
+          ? "Restoring"
+          : "Loading";
+    return bytes ? `${doing} · ${gib(bytes / 2 ** 30)}` : doing;
+  };
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (
@@ -155,11 +167,7 @@ export default function Workers() {
                 </Row>
                 <For each={inUse(s().id)} keyed={(m) => m.id}>
                   {(m) => (
-                    <Row
-                      class="pl-4"
-                      label={modelName(m().id)}
-                      hint={m().state === "loading" ? "Loading" : "Loaded"}
-                    >
+                    <Row class="pl-4" label={modelName(m().id)} hint={holds(m().id, m().state)}>
                       <Show
                         when={m().state === "resident"}
                         fallback={

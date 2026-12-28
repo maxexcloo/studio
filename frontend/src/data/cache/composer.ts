@@ -4,6 +4,7 @@ import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../../api/client.ts";
 import type { StudioEvent } from "../../api/types.gen.ts";
+import { noteModelWait } from "../model-wait.ts";
 import { invalidate } from "./lists.ts";
 import { queryOptions } from "./options.ts";
 import { keys } from "./queries.ts";
@@ -54,6 +55,9 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
     // A model starting to load changes its state in the model list.
     case "model.loading":
       invalidate(client, { queryKey: keys.models });
+      break;
+    case "model.waiting":
+      noteModelWait(event.payload);
       break;
   }
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -98,8 +99,12 @@ func (p imageProvider) invalidateFleet() {
 	p.client.InvalidateFleet()
 }
 
+func (p imageProvider) holdReason(db *store.Store, model string) func(context.Context) (string, string) {
+	return HoldReason(p.client, db, model)
+}
+
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
-// member of its pool while none is resident, loading, waiting for room or failed to load; empty
+// member of its pool while none is resident, loading, being restored, waiting for room or failed to load; empty
 // while it only waits its turn. failure is what the run fails with if the load keeps failing,
 // empty unless Radiance's last try to load the model failed.
 func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
@@ -116,8 +121,11 @@ func HoldReason(client *radiance.Client, db *store.Store, model string) func(con
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress), ""
+				return loadLine(radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]), m), ""
 			case "waiting":
+				if m.WaitingFor == "host memory" {
+					return WaitingForMemory, ""
+				}
 				return WaitingForCard, ""
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
@@ -132,6 +140,44 @@ func HoldReason(client *radiance.Client, db *store.Store, model string) func(con
 			}
 		}
 		return "", ""
+	}
+}
+
+// loadLine says Radiance is loading model m, named name, or restoring it from where it was parked:
+// how far that has got, else how long its last one took.
+func loadLine(name string, m radiance.FleetModel) string {
+	line, last := "Loading "+name, m.LoadSeconds
+	if m.Doing == "restoring" {
+		line, last = "Restoring "+name, m.RestoreSeconds
+	}
+	if detail := loadDetail(m.LoadProgress); detail != "" {
+		return line + detail
+	}
+	switch seconds := math.Round(last); {
+	case last <= 0:
+		return line
+	case seconds < 60:
+		return fmt.Sprintf("%s · Usually %.0f s", line, max(1, seconds))
+	}
+	return fmt.Sprintf("%s · Usually %.0f min", line, math.Round(last/60))
+}
+
+// FollowLoad gives show what reason says holds a request, empty for nothing, at once and every
+// LoadPoll until ctx ends.
+func FollowLoad(ctx context.Context, reason func(context.Context) (why, failure string), show func(why string)) {
+	ticker := time.NewTicker(LoadPoll)
+	defer ticker.Stop()
+	for {
+		why, _ := reason(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		show(why)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }
 
@@ -185,7 +231,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	reporter.Submitted()
 	ctx = radiance.WithLoading(ctx, func(loading string) {
 		reporter.Loading(loading)
-		_ = reporter.hold("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
+		reporter.loads("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
 	})
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })

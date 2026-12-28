@@ -1,5 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
+import { modelWait } from "../../data/model-wait";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { touchOnly } from "../../lib/viewport";
 import { likePrompt } from "../../queries/composer";
@@ -24,7 +25,7 @@ export const changePrompt = (text: string) => {
 /** A status line's action, overhanging the line rather than heightening it. */
 const ACTION = "-my-2 -mr-2 shrink-0";
 
-/** The assistant at work, with Stop, or the change it proposed, with Undo and post-generation review suggestions. */
+/** The assistant at work, or the model it waits on, with Stop, or the change it proposed, with Undo and post-generation review suggestions. */
 export function AssistStatus(props: { class: string }) {
   return (
     <Show when={proposal() || busy()}>
@@ -42,7 +43,7 @@ export function AssistStatus(props: { class: string }) {
             }
           >
             <Spinner />
-            <span class="min-w-0 flex-1 truncate">{busy()}</span>
+            <span class="min-w-0 flex-1 truncate">{modelWait() || busy()}</span>
             <Button variant="ghost" size="sm" onClick={stopAssistance} class={ACTION}>
               Stop
             </Button>

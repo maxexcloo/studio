@@ -20,6 +20,20 @@ var (
 	errCold = fmt.Errorf("the text model isn't loaded: %w", context.DeadlineExceeded)
 )
 
+type askedKey struct{}
+
+// WithAsked has chat calls made with ctx call asked with the model as each is sent to Radiance, which
+// says it is loading the model only a keepalive (10 seconds) later.
+func WithAsked(ctx context.Context, asked func(model string)) context.Context {
+	return context.WithValue(ctx, askedKey{}, asked)
+}
+
+func asked(ctx context.Context, model string) {
+	if f, _ := ctx.Value(askedKey{}).(func(string)); f != nil {
+		f(model)
+	}
+}
+
 type begunKey struct{}
 
 // WithBegun has chat calls made with ctx call begun as each reply's first words, reasoning or tool

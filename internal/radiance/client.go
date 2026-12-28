@@ -358,6 +358,9 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	if c.upstream == "" {
+		req.Header.Set("traceparent", traceparent(ctx))
+	}
 	client := c.http
 	if ctx.Value(patientKey{}) != nil {
 		client = c.patient

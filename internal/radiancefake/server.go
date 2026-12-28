@@ -97,7 +97,7 @@ func sample(files fs.FS, prompt, ext string) []byte {
 func WithFleet(fleet *Fleet) http.Handler { return serve(nil, fleet, nil) }
 
 // Cold serves the fixtures with ChatModel cold: the first chat asks Radiance to load it, which takes
-// load. Meanwhile its card says loading, and a streamed chat gets its event stream at once with a
+// load. Meanwhile its card and the fleet say loading, and a streamed chat gets its event stream at once with a
 // keepalive comment every keepalive, as Radiance's router sends.
 func Cold(load, keepalive time.Duration) http.Handler {
 	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})}, &Fleet{}, nil)
@@ -115,6 +115,7 @@ func Counted(h http.Handler) (http.Handler, *atomic.Int32) {
 }
 
 func serve(chatLoad *loader, fleet *Fleet, samples fs.FS) http.Handler {
+	fleet.chat = chatLoad
 	videos := &videoJobs{jobs: map[string]video{}, samples: samples}
 	adapters := &adapterCatalogue{names: map[string]string{Adapter: imageBase, OtherAdapter: coldBase}}
 	mux := http.NewServeMux()

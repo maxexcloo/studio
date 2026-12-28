@@ -350,7 +350,7 @@ func resends(ctx context.Context, model string, err error) bool {
 	if !MadeWay(err) || InBackground(ctx) || ctx.Err() != nil {
 		return false
 	}
-	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "model", model)
+	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "trace", Trace(ctx), "model", model)
 	return true
 }
 
@@ -359,6 +359,9 @@ var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 // stream runs a streamed chat completion and records how it ran.
 func (c *Client) stream(ctx context.Context, model string, payload []byte, delta func(string)) (ChatMessage, error) {
 	t := timing{start: time.Now()}
+	if c.upstream == "" {
+		asked(ctx, model)
+	}
 	reply, err := c.read(ctx, payload, delta, &t)
 	c.sample(ctx, model, Job(ctx), t, err)
 	return reply, err

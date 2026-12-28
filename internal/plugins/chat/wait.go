@@ -67,11 +67,20 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 	name := s.modelName(ctx, c.Model)
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
+	look := make(chan struct{}, 1)
 	ctx = radiance.WithLoading(ctx, func(model string) {
 		if shown != nil {
 			shown(model)
 		}
-		begins.before(func() { s.wait(account, c.ID, loadingLine(name)) })
+		begins.before(func() {
+			if !s.showsLoad(c.ID, name) {
+				s.wait(account, c.ID, loadingLine(name))
+			}
+		})
+		select {
+		case look <- struct{}{}:
+		default:
+		}
 	})
 	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
@@ -79,10 +88,11 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		attempt, stop := context.WithCancelCause(ctx)
 		done := make(chan struct{})
 		var watch sync.WaitGroup
-		// check asks Radiance's fleet why it holds the reply, as soon as it is sent and every holdPoll.
-		check := func() bool {
+		// check asks Radiance's fleet why it holds the reply, as soon as it is sent, as Radiance says it
+		// loads the model and every holdPoll, or LoadPoll while there is a reason.
+		check := func() (held, goes bool) {
 			if begins.hasBegun() {
-				return false
+				return false, false
 			}
 			why, _ := reason(attempt)
 			ended := false
@@ -95,16 +105,23 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 					stop(s.held(c.ID))
 				}
 			})
-			return waits && !ended
+			return why != "", waits && !ended
 		}
 		watch.Go(func() {
-			ticker := time.NewTicker(holdPoll)
-			defer ticker.Stop()
-			for check() {
+			for {
+				held, goes := check()
+				if !goes {
+					return
+				}
+				next := holdPoll
+				if held {
+					next = min(next, queue.LoadPoll)
+				}
 				select {
 				case <-done:
 					return
-				case <-ticker.C:
+				case <-look:
+				case <-time.After(next):
 				}
 			}
 		})
@@ -135,7 +152,7 @@ func (s *service) waitForMemory(ctx context.Context, account int64, c Conversati
 		return err
 	}
 	s.wait(account, c.ID, queue.WaitingForCard)
-	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "error", err)
+	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "trace", radiance.Trace(ctx), "error", err)
 	select {
 	case <-ctx.Done():
 		return context.Cause(ctx)
@@ -162,7 +179,7 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 	defer cancel()
 	for {
 		s.wait(account, c.ID, opening)
-		tokens, err := s.Radiance.InputTokens(counting, c.Model, messages, tools)
+		tokens, err := s.countWhileHeld(counting, account, c, messages, tools)
 		if err == nil {
 			return tokens, nil
 		}
@@ -179,6 +196,23 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 		}
 		return 0, err
 	}
+}
+
+// countWhileHeld counts as inputTokens does, showing meanwhile why Radiance holds the count.
+func (s *service) countWhileHeld(ctx context.Context, account int64, c Conversation, messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
+	following, stop := context.WithCancel(ctx)
+	var follow sync.WaitGroup
+	defer follow.Wait()
+	defer stop()
+	follow.Go(func() {
+		name := s.modelName(following, c.Model)
+		queue.FollowLoad(following, queue.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
+			if why != "" {
+				s.wait(account, c.ID, named(why, name))
+			}
+		})
+	})
+	return s.Radiance.InputTokens(ctx, c.Model, messages, tools)
 }
 
 // pausedLine is a reply cut short because its model made way for another, until that model is back.
@@ -209,16 +243,26 @@ func writingPrompts(done, total int) string {
 	return "Writing prompts"
 }
 
-// named is a reason Radiance's fleet gives, with a loading model named name, as the picker names
-// it: a pool's member loads under the pool's name.
+// named is a reason Radiance's fleet gives, with a model it loads or restores named name, as the
+// picker names it: a pool's member loads under the pool's name.
 func named(why, name string) string {
-	if !strings.HasPrefix(why, "Loading ") {
+	verb, _, _ := strings.Cut(why, " ")
+	if verb != "Loading" && verb != "Restoring" {
 		return why
 	}
 	if _, detail, ok := strings.Cut(why, " · "); ok {
-		return loadingLine(name) + " · " + detail
+		name += " · " + detail
 	}
-	return loadingLine(name)
+	return verb + " " + name
+}
+
+// showsLoad reports whether the conversation already shows the model named name loading or being
+// restored, perhaps with how far that is.
+func (s *service) showsLoad(id, name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	why := s.waiting[id]
+	return why != "" && why == named(why, name) && why != queue.WaitingForCard && why != queue.WaitingForMemory
 }
 
 // modelName names the Radiance model id as the picker does, or by its ID read as words when

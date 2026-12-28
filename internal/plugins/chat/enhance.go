@@ -147,7 +147,7 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 			if ctx.Err() != nil {
 				return err
 			}
-			slog.Warn("Enhance failed", "job", job.ID, "style", style, "error", err)
+			slog.Warn("Enhance failed", "job", job.ID, "style", style, "trace", radiance.Trace(ctx), "error", err)
 			return unenhanced(err)
 		}
 		s.enhanced.mu.Lock()

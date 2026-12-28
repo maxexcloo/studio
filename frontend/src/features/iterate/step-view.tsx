@@ -13,6 +13,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { modelWait } from "../../data/model-wait";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { usePreviews } from "../../queries/jobs";
@@ -34,6 +35,7 @@ import { writer } from "./trail";
 
 const status = (step: Step) => {
   const made = step.items.length;
+  if (step.writing && modelWait()) return modelWait();
   if (step.waiting.length) return `${made} of ${made + step.waiting.length}`;
   if (step.jobs.length && step.jobs.every((job) => job.status === "failed")) return "Failed";
   return step.jobs.some((job) => job.status === "cancelled") ? "Stopped" : "";
