@@ -1293,8 +1293,9 @@ func (b builder) bridge() (card, error) {
 	if len(keyframes) == 0 {
 		return card{}, nil
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
-		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
+	// CROSS JOIN keeps the order, as SQLite otherwise walks the account's media for each card.
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c CROSS JOIN dream_members dm ON dm.card_id=c.id
+		CROSS JOIN media m ON m.id=dm.media_id CROSS JOIN media x ON x.id=c.source_id
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
 		AND `+unanimated("m.id")+` AND `+unanimated("x.id")+`

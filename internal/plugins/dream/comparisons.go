@@ -123,11 +123,20 @@ func names(stack []lora) []string {
 	return out
 }
 
+// madeFrom is SQL for the IDs of the items made from the one whose ID is in column, as its children
+// or by a job that refers to it. Read from that side, it walks none of the account's other items. Its
+// aliases must differ from the queries' own, or column would name them.
+func madeFrom(column string) string {
+	return `(SELECT id FROM media WHERE parent_id=` + column + ` UNION ALL
+		SELECT made.id FROM job_references jr JOIN media made ON made.job_id=jr.job_id WHERE jr.media_id=` + column + `)`
+}
+
 // unanimated is SQL for whether the image whose ID is in column was never animated: no clip still
 // kept was made from it, and no Dream card that stands animates it. ?1 is the account.
 func unanimated(column string) string {
-	return `(NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=` + column + ` OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=` + column + `)))
-		AND NOT EXISTS(SELECT 1 FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.source='animate' AND c.status NOT IN ('withdrawn','failed') AND r.value=` + column + `))`
+	return `(NOT EXISTS(SELECT 1 FROM media d WHERE d.id IN ` + madeFrom(column) + ` AND d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL)
+		AND ` + column + ` NOT IN (SELECT r.value FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.source='animate'
+			AND c.status NOT IN ('withdrawn','failed') AND r.value IS NOT NULL))`
 }
 
 // likedBases are the account's liked items of a kind that can start new work (an accepted result is
@@ -153,7 +162,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
-		(EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
+		(EXISTS(SELECT 1 FROM media d WHERE d.id IN `+madeFrom("m.id")+` AND d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame'))
 			OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))),
 		((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
 			OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
@@ -165,7 +174,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
 		AND (?2!='animate' OR `+unanimated("m.id")+`)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
-		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
+		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.id IN `+madeFrom("m.id")+` AND d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame'))
 				OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))) ASC,
 			EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?7) ASC,
 			((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
