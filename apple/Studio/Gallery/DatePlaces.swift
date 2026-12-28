@@ -48,14 +48,15 @@ struct DatePlaces: View {
           ContentUnavailableView("Nothing Here Yet", systemImage: "calendar")
         }
       }
+      .drawerGround()
       .navigationTitle("Go to Date")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { dismiss() } } }
       .task { await load() }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 360, height: 480)
     #endif

@@ -40,6 +40,7 @@ struct ReportView: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .disabled(item == nil)
       .safeAreaBar(edge: .bottom) {
         HStack(spacing: 12) {
@@ -63,6 +64,7 @@ struct ReportView: View {
         if item?.kind == "image", session.has(plugin: "chat") { sees = (try? await session.send(API.getChatModels()))?.vision == true }
       }
     }
+    .drawer()
     #if os(macOS)
       .frame(width: 440, height: 520)
     #endif

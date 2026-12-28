@@ -52,7 +52,7 @@ struct CharacterChooser: View {
         if !composer.holds(made), self.held.count < CharacterPicker.most { composer.toggle(made) }
         Task { await load() }
       }
-      .readableSheet().environment(session).environment(session.router)
+      .environment(session).environment(session.router)
     }
     .task { await load() }
   }

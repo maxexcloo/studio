@@ -30,6 +30,7 @@ struct ProjectPicker: View {
           }
         }
         .disabled(items.isEmpty)
+        .drawerGround()
       }
       .navigationTitle("Add to Project")
       #if os(iOS)
@@ -44,7 +45,7 @@ struct ProjectPicker: View {
         Button("Create") { Task { await create() } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
       }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 380, height: 420)
     #endif

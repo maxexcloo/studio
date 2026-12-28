@@ -36,6 +36,7 @@ struct JoinClips: View {
         .environment(\.editMode, .constant(.active))
         .navigationBarTitleDisplayMode(.inline)
       #endif
+      .drawerGround()
       .navigationTitle("Join Clips")
       .overlay { if clips.isEmpty { ProgressView() } }
       .toolbar {
@@ -49,9 +50,8 @@ struct JoinClips: View {
       let done = await session.perform { for id in ids { read.append(try await session.send(API.getMedia(id: id))) } }
       if done { clips = read } else { dismiss() }
     }
-    #if os(iOS)
-      .presentationDetents([.medium, .large])
-    #else
+    .drawer()
+    #if os(macOS)
       .frame(width: 420, height: 420)
     #endif
   }
