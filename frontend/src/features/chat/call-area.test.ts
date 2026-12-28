@@ -7,6 +7,7 @@ it("reads the part of a picture an edit keeps to, and none from any other call",
   expect(callArea("edit", JSON.stringify({ id: 7, change: "A hand", area }))).toEqual({
     id: 7,
     area,
+    change: "A hand",
   });
   expect(callArea("edit", JSON.stringify({ id: 7, change: "Make it night" }))).toBeUndefined();
   expect(callArea("edit", JSON.stringify({ id: 7, area: { left: 1 } }))).toBeUndefined();

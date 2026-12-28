@@ -58,7 +58,7 @@ export type MaskEditor = {
  * A canvas over the picture: Select Subject when Radiance has a mask model, Paint (B) and Erase (E)
  * with a brush ([ and ] size it), Hand (H), held Space, the middle button or a sideways swipe to
  * pan, pinch, wheel or Zoom Out and Zoom In to zoom, Reset View (0), Invert, Undo and Redo (Mod+Z,
- * Mod+Shift+Z or Mod+Y) and Clear (Delete).
+ * Mod+Shift+Z or Mod+Y) and Clear (Delete). `--mask-height` caps the picture where a dialog holds more.
  */
 export function Editor(props: {
   id: number;
@@ -326,7 +326,8 @@ export function Editor(props: {
         class="relative mx-auto w-fit overflow-hidden rounded-md"
         style={{
           width:
-            known() && `min(100%, ${known()!.width}px, 55vh * ${known()!.width / known()!.height})`,
+            known() &&
+            `min(100%, ${known()!.width}px, var(--mask-height, 55vh) * ${known()!.width / known()!.height})`,
         }}
         onWheel={(e) => {
           e.preventDefault();
@@ -347,7 +348,7 @@ export function Editor(props: {
           <img
             src={src()}
             alt="Picture to edit"
-            class={["block max-h-[55vh] max-w-full", { "w-full": !!known() }]}
+            class={["block max-h-(--mask-height,55vh) max-w-full", { "w-full": !!known() }]}
             style={
               known() && {
                 "aspect-ratio": `${known()!.width} / ${known()!.height}`,

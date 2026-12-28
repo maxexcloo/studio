@@ -67,7 +67,8 @@ export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<bo
         </DialogFooter>
       }
     >
-      <div class="space-y-3">
+      {/* The picture leaves room for both fields, so all there is to check shows at once. */}
+      <div class="space-y-3 [--mask-height:max(14rem,calc(100vh-33rem))]">
         <form
           class="flex items-end gap-2"
           onSubmit={(e) => {

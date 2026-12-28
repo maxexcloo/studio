@@ -143,6 +143,7 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
   const title = () =>
     (tools.isSuccess ? tools.data?.[props.call.function.name]?.title : undefined) ??
     toolTitle(props.call.function.name);
+  const place = createMemo(() => callArea(props.call.function.name, props.call.function.arguments));
   const outside = () => props.call.function.name.includes("__");
   const busy = () => sending() || allow.isPending;
   const run = (always: boolean) =>
@@ -150,10 +151,8 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
   return (
     <div class="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
       <p class="font-medium">{title()}</p>
-      <Show when={callArea(props.call.function.name, props.call.function.arguments)}>
-        {(at) => <Place id={at().id} area={at().area} />}
-      </Show>
-      <Show when={toolLine(props.call.function.arguments)}>
+      <Show when={place()}>{(at) => <Place id={at().id} area={at().area} />}</Show>
+      <Show when={place()?.change || toolLine(props.call.function.arguments)}>
         {(line) => <p class="text-xs break-words text-muted">{line()}</p>}
       </Show>
       <Show when={props.answerable}>

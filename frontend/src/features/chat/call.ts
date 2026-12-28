@@ -92,13 +92,13 @@ const promptKey = (name: string, a: Args) =>
 export const askedBy = (name: string, json: string | undefined) =>
   name === "ask" ? text(parse(json).question).trim() : "";
 
-/** The picture and the part of it an edit keeps to, for a call that names one. */
+/** The picture, the part of it an edit keeps to and what that will show, for a call that names one. */
 export function callArea(name: string, json: string | undefined) {
   const a = parse(json);
   if (name !== "edit" || typeof a.id !== "number" || !isRecord(a.area)) return undefined;
   const { left, top, right, bottom } = a.area as Record<string, unknown>;
   return [left, top, right, bottom].every((v) => typeof v === "number")
-    ? { id: a.id, area: a.area as ChatArea }
+    ? { id: a.id, area: a.area as ChatArea, change: text(a.change) }
     : undefined;
 }
 
