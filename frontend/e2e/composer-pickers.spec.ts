@@ -206,13 +206,16 @@ test("Recipes in the LoRA picker puts a recipe's LoRAs alone in place of the dra
   await page.getByRole("menuitem", { name: `More in ${whole}`, exact: true }).click();
   await page.getByRole("menuitem", { name: /^LoRAs Only/ }).click();
   await expect(stack.getByRole("listitem")).toHaveCount(2);
-  await expect(chip(page, /Fixture/).first()).toHaveText(model!);
   await openRecipes();
   const row = page.getByRole("menuitem", { name: new RegExp(`^${any}`) }).first();
   await expect(row).toHaveAccessibleDescription("1 of 2 fit this model.");
   await row.click();
   await expect(stack.getByRole("listitem")).toHaveCount(1);
   await expect(stack).toContainText("Film Grain");
+  // A phone's sheet covers the chips until it closes.
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(chip(page, /Fixture/).first()).toHaveText(model!);
 });
 
 test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({
