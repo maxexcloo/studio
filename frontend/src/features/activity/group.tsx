@@ -219,7 +219,14 @@ export function RunGroup(props: {
           />
         </button>
         <div class="flex min-w-0 grow flex-col text-xs leading-snug font-medium">
-          <Show when={thread()} fallback={<span class="truncate">{what()}</span>}>
+          <Show
+            when={thread()}
+            fallback={
+              <span class="truncate" title={what()}>
+                {what()}
+              </span>
+            }
+          >
             {(t) => (
               <a
                 href={t().href}
@@ -234,17 +241,15 @@ export function RunGroup(props: {
           </Show>
           <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
         </div>
-        <div class="relative flex shrink-0 items-center">
-          <Show when={desktop()}>
-            <MoveButtons label="Run" move={props.move} />
-          </Show>
-          <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+        <div class="relative flex shrink-0 items-center gap-3">
+          <div class="flex items-center empty:hidden">
+            <Show when={desktop()}>
+              <MoveButtons label="Run" move={props.move} />
+            </Show>
+            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+          </div>
           <Show when={menuItems().length}>
-            <Menu
-              label="More"
-              trigger={(p) => <MoreButton {...p} size="sm" />}
-              items={menuItems()}
-            />
+            <Menu label="More" trigger={(p) => <MoreButton {...p} />} items={menuItems()} />
           </Show>
         </div>
       </div>

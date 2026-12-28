@@ -22,9 +22,10 @@ const Count = (props: { of: number }) => (
   </>
 );
 
+/** A header's arrows and grip; a touch screen's taller grip takes the header's own padding. */
 const Moves = (props: { label: string; drag?: Drag; move?: MoveActions }) => (
   <Show when={props.move}>
-    <div class="flex shrink-0 items-center">
+    <div class="-my-2 flex shrink-0 items-center">
       <MoveButtons label={props.label} move={props.move} />
       <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
     </div>
@@ -97,8 +98,8 @@ export function SectionBox(props: {
       }
       action={
         <>
-          <Moves label={name()} drag={props.drag} move={props.move} />
           {props.action}
+          <Moves label={name()} drag={props.drag} move={props.move} />
         </>
       }
     >
