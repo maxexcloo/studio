@@ -46,11 +46,14 @@ export const redLast = (items: MenuItem[]): MenuItem[] => {
   });
 };
 
-/** A–Z by label or name; a greyed status line, such as Loading…, stays last. */
+/**
+ * A–Z by label or name, or by `slot` where the label changes as it is used, so its row never moves; a greyed status line, such as Loading…, stays last.
+ */
 export const byLabel = <
   T extends {
     label?: string;
     name?: string;
+    slot?: string;
     disabled?: boolean;
     onSelect?: unknown;
     items?: unknown;
@@ -58,7 +61,7 @@ export const byLabel = <
 >(
   list: T[],
 ) => {
-  const key = (x: T) => x.label ?? x.name ?? "";
+  const key = (x: T) => x.slot ?? x.label ?? x.name ?? "";
   const status = (x: T) => !!x.disabled && !x.onSelect && !x.items;
   return [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(key(a), key(b)));
 };

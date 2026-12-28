@@ -81,6 +81,7 @@ export function mediaImports(
     item.mediaId
       ? {
           label: "Show in Gallery",
+          slot: "Import",
           icon: Images,
           run: () => handoff.inGallery(item),
         }
@@ -349,6 +350,7 @@ function modelMain(
     return on.admin
       ? {
           label: "Show in Library",
+          slot: "Install",
           icon: Library,
           run: () => on.handoff.inLibrary(here),
         }
@@ -356,6 +358,7 @@ function modelMain(
   if (v.earlyAccess || !on.installs || !installable(m.type)) return undefined;
   return {
     label: old ? "Update" : "Install",
+    slot: "Install",
     icon: Download,
     run: () => on.install(old ? { id: v.id, replaces: old.libraryId! } : v.id),
   };
