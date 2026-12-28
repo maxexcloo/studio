@@ -227,13 +227,16 @@ func (l library) suggestFleet(ctx context.Context, a store.Account, in filePath)
 	if err != nil {
 		return suggestedEntry{}, plugin.DownloadError(err)
 	}
-	live, err := l.Radiance.FleetLoad(ctx)
-	if err != nil {
-		live = radiance.Fleet{}
-	}
+	return l.suggestEntry(ctx, listing.Files[i], entries), nil
+}
+
+// suggestEntry works out a model file's fleet entry from what its header and Radiance's cards say,
+// where each can be read.
+func (l library) suggestEntry(ctx context.Context, file agent.File, entries agent.Fleet) suggestedEntry {
+	live, _ := l.Radiance.FleetLoad(ctx)
 	var info *agent.ModelSizing
-	if sizing, err := l.Agent.Sizing(ctx, modelKind, listing.Files[i].ModelDir, listing.Files[i].Name); err == nil && sizing.WeightBytes > 0 {
+	if sizing, err := l.Agent.Sizing(ctx, modelKind, file.ModelDir, file.Name); err == nil && sizing.WeightBytes > 0 {
 		info = &sizing
 	}
-	return suggestFleetEntry(listing.Files[i], info, entries, live), nil
+	return suggestFleetEntry(file, info, entries, live)
 }

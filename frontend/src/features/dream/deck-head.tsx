@@ -21,6 +21,7 @@ import { familyOrder } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { LENGTHS } from "../gallery/filters";
+import { readyOf } from "./deck-empty";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import {
   activeFilters,
@@ -40,20 +41,16 @@ import {
   takeOff,
 } from "./state";
 
-export const KINDS = [
+const KINDS = [
+  { value: "", label: "All" },
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
 ] as const;
 
-/** Images or Videos, remembered, with each kind's live count in the menu and trigger. */
+/** Images or Videos, or All while a project's Show in Dream deals both, each with its live count. */
 export function KindMenu() {
   const count = useDreamCount();
   const deck = useDeckPage(() => prefs);
-  const perKind = (): Record<"image" | "video", number> | undefined => {
-    if (!count.isSuccess) return undefined;
-    return { image: count.data.image.ready, video: count.data.video.ready };
-  };
-  const kind = (): "image" | "video" => (prefs.kind === "video" ? "video" : "image");
   const shownCount = (): number | undefined => {
     if (activeFilters(prefs)) {
       if (!deck.isSuccess) return undefined;
@@ -63,25 +60,23 @@ export function KindMenu() {
       const back = revivedShown().filter((c) => !cards.some((x) => x.id === c.id)).length;
       return Math.max(0, base - gone + back);
     }
-    return perKind()?.[kind()];
+    return count.isSuccess ? readyOf(count.data) : undefined;
   };
-  const label = () => KINDS.find((k) => k.value === kind())!.label;
   return (
     <Menu
       label="Show"
       placement="bottom-start"
-      items={() => {
-        const totals = perKind();
-        return KINDS.map((k) => ({
+      items={() =>
+        KINDS.filter((k) => k.value || !prefs.kind).map((k) => ({
           label: k.label,
-          hint: totals ? String(totals[k.value]) : undefined,
-          checked: k.value === kind(),
+          hint: count.isSuccess ? String(readyOf(count.data, k.value)) : undefined,
+          checked: k.value === prefs.kind,
           onSelect: () => savePrefs({ kind: k.value }),
-        }));
-      }}
+        }))
+      }
       trigger={(p) => (
         <Button {...p} variant="ghost" menu class={[SHOW_TRIGGER, "shrink-0"]}>
-          <span class="truncate">{label()}</span>
+          <span class="truncate">{KINDS.find((k) => k.value === prefs.kind)!.label}</span>
           <Show when={shownCount() !== undefined}>
             <span class="shrink-0 font-normal text-muted tabular-nums">{shownCount()}</span>
           </Show>

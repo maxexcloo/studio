@@ -13,7 +13,7 @@ import (
 )
 
 // An export holds every record of its kind, which saved into another Studio, as Import Record… does,
-// exports the same there.
+// exports the same there, a record's review with it.
 func TestLibraryExportsWholeAndSavesElsewhere(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
@@ -36,13 +36,20 @@ func TestLibraryExportsWholeAndSavesElsewhere(t *testing.T) {
 	if err := library.Import(t.Context(), from.DB, many); err != nil {
 		t.Fatal(err)
 	}
+	for id, body := range map[string]string{
+		"ink-001": `{"name":"Ink 1","description":"Loose lines","data":{},"version":1,"review":true}`,
+		"ink-002": `{"name":"Ink 2","description":"Loose lines","data":{},"version":1,"review":true}`,
+	} {
+		apitest.Request(t, from, "PUT", "/api/library/items/loras/"+id, body, nil, 200).Body.Close()
+	}
+	apitest.Request(t, from, "PUT", "/api/library/items/loras/ink-002", `{"name":"Ink 2","description":"Bold lines","data":{},"version":2}`, nil, 200).Body.Close()
 	saved := read(from)
 	if len(saved) != len(many) {
 		t.Fatalf("the export holds %d of %d records", len(saved), len(many))
 	}
 	saved = saved[:5]
 	for _, e := range saved {
-		e.Version, e.Review = 0, e.Reviewed != nil
+		e.Version, e.Review = 0, e.Reviewed != nil && !e.Reviewed.Changed
 		body, err := json.Marshal(e)
 		if err != nil {
 			t.Fatal(err)
@@ -50,9 +57,14 @@ func TestLibraryExportsWholeAndSavesElsewhere(t *testing.T) {
 		apitest.Request(t, to, "PUT", "/api/library/items/loras/"+e.ID, string(body), nil, 201).Body.Close()
 	}
 	got := read(to)
+	for i, state := range []string{"Not Reviewed", "Reviewed", "Changed"} {
+		if r := got[i].Reviewed; (r != nil) != (i > 0) || r != nil && r.Changed != (i == 2) {
+			t.Fatalf("%s should still be %s: %+v", got[i].ID, state, r)
+		}
+	}
 	for _, list := range [][]library.Entry{got, saved} {
 		for i := range list {
-			list[i].Version, list[i].SavedAt = 0, 0
+			list[i].Version, list[i].SavedAt, list[i].Reviewed = 0, 0, nil
 		}
 	}
 	if !reflect.DeepEqual(got, saved) {

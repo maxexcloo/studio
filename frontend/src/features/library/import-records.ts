@@ -5,6 +5,7 @@ import { libraryKeys } from "../../data/cache/library";
 import { count } from "../../lib/format";
 import { isRecord } from "../../lib/is-record";
 import { queryClient } from "../../queries/client";
+import { saveItem } from "../../queries/library";
 import { confirmAction } from "../../ui/dialogs";
 import { toast } from "../../ui/toast";
 
@@ -47,16 +48,13 @@ export function compareRecords(records: LibraryEntry[], held: LibraryEntry[]) {
   };
 }
 
-/** Saves records one at a time, each keeping whether it was reviewed, and says how it went. */
+/** Saves records one at a time, a new one as reviewed as it was and one replaced Changed, and says how it went. */
 async function saveRecords(records: LibraryEntry[]) {
   const id = toast.loading(`Importing ${count(records.length, "Record")}…`);
   const failures: string[] = [];
   for (const e of records)
     try {
-      await api.request("PUT /api/library/items/{kind}/{id...}", {
-        params: { kind: e.kind, id: e.id },
-        body: { ...e, review: !!e.reviewed },
-      });
+      await saveItem({ ...e, review: e.version ? false : undefined });
     } catch (error) {
       failures.push(`${e.name}: ${error instanceof Error ? error.message : String(error)}`);
     }

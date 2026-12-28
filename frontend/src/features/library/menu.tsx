@@ -177,10 +177,7 @@ export function useRecordMenu() {
                 run: () => void remove.mutate(e).catch(() => {}),
               });
             void remove.mutate(e).then(
-              () =>
-                undoable(`Deleted ${e.name}`, () =>
-                  save.mutate({ ...e, version: 0, review: !!e.reviewed }),
-                ),
+              () => undoable(`Deleted ${e.name}`, () => save.mutate({ ...e, version: 0 })),
               () => {},
             );
           },

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -44,14 +43,5 @@ func (l library) install(ctx context.Context, a store.Account, in installForm) (
 	if directory == "" {
 		return agent.Download{}, plugin.ToolError{Message: "Say whether it is a LoRA or a model"}
 	}
-	// A Hugging Face page link names the same file as its download link.
-	if strings.EqualFold(link.Hostname(), "huggingface.co") {
-		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
-	}
-	name := ""
-	if path.Ext(link.Path) != "" {
-		name = path.Base(link.Path)
-	}
-	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: directory, ModelDir: in.ModelDir, Name: name})
-	return d, plugin.DownloadError(err)
+	return l.addFile(ctx, a, downloadForm{URL: strings.TrimSpace(in.Link), Directory: directory, ModelDir: in.ModelDir})
 }

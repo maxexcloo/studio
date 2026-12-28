@@ -32,8 +32,6 @@ const SORTS: SortChoice<Sort>[][] = [
   [{ value: "results", label: "Results", order: ["Most Results", "Fewest Results"] }],
 ];
 
-/** A count, or nothing for none. */
-
 /** The unit a column of times shares, by its longest: hours, minutes or seconds. */
 const unitOf = (ms: number) =>
   ms >= 7_200_000

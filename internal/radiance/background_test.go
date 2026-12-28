@@ -134,7 +134,7 @@ func TestEmbeddingsAndVisionWorkGoApart(t *testing.T) {
 		t.Fatalf("an embedding waited for vision work: %v", err)
 	}
 	embedding.InFlight = 1
-	if wait, why := b.check(t.Context(), Vision, "vision"); wait != 0 {
+	if wait, why, _ := b.check(t.Context(), Vision, "vision"); wait != 0 {
 		t.Fatalf("vision work waits because %q", why)
 	}
 	if err := b.Do(within, Vision, "vision", func(context.Context) error { return &HTTPError{Status: 503} }); !Busy(err) {
@@ -280,7 +280,7 @@ func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
 			return Fleet{Models: []FleetModel{{ID: "small", State: "cold"}, c.other}, Cards: []FleetCard{{}, {}}}, nil
 		}, c.window, 60)
 		b.now = func() time.Time { return time.Date(2026, 12, 6, c.hour, 0, 0, 0, time.UTC) }
-		if wait, why := b.check(t.Context(), c.work, "small"); (wait == 0) != c.goes {
+		if wait, why, _ := b.check(t.Context(), c.work, "small"); (wait == 0) != c.goes {
 			t.Errorf("%s: waits %v because %q", c.name, wait, why)
 		}
 	}
@@ -335,7 +335,7 @@ func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
 		b := NewBackground(func(context.Context) (Fleet, error) {
 			return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, other}}, nil
 		}, Window{}, 60)
-		if _, why := b.check(t.Context(), Embedding, "small"); why != strings.TrimSuffix("big is "+other.State+" for "+other.WaitingFor, " for ") {
+		if _, why, _ := b.check(t.Context(), Embedding, "small"); why != strings.TrimSuffix("big is "+other.State+" for "+other.WaitingFor, " for ") {
 			t.Errorf("waits because %q", why)
 		}
 	}
@@ -347,7 +347,7 @@ func TestBackgroundGoesPastAModelThatFailedToLoad(t *testing.T) {
 	b := NewBackground(func(context.Context) (Fleet, error) {
 		return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, {ID: "big", State: "failed", ErrorCode: "insufficient_memory", Waiting: 1}}}, nil
 	}, Window{}, 60)
-	if wait, why := b.check(t.Context(), Text, "small"); wait != 0 {
+	if wait, why, _ := b.check(t.Context(), Text, "small"); wait != 0 {
 		t.Fatalf("waits because %q", why)
 	}
 }
@@ -357,10 +357,10 @@ func TestBackgroundVisionWaitsWhileTargetModelRuns(t *testing.T) {
 	b := NewBackground(func(context.Context) (Fleet, error) {
 		return Fleet{Models: []FleetModel{{ID: "vision", State: "resident", InFlight: 1}}}, nil
 	}, Window{}, 60)
-	if wait, why := b.check(t.Context(), Vision, "vision"); wait == 0 || why != "vision is running" {
+	if wait, why, _ := b.check(t.Context(), Vision, "vision"); wait == 0 || why != "vision is running" {
 		t.Fatalf("vision did not yield to in-flight request: wait=%v why=%q", wait, why)
 	}
-	if wait, why := b.check(t.Context(), Text, "vision"); wait != 0 {
+	if wait, why, _ := b.check(t.Context(), Text, "vision"); wait != 0 {
 		t.Fatalf("text waited for in-flight request: wait=%v why=%q", wait, why)
 	}
 }
@@ -422,7 +422,7 @@ func TestBackgroundWakesImmediatelyAndIsolatesTextServer(t *testing.T) {
 			{ID: "vision", State: "resident", TextServer: true},
 		}}, nil
 	}, Window{}, 60)
-	if wait, why := b.check(t.Context(), Vision, "vision"); wait != 0 {
+	if wait, why, _ := b.check(t.Context(), Vision, "vision"); wait != 0 {
 		t.Fatalf("text-server vision waited on media-server activity: wait=%v why=%q", wait, why)
 	}
 
@@ -616,5 +616,29 @@ func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
 	b.SetHours(Captions, Window{From: 11 * time.Hour, To: 13 * time.Hour, Location: time.UTC})
 	if !b.Due(Captions) || b.Due(DreamReviews) {
 		t.Fatal("captions' own hours should apply to captions alone")
+	}
+}
+
+// A model that can't run at all is told apart from one waiting for another cause, so nothing waits
+// behind it.
+func TestCheckTellsAModelThatCannotRunFromOneThatWaits(t *testing.T) {
+	small := func(state string) []FleetModel { return []FleetModel{{ID: "small", State: state}} }
+	for name, c := range map[string]struct {
+		models []FleetModel
+		err    error
+		stuck  bool
+	}{
+		"failed":     {models: small("failed"), stuck: true},
+		"missing":    {models: []FleetModel{{ID: "other", State: "resident"}}, stuck: true},
+		"unreadable": {err: errors.New("connection refused"), stuck: true},
+		"cold":       {models: small("cold")},
+		"loading":    {models: small("loading")},
+		// The words end as a failed model's do, but it is only what another model waits for.
+		"another": {models: append(small("resident"), FleetModel{ID: "big", State: "waiting", WaitingFor: "one that is failed"})},
+	} {
+		b := NewBackground(func(context.Context) (Fleet, error) { return Fleet{Models: c.models}, c.err }, Window{}, 6000)
+		if wait, why, stuck := b.check(t.Context(), Text, "small"); wait == 0 || why == "" || stuck != c.stuck {
+			t.Errorf("%s: waits %v for %q, stuck %v", name, wait, why, stuck)
+		}
 	}
 }

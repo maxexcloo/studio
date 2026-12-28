@@ -231,7 +231,7 @@ export const useDuplicates = (kind: () => string) =>
 
 /**
  * What an administrator saves by hand keeps a reviewed record so; one waiting, never reviewed or
- * changed since, stays waiting until it is read in the Library.
+ * changed since, stays waiting until it is read in the Library. An import or Undo Delete does the same.
  */
 const keptReviewed = (item: Pick<LibraryEntry, "reviewed">) =>
   !!item.reviewed && !item.reviewed.changed;

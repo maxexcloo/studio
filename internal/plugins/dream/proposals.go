@@ -887,7 +887,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 			prompt := prompts.Lines("Score how well this image meets the brief from 1 (misses it) to 10 (meets it).",
 				prompts.JSON(`{"score": 7, "note": "<one short line on what misses or works>"}`),
 				prompts.Data("the brief below")) + "\n" + strings.Join(b.lines(), "\n")
-			text, err = s.Radiance.Vision(radiance.WithJSONObject(ctx), s.Models.Vision, prompt, []string{image})
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), s.Models.Vision, prompt, []string{image})
 			return err
 		})
 	}

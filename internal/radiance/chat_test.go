@@ -33,7 +33,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 	defer silent.Close()
 	client = New(silent.URL, "fixture-key")
 	client.Silence = 50 * time.Millisecond
-	if _, err := client.Vision(context.Background(), radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}); err != errSilent {
+	if _, err := client.VisionReply(context.Background(), radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}); err != errSilent {
 		t.Fatalf("a silent load: %v", err)
 	}
 }
@@ -196,7 +196,7 @@ func TestChatAsksAgainOnceAfterItsModelMadeWay(t *testing.T) {
 					reply, err := New(server.URL, "").Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil)
 					return reply.Content, err
 				},
-				"Vision": func() (string, error) { return New(server.URL, "").Vision(ctx, "m", "Describe this.", nil) },
+				"Vision": func() (string, error) { return New(server.URL, "").VisionReply(ctx, "m", "Describe this.", nil) },
 			}
 			for kind, ask := range ask {
 				calls = 0

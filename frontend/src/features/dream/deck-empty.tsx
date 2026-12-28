@@ -7,9 +7,11 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { prefs, savePrefs } from "./deck-prefs";
 import { activeFilters } from "./state";
 
-/** Ready cards Studio counts among those the deck shows for its kind. */
-export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
-  count[prefs.kind === "video" ? "video" : "image"].ready;
+/** Ready cards Studio counts of a kind, or of both (`""`), the deck's own by default. */
+export const readyOf = (
+  { image, video }: ReturnType<typeof useDreamCount>["data"],
+  kind = prefs.kind,
+) => (kind === "video" ? 0 : image.ready) + (kind === "image" ? 0 : video.ready);
 
 /**
  * An empty deck says that there are no more results (or no matches while filtered), when more come if
@@ -20,14 +22,14 @@ export function DeckEmpty() {
   const count = useDreamCount();
   const filtered = () => activeFilters(prefs) > 0;
   const state = useDreamState();
-  const kind = () => (prefs.kind === "video" ? "video" : "image");
   const other = () => (prefs.kind === "video" ? "image" : "video");
-  const label = () => (prefs.kind === "video" ? "Videos" : "Images");
-  const limited = () => {
-    const today = state.data[kind()];
-    return !state.data.paused && today.limit > 0 && today.used >= today.limit;
-  };
-  const waiting = () => count.data[other()].ready;
+  const label = () => (prefs.kind ? (prefs.kind === "video" ? "Videos" : "Images") : "Results");
+  const limited = () =>
+    !state.data.paused &&
+    (["image", "video"] as const)
+      .filter((k) => !prefs.kind || k === prefs.kind)
+      .every((k) => state.data[k].limit > 0 && state.data[k].used >= state.data[k].limit);
+  const waiting = () => (prefs.kind ? readyOf(count.data, other()) : 0);
   return (
     <Switch>
       <Match when={filtered()}>

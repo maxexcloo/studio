@@ -66,7 +66,7 @@ func (s *service) inspectImage(ctx context.Context, a store.Account, prompt, ima
 			if !found {
 				return inspection{Status: "unavailable", Reason: "No model can read images right now"}
 			}
-			reply, err = s.Radiance.Vision(ctx, model, instruction, []string{image})
+			reply, err = s.Radiance.VisionReply(ctx, model, instruction, []string{image})
 		}
 	}
 	var outcome struct {
