@@ -373,9 +373,9 @@ const SCREENS: Screen[] = [
         p.getByRole("heading", { name: "Tour Harbours" }),
       ),
   ],
-
   ["storyboards", (c) => at(c.page, "/storyboard", ferry)],
   ["storyboard", (c) => at(c.page, `/storyboard/${c.tour.storyboard}`, ferry)],
+  ["storyboard-review", (c) => at(c.page, `/storyboard/${c.tour.storyboard}/review`, ferry)],
 
   // Browse
   ["browse-civitai", (c) => openSource(c.page, "Civitai")],

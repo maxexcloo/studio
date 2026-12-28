@@ -1,5 +1,6 @@
 // Package storyboard keeps shot lists: a storyboard's shots in playing order, each with its prompt,
-// length, camera and characters, written by Chat's text model or by hand.
+// length, camera and characters, written by Chat's text model or by hand, and the still that stands
+// for it once made and approved.
 package storyboard
 
 import (
@@ -48,6 +49,8 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "DELETE", Path: "/storyboards/{id}", Handler: plugin.Handle(s.remove)},
 			{Method: "POST", Path: "/storyboards/{id}/write", Handler: plugin.Handle(s.write)},
 			{Method: "PUT", Path: "/storyboards/{id}/order", Handler: plugin.Handle(s.order)},
+			{Method: "POST", Path: "/storyboards/{id}/stills", Handler: plugin.Handle(s.makeStills)},
+			{Method: "PUT", Path: "/storyboards/{id}/approval", Handler: plugin.Handle(s.approve)},
 			{Method: "POST", Path: "/storyboards/{id}/shots", Handler: plugin.HandleStatus(http.StatusCreated, s.addShots)},
 			{Method: "PATCH", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.editShot)},
 			{Method: "DELETE", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.removeShot)},

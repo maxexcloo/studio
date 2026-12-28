@@ -91,9 +91,11 @@ export const SHORTCUTS = {
   },
   Deck: {
     accept: { keys: "a", label: "Accept" },
+    approve: { keys: "a", label: "Approve a Still", needs: "storyboard" },
     skip: { keys: "s", label: "Skip" },
     like: { keys: RATING_KEYS.like, label: "Like" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
+    redo: { keys: RATING_KEYS.dislike, label: "Redo a Still", needs: "storyboard" },
     undo: { keys: RATING_KEYS.undo, label: "Undo" },
     upscale: { keys: RATING_KEYS.upscale, label: "Upscale" },
     alone: { keys: "c", label: "Full Screen" },

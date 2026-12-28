@@ -151,6 +151,8 @@ export function DeckFrame<C extends Dealt>(props: {
   onFling: (to: Fling) => void;
   /** Review: Skip in place of Accept. */
   review?: boolean;
+  /** A storyboard's stills: Approve in place of Accept, and Redo in place of Dislike. */
+  approval?: boolean;
   /** Something else covers the top card, whose clip waits and which no swipe judges. */
   covered?: boolean;
   /** The cards have Details, which `sheet` holds. */
@@ -158,7 +160,7 @@ export function DeckFrame<C extends Dealt>(props: {
   sheet: JSX.Element;
   bar: JSX.Element;
   zoom: () => void;
-  keys: Omit<Keys, "back" | "chrome" | "details" | "review" | "zoom">;
+  keys: Omit<Keys, "approval" | "back" | "chrome" | "details" | "review" | "zoom">;
 }) {
   // One deck for the frame's life, made beside it.
   // oxlint-disable-next-line solid/reactivity
@@ -236,7 +238,11 @@ export function DeckFrame<C extends Dealt>(props: {
           control={deck.control}
           onRested={deck.setRested}
           locked={props.covered}
-          stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", down: "Liked." }}
+          stamps={{
+            right: props.review ? "Skipped." : props.approval ? "Approved." : "Kept.",
+            left: props.approval ? "Redo." : "Not This.",
+            down: "Liked.",
+          }}
           bar={() => bar}
           // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.
           onFling={(to, id) => (id === card()?.id ? props.onFling(to) : deck.settle())}
@@ -273,6 +279,7 @@ export function DeckFrame<C extends Dealt>(props: {
         <DeckKeys
           {...props.keys}
           review={props.review}
+          approval={props.approval}
           back={() => deck.setBare(false)}
           chrome={deck.toggleBare}
           details={props.hasDetails ? openDetails : undefined}

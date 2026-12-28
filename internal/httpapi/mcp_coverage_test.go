@@ -268,6 +268,8 @@ var reach = map[string]string{
 	"DELETE /api/plugins/storyboard/storyboards/{id}":              "delete_storyboard",
 	"POST /api/plugins/storyboard/storyboards/{id}/write":          "storyboard",
 	"PUT /api/plugins/storyboard/storyboards/{id}/order":           "storyboard",
+	"POST /api/plugins/storyboard/storyboards/{id}/stills":         "storyboard",
+	"PUT /api/plugins/storyboard/storyboards/{id}/approval":        "storyboard",
 	"POST /api/plugins/storyboard/storyboards/{id}/shots":          "storyboard",
 	"PATCH /api/plugins/storyboard/storyboards/{id}/shots/{shot}":  "storyboard",
 	"DELETE /api/plugins/storyboard/storyboards/{id}/shots/{shot}": "delete_storyboard",

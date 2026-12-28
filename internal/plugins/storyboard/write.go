@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -72,6 +73,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	s.changed(a.ID, in.ID)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
+	ctx, writers := radiance.WithWriters(ctx)
 	written, err := s.Chats.Shots(ctx, a, plugin.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast})
 	s.finish(in.ID)
 	if err != nil {
@@ -80,7 +82,8 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	}
 	shots := make([]shotInput, len(written.Shots))
 	for i, t := range written.Shots {
-		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), store.MaxVideoSeconds)}
+		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), store.MaxVideoSeconds),
+			history: store.PromptHistory{{Step: store.StepWritten, Model: writers.Last(), Prompt: words(t.Prompt, t.Camera)}}}
 		for _, c := range cast {
 			if slices.ContainsFunc(t.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), c.Name) }) {
 				shots[i].Characters = append(shots[i].Characters, c.ID)
@@ -115,7 +118,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 				return !slices.Contains(castIDs(current), id)
 			})
 		}
-		return insertShots(ctx, tx, a.ID, in.ID, shots)
+		return s.insertShots(ctx, tx, a.ID, in.ID, shots)
 	})
 }
 

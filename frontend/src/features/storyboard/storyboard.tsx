@@ -10,6 +10,7 @@ import { closeScreen, Screen } from "../../ui/screen";
 import { page } from "../shell/pages";
 import { Board } from "./board";
 import { Storyboards } from "./list";
+import { Review } from "./review";
 
 /** The account's storyboards, or the one its address names, over the page it was opened from. */
 export default function Storyboard() {
@@ -22,7 +23,7 @@ export default function Storyboard() {
     <Screen
       label={params.id ? "Storyboard" : "Storyboards"}
       routed
-      place={params.id ?? "all"}
+      place={[params.id ?? "all", params.view].filter(Boolean).join("/")}
       onClose={exit}
     >
       <Show
@@ -36,13 +37,26 @@ export default function Storyboard() {
           </Guard>
         }
       >
-        {(id) => <Opened id={Number(id)} back={back} />}
+        {(id) => (
+          <Opened
+            id={Number(id)}
+            review={params.view === "review"}
+            back={back}
+            onReviewed={() => leave(() => navigate(`/storyboard/${id}`, { replace: true }))}
+          />
+        )}
       </Show>
     </Screen>
   );
 }
 
-function Opened(props: { id: number; back: () => void }) {
+function Opened(props: {
+  id: number;
+  /** Its stills to approve, in place of its shots. */
+  review: boolean;
+  back: () => void;
+  onReviewed: () => void;
+}) {
   const storyboard = useStoryboard(() => props.id);
   const gone = (
     <Empty
@@ -59,7 +73,11 @@ function Opened(props: { id: number; back: () => void }) {
     <Guard what="the storyboard" gone={gone}>
       <Loading fallback={<LoadingState label="Loading Storyboard" />}>
         <Show when={storyboard.data} fallback={gone}>
-          {(b) => <Board storyboard={b()} back={props.back} />}
+          {(b) => (
+            <Show when={props.review} fallback={<Board storyboard={b()} back={props.back} />}>
+              <Review storyboard={b()} back={props.onReviewed} />
+            </Show>
+          )}
         </Show>
       </Loading>
     </Guard>

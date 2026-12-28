@@ -29,6 +29,13 @@ type shot struct {
 		ID   int64
 		Name string
 	}
+	Still    *struct{ ID int64 }
+	Stale    bool
+	Approved bool
+	Job      *struct {
+		ID     int64
+		Status string
+	}
 }
 
 type board struct {
@@ -173,6 +180,16 @@ func TestMCPPlansAStoryboard(t *testing.T) {
 		t.Fatalf("moved: %+v", moved)
 	}
 	call("storyboard", fmt.Sprintf(`{"action":"write","id":%d}`, made.ID), true)
+	call("storyboard", fmt.Sprintf(`{"action":"make_stills","id":%d}`, made.ID), false)
+	b := drawn(t, f, fmt.Sprintf("%s/%d", boards, made.ID))
+	item, err := f.DB.Media(t.Context(), 1, b.Shots[0].Still.ID)
+	if err != nil || item.Origin != "mcp" || item.OriginRef != fmt.Sprintf("storyboard:%d", made.ID) {
+		t.Fatalf("an MCP still: %+v, %v", item, err)
+	}
+	approved := call("storyboard", fmt.Sprintf(`{"action":"approve","id":%d,"stills":[%d]}`, made.ID, b.Shots[0].Still.ID), false)
+	if !approved.Shots[0].Approved || approved.Shots[1].Approved {
+		t.Fatalf("approved: %+v", approved)
+	}
 	if left := call("delete_storyboard", fmt.Sprintf(`{"id":%d,"shots":[%d]}`, made.ID, made.Shots[0].ID), false); len(left.Shots) != 1 {
 		t.Fatalf("left: %+v", left)
 	}
