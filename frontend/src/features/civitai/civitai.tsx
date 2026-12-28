@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
+import { inOrder, MODEL_ORDER } from "../../data/plugins/civitai/following";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
@@ -291,7 +292,7 @@ export default function Civitai() {
   const shownModels = createMemo(() =>
     unique(
       installedOnly()
-        ? (ready(owned) ?? []).filter(has)
+        ? inOrder((ready(owned) ?? []).filter(has), MODEL_ORDER[sort()]!)
         : (models.data?.pages ?? []).flatMap((p) => p.items ?? []),
     ).filter((m) => !view.hideOwned || !m.imported),
   );
@@ -472,10 +473,7 @@ export default function Civitai() {
       filters={<Show when={!view.saved}>{<Filters mine={mine} />}</Show>}
       chips={<ActiveChips inline />}
       sort={
-        <Show
-          when={view.saved}
-          fallback={!view.following && !installedOnly() ? <ListingSort /> : undefined}
-        >
+        <Show when={view.saved} fallback={<ListingSort />}>
           <SavedSort />
         </Show>
       }

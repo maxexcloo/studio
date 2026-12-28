@@ -71,11 +71,13 @@ func (s *service) shutdown(ctx context.Context) {
 }
 
 type model struct {
-	ID          int64       `json:"id"`
-	Name        string      `json:"name"`
-	Description string      `json:"description,omitempty"`
-	Type        string      `json:"type"`
-	NSFW        bool        `json:"nsfw"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Type        string `json:"type"`
+	NSFW        bool   `json:"nsfw"`
+	// PublishedAt is when a listed model's latest version came out, which Newest and Oldest go by.
+	PublishedAt string      `json:"publishedAt,omitempty"`
 	Tags        []string    `json:"tags"`
 	Creator     *creator    `json:"creator,omitempty"`
 	Stats       *modelStats `json:"stats,omitempty"`
@@ -459,6 +461,10 @@ func (s *service) models(ctx context.Context, a store.Account, in modelFilters) 
 func listed(m model) model {
 	tile := model{ID: m.ID, Name: m.Name, Type: m.Type, NSFW: m.NSFW, Creator: m.Creator, Stats: m.Stats,
 		Source: m.Source, Imported: m.Imported, Versions: []modelVersion{}}
+	for _, v := range m.Versions {
+		// Civitai's times share one format, so they compare as text.
+		tile.PublishedAt = max(tile.PublishedAt, v.PublishedAt)
+	}
 	if len(m.Versions) > 0 {
 		v := m.Versions[0]
 		tile.Versions = []modelVersion{{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, EarlyAccess: v.EarlyAccess, Imported: v.Imported, LibraryID: v.LibraryID, Images: v.Images[:min(len(v.Images), 1)]}}

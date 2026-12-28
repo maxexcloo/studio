@@ -62,6 +62,9 @@ type animateResult struct {
 	Jobs    []store.Job   `json:"jobs"`
 }
 
+// maxTakes is the most different prompts one item's clips get; more clips than that share them.
+const maxTakes = 8
+
 // motionWriters bounds how many motion prompts one request writes at once.
 const motionWriters = 4
 
@@ -69,6 +72,30 @@ const motionWriters = 4
 type animateBrief struct {
 	motion.Brief
 	writerModel string
+}
+
+// animatedSeconds is the clip length Animate makes unless the person chose one, as 5 seconds holds
+// barely two events.
+const animatedSeconds = 8
+
+// clipSeconds is the length an item is animated for: the account's own, else animatedSeconds where
+// the model makes it in one go, else the model's usual one, 0 when unknown.
+func (s *service) clipSeconds(ctx context.Context, a store.Account, video queue.Capabilities, model string) (float64, error) {
+	work, _, err := s.Store.Work(ctx)
+	if err != nil {
+		return 0, err
+	}
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return 0, err
+	}
+	if chosen := work.For(prefs).VideoSeconds; chosen > 0 {
+		return float64(chosen), nil
+	}
+	if l := video.Length; l != nil && l.FPS > 0 && animatedSeconds*l.FPS >= float64(l.MinFrames) && animatedSeconds*l.FPS <= float64(l.MaxFrames) {
+		return animatedSeconds, nil
+	}
+	return s.defaultSeconds(ctx, a, model)
 }
 
 // defaultSeconds is the clip length a video model makes when a request names none, 0 when unknown.
@@ -98,19 +125,21 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		return brief, errInput
 	}
 	brief.Context = strings.TrimSpace(input.Context)
-	if input.Prompt != "" {
-		return brief, nil
-	}
 	if brief.Seconds == 0 {
-		// The writer paces the clip to the length the model makes by default.
-		if brief.Seconds, err = s.defaultSeconds(ctx, a, input.GenerationModel); err != nil {
+		// The writer paces the clip to the length it is made at.
+		if brief.Seconds, err = s.clipSeconds(ctx, a, video, input.GenerationModel); err != nil {
 			return brief, err
 		}
+	}
+	if input.Prompt != "" {
+		return brief, nil
 	}
 	theme := input.Theme
 	if theme == "" && input.Instruction != "" {
 		theme = customTheme
 	}
+	// What the person says themselves wins, then the template, then the modifiers.
+	brief.Decided = motion.Named(input.Instruction)
 	switch theme {
 	case "":
 		// With neither, the writer finds the scene in the image alone.
@@ -118,8 +147,12 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", errInput)
 		}
-		brief.Directed = true
-		brief.Theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
+		if brief.Decided.Events {
+			brief.Directed = true
+			brief.Theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
+		} else {
+			brief.Theme = "Custom: film it as the person's instruction says; what happens is yours to choose.\nInstruction: " + input.Instruction
+		}
 	default:
 		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
@@ -129,6 +162,9 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, library.ErrTemplate
 		}
 		brief.Theme = style.Instruction
+		var decided motion.Parts
+		decided, brief.Talk = style.Decides()
+		brief.Decided = brief.Decided.With(decided)
 		if input.Instruction != "" {
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
@@ -145,6 +181,12 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, library.ErrTemplate
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
+		decided, talk := style.Decides()
+		brief.Decided, brief.Talk = brief.Decided.With(decided), brief.Talk || talk
+	}
+	// Speech the person asks for themselves outlasts a modifier that rules it out.
+	if own := motion.Named(input.Instruction); own.Speech && !own.Silent {
+		brief.Decided.Silent = false
 	}
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
@@ -152,7 +194,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, err
 		}
 		brief.Taste = steering.Lines()
-		brief.Never = steering.Phrases()
+		brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
 		if steering.On && s.Taste.Notes != nil {
 			if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 				notes, err := s.Taste.Notes(ctx, tx, a.ID, 5)
@@ -375,7 +417,6 @@ func (s *service) recentMotions(ctx context.Context, account int64) []string {
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	ctx = radiance.WithJob(ctx, "motion")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	var images []string
 	if s.Media != nil {
@@ -493,28 +534,29 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		}
 		brief.Recent = s.recentMotions(ctx, a.ID)
 	}
-	var cameraOrder []int
-	if input.Prompt == "" && (brief.Theme == "" || len(items) > 1) && len(motion.ImageCameras) > 0 {
-		cameraOrder = seeded().Perm(len(motion.ImageCameras))
+	// Each clip gets a plan and prompt of its own, so several of one picture differ as much as those
+	// of several pictures, up to maxTakes; a prompt someone reviewed makes them all.
+	takes := 1
+	if run && input.Prompt == "" {
+		takes = min(maxTakes, max(1, input.Count))
 	}
-	result.Prompts = make([]motionDraft, len(items))
+	plans := s.plans.latest(a.ID)
+	rng := seeded()
+	result.Prompts = make([]motionDraft, len(items)*takes)
+	drawn := make([]motion.Plan, len(result.Prompts))
 	slots := make(chan struct{}, motionWriters)
 	var wg sync.WaitGroup
-	for i, item := range items {
-		prompt := input.Prompt
-		if prompt != "" && brief.Family == motion.H3Family {
-			b := brief.Brief
-			b.Opening = &item
-			prompt = b.Finish(prompt)
-		}
-		result.Prompts[i] = motionDraft{ID: item.ID, Prompt: prompt}
+	for i := range result.Prompts {
+		item, itemBrief := items[i/takes], brief
+		itemBrief.Opening = &item
+		result.Prompts[i] = motionDraft{ID: item.ID}
 		if input.Prompt != "" {
+			result.Prompts[i].Prompt = itemBrief.Finish(input.Prompt)
 			continue
 		}
-		itemBrief := brief
-		if len(cameraOrder) > 0 {
-			itemBrief.CameraHint = motion.ImageCameras[cameraOrder[i%len(cameraOrder)]]
-		}
+		itemBrief.Direct(plans, rng)
+		drawn[i] = *itemBrief.Plan
+		plans = append([]motion.Plan{drawn[i]}, plans...)
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
@@ -536,29 +578,46 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		})
 	}
 	wg.Wait()
+	for i, plan := range drawn {
+		if input.Prompt == "" && result.Prompts[i].Error == "" {
+			s.plans.add(a.ID, plan)
+		}
+	}
 	if !run {
 		return result, nil
 	}
-	for i, item := range items {
-		if result.Prompts[i].Error != "" {
-			continue
+	for n, item := range items {
+		// The item's clips are shared among the prompts Studio could write for it.
+		drafts := result.Prompts[n*takes : (n+1)*takes]
+		var written []*motionDraft
+		for i := range drafts {
+			if drafts[i].Error == "" {
+				written = append(written, &drafts[i])
+			}
 		}
-		in := store.JobInput{Prompt: result.Prompts[i].Prompt, Enhance: enhanceOff}
-		if input.Seconds > 0 {
-			in.Seconds = &input.Seconds
-		}
-		in.References = []store.Reference{{ID: item.ID}}
-		job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
-		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
-		if input.switched {
-			job = s.Queue.Switched(job, "", "")
-		}
-		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
-			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
-			continue
-		}
-		for range max(1, input.Count) {
-			result.Jobs = append(result.Jobs, job)
+		clips := max(1, input.Count)
+		for i, draft := range written {
+			in := store.JobInput{Prompt: draft.Prompt, Enhance: enhanceOff}
+			if brief.Seconds > 0 {
+				in.Seconds = &brief.Seconds
+			}
+			in.References = []store.Reference{{ID: item.ID}}
+			job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
+			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
+			if input.switched {
+				job = s.Queue.Switched(job, "", "")
+			}
+			if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
+				draft.Error = "Studio couldn't read the clip's last frame"
+				continue
+			}
+			share := clips / len(written)
+			if i < clips%len(written) {
+				share++
+			}
+			for range share {
+				result.Jobs = append(result.Jobs, job)
+			}
 		}
 	}
 	if len(result.Jobs) == 0 {
@@ -568,6 +627,29 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		return result, err
 	}
 	return result, nil
+}
+
+// clipPlans keeps the plans of each account's latest clips, newest first, so the next ones differ.
+// They start over with Studio, when any draw is as good as another.
+type clipPlans struct {
+	mu    sync.Mutex
+	plans map[int64][]motion.Plan
+}
+
+func (c *clipPlans) latest(account int64) []motion.Plan {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.plans[account])
+}
+
+func (c *clipPlans) add(account int64, plan motion.Plan) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.plans == nil {
+		c.plans = map[int64][]motion.Plan{}
+	}
+	plans := append([]motion.Plan{plan}, c.plans[account]...)
+	c.plans[account] = plans[:min(len(plans), motion.PlanHistory)]
 }
 
 func (s *service) animate(run bool) plugin.Call[AnimateInput, animateResult] {

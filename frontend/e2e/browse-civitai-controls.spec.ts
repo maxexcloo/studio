@@ -24,12 +24,12 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   if (!isPhone(page)) {
-    // Sorts and time periods sit in one flat menu without submenus.
+    // Each ranked sort heads its times, with the sorts that take none after them.
     await sortButton(page).click();
     const rows = page.getByRole("menuitemradio");
-    await expect(rows).toHaveCount(10);
-    await expect(rows.first()).toHaveText("Most Reactions");
-    await expect(rows.last()).toHaveText("All Time");
+    await expect(rows).toHaveCount(17);
+    await expect(rows.first()).toHaveText("Today");
+    await expect(rows.last()).toHaveText("Oldest");
     await page.keyboard.press("Escape");
   }
   const asked = page.waitForRequest(
@@ -176,10 +176,8 @@ test("More Videos lists a model's videos, the model a row of the places", async 
   await expect(menu.getByRole("menuitemradio", { name: /^Ink Wash/ })).toBeChecked();
   await page.keyboard.press("Escape");
   // Its ranked sorts cover all time until one is chosen, which stays its own.
-  await browser(page)
-    .getByRole("button", { name: /^Sort: Most Reactions/ })
-    .click();
-  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Reactions – All Time");
+  await pickSort(page, "Most Reactions", "This Week");
   await expect(page).toHaveURL(/period=Week/);
   await places(page).click();
   await menu.getByRole("menuitemradio", { name: "All", exact: true }).click();

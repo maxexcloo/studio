@@ -98,10 +98,10 @@ export function useCivitaiPlace(props: {
         }
       : row;
   };
-  // The place's own non-destructive actions, shown at the top of the menu.
-  const placeActions = (): MenuItem[] =>
-    byLabel([
-      ...followAction(props.following),
+  // The place's own non-destructive actions, Follow first in a section of its own.
+  const placeActions = (): MenuItem[] => [
+    ...followAction(props.following),
+    ...group([
       ...(list()
         ? [
             {
@@ -120,7 +120,8 @@ export function useCivitaiPlace(props: {
             },
           ]
         : []),
-    ]);
+    ]),
+  ];
   const dangerActions = (): MenuItem[] => [
     ...(list()
       ? [
