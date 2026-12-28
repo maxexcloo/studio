@@ -311,8 +311,8 @@ function Docked() {
 
   const wantedOn = (p: Page) => {
     if (open()) return true;
-    // The app's Create stands beside its tabs, so a phone's galleries keep their foot clear.
-    if (hosted && !desktop() && p !== "iterate") return false;
+    // The app's Create stands beside its tabs, so the galleries keep their foot clear.
+    if (hosted && p !== "iterate") return false;
     if (p === "iterate") return !listing();
     const kind = kindAt(`/${p}`);
     if (!kind || (kind === "audio" && !models.list("audio").length)) return false;
