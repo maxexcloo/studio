@@ -63,7 +63,8 @@ final class LibraryTests: XCTestCase {
     all.tap()
     pause()
     keep("wizard-making")
-    let create = app.buttons["Create"].firstMatch
+    // Create is a tab too, so the wizard's own is found in its bar.
+    let create = app.navigationBars.buttons["Create"].firstMatch
     let ready = NSPredicate { _, _ in create.isEnabled && !all.exists }
     wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 60)
     keep("wizard-made")
@@ -348,7 +349,7 @@ final class LibraryTests: XCTestCase {
         app.launch()
         openSettings()
         app.collectionViews.buttons[page].firstMatch.tap()
-        tap("Studio")
+        tap("System")
         pause()
       }
       back()

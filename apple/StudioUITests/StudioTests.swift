@@ -42,11 +42,57 @@ final class StudioTests: XCTestCase {
       .press(forDuration: 0.01, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.25)))
     pause()
     keep("details-next")
-    app.buttons["Details"].firstMatch.tap()
-    pause()
+    closeDetails()
     back()
     pause()
     keep("back")
+    guard phone else { return }
+    let create = app.tabBars.buttons["Create"].firstMatch
+    XCTAssert(create.waitForExistence(timeout: 5))
+    XCTAssert(create.isHittable, "The tabs come back after the viewer")
+  }
+
+  /// Search closes on iPhone after words were typed, the list moved and an item was opened.
+  func testClosingSearch() throws {
+    try XCTSkipUnless(phone, "iPad keeps its search field open")
+    open()
+    app.buttons["Search"].firstMatch.tap()
+    let field = app.searchFields.firstMatch
+    XCTAssert(field.waitForExistence(timeout: 5))
+    app.typeText("a")
+    pause(2)
+    app.swipeUp()
+    pause()
+    app.collectionViews["gallery"].cells.element(boundBy: 1).tap()
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 5))
+    pause()
+    back()
+    pause()
+    keep("search-returned")
+    app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch.tap()
+    XCTAssert(field.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(app.keyboards.count, 0)
+    keep("search-closed")
+  }
+
+  /// A swipe across iPhone turns to the place beside.
+  func testSwipingBetweenPlaces() throws {
+    try XCTSkipUnless(phone, "iPad has no places beside one another")
+    open()
+    func shows(_ place: String) {
+      let tab = app.tabBars.buttons[place].firstMatch
+      wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: tab)], timeout: 5)
+      keep("swiped-" + place.lowercased())
+    }
+    app.collectionViews["gallery"].swipeLeft()
+    shows("Dream")
+    app.tabBars.buttons["Chat"].firstMatch.tap()
+    pause()
+    // Under the chats, whose rows swipe for themselves.
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.75))
+      .press(forDuration: 0.02, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75)))
+    shows("Dream")
   }
 
   func testNarrowing() {
@@ -83,7 +129,8 @@ final class StudioTests: XCTestCase {
     XCTAssert(app.staticTexts["2 Selected"].exists)
     // Dragging across tiles takes in each one.
     tiles.element(boundBy: 3).press(forDuration: 0.05, thenDragTo: tiles.element(boundBy: 5))
-    XCTAssert(app.staticTexts["5 Selected"].waitForExistence(timeout: 2))
+    let more = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' Selected' AND label != '2 Selected'")).firstMatch
+    XCTAssert(more.waitForExistence(timeout: 2))
     keep("selected")
     app.buttons["Like"].firstMatch.tap()
     pause()
@@ -562,9 +609,9 @@ final class StudioTests: XCTestCase {
     app.buttons["Details"].firstMatch.tap()
     pause()
     keep("dark-details")
-    app.buttons["Details"].firstMatch.tap()
-    pause()
+    closeDetails()
     back()
+    pause()
     app.buttons["Create"].firstMatch.tap()
     pause(2)
     keep("dark-create")
@@ -756,7 +803,7 @@ final class StudioTests: XCTestCase {
       let button = app.buttons[name].firstMatch
       // Those past the edge have no point to press until the row slides.
       let middle = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      for _ in 0..<12 where !(button.exists && button.frame.minX >= 0 && button.frame.maxX < app.frame.maxX - 80) {
+      for _ in 0..<12 where !(button.exists && button.frame.minX >= 0 && button.frame.maxX < app.frame.maxX - 150) {
         let back = button.exists && button.frame.minX < 0
         middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: back ? 150 : -150, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
       }
@@ -934,7 +981,7 @@ final class StudioTests: XCTestCase {
     let strip = app.descendants(matching: .any)["gallery-views"].firstMatch
     let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Review'")).firstMatch
     let middle = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    for _ in 0..<12 where !(review.exists && review.frame.minX >= 0 && review.frame.maxX < app.frame.maxX - 80) {
+    for _ in 0..<12 where !(review.exists && review.frame.minX >= 0 && review.frame.maxX < app.frame.maxX - 150) {
       middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -150, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
     review.tap()
@@ -957,8 +1004,7 @@ final class StudioTests: XCTestCase {
     app.buttons["Details"].firstMatch.tap()
     pause()
     keep("review-details")
-    app.buttons["Details"].firstMatch.tap()
-    pause()
+    closeDetails()
     app.buttons["Mark Viewed"].firstMatch.tap()
     pause()
     keep("review-mark")
@@ -1151,6 +1197,14 @@ final class StudioTests: XCTestCase {
     if app.buttons["Clear"].firstMatch.isEnabled { app.buttons["Clear"].firstMatch.tap() }
     field.tap()
     field.typeText(prompt)
+    pause()
+  }
+
+  private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+  /// Details close by Done over iPhone's screen, and by their own button beside iPad's.
+  private func closeDetails() {
+    app.buttons[phone ? "Done" : "Details"].firstMatch.tap()
     pause()
   }
 

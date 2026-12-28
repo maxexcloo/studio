@@ -55,6 +55,7 @@ extension View {
 }
 
 private struct Details<Words: View>: ViewModifier {
+  @Environment(Router.self) private var router
   @Binding var shown: Bool
   @ViewBuilder let content: () -> Words
 
@@ -74,6 +75,9 @@ private struct Details<Words: View>: ViewModifier {
           // What it is about stays bright and in use behind it.
           .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
+        // What details lead to would open under them, or wait for them to close.
+        .onChange(of: router[router.place].count) { shown = false }
+        .onChange(of: router.sheet == nil) { shown = false }
       } else {
         screen.inspector(isPresented: $shown) { content().contentMargins(.top, 20, for: .scrollContent) }
       }

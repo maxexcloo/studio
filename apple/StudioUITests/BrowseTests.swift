@@ -154,6 +154,33 @@ final class BrowseTests: XCTestCase {
     keep("character")
   }
 
+  /// With Browse among iPhone's tabs, Library opens from Gallery and from the account's menu.
+  func testFoldedLibrary() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "iPad has room for every place")
+    open("Civitai")
+    XCTAssertFalse(app.tabBars.buttons["Library"].exists)
+    app.tabBars.buttons["Gallery"].firstMatch.tap()
+    let account = app.buttons["Account"].firstMatch
+    XCTAssert(account.waitForExistence(timeout: 10))
+    account.tap()
+    pause()
+    // The menu's row stands after the one among Gallery's views.
+    app.buttons.matching(identifier: "Library").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+    let library = app.navigationBars["Library"]
+    XCTAssert(library.waitForExistence(timeout: 10))
+    keep("folded-library")
+    back()
+    let views = app.scrollViews["gallery-views"]
+    let chip = views.buttons["Library"]
+    XCTAssert(chip.waitForExistence(timeout: 5))
+    for _ in 0..<16 where chip.frame.maxX > views.frame.maxX - 20 {
+      views.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        .press(forDuration: 0.05, thenDragTo: views.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+    chip.tap()
+    XCTAssert(library.waitForExistence(timeout: 10))
+  }
+
   /// Opens a tile's menu and chooses from it, or from the menu within.
   private func menu(_ index: Int, _ first: String, _ second: String?) {
     tiles.element(boundBy: index).press(forDuration: 1)
@@ -661,10 +688,7 @@ final class BrowseTests: XCTestCase {
   }
 
   private func closeDetails() {
-    let button = app.buttons["Details"].firstMatch
-    if button.exists, button.isHittable { return button.tap() }
-    let window = app.windows.firstMatch
-    window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.49)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    app.buttons[UIDevice.current.userInterfaceIdiom == .phone ? "Done" : "Details"].firstMatch.tap()
     pause()
   }
 

@@ -706,7 +706,7 @@ final class CompareTests: XCTestCase {
     let button = views.buttons[place]
     XCTAssert(button.waitForExistence(timeout: 5))
     pause()
-    for _ in 0..<8 where button.frame.maxX > views.frame.maxX - 90 {
+    for _ in 0..<16 where button.frame.maxX > views.frame.maxX - 90 {
       views.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
         .press(forDuration: 0.05, thenDragTo: views.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
     }
