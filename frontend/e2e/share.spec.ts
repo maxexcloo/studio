@@ -22,10 +22,15 @@ test("Share on a phone hands the file to the share sheet", async ({ page, seeded
       },
     });
   });
+  const originals: string[] = [];
+  page.on("request", (r) => r.url().includes("size=clean") && originals.push(r.url()));
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
+  // Only a menu that offers Share… fetches the file it shares.
+  expect(originals).toEqual([]);
   // Phones keep Share… in the viewer's ⋯, taken by a tap.
   await action(page, "More").click();
+  await expect.poll(() => originals.length).toBe(1);
   await page.getByRole("menuitem", { name: "Share…", exact: true }).tap();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared))

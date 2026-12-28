@@ -193,7 +193,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           keep([]);
         },
       },
-      ...(loaded() ? shareItem(picked, keep) : []),
+      ...(loaded() ? shareItem(picked(), keep) : []),
     ],
     record: byLabel([
       ...(loaded() && compareSelected(sel())

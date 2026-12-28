@@ -10,7 +10,6 @@ import {
   Pencil,
   PenLine,
   RefreshCw,
-  Share,
   SquareCheck,
   Trash2,
   UserRoundPlus,
@@ -37,7 +36,7 @@ import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { useItemJobs, writingLabel, type Options } from "./item-jobs";
 import { useCollectionItems } from "./selection-menus";
-import { copyActions, download, downloadGif, makingGif, shareOne } from "./share";
+import { copyActions, download, downloadGif, makingGif, shareItem } from "./share";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
@@ -114,7 +113,6 @@ export function useItemActions(options: Options = {}) {
   const remove = (m: StoreMedia) => confirmDelete(1, () => void del.mutate(m.id).catch(noop));
 
   const every = (m: StoreMedia): ItemAction[] => {
-    const share = shareOne(m);
     const { copies, revoke } = copy(m);
     const accept = options.accept?.(m);
     const recreateDefault = menus.recreate.defaultRun(m);
@@ -278,17 +276,9 @@ export function useItemActions(options: Options = {}) {
         icon: icon(Download),
         onSelect: () => void download(m),
       },
-      ...(!accept && share
-        ? [
-            {
-              id: "share",
-              group: "share" as const,
-              label: "Share…",
-              icon: icon(Share),
-              onSelect: share,
-            },
-          ]
-        : []),
+      ...(accept
+        ? []
+        : shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const }))),
       // Revoke Links undoes Copy Link, so it stays in its section.
       ...(!accept && revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
