@@ -36,10 +36,12 @@ const tenth = (n: number) => n.toFixed(1);
 export const JOBS: Record<string, string> = {
   "ask-change": "Edit",
   avoid: "Avoid",
+  benchmark: "Benchmark",
   brief: "Brief",
   caption: "Caption",
   character: "Character",
   "chat-prompts": "Chat Prompts",
+  describe: "Describe",
   "dream-proposal": "Dream Proposal",
   "dream-review": "Dream Review",
   dream: "Dream",

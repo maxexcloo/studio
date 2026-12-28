@@ -24,10 +24,10 @@ func (s *service) tools() map[string]plugin.Tool {
 		localTasteField = `"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},` + "\n"
 		projectSwitches = "favoured and taste switches"
 	}
-	card := `"card":{"type":"integer","description":"The card to judge, undo or annotate."}`
+	card := `"card":{"type":"integer","description":"The card to judge or undo."}`
 	// judge is judge_dream's arguments; an administrator's copy adds account.
 	judge := `
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, write notes, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
 ` + card + `,
 "reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. ` + reasonTeach + `similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
@@ -35,7 +35,6 @@ func (s *service) tools() map[string]plugin.Tool {
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward; keep_discard: the discarded result."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
-"notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."},
 "allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0 to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
 "kind":{"enum":["image","video"],"description":"reset_limit: the kind."}`
@@ -107,10 +106,10 @@ func (s *service) tools() map[string]plugin.Tool {
 "sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, their Inbox suggestions and their discards."},
-		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
+		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
 			InputSchema: plugin.Schema(judge, `"action"`), AdminSchema: plugin.Schema(judge+`,
 "account":{"type":"integer","description":"pause and resume: an administrator's pause of another account's Dream, by its ID from accounts."}`, `"action"`),
-			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
+			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
 		"delete_discards": {Title: "Delete Dream Discards", Mutates: true, Destructive: true, MCPOnly: true, Call: s.dreamTool("delete_discards"),
 			InputSchema: plugin.Schema(`"includeUnreviewed":{"type":"boolean","description":"Also delete results Dream set aside that have not been reviewed yet."}`, ""),
 			Description: "Delete reviewed results passed on in Dream, and their files, for good. Unreviewed results Dream set aside stay unless includeUnreviewed is true. Only when the user asks."},
@@ -162,7 +161,6 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Card              int64                      `json:"card"`
 		Winner            int64                      `json:"winner"`
 		Ratings           map[int64]float64          `json:"ratings"`
-		Notes             string                     `json:"notes"`
 		Proposal          int64                      `json:"proposal"`
 		Media             int64                      `json:"media"`
 		Count             int                        `json:"count"`
@@ -209,8 +207,6 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 			return guard(s.undoProposal)(ctx, a, proposal)
 		}
 		return guard(s.undo)(ctx, a, card)
-	case "notes":
-		return guard(s.notes)(ctx, a, noteForm{card, args.Notes})
 	case "pause", "resume":
 		if args.Account != 0 && args.Account != a.ID {
 			return s.setOwnerPaused(ctx, a, accountNamed{args.Account}, args.Action == "pause")

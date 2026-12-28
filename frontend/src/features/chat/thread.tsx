@@ -4,6 +4,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
+import { leftAt, onLeave } from "../../lib/left";
 import { goingTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults, useShowVersion } from "../../queries/chat";
@@ -69,6 +70,40 @@ export function Thread(props: { id: string }) {
     lastHeight = s.clientHeight;
     lastLeft = 0;
   };
+  // A reload partway up comes back to the message being read, held there as those around it load
+  // until the reader takes over. Read at its end, a chat opens there as any other.
+  const left = leftAt<{ chat: string; message: number; top: number }>("chat");
+  let returning = false;
+  const goBack = () => {
+    const el = pane.querySelector(`[data-message="${left!.message}"]`);
+    if (el) {
+      pane.scrollTop +=
+        el.getBoundingClientRect().top - pane.getBoundingClientRect().top - left!.top;
+      lastTop = pane.scrollTop;
+      lastHeight = pane.clientHeight;
+      markAway();
+    } else if (pane.querySelector("[data-message]")) {
+      returning = false;
+      atEnd = true;
+      toEnd();
+    }
+  };
+  onSettled(() =>
+    onLeave("chat", () => {
+      if (atEnd || !live()) return;
+      const { top } = pane.getBoundingClientRect();
+      const el = [...pane.querySelectorAll<HTMLElement>("[data-message]")].find(
+        (m) => m.getBoundingClientRect().bottom > top,
+      );
+      return (
+        el && {
+          chat: props.id,
+          message: Number(el.dataset.message),
+          top: el.getBoundingClientRect().top - top,
+        }
+      );
+    }),
+  );
   const markAway = () => {
     const s = scroller();
     setAway(!atEnd && s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight / 2);
@@ -91,7 +126,7 @@ export function Thread(props: { id: string }) {
   };
   createEffect(unread, () => seenUnread());
   const scrolled = () => {
-    if (!live()) return;
+    if (!live() || returning) return;
     const s = scroller(),
       top = s.scrollTop;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
@@ -121,8 +156,9 @@ export function Thread(props: { id: string }) {
   };
   createEffect(
     () => props.id,
-    () => {
-      atEnd = true;
+    (id, was) => {
+      returning = !was && id === left?.chat;
+      atEnd = !returning;
       setAway(false);
       setFailure(undefined);
     },
@@ -185,7 +221,9 @@ export function Thread(props: { id: string }) {
     if (live()) scrollers.set("chat", pane);
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
-      if (atEnd) toEnd();
+      if (returning) {
+        if (live()) goBack();
+      } else if (atEnd) toEnd();
       else if (live()) markAway();
       seenUnread();
     });
@@ -193,7 +231,11 @@ export function Thread(props: { id: string }) {
     follow.observe(pane);
     const changes = new MutationObserver(() => (changed = performance.now()));
     changes.observe(content, { childList: true, subtree: true });
+    const taken = () => (returning = false);
+    const takes = ["touchstart", "wheel", "keydown", "pointerdown"];
+    for (const type of takes) addEventListener(type, taken, { capture: true, passive: true });
     return () => {
+      for (const type of takes) removeEventListener(type, taken, { capture: true });
       cancelAnimationFrame(unreadFrame);
       follow.disconnect();
       changes.disconnect();
@@ -252,7 +294,7 @@ export function Thread(props: { id: string }) {
                   <Messages
                     id={props.id}
                     scroller={() => (live() ? scroller() : undefined)}
-                    from={found() ?? unread()?.first}
+                    from={found() ?? (props.id === left?.chat ? left.message : unread()?.first)}
                   />
                 </Loading>
               </Show>

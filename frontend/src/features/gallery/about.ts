@@ -1,5 +1,6 @@
 /** What the actions several menus share do, said once so each reads the same wherever it shows. */
 export const ABOUT = {
+  animateEach: "Writes each its own motion.",
   editRadiance: "Changes how Radiance loads it.",
   guide: "How its family is prompted.",
   inComposer: "Applies it to your draft.",

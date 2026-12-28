@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, isPhone, open, test, unique } from "./fixtures";
+import { expect, isPhone, open, settled, test, unique } from "./fixtures";
 import { closeFilters, onePage, pickFilter, shown, tab } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
@@ -567,4 +567,32 @@ test("The collapsed composer centres its prompt vertically in the bar", async ({
   expect(pad.top).toBe(pad.bottom);
   expect(Math.abs(mid(p!) - mid(f!))).toBeLessThan(1.5);
   expect(Math.abs(mid(p!) - mid(s!))).toBeLessThan(1.5);
+});
+
+test("A phone loading on the composer opens it at its full height", async ({ page }) => {
+  test.skip(!isPhone(page), "Desktop's composer is its dock");
+  // Late, as they are on a slow connection.
+  await page.route(/\/api\/models(\?|$)/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    const heights = new Set<number>();
+    Object.assign(window, { heights });
+    const look = () => {
+      const sheet = document.querySelector<HTMLElement>('[role="dialog"]');
+      if (sheet) heights.add(sheet.offsetHeight);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await open(page, "/create");
+  await expect(
+    page.getByRole("dialog").getByRole("group", { name: "Generation Actions", exact: true }),
+  ).toBeVisible();
+  await settled(page);
+  const heights = await page.evaluate(() => [
+    ...(window as unknown as { heights: Set<number> }).heights,
+  ]);
+  expect(heights).toHaveLength(1);
 });

@@ -5,6 +5,7 @@ import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
 import { api } from "../../api/client";
 import type { ChatMoodboard, StoreMedia } from "../../api/types.gen";
+import { strengthFirst } from "../../lib/format";
 import { noop } from "../../queries/client";
 import { useLoraTitle } from "../../queries/library";
 import { useModelName } from "../../queries/models";
@@ -57,7 +58,7 @@ export function Moodboard() {
   const recipe = (found: ChatMoodboard) =>
     [
       modelName(found.model),
-      ...(found.loras ?? []).map((l) => `${loraTitle(l.name)} ${l.strength}`),
+      ...(found.loras ?? []).map((l) => strengthFirst(loraTitle(l.name), l.strength)),
     ]
       .filter(Boolean)
       .join(" · ");

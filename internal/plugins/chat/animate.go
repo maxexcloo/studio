@@ -71,6 +71,18 @@ type animateBrief struct {
 	writerModel string
 }
 
+// defaultSeconds is the clip length a video model makes when a request names none, 0 when unknown.
+func (s *service) defaultSeconds(ctx context.Context, a store.Account, model string) (float64, error) {
+	prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", model), Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+	if err != nil {
+		return 0, err
+	}
+	var params struct{ Seconds json.Number }
+	_ = json.Unmarshal(prepared.Request, &params)
+	seconds, _ := params.Seconds.Float64()
+	return seconds, nil
+}
+
 func (s *service) animateBrief(ctx context.Context, a store.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
 	video, err := s.generation(ctx, models, input.GenerationModel)
 	if err != nil || video.Kind != "video" {
@@ -91,13 +103,8 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	}
 	if brief.Seconds == 0 {
 		// The writer paces the clip to the length the model makes by default.
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", input.GenerationModel), Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
-		if err != nil {
+		if brief.Seconds, err = s.defaultSeconds(ctx, a, input.GenerationModel); err != nil {
 			return brief, err
-		}
-		var params struct{ Seconds json.Number }
-		if json.Unmarshal(prepared.Request, &params) == nil {
-			brief.Seconds, _ = params.Seconds.Float64()
 		}
 	}
 	theme := input.Theme
@@ -111,6 +118,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", errInput)
 		}
+		brief.Directed = true
 		brief.Theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
 	default:
 		style, err := s.style(ctx, a, "animate", theme)
@@ -387,7 +395,7 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	if len(images) > 0 {
 		messages[1].Images = images
 	}
-	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, func(w *motion.Written) string {
+	written, err := writeAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
 		if problem := b.Check(w); problem != "" {
 			return problem
 		}
@@ -543,7 +551,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
 		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 		if input.switched {
-			job = s.Queue.Switched(job, "")
+			job = s.Queue.Switched(job, "", "")
 		}
 		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"

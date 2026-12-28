@@ -25,11 +25,13 @@ import (
 )
 
 var (
-	errNothing = errors.New("No Dream card fits today's allowance")
-	errLimits  = errors.New("No configured Dream model meets the project's limits")
-	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
-	errLoRAs   = errors.New("A comparison's side would run without a LoRA it names")
-	errSame    = errors.New("A comparison's sides would run the same request")
+	errNothing = errors.New("Dream's mix has nothing to make")
+	// errTight is errNothing where the mix has a card, but too large for what today allows.
+	errTight  = fmt.Errorf("%w within today's allowance", errNothing)
+	errLimits = errors.New("No configured Dream model meets the project's limits")
+	errSource = errors.New("Dream couldn't read the last frame of the clip to continue")
+	errLoRAs  = errors.New("A comparison's side would run without a LoRA it names")
+	errSame   = errors.New("A comparison's sides would run the same request")
 )
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
@@ -235,11 +237,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		guidance[model] = card.Guidance
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
-	// afterwards only if Dream's state hasn't changed meanwhile. A new idea or a new wording the
-	// writer can't write gives way once to the deck's other sources and comparisons.
+	// afterwards only if Dream's state hasn't changed meanwhile. Anything the writer can't
+	// write gives way once to what needs no writing (skipNew).
 	var c card
 	var dropSteers bool
 	var draft writing
+	var failure error
 	for skipNew := false; ; skipNew = true {
 		c, dropSteers, draft = card{}, false, writing{}
 		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -284,10 +287,14 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
-			firsts := []func() (card, error){b.steered, b.series, b.continuation, b.remaster}
+			series := b.series
+			if skipNew {
+				series = func() (card, error) { return card{}, nil }
+			}
+			firsts := []func() (card, error){b.steered, series, b.continuation, b.remaster}
 			// A draft is remade in full before it would be continued.
 			if b.settings.DraftFirst {
-				firsts = []func() (card, error){b.steered, b.series, b.remaster, b.continuation}
+				firsts = []func() (card, error){b.steered, series, b.remaster, b.continuation}
 			}
 			// A clip written without a picture gives way to an image they like, as a new clip does.
 			if before.plain() {
@@ -335,8 +342,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
 			}
+			nothing := errNothing
 			for _, group := range deckOrder(counts, kind, current.Effective) {
-				if full(group) || group == "new" && skipNew {
+				if full(group) || skipNew && (group == "new" || group == "existing" && kind == "image") {
 					continue
 				}
 				switch group {
@@ -350,8 +358,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				if err != nil {
 					return err
 				}
-				if c.Prompt != "" && c.Members <= available {
-					if c.Source == "change" || c.Source == "series" || c.Axis == "wording" {
+				if c.Prompt != "" && c.Members > available {
+					nothing = errTight
+				} else if c.Prompt != "" {
+					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
 						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
 							return err
@@ -367,37 +377,26 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return nil
 				}
 			}
-			return errNothing
+			return nothing
 		})
 		if errors.Is(err, errNothing) && skipNew {
-			return card{}, errUnwritten
+			return card{}, unwritten(failure)
 		}
 		if err != nil {
 			return card{}, err
 		}
 		// The writer runs between the read and the write, before the card claims a model.
-		if c.Axis == "wording" {
-			// Without new wording there is nothing to compare.
-			if !s.writeWording(ctx, a, &c, draft) {
-				continue
-			}
-		} else if draft.change != "" {
-			s.writeChange(ctx, a, &c, draft)
-		} else if len(draft.shots) > 0 {
-			s.writeSeries(ctx, a, &c, draft)
-		} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
-			s.writeComparisonPrompts(ctx, a, &c, draft.source, draft.excluded)
-		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
-			if c.Source == "steer" {
-				// Without a writer, More Like This falls back to its template.
-				break
-			}
-			if skipNew {
-				return card{}, errUnwritten
-			}
-			continue
+		failure = s.writeCard(ctx, a, &c, draft)
+		// Without a writer, More Like This falls back to its template.
+		if failure == nil || c.Source == "steer" {
+			break
 		}
-		break
+		if firstOnly {
+			return card{}, errNothing
+		}
+		if skipNew {
+			return card{}, unwritten(failure)
+		}
 	}
 	if c.Kind == "video" && c.Source == "remaster" {
 		s.writeRemasterPrompt(ctx, a, &c, draft.source, draft.excluded)
@@ -434,6 +433,23 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 	})
 	return c, err
+}
+
+// writeCard has the writer write what a drafted card needs written, or says why it can't.
+func (s *service) writeCard(ctx context.Context, a store.Account, c *card, draft writing) error {
+	switch {
+	case c.Axis == "wording":
+		return s.writeWording(ctx, a, c, draft)
+	case draft.change != "":
+		return s.writeChange(ctx, a, c, draft)
+	case len(draft.shots) > 0:
+		return s.writeSeries(ctx, a, c, draft)
+	case c.Source == "comparison" && c.Axis == "model" && c.Kind == "image":
+		return s.writeComparisonPrompts(ctx, a, c, draft.source, draft.excluded)
+	case draft.template != "":
+		return s.writeIdea(ctx, a, c, draft)
+	}
+	return nil
 }
 
 // builder drafts one new card for an account inside the proposing read.
@@ -596,7 +612,7 @@ func (b builder) idea() (card, error) {
 	}
 	exploring := turn(b.count, share)
 	if !exploring && b.count%2 == 0 {
-		p, err := enabledProject(b.ctx, b.tx, b.account.ID)
+		p, err := enabledProject(b.ctx, b.tx, b.account.ID, b.models)
 		if err != nil {
 			return card{}, err
 		}
@@ -975,9 +991,6 @@ const likedPool = 200
 // thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
 // sides, with and without a LoRA or at two of its strengths.
 func (b builder) comparison() (card, error) {
-	if b.available < 2 {
-		return card{}, nil
-	}
 	clips := b.kind == "video"
 	bases, err := likedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
 	if bases = b.usable(bases); err != nil {
@@ -1067,24 +1080,13 @@ func (b builder) project(id *int64) (*project, error) {
 // seriesShare is the share of image turns that start a series from a liked image.
 const seriesShare = .02
 
-// outings are the series outings: a night out or a day out through its own places and times.
+// outings are the series outings: one night or one day through its own times.
 var outings = []struct {
-	title         string
-	places, times [][2]string
+	title string
+	times []string
 }{
-	{"Night Out", [][2]string{{"Rooftop Bar", "a rooftop bar above the city"}, {"Back Street", "a neon-lit back street in the rain"},
-		{"Diner", "an all-night diner"}, {"Hotel Room", "a hotel room high above the city"},
-		{"Beach", "a quiet beach with the city lights across the water"}, {"Jazz Club", "a jazz club"},
-		{"Night Market", "a night market"}, {"Subway", "an empty subway platform"}, {"Terrace", "a penthouse terrace"},
-		{"Backstage", "a backstage dressing room"}},
-		[][2]string{{"Dusk", "dusk, the last light fading"}, {"Evening", "early evening"}, {"Late Evening", "late evening"},
-			{"Midnight", "midnight"}, {"Small Hours", "the small hours"}, {"Before Dawn", "just before dawn"}}},
-	{"Day Out", [][2]string{{"Farmers Market", "a busy farmers market"}, {"Hiking Trail", "a hiking trail above a lake"},
-		{"Park", "a sunny city park"}, {"Boardwalk", "a seaside boardwalk"}, {"Botanical Garden", "a botanical garden glasshouse"},
-		{"Cafe Terrace", "a sidewalk cafe terrace"}, {"Sailboat", "a small sailboat on open water"},
-		{"Flower Field", "a field of wildflowers"}, {"Old Town Square", "an old town square"}, {"Beach", "a bright beach at midday"}},
-		[][2]string{{"Early Morning", "early morning, soft low sun"}, {"Morning", "mid-morning"}, {"Midday", "midday"},
-			{"Afternoon", "early afternoon"}, {"Late Afternoon", "late afternoon"}, {"Golden Hour", "golden hour"}}},
+	{"One Night", []string{"dusk, the last light fading", "early evening", "late evening", "midnight", "the small hours", "just before dawn"}},
+	{"One Day", []string{"early morning, soft low sun", "mid-morning", "midday", "early afternoon", "late afternoon", "golden hour"}},
 }
 
 // series follows a liked image's character through four places and times of one outing,
@@ -1102,21 +1104,27 @@ func (b builder) series() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	outing := outings[rand.IntN(len(outings))]
-	places := slices.Clone(outing.places)
-	rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
-	first := rand.IntN(len(outing.times) - seriesLength + 1)
+	// A series moves from place to place, which a brief that names its own rules out.
+	if p.placed() {
+		return card{}, nil
+	}
+	outing := outings[b.rng.IntN(len(outings))]
+	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, seriesLength, b.steering.Avoided(), b.rng)
+	if err != nil {
+		return card{}, err
+	}
+	first := b.rng.IntN(len(outing.times) - seriesLength + 1)
 	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}
 	// Each shot moves the character to one place alone: naming the source's setting or the other
 	// places beside it makes a model draw them as a collage of panels.
 	var shots []string
-	for i := range seriesLength {
-		place, at := places[i], outing.times[first+i]
-		shots = append(shots, "Move the scene to "+place[1]+", "+at[1]+": replace the whole setting, background and light with it, keep the same character with their look and clothing, and show one single scene.")
-		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+place[1]+", "+at[1]+".")
+	for i, scene := range scenes {
+		at := outing.times[first+i]
+		shots = append(shots, "Move the scene to "+scene.Place+", "+at+", and catch the character "+scene.Activity+", or doing something as specific where that clashes with them or the place: replace the whole setting, background and light, keep the same character with their look and clothing, and show one single scene."+p.within())
+		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+scene.Place+", "+at+".")
 	}
-	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: "A " + strings.ToLower(outing.title) + " with a result you liked",
+	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: outing.title + " with a result you liked",
 		Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
@@ -1126,7 +1134,8 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked image on its model with its LoRAs and size, changes one for
+// existing revisits a liked image on its model with its LoRAs and size, its prompt rewritten as a
+// fresh scene, changes one for
 // changeShare of image turns, or animates one; continueShareFor of clips extends a liked clip
 // instead.
 func (b builder) existing() (card, error) {
@@ -1156,11 +1165,21 @@ func (b builder) existing() (card, error) {
 		return card{}, err
 	}
 	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
+	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, 1, b.steering.Avoided(), b.rng)
+	if err != nil {
+		return card{}, err
+	}
+	change, moved := rerun(b.rng, scenes[0], p)
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	return withInputs(c, inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
-		Params: carried(source.params), References: source.references}), nil
+	in := inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt}, Params: carried(source.params), References: source.references}
+	if moved {
+		in.Setting, in.Action = scenes[0].Place, scenes[0].Activity
+	}
+	*b.draft = writing{kind: b.kind, model: source.model, change: change, source: source.prompt, mode: "revisit",
+		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
+	return withInputs(c, in), nil
 }
 
 // changeShare is the share of Existing Work image turns that change a liked image.

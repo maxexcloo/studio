@@ -30,6 +30,7 @@ import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../..
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
+import { type Part, unsaidLoras } from "./differences";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
 import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile, useSkim } from "./stack";
@@ -56,16 +57,18 @@ const drags = matchMedia("(pointer: fine)").matches;
 /**
  * What a tile's caption says under its title: a sound's kind, blank until the models load so the
  * line keeps its place, else its model and LoRAs, which a tile too narrow for both on one line, as
- * a phone's are, puts under the model on up to two of their own.
+ * a phone's are, puts under the model on up to two of their own. LoRAs its Differences name
+ * (`said`) are left to them.
  */
 export function tileDetail(
   m: StoreMedia,
   models: ReadonlyMap<string, Model> | undefined,
   width: number,
+  said?: Part[],
 ): JSX.Element {
   const model = models?.get(m.model);
   if (m.kind !== "audio") {
-    const loras = (m.settings?.loras ?? [])
+    const loras = unsaidLoras(m, said)
       .map((l) => named(l.name, m.loraNames?.[l.name]))
       .filter((name): name is string => !!name);
     const name = <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;

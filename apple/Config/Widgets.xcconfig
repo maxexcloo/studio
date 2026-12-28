@@ -1,4 +1,0 @@
-#include "Extension.xcconfig"
-PRODUCT_BUNDLE_IDENTIFIER = com.excloo.studio.widgets
-INFOPLIST_FILE = Config/Widgets.plist
-SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated

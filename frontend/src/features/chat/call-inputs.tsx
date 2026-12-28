@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { strengthFirst } from "../../lib/format";
 import { useLoraTitle } from "../../queries/library";
 import { Chip } from "../../ui/chips";
 import { ShowMore } from "../../ui/group";
@@ -40,11 +41,7 @@ export function Inputs(props: { inputs: CallInputs }) {
           </For>
           <Show when={props.inputs.recipe}>{(recipe) => <Chip size="sm">{recipe()}</Chip>}</Show>
           <For each={props.inputs.loras}>
-            {(l) => (
-              <Chip size="sm">
-                {l.strength === undefined ? titleOf(l.name) : `${titleOf(l.name)} ${l.strength}`}
-              </Chip>
-            )}
+            {(l) => <Chip size="sm">{strengthFirst(titleOf(l.name), l.strength)}</Chip>}
           </For>
         </div>
       </Show>

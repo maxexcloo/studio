@@ -26,6 +26,9 @@ export const castNames = (cast: DreamCast | undefined, names: LimitNames) => [
   ...(cast?.taste ? ["Taste Cast"] : []),
 ];
 
+/** Says that none of the models a project allows is left. */
+export const NO_MODEL = "No Allowed Model Available";
+
 /** The limits a project sets, as short badges: recipes, models, LoRAs, aspects, sizes, transparency, ranges. */
 export function limitBadges(c: DreamConstraints, names: LimitNames) {
   const range = ([key, label]: (typeof RANGES)[number]) => {

@@ -229,11 +229,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			tokens := 400
-			if projectBrief != nil || wantCaption {
-				tokens = 650
-			}
-			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt), projectBrief, wantCaption), []string{image}, tokens)
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}

@@ -14,6 +14,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
+import { count } from "../../lib/format";
 import { setHandover } from "../../lib/handover";
 import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
@@ -66,11 +67,12 @@ export function Characters() {
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
   return (
-    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
+    <>
       <Toolbar
         q={q()}
         onQ={setQ}
         noun="Characters"
+        count={shown().length ? count(shown().length, "Character") : undefined}
         sort={
           <SortMenu
             groups={SORTS}
@@ -100,7 +102,7 @@ export function Characters() {
           </For>
         </div>
       </Show>
-    </div>
+    </>
   );
 }
 

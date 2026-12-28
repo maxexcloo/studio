@@ -16,6 +16,7 @@ import { newBuild } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
+import { openActivity } from "../activity/activity";
 import { AccountGate } from "../auth/gate";
 import { NewProjectForm } from "../browse/new-project";
 import { openLink, setBrowsing } from "../browse/open";
@@ -199,7 +200,7 @@ function Shell(props: { children: JSX.Element }) {
       if (ready && off) navigate("/images", { replace: true });
     },
   );
-  // A link opens a view or narrows the gallery; the address then drops the query, whatever it names, so a reload shows it whole.
+  // A link opens a view, narrows the gallery or shows a job in Activity (`?job=`); the address then drops the query, whatever it names, so a reload shows it whole.
   createEffect(
     () => [location.pathname, location.search, me.isSuccess] as const,
     ([path, search, ready]) => {
@@ -207,6 +208,8 @@ function Shell(props: { children: JSX.Element }) {
       if (!ready || !kind || !search) return;
       narrowFromLink(kind, search, (id) => hasPlugin(me, id));
       navigate(path, { replace: true, scroll: false });
+      const job = Number(new URLSearchParams(search).get("job"));
+      if (job) openActivity(job);
     },
   );
   // A tapped notification's address, from the service worker (`pwa/sw.ts`); an item it opens is

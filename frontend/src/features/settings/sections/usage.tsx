@@ -168,8 +168,6 @@ export default function Usage() {
         noun="Usage"
         start={
           <>
-            {/* The page's title leads the row on a wide screen; a phone's header names it. */}
-            <h2 class="mr-2 hidden text-lg font-medium md:block">Usage</h2>
             <ShowMenu
               label="Period"
               value={days()}

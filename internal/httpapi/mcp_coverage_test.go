@@ -183,7 +183,6 @@ var reach = map[string]string{
 	"POST /api/plugins/dream/visit":                            "no: marks Dream seen, the page's own state",
 	"PUT /api/plugins/dream/allocation":                        "judge_dream",
 	"POST /api/plugins/dream/reset-limit":                      "judge_dream",
-	"PUT /api/plugins/dream/cards/{id}/notes":                  "judge_dream",
 	"PUT /api/plugins/dream/cards/{id}/verdict":                "judge_dream",
 	"DELETE /api/plugins/dream/cards/{id}/verdict":             "judge_dream",
 	"POST /api/plugins/dream/cards/{id}/more":                  "judge_dream",

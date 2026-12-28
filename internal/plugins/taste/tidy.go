@@ -126,12 +126,7 @@ func (e entry) remove(c *Change) {
 
 func quote(phrase string) string { return "“" + phrase + "”" }
 
-func (e entry) name() string {
-	if e.ref.Kind == "models" || e.ref.Kind == "loras" {
-		return quote(radiance.ModelName(e.ref.ID))
-	}
-	return quote(e.ref.ID)
-}
+func (e entry) name() string { return quote(e.ref.ID) }
 
 // entries lists the person's references and the learnt patterns not already theirs.
 func entries(p Preferences, asks []Ask) []entry {
@@ -212,6 +207,8 @@ type tidying struct {
 	now     time.Time
 	facts   taste.Facts
 	loras   library.LoRAs
+	// names are the Library's names of models and LoRAs, by a reference's kind and ID.
+	names map[string]map[string]string
 	// vectors are the entries' phrases' embeddings by lower-case phrase, none without an embedding model.
 	vectors map[string][]float32
 }
@@ -269,7 +266,8 @@ func (t *tidying) candidates() []Suggestion {
 			var c Change
 			e.remove(&c)
 			what := map[string]string{"models": "model", "loras": "LoRA"}[e.ref.Kind]
-			add("remove", "gone:"+e.key(), "Remove "+e.name(), "That "+what+" is no longer in Studio.", 1, c)
+			name := cmp.Or(t.names[e.ref.Kind][e.ref.ID], radiance.ModelName(e.ref.ID))
+			add("remove", "gone:"+e.key(), "Remove "+quote(name), "That "+what+" is no longer in Studio.", 1, c)
 		}
 	}
 	// Repeats and contradictions among words and tags; a learnt one goes before the person's own.
@@ -480,17 +478,11 @@ func askWriter[T any](ctx context.Context, s *service, a store.Account, instruct
 
 // assistantReply answers with the cloud assistant model, else a chat model open on Radiance.
 func (s *service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) {
-		if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
-			return reply, err
-		}
+	reply, err := s.Assistant.Answer(ctx, s.Radiance, radiance.Listed(models), messages, false)
+	if errors.Is(err, radiance.ErrNoModel) {
+		err = radiance.ErrUnusable
 	}
-	model, ok := s.Assistant.Local(ctx, models, "", false)
-	if !ok {
-		return "", radiance.ErrUnusable
-	}
-	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
-	return radiance.WithoutThinking(reply.Content), err
+	return reply, err
 }
 
 // preview counts the results a change would have changed: those lacking a word it makes always,

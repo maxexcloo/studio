@@ -1,7 +1,7 @@
 import { shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { bytes, dateTime, duration, elapsed } from "../../lib/format";
+import { bytes, dateTime, duration, elapsed, strengthFirst } from "../../lib/format";
 import { qualityLabel, resolutionLabel, samplerName } from "../composer/profile";
 
 type Row = [string, string | undefined];
@@ -18,9 +18,7 @@ export const mediaLoraNames = (
   (media?.settings?.loras ?? [])
     .map((l) => {
       const name = named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]);
-      if (!name) return "";
-      const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
-      return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
+      return name ? strengthFirst(name, l.strength) : "";
     })
     .filter(Boolean);
 /** A stretch of time, left out when nothing was measured. */

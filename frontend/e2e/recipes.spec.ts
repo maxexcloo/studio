@@ -78,6 +78,10 @@ test("An item is saved as a recipe, which another runs with @shared", async ({ p
   await naming.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await naming.getByRole("button", { name: "Save", exact: true }).click();
   await expect(naming).toBeHidden();
+  await expect(page.getByText(`Saved ${name}`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use in Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(chip(page)).toContainText("Fixture Image");
 
   await open(page, "/images");
   await searchFor(page, second, 1);

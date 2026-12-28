@@ -283,7 +283,7 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 		Model: "cloud/talker",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			if strings.Contains(messages[0].Content, `"motion"`) {
-				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","request":"She pushes the door open and steps outside."}]}`, nil
+				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","beats":["She pushes the door open.","A gust sweeps leaves inside."],"camera":"The camera follows her out."}]}`, nil
 			}
 			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
 		},

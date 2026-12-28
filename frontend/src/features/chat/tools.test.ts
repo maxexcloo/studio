@@ -32,6 +32,9 @@ describe("toolLinks", () => {
     expect(toolLinks("gallery", '{"id":"QX7","name":"Gums","count":3}')).toEqual([
       { label: "Gums", href: "/images?view=collection:QX7" },
     ]);
+    expect(
+      toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
+    ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
   it("opens Taste and Dream from their tool calls", () => {
@@ -149,18 +152,20 @@ describe("toolInfo", () => {
       "taste",
       "{}",
       JSON.stringify({
-        likes: {
-          text: "warm harbour light",
-          refs: [
-            { kind: "models", id: "flux-2" },
-            { kind: "words", id: "film grain", always: true },
-          ],
+        preferences: {
+          likes: {
+            text: "warm harbour light",
+            refs: [
+              { kind: "models", id: "flux-2" },
+              { kind: "words", id: "film grain", always: true },
+            ],
+          },
+          dislikes: {
+            text: "",
+            refs: [{ kind: "loras", id: "glow", never: true }],
+          },
+          areas: ["dream", "chats"],
         },
-        dislikes: {
-          text: "",
-          refs: [{ kind: "loras", id: "glow", never: true }],
-        },
-        areas: ["dream", "chats"],
       }),
       resolve,
     );
@@ -250,6 +255,13 @@ describe("toolInfo", () => {
         { steps: [{ label: "Dawn", request: "Move it to dawn" }] },
       ).rows,
     ).toEqual([{ title: "Dawn", detail: "Move it to dawn" }]);
+    expect(
+      info(
+        "suggest_prompt",
+        { animate: 4 },
+        { motion: [{ label: "Gull Steals Cap", request: "A gull lands." }] },
+      ).rows,
+    ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
   });
 
   it("lists LoRA stacks, comparisons, Dream's cards and its discards", () => {
@@ -263,8 +275,8 @@ describe("toolInfo", () => {
         },
       ).rows,
     ).toEqual([
-      { title: "Night", badges: undefined, detail: "Ink Wash 0.8" },
-      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, Soft Glow 1" },
+      { title: "Night", badges: undefined, detail: "0.8 Ink Wash" },
+      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, 1 Soft Glow" },
     ]);
     expect(
       info(

@@ -132,11 +132,6 @@ func images(w http.ResponseWriter, r *http.Request, kind string, samples fs.FS) 
 	// Radiance renders a request's images as one batch: each preview step sends every image's
 	// preview, then every image completes.
 	if input.Stream {
-		// "fixture:steps <text>" takes its time over each preview, so its progress can be watched.
-		pace := 5 * time.Millisecond
-		if strings.HasPrefix(input.Prompt, "fixture:steps ") {
-			pace = 3 * time.Second
-		}
 		for step := 1; step <= input.Partials; step++ {
 			for index := range input.N {
 				preview := picture{Type: kind + ".partial_image", Data: imageData, Format: "png", Size: "64x48", Index: index, Step: step, Model: served}
@@ -144,7 +139,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string, samples fs.FS) 
 					return
 				}
 			}
-			timer := time.NewTimer(pace)
+			timer := time.NewTimer(5 * time.Millisecond)
 			select {
 			case <-timer.C:
 			case <-r.Context().Done():

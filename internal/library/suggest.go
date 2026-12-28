@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -78,21 +79,14 @@ func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, 
 		"Use only what the facts say; leave a field empty rather than guess.\n\n" + strings.Join(facts, "\n")
 	ctx = radiance.WithJob(ctx, "library-fill")
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if model, _ := l.Assistant.For(ctx); radiance.CloudModel(model) {
-			if reply, ok, err := l.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
-				return reply, err
-			}
+		list := func(ctx context.Context) ([]radiance.Model, error) {
+			return l.Radiance.Catalogue(ctx, l.Store, everyModel)
 		}
-		models, err := l.Radiance.Catalogue(ctx, l.Store, everyModel)
-		if err != nil {
-			return "", err
+		reply, err := l.Assistant.Answer(ctx, l.Radiance, list, messages, ctx.Value(waitingKey{}) != nil)
+		if errors.Is(err, radiance.ErrNoModel) {
+			err = radiance.ErrUnusable
 		}
-		model, ok := l.Assistant.Local(ctx, models, "", ctx.Value(waitingKey{}) != nil)
-		if !ok {
-			return "", radiance.ErrUnusable
-		}
-		reply, err := l.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
-		return radiance.WithoutThinking(reply.Content), err
+		return reply, err
 	}
 	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(s *loraSuggestion) string {
 		s.Name, s.Description = strings.TrimSpace(s.Name), strings.TrimSpace(s.Description)

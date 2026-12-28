@@ -36,6 +36,9 @@ type Brief struct {
 	// and Guides are the model's prompting guides.
 	Theme, Context    string
 	Modifiers, Guides []string
+	// Directed is a Theme that is the person's own instruction or a chosen idea, whose events are
+	// the clip's beats.
+	Directed bool
 	// Seeing is true when the opening image itself is attached to the request.
 	Seeing bool
 	// Opening is the picture the clip starts from: an image, or a clip it continues from its last
@@ -206,7 +209,8 @@ func (b Brief) Instruction() string {
 		add(b.budget(seconds))
 	}
 	if seconds >= LongSeconds {
-		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", max(3, shots-2), max(4, shots)))
+		least, most := Beats(seconds)
+		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 3 to 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
 	}
 	switch {
 	case shots == 1:
@@ -399,9 +403,28 @@ func actionsIn(seconds float64) int {
 	}
 }
 
-// beats is how many beats the clip builds.
+// Beats is the fewest and most events a clip of seconds shows clearly, about one every 2 to 3
+// seconds, and in a long clip's scene every 3 to 5.
+func Beats(seconds float64) (least, most int) {
+	switch {
+	case seconds >= LongSeconds:
+		shots := Shots(seconds)
+		return max(4, shots-2), max(5, shots)
+	case seconds > 8:
+		return 3, 4
+	case seconds > 4:
+		return 2, 3
+	default:
+		return 2, 2
+	}
+}
+
+// beats is what the clip builds: the events its instruction names, or how many of its own.
 func (b Brief) beats(seconds float64) string {
 	switch {
+	case b.Directed:
+		_, most := Beats(seconds)
+		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat that sets off the next (up to %d connected physical beats where it names only one),", most)
 	case seconds <= 6:
 		return "1 to 2 connected physical beats that develop cleanly"
 	case seconds <= 10:

@@ -323,14 +323,15 @@ function refreshSetsFor(client: QueryClient, item?: StoreMedia) {
 }
 
 /**
- * Facet counts, page counts, timelines and each account's gallery size summarise the whole gallery,
- * so a change they can count rereads them, once per burst of changes.
+ * Facet counts, page counts, collection counts, timelines and each account's gallery size summarise
+ * the whole gallery, so a change they can count rereads them, once per burst of changes.
  */
 function refreshSummaries(client: QueryClient, kind?: string) {
   for (const queryKey of [
     kind ? [...keys.facetLists, { kind }] : keys.facetLists,
     kind ? keys.pageCounts(kind) : keys.pageCountLists,
     kind ? [...keys.timelines, { kind }] : keys.timelines,
+    keys.collections,
     settingsKeys.owners,
   ])
     refreshSoon(client, queryKey);

@@ -209,8 +209,8 @@ export async function touchDrag(
   [x0, y0]: [number, number],
   [x1, y1]: [number, number],
   hold = false,
+  steps = 12,
 ) {
-  const steps = 12;
   const at = (i: number) => ({
     x: x0 + ((x1 - x0) * i) / steps,
     y: y0 + ((y1 - y0) * i) / steps,
@@ -345,4 +345,14 @@ export async function pluginsOff(page: Page, off: Record<string, Record<string, 
       }),
     });
   });
+}
+
+/** Opens the header's Queue popover. */
+export async function openActivity(page: Page) {
+  // WebKit's phone load can be interrupted by the app's own reload to the same address.
+  await expect(() => open(page, "/images")).toPass();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: /^Activity/ });
+  await expect(queue).toBeVisible();
+  return queue;
 }

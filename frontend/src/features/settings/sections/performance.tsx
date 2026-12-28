@@ -196,7 +196,7 @@ export default function Performance() {
         noun="Models"
         q={q()}
         onQ={setQ}
-        count={count(listed(), "Model")}
+        count={listed() ? count(listed(), "Model") : undefined}
         start={
           <>
             <ShowMenu value={view()} options={views()} onChange={setShow} />
@@ -225,65 +225,63 @@ export default function Performance() {
         primary={<RunBenchmark />}
       />
       <FacetChips facets={facets()} />
-      <div class="space-y-4">
-        <RunsUnderWay />
-        <Show when={shows("averages")}>
-          <Group
-            collapsible
-            title="Averages"
-            note={averaged().rows.length || undefined}
-            empty={
-              !averaged().rows.length &&
-              (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
-            }
-          >
-            <StatTable
-              nameLabel="Model"
-              sorted={averaged().sorted}
-              ascending={averaged().ascending}
-              sortKey={averaged().sortKey}
-              rows={averaged().rows}
-            />
-          </Group>
-        </Show>
-        <Show when={performance.data?.gateway && shows("gateway")}>
-          <Group
-            collapsible
-            title="Cloud Gateway"
-            note={gateway().rows.length || undefined}
-            empty={
-              !gateway().rows.length &&
-              (narrowed() && performance.data?.gateway?.models?.length
-                ? "No Matches"
-                : performance.data?.gateway?.available
-                  ? "No Requests"
-                  : "Metrics Unavailable")
-            }
-          >
-            <StatTable
-              nameLabel="Model"
-              sorted={gateway().sorted}
-              ascending={gateway().ascending}
-              sortKey={gateway().sortKey}
-              rows={gateway().rows}
-            />
-          </Group>
-        </Show>
-        <Show when={fleet().rows.length && shows("fleet")}>
-          <Group collapsible title="Radiance Now" note={fleet().rows.length}>
-            <StatTable
-              nameLabel="Model"
-              sorted={fleet().sorted}
-              ascending={fleet().ascending}
-              sortKey={fleet().sortKey}
-              rows={fleet().rows}
-            />
-          </Group>
-        </Show>
-        <For each={suites().filter(shows)}>
-          {(suite) => <BenchmarkResults suite={suite} keep={keep} sort={sort} />}
-        </For>
-      </div>
+      <RunsUnderWay />
+      <Show when={shows("averages")}>
+        <Group
+          collapsible
+          title="Averages"
+          note={averaged().rows.length || undefined}
+          empty={
+            !averaged().rows.length &&
+            (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
+          }
+        >
+          <StatTable
+            nameLabel="Model"
+            sorted={averaged().sorted}
+            ascending={averaged().ascending}
+            sortKey={averaged().sortKey}
+            rows={averaged().rows}
+          />
+        </Group>
+      </Show>
+      <Show when={performance.data?.gateway && shows("gateway")}>
+        <Group
+          collapsible
+          title="Cloud Gateway"
+          note={gateway().rows.length || undefined}
+          empty={
+            !gateway().rows.length &&
+            (narrowed() && performance.data?.gateway?.models?.length
+              ? "No Matches"
+              : performance.data?.gateway?.available
+                ? "No Requests"
+                : "Metrics Unavailable")
+          }
+        >
+          <StatTable
+            nameLabel="Model"
+            sorted={gateway().sorted}
+            ascending={gateway().ascending}
+            sortKey={gateway().sortKey}
+            rows={gateway().rows}
+          />
+        </Group>
+      </Show>
+      <Show when={fleet().rows.length && shows("fleet")}>
+        <Group collapsible title="Radiance Now" note={fleet().rows.length}>
+          <StatTable
+            nameLabel="Model"
+            sorted={fleet().sorted}
+            ascending={fleet().ascending}
+            sortKey={fleet().sortKey}
+            rows={fleet().rows}
+          />
+        </Group>
+      </Show>
+      <For each={suites().filter(shows)}>
+        {(suite) => <BenchmarkResults suite={suite} keep={keep} sort={sort} />}
+      </For>
     </>
   );
 }

@@ -120,24 +120,30 @@ function Glyph() {
   );
 }
 
-/** Opens Activity as its header button does, with a job's row in view. */
+/** Opens Activity as its header button does, with a job's row in view; already open, it stays. */
 export function openActivity(job: number) {
   setWantedJob(job);
-  [...document.querySelectorAll<HTMLElement>("[data-activity]")]
-    .filter(
-      (el) =>
-        el.getClientRects().length > 0 && (hosted || getComputedStyle(el).visibility !== "hidden"),
-    )
-    .at(-1)
-    ?.click();
-  // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.
-  let frames = 60;
+  let pressed = false;
+  // The button may still be mounting and the rows fill in a few a frame, so this waits a bounded
+  // number of frames for the job's.
+  let frames = 300;
   const find = () => {
+    const button = [...document.querySelectorAll<HTMLElement>("[data-activity]")]
+      .filter(
+        (el) =>
+          el.getClientRects().length > 0 &&
+          (hosted || getComputedStyle(el).visibility !== "hidden"),
+      )
+      .at(-1);
+    if (!pressed && button) {
+      pressed = true;
+      if (button.getAttribute("aria-expanded") !== "true") button.click();
+    }
     const row = document.querySelector(`[data-activity-job="${job}"]`);
     if (row) row.scrollIntoView({ block: "nearest" });
     else if (frames--) requestAnimationFrame(find);
   };
-  requestAnimationFrame(find);
+  find();
 }
 
 /** Activity, every piece of background work: generations, downloads and uploads. A popover on desktop and a sheet on phones. */
@@ -156,12 +162,12 @@ export function Activity(props: { class: string }) {
         <div class="flex shrink-0 items-center gap-1">
           <Loading fallback={null}>
             <Errored fallback={null}>
-              <GpuUseBadge />
+              <Actions />
             </Errored>
           </Loading>
           <Loading fallback={null}>
             <Errored fallback={null}>
-              <Actions />
+              <GpuUseBadge />
             </Errored>
           </Loading>
         </div>

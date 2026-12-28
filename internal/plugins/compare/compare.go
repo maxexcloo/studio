@@ -44,7 +44,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Migrations: files,
 		Routes: []plugin.Route{
 			{Method: "POST", Path: "/comparisons", Handler: plugin.HandleStatus(http.StatusAccepted, s.run)},
-			{Method: "GET", Path: "/archive", Handler: plugin.Handle(s.archives)},
 			{Method: "GET", Path: "/comparisons/{id}", Handler: plugin.Handle(s.detail)},
 			{Method: "PATCH", Path: "/comparisons/{id}", Handler: plugin.Handle(s.edit)},
 			{Method: "DELETE", Path: "/comparisons/{id}", Handler: plugin.Handle(s.archive)},

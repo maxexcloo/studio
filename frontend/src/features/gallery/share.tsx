@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { strengthFirst } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
@@ -85,7 +86,10 @@ function details(m: StoreMedia, modelName: (id: string) => string, admin: boolea
       admin && served ? [modelName(served), `(${served})`].filter(Boolean).join(" ") : undefined,
     ],
     ["Fallback", admin ? m.fallback : undefined],
-    ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],
+    [
+      "LoRAs",
+      p.loras?.map((l) => strengthFirst(m.loraNames?.[l.name] ?? l.name, l.strength)).join(", "),
+    ],
     ...settingRows(m),
     ...outputRows(m),
     ...(admin ? timingRows(m) : []),

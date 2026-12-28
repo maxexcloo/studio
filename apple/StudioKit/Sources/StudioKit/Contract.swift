@@ -23,12 +23,8 @@ public struct StudioRequest<Response: Decodable & Sendable>: Sendable {
       // Go reads a bare plus as a space.
       components.percentEncodedQuery = components.percentEncodedQuery?.replacing("+", with: "%2B")
     }
-    self.init(method, address: components.string ?? path, body: body)
-  }
-
-  init(_ method: String, address: String, body: Body = .none) {
     self.method = method
-    self.address = address
+    self.address = components.string ?? path
     self.body = body
   }
 }

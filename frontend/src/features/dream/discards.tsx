@@ -1,5 +1,5 @@
 import { Check, SquareCheck, SquareCheckBig, Trash2, X } from "lucide";
-import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { documentScroller } from "../../lib/document-scroll";
@@ -81,16 +81,16 @@ export function Discards() {
       .length;
   });
   // The layer's section scrolls on desktop and the window on a phone.
-  let root!: HTMLDivElement;
+  const [grid, setGrid] = createSignal<HTMLElement>();
   const [pane, setPane] = createSignal<HTMLElement>();
-  onSettled(() => void setPane(root.closest<HTMLElement>(".pane") ?? undefined));
+  createEffect(grid, (el) => void setPane(el?.closest<HTMLElement>(".pane") ?? undefined));
   onCleanup(() => setSelecting("discards", false));
   const acceptSelected = () => {
     for (const id of selection("discards")) accept.mutate(id);
     setSelecting("discards", false);
   };
   return (
-    <div ref={root} class="flex w-full flex-1 flex-col space-y-2 pb-8">
+    <>
       <Toolbar
         noun="Discards"
         start={
@@ -128,10 +128,10 @@ export function Discards() {
         }
       />
       <Show when={ids().length} fallback={<Empty>No Discards</Empty>}>
-        <Show when={pane()}>
-          {(el) => (
-            // Tiles reach the layout's media inset, as the gallery's do.
-            <div class="-mx-(--media-text-inset)">
+        {/* Tiles reach the layout's media inset, as the gallery's do. */}
+        <div ref={setGrid} class="-mx-(--media-text-inset)">
+          <Show when={pane()}>
+            {(el) => (
               <Grid
                 kind="discards"
                 cells={cells()}
@@ -154,9 +154,9 @@ export function Discards() {
                 }
                 onAccept={(m: StoreMedia) => accept.mutate(m.id)}
               />
-            </div>
-          )}
-        </Show>
+            )}
+          </Show>
+        </div>
       </Show>
       <More query={past} />
       <Show when={selecting("discards")}>
@@ -188,7 +188,7 @@ export function Discards() {
           </div>
         </Show>
       </Confirm>
-    </div>
+    </>
   );
 }
 

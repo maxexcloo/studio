@@ -69,7 +69,7 @@ export const Selected = (props: {
 }) => (
   <Show when={props.selection.selecting()}>
     {/* Held above the keyboard, or clear of the home indicator, with the rows passing beneath it. */}
-    <div class="pointer-events-none sticky bottom-(--kb) z-(--layer-raised) mt-3 pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
+    <div class="pointer-events-none sticky bottom-(--kb) z-(--layer-raised) mt-auto pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
       <SelectionBar
         inline
         count={props.selection.selected().length}

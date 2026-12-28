@@ -90,7 +90,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 	}
 	defer done()
 	limit := cmp.Or(MaxTokens(ctx), 4096)
-	if limit == Uncapped {
+	if limit == uncapped {
 		limit = 0
 	}
 	payload, err := json.Marshal(struct {
@@ -126,20 +126,6 @@ type Usage struct {
 func (u Usage) Cached() int {
 	return max(u.Details.CachedTokens, u.CacheReadTokens)
 }
-
-// WithJob names the job chat calls made with ctx do, such as title or enhance, which their
-// performance samples are recorded under.
-func WithJob(ctx context.Context, job string) context.Context {
-	return context.WithValue(ctx, jobKey{}, job)
-}
-
-// Job returns the job WithJob named on ctx, or chat.
-func Job(ctx context.Context) string {
-	job, _ := ctx.Value(jobKey{}).(string)
-	return cmp.Or(job, "chat")
-}
-
-type jobKey struct{}
 
 type backgroundKey struct{}
 
@@ -204,23 +190,6 @@ func WithThinking(ctx context.Context, thinking func(text string)) context.Conte
 
 type thinkingKey struct{}
 
-// Uncapped, as WithMaxTokens' cap, leaves a streamed reply's length to the model and its server.
-const Uncapped = -1
-
-// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway;
-// streamed replies stop at 4,096 tokens without it.
-func WithMaxTokens(ctx context.Context, tokens int) context.Context {
-	return context.WithValue(ctx, maxTokensKey{}, tokens)
-}
-
-// MaxTokens returns the cap WithMaxTokens set on ctx, or 0.
-func MaxTokens(ctx context.Context) int {
-	tokens, _ := ctx.Value(maxTokensKey{}).(int)
-	return tokens
-}
-
-type maxTokensKey struct{}
-
 // WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
 // none, low, medium or high.
 func WithReasoningEffort(ctx context.Context, effort string) context.Context {
@@ -234,22 +203,6 @@ func ReasoningEffort(ctx context.Context) string {
 }
 
 type effortKey struct{}
-
-// WithTemperature sets the sampling temperature of chat calls made with ctx, on Radiance or the
-// cloud gateway; without it each model keeps its own.
-func WithTemperature(ctx context.Context, temperature float64) context.Context {
-	return context.WithValue(ctx, temperatureKey{}, temperature)
-}
-
-// Temperature returns the temperature WithTemperature set on ctx, or nil.
-func Temperature(ctx context.Context) *float64 {
-	if t, ok := ctx.Value(temperatureKey{}).(float64); ok {
-		return &t
-	}
-	return nil
-}
-
-type temperatureKey struct{}
 
 var (
 	thinkBlock = regexp.MustCompile(`(?is)<think>.*?</think>`)

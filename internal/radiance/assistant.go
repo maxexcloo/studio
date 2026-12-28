@@ -59,8 +59,67 @@ func (a *Assistant) For(ctx context.Context) (model string, away bool) {
 	return cmp.Or(a.Preferred(ctx).ID, model), away
 }
 
+type steadyKey struct{}
+
+// WithSteadyModel has background work made with ctx use one model whether or not anyone is here
+// (Steady).
+func WithSteadyModel(ctx context.Context) context.Context {
+	return context.WithValue(ctx, steadyKey{}, true)
+}
+
+func steady(ctx context.Context) bool { return ctx.Value(steadyKey{}) != nil }
+
+// Steady is the model of work made with WithSteadyModel: the Radiance one named, Away before Model,
+// which costs nothing, else the cloud one, Model before Away.
+func (a *Assistant) Steady() string {
+	away := a.away()
+	for _, model := range []string{away, a.Model} {
+		if model != "" && !CloudModel(model) {
+			return model
+		}
+	}
+	return cmp.Or(a.Model, away)
+}
+
+// loads reports whether a call may load its Radiance model, as nobody waits behind it: the away
+// model's, or a steady one's while nobody is here.
+func (a *Assistant) loads(ctx context.Context, away bool) bool {
+	return away || steady(ctx) && a.Unattended != nil && a.Unattended(ctx)
+}
+
+// Answer answers messages with the call's model (For): a cloud one, else, while it is out or none is
+// named, the Radiance one Local picks among list's. It is ErrNoModel without either.
+func (a *Assistant) Answer(ctx context.Context, client *Client, list func(context.Context) ([]Model, error), messages []ChatMessage, waiting bool) (string, error) {
+	if model, _ := a.For(ctx); CloudModel(model) {
+		if reply, ok, err := a.AskCloud(Fit(ctx, Model{ID: model}), messages); err != nil || ok {
+			return reply, err
+		}
+	}
+	models, err := list(ctx)
+	if err != nil {
+		return "", err
+	}
+	model, ok := a.Local(ctx, models, "", waiting)
+	if !ok {
+		return "", ErrNoModel
+	}
+	reply, err := client.Chat(FitTo(ctx, models, model), model, messages, nil, nil)
+	return WithoutThinking(reply.Content), err
+}
+
+// Listed is a list of models already read, for Answer.
+func Listed(models []Model) func(context.Context) ([]Model, error) {
+	return func(context.Context) ([]Model, error) { return models, nil }
+}
+
+// ErrNoModel is a call no text model can answer now without holding others up.
+var ErrNoModel = errors.New("no text model can write now")
+
 // usual is For without the account's preference.
 func (a *Assistant) usual(ctx context.Context) (model string, away bool) {
+	if steady(ctx) {
+		return a.Steady(), false
+	}
 	if awayModel := a.away(); awayModel != "" && ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && a.Unattended(ctx) {
 		return awayModel, true
 	}
@@ -139,8 +198,8 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 		if !CloudModel(own.ID) {
 			return "", false, nil
 		}
-		if reply, ok := a.askPreferred(ctx, own.ID, messages); ok || ctx.Err() != nil {
-			return reply, ok, ctx.Err()
+		if reply, ok, err := a.askPreferred(ctx, own.ID, messages); ok || err != nil || ctx.Err() != nil {
+			return reply, ok, cmp.Or(err, ctx.Err())
 		}
 	}
 	model, away := a.usual(ctx)
@@ -148,13 +207,16 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 }
 
 // askPreferred answers with the account's uncensored cloud model; ok is false when it fails, for
-// the usual model to answer.
-func (a *Assistant) askPreferred(ctx context.Context, model string, messages []ChatMessage) (string, bool) {
+// the usual model to answer; a refusal is final.
+func (a *Assistant) askPreferred(ctx context.Context, model string, messages []ChatMessage) (string, bool, error) {
 	reply, ok, err := a.ask(ctx, model, false, messages)
+	if Declined("", err) {
+		return "", false, err
+	}
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("The uncensored text model failed; the usual one answers", "model", model, "error", err)
 	}
-	return reply, ok
+	return reply, ok, nil
 }
 
 // AskVision answers messages carrying images as AskCloud does, with the call's model where the
@@ -166,8 +228,8 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 		if !CloudModel(own.ID) {
 			return "", false, nil
 		}
-		if reply, ok := a.askPreferred(ctx, own.ID, messages); ok || ctx.Err() != nil {
-			return reply, ok, ctx.Err()
+		if reply, ok, err := a.askPreferred(ctx, own.ID, messages); ok || err != nil || ctx.Err() != nil {
+			return reply, ok, cmp.Or(err, ctx.Err())
 		}
 	}
 	model, away := a.usual(ctx)
@@ -268,7 +330,7 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 		return own.ID, true
 	}
 	model, away := a.usual(ctx)
-	if away && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
+	if a.loads(ctx, away) && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
 		a.took(model, away)
 		return model, true
 	}
@@ -310,7 +372,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 			return m.ID == id && m.Capabilities.Chat && m.Capabilities.ImageInput
 		})
 	}
-	if away && reads(want) {
+	if a.loads(ctx, away) && reads(want) {
 		a.took(want, away)
 		return want, true
 	}

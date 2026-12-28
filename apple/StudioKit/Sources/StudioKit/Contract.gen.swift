@@ -448,9 +448,6 @@ public enum API {
   public static func getCloudTextCredits() -> StudioRequest<CloudCreditReport> {
     StudioRequest("GET", "/api/plugins/cloud/text-credits")
   }
-  public static func getCompareArchive(cursor: String? = nil) -> StudioRequest<ComparePage> {
-    StudioRequest("GET", "/api/plugins/compare/archive", query: [Wire.query("cursor", cursor)])
-  }
   public static func getCompareComparisons(id: Int) -> StudioRequest<CompareComparison> {
     StudioRequest("GET", "/api/plugins/compare/comparisons/\(Wire.segment(id))")
   }
@@ -1131,9 +1128,6 @@ public enum API {
   }
   public static func putDreamAllocation(body: DreamAllocationInput) -> StudioRequest<DreamAllocation> {
     StudioRequest("PUT", "/api/plugins/dream/allocation", body: .json(body))
-  }
-  public static func putDreamCardsNotes(id: Int, body: DreamNoteFormInput) -> StudioRequest<Nothing> {
-    StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/notes", body: .json(body))
   }
   public static func putDreamCardsVerdict(id: Int, body: DreamFeedbackInput) -> StudioRequest<Nothing> {
     StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/verdict", body: .json(body))
@@ -2512,11 +2506,6 @@ public struct CompareMatrixInput: Codable, Equatable, Sendable {
   }
 }
 
-public struct ComparePage: Codable, Equatable, Sendable {
-  public var comparisons: [CompareComparison]
-  public var nextCursor: String
-}
-
 public struct ComparePickFormInput: Codable, Equatable, Sendable {
   public var mediaId: Int?
 
@@ -2711,7 +2700,6 @@ public struct DreamCard: Codable, Equatable, Sendable {
   public var jobs: [DreamCardJob]
   public var kind: String
   public var members: Int
-  public var notes: String?
   public var parent: StoreMedia?
   public var parentCardId: Int?
   public var passReason: String?
@@ -2960,14 +2948,6 @@ public struct DreamMorning: Codable, Equatable, Sendable {
   public var unliked: [DreamUnlikedModel]
 }
 
-public struct DreamNoteFormInput: Codable, Equatable, Sendable {
-  public var text: String
-
-  public init(text: String) {
-    self.text = text
-  }
-}
-
 public struct DreamPastPage: Codable, Equatable, Sendable {
   public var nextCursor: String
   public var results: [DreamPastResult]
@@ -3020,6 +3000,7 @@ public struct DreamProject: Codable, Equatable, Sendable {
   public var id: Int
   public var localTaste: Bool
   public var name: String
+  public var noModel: Bool
   public var stats: DreamProjectStats
   public var tryOff: Bool
   public var unseen: Int
@@ -4780,7 +4761,6 @@ public struct PluginDreamCard: Codable, Equatable, Sendable {
   public var galleryAdded: [Int]?
   public var galleryRemoved: [Int]?
   public var id: Int
-  public var notes: String?
   public var reviewed: Int?
   public var status: String?
   public var tasteChanged: Bool?
@@ -5692,6 +5672,7 @@ public struct StoreCleared: Codable, Equatable, Sendable {
 public struct StoreCollection: Codable, Equatable, Sendable {
   public var count: Int
   public var id: String
+  public var kinds: [String: Int]
   public var name: String
 }
 
