@@ -219,47 +219,53 @@ const (
 	offeredLights  = 2
 )
 
-// OpenCues are a line of choices for each of n pictures of request, each for a writer of its own:
+// An Open is what is drawn for one picture of a request that leaves its scene open.
+type Open struct {
+	// Suggested are the places, activities and lights to choose from, without any the request names.
+	Suggested string
+	// Look is its lights and a value of each axis, for a writer given what the picture shows, and
+	// Choices the whole line for one that isn't.
+	Look, Choices string
+}
+
+// OpenCues are the choices for each of n pictures of request, each for a writer of its own:
 // places, activities and lights to choose from, no two pictures offered the same while any are left,
 // and a value of each axis. draw gives the scenes they come from. A place or activity the request
 // names itself is never drawn, as a writer shown another uses it however it is told not to.
-func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, error), axes ...Axis) ([]string, error) {
+func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, error), axes ...Axis) ([]Open, error) {
 	scenes, err := draw(n * offeredChoices)
 	if err != nil {
 		return nil, err
 	}
 	lights, rest := Cues(rng, n*offeredLights, Lighting), Cues(rng, n, axes...)
 	placed, active := NamesPlace(request), NamesActivity(request)
-	either := func(values []string) string {
-		return strings.Join(slices.DeleteFunc(values, func(v string) bool { return v == "" }), ", or ")
+	either := func(name string, values []string) string {
+		if values = slices.DeleteFunc(values, func(v string) bool { return v == "" }); len(values) == 0 {
+			return ""
+		}
+		return name + ": " + strings.Join(values, ", or ")
 	}
-	lines := make([]string, n)
-	for i := range lines {
-		place, activity := "one particular spot in the place asked for", "one particular moment of the activity asked for"
-		var places, activities []string
+	join := func(parts ...string) string {
+		return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "; ")
+	}
+	out := make([]Open, n)
+	for i := range out {
+		var places, activities, light []string
 		for _, scene := range scenes[i*offeredChoices : (i+1)*offeredChoices] {
 			places, activities = append(places, scene.Place), append(activities, scene.Activity)
 		}
-		if !placed {
-			place = either(places)
-		}
-		if !active {
-			activity = either(activities)
-		}
-		var light []string
 		for _, cue := range lights[i*offeredLights : (i+1)*offeredLights] {
 			light = append(light, strings.TrimPrefix(cue, Lighting.Name+": "))
 		}
-		var parts []string
-		for _, part := range [][2]string{{"place", place}, {"activity", activity}, {Lighting.Name, either(light)}} {
-			if part[1] != "" {
-				parts = append(parts, part[0]+": "+part[1])
-			}
+		place, activity, lit := either("place", places), either("activity", activities), either(Lighting.Name, light)
+		ownPlace, ownActivity := place, activity
+		if placed {
+			place, ownPlace = "", "place: one particular spot in the place asked for"
 		}
-		if rest[i] != "" {
-			parts = append(parts, rest[i])
+		if active {
+			activity, ownActivity = "", "activity: one particular moment of the activity asked for"
 		}
-		lines[i] = strings.Join(parts, "; ")
+		out[i] = Open{Suggested: join(place, activity, lit), Look: join(lit, rest[i]), Choices: join(ownPlace, ownActivity, lit, rest[i])}
 	}
-	return lines, nil
+	return out, nil
 }

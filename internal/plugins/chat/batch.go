@@ -152,7 +152,7 @@ func (b *batch) run(scenes int) (any, error) {
 	defer b.close()
 	list := generatePrompts(string(b.args))
 	b.total = len(list)
-	var messages [][]radiance.ChatMessage
+	var brief sceneBrief
 	if scenes > 0 {
 		b.total = scenes
 		// Titles name prompts the call gave, which scenes replace.
@@ -162,7 +162,7 @@ func (b *batch) run(scenes int) (any, error) {
 			b.args, _ = json.Marshal(args)
 		}
 		var err error
-		if messages, err = b.scenePrompts(b.ctx, b.a, b.c, b.args, scenes); err != nil {
+		if brief, err = b.sceneBrief(b.ctx, b.a, b.c, b.args, scenes); err != nil {
 			if b.parent.Err() != nil {
 				return nil, context.Cause(b.parent)
 			}
@@ -181,9 +181,7 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 		return b.finish(nil)
 	}
-	progressed := b.progress(b.a, b.c, scenes)
-	return b.finish(b.eachPrompt(b.ctx, b.a, b.writerModel(b.ctx, b.a, b.c.Model), messages, func(_ int, prompt, model string) {
-		progressed()
+	return b.finish(b.eachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt, model string) {
 		wrote(b.ctx, list[0], prompt, store.StepWritten, model)
 		b.add(prompt)
 	}))
