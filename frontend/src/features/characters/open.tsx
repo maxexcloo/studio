@@ -7,6 +7,8 @@ const Wizard = lazy(() => import("./wizard"));
 export type From = {
   character?: StoreCharacter;
   source?: number;
+  /** A picture to add to `character`, which opens on Pictures with it in the first empty place. */
+  picture?: number;
   /** The Dream card that suggested `character`, who isn't saved yet. */
   card?: number;
   onSaved?: (c: StoreCharacter) => void;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { nextUp, type Making, type Role } from "./making";
+import { added, moved, nextUp, type Making, type Role } from "./making";
 import { randomPerson } from "./traits";
 
 const making = (patch: Partial<Making>): Making => ({
@@ -42,4 +42,27 @@ test("Randomise shares no trait with the person it replaces", () => {
     if (last) expect(wearing(next)).not.toBe(wearing(last));
     last = next;
   }
+});
+
+test("A picture joins the first empty place, and moving it puts back what it covered", () => {
+  const start = making({ step: "details", pictures: { face: 1, turnaround: 3 }, queue: [] });
+  const first = added(start, 9);
+  expect(first.step).toBe("pictures");
+  expect(first.pictures).toMatchObject({ face: 1, body: 9, turnaround: 3 });
+  const over = moved(first, "face");
+  expect(over.pictures).toMatchObject({ face: 9, body: 0, turnaround: 3 });
+  // Closed and asked for again, it still knows what it covered.
+  expect(moved(added(over, 9), "scene").pictures).toMatchObject({ face: 1, scene: 9 });
+  // One emptied since takes it back.
+  expect(moved({ ...over, pictures: { face: 0 } }, "face").pictures.face).toBe(9);
+  expect(start.pictures).toEqual({ face: 1, turnaround: 3 });
+});
+
+test("A picture they have stays put, and with every place taken it waits for one", () => {
+  expect(added(making({ pictures: { body: 9 } }), 9).pictures).toEqual({ body: 9 });
+  const full = { face: 1, body: 2, turnaround: 3, angle: 4, expressions: 5, scene: 6 };
+  const waiting = added(making({ pictures: full }), 9);
+  expect(waiting.pictures).toEqual(full);
+  expect(moved(waiting, "angle").pictures).toEqual({ ...full, angle: 9 });
+  expect(moved(moved(waiting, "angle"), "scene").pictures).toEqual({ ...full, scene: 9 });
 });

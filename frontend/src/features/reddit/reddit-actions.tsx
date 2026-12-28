@@ -25,7 +25,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useAddToProject, type ToAdd } from "../browse/add-to-project";
-import { importEach } from "../browse/bulk-import";
+import { importEach, importing } from "../browse/bulk-import";
 import type { ExternalAction } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import { useMakeMenus } from "../browse/make-menus";
@@ -46,6 +46,7 @@ import {
   stripLoraTags,
 } from "../browse/prompt";
 import { USES, useImported, type Use } from "../browse/use";
+import { useCharacterRow } from "../characters/row";
 import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
@@ -253,6 +254,7 @@ export function useReddit() {
     return left;
   };
   const toProject = useAddToProject();
+  const toCharacter = useCharacterRow();
   /** Posts to add to a project, each with its images and videos imported as it is added. */
   const postsToAdd = (posts: RedditPost[]): ToAdd => ({
     title: posts[0]?.title ?? "",
@@ -503,6 +505,9 @@ export function useReddit() {
         ? () => usePrompt(p.metadata!, kind === "video" ? "video" : "image", { post: p, index })
         : undefined,
       project: media.length ? toProject(postsToAdd([p])) : undefined,
+      character: image
+        ? toCharacter(() => item ?? importing(take(p, index).then((m) => m.id)))
+        : undefined,
       goTo: [
         ...(p.subreddit && (community || !author)
           ? [

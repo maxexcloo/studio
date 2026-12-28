@@ -75,10 +75,10 @@ export function Messages(props: {
   const [followUps, setFollowUps] = createSignal<StoreJob[]>([]);
   const itemActions = useItemActions({
     onJob: (j) => setFollowUps((list) => [...list, j]),
-    // A person made from a result can stay in the chat they came from.
+    // A person given a result's picture can stay in the chat they came from.
     onCharacter: ({ id: made }) => {
       const { id, characters: kept = [] } = chat.data.conversation;
-      return kept.length < MOST_CHARACTERS
+      return kept.length < MOST_CHARACTERS && !kept.includes(made)
         ? {
             label: "Keep in Chat",
             onClick: () => update.mutate({ id, change: { characters: [...kept, made] } }),

@@ -21,11 +21,12 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { useAddToProject, type ToAdd } from "../browse/add-to-project";
-import { importEach } from "../browse/bulk-import";
+import { importEach, importing } from "../browse/bulk-import";
 import { useMakeMenus } from "../browse/make-menus";
 import { setBrowsing } from "../browse/open";
 import { leftText, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { useImported, type Use } from "../browse/use";
+import { useCharacterRow } from "../characters/row";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
@@ -99,6 +100,7 @@ export function useHandoff(mine: Mine) {
   const openComposer = useOpenComposer();
   const imported = useImported();
   const toProject = useAddToProject();
+  const toCharacter = useCharacterRow();
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const make = useMakeMenus();
@@ -310,6 +312,9 @@ export function useHandoff(mine: Mine) {
         setBusy(false);
       }
     },
+    /** Character for an image, imported once a person is chosen. */
+    toCharacter: (item: CivitaiItem) =>
+      toCharacter(() => item.mediaId ?? importing(importCivitaiMedia(item.id).then((m) => m.id))),
     /** Add to Dream Project for images and videos, each imported as it is added. */
     mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
     /**

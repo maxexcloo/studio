@@ -39,6 +39,8 @@ export type Making = {
   /** Gathers the pictures made for it into one set. */
   run: string;
   onSaved?: (c: StoreCharacter) => void;
+  /** The picture being added, where it is (nowhere while every place is taken) and what was there. */
+  adding?: { id: number; role?: Role; was: number };
   /** The Dream card it was suggested by. */
   card?: number;
   /** Saved or cancelled, so the next opening starts afresh. */
@@ -69,6 +71,7 @@ export const forget = (id: number) =>
     return {
       ...m,
       source: m.source === id ? 0 : m.source,
+      adding: m.adding?.id === id ? undefined : m.adding,
       pictures: without(m.pictures),
       before: without(m.before),
     };
@@ -100,6 +103,37 @@ export function nextUp(m: Making, running: (role: Role) => boolean): Role[] {
   return held ? [] : waiting.filter((r) => r.stage === stage).map((r) => r.role);
 }
 
+/** `m` with the picture being added in `role`, and what that covered back in the place it leaves. */
+export function moved(m: Making, role: Role): Making {
+  const { adding } = m;
+  if (!adding || (adding.role === role && m.pictures[role] === adding.id)) return m;
+  const left = {
+    ...m.pictures,
+    // A place it left that has been given another picture since keeps that.
+    ...(adding.role && m.pictures[adding.role] === adding.id && { [adding.role]: adding.was }),
+  };
+  return {
+    ...m,
+    adding: { id: adding.id, role, was: left[role] ?? 0 },
+    pictures: { ...left, [role]: adding.id },
+    jobs: { ...m.jobs, [role]: undefined },
+    queue: m.queue.filter((r) => r !== role),
+  };
+}
+/** Moves the picture being added to `role`. */
+export const move = (role: Role) => setMaking((m) => m && moved(m, role));
+/** `m` with a picture to add, in the first empty place unless one of its places has it already. */
+export function added(m: Making, id: number): Making {
+  const { adding } = m;
+  // Left unfinished with the same picture, it carries on, still knowing what that covered.
+  if (adding?.id === id && adding.role && m.pictures[adding.role] === id)
+    return { ...m, step: "pictures" };
+  const has = ROLES.find(({ role }) => m.pictures[role] === id);
+  const empty = ROLES.find(({ role }) => !m.pictures[role] && m.jobs[role] === undefined);
+  const next: Making = { ...m, step: "pictures", adding: { id, role: has?.role, was: 0 } };
+  return has || !empty ? next : moved(next, empty.role);
+}
+
 /** Starts on what was asked for; the same one left unfinished stays as it was. */
 export function begin(from: From) {
   const c = from.character;
@@ -111,26 +145,25 @@ export function begin(from: From) {
     was.id === id &&
     was.card === from.card &&
     (!from.source || was.source === from.source);
-  setMaking(
-    same
-      ? { ...was, onSaved: from.onSaved }
-      : {
-          id,
-          card: from.card,
-          step: c ? "details" : "start",
-          words: "",
-          source: from.source ?? 0,
-          name: c?.name ?? "",
-          appearance: c?.appearance ?? "",
-          model: "",
-          pictures: c
-            ? Object.fromEntries(ROLES.map(({ role }) => [role, c[role]]))
-            : { face: from.source },
-          before: {},
-          jobs: {},
-          queue: [],
-          run: `character:${Date.now()}`,
-          onSaved: from.onSaved,
-        },
-  );
+  const next: Making = same
+    ? { ...was, adding: from.picture ? was.adding : undefined, onSaved: from.onSaved }
+    : {
+        id,
+        card: from.card,
+        step: c ? "details" : "start",
+        words: "",
+        source: from.source ?? 0,
+        name: c?.name ?? "",
+        appearance: c?.appearance ?? "",
+        model: "",
+        pictures: c
+          ? Object.fromEntries(ROLES.map(({ role }) => [role, c[role]]))
+          : { face: from.source },
+        before: {},
+        jobs: {},
+        queue: [],
+        run: `character:${Date.now()}`,
+        onSaved: from.onSaved,
+      };
+  setMaking(from.picture ? added(next, from.picture) : next);
 }

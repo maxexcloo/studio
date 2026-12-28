@@ -34,3 +34,15 @@ export async function importEach<T>(
   else toast.dismiss(id);
   return { failed, items };
 }
+
+/** One picture's ID once it is imported, under a notice; nothing where it didn't import. */
+export async function importing(run: Promise<number>) {
+  const id = toast.loading("Importing…");
+  try {
+    const item = await run;
+    toast.dismiss(id);
+    return item;
+  } catch {
+    toast.error("It didn't import. Try again.", { id });
+  }
+}

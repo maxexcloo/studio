@@ -167,11 +167,13 @@ test("Review's Details adds the shown result to a collection and stays on its ca
   const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((row) =>
     row.trim(),
   );
+  // Character lists whoever other tests have saved.
+  const people = rows.includes("Character");
   expect(rows).toEqual([
     "Open",
     "Add to Collection",
     "Add to Dream Project",
-    "Chat About This",
+    ...(people ? ["Character", "Chat About This"] : ["Chat About This", "New Character…"]),
     "Report…",
   ]);
   await pick(page, "Add to Collection");

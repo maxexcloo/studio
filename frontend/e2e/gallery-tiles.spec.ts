@@ -46,8 +46,9 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain(
-      "— Add to Collection Add to Dream Project Chat About This New Character… Review Run Save as Recipe… Similar —",
+    // Character lists whoever other tests have saved.
+    .toMatch(
+      /— Add to Collection Add to Dream Project (Character Chat About This|Chat About This New Character…) Review Run Save as Recipe… Similar —/,
     );
   if (isPhone(page)) return;
   // Revoke Links always shows, greyed until the item has a link, and Add to Dream Project joins while Dream
