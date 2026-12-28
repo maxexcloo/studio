@@ -218,6 +218,30 @@ func DecodeVector(raw []byte) []float32 {
 	return out
 }
 
+// Unit is a vector at unit length, as Studio keeps every embedding; one of zeros stays so.
+func Unit(vector []float64) []float32 {
+	var norm float64
+	for _, v := range vector {
+		norm = math.Hypot(norm, v)
+	}
+	out := make([]float32, len(vector))
+	for i, v := range vector {
+		if norm > 0 {
+			out[i] = float32(v / norm)
+		}
+	}
+	return out
+}
+
+// Dot is the cosine similarity of two unit vectors of one length.
+func Dot(a, b []float32) float64 {
+	var sum float64
+	for i, v := range a {
+		sum += float64(v) * float64(b[i])
+	}
+	return sum
+}
+
 // QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool

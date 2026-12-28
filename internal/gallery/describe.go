@@ -158,7 +158,7 @@ func (s *Service) embedTexts(ctx context.Context, texts []string) ([][]float32, 
 	}
 	out := make([][]float32, len(vectors))
 	for i, vector := range vectors {
-		out[i] = unit(vector)
+		out[i] = store.Unit(vector)
 	}
 	return out, nil
 }

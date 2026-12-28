@@ -21,8 +21,6 @@ const (
 	browsedRead  = 40
 )
 
-var siteNames = map[string]string{"civitai": "Civitai", "reddit": "Reddit"}
-
 // fromBrowsing suggests at most one new project from what the account saved while browsing Civitai
 // and Reddit, from the sites its Dream settings learn from. Only the phrases Taste learnt from those
 // saves reach the text model.
@@ -56,7 +54,7 @@ func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, take
 	var sites []string
 	for i, b := range browsed {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.Join(b.Phrases, ", "))
-		if name := siteNames[b.Site]; name != "" && !slices.Contains(sites, name) {
+		if name := siteName[b.Site]; name != "" && !slices.Contains(sites, name) {
 			sites = append(sites, name)
 		}
 	}

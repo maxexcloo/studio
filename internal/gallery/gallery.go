@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -567,7 +566,7 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 	}
 	embedded := map[int64][]int64{}
 	for i, item := range kept {
-		vector := unit(vectors[i])
+		vector := store.Unit(vectors[i])
 		err := s.db.SaveVector(ctx, item, s.embedding, vector)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
@@ -590,19 +589,4 @@ func (s *Service) thumbnail(ctx context.Context, item store.Media) (string, erro
 		return s.files.ThumbnailJPEG(ctx, item)
 	}
 	return s.files.ThumbnailURL(item, 1<<20)
-}
-
-func unit(vector []float64) []float32 {
-	var norm float64
-	for _, v := range vector {
-		norm += v * v
-	}
-	norm = math.Sqrt(norm)
-	out := make([]float32, len(vector))
-	for i, v := range vector {
-		if norm > 0 {
-			out[i] = float32(v / norm)
-		}
-	}
-	return out
 }

@@ -318,9 +318,6 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 						}
 					} else if c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, draft.loras); err != nil {
-							return err
-						}
 					}
 					b.finish(&c)
 					return nil
@@ -367,9 +364,6 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				} else if c.Prompt != "" {
 					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, draft.loras); err != nil {
-							return err
-						}
 					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
 						draft.excluded = b.steering.Phrases()
 					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
@@ -1625,11 +1619,6 @@ func (b builder) animated(limit int) (card, error) {
 		if len(offered) > 0 {
 			c.clip.offered = offered
 			c.clip.known = b.learnt.loras
-			if b.tx != nil {
-				if about, err := readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, names(offered)); err == nil {
-					c.clip.about = about
-				}
-			}
 		}
 		if len(params) > 0 {
 			in.Params = params

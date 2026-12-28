@@ -1028,11 +1028,7 @@ func distance(a, b []float32) float64 {
 	if len(a) == 0 || len(a) != len(b) {
 		return .5
 	}
-	var dot float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
-	}
-	return min(1, max(0, 1-dot))
+	return min(1, max(0, 1-store.Dot(a, b)))
 }
 
 func monthOf(ms int64) string { return time.UnixMilli(ms).Format("2006-01") }

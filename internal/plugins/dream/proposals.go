@@ -995,11 +995,7 @@ func likeness(ids []int64, vectors map[int64][]float32) (float64, bool) {
 			if x == nil || y == nil || len(x) != len(y) {
 				return 0, false
 			}
-			var dot float64
-			for k := range x {
-				dot += float64(x[k]) * float64(y[k])
-			}
-			least = min(least, dot)
+			least = min(least, store.Dot(x, y))
 		}
 	}
 	return least, len(ids) >= 2

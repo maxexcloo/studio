@@ -571,7 +571,7 @@ non_diegetic_music: N/A`))
 func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 	t.Parallel()
 	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}, {Name: "grain", Weight: .5}}
-	known := library.LoRAs{"ink": {Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
+	known := library.LoRAs{"ink": {Description: "line drawing", Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
 	for reply, want := range map[string]string{
 		`{"prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
 		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
@@ -581,7 +581,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		`{"prompt":"A lighthouse in a storm.","loras":["unknown"]}`:              "null",
 	} {
 		s, a, sent := fakeChat(t, "resident", reply)
-		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}, known: known}
+		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, known: known}
 		c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
 		if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 			t.Fatal("the writer should report the written idea")
@@ -591,7 +591,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		if got, _ := json.Marshal(in.Params["loras"]); string(got) != want {
 			t.Errorf("%s: loras %s, want %s", reply, got, want)
 		}
-		if !strings.Contains((*sent)[0], "ink (Ink: line drawing)") || !strings.Contains((*sent)[0], "most ideas need none") {
+		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "most ideas need none") {
 			t.Errorf("the writer should be offered the LoRAs with what they do: %s", (*sent)[0])
 		}
 	}

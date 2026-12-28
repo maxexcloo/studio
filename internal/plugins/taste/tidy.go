@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -232,15 +231,7 @@ func (t *tidying) alike(a, b entry) bool {
 		return true
 	}
 	va, vb := t.vectors[strings.ToLower(a.ref.ID)], t.vectors[strings.ToLower(b.ref.ID)]
-	return len(va) > 0 && len(va) == len(vb) && cosine(va, vb) >= sameMeaning
-}
-
-func cosine(a, b []float32) float64 {
-	var dot float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
-	}
-	return dot
+	return len(va) > 0 && len(va) == len(vb) && store.Dot(va, vb) >= sameMeaning
 }
 
 // candidates are the tidy-ups found without a text model, most needed first: what has gone, what
@@ -581,16 +572,7 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 	}
 	return out, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for i, phrase := range missing {
-			var norm float64
-			for _, v := range vectors[i] {
-				norm = math.Hypot(norm, v)
-			}
-			unit := make([]float32, len(vectors[i]))
-			for j, v := range vectors[i] {
-				if norm > 0 {
-					unit[j] = float32(v / norm)
-				}
-			}
+			unit := store.Unit(vectors[i])
 			out[phrase] = unit
 			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?,?,?)", account, key(phrase), store.EncodeVector(unit)); err != nil {
 				return err
@@ -652,7 +634,7 @@ func (s *service) aliasAsks(ctx context.Context, account int64, p Preferences, v
 			best := sameMeaning
 			for _, t := range targets {
 				if t.kind == ph.kind && t.key != ph.key && len(t.vector) == len(v) {
-					if score := cosine(t.vector, v); score >= best {
+					if score := store.Dot(t.vector, v); score >= best {
 						into, best = t.key, score
 					}
 				}

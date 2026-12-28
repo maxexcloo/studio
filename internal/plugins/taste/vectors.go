@@ -132,17 +132,6 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 			if len(vector) != len(vectors[0]) {
 				return errProvider
 			}
-			var norm float64
-			for _, v := range vector {
-				norm = math.Hypot(norm, v)
-			}
-			unit := make([]float32, len(vector))
-			for j, v := range vector {
-				if norm > 0 {
-					v /= norm
-				}
-				unit[j] = float32(v)
-			}
 			saved, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE account_id=? AND key=?", account, entry.key)
 			if err != nil {
 				return err
@@ -154,7 +143,7 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 			if n == 0 {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?, ?, ?)", account, entry.key, store.EncodeVector(unit)); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?, ?, ?)", account, entry.key, store.EncodeVector(store.Unit(vector))); err != nil {
 				return err
 			}
 		}
