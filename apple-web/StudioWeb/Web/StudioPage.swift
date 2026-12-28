@@ -9,7 +9,6 @@ protocol PageShell: AnyObject {
   func menu(_ menu: Host.Menu)
   func ask(_ question: Host.Question) async -> Bool
   func note(_ notice: Host.Notice)
-  func haptic(_ kind: Host.Haptic.Kind)
   func save(_ file: URL)
   func answer(_ kind: StudioPage.Dialog, _ message: String, text: String) async -> String?
 }
@@ -28,11 +27,19 @@ final class StudioPage: NSObject {
   private(set) var phase = Phase.opening
   private(set) var look = Look.kept
   private(set) var state = StudioPage.last
+  /// Whether this server's web app says nothing to the app, being older than what it says: it then keeps its own
+  /// bars, over the whole screen, and the app keeps to what needs no word from it.
+  private(set) var plain = UserDefaults.standard.bool(forKey: "plain") {
+    didSet { UserDefaults.standard.set(plain, forKey: "plain") }
+  }
+  /// What a finger last touched that has a menu.
+  @ObservationIgnored private(set) var touch: Host.Touch?
   @ObservationIgnored let view: StudioWebView
   @ObservationIgnored weak var shell: PageShell?
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var pending: String?
   @ObservationIgnored private let store: UUID
+  @ObservationIgnored private var address: NSKeyValueObservation?
 
   /// The bars as they last were, for a launch to draw at once.
   private static var last: Host.State {
@@ -47,6 +54,10 @@ final class StudioPage: NSObject {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: store)
     configuration.applicationNameForUserAgent = "StudioWeb/1.0"
+    #if DEBUG
+      // `-plainly YES` has the web app take this for a browser, as one on an older server does.
+      if UserDefaults.standard.bool(forKey: "plainly") { configuration.applicationNameForUserAgent = nil }
+    #endif
     configuration.mediaTypesRequiringUserActionForPlayback = []
     #if os(iOS)
       configuration.allowsInlineMediaPlayback = true
@@ -54,7 +65,6 @@ final class StudioPage: NSObject {
       configuration.dataDetectorTypes = []
     #endif
     configuration.preferences.isElementFullscreenEnabled = true
-    configuration.preferences.refreshAtFullRate()
     view = StudioWebView(frame: .zero, configuration: configuration)
     super.init()
     let scripts = configuration.userContentController
@@ -64,6 +74,10 @@ final class StudioPage: NSObject {
     view.uiDelegate = self
     view.allowsLinkPreview = false
     paint()
+    // A web app that says nothing still shows its sign-in page once its session ends.
+    address = view.observe(\.url) { [weak self] view, _ in
+      MainActor.assumeIsolated { if view.url?.path() == "/sign-in" { self?.ended() } }
+    }
     #if DEBUG
       view.isInspectable = true
     #endif
@@ -93,6 +107,10 @@ final class StudioPage: NSObject {
     let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: shell.headers)!
     view.loadSimulatedRequest(request, response: response, responseData: shell.body)
     refreshDocument()
+    // Kept here, it opens without its server, which it would then wait for without a word.
+    Task {
+      if let why = await unreachable(), phase == .opening { phase = .failed(offline: why.code == .notConnectedToInternet) }
+    }
     overdue = Task {
       try? await Task.sleep(for: .seconds(6))
       if !Task.isCancelled, phase == .opening { load(kept: false) }
@@ -141,7 +159,6 @@ final class StudioPage: NSObject {
   func keep() {
     guard phase == .shown else { return }
     place = view.url?.path() ?? ""
-    UserDefaults.standard.set(try? JSONEncoder().encode(state), forKey: "state")
     guard state.cover == .none else { return }
     #if os(iOS)
       view.takeSnapshot(with: nil) { image, _ in
@@ -151,15 +168,17 @@ final class StudioPage: NSObject {
     #endif
   }
 
-  /// Whether the server is up.
-  func answers() async -> Bool {
+  /// Why the server can't be reached, where it can't.
+  func unreachable() async -> URLError? {
     let ping = URLRequest(url: account.session.server.url.appending(path: "api/ping"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
-    let response = try? await URLSession.shared.data(for: ping).1 as? HTTPURLResponse
-    return response?.statusCode == 200
+    do {
+      let answer = try await URLSession.shared.data(for: ping).1 as? HTTPURLResponse
+      return answer?.statusCode == 200 ? nil : URLError(.badServerResponse)
+    } catch { return error as? URLError ?? URLError(.unknown) }
   }
 
   func forget() async {
-    for key in ["place", "state", "theme"] { UserDefaults.standard.removeObject(forKey: key) }
+    for key in ["place", "plain", "state", "theme"] { UserDefaults.standard.removeObject(forKey: key) }
     for file in [Self.document, Self.picture] { try? FileManager.default.removeItem(at: file) }
     view.removeFromSuperview()
     view.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -182,12 +201,21 @@ final class StudioPage: NSObject {
   func press(_ id: String) { call("press", id) }
   func search(_ id: String, _ text: String) { call("search", id, text) }
   func go(to place: String) { call("place", place) }
-  func open(_ path: String) { phase == .shown ? call("open", path) : (pending = path) }
+  func open(_ path: String) {
+    guard phase == .shown else { return pending = path }
+    guard plain else { return call("open", path) }
+    if let url = URL(string: path, relativeTo: account.session.server.url) { view.load(URLRequest(url: url)) }
+  }
   func back() { call("back") }
   func act() { call("act") }
   func refresh() { call("state") }
   func pick(_ menu: String, _ row: Int) { call("pick", menu, row) }
   func rows(of menu: String) async -> [Host.Row] { await rows("menu", [menu]) }
+  /// The menu for what is held.
+  func held() async -> Host.Held? {
+    let answer = try? await view.callAsyncJavaScript("return JSON.stringify(await studioHost.hold())", contentWorld: .page)
+    return (answer as? String).flatMap { try? JSONDecoder().decode(Host.Held.self, from: Data($0.utf8)) }
+  }
   func rows(of menu: String, under row: Int) async -> [Host.Row] { await rows("rows", [menu, row]) }
 
   private func rows(_ name: String, _ arguments: [Any]) async -> [Host.Row] {
@@ -238,28 +266,37 @@ final class StudioPage: NSObject {
     switch type {
     case "state":
       guard let next = Host.decode(Host.State.self, body) else { break }
+      if plain { plain = false }
       state = next
+      UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "state")
       shell?.show(next)
     case "theme":
       guard let theme = Host.decode(Host.Theme.self, body) else { break }
       UserDefaults.standard.set(try? JSONEncoder().encode(theme), forKey: "theme")
       look = Look(theme)
       paint()
-    case "ready":
-      phase = .shown
-      overdue?.cancel()
-      if let path = pending { open(path) }
-      pending = nil
+    case "plain":
+      plain = true
+      state = Host.State()
+      shown()
+    case "ready": shown()
     case "stale": if phase == .opening, overdue != nil { load(kept: false) }
     case "painted": shell?.painted()
     case "menu": if let menu = Host.decode(Host.Menu.self, body) { shell?.menu(menu) }
     case "ask": if let question = Host.decode(Host.Question.self, body) { return await shell?.ask(question) ?? false }
     case "notice": if let notice = Host.decode(Host.Notice.self, body) { shell?.note(notice) }
-    case "haptic": if let haptic = Host.decode(Host.Haptic.self, body) { shell?.haptic(haptic.kind) }
+    case "touch": touch = Host.decode(Host.Touch.self, body)
     case "signedOut": ended()
     default: break
     }
     return nil
+  }
+
+  private func shown() {
+    phase = .shown
+    overdue?.cancel()
+    if let path = pending { open(path) }
+    pending = nil
   }
 
   private func paint() {
@@ -279,6 +316,11 @@ final class StudioPage: NSObject {
         if (event.target.matches?.('script[src], link[rel="stylesheet"]'))
           webkit.messageHandlers.studio.postMessage({ type: "stale" });
       }, true);
+      // The app stands for an installed one, so nothing offers to install it.
+      Object.defineProperty(navigator, "standalone", { value: true });
+      addEventListener("DOMContentLoaded", () => {
+        if (!document.documentElement.hasAttribute("data-hosted")) webkit.messageHandlers.studio.postMessage({ type: "plain" });
+      });
       window.studioDownloads = {};
       const keep = (link) => { if (link?.download) window.studioDownloads[link.href] = link.download; };
       addEventListener("click", (event) => keep(event.target.closest?.("a[download]")), true);
@@ -435,24 +477,6 @@ extension StudioPage: WKUIDelegate {
       return await panel.begin() == .OK ? panel.urls : nil
     }
   #endif
-}
-
-extension WKPreferences {
-  /// Lets the page draw at a ProMotion display's full rate, as its scrolling already does. WebKit has no
-  /// public setting for it, so this asks for its feature by name and does nothing where that is gone.
-  fileprivate func refreshAtFullRate() {
-    let list = NSSelectorFromString("_features")
-    let set = NSSelectorFromString("_setEnabled:forFeature:")
-    guard WKPreferences.responds(to: list), responds(to: set),
-      let features = WKPreferences.perform(list)?.takeUnretainedValue() as? [NSObject],
-      let feature = features.first(where: {
-        $0.responds(to: NSSelectorFromString("key"))
-          && $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled"
-      })
-    else { return }
-    typealias Setter = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
-    unsafeBitCast(method(for: set), to: Setter.self)(self, set, false, feature)
-  }
 }
 
 /// The web view itself: the bars over it are the page's business, so WebKit hears only of the device's own edges.

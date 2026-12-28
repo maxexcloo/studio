@@ -10,3 +10,5 @@ SIGNED_ENTITLEMENTS_YES = Config/Extension.entitlements
 SIGNED_ENTITLEMENTS_YES[sdk=macosx*] = Config/Extension.entitlements
 CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/Extension.entitlements
 APPLICATION_EXTENSION_API_ONLY = YES
+CODE_SIGNING_ALLOWED = $(EXTENSIONS)
+EXCLUDED_SOURCE_FILE_NAMES =

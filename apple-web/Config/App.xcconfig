@@ -45,4 +45,8 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*] = YES
 INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*] = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+// Widgets and Share each need an app ID of their own, which a free team has few of: EXTENSIONS=YES embeds them.
+EXTENSIONS = NO
+EXTENSIONS_LEFT_OUT_NO = *.appex
+EXCLUDED_SOURCE_FILE_NAMES = $(EXTENSIONS_LEFT_OUT_$(EXTENSIONS))
 ALWAYS_SEARCH_USER_PATHS = NO

@@ -13,6 +13,16 @@
       }
     }
 
+    /// The menu of what is held.
+    static func held(_ page: StudioPage?) -> UIDeferredMenuElement {
+      .uncached { [weak page] done in
+        Task {
+          guard let page, let held = await page.held() else { return done([]) }
+          done(elements(held.rows, of: held.id, page: page))
+        }
+      }
+    }
+
     static func menu(_ rows: [Host.Row], of id: String, page: StudioPage) -> UIMenu {
       UIMenu(children: elements(rows, of: id, page: page))
     }

@@ -17,7 +17,7 @@ enum Host {
     var picture: String?
   }
 
-  enum Role: String, Codable { case account, activity, back, primary, title }
+  enum Role: String, Codable { case account, activity, primary }
 
   struct Search: Codable, Hashable {
     let id: String
@@ -47,7 +47,6 @@ enum Host {
     var title = ""
     var titleMenu: String?
     var items: [Item] = []
-    var foot: [Item] = []
     var search: Search?
     var segments: Segments?
     var badges: [String: Int] = [:]
@@ -88,7 +87,17 @@ enum Host {
     let id: String
     let rect: Rect
     let rows: [Row]
-    var hold: Bool?
+  }
+
+  /// Something a finger is on, which has a menu.
+  struct Touch: Codable {
+    let rect: Rect
+    let radius: Double
+  }
+
+  struct Held: Codable {
+    let id: String
+    let rows: [Row]
   }
 
   struct Question: Codable {
@@ -103,11 +112,6 @@ enum Host {
     let message: String
     let kind: String
     var action: String?
-  }
-
-  struct Haptic: Codable {
-    enum Kind: String, Codable { case impact, selection, success }
-    let kind: Kind
   }
 
   enum Place {

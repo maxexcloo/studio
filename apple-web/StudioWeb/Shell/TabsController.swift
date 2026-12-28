@@ -12,7 +12,7 @@
   /// The system's tabs around Studio's one page, which moves into whichever tab and level shows. The
   /// page says where it is; a tab, a push and a swipe back each slide a picture of it as it was while
   /// it draws where it is going.
-  final class TabsController: UITabBarController, UITabBarControllerDelegate, UINavigationControllerDelegate, PageShell {
+  final class TabsController: UITabBarController, UITabBarControllerDelegate, UINavigationControllerDelegate, UIContextMenuInteractionDelegate, PageShell {
     private static let create = "create"
     let page: StudioPage
     private(set) var state: Host.State
@@ -23,7 +23,6 @@
     private var levels: [String: [String]] = [:]
     private var notice: NoticeView?
     private var tabsHeight: CGFloat = 83
-    private lazy var press = UIImpactFeedbackGenerator(style: .medium, view: view)
     private lazy var tick = UISelectionFeedbackGenerator(view: view)
     private lazy var outcome = UINotificationFeedbackGenerator(view: view)
 
@@ -50,6 +49,7 @@
       top?.show(state)
       place()
       watch()
+      page.view.addInteraction(UIContextMenuInteraction(delegate: self))
       #if DEBUG && targetEnvironment(simulator)
         Probe.listen(self)
       #endif
@@ -71,7 +71,7 @@
       measure()
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { state.cover == .viewer ? .lightContent : .default }
+    override var preferredStatusBarStyle: UIStatusBarStyle { state.cover == .viewer ? .lightContent : page.plain ? page.look.bar : .default }
     override var childForStatusBarStyle: UIViewController? { nil }
 
     // MARK: Tabs
@@ -214,8 +214,15 @@
 
     // MARK: Bars
 
+    /// Without bars of the app's own: an older server's page has its own, and no page needs none.
+    private var bare: Bool {
+      if case .failed = page.phase { return true }
+      return page.plain
+    }
+
     private func place() {
-      let hidden = !(state.tabs && state.cover == .none && (stack?.viewControllers.count ?? 1) == 1)
+      for tab in tabs { (tab.viewController as? UINavigationController)?.isNavigationBarHidden = bare }
+      let hidden = bare || !(state.tabs && state.cover == .none && (stack?.viewControllers.count ?? 1) == 1)
       if isTabBarHidden != hidden { setTabBarHidden(hidden, animated: true) }
     }
 
@@ -243,11 +250,13 @@
       withObservationTracking {
         _ = page.look
         _ = page.phase
+        _ = page.plain
       } onChange: { [weak self] in
         Task { @MainActor in
           guard let self else { return }
           self.view.backgroundColor = self.page.look.background
           self.top?.stand(for: self.page)
+          self.place()
           self.watch()
         }
       }
@@ -270,6 +279,36 @@
       button.performPrimaryAction()
     }
     private weak var anchor: UIButton?
+
+    // A hold lifts what it is on, as the page last said, and asks it for the menu as it opens.
+    func contextMenuInteraction(
+      _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+      guard !page.plain, page.touch?.rect.cg.contains(location) == true else { return nil }
+      return UIContextMenuConfiguration(actionProvider: { [weak page] _ in
+        UIMenu(children: [Menus.held(page)])
+      })
+    }
+
+    func contextMenuInteraction(
+      _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, highlightPreviewForItemWithIdentifier id: any NSCopying
+    ) -> UITargetedPreview? { lifted() }
+
+    func contextMenuInteraction(
+      _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, dismissalPreviewForItemWithIdentifier id: any NSCopying
+    ) -> UITargetedPreview? { lifted() }
+
+    private func lifted() -> UITargetedPreview? {
+      guard let touch = page.touch else { return nil }
+      let rect = touch.rect.cg.intersection(page.view.bounds)
+      guard !rect.isEmpty, page.view.window != nil,
+        let shot = page.view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero)
+      else { return nil }
+      let look = UIPreviewParameters()
+      look.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: touch.radius)
+      return UITargetedPreview(
+        view: shot, parameters: look, target: UIPreviewTarget(container: page.view, center: CGPoint(x: rect.midX, y: rect.midY)))
+    }
 
     func ask(_ question: Host.Question) async -> Bool {
       await withCheckedContinuation { reply in
@@ -315,14 +354,6 @@
       let made = NoticeView(note) { [weak self] in self?.page.act() }
       notice = made
       made.arrive(in: view, below: stack?.navigationBar)
-    }
-
-    func haptic(_ kind: Host.Haptic.Kind) {
-      switch kind {
-      case .impact: press.impactOccurred()
-      case .selection: tick.selectionChanged()
-      case .success: outcome.notificationOccurred(.success)
-      }
     }
 
     private var front: UIViewController {

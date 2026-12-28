@@ -29,6 +29,13 @@
 			remoteGlobalIDString = A10000000000000000000045;
 			remoteInfo = StudioWebShare;
 		};
+		A10000000000000000000020 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000011;
+			remoteInfo = StudioWeb;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -53,6 +60,7 @@
 		A10000000000000000000036 /* Widgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Widgets.xcconfig; path = Config/Widgets.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000041 /* StudioWebShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StudioWebShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000046 /* Share.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Share.xcconfig; path = Config/Share.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000021 /* StudioWebUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StudioWebUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -60,6 +68,7 @@
 		A10000000000000000000050 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		A10000000000000000000037 /* StudioWebWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebWidgets; sourceTree = "<group>"; };
 		A10000000000000000000047 /* StudioWebShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebShare; sourceTree = "<group>"; };
+		A10000000000000000000022 /* StudioWebUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,7 +107,8 @@
 				A10000000000000000000050 /* Shared */,
 				A10000000000000000000037 /* StudioWebWidgets */,
 				A10000000000000000000047 /* StudioWebShare */,
-						A10000000000000000000007 /* Products */,
+						A10000000000000000000022 /* StudioWebUITests */,
+				A10000000000000000000007 /* Products */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -111,7 +121,8 @@
 				A10000000000000000000003 /* StudioWeb.app */,
 				A10000000000000000000031 /* StudioWebWidgets.appex */,
 				A10000000000000000000041 /* StudioWebShare.appex */,
-					);
+						A10000000000000000000021 /* StudioWebUITests.xctest */,
+			);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -190,6 +201,25 @@
 			productReference = A10000000000000000000041 /* StudioWebShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A10000000000000000000023 /* StudioWebUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000024 /* Build configuration list for PBXNativeTarget "StudioWebUITests" */;
+			buildPhases = (
+				A10000000000000000000025 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000026 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000022 /* StudioWebUITests */,
+			);
+			name = StudioWebUITests;
+			productName = StudioWebUITests;
+			productReference = A10000000000000000000021 /* StudioWebUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -199,6 +229,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					A10000000000000000000023 = {
+						TestTargetID = A10000000000000000000011;
+					};
+				};
 			};
 			buildConfigurationList = A10000000000000000000015 /* Build configuration list for PBXProject "StudioWeb" */;
 			developmentRegion = "en-AU";
@@ -220,6 +255,7 @@
 				A10000000000000000000011 /* StudioWeb */,
 				A10000000000000000000035 /* StudioWebWidgets */,
 				A10000000000000000000045 /* StudioWebShare */,
+				A10000000000000000000023 /* StudioWebUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -256,6 +292,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -268,6 +311,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000045 /* StudioWebShare */;
 			targetProxy = A10000000000000000000044 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000026 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000011 /* StudioWeb */;
+			targetProxy = A10000000000000000000020 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -341,6 +389,38 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.excloo.studio.web.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = StudioWeb;
+			};
+			name = Debug;
+		};
+		A10000000000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.excloo.studio.web.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = StudioWeb;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -376,6 +456,15 @@
 			buildConfigurations = (
 				A1000000000000000000004C /* Debug */,
 				A1000000000000000000004D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000024 /* Build configuration list for PBXNativeTarget "StudioWebUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000027 /* Debug */,
+				A10000000000000000000028 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

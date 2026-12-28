@@ -29,6 +29,11 @@ struct Look: Equatable {
     #endif
   }
 
+  #if os(iOS)
+    /// The status bar that reads on a page of its own.
+    var bar: UIStatusBarStyle { scheme == .dark ? .lightContent : scheme == .light ? .darkContent : .default }
+  #endif
+
   static var kept: Look {
     guard let data = UserDefaults.standard.data(forKey: "theme"), let theme = try? JSONDecoder().decode(Host.Theme.self, from: data)
     else { return Look() }

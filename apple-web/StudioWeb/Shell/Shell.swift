@@ -33,7 +33,7 @@ struct Unreachable: View {
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(5))
         guard !Task.isCancelled else { return }
-        if await page.answers() { return page.load() }
+        if await page.unreachable() == nil { return page.load() }
       }
     }
   }

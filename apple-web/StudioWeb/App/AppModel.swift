@@ -25,6 +25,12 @@ final class AppModel {
     guard case .starting = phase, !starting else { return }
     starting = true
     #if DEBUG
+      // `-forget YES` starts signed out, for trying sign-in.
+      if UserDefaults.standard.bool(forKey: "forget") {
+        for saved in (try? await SessionStore().all()) ?? [] { try? await SessionStore().remove(saved) }
+        (address, phase) = ("", .signedOut(notice: nil))
+        return
+      }
       // `-connect <address>` opens a single-user Studio, for trying the app without typing.
       if let server = UserDefaults.standard.string(forKey: "connect").flatMap(StudioServer.init), server.url.absoluteString != address {
         do { try await signIn(to: server, with: .thisComputer) } catch { phase = .signedOut(notice: error.localizedDescription) }
