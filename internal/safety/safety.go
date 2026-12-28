@@ -2,6 +2,10 @@
 // deterministic and narrow: its words must be both plainly sexual and plainly about a minor, so
 // neither alone is ever refused. The words live in words.yaml, which a file of the server's own may
 // change; only the rule is here.
+//
+// The queue checks a job at admission and again as it starts. The refusal is final and nothing turns
+// it off. Words, phrases and exceptions live in words.yaml with sexual terms hashed, never in Go; a
+// new exception or term comes with a case in the table tests.
 package safety
 
 import (

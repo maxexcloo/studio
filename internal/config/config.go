@@ -1,3 +1,19 @@
+// Package config is Studio's settings. Each is defined once, on its struct field here or in a
+// plugin's settings type; config/studio.example.yaml is generated from them
+// (go test ./cmd/studio -run Example -update).
+//
+// Studio starts with defaults when no studio.yaml is given, while a file that is given still fails
+// on missing required keys. A turned-on plugin whose key's environment variable is unset is off for
+// that run instead (plugin.Waiting), and --check still reports it.
+//
+// Every setting Studio doesn't need to start is app:"true". The file alone keeps where data lives,
+// the server's address, sign-in, commands Studio runs, nested blocks and maps (Cloud's gateways,
+// adapter paths) and the variables naming keys.
+//
+// Precedence is STUDIO_<KEY> environment variables, then studio.yaml, then SQLite, then defaults.
+// Edits in Administration write back to a writable studio.yaml, preserving its comments, while
+// environment variables and a read-only file's keys stay locked. Secrets are named by environment
+// variable only, never written to YAML or exported.
 package config
 
 import (

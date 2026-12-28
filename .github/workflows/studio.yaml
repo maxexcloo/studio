@@ -1,7 +1,9 @@
 name: Studio
 
-# Pull requests get quick checks. Each push to main runs the full suite and leaves a candidate that
-# Release (release.yaml) publishes by hand without building or testing it again.
+# Pull requests get quick checks: Verified covers the checks, Go tests and the browser specs of the parts
+# they change, in every browser project. Each push to main runs every browser spec, the race-enabled Go
+# tests, the image builds and the screen tour, and leaves an untagged candidate image that Release
+# (release.yaml) publishes by hand without building or testing it again.
 on:
   pull_request:
   push:
