@@ -64,6 +64,7 @@ struct CompareView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
       #endif
       .toolbar { toolbar }
+      .menuBar { rows }
       .overlay(alignment: .bottom) { offer }
       .safeAreaInset(edge: .top, spacing: 0) {
         if sizeClass == .compact, model.comparison != nil, !model.archived { RunAgainRow(model: model) }
@@ -178,14 +179,39 @@ struct CompareView: View {
     if model.comparison != nil, !model.archived, sizeClass != .compact {
       ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model) }
     }
-    ToolbarItem(placement: .primaryAction) {
-      if model.comparison != nil {
-        Menu("Comparison", systemImage: "ellipsis") {
-          ComparisonMenu(model: model, first: done.first?.media, save: winning(model.comparison?.winnerId).map { won in { saving = won } },
-            rename: { name = model.comparison?.title == "Comparison" ? "" : model.comparison?.title ?? ""; naming = true }, close: { dismiss() })
+    if model.comparison != nil {
+      if model.archived {
+        ToolbarItem(placement: .primaryAction) { Button("Restore") { Task { await model.archive(false) } } }
+      } else {
+        let spread = sizeClass != .compact
+        ToolbarItemGroup(placement: .primaryAction) {
+          if spread { ComparisonOrganising(model: model, rename: rename) { dismiss() } }
+          Menu("Comparison", systemImage: "ellipsis") {
+            ComparisonMenu(model: model, first: done.first?.media, spread: spread,
+              save: winning(model.comparison?.winnerId).map { won in { saving = won } }, rename: rename, close: { dismiss() })
+          }
         }
       }
     }
+  }
+
+  private func rename() {
+    name = model.comparison?.title == "Comparison" ? "" : model.comparison?.title ?? ""
+    naming = true
+  }
+
+  private var rows: [MenuGroup] {
+    guard model.comparison != nil else { return [] }
+    if model.archived { return [MenuGroup(rows: [.button("Restore", "arrow.uturn.backward") { Task { await model.archive(false) } }])] }
+    return [
+      MenuGroup(rows: [
+        .button("Compare Again", "arrow.clockwise") { Task { await model.again(in: session, router) } },
+        .button("Compare with Changes…", "slider.horizontal.3") { Task { await model.change(in: session, router) } },
+      ]),
+      MenuGroup(rows: [.button("Rename…", "pencil", rename)]
+        + (model.gallery.map { results in [.button("Show in Gallery", "photo.on.rectangle.angled") { router.open(.gallery(results)) }] } ?? [])),
+      MenuGroup(rows: [.button("Archive", "archivebox") { Task { if await model.archive(true) { dismiss() } } }]),
+    ]
   }
 
   /// The selected side's own actions, with the pick given the emphasis.
