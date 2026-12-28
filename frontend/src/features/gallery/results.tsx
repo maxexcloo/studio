@@ -17,7 +17,7 @@ import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
 import { leftAt, onLeave } from "../../lib/left";
 import { desktop } from "../../lib/viewport";
-import { ready, shared } from "../../queries/client";
+import { queryClient, ready, shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
@@ -110,14 +110,14 @@ export function Results(props: {
     c().view.startsWith("collection:") &&
     ready(collections)?.every((x) => `collection:${x.id}` !== c().view);
   // Items before a date jump in the list's order, read backwards from the jump; without a jump this is the main list's own (cached) query.
-  const newer = useMediaList(() => {
-    const t = transient(props.kind);
+  const newerFilter = (t: Transient) => {
     if (!t.jump) return filterOf(props.kind, c(), t);
     const rest = whole(props.kind);
     return c().sort === "oldest"
       ? { ...rest, until: String(t.jump.from), sort: "newest" }
       : { ...rest, from: String(t.jump.until), sort: "oldest" };
-  });
+  };
+  const newer = useMediaList(() => newerFilter(transient(props.kind)));
   const me = useMe();
   const upscales = activeUpscales(),
     prefs = usePreferences(),
@@ -145,6 +145,8 @@ export function Results(props: {
     (was = !!back) =>
       was &&
       !review() &&
+      // A date picked meanwhile leaves the place for another list.
+      jumped()?.day === back!.jump?.day &&
       // First, as reading the items waits for the first page, before which there is no next.
       listedItems().length < reach(back!) &&
       list.hasNextPage &&
@@ -213,7 +215,8 @@ export function Results(props: {
     (kind) =>
       onLeave(kind, () => {
         const at = !review() && shown() && (returning() ? back : grid?.held());
-        if (!at) return;
+        // On its way to another day, the tile held is still the last list's.
+        if (!at || jumping()) return;
         const { id, top } = at;
         const list = JSON.stringify(whole(kind));
         return { id, top, list, loaded: listedItems().length, jump: jumped() } satisfies Left;
@@ -265,6 +268,7 @@ export function Results(props: {
   // that list arrives the one before it still shows, so a day picked there must replace the jump
   // on its way rather than scroll what it is about to take the place of.
   let restart: string | undefined;
+  let jumps: { day: string; queryKey: readonly unknown[] }[] = [];
   const jump = (day: string) => {
     if ((!restart || grid?.hasDay(restart)) && grid?.scrollToDay(day)) return;
     restart = undefined;
@@ -275,16 +279,35 @@ export function Results(props: {
     }
     restart = day;
     const [y, m, d] = day.split("-").map(Number);
-    setTransient(props.kind, {
+    const to = {
       ...transient(props.kind),
       jump: {
         day,
         from: new Date(y, m - 1, d).getTime(),
         until: new Date(y, m - 1, d + 1).getTime(),
       },
-    });
+    };
+    setTransient(props.kind, to);
+    jumps = jumps.filter((j) => j.day !== day);
+    for (const filter of [filterOf(props.kind, c(), to), newerFilter(to)])
+      jumps.push({ day, queryKey: queries.media(filter).queryKey });
     props.scroller().scrollTo({ top: 0 });
   };
+  const jumping = () => {
+    const day = jumped()?.day;
+    return !!day && !grid?.hasDay(day) && list.isFetching && !list.isFetchingNextPage;
+  };
+  // A day's lists go once another day's have taken their place: a long look by date passes many.
+  createEffect(
+    () => jumped()?.day,
+    (day) => {
+      jumps = jumps.filter((j) => {
+        if (j.day === day || j.day === restart) return true;
+        queryClient.removeQueries({ exact: true, queryKey: j.queryKey, type: "inactive" });
+        return !!queryClient.getQueryState(j.queryKey);
+      });
+    },
+  );
   return (
     <Show
       when={c().view !== "review"}
@@ -437,6 +460,7 @@ export function Results(props: {
             shown={shown()}
             place={(top) => grid?.place(top)}
             jump={jump}
+            jumping={jumping}
           />
         </Loading>
       </Show>

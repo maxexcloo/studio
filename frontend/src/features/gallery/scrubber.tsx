@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { documentScroller } from "../../lib/document-scroll";
 import { count, shortDate } from "../../lib/format";
@@ -6,11 +6,14 @@ import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 
 type Day = { period: string; items: number };
+/** How long a dragged thumb rests on a day, in milliseconds, before the gallery jumps there. */
+const REST = 250;
 const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 
 /**
- * The date scrubber: a density track of results per day down the right edge. Dragging shows the
- * day and its count and jumps there, as a click does on desktop; arrows, Page keys, Home and End
+ * The date scrubber: a density track of results per day down the right edge. Dragging moves only
+ * the thumb and shows the day and its count; the gallery jumps there once it is let go or rests on
+ * a day, as a click does at once on desktop; arrows, Page keys, Home and End
  * step through days. On a phone only the thumb takes a finger, so the tiles under the rest of the
  * track keep their taps, scrolls and swipes.
  */
@@ -22,6 +25,8 @@ export function Scrubber(props: {
   /** The day at a scroll offset and how far through it the view is. */
   place: (top: number) => { day: string; f: number } | undefined;
   jump: (period: string) => void;
+  /** Whether a jump's list is still on its way, so the view isn't yet at its day. */
+  jumping: () => boolean;
 }) {
   // Its scroller drops its own scroll bar for it, by a class rather than `:has()`, which would
   // test every change anywhere in the page.
@@ -50,6 +55,9 @@ export function Scrubber(props: {
   const index = createMemo(() => new Map(props.days.map((d, i) => [d.period, i])));
   const [active, setActive] = createSignal<number>();
   let track!: HTMLDivElement, thumb: HTMLDivElement | undefined;
+
+  const range = () => Math.max(1, track.clientHeight - (thumb?.offsetHeight ?? 0));
+  const moveThumb = (y: number) => thumb && (thumb.style.transform = `translateY(${y}px)`);
 
   /** The day at a fraction of the track. */
   const dayOf = (f: number) => {
@@ -82,12 +90,14 @@ export function Scrubber(props: {
     (s) => {
       if (!s) return;
       const sync = (top: number) => {
+        // The thumb is the finger's until it lets go, and then stays on its day until that shows.
+        if (dragging || props.jumping()) return;
         const p = props.place(top),
           i = p && index().get(p.day),
           at = i === undefined ? 0 : starts()[i] + (p!.f * props.days[i].items) / total(),
-          y = thumb && at * (track.clientHeight - thumb.offsetHeight);
+          y = at * range();
         // Moved once every reader of this frame has read, so none of them forces a restyle.
-        queueMicrotask(() => thumb && (thumb.style.transform = `translateY(${y}px)`));
+        queueMicrotask(() => moveThumb(y));
         if (active() === undefined) announce(dayOf(at));
       };
       // Read in the next frame, once the page is laid out, rather than amid the change that showed it.
@@ -101,25 +111,43 @@ export function Scrubber(props: {
     const at = props.days.indexOf(d);
     setActive(at);
     announce(at);
-    if (thumb && track) {
-      const y = starts()[at] * Math.max(0, track.clientHeight - thumb.offsetHeight);
-      thumb.style.transform = `translateY(${y}px)`;
-    }
+    moveThumb(starts()[at] * range());
     props.jump(d.period);
   };
   // A desktop click jumps to its day, as a scrollbar track's does; a touch drag moves immediately
-  // along the visible thumb rail without firing on an accidental edge tap.
-  let from: number | undefined;
+  // along the visible thumb rail without firing on an accidental edge tap. Every jump reads a list
+  // and lays the gallery out, which a day only passed must not cost.
+  let from: number | undefined,
+    grip = 0,
+    dragging = false,
+    waiting: string | undefined,
+    rest = 0;
+  const settle = () => {
+    clearTimeout(rest);
+    if (waiting) props.jump(waiting);
+    waiting = undefined;
+  };
   const move = (e: PointerEvent) => {
-    if (from === undefined || !track.hasPointerCapture(e.pointerId)) return;
-    if (active() === undefined && Math.abs(e.clientY - from) < 6) return;
-    const i = dayAt(e.clientY);
-    if (i !== active()) go(i);
+    if (from === undefined || (!dragging && Math.abs(e.clientY - from) < 6)) return;
+    dragging = true;
+    r ??= track.getBoundingClientRect();
+    const y = Math.max(0, Math.min(range(), e.clientY - r.top - grip)),
+      i = dayOf(y / range());
+    moveThumb(y);
+    if (i === active()) return;
+    setActive(i);
+    announce(i);
+    waiting = props.days[i]?.period;
+    clearTimeout(rest);
+    rest = window.setTimeout(settle, REST);
   };
   const release = () => {
+    settle();
     from = undefined;
+    dragging = false;
     setActive();
   };
+  onCleanup(() => clearTimeout(rest));
   const keys = (e: KeyboardEvent) => {
     const i = active() ?? now,
       step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7, Home: -Infinity, End: Infinity }[
@@ -136,6 +164,8 @@ export function Scrubber(props: {
       role="slider"
       tabindex="0"
       aria-label="Date"
+      // Dragged down from the top, the thumb would pull the page to refresh too.
+      data-no-pull
       aria-valuemin={0}
       aria-valuemax={props.days.length - 1}
       onKeyDown={keys}
@@ -147,10 +177,14 @@ export function Scrubber(props: {
         track.setPointerCapture(e.pointerId);
         from = e.clientY;
         r = undefined;
+        // The thumb keeps the point it was taken by; taken by the track, it centres on the pointer.
+        const held = thumb!.getBoundingClientRect(),
+          by = e.clientY - held.top;
+        grip = by >= 0 && by <= held.height ? by : held.height / 2;
       }}
       onPointerMove={move}
       onPointerUp={(e) => {
-        if (desktop() && from !== undefined && active() === undefined) go(dayAt(e.clientY));
+        if (desktop() && from !== undefined && !dragging) go(dayAt(e.clientY));
         release();
       }}
       onPointerCancel={release}
@@ -173,17 +207,15 @@ export function Scrubber(props: {
           "absolute top-0 right-1 h-10 w-1.5 rounded-full transition-colors max-md:pointer-events-auto max-md:touch-none max-md:after:absolute max-md:after:-inset-y-0.5 max-md:after:-right-1 max-md:after:-left-3.5 md:right-0.5 md:w-1",
           active() !== undefined ? "bg-foreground" : "bg-foreground/45 group-hover:bg-foreground",
         ]}
-      />
-      <Show when={active() !== undefined && props.days[active()!]}>
-        {(d) => (
-          <span
-            class="pointer-events-none absolute right-8 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-overlay tabular-nums md:right-10"
-            style={{ top: `calc(${starts()[active()!] * 100}% - 1rem)` }}
-          >
-            {label(d().period)} · {count(d().items, "Item")}
-          </span>
-        )}
-      </Show>
+      >
+        <Show when={active() !== undefined && props.days[active()!]}>
+          {(d) => (
+            <span class="pointer-events-none absolute top-1/2 right-7 -translate-y-1/2 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-overlay tabular-nums md:right-9.5">
+              {label(d().period)} · {count(d().items, "Item")}
+            </span>
+          )}
+        </Show>
+      </div>
     </div>
   );
 }
