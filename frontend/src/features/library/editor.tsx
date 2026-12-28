@@ -49,6 +49,8 @@ const listed = (keys: string[]) =>
   new Intl.ListFormat("en-AU").format(keys.map((k) => FIELDS[k] ?? k));
 const [request, setRequest] = createSignal<Request>();
 export const openEditor = (r?: Request) => setRequest(r);
+/** What the editor was opened with, while it is open. */
+export const opened = request;
 export const editing = () => !!request();
 
 const NOUN: Record<string, string> = {

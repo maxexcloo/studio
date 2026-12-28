@@ -1,11 +1,12 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { fillLora } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { useInstalls } from "../civitai/civitai-actions";
-import { openEditor } from "./editor";
+import { checkEach, stopRun } from "./check-run";
+import { editing, opened, openEditor } from "./editor";
 import { dataOf } from "./parts";
 import { unreviewed } from "./review";
 
@@ -25,35 +26,25 @@ export function CheckLoras(props: { loras: LibraryEntry[] }) {
       () => ({ entry: l }),
     );
   };
-  const open = async (ids: string[], at: number): Promise<void> => {
-    // As it stands now: one reviewed, removed or changed since the first opened is read afresh.
-    const entry = left().find((l) => l.id === ids[at]);
-    if (!entry) {
-      if (at < ids.length) return open(ids, at + 1);
-      openEditor(undefined);
-      return;
-    }
-    setReading(true);
-    const request = await read(entry);
-    setReading(false);
-    openEditor({
-      ...request,
-      step: {
-        title: `Check LoRA ${at + 1} of ${ids.length}`,
-        next: () => open(ids, at + 1),
-      },
-    });
-  };
   const start = () => {
     // Those already filled in come first, as reading one can take a while.
     const ready = (l: LibraryEntry) => Number(!!dataOf(l).filled);
-    void open(
-      left()
-        .sort((a, b) => ready(b) - ready(a))
-        .map((l) => l.id),
-      0,
-    );
+    const ids = left()
+      .sort((a, b) => ready(b) - ready(a))
+      .map((l) => l.id);
+    setReading(true);
+    void checkEach(ids, {
+      // As it stands now, which may have changed since the first opened.
+      read: (id) => {
+        const entry = left().find((l) => l.id === id);
+        return entry && read(entry);
+      },
+      shown: opened,
+      open: openEditor,
+    }).finally(() => setReading(false));
   };
+  // Left before the first opened; one already open goes on.
+  onCleanup(() => !editing() && stopRun());
   return (
     <Show when={left().length}>
       <div class="flex items-center justify-between gap-3 text-sm">
