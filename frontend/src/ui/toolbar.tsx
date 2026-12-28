@@ -154,7 +154,7 @@ export function Toolbar(
           {props.start}
           <div
             class={[
-              "flex items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
+              "flex items-center gap-1 md:gap-2 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
               // Search gives way before what follows it, such as active filters.
               desktop() ? "min-w-0 shrink-[4]" : "shrink-0",
             ]}
