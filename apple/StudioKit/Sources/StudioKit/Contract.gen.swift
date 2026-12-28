@@ -226,9 +226,6 @@ public enum API {
   public static func getCharacters() -> StudioRequest<[StoreCharacter]> {
     StudioRequest("GET", "/api/characters")
   }
-  public static func getCharactersCards() -> StudioRequest<PromptsCharacterCards> {
-    StudioRequest("GET", "/api/characters/cards")
-  }
   public static func getDiagnostics() -> StudioRequest<HttpapiHealth> {
     StudioRequest("GET", "/api/diagnostics")
   }
@@ -729,6 +726,9 @@ public enum API {
   }
   public static func postCharacters(body: HttpapiCharacterFieldsInput) -> StudioRequest<StoreCharacter> {
     StudioRequest("POST", "/api/characters", body: .json(body))
+  }
+  public static func postCharactersPictures(body: HttpapiPictureFormInput) -> StudioRequest<StoreJob> {
+    StudioRequest("POST", "/api/characters/pictures", body: .json(body))
   }
   public static func postEstimate(body: HttpapiJobFormInput) -> StudioRequest<HttpapiEstimate> {
     StudioRequest("POST", "/api/estimate", body: .json(body))
@@ -2691,6 +2691,7 @@ public struct DreamBriefInput: Codable, Equatable, Sendable {
 
 public struct DreamCard: Codable, Equatable, Sendable {
   public var axis: String?
+  public var character: StoreCharacter?
   public var choices: [DreamMemberState]
   public var createdAt: Int
   public var error: String?
@@ -2736,16 +2737,13 @@ public struct DreamCardPage: Codable, Equatable, Sendable {
 
 public struct DreamCast: Codable, Equatable, Sendable {
   public var characters: [Int]
-  public var taste: Bool?
 }
 
 public struct DreamCastInput: Codable, Equatable, Sendable {
   public var characters: [Int]?
-  public var taste: Bool?
 
-  public init(characters: [Int]? = nil, taste: Bool? = nil) {
+  public init(characters: [Int]? = nil) {
     self.characters = characters
-    self.taste = taste
   }
 }
 
@@ -2839,14 +2837,16 @@ public struct DreamEstimate: Codable, Equatable, Sendable {
 
 public struct DreamFeedbackInput: Codable, Equatable, Sendable {
   public var action: String
+  public var characterId: Int?
   public var members: [String: String]?
   public var ratings: [String: Double]?
   public var reason: String?
   public var reasons: [String: String]?
   public var winnerId: Int?
 
-  public init(action: String, members: [String: String]? = nil, ratings: [String: Double]? = nil, reason: String? = nil, reasons: [String: String]? = nil, winnerId: Int? = nil) {
+  public init(action: String, characterId: Int? = nil, members: [String: String]? = nil, ratings: [String: Double]? = nil, reason: String? = nil, reasons: [String: String]? = nil, winnerId: Int? = nil) {
     self.action = action
+    self.characterId = characterId
     self.members = members
     self.ratings = ratings
     self.reason = reason
@@ -2969,6 +2969,7 @@ public struct DreamPausedState: Codable, Equatable, Sendable {
 }
 
 public struct DreamPersonal: Codable, Equatable, Sendable {
+  public var characters: Bool
   public var draftFirst: Bool
   public var exploration: String
   public var images: Bool
@@ -3816,6 +3817,38 @@ public struct HttpapiPersonalFeaturesInput: Codable, Equatable, Sendable {
 
   public init(uncensoredModels: Bool) {
     self.uncensoredModels = uncensoredModels
+  }
+}
+
+public struct HttpapiPictureFormInput: Codable, Equatable, Sendable {
+  public var angle: Int?
+  public var appearance: String
+  public var body: Int?
+  public var expressions: Int?
+  public var face: Int?
+  public var model: String
+  public var name: String
+  public var provider: StoreProvider?
+  public var role: String
+  public var run: String?
+  public var scene: Int?
+  public var source: Int?
+  public var turnaround: Int?
+
+  public init(angle: Int? = nil, appearance: String, body: Int? = nil, expressions: Int? = nil, face: Int? = nil, model: String, name: String, provider: StoreProvider? = nil, role: String, run: String? = nil, scene: Int? = nil, source: Int? = nil, turnaround: Int? = nil) {
+    self.angle = angle
+    self.appearance = appearance
+    self.body = body
+    self.expressions = expressions
+    self.face = face
+    self.model = model
+    self.name = name
+    self.provider = provider
+    self.role = role
+    self.run = run
+    self.scene = scene
+    self.source = source
+    self.turnaround = turnaround
   }
 }
 
@@ -4768,6 +4801,7 @@ public struct PluginDreamCard: Codable, Equatable, Sendable {
 }
 
 public struct PluginDreamSettings: Codable, Equatable, Sendable {
+  public var characters: Bool
   public var draftFirst: Bool
   public var exploration: String
   public var images: Bool
@@ -4849,18 +4883,6 @@ public struct PluginTraffic: Codable, Equatable, Sendable {
   public var outputTokens: Int
   public var requests: Int
   public var ttftMs: Double?
-}
-
-public struct PromptsCard: Codable, Equatable, Sendable {
-  public var aspect: String
-  public var prompt: String
-  public var role: String
-}
-
-public struct PromptsCharacterCards: Codable, Equatable, Sendable {
-  public var cards: [PromptsCard]
-  public var guide: String?
-  public var keep: String
 }
 
 public struct PushBrowserKeysInput: Codable, Equatable, Sendable {
@@ -6760,13 +6782,11 @@ public struct TasteNoteFormInput: Codable, Equatable, Sendable {
 
 public struct TasteOwnerEditInput: Codable, Equatable, Sendable {
   public var areas: [String]?
-  public var cast: [String]?
   public var dislikes: TasteSideInput?
   public var likes: TasteSideInput?
 
-  public init(areas: [String]? = nil, cast: [String]? = nil, dislikes: TasteSideInput? = nil, likes: TasteSideInput? = nil) {
+  public init(areas: [String]? = nil, dislikes: TasteSideInput? = nil, likes: TasteSideInput? = nil) {
     self.areas = areas
-    self.cast = cast
     self.dislikes = dislikes
     self.likes = likes
   }
@@ -6780,13 +6800,11 @@ public struct TastePattern: Codable, Equatable, Sendable {
 
 public struct TastePreferenceEditInput: Codable, Equatable, Sendable {
   public var areas: [String]?
-  public var cast: [String]?
   public var dislikes: TasteSideInput?
   public var likes: TasteSideInput?
 
-  public init(areas: [String]? = nil, cast: [String]? = nil, dislikes: TasteSideInput? = nil, likes: TasteSideInput? = nil) {
+  public init(areas: [String]? = nil, dislikes: TasteSideInput? = nil, likes: TasteSideInput? = nil) {
     self.areas = areas
-    self.cast = cast
     self.dislikes = dislikes
     self.likes = likes
   }
@@ -6794,7 +6812,6 @@ public struct TastePreferenceEditInput: Codable, Equatable, Sendable {
 
 public struct TastePreferences: Codable, Equatable, Sendable {
   public var areas: [String]
-  public var cast: [String]
   public var dislikes: TasteSide
   public var likes: TasteSide
 }

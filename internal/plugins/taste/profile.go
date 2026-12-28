@@ -252,18 +252,13 @@ func (s *service) mayManage(ctx context.Context, a store.Account, in ownerNamed)
 }
 
 func (s *service) editProfileOf(ctx context.Context, account int64, edit preferenceEdit) (profile, error) {
-	dreamOn := s.Enabled == nil || s.Enabled("dream")
 	valid := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		valid, err = editPreferences(ctx, tx, account, edit)
 		return err
 	})
 	if err == nil && !valid {
-		msg := "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known"
-		if dreamOn {
-			msg = "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, the cast to 12 people of 200 characters, and areas known"
-		}
-		return profile{}, plugin.ToolError{Message: msg}
+		return profile{}, plugin.ToolError{Message: "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known"}
 	}
 	if err != nil {
 		return profile{}, err

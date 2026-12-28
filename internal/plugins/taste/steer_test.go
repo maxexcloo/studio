@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/motion"
@@ -160,10 +159,6 @@ func TestOnlyVisualAsksAreWritten(t *testing.T) {
 		if got := (Ask{Phrase: phrase}).visual(); got != want {
 			t.Errorf("%q visual = %v", phrase, got)
 		}
-	}
-	long := strings.Repeat("a tall sailor ", 14) + "irreverent"
-	if got := shortened(long); len([]rune(got)) > maxSketch || !strings.HasSuffix(got, "sailor") || shortened("short, sketch") != "short, sketch" {
-		t.Errorf("a long sketch should end at a word: %q", got)
 	}
 }
 

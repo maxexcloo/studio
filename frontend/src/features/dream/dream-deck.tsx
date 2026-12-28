@@ -11,6 +11,7 @@ import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
+import { ROLES } from "../characters/making";
 import { page } from "../shell/pages";
 import { mediaLoraNames } from "../viewer/facts";
 import { mediaCaption, titleOf } from "./caption";
@@ -42,7 +43,7 @@ import { feedback, member } from "./verdict";
 
 const LOW = 8;
 
-/** What the deck deals: a card, or one result of a card with several, which is judged on its own. */
+/** What the deck deals: a card, or one result of a card with several, which is judged on its own; a character is judged whole. */
 type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 
 /**
@@ -75,7 +76,8 @@ export function DreamDeck() {
   const entries = createMemo(() =>
     shown().flatMap((card): Entry[] => {
       const media = mediaOf(card);
-      if (media.length < 2) return [{ card, media: media[0], several: false }];
+      if (card.character || media.length < 2)
+        return [{ card, media: card.character ? undefined : media[0], several: false }];
       const judged = membersOf(card.id);
       // A comparison's side picked to show comes first.
       const front = frontOf(card.id);
@@ -111,6 +113,20 @@ export function DreamDeck() {
     );
   const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
   const deckCard = (e: Entry): DeckCard => {
+    const who = e.card.character;
+    if (who)
+      return {
+        id: idOf(e),
+        kind: e.card.kind,
+        title: who.name,
+        caption: who.appearance,
+        source: e.card.source,
+        pictures: ROLES.flatMap(({ role, label }) => {
+          const media = mediaOf(e.card).find((m) => m.id === who[role]);
+          const sheet = role === "turnaround" || role === "expressions";
+          return media ? [{ label, media, sheet }] : [];
+        }),
+      };
     // A comparison's base isn't one of its sides, so it offers no Original.
     const parent = e.card.axis ? undefined : e.card.parent;
     return {
@@ -241,6 +257,10 @@ export function DreamDeck() {
                 card={e().card}
                 media={p.media}
                 project={projectOf(e().card.projectId)}
+                onSaved={(c) => {
+                  pushJudged({ card: e().card, liked: false });
+                  send(e().card, { action: "keep", characterId: c.id });
+                }}
                 onReport={p.onReport}
               />
             )}

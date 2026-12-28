@@ -43,10 +43,10 @@ const (
 	characterEvery = 24 * time.Hour
 	characterRest  = time.Hour
 	// characterAlike is how much of its wording a new appearance may share with a known one, and
-	// shownDeclined how many turned-down characters the writer is told of.
-	characterAlike = .42
-	shownDeclined  = 40
-	characterLikes = 8
+	// shownTurnedDown how many turned-down characters the writer is told of.
+	characterAlike  = .42
+	shownTurnedDown = 40
+	characterLikes  = 8
 )
 
 // characterOf is whom a character card holds, with the pictures made so far, or nil for another card.
@@ -195,7 +195,7 @@ func (s *service) continueCharacter(ctx context.Context, a store.Account, v snap
 	if err != nil {
 		return false, err
 	}
-	if maker.model == "" && len(characterRoles(c.Character)) > 0 {
+	if maker.model == "" {
 		s.schedule(a.ID, now.Add(yieldPoll))
 		return false, nil
 	}
@@ -215,8 +215,8 @@ type pictureMaker struct {
 func (s *service) characterMaker(ctx context.Context, a store.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{radianceModels: &radianceModels{account: a, othersBusy: v.othersBusy}}
 	models, err := m.selectable(ctx, s, "image", store.ProviderRadiance)
-	if err != nil {
-		// The rest of the step says Dream waits for Radiance.
+	if err != nil || len(models) == 0 {
+		// The rest of the step says why Dream waits.
 		return m, nil
 	}
 	if m.lean, err = s.readLeaning(ctx, a.ID); err != nil {
@@ -291,9 +291,6 @@ func (s *service) newCharacter(ctx context.Context, a store.Account, c card, m p
 // once it has them all.
 func (s *service) makePictures(ctx context.Context, a store.Account, version int64, c card, m pictureMaker, now time.Time) (bool, error) {
 	id, roles := a.ID, characterRoles(c.Character)
-	if len(roles) == 0 {
-		return true, s.placeCharacter(ctx, id, c.ID, "ready")
-	}
 	set, err := s.cardSet(ctx, id, c.ID)
 	if err != nil {
 		return false, err
@@ -323,7 +320,7 @@ func (s *service) makePictures(ctx context.Context, a store.Account, version int
 		if allowed.available() < len(jobs) {
 			return errQuota
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET inputs=json_set(inputs,'$.model',?,'$.character.tried',iif(status='pending',?,inputs->'$.character.tried')),
+		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET inputs=json_set(inputs,'$.model',?,'$.character.tried',iif(status='pending',?,inputs->>'$.character.tried')),
 			status='generating' WHERE id=? AND status IN ('pending','generating') RETURNING id`, m.model, now.UnixMilli(), c.ID).Scan(new(int64))
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
@@ -419,8 +416,8 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 	}
 	known := saved
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT inputs->>'$.character.name',prompt FROM dream_cards c WHERE account_id=? AND source='character' AND status='decided'
-			AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) ORDER BY decided_at DESC LIMIT ?`, a.ID, shownDeclined)
+		rows, err := tx.QueryContext(ctx, `SELECT inputs->>'$.character.name',prompt FROM dream_cards WHERE account_id=? AND source='character' AND status='decided'
+			AND inputs->'$.character.saved' IS NULL ORDER BY decided_at DESC LIMIT ?`, a.ID, shownTurnedDown)
 		if err != nil {
 			return err
 		}
@@ -514,7 +511,8 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 	chose := func(verdict string) bool {
 		return slices.ContainsFunc(ids, func(id int64) bool { return choices[id].verdict == verdict })
 	}
-	liked, kept := chose("like"), chose("like") || chose("keep")
+	liked := vote.Action == "like" || chose("like")
+	kept := liked || vote.Action == "keep" || chose("keep")
 	if vote.CharacterID != 0 && !kept {
 		return out, errVerdict
 	}

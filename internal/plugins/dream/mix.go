@@ -103,7 +103,7 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND dm.choice IN ('like','pass')
-		AND c.source NOT IN ('comparison','series') AND (c.decided_by='you' OR c.pass_reason IN ('similar','glitch'))
+		AND c.source NOT IN ('comparison','series','character') AND (c.decided_by='you' OR c.pass_reason IN ('similar','glitch'))
 		ORDER BY c.decided_at DESC,c.id DESC LIMIT ?3`, account, kind, judgedResults)
 	if err != nil {
 		return m, err
@@ -132,7 +132,7 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 	}
 	if kind == "image" {
 		rows, err := tx.QueryContext(ctx, `SELECT j.model,j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
-			WHERE c.account_id=? AND c.kind='image' AND j.created_at>=? ORDER BY j.id DESC LIMIT ?`,
+			WHERE c.account_id=? AND c.kind='image' AND c.source!='character' AND j.created_at>=? ORDER BY j.id DESC LIMIT ?`,
 			account, time.Now().Add(-24*time.Hour).UnixMilli(), spreadImages)
 		if err != nil {
 			return m, err
@@ -160,7 +160,7 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 		return m, err
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model,count(*) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
-		WHERE c.account_id=? AND c.kind=? AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
+		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
 	if err != nil {
 		return m, err
 	}

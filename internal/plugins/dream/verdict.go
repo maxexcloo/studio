@@ -26,6 +26,8 @@ type feedback struct {
 	Members  map[int64]string  `json:"members,omitempty"`
 	Reasons  map[int64]string  `json:"reasons,omitempty"`
 	Reason   string            `json:"reason,omitempty"`
+	// CharacterID is the character the person saved from a character card themselves, by Edit First.
+	CharacterID int64 `json:"characterId,omitempty"`
 }
 
 var errVerdict error = plugin.InputError("Invalid verdict for this Dream card")
@@ -146,11 +148,12 @@ type cardRow struct {
 
 func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, error) {
 	var c cardRow
-	err := tx.QueryRowContext(ctx, `SELECT c.status,c.decided_by,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
+	var inputs []byte
+	err := tx.QueryRowContext(ctx, `SELECT c.status,c.decided_by,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,c.source,c.inputs,
 		coalesce((SELECT p.local_taste FROM dream_projects p WHERE p.id=c.project_id),0)=0
 		FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).
-		Scan(&c.Status, &c.decidedBy, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
-	c.ID = id
+		Scan(&c.Status, &c.decidedBy, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.Source, &inputs, &c.teaches)
+	c.ID, c.Inputs = id, inputs
 	return c, err
 }
 
@@ -174,6 +177,8 @@ type decision struct {
 	kept      []int64
 	liked     []int64
 	variation int64
+	// character is whom a character card's verdict saved.
+	character *store.Character
 }
 
 // decide records a verdict on a ready card: its members' choices, the taste rating, the media
@@ -196,6 +201,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	ids, err := resultIDs(ctx, tx, id, account)
 	if err != nil {
 		return out, err
+	}
+	if c.Source == "character" {
+		return s.decideCharacter(ctx, tx, account, c, ids, vote)
 	}
 	choices, err := vote.choose(ids)
 	if err != nil {
@@ -299,6 +307,9 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 	if outcome.variation != 0 {
 		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: outcome.variation, Status: "pending"})
 	}
+	if outcome.character != nil {
+		store.CharacterSaved.Publish(s.Publish, account, *outcome.character)
+	}
 	s.signal(account)
 	s.proposals.signal(account)
 }
@@ -387,14 +398,17 @@ func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64,
 
 func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	var cancelled, removed, galleryRemoved []int64
+	var unsaved int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var rating *int64
-		var status string
-		if err := tx.QueryRowContext(ctx, "SELECT status,rating_id FROM dream_cards WHERE id=? AND account_id=?", in.ID, a.ID).
-			Scan(&status, &rating); err != nil {
+		c, err := readCard(ctx, tx, a.ID, in.ID)
+		if err != nil {
 			return err
 		}
-		if status != "decided" {
+		var rating *int64
+		if err := tx.QueryRowContext(ctx, "SELECT rating_id FROM dream_cards WHERE id=?", in.ID).Scan(&rating); err != nil {
+			return err
+		}
+		if c.Status != "decided" {
 			return errConflict
 		}
 		var retired bool
@@ -445,6 +459,11 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 		if err := s.Taste.Unpass(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
+		if c.Source == "character" {
+			if unsaved, err = s.unsaveCharacter(ctx, tx, a.ID, c); err != nil {
+				return err
+			}
+		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
 			SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
 			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, in.ID)
@@ -478,6 +497,9 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 		}
 	}
 	s.discardWithdrawn(s.Context, a.ID)
+	if unsaved != 0 {
+		store.CharacterDeleted.Publish(s.Publish, a.ID, store.RemovedID{ID: unsaved})
+	}
 	for _, child := range removed {
 		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: child, Status: "withdrawn"})
 	}
@@ -554,6 +576,9 @@ func (s *service) more(ctx context.Context, a store.Account, in memberForm) (plu
 		c, err := readCard(ctx, tx, a.ID, in.ID)
 		if err != nil {
 			return err
+		}
+		if c.Source == "character" {
+			return errVerdict
 		}
 		if c.Status == "ready" {
 			if c.Members != 1 {

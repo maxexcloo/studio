@@ -365,14 +365,14 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 				return err
 			}
 		}
-		var undone []card
+		var leading []card
 		if view == "active" {
-			if undone, err = readUndoneCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
+			if leading, err = readLeadingCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
 				return err
 			}
 		}
-		if len(undone) >= limit {
-			out.Cards = undone[:limit]
+		if len(leading) >= limit {
+			out.Cards = leading[:limit]
 		} else if f.mixed {
 			if out.Cards, err = readMixedCards(ctx, tx, a.ID, view, f, cursor, limit); err != nil {
 				return err
@@ -380,12 +380,12 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 		} else if out.Cards, err = readCards(ctx, tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
 		}
-		if len(undone) > 0 && len(undone) < limit {
-			seen := make(map[int64]bool, len(undone))
-			for _, c := range undone {
+		if len(leading) > 0 && len(leading) < limit {
+			seen := make(map[int64]bool, len(leading))
+			for _, c := range leading {
 				seen[c.ID] = true
 			}
-			merged := slices.Clone(undone)
+			merged := slices.Clone(leading)
 			for _, c := range out.Cards {
 				if !seen[c.ID] {
 					merged = append(merged, c)
@@ -474,7 +474,7 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family str
 		if g := groupOf(source); g != "" && !slices.Contains(out.Sources, g) {
 			out.Sources = append(out.Sources, g)
 		}
-		if format != "" && !slices.Contains(out.Formats, format) {
+		if format != "" && source != "character" && !slices.Contains(out.Formats, format) {
 			out.Formats = append(out.Formats, format)
 		}
 		if model != "" && !slices.Contains(out.Models, model) {
@@ -572,7 +572,7 @@ func cardsWhereSQL(account int64, view string, f deckFilter, cursor int64) (stri
 		args = append(args, f.kind)
 	}
 	if f.format != "" {
-		where = append(where, "c.format=?")
+		where = append(where, "c.format=? AND c.source!='character'")
 		args = append(args, f.format)
 	}
 	if f.source != "" {
@@ -656,10 +656,11 @@ func collectCards(rows *sql.Rows) ([]card, error) {
 	})
 }
 
-func readUndoneCards(ctx context.Context, tx *sql.Tx, account int64, f deckFilter, cursor int64, limit int) ([]card, error) {
+// readLeadingCards are the ready cards the deck deals first: those just undone, then a character.
+func readLeadingCards(ctx context.Context, tx *sql.Tx, account int64, f deckFilter, cursor int64, limit int) ([]card, error) {
 	where, args := cardsWhereSQL(account, "active", f, cursor)
 	args = append(args, limit)
-	rows, err := tx.QueryContext(ctx, cardColumns+where+` AND c.undone_at IS NOT NULL ORDER BY c.undone_at DESC, c.id DESC LIMIT ?`, args...)
+	rows, err := tx.QueryContext(ctx, cardColumns+where+` AND (c.undone_at IS NOT NULL OR c.source='character') ORDER BY c.undone_at DESC, c.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

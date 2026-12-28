@@ -120,7 +120,7 @@ func cleanDescription(title, caption string, tags []string) (store.Description, 
 // unchecked selects from the images still waiting for a check at time ?1, as c (card) and x (media).
 var unchecked = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
 	JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
-	WHERE c.kind='image' AND c.status IN ('ready','decided') AND x.kind='image'
+	WHERE c.kind='image' AND c.source!='character' AND c.status IN ('ready','decided') AND x.kind='image'
 	AND NOT EXISTS(SELECT 1 FROM dream_quality q WHERE q.media_id=x.id
 		AND (q.scored_at IS NOT NULL OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
 

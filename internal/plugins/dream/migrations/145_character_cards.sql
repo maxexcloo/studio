@@ -42,6 +42,7 @@ DELETE FROM sqlite_sequence WHERE name = 'dream_cards_new';
 INSERT INTO sqlite_sequence SELECT 'dream_cards_new', seq FROM sqlite_sequence WHERE name = 'dream_cards';
 DROP TABLE dream_cards;
 ALTER TABLE dream_cards_new RENAME TO dream_cards;
+CREATE INDEX dream_cards_characters ON dream_cards(account_id,status) WHERE source='character';
 CREATE INDEX dream_cards_decided ON dream_cards(account_id,decided_at) WHERE status='decided';
 CREATE INDEX dream_cards_feed ON dream_cards(account_id,status,id);
 CREATE INDEX dream_cards_parent ON dream_cards(parent_card);

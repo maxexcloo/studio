@@ -193,7 +193,7 @@ func (b builder) history(w *writing) error {
 		SELECT x.title,c.decided_at AS at FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_by='you' AND dm.choice='pass'
 		AND (c.pass_reason IN ('taste','skip') OR c.pass_reason='similar' AND c.decided_at>=?3)
-		AND c.source!='comparison' AND x.title!=''
+		AND c.source NOT IN ('comparison','character') AND x.title!=''
 		UNION ALL
 		SELECT x.title,x.created_at AS at FROM media x
 		WHERE x.account_id=?1 AND x.verdict='hide' AND x.deleted_at IS NULL AND x.title!=''
@@ -203,7 +203,7 @@ func (b builder) history(w *writing) error {
 	}
 	w.disliked = distinct(disliked, nil, shownDisliked)
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.title,x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
+		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND c.source!='character' AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
 		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, shownSubjects)
 	if err != nil {
 		return err

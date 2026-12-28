@@ -1,5 +1,3 @@
-import { useNavigate } from "@solidjs/router";
-import { UserRoundPlus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
@@ -9,12 +7,8 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { EntryList } from "../../ui/entry-list";
 import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
-import { toast } from "../../ui/toast";
-import { openCharacter } from "../characters/open";
 import { Asks } from "./asks";
 import { DreamRates, Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
@@ -25,7 +19,6 @@ import { TasteSuggestions } from "./suggestions";
 /** Taste: what every prompt includes and never uses, what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
 export default function Taste() {
   const taste = useTaste();
-  const navigate = useNavigate();
   const save = useSaveTaste();
   const action = useTasteAction();
   const me = useMe();
@@ -55,34 +48,6 @@ export default function Taste() {
         <TasteSuggestions suggestions={taste.data!.suggestions ?? []} />
       </Show>
       <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
-      <Show when={hasPlugin(me, "dream")}>
-        <EntryList
-          title="Cast"
-          noun="Person"
-          empty="No People"
-          entries={prefs().cast ?? []}
-          onSave={(cast) => save.mutate({ cast })}
-          menu={(sketch) => [
-            {
-              label: "Build Character",
-              description: "Writes and pictures them.",
-              icon: <Icon of={UserRoundPlus} />,
-              onSelect: () =>
-                openCharacter({
-                  build: sketch,
-                  onSaved: (c) =>
-                    void toast.success(`Created ${c.name}`, {
-                      action: {
-                        label: "Open",
-                        onClick: () =>
-                          navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
-                      },
-                    }),
-                }),
-            },
-          ]}
-        />
-      </Show>
       <Show when={rates.isSuccess && rates.data}>{(r) => <DreamRates rates={r()} />}</Show>
       <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
       <Asks title="Learnt Avoidances" asks={asks("avoid").filter((a) => !a.suggested)} />

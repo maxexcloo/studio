@@ -139,7 +139,7 @@ func (s *service) likeRates(ctx context.Context, a store.Account, _ plugin.None)
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
 			SELECT m.id,m.model,dm.choice='like' AS liked FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
-			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice IN ('like','pass')
+			WHERE c.account_id=?1 AND m.account_id=?1 AND c.source!='character' AND c.status='decided' AND dm.choice IN ('like','pass')
 			ORDER BY c.decided_at DESC LIMIT 500
 		)
 		SELECT 'model',model,sum(liked),count(*) FROM outcomes GROUP BY model
@@ -175,7 +175,7 @@ func (s *service) likeRates(ctx context.Context, a store.Account, _ plugin.None)
 		rated, err := tx.QueryContext(ctx, `SELECT t.tag,sum(o.liked),count(*) FROM (
 			SELECT m.id,dm.choice='like' AS liked FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
-			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice IN ('like','pass')
+			WHERE c.account_id=?1 AND m.account_id=?1 AND c.source!='character' AND c.status='decided' AND dm.choice IN ('like','pass')
 			ORDER BY c.decided_at DESC LIMIT 500
 		) o JOIN media_tags t ON t.media_id=o.id GROUP BY t.tag ORDER BY 3 DESC,1 LIMIT 100`, a.ID)
 		if err != nil {

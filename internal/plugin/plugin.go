@@ -521,8 +521,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 }
 
 // order lists the parts of every Studio, then the enabled plugins, each A–Z but after the plugins it
-// needs, whose tables its migrations may read. A part of every
-// Studio can't be configured.
+// needs, whose tables its migrations may read. A part of every Studio can't be configured.
 func order(registered map[string]Plugin, configs map[string]config.Plugin) ([]string, error) {
 	var core, on []string
 	for _, id := range slices.Sorted(maps.Keys(registered)) {

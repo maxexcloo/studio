@@ -110,7 +110,7 @@ const runLimit = 64
 // readRun reads the run of Dream's latest Radiance cards, newest first by their latest job.
 func (s *service) readRun(ctx context.Context, tx *sql.Tx, account int64) (run, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.kind,j.model,max(j.id) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-		JOIN jobs j ON j.id=d.job_id WHERE c.account_id=? AND j.provider='radiance' GROUP BY c.id ORDER BY 3 DESC LIMIT ?`, account, runLimit)
+		JOIN jobs j ON j.id=d.job_id WHERE c.account_id=? AND c.source!='character' AND j.provider='radiance' GROUP BY c.id ORDER BY 3 DESC LIMIT ?`, account, runLimit)
 	if err != nil {
 		return run{}, err
 	}

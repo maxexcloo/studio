@@ -218,7 +218,7 @@ func (s *service) lessons(ctx context.Context, tx *sql.Tx, account, since int64)
 	rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
 			SELECT m.id,m.model,dm.choice='like' AS liked FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
-			WHERE c.account_id=?1 AND c.status='decided' AND c.decided_by='you' AND c.decided_at>=?2 AND c.source!='comparison'
+			WHERE c.account_id=?1 AND c.status='decided' AND c.decided_by='you' AND c.decided_at>=?2 AND c.source NOT IN ('comparison','character')
 			 AND c.pass_reason NOT IN ('similar','glitch') AND dm.choice IN ('like','pass')
 		), named AS (
 			SELECT 'model' AS kind,model AS name,liked FROM outcomes
@@ -257,7 +257,7 @@ func unlikedModels(ctx context.Context, tx *sql.Tx, account, since int64) ([]unl
 			SELECT j.model,count(*) AS results,sum(dm.choice='like' OR m.verdict='star') AS liked,
 			 CASE WHEN j.updated_at>j.started_at THEN j.updated_at-j.started_at ELSE 0 END AS took
 			FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id JOIN jobs j ON j.id=m.job_id
-			WHERE c.account_id=? AND c.status='decided' AND c.decided_at>=? AND dm.choice!='' GROUP BY j.id
+			WHERE c.account_id=? AND c.source!='character' AND c.status='decided' AND c.decided_at>=? AND dm.choice!='' GROUP BY j.id
 		) GROUP BY model HAVING sum(liked)=0 AND sum(results)>=? AND sum(took)>0 ORDER BY 3 DESC LIMIT ?`, account, since, morningLeast, morningLines)
 	if err != nil {
 		return nil, err

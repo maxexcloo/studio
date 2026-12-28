@@ -39,8 +39,8 @@ export type Making = {
   /** Gathers the pictures made for it into one set. */
   run: string;
   onSaved?: (c: StoreCharacter) => void;
-  /** Writes the character and makes every picture as soon as the models are known. */
-  build?: boolean;
+  /** The Dream card it was suggested by. */
+  card?: number;
   /** Saved or cancelled, so the next opening starts afresh. */
   ended?: boolean;
 };
@@ -103,21 +103,22 @@ export function nextUp(m: Making, running: (role: Role) => boolean): Role[] {
 /** Starts on what was asked for; the same one left unfinished stays as it was. */
 export function begin(from: From) {
   const c = from.character;
+  const id = c?.id || undefined;
   const was = making();
   const same =
     !!was &&
     !was.ended &&
-    was.id === c?.id &&
-    (!from.source || was.source === from.source) &&
-    (!from.build || was.words === from.build);
+    was.id === id &&
+    was.card === from.card &&
+    (!from.source || was.source === from.source);
   setMaking(
     same
       ? { ...was, onSaved: from.onSaved }
       : {
-          id: c?.id,
-          step: c ? "details" : from.build ? "pictures" : "start",
-          words: from.build ?? "",
-          build: !!from.build,
+          id,
+          card: from.card,
+          step: c ? "details" : "start",
+          words: "",
           source: from.source ?? 0,
           name: c?.name ?? "",
           appearance: c?.appearance ?? "",

@@ -328,7 +328,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return errNothing
 			}
 			counts := map[string]int{}
-			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind=? AND source!='love' AND status!='withdrawn'
+			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind=? AND source NOT IN ('love','character') AND status!='withdrawn'
 				ORDER BY id DESC LIMIT 50`, a.ID, kind)
 			if err != nil {
 				return err
