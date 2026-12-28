@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 
 export const SOURCES = { reddit: "Reddit", civitai: "Civitai" };
 export type Source = keyof typeof SOURCES;
@@ -22,6 +22,18 @@ export const [asked, setAsked] = createSignal<string>();
 export function openLink(source: Source, link: string) {
   setAsked(link);
   setBrowsing(source);
+}
+/**
+ * Takes what a browser was opened with once it mounts, and tells when it has. Its listing waits for
+ * that: asked for before, it would be the last place's, and its tiles replaced as one is pressed.
+ */
+export function useOpened(take: () => void) {
+  const [opened, setOpened] = createSignal(false);
+  onSettled(() => {
+    take();
+    setOpened(true);
+  });
+  return opened;
 }
 /** Where each browser is, as its address has it after "/browse/reddit" or "/browse/civitai", so that a reload or a link opens it there. */
 export const [places, setPlaces] = createSignal<Partial<Record<Source, string>>>({});

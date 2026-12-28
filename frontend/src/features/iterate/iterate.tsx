@@ -26,9 +26,10 @@ import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { ABOUT } from "./about";
 import { useDiscard } from "./discard";
+import type { Step } from "./join";
 import { listing, newTrailPath, trail, trailAt, trailPath } from "./shown";
 import { StepView } from "./step-view";
-import { type Step, useSteps } from "./steps";
+import { useSteps } from "./steps";
 import { editPrompt, pending, setLatest, settleTrail, varyPrompt, writer } from "./trail";
 import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
 

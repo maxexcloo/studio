@@ -36,6 +36,12 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 	if err != nil || len(listed) != 1 || listed[0].RunTime <= 0 {
 		t.Fatalf("a listed result does not carry its job's run time: %+v %v", listed, err)
 	}
+	// A result's event comes before its job's, so it names the job itself.
+	for _, m := range []Media{results[0], listed[0]} {
+		if m.JobID == nil || *m.JobID != job {
+			t.Fatalf("a result does not name its job: %+v", m)
+		}
+	}
 }
 
 func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {

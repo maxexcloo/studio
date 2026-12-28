@@ -21,7 +21,7 @@ import { toast } from "../../ui/toast";
 import { useAddToProject } from "../browse/add-to-project";
 import { BackButton, Step } from "../browse/back-button";
 import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
-import { asked, setAsked, setPlace } from "../browse/open";
+import { asked, setAsked, setPlace, useOpened } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { SelectedActions } from "../browse/selected-actions";
 import { useReddit } from "./reddit-actions";
@@ -66,9 +66,10 @@ const DRY_PAGES = 4;
 export default function Reddit() {
   const reddit = useReddit();
   const onSaved = () => spot().place === SAVED;
+  const opened = useOpened(() => openAsked());
   const listing = useRedditListing(
     () => (onSaved() ? "/hot" : path()),
-    () => !onSaved(),
+    () => opened() && !onSaved(),
   );
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
@@ -194,7 +195,7 @@ export default function Reddit() {
         () => {},
       );
   };
-  onSettled(() => {
+  const openAsked = () => {
     // Opened from its address, such as a post's subreddit in a new tab, or from a pasted link.
     const link = untrack(asked);
     setAsked(undefined);
@@ -202,7 +203,7 @@ export default function Reddit() {
     if (URL.canParse(link)) return onText(link, false);
     const id = openAddress(link);
     if (id) setLinked({ id });
-  });
+  };
   // The address names the place, its sort or search and the post open, so a reload or a link opens them again.
   createEffect(
     () =>

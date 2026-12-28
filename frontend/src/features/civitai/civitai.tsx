@@ -1,13 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { inOrder, MODEL_ORDER } from "../../data/plugins/civitai/following";
@@ -31,7 +22,7 @@ import { BackButton, Step } from "../browse/back-button";
 import { Frame } from "../browse/frame";
 import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
-import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "../browse/open";
+import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace, useOpened } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
@@ -90,12 +81,6 @@ const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
 ];
 export default function Civitai() {
-  onSettled(() => {
-    // Opened from Library for one kind of model.
-    const kind = untrack(civitaiKind);
-    if (kind && TYPES[kind]) setView({ tab: "models", types: [kind] });
-    setCivitaiKind(undefined);
-  });
   const me = useMe(),
     mine = useMine(),
     saved = useSaved(),
@@ -181,8 +166,12 @@ export default function Civitai() {
     if (open.model) setModel({ ...open.model, name: "Model" });
     else if (open.media) void openLink({ media: open.media });
   };
-  onSettled(() => {
-    // Opened from its address, or from a link pasted into Import.
+  const opened = useOpened(() => {
+    // Opened from Library for one kind of model.
+    const kind = untrack(civitaiKind);
+    if (kind && TYPES[kind]) setView({ tab: "models", types: [kind] });
+    setCivitaiKind(undefined);
+    // Or from its address, or from a link pasted into Import.
     const to = untrack(asked);
     setAsked(undefined);
     if (!to) return;
@@ -242,8 +231,12 @@ export default function Civitai() {
   }));
   const creator = useCivitaiCreator(() => (view.saved ? undefined : view.creator || undefined));
   const creators = () => (view.following ? places.creators() : undefined);
-  const models = useCivitaiModels(modelQuery, () => view.tab === "models" && !byId(), creators),
-    media = useCivitaiMedia(mediaQuery, isMedia, creators);
+  const models = useCivitaiModels(
+      modelQuery,
+      () => opened() && view.tab === "models" && !byId(),
+      creators,
+    ),
+    media = useCivitaiMedia(mediaQuery, () => opened() && isMedia(), creators);
   const source = () => (isMedia() ? media : models);
   /** The listing with what narrows it here, whose place in the scroll is its own. */
   const place = () =>
@@ -272,7 +265,7 @@ export default function Civitai() {
       const { baseModel, kind, rating }: CivitaiModelQuery = modelQuery();
       return { ...(baseModel && { baseModel }), ...(kind && { kind }), ...(rating && { rating }) };
     },
-    byId,
+    () => opened() && byId(),
   );
   const has = (m: Model) =>
     !!oneModel() ||

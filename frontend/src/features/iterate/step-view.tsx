@@ -29,7 +29,7 @@ import type { useItemActions } from "../gallery/actions";
 import { CORNER } from "../gallery/clip";
 import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
 import { ABOUT } from "./about";
-import type { Step } from "./steps";
+import type { Step } from "./join";
 import { writer } from "./trail";
 
 const status = (step: Step) => {

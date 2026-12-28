@@ -2,29 +2,30 @@
 import { UserRound, UserRoundPlus } from "lucide";
 
 import type { StoreCharacter } from "../../api/types.gen";
-import { byName } from "../../lib/sort";
 import { useCharacters } from "../../queries/characters";
-import { ready } from "../../queries/client";
+import { awaiting, ready } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useOpenComposer } from "../composer/over";
 import { composeWith } from "../composer/reference-characters";
 import { openCharacter } from "./open";
+import { characterShape } from "./shape";
 
 /** What the notice offers once a person is saved. */
 type Offered = (c: StoreCharacter) => { label: string; onClick: () => void } | undefined;
 
 /**
  * Character's row for a picture: the saved people, A–Z, then New Character…, which is the row itself
- * while nobody is saved. `take` gives the picture's ID, importing it first where it must. A screen's
+ * while nobody is saved, and greyed until they are read. `take` gives the picture's ID, importing it first where it must. A screen's
  * own `offered` stands in for the notice's Use in Composer.
  */
 export function useCharacterRow(offered?: Offered) {
   const characters = useCharacters();
   const openComposer = useOpenComposer();
+  // Nobody is taken to be saved while the people can't be read, so a picture can still start one.
+  const people = () => (awaiting(characters) ? undefined : (ready(characters) ?? []));
   return (take: () => number | Promise<number | undefined>): MenuItem => {
-    const saved = (ready(characters) ?? []).toSorted(byName);
     const open = async (character?: StoreCharacter) => {
       const id = await take();
       if (!id) return;
@@ -42,14 +43,12 @@ export function useCharacterRow(offered?: Offered) {
           }),
       });
     };
-    const create = { label: "New Character…", onSelect: () => void open() };
-    const people = [
-      ...saved.map((c) => ({ label: c.name, onSelect: () => void open(c) })),
-      { ...create, icon: <Icon of={UserRoundPlus} />, divider: true },
-    ];
+    const row = characterShape(people(), (c) => void open(c));
+    const icon = (of: typeof UserRound) => <Icon of={of} />;
     return {
-      ...(saved.length ? { label: "Character", items: people } : create),
-      icon: <Icon of={saved.length ? UserRound : UserRoundPlus} />,
+      ...row,
+      icon: icon(row.items ? UserRound : UserRoundPlus),
+      items: row.items?.map((r) => (r.divider ? { ...r, icon: icon(UserRoundPlus) } : r)),
     };
   };
 }

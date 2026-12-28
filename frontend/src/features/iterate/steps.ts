@@ -1,50 +1,13 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
 import { page } from "../shell/pages";
+import { holdJobs, joinSteps, underWay } from "./join";
 import { trail, trails } from "./shown";
 import { pending, seedOf, trailSteps } from "./trail";
-
-/** A result still to come: the job making it, once sent, and which of that job's results it is. */
-export type Slot = { job?: StoreJob; index: number };
-
-/** One Generate on the trail: its prompt, the change that wrote it, its results and the jobs making them. */
-export type Step = {
-  key: string;
-  prompt: string;
-  change?: string;
-  items: StoreMedia[];
-  jobs: StoreJob[];
-  /** Whether its pictures each have a prompt of their own, varied from one. */
-  varied: boolean;
-  /** Whether its prompt is still being written, so its heading is the change typed. */
-  writing?: boolean;
-  /** Results still to come, and their shape. */
-  waiting: Slot[];
-  aspect: string;
-  /** The trail its picture came from, for the picture a trail started from. */
-  source?: string;
-};
-
-const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
-
-/** Whether a step's pictures, with the jobs still making them, have more than one prompt. */
-const isVaried = (items: StoreMedia[], jobs: StoreJob[] = []) =>
-  new Set([
-    ...items.filter((m) => m.action !== "animate").map((m) => m.prompt),
-    ...jobs.map((j) => j.prompt ?? ""),
-  ]).size > 1;
-
-/** What a job, or one not sent yet, still has to make beyond the step's results listed. */
-const slotsOf = (job: StoreJob | undefined, count: number, items: StoreMedia[]): Slot[] => {
-  if (job && !underWay(job)) return [];
-  const made = job ? items.filter((m) => m.prompt === job.prompt).length : 0;
-  return Array.from({ length: Math.max(0, count - made) }, (_, i) => ({ job, index: made + i }));
-};
 
 /** A trail as its list shows it, named by its first step. */
 export type Trail = {
@@ -70,7 +33,6 @@ export type Trail = {
 };
 
 const COVERS = 3;
-const underWay = (job: StoreJob) => ["queued", "running"].includes(job.status);
 
 /** The trail's steps, newest last: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
@@ -112,127 +74,34 @@ export function useSteps() {
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => p.jobs.map((id) => queries.job(id))),
   }));
-  const steps = createMemo(() => {
-    const groups = new Map<string, Step>();
-    const listed = list.isSuccess ? list.data.pages.flatMap((p) => p.items ?? []) : [];
-    // A clip animated from a step's picture shows in that step, after the step's own results.
-    const sets = new Map(listed.map((m) => [m.id, m.setId ?? m.id]));
-    const parentSet = (m: StoreMedia) =>
-      m.action === "animate" && m.parentId ? sets.get(m.parentId) : undefined;
-    const clips = listed.filter((m) => parentSet(m));
-    for (const m of [...listed.filter((m) => !parentSet(m)), ...clips]) {
-      const key = `set:${parentSet(m) ?? m.setId ?? m.id}`;
-      const step = groups.get(key);
-      if (step) {
-        step.items.push(m);
-        // A result that just arrived may not carry its set's title yet.
-        step.change ||= m.setTitle;
-      } else
-        groups.set(key, {
-          key,
-          prompt: m.prompt,
-          change: m.setTitle,
-          items: [m],
-          jobs: [],
-          varied: false,
-          waiting: [],
-          aspect: aspectOf(m),
-        });
-    }
-    for (const step of groups.values()) step.varied = isVaried(step.items);
-    const byId = new Map(
-      jobs.flatMap((q) => (q.isSuccess && q.data ? [[q.data.id, q.data] as const] : [])),
-    );
-    const mySets = new Set<number>();
-    const open = trail();
-    const own = pending().filter((p) => p.trail === open);
-    const others = queued.isSuccess ? (queued.data ?? []) : [];
-    const sent = own.map((p): Step => {
-      const jobs = p.jobs.flatMap((id) => byId.get(id) ?? []);
-      const set = jobs.find((job) => job.setId)?.setId;
-      if (set) mySets.add(set);
-      const listed = set ? groups.get(`set:${set}`) : undefined;
-      if (listed) groups.delete(listed.key);
-      const items = listed?.items ?? [];
-      // A varied step, or one with wildcards, runs a job for each of its results; any other runs one
-      // for them all. Studio answers wildcards with their first job, and the rest share its set.
-      const rest = set ? others.filter((j) => j.setId === set && !p.jobs.includes(j.id)) : [];
-      const each = p.varied || rest.length ? 1 : (jobs[0]?.requestSummary?.count ?? p.count);
-      return {
-        key: `sent:${p.key}`,
-        prompt: p.varied ? p.prompt : (listed?.prompt ?? p.prompt),
-        change: listed?.change ?? p.change,
-        items,
-        jobs: [...jobs, ...rest],
-        varied: !!p.varied || isVaried(items),
-        writing: p.writing,
-        waiting: [
-          ...Array.from({ length: p.varied ? p.count : 1 }, (_, i) =>
-            slotsOf(byId.get(p.jobs[i] ?? 0), each, items),
-          ),
-          ...rest.map((job) => slotsOf(job, job.requestSummary?.count ?? 1, [])),
-        ].flat(),
-        aspect: p.aspect,
-      };
-    });
-    const mine = new Set(own.flatMap((p) => p.jobs));
-    // The jobs of one run, such as a varied step's, share a set and so a step.
-    const runs = new Map<string, StoreJob[]>();
-    for (const job of others) {
-      if (job.originRef !== open || job.action || !underWay(job)) continue;
-      if (mine.has(job.id) || (job.setId && mySets.has(job.setId))) continue;
-      const key = job.setId ? `set:${job.setId}` : `job:${job.id}`;
-      runs.set(key, [job, ...(runs.get(key) ?? [])]);
-    }
-    const running = [...runs].map(([key, jobs]): Step => {
-      const listed = groups.get(key);
-      groups.delete(key);
-      const items = listed?.items ?? [];
-      return {
-        key,
-        prompt: listed?.prompt ?? jobs[0].prompt ?? "",
-        change: listed?.change,
-        items,
-        jobs,
-        varied: isVaried(items, jobs),
-        waiting: jobs.flatMap((job) => slotsOf(job, job.requestSummary?.count ?? 1, items)),
-        aspect: jobs[0].requestSummary?.aspectRatio?.replace(":", "/") ?? "1",
-      };
-    });
-    // Read only once loaded, as reading a query still loading suspends the trail.
-    const item = from.isSuccess ? from.data : undefined;
-    const start: Step[] =
-      item && item.id === seedOf(open)
-        ? [
-            {
-              key: `from:${item.id}`,
-              prompt: item.prompt,
-              items: [item],
-              jobs: [],
-              varied: false,
-              waiting: [],
-              aspect: aspectOf(item),
-              source: item.originRef?.startsWith("trail:") ? item.originRef : undefined,
-            },
-          ]
-        : [];
-    // Each part is newest first, as Studio lists it; the trail reads down to its newest.
-    return [...sent, ...running, ...groups.values(), ...start].reverse();
-  });
+  const others = () => (queued.isSuccess ? (queued.data ?? []) : []);
+  const own = () => jobs.flatMap((q) => (q.isSuccess && q.data ? [q.data] : []));
+  const listed = () => (list.isSuccess ? list.data.pages.flatMap((p) => p.items ?? []) : []);
+  // What was sent, holding the jobs Studio's events name before its answer does.
+  const sent = createMemo(() => holdJobs(pending(), others(), listed()));
+  const steps = createMemo(() =>
+    joinSteps({
+      trail: trail(),
+      sent: sent(),
+      listed: listed(),
+      jobs: own(),
+      queued: others(),
+      // Read only once loaded, as reading a query still loading suspends the trail.
+      start: from.isSuccess && from.data?.id === seedOf(trail()) ? from.data : undefined,
+    }),
+  );
   // The trails with the steps under way: those mark their trail, and list one with no results yet.
   const all = createMemo(() => {
-    const jobOf = new Map(
-      jobs.flatMap((q) => (q.isSuccess && q.data ? [[q.data.id, q.data] as const] : [])),
-    );
-    const mine = new Set(pending().flatMap((p) => p.jobs));
+    const jobOf = new Map([...others(), ...own()].map((job) => [job.id, job]));
+    const mine = new Set(sent().flatMap((p) => p.jobs));
     const making = [
-      ...pending().flatMap((p) => {
+      ...sent().flatMap((p) => {
         const jobs = p.jobs.map((id) => jobOf.get(id));
         return !jobs.length || jobs.some((job) => !job || underWay(job))
           ? [{ ref: p.trail, name: p.prompt, at: p.key }]
           : [];
       }),
-      ...(queued.isSuccess ? (queued.data ?? []) : []).flatMap((job) =>
+      ...others().flatMap((job) =>
         job.originRef?.startsWith("trail:") && !job.action && underWay(job) && !mine.has(job.id)
           ? [{ ref: job.originRef, name: job.prompt ?? "", at: job.createdAt }]
           : [],

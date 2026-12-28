@@ -36,6 +36,31 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
   await expect(video).toHaveCount(0);
 });
 
+test("A clip paused before it can play stays paused once it can", async ({ page, request }) => {
+  const clip = { kind: "video", model: "fixture-video" };
+  const { results } = await generate(request, { prompt: unique("A slow kite") }, "done", clip);
+  await routeCards(page, request, results[0]!, "video", "A slow clip");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/media/${results[0]}/file*`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/dream");
+  const video = page.locator("[class*='touch-none'] video");
+  const state = () =>
+    video.evaluate((v: HTMLVideoElement) => ({ paused: v.paused, ready: v.readyState >= 3 }));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  release();
+  await expect.poll(state).toEqual({ paused: true, ready: true });
+  // Long enough for a start made as it became ready.
+  await page.waitForTimeout(300);
+  expect(await state()).toEqual({ paused: true, ready: true });
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(async () => (await state()).paused).toBe(false);
+});
+
 test("No clip loads or starts while a card moves", async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const clip = { kind: "video", model: "fixture-video" };
