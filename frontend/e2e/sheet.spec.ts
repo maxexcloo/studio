@@ -103,7 +103,7 @@ test("A dialog taller than the window scrolls to its last control @shared", asyn
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project", exact: true });
   await form.getByRole("button", { name: "More Options", exact: true }).click();
-  const last = form.getByText("Higher Priority", { exact: true });
+  const last = form.getByRole("textbox", { name: "Steps Maximum", exact: true });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });

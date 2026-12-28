@@ -48,8 +48,11 @@ test("Every section's title sits on one row, and its boxes at one left edge, too
       .toBe(true);
     return { x: Math.round(box!.x), middle: Math.round(box!.y + box!.height / 2) };
   };
-  await open(page, "/settings/dream");
-  const alone = { title: await place(heading("Dream", 2)), box: await place(heading("Cards", 3)) };
+  await open(page, "/dream-settings/settings");
+  const alone = {
+    title: await place(heading("Settings", 2)),
+    box: await place(heading("After You Like", 3)),
+  };
   await open(page, "/administration/workers");
   expect((await place(heading("Workers", 2))).middle).toBe(alone.title.middle);
   expect(await place(heading("Running", 3))).toEqual(alone.box);

@@ -2,6 +2,7 @@ package dream
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -31,34 +32,19 @@ const mixBudget = 100
 // autoLength is Target Length's Auto: one continuation of each kept clip.
 const autoLength = -1
 
-func (s *service) defaults(state accountState) personal {
+func defaults() personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
-		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
 		Characters: true, TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
 
-func (p personal) makes(kind string) bool {
-	if kind == "video" {
-		return p.Videos
-	}
-	return p.Images
-}
-
 // unseen is the number of waiting cards of kind Dream stops at; 0 never stops.
 func (p personal) unseen(rules settings, kind string) int {
-	if p.NeverPause {
-		return 0
-	}
-	limit := p.PauseAfterUnseenImages
 	if kind == "video" {
-		limit = p.PauseAfterUnseenVideos
+		return min(p.PauseAfterUnseenVideos, rules.UnseenLimit)
 	}
-	if limit == 0 || limit > rules.UnseenLimit {
-		limit = rules.UnseenLimit
-	}
-	return limit
+	return min(p.PauseAfterUnseenImages, rules.UnseenLimit)
 }
 
 // comparisonUnseen is the number of waiting comparisons at which Dream stops planning more. They
@@ -69,22 +55,17 @@ const (
 	videoComparisonUnseen = 4
 )
 
-// validUnseen allows from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
-func validUnseen(n int, rules settings) bool {
-	if rules.UnseenLimit == 0 {
-		return n == 0
+// validUnseen allows from 1 to the administrator's limit, and 0 (never wait) for an administrator or
+// when the limit is 0.
+func validUnseen(n int, rules settings, role string) bool {
+	if n == 0 {
+		return rules.UnseenLimit == 0 || role == store.Administrator
 	}
-	return n >= 1 && n <= rules.UnseenLimit
+	return n > 0 && n <= rules.UnseenLimit
 }
 
-// validSettings checks the settings a patch leaves; Make Images or Make Videos is refused only when
-// the patch turns it on without a model where Dream runs.
-func (s *service) validSettings(p personal, state accountState, patch map[string]json.RawMessage) string {
-	for _, kind := range []string{"image", "video"} {
-		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && !s.runs(kind, s.home(state, kind)) {
-			return "Dream has no " + kind + " model configured"
-		}
-	}
+// validSettings checks the settings a patch leaves.
+func validSettings(p personal, patch map[string]json.RawMessage) string {
 	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}
 	_, n := patch["mixNew"]
 	_, c := patch["mixComparisons"]
@@ -118,6 +99,13 @@ type accountState struct {
 	own, off bool
 	// cloud is whether cloud generation is available to the account.
 	cloud bool
+	// limits are the account's own daily limits.
+	limits allocation
+}
+
+// makes reports whether the account has Dream make kind: a daily limit of 0 turns it off.
+func (a accountState) makes(rules settings, kind string) bool {
+	return a.limits.of(rules, kind) > 0
 }
 
 // home is where Dream makes kind for this account unless the cloud takes a turn: on Radiance with
@@ -143,16 +131,22 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 	if a.work, _, err = s.Store.Work(ctx); err != nil {
 		return a, err
 	}
-	a.Defaults = s.defaults(a)
+	if a.limits, err = readAllocation(ctx, tx, account.ID); err != nil {
+		return a, err
+	}
+	a.Defaults = defaults()
 	a.Settings = a.Defaults
 	if saved != nil {
 		if err := json.Unmarshal(saved, &a.Settings); err != nil {
 			return a, err
 		}
 	}
-	// Never Pause passes the administrator's unseen limit, so only an administrator keeps it.
-	a.Settings.NeverPause = a.Settings.NeverPause && account.Role == store.Administrator
 	rules := s.settings
+	// Never pausing passes the administrator's unseen limit, so only an administrator keeps it.
+	if account.Role != store.Administrator {
+		a.Settings.PauseAfterUnseenImages = cmp.Or(a.Settings.PauseAfterUnseenImages, rules.UnseenLimit)
+		a.Settings.PauseAfterUnseenVideos = cmp.Or(a.Settings.PauseAfterUnseenVideos, rules.UnseenLimit)
+	}
 	// An account's new Dream starts paused, unless the override turns Dream on by default.
 	a.own = a.Paused && !(fresh && rules.Override == "on")
 	a.follow(rules)
@@ -216,9 +210,7 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 		if out.Counts, err = s.deck(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		if out.Allocation, err = readAllocation(ctx, tx, a.ID); err != nil {
-			return err
-		}
+		out.Allocation = out.limits
 		if out.Today, err = madeToday(ctx, tx, a.ID, now); err != nil {
 			return err
 		}
@@ -233,6 +225,13 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 	}
 	if rules.Override == "off" {
 		out.Locked = append(out.Locked, "paused")
+	}
+	// A kind without a model for Dream offers no limit.
+	if !s.runs("image", s.home(out.accountState, "image")) {
+		out.Limits.ImageLimit, out.Image = 0, quota{}
+	}
+	if !s.runs("video", s.home(out.accountState, "video")) {
+		out.Limits.VideoLimit, out.Video = 0, quota{}
 	}
 	out.Ready, out.Pending = out.Counts.Image.Ready+out.Counts.Video.Ready, out.Counts.Image.Pending+out.Counts.Video.Pending
 	out.Cloud = s.cloudStatusOf(ctx, out.accountState, cloudToday)
@@ -320,14 +319,11 @@ func (s *service) configure(ctx context.Context, a store.Account, patch map[stri
 		}
 		// A saved Pause After Unseen above a since-lowered limit stays saved; the limit applies when read.
 		for key, n := range map[string]int{"pauseAfterUnseenImages": next.PauseAfterUnseenImages, "pauseAfterUnseenVideos": next.PauseAfterUnseenVideos} {
-			if _, ok := patch[key]; ok && !validUnseen(n, rules) {
+			if _, ok := patch[key]; ok && !validUnseen(n, rules, a.Role) {
 				return plugin.InputError("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 			}
 		}
-		if _, ok := patch["neverPause"]; ok && next.NeverPause && a.Role != store.Administrator {
-			return plugin.InputError("Only administrators can turn off Dream's pause")
-		}
-		if problem := s.validSettings(next, *state, patch); problem != "" {
+		if problem := validSettings(next, patch); problem != "" {
 			return plugin.InputError(problem)
 		}
 		state.Settings = next

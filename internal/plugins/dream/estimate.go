@@ -122,7 +122,7 @@ func (s *service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 			}
 			accounts++
 			for _, kind := range []string{"image", "video"} {
-				if !state.Effective.makes(kind) || !s.runs(kind, s.home(state, kind)) {
+				if !state.makes(s.settings, kind) || !s.runs(kind, s.home(state, kind)) {
 					continue
 				}
 				q, err := s.ownAllowance(ctx, tx, id, kind, time.Now())

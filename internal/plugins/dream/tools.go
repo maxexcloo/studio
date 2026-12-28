@@ -27,16 +27,16 @@ func (s *service) tools() map[string]plugin.Tool {
 	card := `"card":{"type":"integer","description":"The card to judge or undo. Keep or like a character card to save who it holds to Characters; either teaches the user's taste."}`
 	// judge is judge_dream's arguments; an administrator's copy adds account.
 	judge := `
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream toward it (more), undo a verdict or a decision on a suggestion, pause or resume Dream, decide a suggestion, clear them all (clear_inbox) or ask for some now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
 ` + card + `,
-"reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. ` + reasonTeach + `similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
+"reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. ` + reasonTeach + `similar steers Dream away from it for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
-"settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
+"settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value. pauseAfterUnseenImages and pauseAfterUnseenVideos: how many unseen cards Dream stops at; 0, for administrators, never stops."},
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward; keep_discard: the discarded result."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
-"proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."},
-"allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0 to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
+"proposal":{"type":"integer","description":"accept, dismiss or undo: the suggestion."},
+"allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0, which makes none of that kind, to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
 "kind":{"enum":["image","video"],"description":"reset_limit: the kind."}`
 	project := `"id":{"type":"integer","description":"The project."}`
 	aspects, _ := json.Marshal(projectAspects)
@@ -96,7 +96,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards", "estimate"), InputSchema: plugin.Schema(`
-"action":{"enum":["status","cards","morning_picks","inbox","discards","estimate"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the Inbox or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
+"action":{"enum":["status","cards","morning_picks","inbox","discards","estimate"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
 "window":{"type":"string","description":"estimate: hours to try, such as 22:00-06:00; Dream's own when left out."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
 "source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
@@ -104,11 +104,11 @@ func (s *service) tools() map[string]plugin.Tool {
 "project":{"type":"integer","description":"cards: only this project's."},
 "sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
-			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, their Inbox suggestions and their discards."},
+			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, its suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
 			InputSchema: plugin.Schema(judge, `"action"`), AdminSchema: plugin.Schema(judge+`,
 "account":{"type":"integer","description":"pause and resume: an administrator's pause of another account's Dream, by its ID from accounts."}`, `"action"`),
-			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
+			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, pause or resume Dream, accept, dismiss, clear or ask for suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
 		"delete_discards": {Title: "Delete Dream Discards", Mutates: true, Destructive: true, MCPOnly: true, Call: s.dreamTool("delete_discards"),
 			InputSchema: plugin.Schema(`"includeUnreviewed":{"type":"boolean","description":"Also delete results Dream set aside that have not been reviewed yet."}`, ""),
 			Description: "Delete reviewed results passed on in Dream, and their files, for good. Unreviewed results Dream set aside stay unless includeUnreviewed is true. Only when the user asks."},

@@ -1,9 +1,9 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ArrowUpRight, Images, Pencil, Plus, Sparkles, Trash2, WandSparkles, X } from "lucide";
+import { ArrowUpRight, Images, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamProject, DreamProposal } from "../../api/types.gen";
+import type { DreamProject } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -11,15 +11,12 @@ import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
 import {
-  useClearInbox,
   useDeletedProjects,
   useDeleteProject,
+  useEditProject,
   useProjects,
   useProposals,
   useRestoreProject,
-  useSaveProject,
-  useSuggest,
-  useUndoDecision,
 } from "../../queries/dream-projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -29,19 +26,19 @@ import { FilterFacets } from "../../ui/filter-facets";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
-import { Section } from "../../ui/section";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { showResults } from "../gallery/show-results";
+import { SuggestionsButton } from "../settings/suggestions-button";
 import { savePrefs } from "./deck-prefs";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
 import { bringsProject } from "./proposal-diff";
-import { type Editing, SuggestedProject } from "./suggestions";
+import { NO_FILTERS } from "./state";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -53,33 +50,17 @@ const STATUSES = [
   { value: "disabled", label: "Disabled" },
   { value: "deleted", label: "Deleted" },
 ];
-const GRID = "grid gap-3 md:grid-cols-2";
 const [sorting, setSorting] = persisted("library-projects-sort", {
   by: "name" as Sort,
   descending: false,
 });
 
-/** Projects A–Z, after those Dream suggests: what Dream works on, how each is going and its share of turns. */
+/** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
   const archived = useDeletedProjects();
   const deleted = () => ready(archived) ?? [];
   const proposals = useProposals();
-  const suggest = useSuggest();
-  const clear = useClearInbox((cleared, restore) =>
-    undoable(`Cleared ${count(cleared, "suggestion")}`, restore),
-  );
-  const [suggestion, setSuggestion] = createSignal<Editing>();
-  // Suggestions started here, whose projects stand in their place until the page is left.
-  const [started, setStarted] = createSignal<DreamProposal[]>([]);
-  const undo = useUndoDecision((p) => setStarted((s) => s.filter((x) => x.id !== p.id)));
-  const decided = (p: DreamProposal) => {
-    const accepted = p.status === "accepted";
-    if (accepted && bringsProject(p)) setStarted((s) => [...s, p]);
-    undoable(`${!accepted ? "Declined" : p.projectId ? "Accepted" : "Started"} “${p.title}”`, () =>
-      undo.mutate(p.id),
-    );
-  };
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
@@ -104,44 +85,10 @@ export function Projects() {
   const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));
   const matches = (text: string) => text.toLowerCase().includes(q().trim().toLowerCase());
-  // Newest first; a filter by status leaves only projects there are.
-  const suggested = createMemo(() =>
-    status()
-      ? []
-      : [
-          ...started(),
-          ...proposals.data.filter(
-            (p) => bringsProject(p) && !started().some((x) => x.id === p.id),
-          ),
-        ]
-          .filter((p) => matches(`${p.title} ${p.why ?? ""}`))
-          .sort((a, b) => b.id - a.id),
-  );
   const listed = createMemo(() =>
     having(status()).filter((p) => matches(`${p.name} ${p.brief.description}`)),
   );
-  const shown = createMemo(() =>
-    listed()
-      .filter((p) => !suggested().some((x) => x.appliedId === p.id))
-      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
-  );
-  const Card = (props: { project: DreamProject }) => (
-    <ProjectCard
-      project={props.project}
-      suggestions={
-        proposals.data.filter((x) => x.projectId === props.project.id && !bringsProject(x)).length
-      }
-      onEdit={() => setEditing(props.project)}
-      onDeleted={(id) => setStarted((s) => s.filter((x) => x.appliedId !== id))}
-    />
-  );
-  const Cards = () => (
-    <div class={GRID}>
-      <For each={shown()} keyed={(p) => p.id}>
-        {(p) => <Card project={p()} />}
-      </For>
-    </div>
-  );
+  const shown = createMemo(() => listed().sort(order(sorting.by, sorting.descending ? -1 : 1)));
   return (
     <>
       <Toolbar
@@ -168,43 +115,7 @@ export function Projects() {
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
-        tools={
-          <Show
-            when={proposals.data.length}
-            fallback={
-              <Button
-                variant="ghost"
-                label="Suggest Now"
-                disabled={suggest.isPending}
-                onClick={() => suggest.mutate()}
-              >
-                <Icon of={Sparkles} />
-              </Button>
-            }
-          >
-            <Menu
-              label="Suggestions"
-              trigger={(t) => <MoreButton {...t} />}
-              items={[
-                {
-                  label: "Suggest Now",
-                  description: "Looks for projects and changes.",
-                  icon: <Icon of={Sparkles} />,
-                  disabled: suggest.isPending,
-                  onSelect: () => suggest.mutate(),
-                },
-                {
-                  label: "Clear Suggestions",
-                  description: "Changes to projects too.",
-                  icon: <Icon of={X} />,
-                  disabled: clear.isPending,
-                  divider: true,
-                  onSelect: () => clear.mutate(),
-                },
-              ]}
-            />
-          </Show>
-        }
+        tools={<SuggestionsButton count={proposals.data.length} />}
         primary={
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Icon of={Plus} />
@@ -213,52 +124,32 @@ export function Projects() {
         }
       />
       <FacetChips facets={facets()} />
-      <Show when={suggested().length}>
-        <Section title="Suggested">
-          <div class={GRID}>
-            <For each={suggested()} keyed={(p) => p.id}>
-              {(p) => (
-                <Show
-                  when={projects.data.find((x) => x.id === p().appliedId)}
-                  fallback={
-                    <SuggestedProject proposal={p()} onDecided={decided} onEdit={setSuggestion} />
-                  }
-                >
-                  {(project) => <Card project={project()} />}
-                </Show>
-              )}
-            </For>
-          </div>
-        </Section>
-      </Show>
       <Show
         when={shown().length}
         fallback={
-          <Show when={!suggested().length}>
-            <Empty>{projects.data.length || q() || status() ? "No Matches" : "No Projects"}</Empty>
-          </Show>
+          <Empty>{projects.data.length || q() || status() ? "No Matches" : "No Projects"}</Empty>
         }
       >
-        <Show when={suggested().length} fallback={<Cards />}>
-          <Section title="Your Projects">
-            <Cards />
-          </Section>
-        </Show>
+        <div class="grid gap-3 md:grid-cols-2">
+          <For each={shown()} keyed={(p) => p.id}>
+            {(p) => (
+              <ProjectCard
+                project={p()}
+                suggestions={
+                  proposals.data.filter((x) => x.projectId === p().id && !bringsProject(x)).length
+                }
+                onEdit={() => setEditing(p())}
+              />
+            )}
+          </For>
+        </div>
       </Show>
       <ProjectSheet
         id={open()}
         project={[...projects.data, ...deleted()].find((p) => p.id === open())}
         onEdit={setEditing}
-        onDecided={decided}
-        onEditSuggestion={setSuggestion}
       />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
-      <ProjectForm
-        project={suggestion()?.proposal.draft}
-        suggestion={suggestion()?.proposal}
-        accept={(draft) => suggestion()?.accept(draft)}
-        onClose={() => setSuggestion(undefined)}
-      />
     </>
   );
 }
@@ -268,20 +159,16 @@ function ProjectCard(props: {
   /** How many suggested changes wait on its page. */
   suggestions: number;
   onEdit: () => void;
-  onDeleted: (id: number) => void;
 }) {
-  const save = useSaveProject();
+  const edit = useEditProject();
   const restore = useRestoreProject();
-  const remove = useDeleteProject((gone) => {
-    props.onDeleted(gone.id);
-    undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id));
-  });
+  const remove = useDeleteProject((gone) =>
+    undoable(`Deleted ${gone.name}`, () => restore.mutate(gone.id)),
+  );
   const navigate = useNavigate();
   const p = () => props.project;
   const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
   const names = useLimitNames();
-  const set = (patch: Partial<DreamProject>) =>
-    save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
   return (
     <article
       class={["space-y-3 rounded-lg bg-(--card-surface) p-4", { "opacity-70": !p().enabled }]}
@@ -331,14 +218,15 @@ function ProjectCard(props: {
             trigger={(t) => <MoreButton {...t} for={p().name} />}
             items={[
               {
-                label: "Higher Priority",
-                description: "Doubles its share of Dream.",
-                checked: p().favoured,
-                toggle: true,
-                onSelect: () => set({ favoured: !p().favoured }),
+                label: "Edit",
+                icon: <Icon of={Pencil} />,
+                onSelect: props.onEdit,
               },
-              { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
-              { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: open },
+              {
+                label: "Open",
+                icon: <Icon of={ArrowUpRight} />,
+                onSelect: open,
+              },
               // Its waiting results are judged in the deck, narrowed to it by the deck's own filter.
               ...(p().unseen
                 ? [
@@ -346,7 +234,7 @@ function ProjectCard(props: {
                       label: "Show in Dream",
                       icon: <Icon of={WandSparkles} />,
                       onSelect: () => {
-                        savePrefs({ kind: "", source: "", model: "", project: String(p().id) });
+                        savePrefs({ ...NO_FILTERS, kind: "", project: String(p().id) });
                         navigate("/dream");
                       },
                     },
@@ -379,7 +267,11 @@ function ProjectCard(props: {
       </Show>
       <Stats layout="row" stats={projectStats(p())} />
       <Show when={!p().archived}>
-        <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
+        <SwitchRow
+          label="Enabled"
+          checked={p().enabled}
+          onChange={(enabled) => edit(p(), { enabled })}
+        />
       </Show>
     </article>
   );

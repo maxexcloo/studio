@@ -23,7 +23,6 @@ import { DialogFooter } from "../../ui/modal";
 import { Reveal } from "../../ui/reveal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
-import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import type { Written } from "../browse/new-project";
@@ -41,7 +40,6 @@ type Form = {
   avoid: string;
   animationTheme: string;
   cast: DreamCast;
-  favoured: boolean;
   constraints: DreamConstraints;
   loras: string[];
 };
@@ -52,7 +50,6 @@ const blank: Form = {
   avoid: "",
   animationTheme: "",
   cast: {},
-  favoured: false,
   constraints: {},
   loras: [],
 };
@@ -65,7 +62,6 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
         avoid: p.brief.avoid ?? "",
         animationTheme: p.animationTheme ?? "",
         cast: p.cast ?? {},
-        favoured: !!p.favoured,
         constraints: p.constraints,
         loras: p.brief.loras ?? [],
       }
@@ -73,7 +69,7 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
 
 /** Whether anything under More Options is set. */
 const optioned = (f: Form) =>
-  !!(f.styles || f.avoid || f.animationTheme || f.favoured || f.loras.length) ||
+  !!(f.styles || f.avoid || f.animationTheme || f.loras.length) ||
   [...Object.values(f.cast), ...Object.values(f.constraints)].some((v) =>
     Array.isArray(v) ? v.length : v,
   );
@@ -209,7 +205,7 @@ export function ProjectForm(props: {
     const input = {
       name: f.name.trim(),
       enabled: p?.enabled ?? true,
-      favoured: f.favoured,
+      favoured: p?.favoured,
       animationTheme: f.animationTheme || undefined,
       cast: f.cast,
       brief: {
@@ -325,12 +321,6 @@ export function ProjectForm(props: {
                 />
               </div>
             </Group>
-            <SwitchRow
-              label="Higher Priority"
-              hint="Gives the project twice its share of Dream's turns."
-              checked={form().favoured}
-              onChange={(favoured) => set({ favoured })}
-            />
           </div>
         </Reveal>
         <Show when={save.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>

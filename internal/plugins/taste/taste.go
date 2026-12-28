@@ -88,7 +88,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Accept, refuse or undo one of the tidy-ups Taste suggests for its own lists, which the taste tool lists with why and what each changes. Only when the user asks."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
-			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
+			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
 "everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`, ""), AdminSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},

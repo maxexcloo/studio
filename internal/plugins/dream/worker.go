@@ -444,7 +444,7 @@ const loveEvery = 4
 func (v snapshot) kinds(s *service) []string {
 	var out []string
 	for _, kind := range []string{"image", "video"} {
-		if v.state.Effective.makes(kind) && s.runs(kind, s.home(v.state, kind)) {
+		if v.state.makes(s.settings, kind) && s.runs(kind, s.home(v.state, kind)) {
 			out = append(out, kind)
 		}
 	}
@@ -526,11 +526,11 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle(), now).IsZero(), now); err != nil {
 		return err
 	}
-	// A pending card whose kind was turned off since, or whose provider can no longer make it, is
+	// A pending card whose kind's daily limit was set to 0 since, or whose provider can no longer make it, is
 	// withdrawn; a card on the other provider waits for its turn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
-		off := !state.Effective.makes(c.Kind) || !s.runs(c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.cloud
+		off := !state.makes(s.settings, c.Kind) || !s.runs(c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.cloud
 		if off {
 			stale = append(stale, c.ID)
 		}
@@ -617,11 +617,11 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	}
 	if len(kinds) == 0 {
 		for _, kind := range []string{"image", "video"} {
-			if state.Effective.makes(kind) {
+			if state.makes(s.settings, kind) {
 				return s.transition(ctx, id, state.Version, waiting, "No "+kindTitle(kind)+" Model for Dream", time.Time{})
 			}
 		}
-		return s.transition(ctx, id, state.Version, waiting, "Make Images & Make Videos Are Off", time.Time{})
+		return s.transition(ctx, id, state.Version, waiting, "Both Daily Limits Are 0", time.Time{})
 	}
 	// Local models come first: the cloud makes a kind's cards while the GPUs are busy with people's
 	// own work or all of Dream's, while Dream would wait for Studio to be idle, or where only cloud

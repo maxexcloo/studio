@@ -2978,19 +2978,16 @@ public struct DreamPersonal: Codable, Equatable, Sendable {
   public var characters: Bool
   public var draftFirst: Bool
   public var exploration: String
-  public var images: Bool
   public var learnCivitai: Bool
   public var learnReddit: Bool
   public var longClips: String
   public var mixComparisons: Int
   public var mixExisting: Int
   public var mixNew: Int
-  public var neverPause: Bool
   public var pauseAfterUnseenImages: Int
   public var pauseAfterUnseenVideos: Int
   public var targetLength: Int
   public var upscaleKept: String
-  public var videos: Bool
 }
 
 public struct DreamProject: Codable, Equatable, Sendable {
@@ -4820,19 +4817,16 @@ public struct PluginDreamSettings: Codable, Equatable, Sendable {
   public var characters: Bool
   public var draftFirst: Bool
   public var exploration: String
-  public var images: Bool
   public var learnCivitai: Bool
   public var learnReddit: Bool
   public var longClips: String
   public var mixComparisons: Int
   public var mixExisting: Int
   public var mixNew: Int
-  public var neverPause: Bool
   public var pauseAfterUnseenImages: Int
   public var pauseAfterUnseenVideos: Int
   public var targetLength: Int
   public var upscaleKept: String
-  public var videos: Bool
 }
 
 public struct PluginDreamState: Codable, Equatable, Sendable {

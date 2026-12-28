@@ -2,15 +2,20 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../api/types.gen";
+import type {
+  DreamProject,
+  DreamProjectInputInput,
+  DreamProposal,
+  StudioResponse,
+} from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
-import { ready, settle } from "./client";
+import { optimistic, queryClient } from "./client";
 import { useAssistantModel } from "./composer";
+import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
-import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -55,7 +60,28 @@ export const saveProject = ({ id, input }: { id?: number; input: DreamProjectInp
         body: input,
       })
     : api.request("POST /api/plugins/dream/projects", { body: input });
-export const useSaveProject = () => useMutation(() => ({ mutationFn: saveProject }));
+/** Changes some of a project's settings, sending back only what its input holds, as the server refuses any other field. */
+export const useEditProject = () => {
+  const save = useMutation(() => ({ mutationFn: saveProject }));
+  return (p: DreamProject, patch: Partial<DreamProjectInputInput>) => {
+    save.mutate({
+      id: p.id,
+      input: {
+        animationTheme: p.animationTheme,
+        brief: p.brief,
+        cast: p.cast,
+        constraints: p.constraints,
+        enabled: p.enabled,
+        favoured: p.favoured,
+        localTaste: p.localTaste,
+        name: p.name,
+        tryOff: p.tryOff,
+        version: p.version,
+        ...patch,
+      },
+    });
+  };
+};
 type Gone = Pick<DreamProject, "id" | "name">;
 /** Deletes a project; `onSuccess` hears of it even after its card has gone. */
 export const useDeleteProject = (onSuccess: (p: Gone) => void) =>
@@ -95,54 +121,65 @@ export const useAttachChat = () => {
   }));
 };
 
-export const useProposals = () =>
-  useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
-/** How many suggestions wait on Dream's projects and on Taste's lists. */
-export const useSuggestionCounts = () => {
-  const proposals = useProposals();
-  const taste = useTaste();
-  return () => ({
-    projects: ready(proposals)?.length ?? 0,
-    taste: ready(taste)?.suggestions?.length ?? 0,
-  });
+/** Dream's waiting suggestions; none while Dream is off. */
+export const useProposals = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    ...gated(dreamViews.inbox(), hasPlugin(me, "dream"), null),
+    select: (r: StudioResponse<"GET /api/plugins/dream/inbox"> | null) => r?.proposals ?? [],
+  }));
 };
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
   }));
-const undoDecision = (id: number) =>
-  api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } });
+type Inbox = StudioResponse<"GET /api/plugins/dream/inbox">;
+const showProposals = (change: (waiting: DreamProposal[]) => DreamProposal[]) =>
+  queryClient.setQueryData<Inbox | null>(
+    dreamKeys.inbox,
+    (inbox) => inbox && { ...inbox, proposals: change(inbox.proposals ?? []) },
+  );
+const showAgain = (back: DreamProposal[]) =>
+  void showProposals((waiting) => [
+    ...waiting.filter((p) => !back.some((x) => x.id === p.id)),
+    ...back,
+  ]);
+/** Takes waiting suggestions, or the one given, off every screen at once, and answers what shows them again. */
+export const hideProposals = (id?: number) => {
+  const all = queryClient.getQueryData<Inbox | null>(dreamKeys.inbox)?.proposals ?? [];
+  const gone = all.filter((p) => id === undefined || p.id === id);
+  showProposals((waiting) => waiting.filter((p) => !gone.some((x) => x.id === p.id)));
+  return () => showAgain(gone);
+};
 
-/** Declines every waiting suggestion of Dream's; `onSuccess` hears how many and what brings them back. */
-export const useClearInbox = (onSuccess: (cleared: number, undo: () => void) => void) =>
-  useMutation(() => ({
-    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
-    onSuccess: ({ dismissed, ids }) =>
-      onSuccess(dismissed, () => void settle((ids ?? []).map(undoDecision))),
-  }));
-/** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
-export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
-  useMutation(() => ({
+type Decision = {
+  id: number;
+  action: "accept" | "dismiss";
+  reason?: string;
+  draft?: DreamProjectInputInput;
+};
+/**
+ * Decides a suggestion, whose card goes at once and comes back if that is refused; `onSuccess` hears
+ * of it once it lands, even after its card has gone.
+ */
+export const useDecide = (onSuccess: (p: DreamProposal) => void) => {
+  const decide = useMutation(() => ({
     onSuccess,
-    mutationFn: ({
-      id,
-      action,
-      reason,
-      draft,
-    }: {
-      id: number;
-      action: "accept" | "dismiss";
-      reason?: string;
-      draft?: DreamProjectInputInput;
-    }) =>
+    mutationFn: ({ id, action, reason, draft }: Decision) =>
       api.request("PUT /api/plugins/dream/inbox/{id}/decision", {
         params: { id: String(id) },
         body: { action, reason, draft },
       }),
   }));
-/** Takes a decision back; `onSuccess` hears of the suggestion, which waits again. */
-export const useUndoDecision = (onSuccess: (p: DreamProposal) => void) =>
-  useMutation(() => ({ mutationFn: undoDecision, onSuccess }));
+  return optimistic(decide, ({ id }: Decision) => hideProposals(id));
+};
+/** Takes a decision back, and its suggestion shows again. */
+export const undoDecision = async (id: number) =>
+  showAgain([
+    await api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
+      params: { id: String(id) },
+    }),
+  ]);
 
 export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
   useInfiniteQuery(() => dreamViews.past(kind(), choice()));

@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
+import { TextLink } from "../../ui/text-link";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { Words } from "./project-changes";
 import { useAnimateName } from "./project-form";
@@ -46,20 +47,18 @@ function Age(props: { proposal: DreamProposal }) {
 function Choices(props: Props) {
   // The notice waits for the decision to land; a refusal reports itself.
   const decide = useDecide((p) => props.onDecided(p));
-  const busy = () => decide.isPending || props.proposal.status !== "pending";
   const decline = (reason?: string) =>
-    decide.mutate({ id: props.proposal.id, action: "dismiss", reason });
+    void decide({ id: props.proposal.id, action: "dismiss", reason });
   return (
     <div class="flex flex-wrap justify-end gap-2">
       <Button
         variant="ghost"
         size="sm"
-        disabled={busy()}
         onClick={() => {
           const { id } = props.proposal;
           props.onEdit({
             proposal: props.proposal,
-            accept: (draft) => decide.mutate({ id, action: "accept", draft }),
+            accept: (draft) => void decide({ id, action: "accept", draft }),
           });
         }}
       >
@@ -85,16 +84,12 @@ function Choices(props: Props) {
           },
         ]}
       >
-        <Button variant="secondary" size="sm" disabled={busy()} onClick={() => decline()}>
+        <Button variant="secondary" size="sm" onClick={() => decline()}>
           <Icon of={X} />
           Decline
         </Button>
       </ContextMenu>
-      <Button
-        size="sm"
-        disabled={busy()}
-        onClick={() => decide.mutate({ id: props.proposal.id, action: "accept" })}
-      >
+      <Button size="sm" onClick={() => void decide({ id: props.proposal.id, action: "accept" })}>
         {acceptLabel(props.proposal)}
         <Icon of={Check} />
       </Button>
@@ -102,7 +97,7 @@ function Choices(props: Props) {
   );
 }
 
-/** A project Dream suggests, among the projects: the pictures behind it, its name and why. */
+/** A project Dream suggests: the pictures behind it, its name and why. */
 export function SuggestedProject(props: Props) {
   return (
     <article class="flex flex-col gap-3 rounded-lg bg-(--card-surface) p-4">
@@ -123,7 +118,7 @@ export function SuggestedProject(props: Props) {
   );
 }
 
-/** A change suggested to `project`, on its own page: why, with each field's words as it changes them. */
+/** A change suggested to `project`, which it links to: why, with each field's words as it changes them. */
 export function SuggestedChange(props: Props & { project: DreamProject }) {
   const projects = useProjects();
   const names = useLimitNames();
@@ -135,6 +130,11 @@ export function SuggestedChange(props: Props & { project: DreamProject }) {
     <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
         <h4 class="text-base font-medium wrap-break-word">{props.proposal.title}</h4>
+        <p class="text-sm">
+          <TextLink href={`/dream-settings/projects?project=${props.project.id}`}>
+            {props.project.name}
+          </TextLink>
+        </p>
         <Age proposal={props.proposal} />
       </div>
       <p class="text-sm wrap-break-word text-muted">{props.proposal.why}</p>

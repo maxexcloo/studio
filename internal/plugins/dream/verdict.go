@@ -323,7 +323,7 @@ const upscaleSince = 7 * 24 * time.Hour
 // upscaleNext queues Upscale Kept Results' upscale of one result kept or liked in Dream this past
 // week without one, on the first upscaler Radiance serves for its kind, once non-Dream work
 // has been idle for the image delay and no other Dream upscale waits or runs. Each that
-// finishes wakes Dream for the next.
+// finishes wakes Dream for the next. A character's pictures are references, so they stay as made.
 func (s *service) upscaleNext(ctx context.Context, a store.Account, state accountState, idle bool, now time.Time) error {
 	if state.Effective.UpscaleKept == "off" || !idle {
 		return nil
@@ -331,7 +331,7 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 	var candidates []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
-			WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice IN ('keep','like') AND c.decided_at>=?2 AND m.deleted_at IS NULL
+			WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice IN ('keep','like') AND c.decided_at>=?2 AND c.source!='character' AND m.deleted_at IS NULL
 			AND m.upscale_id IS NULL AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.parent_id=m.id)
 			AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.origin='dream' AND j.status IN ('queued','running','cancelling'))
 			ORDER BY c.decided_at DESC LIMIT 20`, a.ID, now.Add(-upscaleSince).UnixMilli())

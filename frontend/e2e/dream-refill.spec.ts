@@ -88,10 +88,7 @@ test("Dream's menu shows why it waits and when it resumes @shared", async ({ pag
   await expect(page.getByText(/Cloud Limit Reached · Resumes \d\d:\d\d/)).toBeVisible();
 });
 
-test("Dream suggests what its passes taught to avoid, for Confirm @shared", async ({ page }) => {
-  await page.route("**/api/plugins/dream/cards?*", (route) =>
-    route.fulfill({ json: { cards: [] } }),
-  );
+test("Suggestions offers what passes taught to avoid, for Never @shared", async ({ page }) => {
   await page.route("**/api/plugins/taste/profile", async (route) => {
     // The edit is answered here, so the shared account keeps its own dislikes.
     if (route.request().method() !== "GET") return route.fulfill({ json: {} });
@@ -102,18 +99,16 @@ test("Dream suggests what its passes taught to avoid, for Confirm @shared", asyn
   const saved = page.waitForRequest(
     (r) => r.url().endsWith("/api/plugins/taste/profile") && r.method() === "PATCH",
   );
-  await open(page, "/dream");
-  await expect(page.getByText("Avoid “clowns” everywhere?")).toBeVisible();
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await open(page, "/dream-settings/suggestions");
+  const card = page.getByRole("article").filter({ hasText: "Avoid “clowns” Everywhere" });
+  await card.getByRole("button", { name: "Accept", exact: true }).click();
   expect((await saved).postDataJSON().dislikes.refs).toContainEqual({
     kind: "words",
     id: "clowns",
     never: true,
   });
-  await expect(page.getByText("Avoid “clowns” everywhere?")).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   await expect(page.getByText("Added “clowns” to Never", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page).toHaveURL(/\/dream-settings\/taste$/);
 });
 
 test("Dream's menu shows its status and withdraws every failed card after confirming the count @shared", async ({

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, Ellipsis, FolderKanban, Settings, Sparkles, Sunrise } from "lucide";
+import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -7,8 +7,7 @@ import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { queryClient, ready } from "../../queries/client";
 import { recordVisit, useMorning } from "../../queries/dream";
-import { useSuggestionCounts } from "../../queries/dream-projects";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useSuggestionCounts } from "../../queries/suggestions";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
@@ -20,7 +19,6 @@ import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
 import { page, resets, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
-import { AvoidSuggestion } from "./avoid-suggestion";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import { DreamDeck } from "./dream-deck";
@@ -29,11 +27,9 @@ import { activeFilters, lastJudged, NO_FILTERS } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
-  const me = useMe();
   const status = useStatusActions();
   const waiting = useSuggestionCounts();
-  const suggestions = () => waiting().projects + waiting().taste;
-  const hint = (n: number) => (n ? String(n) : undefined);
+  const suggestions = () => waiting().all;
   const morning = useMorning();
   return (
     <>
@@ -55,47 +51,31 @@ function DreamMenu() {
           const actions = status.rows();
           return [
             ...actions,
-            {
-              label: "Discards",
-              description: "What Dream didn't keep.",
-              icon: <Icon of={ArchiveRestore} />,
-              divider: actions.length > 0,
-              onSelect: () => navigate("/dream-settings/discards"),
-            },
             ...(morningCards(ready(morning)).length
               ? [
                   {
                     label: "Morning Picks",
                     description: "The best new results.",
                     icon: <Icon of={Sunrise} />,
+                    divider: actions.length > 0,
                     onSelect: openMorning,
                   },
                 ]
               : []),
             {
-              label: "Projects",
-              description: "What Dream works towards.",
-              hint: hint(waiting().projects),
-              icon: <Icon of={FolderKanban} />,
-              onSelect: () => navigate("/dream-settings/projects"),
+              label: "Suggestions",
+              description: "What Dream and Studio propose.",
+              hint: suggestions() ? String(suggestions()) : undefined,
+              icon: <Icon of={Lightbulb} />,
+              divider: actions.length > 0 && !morningCards(ready(morning)).length,
+              onSelect: () => navigate("/dream-settings/suggestions"),
             },
-            ...(hasPlugin(me, "taste")
-              ? [
-                  {
-                    label: "Taste",
-                    description: "What you like and avoid.",
-                    hint: hint(waiting().taste),
-                    icon: <Icon of={Sparkles} />,
-                    onSelect: () => navigate("/dream-settings/taste"),
-                  },
-                ]
-              : []),
             {
               label: "Settings",
-              description: "What Dream makes and how much.",
+              description: "Projects, limits and discards.",
               icon: <Icon of={Settings} />,
               divider: true,
-              onSelect: () => navigate("/settings/dream"),
+              onSelect: () => navigate("/dream-settings/settings"),
             },
           ];
         }}
@@ -164,7 +144,7 @@ export default function Dream() {
         refreshing={pull.refreshing()}
       />
       <Loading>
-        <MorningPicks fallback={<AvoidSuggestion />} />
+        <MorningPicks />
       </Loading>
       <div ref={setScroller} class="flex min-h-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Dream" />}>

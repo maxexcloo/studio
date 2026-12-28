@@ -130,7 +130,7 @@ func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot
 	if i := in("generating"); i >= 0 {
 		return s.continueCharacter(ctx, a, v, cards[i], now)
 	}
-	if !p.Characters || !p.Images || in("ready") >= 0 || !v.idleDue(s.settings.idle(), now).IsZero() || v.othersBusy ||
+	if !p.Characters || in("ready") >= 0 || !v.idleDue(s.settings.idle(), now).IsZero() || v.othersBusy ||
 		v.allowance["image"].available() < len(prompts.Cards.Cards) {
 		return false, nil
 	}

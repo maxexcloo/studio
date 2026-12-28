@@ -58,6 +58,12 @@ test("A deleted project comes back as it was, from Undo and from Deleted @shared
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await expect(card).toBeHidden();
   };
+  // Its switch saves from the card too.
+  const enabled = card.getByRole("switch", { name: "Enabled" });
+  await enabled.press("Space");
+  await expect(card.getByText("Disabled", { exact: true })).toBeVisible();
+  await enabled.press("Space");
+  await expect(card.getByText("Disabled", { exact: true })).toHaveCount(0);
   await remove();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card.getByRole("switch", { name: "Enabled" })).toBeChecked();

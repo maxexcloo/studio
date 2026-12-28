@@ -5,7 +5,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Sections } from "./layer";
 import { DREAM } from "./sections";
 
-/** Dream: the account's Dream records and its Taste; with Dream off it holds Taste alone, under that name. */
+/** Dream: the account's Dream records, settings and suggestions, and its Taste; with Dream off, Taste and its suggestions, under that name. */
 export default function DreamScreen() {
   const me = useMe();
   const navigate = useNavigate();

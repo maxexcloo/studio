@@ -203,7 +203,7 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
     return [{ label: "Taste", href: "/dream-settings/taste" }];
   if (name === "dream") {
     if (Array.isArray(value.proposals))
-      return [{ label: "Projects", href: "/dream-settings/projects" }];
+      return [{ label: "Suggestions", href: "/dream-settings/suggestions" }];
     if (Array.isArray(value.cards) || isRecord(value.image) || isRecord(value.video))
       return [{ label: "Open Dream", href: "/dream" }];
   }

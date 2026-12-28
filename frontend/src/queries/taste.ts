@@ -8,7 +8,7 @@ import type {
   TasteSuggestion,
 } from "../api/types.gen";
 import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
-import { optimistic, queryClient, settle } from "./client";
+import { optimistic, queryClient } from "./client";
 import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
 
@@ -85,12 +85,21 @@ export const useTasteAction = () =>
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tasteKeys.all }),
   }));
 
-/** Removes something Taste learnt you keep asking for, for good; taste.changed rereads the profile. */
-export const useDismissAsk = () =>
-  useMutation(() => ({
+const showProfile = (change: (p: TasteProfile) => Partial<TasteProfile>) =>
+  queryClient.setQueryData<TasteProfile | null>(key, (p) => p && { ...p, ...change(p) });
+
+/** Removes something Taste learnt you keep asking for, for good, at once on every screen. */
+export const useDismissAsk = () => {
+  const dismiss = useMutation(() => ({
     mutationFn: (id: number) =>
       api.request("DELETE /api/plugins/taste/asks/{id}", { params: { id: String(id) } }),
   }));
+  return optimistic(dismiss, (id: number) => {
+    const gone = queryClient.getQueryData<TasteProfile>(key)?.asks?.filter((a) => a.id === id);
+    showProfile((p) => ({ asks: p.asks?.filter((a) => a.id !== id) }));
+    return () => showProfile((p) => ({ asks: [...(p.asks ?? []), ...(gone ?? [])] }));
+  });
+};
 
 /** Adds a note, or edits one given its ID; taste.changed rereads the profile. */
 export const useSaveNote = () =>
@@ -134,29 +143,39 @@ export const useConfirmAvoid = () => {
   };
 };
 
-const decideSuggestion = (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
+const showTidyUps = (back: TasteSuggestion[]) =>
+  void showProfile((p) => ({
+    suggestions: [
+      ...(p.suggestions ?? []).filter((s) => !back.some((x) => x.id === s.id)),
+      ...back,
+    ].sort((a, b) => a.id - b.id),
+  }));
+/** Takes tidy-ups off every screen at once, and answers what shows them again. */
+export const hideTidyUps = (gone: TasteSuggestion[]) => {
+  showProfile((p) => ({
+    suggestions: p.suggestions?.filter((s) => !gone.some((x) => x.id === s.id)),
+  }));
+  return () => showTidyUps(gone);
+};
+
+type Decision = { suggestion: TasteSuggestion; action: "accept" | "refuse"; phrase?: string };
+export const decideSuggestion = ({ suggestion, action, phrase }: Decision) =>
   api.request("PUT /api/plugins/taste/suggestions/{id}", {
-    params: { id: String(d.id) },
-    body: { action: d.action, phrase: d.phrase },
+    params: { id: String(suggestion.id) },
+    body: { action, phrase },
   });
-const undoSuggestion = (id: number) =>
-  api.request("DELETE /api/plugins/taste/suggestions/{id}", { params: { id: String(id) } });
-
-/** Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups; taste.changed rereads the profile. */
-export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) =>
-  useMutation(() => ({
-    onSuccess,
-    mutationFn: decideSuggestion,
-  }));
-
-/** Takes back an accepted or refused tidy-up, which waits again. */
-export const useUndoSuggestion = () => useMutation(() => ({ mutationFn: undoSuggestion }));
-
-/** Refuses every tidy-up given; `onSuccess` hears how many and what brings them back. */
-export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => void) => void) =>
-  useMutation(() => ({
-    mutationFn: (suggestions: TasteSuggestion[]) =>
-      settle(suggestions.map(({ id }) => decideSuggestion({ id, action: "refuse" }))),
-    onSuccess: (refused) =>
-      onSuccess(refused.length, () => void settle(refused.map(({ id }) => undoSuggestion(id)))),
-  }));
+/**
+ * Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups, whose card goes
+ * at once and comes back if that is refused; `onSuccess` hears of it once it lands.
+ */
+export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) => {
+  const decide = useMutation(() => ({ onSuccess, mutationFn: decideSuggestion }));
+  return optimistic(decide, ({ suggestion }: Decision) => hideTidyUps([suggestion]));
+};
+/** Takes back an accepted or refused tidy-up, which shows again. */
+export const undoSuggestion = async (id: number) =>
+  showTidyUps([
+    await api.request("DELETE /api/plugins/taste/suggestions/{id}", {
+      params: { id: String(id) },
+    }),
+  ]);

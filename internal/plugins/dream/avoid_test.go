@@ -252,7 +252,7 @@ func TestAPlainClipGivesWayToAnAnimation(t *testing.T) {
 	var plain, picture int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
-			VALUES (?,0,'learning','','{"images":false,"videos":true}')`, a.ID); err != nil {
+			VALUES (?,0,'learning','','{}')`, a.ID); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider)
