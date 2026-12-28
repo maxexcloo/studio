@@ -148,9 +148,9 @@ private struct TokenSecret: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
     }
-    .presentationDetents([.medium])
+    .presentationDetents([.medium, .large])
     #if os(macOS)
       .frame(width: 420, height: 240)
     #endif

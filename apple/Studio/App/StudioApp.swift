@@ -69,6 +69,8 @@ struct StudioApp: App {
     #endif
 
     #if os(macOS)
+      SettingsWindow(app: app)
+
       // The Mac keeps Create and Activity beside the gallery rather than over it.
       Window("Create", id: "create") {
         SignedIn(app: app) { session in
@@ -96,7 +98,7 @@ struct OpenedWindow: Codable, Hashable {
 }
 
 /// A window of its own for the signed-in account.
-private struct SignedIn<Content: View>: View {
+struct SignedIn<Content: View>: View {
   let app: AppModel
   @ViewBuilder let content: (Session) -> Content
 

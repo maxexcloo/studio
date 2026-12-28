@@ -19,7 +19,7 @@ struct ModelSettings: View {
     Form {
       Section("Images") {
         number(
-          "Image Count", "Images a run makes unless the composer sets a count.", Self.counts, mine?.imageCount ?? 0,
+          "Image Count", "Images a run makes unless Create sets a count.", Self.counts, mine?.imageCount ?? 0,
           unset: studio?.imageCount, automatic: "Automatic · 1", name: { "\($0)" }
         ) { StorePreferencesInput(imageCount: $0) }
         model("Image Model", "New images start on this model.", catalogue.offered(.image, keeping: mine?.imageModel ?? ""), mine?.imageModel, studio?.imageModel) {
@@ -59,7 +59,7 @@ struct ModelSettings: View {
       }
       Section("Videos") {
         number(
-          "Video Length", "How long a video runs unless the composer sets a length.", Self.lengths, mine?.videoSeconds ?? 0,
+          "Video Length", "How long a video runs unless Create sets a length.", Self.lengths, mine?.videoSeconds ?? 0,
           unset: studio?.videoSeconds, automatic: "Automatic · Model's Own", name: { "\($0) Seconds" }
         ) { StorePreferencesInput(videoSeconds: $0) }
         model("Video Model", "New videos and Animate start on this model.", catalogue.offered(.video, keeping: mine?.videoModel ?? ""), mine?.videoModel, studio?.videoModel) {

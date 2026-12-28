@@ -90,7 +90,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "−", title: "Zoom Out"),
         ]),
       Scope(
-        title: "Composer",
+        title: "Create",
         shortcuts: [
           Shortcut(keys: "⌘↩", title: "Generate"),
           Shortcut(keys: "⇧⌘Z", title: "Redo, in the Mask Editor"),
@@ -165,7 +165,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "→", title: "Next"),
           Shortcut(keys: "K or Space", title: "Play or Pause"),
           Shortcut(keys: "←", title: "Previous"),
-          Shortcut(keys: "P", title: "Recreate in Composer"),
+          Shortcut(keys: "P", title: "Recreate in Create"),
           Shortcut(keys: "R", title: "Run Again"),
           Shortcut(keys: "U", title: "Show the Original or the Upscale, or Upscale"),
           Shortcut(keys: "T", title: "Thumbnails"),

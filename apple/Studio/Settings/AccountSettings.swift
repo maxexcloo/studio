@@ -1,7 +1,7 @@
 import StudioKit
 import SwiftUI
 
-/// What Studio offers this person, where they are signed in, and their gallery's export.
+/// Where a person is signed in and how, and their gallery's export.
 struct AccountSettings: View {
   @Environment(AppModel.self) private var app
   @Environment(Session.self) private var session
@@ -17,18 +17,13 @@ struct AccountSettings: View {
   @State private var ending: String?
   @State private var resetting = false
   @State private var editing: Editing?
-  @State private var uncensored: Bool?
   @State private var exporting = false
   @State private var export: ExportedFile?
-
-  private var preferences: StorePreferences? { session.catalogue.preferences }
-  private var features: [String: Bool] { session.me?.access.features ?? [:] }
 
   var body: some View {
     SettingsForm(page: .account, value: $deployment) {
       try await session.send(API.getSettingsDeployment())
     } content: { deployment in
-      content
       if !deployment.singleUser {
         signIns
         account
@@ -36,7 +31,6 @@ struct AccountSettings: View {
       gallery
     }
     .task(id: deployment?.singleUser) { if deployment?.singleUser == false { await readSessions() } }
-    .onChange(of: session.me) { uncensored = nil }
     .onStudioEvent { event in
       if case .sessionRevoked(let gone) = event { withAnimation { sessions.removeAll { $0.id == gone.id } } }
     }
@@ -61,48 +55,6 @@ struct AccountSettings: View {
     }
     .sheet(item: $editing) { SignInEditor(changesPassword: $0 == .password) }
     .fileMover(isPresented: $export.presence(), file: export?.url) { _ in export = nil }
-  }
-
-  // MARK: Content
-
-  private var content: some View {
-    Section("Content") {
-      if session.has(plugin: "chat"), features["promptAssistant"] == true { EnhanceRows() }
-      SettingToggle(
-        "Recent Prompts", "Keeps your prompts for the composer's Recent, where Clear All forgets them.",
-        isOn: preferences?.promptHistory ?? false
-      ) { session.catalogue.save(StorePreferencesInput(promptHistory: $0)) }
-      #if os(macOS)
-        SettingToggle(
-          "Return to Generate", "Return generates, and Shift-Return starts a new line.", isOn: preferences?.enterToGenerate ?? true
-        ) { session.catalogue.save(StorePreferencesInput(enterToGenerate: $0)) }
-      #endif
-      SettingToggle("Uncensored", uncensoredHint, isOn: allowed) { allow($0) }
-      if allowed {
-        SettingToggle(
-          "Uncensored Writing", "Writes prompts, titles and ideas with an uncensored text model first.",
-          isOn: preferences?.uncensoredWriting ?? false
-        ) { session.catalogue.save(StorePreferencesInput(uncensoredWriting: $0)) }
-      }
-    }
-  }
-
-  private var allowed: Bool { uncensored ?? features["uncensoredModels"] ?? false }
-
-  private var uncensoredHint: String {
-    let more = [session.has(plugin: "taste") ? "prompt ideas" : nil, session.has(plugin: "dream") ? "Dream themes" : nil]
-      .compactMap(\.self)
-    return "Offers uncensored models" + (more.isEmpty ? "" : " and allows explicit " + more.joined(separator: " and ")) + "."
-  }
-
-  private func allow(_ on: Bool) {
-    uncensored = on
-    Task {
-      let saved = await session.perform {
-        _ = try await session.send(API.putMeFeatures(body: HttpapiPersonalFeaturesInput(uncensoredModels: on)))
-      }
-      if !saved { uncensored = nil }
-    }
   }
 
   // MARK: Signing in
@@ -231,78 +183,6 @@ extension StoreSessionDevice {
   }
 }
 
-/// How prompts are improved before they run, and the extras on top.
-private struct EnhanceRows: View {
-  @Environment(Session.self) private var session
-
-  private struct Choice: Identifiable {
-    let id: String
-    let name: String
-    let hint: String
-  }
-
-  private static let levels = [
-    Choice(id: "off", name: "Off", hint: "Sends as typed."),
-    Choice(id: "improve:tidy", name: "Tidy", hint: "Cleans up wording, adds nothing."),
-    Choice(id: "improve:enhance", name: "Enhance", hint: "Makes what's there specific."),
-    Choice(id: "improve:creative", name: "Creative", hint: "Builds a vivid scene."),
-  ]
-  private static let builtIn = [
-    Choice(id: "guides", name: "Follow Guides", hint: "Follows the model's guide."),
-    Choice(id: "negative", name: "Negative Prompt", hint: "Writes what to keep out."),
-  ]
-
-  private var templates: [LibraryTemplate] { session.catalogue.templates["improve"] ?? [] }
-
-  private func known(_ id: String) -> Bool { templates.isEmpty || templates.contains { $0.id == id } }
-
-  private var level: String {
-    let chosen = session.catalogue.preferences?.enhance.flatMap { $0.isEmpty ? nil : $0 } ?? "improve:enhance"
-    return known(chosen) ? chosen : "off"
-  }
-
-  private var custom: [Choice] {
-    templates.filter { $0.modifier != true && !Self.levels.map(\.id).contains($0.id) }
-      .map { Choice(id: $0.id, name: $0.name, hint: $0.description) }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
-
-  private var addOns: [Choice] {
-    (Self.builtIn + templates.filter { $0.modifier == true }.map { Choice(id: $0.id, name: $0.name, hint: $0.description) })
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
-
-  private var ticked: [String] {
-    let kept = session.catalogue.preferences?.enhanceAddOns ?? (level == "off" ? ["guides"] : ["guides", "negative", "improve:fix"])
-    return kept.filter { $0 == "guides" || $0 == "negative" || known($0) }
-  }
-
-  var body: some View {
-    Picker(selection: Binding { level } set: { session.catalogue.save(StorePreferencesInput(enhance: $0)) }) {
-      ForEach(Self.levels) { Text($0.name) }
-      if !custom.isEmpty { Section("Custom") { ForEach(custom) { Text($0.name) } } }
-    } label: {
-      Text("Enhance Prompts")
-      Text((Self.levels + custom).first { $0.id == level }?.hint ?? "Rewrites each prompt to suit its model.")
-    }
-    DisclosureGroup {
-      ForEach(addOns) { addOn in
-        SettingToggle(addOn.name, addOn.hint, isOn: ticked.contains(addOn.id)) { on in
-          session.catalogue.save(
-            StorePreferencesInput(enhanceAddOns: on ? ticked + [addOn.id] : ticked.filter { $0 != addOn.id }))
-        }
-      }
-    } label: {
-      LabeledContent {
-        Text("\(addOns.count { ticked.contains($0.id) }) on")
-      } label: {
-        Text("Enhance Add-Ons")
-        Text("Extras applied on top of Enhance Prompts.")
-      }
-    }
-  }
-}
-
 /// Changes the password or username, which asks for the current password either way.
 private struct SignInEditor: View {
   @Environment(Session.self) private var session
@@ -314,11 +194,25 @@ private struct SignInEditor: View {
   @State private var password = ""
   @State private var confirmation = ""
   @State private var problem: String?
+  @FocusState private var field: Field?
 
   private var ready: Bool {
     guard !current.isEmpty else { return false }
     return changesPassword ? password.count >= 8 && confirmation == password : !username.trimmed.isEmpty && username.trimmed != session.me?.name
   }
+
+  /// Why it can't be saved yet.
+  private var lacks: String? {
+    if ready { return nil }
+    if changesPassword {
+      if !confirmation.isEmpty, confirmation != password { return "The new passwords don't match." }
+      if !password.isEmpty, password.count < 8 { return "The new password needs at least 8 characters." }
+      return "Enter your current password, then the new one twice."
+    }
+    return username.trimmed == session.me?.name ? "Enter another username and your current password." : "Enter your current password to save it."
+  }
+
+  private enum Field { case username, current, password, confirmation }
 
   var body: some View {
     NavigationStack {
@@ -331,14 +225,18 @@ private struct SignInEditor: View {
               #if os(iOS)
                 .textInputAutocapitalization(.never)
               #endif
+              .focused($field, equals: .username).submitLabel(.next).onSubmit { field = .current }
           }
           SecureField("Current Password", text: $current).textContentType(.password)
+            .focused($field, equals: .current).submitLabel(changesPassword ? .next : .done).onSubmit { if changesPassword { field = .password } }
           if changesPassword {
             SecureField("New Password", text: $password, prompt: Text("At least 8 characters")).textContentType(.newPassword)
+              .focused($field, equals: .password).submitLabel(.next).onSubmit { field = .confirmation }
             SecureField("Confirm New Password", text: $confirmation).textContentType(.newPassword)
+              .focused($field, equals: .confirmation).submitLabel(.done)
           }
         } footer: {
-          if let problem { Text(problem).foregroundStyle(.red) }
+          if let problem { Text(problem).foregroundStyle(.red) } else if let lacks { Text(lacks) }
         }
       }
       .formStyle(.grouped)
@@ -347,14 +245,14 @@ private struct SignInEditor: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton("Save") { await save() }.disabled(!ready)
         }
       }
+      .cancels(unsaved: !current.isEmpty || !password.isEmpty || !confirmation.isEmpty || (!username.isEmpty && username != session.me?.name))
       .onAppear { username = session.me?.name ?? "" }
     }
-    .presentationDetents([.medium])
+    .presentationSizing(.form)
     #if os(macOS)
       .frame(width: 380, height: 280)
     #endif

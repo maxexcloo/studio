@@ -31,7 +31,7 @@ struct StudioCommands: Commands {
       }
     }
     CommandGroup(replacing: .appSettings) {
-      Button("Settings…") { app.session?.router.follow(.settings) }
+      SettingsButton(router: app.session?.router)
         .keyboardShortcut(",")
         .disabled(app.session == nil)
     }
