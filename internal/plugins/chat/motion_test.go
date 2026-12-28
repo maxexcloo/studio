@@ -254,6 +254,9 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 		}
 		return out
 	}
+	if ask := (&motionAsk{seconds: 5, clips: []string{"A gull lands on the lantern."}}).instruction(); strings.Contains(ask, "A gull lands") {
+		t.Errorf("the writer is shown an earlier clip, which it copies:\n%s", ask)
+	}
 	all := labels(&motionAsk{seconds: 5}, keeperIdeas)
 	if len(all) != motionIdeasCount {
 		t.Fatalf("kept %v of six ideas of different kinds", all)
