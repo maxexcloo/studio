@@ -414,3 +414,50 @@ func TestJobHotPathIndexesAndGroupImages(t *testing.T) {
 		t.Fatalf("GroupImages = %v, want 5 waiting in group 10 and 4 running in 20", counts)
 	}
 }
+
+// Only a running job's order may leave, and a job its provider refused or that moved to another may
+// be sent again.
+func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := Job{AccountID: a.ID, Kind: "video", Provider: ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
+	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,provider,created_at,updated_at)
+		VALUES (?,'video','m','{}','cancelling','cloud',0,0) RETURNING id`, a.ID).Scan(&job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkOrdered(ctx, job.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("a job being stopped may order: %v", err)
+	}
+	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET status='running' WHERE id=?", job.ID); err != nil {
+		t.Fatal(err)
+	}
+	for name, clear := range map[string]func() error{
+		"refused": func() error { return db.ClearOrdered(ctx, job.ID) },
+		"moved":   func() error { _, err := db.RetargetJob(ctx, job); return err },
+	} {
+		if err := db.MarkOrdered(ctx, job.ID); err != nil {
+			t.Fatal(err)
+		}
+		if ordered, err := db.Ordered(ctx, job.ID); err != nil || !ordered {
+			t.Fatalf("%s: ordered %v: %v", name, ordered, err)
+		}
+		if again, err := db.ClaimResubmit(ctx, job.ID); err != nil || again {
+			t.Fatalf("%s: an ordered job may be sent again: %v", name, err)
+		}
+		if err := clear(); err != nil {
+			t.Fatal(err)
+		}
+		if ordered, err := db.Ordered(ctx, job.ID); err != nil || ordered {
+			t.Fatalf("%s: still ordered: %v", name, err)
+		}
+	}
+}

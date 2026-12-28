@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -69,9 +70,39 @@ func New(origin, key string, timeout time.Duration) (*Client, error) {
 }
 
 func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out any) error {
+	return c.json(ctx, method, path, body, nil, out)
+}
+
+// Order posts a request that costs money. It calls sending once, before any of the body leaves, and
+// an error from sending keeps the body back, so the upstream has nothing to act on.
+func (c *Client) Order(ctx context.Context, path string, body []byte, sending func() error, out any) error {
+	return c.json(ctx, http.MethodPost, path, body, sync.OnceValue(sending), out)
+}
+
+// heldBody is a request body read only once before allows it.
+type heldBody struct {
+	io.Reader
+	before func() error
+}
+
+func (b heldBody) Read(p []byte) (int, error) {
+	if err := b.before(); err != nil {
+		return 0, err
+	}
+	return b.Reader.Read(p)
+}
+
+func (heldBody) Close() error { return nil }
+
+func (c *Client) json(ctx context.Context, method, path string, body []byte, sending func() error, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.Base.String()+path, bytes.NewReader(body))
 	if err != nil {
 		return err
+	}
+	if sending != nil {
+		// NewRequest has set the length, so the transport reads none of the body before it sends it.
+		req.GetBody = func() (io.ReadCloser, error) { return heldBody{bytes.NewReader(body), sending}, nil }
+		req.Body, _ = req.GetBody()
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Studio")

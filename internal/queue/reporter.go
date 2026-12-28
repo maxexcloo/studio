@@ -223,6 +223,33 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	return id, q.update(r.run, job, silent)
 }
 
+// Ordering saves that an order costing money is about to leave, so a restart before its ID is saved
+// stops the job rather than ordering again. An error means the order must not leave.
+func (r *Reporter) Ordering() error {
+	r.run.mu.Lock()
+	id := r.run.job.ID
+	r.run.mu.Unlock()
+	if err := r.queue.db.MarkOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
+		return Reason{Text: "Studio could not save this order, so it was not sent — try again", Err: err}
+	}
+	return nil
+}
+
+// OrderRefused saves that the provider refused the order, so the job may be sent again.
+func (r *Reporter) OrderRefused() {
+	r.run.mu.Lock()
+	id := r.run.job.ID
+	r.run.mu.Unlock()
+	if err := r.queue.db.ClearOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
+		slog.Warn("clear a refused order", "id", id, "error", err)
+	}
+}
+
+const orderLost = "Studio lost the connection while ordering this video, so it may have been bought — check before trying again"
+
+// OrderLost is the failure of an order that was sent but never answered, which only a person runs again.
+func OrderLost(err error) error { return Permanent{Reason{Text: orderLost, Err: err}} }
+
 // Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
 func (r *Reporter) Resubmit() (bool, error) {
 	r.run.mu.Lock()

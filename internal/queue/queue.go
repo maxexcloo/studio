@@ -245,6 +245,15 @@ func (q *Queue) Resume() error {
 			job.Error = "Studio no longer runs this kind of work"
 			err = q.update(&run{job: job}, job, store.JobFailed)
 		case job.Status == "running" && job.RadianceID == "":
+			// One whose order was sent may have been bought, so only a person runs it again.
+			var ordered bool
+			if ordered, err = q.db.Ordered(q.ctx, job.ID); err != nil {
+				return err
+			} else if ordered {
+				job.Status, job.Error, job.Temporary = "failed", orderLost, false
+				err = q.update(&run{job: job}, job, store.JobFailed)
+				break
+			}
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
 			var again bool
 			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
@@ -368,7 +377,8 @@ func (q *Queue) Wait() {
 }
 
 // Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
-// start sends them again; a run cut without it, as by a crash, starts again only once.
+// start sends them again; a run cut without it, as by a crash, starts again only once, and one whose
+// order costing money was sent never does (Reporter.Ordering).
 func (q *Queue) Requeue(ctx context.Context) error {
 	return q.db.RequeueUnsent(ctx, q.files.InParts())
 }

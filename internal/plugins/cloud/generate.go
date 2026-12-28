@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
@@ -213,12 +212,15 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		}
 		var sent atomic.Bool
 		id, err = r.Submit(func(ctx context.Context) (string, error) {
-			ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
 			var response struct {
 				RequestID string `json:"request_id"`
 				ID        string `json:"id"`
 			}
-			err := p.client.JSON(ctx, "POST", "/v1/videos/generations", body, &response)
+			err := p.client.Order(ctx, "/v1/videos/generations", body, func() error {
+				err := r.Ordering()
+				sent.Store(err == nil)
+				return err
+			}, &response)
 			if response.RequestID == "" {
 				response.RequestID = response.ID
 			}
@@ -235,7 +237,10 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
 			}
 			if lost && sent.Load() {
-				return queue.Permanent{Err: queue.Reason{Text: "Studio lost the connection while ordering this video, so it may have been bought — check before trying again", Err: err}}
+				return queue.OrderLost(err)
+			}
+			if refused {
+				r.OrderRefused()
 			}
 			return p.rerun(ctx, j, r, err)
 		}
