@@ -256,8 +256,8 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title, draft"
 
-// releaseColumns leave out a job's place in line, which costs a count per queued job and which
-// releasing doesn't read.
+// releaseColumns leave out a job's place in line, which costs a count per queued job, for
+// what doesn't read it: releasing and estimating a wait.
 var releaseColumns = strings.Replace(jobColumns, jobLineAt, "0", 1)
 var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result_title, draft"
 

@@ -61,6 +61,41 @@ func TestAReasonChangesForALongQueueAtOnce(t *testing.T) {
 	}
 }
 
+// A pass over a long line of upscales, as of any work without a run per model, tries its first job
+// and shows the rest what that one waits for, rather than reading and writing each.
+func TestAReleasePassTriesALongLineOfUpscalesOnce(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.providers["upscale"] = f.provider
+	jobs := make([]store.Job, 100)
+	for i := range jobs {
+		jobs[i] = store.Job{AccountID: f.account.ID, Kind: "upscale", Model: "up", Request: []byte(`{}`)}
+	}
+	if _, err := f.q.db.CreateJobBatch(t.Context(), jobs, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.q.LimitRuns(RunLimits{Upscale: 1})
+	f.q.mu.Lock()
+	f.q.active[-1] = &run{route: "upscale", model: "up"}
+	f.q.mu.Unlock()
+	var events atomic.Int64
+	f.q.hub.Observe(store.QueueMoved.Name(), func(int64, any) { events.Add(1) })
+	if _, err := f.q.release(t.Context(), f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := events.Load(); got > 2 {
+		t.Errorf("the pass wrote why jobs wait %d times", got)
+	}
+	waiting, err := f.q.db.Waiting(t.Context(), f.account.ID)
+	if err != nil || len(waiting) != len(jobs) {
+		t.Fatalf("%d jobs wait: %v", len(waiting), err)
+	}
+	for _, job := range waiting {
+		if job.Waiting != WaitingForWork {
+			t.Fatalf("job %d shows %q", job.ID, job.Waiting)
+		}
+	}
+}
+
 // How long the run ahead has left is sent as it changes, but only the reason is written.
 func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
 	f := newAffinityFixture(t)

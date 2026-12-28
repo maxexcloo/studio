@@ -39,7 +39,7 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
 // waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
 // Likewise a job left waiting keeps its model's later jobs waiting, own and Dream's apart, so they
-// can't overtake it when what held it ends mid-pass.
+// can't overtake it when what held it ends mid-pass and a long line is read only once.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
@@ -78,6 +78,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	type lane struct {
 		model string
 		dream bool
+		paced bool
 	}
 	// waiting is why each lane's first job left waiting does, which its later ones show too.
 	waiting := map[lane]string{}
@@ -94,7 +95,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			passed[why] = append(passed[why], job)
 			continue
 		}
-		if why, waits := waiting[lane{job.Model, job.Background()}]; waits && paced(job) {
+		if why, waits := waiting[lane{job.Model, job.Background(), paced(job)}]; waits {
 			if why != "" {
 				passed[why] = append(passed[why], job)
 			}
@@ -119,10 +120,10 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			q.creating.Unlock()
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
-			its := lane{current.Model, current.Background()}
+			its := lane{current.Model, current.Background(), paced(current)}
 			var why string
 			active, why = q.launch(current, rewriting[its]...)
-			if active == nil && paced(current) {
+			if active == nil {
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else {
