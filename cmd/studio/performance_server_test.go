@@ -138,10 +138,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 			}
 		}
 		// Model a fully processed import, with durable work initially empty.
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET bytes=1500000, described='fixture', embedded=1"); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM taste_dirty")
+		_, err := tx.ExecContext(ctx, "UPDATE media SET bytes=1500000, described='fixture', embedded=1")
 		return err
 	})
 	if err != nil {

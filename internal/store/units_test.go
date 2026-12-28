@@ -24,7 +24,6 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		"INSERT INTO cloud_usage VALUES (1,'2026-12-10',3)",
 		"INSERT INTO dream_quota_resets VALUES (1,'1970-01-03','image',9)",
 		"INSERT INTO mcp_upload_claims VALUES ('n',1700000000)",
-		"INSERT INTO taste_work(account_id,key,text,path) VALUES (1,'k','t','')",
 		"INSERT INTO chat_conversations VALUES ('c',1,'t','m','idle','','',0,0,0)",
 		`INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES ('c','t','user','{"role":"user","content":"hi"}')`,
 		`INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,source) VALUES (1,1,'single','image','ready','p','r',0,'explore')`,
@@ -43,7 +42,6 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		"SELECT day FROM dream_quota_resets":                                                 2,
 		"SELECT expires_at FROM mcp_upload_claims":                                           1700000000000,
 		"SELECT count(*) FROM chat_messages WHERE value->>'$.role' IS NULL AND content='hi'": 1,
-		"SELECT count(*) FROM pragma_table_info('taste_work') WHERE name='path'":             0,
 		"SELECT count(*) FROM pragma_table_info('dream_jobs') WHERE name='request'":          0,
 	} {
 		var got int64

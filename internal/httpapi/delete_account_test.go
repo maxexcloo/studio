@@ -27,14 +27,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// rowsOf counts what each table holds of an account, but for the lists Taste works through meanwhile.
+// rowsOf counts what each table holds of an account, but for the vectors Taste may make meanwhile.
 func rowsOf(t *testing.T, f apitest.Fixture, account int64) map[string]int {
 	t.Helper()
 	held := map[string]int{}
 	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(t.Context(), `SELECT t.name,c.name FROM pragma_table_list t, pragma_table_info(t.name) c
 			WHERE t.schema='main' AND t.type='table' AND (c.name IN ('account_id','owner_id','reviewed_by','saved_by') OR t.name='accounts' AND c.name='id')
-				AND t.name NOT IN ('taste_dirty','taste_vectors','taste_work')`)
+				AND t.name<>'taste_vectors'`)
 		if err != nil {
 			return err
 		}

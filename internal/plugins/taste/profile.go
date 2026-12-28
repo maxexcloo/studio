@@ -274,7 +274,6 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 			"DELETE FROM taste_suggestions WHERE account_id=?1 AND status<>'refused'",
 			"DELETE FROM taste_discards WHERE account_id=?1",
 			"DELETE FROM taste_ratings WHERE account_id=?1",
-			"DELETE FROM taste_work WHERE account_id=?1",
 			"DELETE FROM taste_vectors WHERE account_id=?1",
 			`INSERT INTO taste_resets(account_id,verdict_cursor,reset_at) VALUES (?1, coalesce(
 				(SELECT seq FROM sqlite_sequence WHERE name='media_verdicts'), 0), CAST(unixepoch('subsec')*1000 AS INTEGER))

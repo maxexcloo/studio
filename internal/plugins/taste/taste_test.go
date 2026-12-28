@@ -7,9 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,44 +25,10 @@ import (
 
 func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	t.Parallel()
-	var embeddingCalls atomic.Int64
-	started, release := make(chan struct{}), make(chan struct{})
-	var unblock sync.Once
-	defer unblock.Do(func() { close(release) })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/admin/fleet":
 			io.WriteString(w, `{"models":[{"id":"fixture-embed","state":"resident"},{"id":"fixture-chat","state":"resident"}]}`)
-		case "/v1/embeddings":
-			if embeddingCalls.Add(1) == 1 {
-				close(started)
-				select {
-				case <-release:
-				case <-r.Context().Done():
-					return
-				}
-			}
-			var input struct {
-				Model string
-				Input []string
-			}
-			if json.NewDecoder(r.Body).Decode(&input) != nil || input.Model != "fixture-embed" {
-				http.Error(w, "invalid embedding request", 400)
-				return
-			}
-			data := []map[string]any{}
-			for i, text := range slices.Backward(input.Input) {
-
-				vector := [3]int{0, 0, 1}
-				switch {
-				case strings.Contains(text, "forest") && strings.Contains(text, "soft light"):
-					vector = [3]int{1, 0, 0}
-				case strings.Contains(text, "city"):
-					vector = [3]int{0, 1, 0}
-				}
-				data = append(data, map[string]any{"index": i, "embedding": vector})
-			}
-			json.NewEncoder(w).Encode(map[string]any{"data": data})
 		case "/v1/chat/completions":
 			var body struct {
 				Model    string
@@ -88,7 +52,7 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer func() { unblock.Do(func() { close(release) }); upstream.Close() }()
+	defer upstream.Close()
 
 	base := "/api/plugins/taste"
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
@@ -106,13 +70,6 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 		return item
 	}
 	forest, city := put(1, "misty forest"), put(1, "city skyline")
-	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-		// The gallery describer's caption is what Taste embeds beside the prompt.
-		_, err := tx.Exec("UPDATE media SET caption='soft light' WHERE id=?", forest.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
 	type explanation struct {
 		Samples         int
 		Liked, Disliked []struct{ Name string }
@@ -130,12 +87,6 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	if e := explain(); e.Samples != 2 {
 		t.Fatalf("wrong training sample count: %+v", e)
 	}
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("background embedding did not start")
-	}
-	unblock.Do(func() { close(release) })
 	suggestion := apitest.ReadJSON[struct {
 		Ideas []struct{ Label, Brief, Prompt string }
 	}](t, apitest.Request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
