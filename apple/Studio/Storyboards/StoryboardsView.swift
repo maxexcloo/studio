@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Every storyboard, the latest changed first.
 struct StoryboardsView: View {
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 
@@ -21,7 +22,7 @@ struct StoryboardsView: View {
       NavigationLink(value: Route.storyboard(storyboard.id)) {
         HStack(spacing: 12) {
           VStack(alignment: .leading, spacing: 2) {
-            Text(storyboardName(storyboard.title, storyboard.brief)).lineLimit(1)
+            Text(storyboardName(storyboard.title, storyboard.brief)).lineLimit(type.isAccessibilitySize ? 3 : 1)
             Text("\(storyboardLength(storyboard.shots, storyboard.seconds)) · \(changed(storyboard))")
               .font(.footnote)
               .foregroundStyle(.secondary)

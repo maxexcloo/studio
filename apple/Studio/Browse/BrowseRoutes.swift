@@ -124,6 +124,7 @@ private struct BrowseStage: ViewModifier {
 private struct NoticeBar: View {
   @Environment(Session.self) private var session
   @Environment(\.accessibilityVoiceOverEnabled) private var speaks
+  @Environment(\.accessibilityReduceMotion) private var calm
   let notice: Notice
 
   var body: some View {
@@ -144,7 +145,7 @@ private struct NoticeBar: View {
     .padding(.vertical, 12)
     .glassEffect(.regular.interactive(), in: .capsule)
     .padding(.horizontal, 16)
-    .transition(.move(edge: .bottom).combined(with: .opacity))
+    .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
     .gesture(DragGesture(minimumDistance: 10).onEnded { if $0.translation.height > 0 { session.browse.notice = nil } })
     .accessibilityIdentifier("notice")
     .task(id: notice.id) {

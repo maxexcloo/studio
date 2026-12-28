@@ -253,10 +253,10 @@ final class Changing {
     }
     let (mode, items) = (mode, items)
     if mode == .animate {
-      session.notice = "Writing the Motion"
+      session.notice = "Writing Motion…"
       Task { await animate(items, body(ask)) }
     } else {
-      session.notice = "Writing the Change"
+      session.notice = mode == .edit ? "Writing Edit…" : "Writing Change…"
       Task { for item in items { await change(item, ask, mode) } }
     }
     return true
@@ -441,7 +441,7 @@ final class Changing {
   }
 
   private func submit(_ jobs: [HttpapiJobFormInput]) async {
-    guard !jobs.isEmpty else { return session.problem = "No model here can make this. Open it in Create to choose one." }
+    guard !jobs.isEmpty else { return session.problem = "No model here can make this. Open it in Composer to choose one." }
     var made = 0
     await session.perform {
       for job in jobs {

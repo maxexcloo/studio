@@ -124,7 +124,7 @@ private struct ReviewScreen: View {
         Button("Clear Filters") { deck.query = deck.query.cleared() }.buttonStyle(.bordered)
       }
     } else {
-      ContentUnavailableView("Nothing Left to Review", systemImage: "checkmark.circle", description: Text("New results show here until you rate or skip them."))
+      ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("New results show here until you rate or skip them."))
     }
   }
 
@@ -158,7 +158,7 @@ private struct ReviewScreen: View {
       } else {
         Menu("Mark Viewed", systemImage: "checkmark.rectangle.stack") {
           Section("Mark Older Viewed") {
-            if let top { Button("Older Than This One") { marking = .older(than: top.made, keeping: top.id, "this one") } }
+            if let top { Button("Older Than Current Card") { marking = .older(than: top.made, keeping: top.id, "this card") } }
             ForEach([1, 7, 30], id: \.self) { days in
               let name = days == 1 ? "1 Day" : "\(days) Days"
               Button("Older Than \(name)") { marking = .older(than: .now.addingTimeInterval(-86_400 * Double(days)), keeping: nil, name.lowercased()) }
@@ -191,8 +191,8 @@ private struct ReviewScreen: View {
 
     var says: String {
       switch self {
-      case .all: "Everything this Review would deal is marked viewed and reviewed."
-      case .older(_, _, let name): "Everything here older than \(name) is marked viewed and reviewed."
+      case .all: "All matching items in the current review filter will be marked viewed and reviewed."
+      case .older(_, _, let name): "Items older than \(name) in the current review filter will be marked viewed and reviewed."
       }
     }
 
@@ -215,7 +215,7 @@ private struct ReviewScreen: View {
     motion.fling(item, verdict, in: box, velocity: velocity, calm: calm) { deck.judge(item, verdict) }
   }
 
-  private func undo() { if deck.canUndo { withAnimation(.snappy) { deck.undo() } } }
+  private func undo() { if deck.canUndo { withAnimation(calm ? nil : .snappy) { deck.undo() } } }
 
   private func act(_ key: DeckKeys.Key) -> Bool {
     switch key {

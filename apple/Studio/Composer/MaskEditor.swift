@@ -1,11 +1,12 @@
 import StudioKit
 import SwiftUI
 
-/// Paints what an edit may change over its picture: a finger, Pencil or pointer paints, and Find Subject
+/// Paints what an edit may change over its picture: a finger, Pencil or pointer paints, and Select Subject
 /// fills in the main thing in it.
 struct MaskEditor: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var calm
   #if os(iOS)
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTap
     @Environment(\.preferredPencilSqueezeAction) private var squeeze
@@ -145,7 +146,7 @@ struct MaskEditor: View {
     undone = []
   }
 
-  private func reset() { withAnimation(.snappy) { (zoom, shift) = (1, .zero) } }
+  private func reset() { withAnimation(calm ? nil : .snappy) { (zoom, shift) = (1, .zero) } }
 
   private func place(_ zoom: Double, _ shift: CGSize, _ size: CGSize) {
     self.zoom = min(max(zoom, 1), 8)
@@ -199,7 +200,7 @@ struct MaskEditor: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        Button("Find Subject", systemImage: "person.and.background.dotted") { Task { await find() } }
+        Button("Select Subject", systemImage: "person.and.background.dotted") { Task { await find() } }
           .buttonStyle(.bordered)
           .disabled(finding || item == nil)
         Button("Invert", systemImage: "circle.lefthalf.filled.inverse") {

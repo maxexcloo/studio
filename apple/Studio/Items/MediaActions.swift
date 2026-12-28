@@ -175,7 +175,7 @@ struct ItemMenuRows {
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
     ]
     if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
-    if item.kind == "video" { sharing.append(.button("Save as GIF", "photo.stack") { session.saveGif(of: item) }) }
+    if item.kind == "video" { sharing.append(.button("Download GIF", "photo.stack") { session.saveGif(of: item) }) }
     sharing.append(MenuRow(title: "Copy", symbol: "doc.on.doc", does: .open([MenuGroup(rows: session.copies(of: item))])))
     if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
@@ -273,7 +273,7 @@ extension Session {
           UIPasteboard.general.setData(data, forPasteboardType: file.type.identifier)
         #else
           NSPasteboard.general.clearContents()
-          guard let image = NSImage(data: data) else { throw Refusal("The image couldn't be copied.") }
+          guard let image = NSImage(data: data) else { throw Refusal("Couldn't copy the image.") }
           NSPasteboard.general.writeObjects([image])
         #endif
         mention("Image Copied")
