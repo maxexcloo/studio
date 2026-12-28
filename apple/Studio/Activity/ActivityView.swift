@@ -105,8 +105,7 @@ struct ActivityView: View {
         if session.administrator {
           Spacer()
           Button("Open Workers") {
-            router.sheet = nil
-            router.open(.web(.workers))
+            router.leave(for: .web(.workers))
           }
           .buttonStyle(.bordered)
         }
@@ -384,8 +383,7 @@ private struct ServicesSection: View {
       if session.administrator {
         ForEach(active, id: \.id) { service in
           Button {
-            router.sheet = nil
-            router.open(.web(.workers))
+            router.leave(for: .web(.workers))
           } label: {
             row(names[service.id] ?? service.id, state(service), colour(service))
           }

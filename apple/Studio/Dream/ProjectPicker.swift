@@ -49,7 +49,15 @@ struct ProjectPicker: View {
       .frame(width: 380, height: 420)
     #endif
     .task {
-      await session.perform { items = try await session.send(API.getMedia(id: ids.map(String.init), limit: String(ids.count))).items }
+      await session.perform {
+        // Studio gives a hundred at a time.
+        var found: [StoreMedia] = []
+        for start in stride(from: 0, to: ids.count, by: 100) {
+          let some = ids[start..<min(start + 100, ids.count)].map(String.init)
+          found += try await session.send(API.getMedia(id: some, limit: "100")).items
+        }
+        items = found
+      }
       name = String((items.first?.title ?? "").prefix(100))
     }
   }
