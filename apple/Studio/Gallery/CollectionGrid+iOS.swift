@@ -71,6 +71,10 @@
         let pull = UIRefreshControl()
         pull.addAction(UIAction { [weak self] _ in self?.reload() }, for: .valueChanged)
         view.refreshControl = pull
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [self] in
+          for one in view.gestureRecognizers ?? [] { NSLog("DRAGLOG has %@ enabled %d", String(describing: type(of: one)) + " " + (one.name ?? ""), one.isEnabled ? 1 : 0); one.addTarget(self, action: #selector(logged)) }
+          NSLog("DRAGLOG interactions %@", view.interactions.map { String(describing: type(of: $0)) }.joined(separator: ","))
+        }
         view.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch)))
 
         let picture = UICollectionView.CellRegistration<TileCell, Int> { [weak self] cell, _, id in self?.fill(cell, with: id) }
@@ -272,6 +276,8 @@
         DispatchQueue.main.async { place((id, at)) }
       }
 
+      @objc private func logged(_ one: UIGestureRecognizer) { NSLog("DRAGLOG %@ state %d", String(describing: type(of: one)) + " " + (one.name ?? ""), one.state.rawValue) }
+
       private func reload() {
         Task {
           await refresh?()
@@ -308,7 +314,7 @@
         if view.isEditing, let id = source.itemIdentifier(for: path) { grid.selection?.remove(id) }
       }
 
-      func collectionView(_ view: UICollectionView, shouldBeginMultipleSelectionInteractionAt path: IndexPath) -> Bool { true }
+      func collectionView(_ view: UICollectionView, shouldBeginMultipleSelectionInteractionAt path: IndexPath) -> Bool { NSLog("DRAGLOG should begin %d", path.item); return true }
 
       func collectionView(_ view: UICollectionView, didBeginMultipleSelectionInteractionAt path: IndexPath) {
         if grid.selection == nil { grid.selection = [] }

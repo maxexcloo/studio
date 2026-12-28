@@ -19,7 +19,7 @@ extension View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-      content.background { if sizeClass == .compact { PlaceSwipe(places: session.places.filter { !router.folded || $0 != .library }, place: router.place, router: router) } }
+      content.background { if sizeClass == .compact, !UserDefaults.standard.bool(forKey: "noswipe") { PlaceSwipe(places: session.places.filter { !router.folded || $0 != .library }, place: router.place, router: router) } }
     }
   }
 

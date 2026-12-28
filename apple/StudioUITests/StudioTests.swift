@@ -141,6 +141,24 @@ final class StudioTests: XCTestCase {
     keep("item-menu")
   }
 
+  func testDragPlain() { drag([]) }
+  func testDragGrid() { drag(["-grid.arrangement", "grid"]) }
+  func testDragNoSwipe() { drag(["-noswipe", "YES"]) }
+  func drag(_ more: [String]) {
+    app.launchArguments += more
+    open()
+    let tiles = app.collectionViews["gallery"].cells
+    app.buttons["Select"].firstMatch.tap()
+    pause()
+    for (name, press, dx, dy) in [("a", 0.0, 160.0, 0.0), ("b", 0.05, 160.0, 0.0), ("c", 0.3, 160.0, 0.0), ("d", 0.05, 150.0, 100.0)] {
+      let f = tiles.element(boundBy: 2).frame
+      let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: f.midY))
+      start.press(forDuration: press, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: .default, thenHoldForDuration: 0.3)
+      pause()
+      print("FEEL", more, name, app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Selected' OR label == 'Select Items'")).firstMatch.label)
+    }
+  }
+
   /// Upscales from the viewer's bar, on the fixture's stand-in for Radiance.
   func testUpscaling() {
     open()
