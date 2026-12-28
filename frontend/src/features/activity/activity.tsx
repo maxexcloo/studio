@@ -159,12 +159,12 @@ export function Activity(props: { class: string }) {
         <div class="flex shrink-0 items-center gap-1">
           <Loading fallback={null}>
             <Errored fallback={null}>
-              <GpuUseBadge />
+              <Actions />
             </Errored>
           </Loading>
           <Loading fallback={null}>
             <Errored fallback={null}>
-              <Actions />
+              <GpuUseBadge />
             </Errored>
           </Loading>
         </div>

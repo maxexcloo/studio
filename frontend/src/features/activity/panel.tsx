@@ -354,7 +354,7 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** Compact GPU Use indicator and switcher shown beside the queue menu for administrators. */
+/** Compact GPU Use indicator and switcher shown right of the queue menu, at the row's end, for administrators. */
 export function GpuUseBadge() {
   const me = useMe();
   const gpuUse = useQuery(() => ({
