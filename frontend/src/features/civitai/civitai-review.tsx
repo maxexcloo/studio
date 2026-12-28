@@ -7,12 +7,12 @@ import { ready } from "../../queries/client";
 import { hideQuiet, unhide, type Hides } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";
-import type { Handoff } from "./civitai-actions";
+import { withMade, type Handoff } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
 import { civitaiPromptOf, mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { shownUrl } from "./civitai-options";
-import { Recipe, silent, withFile } from "./civitai-recipe";
+import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 
 type CivitaiCard = BrowseCard & { item: CivitaiItem };
@@ -33,14 +33,13 @@ export function CivitaiReview(props: {
   onLeave: () => void;
 }) {
   const [top, setTop] = createSignal<CivitaiItem | undefined>(undefined, { ownedWrite: true });
-  const quiet = () => (top() && silent(top()!) ? top() : undefined);
-  const file = useCivitaiMetadata(
-    () => quiet()?.id ?? 0,
-    () => !!quiet(),
+  const made = useCivitaiMetadata(
+    () => top()?.id ?? 0,
+    () => !!top(),
   );
   const post = useCivitaiPost(() => top()?.postId);
   const enrich = (item: CivitaiItem) =>
-    item.id === top()?.id && quiet() ? withFile(item, ready(file)?.metadata) : item;
+    item.id === top()?.id ? withMade(item, ready(made)?.metadata) : item;
   createEffect(
     () => top() && enrich(top()!),
     (item) => props.handoff.readAhead(item),

@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js";
 
-import type { CivitaiItem, MediaAIMetadata } from "../../api/types.gen";
+import type { CivitaiItem } from "../../api/types.gen";
 import { dateTime, duration } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
@@ -9,6 +9,7 @@ import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
+import { isLora, matchInstalledLora } from "../browse/prompt";
 import {
   FactSection,
   FileSection,
@@ -17,7 +18,7 @@ import {
   type Fact,
 } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
-import { refsOf, useInstalls } from "./civitai-actions";
+import { isModel, refsOf, useInstalls, withMade } from "./civitai-actions";
 import { WaitingRun } from "./civitai-clone";
 import { Comments } from "./civitai-comments";
 import { InlineInstall, InstallMissing } from "./civitai-install";
@@ -34,42 +35,28 @@ type RecipeProps = {
   onModel: (id: number, version: number, name: string) => void;
   /** Leaves the viewer for a listing of the creator's or a tag's. */
   onLeave: () => void;
-  /** Its file is still being read for a prompt. */
+  /** What its file and Civitai's names add is still being read. */
   reading?: boolean;
 };
 
 /**
  * An image's or video's Details, in the gallery viewer's order: its title and tags, prompt, how it
- * was made, where it came from, its collections and file, then its comments. An image whose post
- * says nothing is read from its own file.
+ * was made, where it came from, its collections and file, then its comments. What its
+ * post says shows at once, and what its own file and Civitai add once read.
  */
 export function Recipe(props: RecipeProps) {
   // One per item, so each one's reads start and end with it.
   return (
     <Show when={props.item.id} keyed>
-      <Show when={silent(props.item)} fallback={<Made {...props} />}>
-        <FromFile {...props} />
-      </Show>
+      <Read {...props} />
     </Show>
   );
 }
 
-/** An image whose post gives no prompt, which its file may. */
-export const silent = (item: CivitaiItem) => item.kind === "image" && !item.generation?.prompt;
-export const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): CivitaiItem => ({
-  ...item,
-  generation: {
-    ...item.generation,
-    ...metadata,
-    // The post's own list names Civitai's versions, where the file has only names.
-    resources: item.generation?.resources?.length ? item.generation.resources : metadata?.resources,
-  },
-});
-
-function FromFile(props: RecipeProps) {
-  const file = useCivitaiMetadata(() => props.item.id);
+function Read(props: RecipeProps) {
+  const made = useCivitaiMetadata(() => props.item.id);
   return (
-    <Made {...props} item={withFile(props.item, ready(file)?.metadata)} reading={file.isPending} />
+    <Made {...props} item={withMade(props.item, ready(made)?.metadata)} reading={made.isPending} />
   );
 }
 
@@ -162,15 +149,20 @@ const creatorPage = (username: string) =>
   `https://civitai.com/user/${encodeURIComponent(username)}`;
 
 /**
- * How an image or video was made, as the gallery's Details say it: its prompt, then its settings,
- * then its models and LoRAs, each opening in Browse, and Install Missing for those this Studio could
- * install.
+ * How an image or video was made, as the gallery's Details say it: its prompt, then its models and
+ * LoRAs, each opening in Browse, with Install Missing for those this Studio could install, then its
+ * settings.
  */
 function Generation(props: Omit<RecipeProps, "onLeave">) {
   const made = () => props.item.generation;
   const named = useCivitaiResources(() => refsOf(props.item));
+  // While Civitai's names are read, a file may still be one of the versions beside it.
+  const resources = () => {
+    const all = made()?.resources ?? [];
+    return props.reading && all.some((r) => r.versionId) ? all.filter((r) => r.versionId) : all;
+  };
   const used = createMemo(() =>
-    (made()?.resources ?? []).map((r) => {
+    resources().map((r) => {
       const ref = String(r.versionId ?? r.hash ?? "");
       return { ...r, model: ready(named)?.find((n) => n.ref === ref) };
     }),
@@ -189,13 +181,15 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
             : [],
         )
       : [];
-  const isModel = (type?: string) => /^(checkpoint|model)$/i.test(type ?? "");
   const items = () =>
     used().map((r): LoraFact => {
       const m = r.model;
       const type = m?.type ?? r.type;
-      const have = m && (props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId));
-      const library = have ? loraFacts(m.libraryId ?? "") : {};
+      const byName = !m && isLora(type) && matchInstalledLora(r.name, props.mine.loras());
+      const have = m
+        ? props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId)
+        : byName;
+      const library = have ? loraFacts((byName ? byName.id : m?.libraryId) ?? "") : {};
       const canInstall = !!(installs() && m && !have && installable(m.type));
       const fallbackModel =
         !have && isModel(type)
@@ -207,7 +201,9 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
           ? `Runs on ${fallbackModel}`
           : !canInstall && m
             ? (props.mine.works(m.type, [m.baseModel ?? ""]) ?? "Won't Run Here")
-            : "";
+            : !m && !props.reading && r.name && !r.versionId
+              ? "Not Listed by Civitai"
+              : "";
       return {
         // Civitai's API leaves out the models only its own generator runs.
         name:
@@ -217,7 +213,12 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
               ? "Loading…"
               : (isModel(type) && props.item.baseModel) || "Not Listed by Civitai")),
         strength: r.weight || undefined,
-        about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, status],
+        about: [
+          type ? typeName(type) : "Model",
+          m?.version ?? r.version,
+          m?.baseModel ?? r.baseModel,
+          status,
+        ],
         // As the Library describes one it has, else as its page does.
         description: library.description || m?.description,
         record: library.record,
@@ -256,12 +257,17 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
           <PromptSection prompt={prompt()} negative={made()?.negative} of={props.item.id} />
         )}
       </Show>
-      <FactSection title="Generation" rows={rows()} />
       <LoraSection title="Models & LoRAs" items={items()} />
+      <Show when={!props.reading && !items().length}>
+        <DetailSection title="Models & LoRAs">
+          <p class="text-sm text-muted">Its post doesn't share its models or LoRAs.</p>
+        </DetailSection>
+      </Show>
       <div class="space-y-2 empty:hidden">
         <InstallMissing versions={[...new Set(missing())]} />
         <WaitingRun id={props.item.id} />
       </div>
+      <FactSection title="Generation" rows={rows()} />
     </>
   );
 }

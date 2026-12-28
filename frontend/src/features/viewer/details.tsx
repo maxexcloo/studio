@@ -6,6 +6,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
+import { useLibraryItems } from "../../queries/library";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
 import { useCloudModels, useModelNameOrId, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -16,6 +17,8 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
+import { usePageHere } from "../browse/page";
+import { isLora, matchInstalledLora } from "../browse/prompt";
 import { openRename } from "../gallery/dialogs";
 import { GALLERIES, showFacet, showFiltered, type Kind } from "../gallery/state";
 import {
@@ -43,11 +46,20 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
+const KINDS: Record<string, string> = {
+  checkpoint: "Checkpoint",
+  model: "Checkpoint",
+  lora: "LoRA",
+};
+
 /** What an import's post or file says made it, beyond its prompt and seed. */
 type Embedded = {
   guidance?: string;
   resources?: {
+    modelId?: number;
+    versionId?: number;
     name?: string;
+    type?: string;
     weight?: number;
     version?: string;
     baseModel?: string;
@@ -65,6 +77,9 @@ function Body(props: { item: StoreMedia }) {
     modelName = useModelNameOrId(),
     cloud = useCloudModels();
   const loraFacts = useLoraFacts();
+  const loraRecords = useLibraryItems(() => "loras");
+  const library = () => ready(loraRecords) ?? [];
+  const pageHere = usePageHere();
   const me = useMe();
   const admin = () => isAdmin(me);
   const p = () => props.item.settings;
@@ -75,11 +90,43 @@ function Body(props: { item: StoreMedia }) {
   const kind = () => props.item.kind as Kind;
   const searchTag = (tag: string) => showFiltered(navigate, kind(), { q: tag });
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
-  const embedded = () => {
+  const source = () => {
     const m = props.item.sourceMetadata as
       | { metadata?: string; model_name?: string; generation?: Embedded }
       | undefined;
     return m?.metadata ? { ...m.generation, tool: m.metadata, model: m.model_name } : undefined;
+  };
+  /** The models and LoRAs an import was made with, each opening its page. */
+  const madeWith = () => {
+    const used = source()?.resources ?? [];
+    const model = source()?.model;
+    // A file names its model apart from its LoRAs.
+    const all =
+      model && !used.some((r) => KINDS[r.type?.toLowerCase() ?? ""] === "Checkpoint")
+        ? [{ name: model, type: "model" }, ...used]
+        : used;
+    return all.flatMap((r: NonNullable<Embedded["resources"]>[number]): LoraFact[] => {
+      if (!r.name) return [];
+      const own =
+        library().find((l) => l.installed && r.versionId && l.source?.versionId === r.versionId) ??
+        (isLora(r.type) ? matchInstalledLora(r.name, library()) : undefined);
+      const page =
+        r.modelId && `https://civitai.com/models/${r.modelId}?modelVersionId=${r.versionId}`;
+      return [
+        {
+          ...(own && loraFacts(own.id)),
+          name: r.name,
+          about: [KINDS[r.type?.toLowerCase() ?? ""], r.version, r.baseModel, own && "Installed"],
+          strength: r.weight || undefined,
+          how: page
+            ? {
+                href: page,
+                open: pageHere(page) ?? (() => void open(page, "_blank", "noreferrer")),
+              }
+            : undefined,
+        },
+      ];
+    });
   };
   // A model's or LoRA's row opens the gallery filtered to it.
   const showIn = (facet: ["model" | "lora", string]): FactLink => ({
@@ -209,6 +256,7 @@ function Body(props: { item: StoreMedia }) {
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
         <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
+      <LoraSection title="Models & LoRAs" items={madeWith()} />
       <Show when={sentDiffers()}>
         <Section
           collapsible
@@ -229,7 +277,7 @@ function Body(props: { item: StoreMedia }) {
         <FactSection title="Generation" rows={generation()} />
       </Show>
       <LoraSection items={loras()} />
-      <Show when={admin() ? embedded() : undefined}>
+      <Show when={admin() ? source() : undefined}>
         {(e) => (
           <>
             <FactSection
@@ -246,17 +294,6 @@ function Body(props: { item: StoreMedia }) {
                 ["Steps", e().steps],
                 ...(e().settings ?? []).map((x): Fact => [x.name, x.value]),
               ]}
-            />
-            <LoraSection
-              title="Made With"
-              items={(e().resources ?? [])
-                .filter((r) => r.name)
-                .map((r) => ({
-                  name: r.name!,
-                  about: [r.version, r.baseModel],
-                  ...loraFacts(r.name!),
-                  strength: r.weight || undefined,
-                }))}
             />
           </>
         )}

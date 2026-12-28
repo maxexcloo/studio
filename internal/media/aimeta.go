@@ -767,14 +767,14 @@ func comfy(graph string) AIMetadata {
 					Strength float64 `json:"strength"`
 				}
 				if json.Unmarshal(node.Inputs[key], &entry) == nil && entry.On && entry.Lora != "" && entry.Lora != "None" {
-					meta.Resources = append(meta.Resources, AIResource{Name: fileTitle(entry.Lora), Type: "lora", Weight: entry.Strength})
+					meta.Resources = append(meta.Resources, AIResource{Name: FileTitle(entry.Lora), Type: "lora", Weight: entry.Strength})
 				}
 			}
 		case strings.Contains(lower, "lora"):
 			name := cmp.Or(setting(node.Inputs["lora_name"]), setting(node.Inputs["lora"]))
 			if name != "" && name != "None" {
 				weight, _ := strconv.ParseFloat(cmp.Or(setting(node.Inputs["strength_model"]), setting(node.Inputs["strength"])), 64)
-				meta.Resources = append(meta.Resources, AIResource{Name: fileTitle(name), Type: "lora", Weight: weight})
+				meta.Resources = append(meta.Resources, AIResource{Name: FileTitle(name), Type: "lora", Weight: weight})
 			}
 		case strings.Contains(node.Class, "Sampler") && node.Inputs["positive"] != nil:
 			if meta.Prompt == "" {
@@ -825,8 +825,8 @@ func comfy(graph string) AIMetadata {
 	return meta
 }
 
-// fileTitle is a model file's name without its folders and extension.
-func fileTitle(name string) string {
+// FileTitle is a model file's name without its folders and extension.
+func FileTitle(name string) string {
 	name = name[strings.LastIndexAny(name, `/\`)+1:]
 	return strings.TrimSuffix(name, ".safetensors")
 }

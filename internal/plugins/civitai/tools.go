@@ -32,7 +32,7 @@ const (
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"civitai": {Title: "Civitai", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["models","model","media","metadata","comments","base_models","liked","follows","pages","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made; comments on a model or media; base_models names the base_model filters; liked lists the liked models, images and videos and their collections; follows the creators followed; pages the saved pages; hidden what the user hid; sync the link to the user's Civitai account."},
+"action":{"enum":["models","model","media","metadata","comments","base_models","liked","follows","pages","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made, with its models and LoRAs; comments on a model or media; base_models names the base_model filters; liked lists the liked models, images and videos and their collections; follows the creators followed; pages the saved pages; hidden what the user hid; sync the link to the user's Civitai account."},
 "id":{"type":"integer","description":"model, metadata and comments: the model or media."},
 "query":{"type":"string","description":"models: words to search for."},
 "kind":{"type":"string","description":"models: model, lora, locon, dora, embedding, controlnet, upscaler, vae or workflow; media: image or video; comments: model or media."},
@@ -580,10 +580,11 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 				shown.Prompt = radiance.Truncate(each.Generation.Prompt, 500)
 				shown.Model = each.Generation.Model
 				if len(each.Generation.Resources) > 0 {
-					for _, r := range s.named(ctx, each.Generation.Resources) {
+					used, _ := s.named(ctx, a, each.Generation.Resources)
+					for _, r := range used {
 						if isLora(r.Type) {
 							shown.LoRAs = append(shown.LoRAs, lookResource{VersionID: r.VersionID, Name: r.Name, BaseModel: r.BaseModel, Weight: r.Weight})
-						} else if shown.Model == "" && (strings.EqualFold(r.Type, "checkpoint") || strings.EqualFold(r.Type, "model")) && r.Name != "" {
+						} else if shown.Model == "" && isCheckpoint(r.Type) && r.Name != "" {
 							shown.Model = r.Name
 							shown.BaseModel = cmp.Or(shown.BaseModel, r.BaseModel)
 						}

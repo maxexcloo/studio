@@ -4,6 +4,7 @@ import { createSignal, flush } from "solid-js";
 
 import { api } from "../../api/client";
 import type {
+  CivitaiGeneration,
   CivitaiItem,
   CivitaiModel as Model,
   CivitaiModelVersion,
@@ -37,6 +38,13 @@ import { cloneLoras } from "./clone-plan";
 /** The image or video the Clone sheet makes again while open. */
 export const [cloning, setCloning] = createSignal<CivitaiItem>();
 
+/** Whether a resource's type, as Civitai or a file names it, is a model. */
+export const isModel = (type?: string) => /^(checkpoint|model)$/i.test(type ?? "");
+
+/** An item with all that is known of how it was made, once read, in place of what its listing says. */
+export const withMade = (item: CivitaiItem, made?: CivitaiGeneration | null): CivitaiItem =>
+  made ? { ...item, generation: made } : item;
+
 /** What the models an item used are asked for by. */
 export const refsOf = (item: CivitaiItem) => {
   const used = item.generation?.resources ?? [];
@@ -67,6 +75,7 @@ type Recipe = { model?: string; loras?: { name: string; strength: number; enable
 
 /** The models an item used, as Civitai names them; null where it couldn't be read. */
 type Used = CivitaiUsedResource[] | null;
+type Full = { item: CivitaiItem; used: Used };
 
 /** Clone, with how many LoRAs it could install. */
 const cloneRow = (item: CivitaiItem, missing?: number): MenuItem => ({
@@ -92,9 +101,8 @@ export function useHandoff(mine: Mine) {
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const make = useMakeMenus();
-  // What items used once read, by what they ask for, which their menus wait for.
-  const [read, setRead] = createSignal<Record<string, Used>>({});
-  const keyOf = (item: CivitaiItem) => JSON.stringify(refsOf(item));
+  // How items were made and the models they used once read, by ID, which their menus wait for.
+  const [read, setRead] = createSignal<Record<number, Full>>({});
   const go = (to: string) => {
     setBrowsing(undefined);
     navigate(to);
@@ -110,7 +118,11 @@ export function useHandoff(mine: Mine) {
     openNarrowed(navigate, kind, () => narrow(kind, { set: run }));
   };
   /** The models an item used, kept for its menus; none where Civitai can't be read. */
-  const load = async (item: CivitaiItem): Promise<Used> => {
+  const load = async (listed: CivitaiItem): Promise<Full> => {
+    const item = await queryClient.fetchQuery(civitaiQueries.metadata(listed.id)).then(
+      (r) => withMade(listed, r.metadata),
+      () => listed,
+    );
     const { versions, hashes } = refsOf(item);
     const used = await (versions.length || hashes.length
       ? queryClient.fetchQuery(civitaiQueries.resources(versions, hashes)).then(
@@ -118,11 +130,12 @@ export function useHandoff(mine: Mine) {
           () => null,
         )
       : []);
-    setRead((all) => ({ ...all, [keyOf(item)]: used }));
-    return used;
+    const full = { item, used };
+    setRead((all) => ({ ...all, [item.id]: full }));
+    return full;
   };
   /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, those LoRAs, and what is left out. */
-  const recipe = (item: CivitaiItem, used: Used) => {
+  const recipe = ({ item, used }: Full) => {
     const made = recipeOf(item, used ?? []);
     const loras = mine.settled() ? cloneLoras(item.generation, used ?? [], mine.loras()) : [];
     const missing = loras.filter((l) => !l.installed).length;
@@ -158,7 +171,7 @@ export function useHandoff(mine: Mine) {
     const matchedIds = new Set(have.map((u) => u.libraryId!));
     // Also match name-only LoRAs (from ComfyUI or <lora:name:weight>) against installed Library LoRAs.
     const namedLoras = (item.generation?.resources ?? [])
-      .filter((r) => !r.versionId && !r.hash && r.name)
+      .filter((r) => !r.versionId && r.name)
       .flatMap((r) => {
         const entry = matchInstalledLora(r.name, mine.loras());
         if (!entry || matchedIds.has(entry.id)) return [];
@@ -190,17 +203,17 @@ export function useHandoff(mine: Mine) {
     busy,
     /** Reads ahead what the item shown used, so a press on its Recreate knows what is missing. */
     readAhead(item?: CivitaiItem) {
-      if (item?.generation?.prompt && read()[keyOf(item)] === undefined) void load(item);
+      if (item?.generation?.prompt && !read()[item.id]) void load(item);
     },
     /** Whether an item that shares its prompt is known to use a LoRA not installed here. */
     lacks(item: CivitaiItem) {
-      const used = read()[keyOf(item)];
-      return !!item.generation?.prompt && used !== undefined && recipe(item, used).missing > 0;
+      const full = read()[item.id];
+      return !!item.generation?.prompt && !!full && recipe(full).missing > 0;
     },
     /** Writes an item's prompt in Composer, on its model and LoRAs where this Studio has them, importing it automatically. */
     async usePrompt(item: CivitaiItem) {
       if (!item.mediaId) void importCivitaiMedia(item.id).catch(() => {});
-      const own = recipe(item, await load(item));
+      const own = recipe(await load(item));
       promptDraft(
         item.kind === "video" ? "video" : "image",
         stripLoraTags(item.generation!.prompt!),
@@ -216,8 +229,8 @@ export function useHandoff(mine: Mine) {
      * one is chosen; Clone leads Recreate's where the item shares its prompt.
      */
     menu(item: CivitaiItem, use: "animate" | "edit" | "recreate"): MenuItem[] {
-      const used = read()[keyOf(item)];
-      const known = used === undefined ? undefined : recipe(item, used);
+      const full = read()[item.id];
+      const known = full && recipe(full);
       const clone: MenuItem[] =
         use === "recreate" && item.generation?.prompt ? [cloneRow(item, known?.missing)] : [];
       if (!known) {
@@ -244,7 +257,7 @@ export function useHandoff(mine: Mine) {
       setBusy(true);
       try {
         // Read first, as carrying it into Composer closes the browser.
-        const own = use === "recreate" ? recipe(item, await load(item)) : undefined;
+        const own = use === "recreate" ? recipe(await load(item)) : undefined;
         if (own?.missing && item.generation?.prompt) return void setCloning(item);
         const saved = await importCivitaiMedia(item.id);
         // An import shows in place, as the item's Imported mark.

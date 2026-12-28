@@ -73,11 +73,15 @@ const TYPE_NAMES: Record<string, string> = {
   TextualInversion: "Embedding",
   Workflows: "Workflow",
   checkpoint: "Checkpoint",
+  controlnet: "ControlNet",
   dora: "DoRA",
+  embed: "Embedding",
   locon: "LyCORIS",
   lora: "LoRA",
   lycoris: "LyCORIS",
   model: "Checkpoint",
+  upscaler: "Upscaler",
+  vae: "VAE",
 };
 export const typeName = (type: string) => TYPE_NAMES[type] ?? type;
 /** A picture's likes and hearts, as its tile counts them. */

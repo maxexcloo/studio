@@ -5,6 +5,7 @@ import {
   browser,
   civitaiPictures,
   civitaiViewer,
+  modelDetails,
   openSource,
   sheet,
   showTab,
@@ -59,4 +60,16 @@ test("Recreate in Composer says which LoRAs it left out and offers Clone @shared
   await expect(page.getByText("1 LoRA isn't installed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clone…", exact: true }).click();
   await expect(sheet(page, "Clone")).toBeVisible();
+});
+
+test("A Civitai image whose post says nothing of its models says so @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page)
+    .locator("[data-tile='media:11']")
+    .getByRole("link", { name: "Image by painter", exact: true })
+    .click();
+  const details = await modelDetails(page);
+  await expect(details.getByText("Its post doesn't share its models or LoRAs.")).toBeVisible();
 });

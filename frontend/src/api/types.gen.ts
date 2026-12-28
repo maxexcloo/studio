@@ -3627,7 +3627,7 @@ export type CivitaiListFormInput = { "name": string; };
 
 export type CivitaiListRenameInput = { "name": string; };
 
-export type CivitaiMediaMetadata = { "metadata": MediaAIMetadata | null; };
+export type CivitaiMediaMetadata = { "metadata": CivitaiGeneration | null; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 
@@ -3651,7 +3651,7 @@ export type CivitaiPageFormInput = { "name": string; "path": string; };
 
 export type CivitaiPageList = { "items": Array<CivitaiSavedPage> | null; };
 
-export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
+export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "modelId"?: number; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
 export type CivitaiResourceList = { "items": Array<CivitaiUsedResource> | null; };
 

@@ -9,12 +9,12 @@ import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useGrowingList } from "../browse/growing-list";
 import { useHides } from "../browse/hides";
-import type { Handoff } from "./civitai-actions";
+import { withMade, type Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import { mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { shownUrl } from "./civitai-options";
-import { Recipe, silent, withFile } from "./civitai-recipe";
+import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 
 export { shownUrl };
@@ -104,17 +104,16 @@ export function CivitaiViewer(props: {
       };
     });
   });
-  // The image shown gives Use Prompt what its file says where its post says nothing.
+  // The item shown gives its actions all that is known of how it was made.
   const [at, setAt] = createSignal(initialStart);
   const current = () => list()[at()];
-  const quiet = () => (current() && silent(current()!) ? current() : undefined);
-  const file = useCivitaiMetadata(
-    () => quiet()?.id ?? 0,
-    () => !!quiet(),
+  const made = useCivitaiMetadata(
+    () => current()?.id ?? 0,
+    () => !!current(),
   );
   const post = useCivitaiPost(() => current()?.postId);
   const read = (i: number) =>
-    i === at() && quiet() ? withFile(list()[i]!, ready(file)?.metadata) : list()[i];
+    i === at() && current() ? withMade(current()!, ready(made)?.metadata) : list()[i];
   createEffect(
     () => read(at()),
     (item) => props.handoff.readAhead(item),
