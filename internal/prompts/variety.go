@@ -72,7 +72,7 @@ var (
 	}}
 )
 
-// Cues are one line of drawn choices for each of n prompts: each axis gives every prompt a
+// Cues are a line of drawn choices for each of n prompts: each axis gives every prompt a
 // different value while any are left.
 func Cues(rng *rand.Rand, n int, axes ...Axis) []string {
 	orders := make([][]int, len(axes))
@@ -85,9 +85,18 @@ func Cues(rng *rand.Rand, n int, axes ...Axis) []string {
 		for j, axis := range axes {
 			parts[j] = axis.Name + ": " + axis.Values[orders[j][i%len(orders[j])]]
 		}
-		out[i] = fmt.Sprintf("%d. %s", i+1, strings.Join(parts, "; "))
+		out[i] = strings.Join(parts, "; ")
 	}
 	return out
+}
+
+// Numbered is lines as a numbered list, for a writer that gives each line one prompt.
+func Numbered(lines []string) string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = fmt.Sprintf("%d. %s", i+1, line)
+	}
+	return strings.Join(out, "\n")
 }
 
 // Sample is up to n of items drawn at random, in their order, so a long list rotates.

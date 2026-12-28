@@ -27,6 +27,10 @@ const avoided = 30
 var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was.`,
 	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
+// closeInstruction is rewriteInstruction for a chat at low Variety, whose prompts stay close.
+var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, unlike any earlier prompt, and keep everything else as written.`,
+	prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
 	prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
@@ -92,9 +96,15 @@ func shared(prompts []string) map[string]bool {
 	return out
 }
 
+// verbatim reports whether two prompts are the same but for case and spacing.
+func verbatim(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
+
 // repeats are the 0-based positions of a generate call's prompts that repeat an earlier prompt or
-// an earlier one in the same call.
-func repeats(before []string, arguments string) []int {
+// an earlier one in the same call. A chat at low Variety asks for prompts close to one another, so
+// only the same words repeat one there.
+func repeats(variety string, before []string, arguments string) []int {
 	look, threshold := shared(before), samePrompt
 	if look != nil {
 		threshold = sameScene
@@ -102,7 +112,7 @@ func repeats(before []string, arguments string) []int {
 	var out []int
 	for i, prompt := range generatePrompts(arguments) {
 		for _, other := range before {
-			if overlap(prompt, other, look) >= threshold {
+			if verbatim(prompt, other) || variety != "low" && overlap(prompt, other, look) >= threshold {
 				out = append(out, i)
 				break
 			}
@@ -124,12 +134,16 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
+	_, unwanted, err := s.writing(ctx, a.ID, "chats")
+	if err != nil {
+		return nil, err
+	}
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
 	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}
-		return ""
+		return unwanted(strings.Join(reply.Prompts, "\n"))
 	})
 	if err != nil {
 		return nil, err

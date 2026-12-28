@@ -94,7 +94,7 @@ func (s services) searchSchema() json.RawMessage {
 "imported":{"type":"boolean","description":"`+importedDesc+`"},
 "uploads":{"type":"boolean","description":"`+uploadsDesc+`"},
 `+comparison+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
-"review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
+"review":{"enum":["pending","reviewed","archived"],"description":"Only items in this review state; archived ones are left out otherwise."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
 "collection":{"type":"string","description":"Only one collection, by name."},

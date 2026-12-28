@@ -15,10 +15,12 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 const recentMotionCount = 10
@@ -142,6 +144,8 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if input.Prompt != "" {
 		return brief, nil
 	}
+	// The words the person typed or picked, which Never doesn't cover.
+	own := []string{input.Instruction, input.Context}
 	theme := input.Theme
 	if theme == "" && input.Instruction != "" {
 		theme = customTheme
@@ -174,6 +178,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, err
 		}
 		brief.Settle(style.Decides())
+		own = append(own, style.Instruction)
 		if input.Instruction != "" {
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
@@ -197,12 +202,12 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if style.Opposes != "" && slices.Contains(kept, style.Opposes) || !style.Suits(video) {
 			continue
 		}
-		kept = append(kept, id)
+		kept, own = append(kept, id), append(own, style.Instruction)
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 		brief.Settle(style.Decides())
 	}
 	// Speech the person asks for themselves outlasts a modifier that rules it out.
-	if own := motion.Named(input.Instruction); own.Speech && !own.Silent {
+	if named := motion.Named(input.Instruction); named.Speech && !named.Silent {
 		brief.Decided.Silent = false
 	}
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
@@ -210,6 +215,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if err != nil {
 			return brief, err
 		}
+		steering = steering.Allowing(own...)
 		brief.Taste = steering.Lines()
 		brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
 		if steering.On && s.Taste.Notes != nil {
@@ -287,6 +293,9 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	ctx = radiance.WithJob(ctx, "motion")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
+	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
+		return taste.Unwanted(item.Prompt, []string{phrase}) != ""
+	})
 	var images []string
 	if s.Media != nil {
 		if m, err := s.model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
@@ -322,8 +331,9 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	return written, err
 }
 
+// wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
 func (s *service) wantedMotion(ctx context.Context, a store.Account, prompt string) error {
-	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Broken == nil {
+	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Broken == nil || prompt == "" || tools.Typed(ctx) {
 		return nil
 	}
 	never, _, err := s.Taste.Broken(ctx, a.ID, h3.Descriptive(prompt))
@@ -370,6 +380,9 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if err != nil {
 		return result, err
 	}
+	if err := s.wantedMotion(ctx, a, input.Prompt); err != nil {
+		return result, err
+	}
 	// A raw prose prompt sent to MiniMax H3 (for example from Chat's animate tool) lacks H3's
 	// required sections and <Picture 1> anchor: route it through the motion writer as a custom
 	// direction so H3 receives its own format, while keeping already-formatted H3 prompts as-is.
@@ -394,11 +407,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if err != nil {
 		return result, err
 	}
-	if input.Prompt != "" {
-		if err := s.wantedMotion(ctx, a, input.Prompt); err != nil {
-			return result, err
-		}
-	} else {
+	if input.Prompt == "" {
 		if _, err := s.model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
@@ -439,10 +448,6 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 				} else {
 					result.Prompts[i].Error = "Studio couldn't write this motion prompt"
 				}
-				return
-			}
-			if err := s.wantedMotion(ctx, a, written.Prompt); err != nil {
-				result.Prompts[i].Error = err.Error()
 				return
 			}
 			result.Prompts[i].Prompt, result.Prompts[i].Writer = written.Prompt, writers.Last()

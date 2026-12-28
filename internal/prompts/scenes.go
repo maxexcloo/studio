@@ -177,13 +177,12 @@ func Scenes(rng *rand.Rand, n int, recent []string, avoid func(string) bool) []S
 	return out
 }
 
-// SceneCues are one numbered line of drawn choices for each scene: its place and activity, and a
+// SceneCues are a line of drawn choices for each scene: its place and activity, and a
 // value of each axis.
 func SceneCues(rng *rand.Rand, scenes []Scene, axes ...Axis) []string {
 	lines := Cues(rng, len(scenes), axes...)
 	for i, scene := range scenes {
-		number, rest, _ := strings.Cut(lines[i], ". ")
-		lines[i] = number + ". " + strings.TrimSuffix(scene.Cue()+"; "+rest, "; ")
+		lines[i] = strings.TrimSuffix(scene.Cue()+"; "+lines[i], "; ")
 	}
 	return lines
 }

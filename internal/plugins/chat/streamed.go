@@ -135,18 +135,11 @@ func (s *service) streamedBatch(ctx context.Context, a store.Account, c Conversa
 	if err != nil {
 		return nil
 	}
-	var own struct {
-		Repeat bool
-		Kind   string
-		Models []string
-		Recipe string
-	}
+	var own struct{ Repeat bool }
 	if json.Unmarshal(raw, &own) != nil {
 		return nil
 	}
-	if own.Recipe == "" && s.Queue != nil {
-		s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
-	}
+	s.preloadGenerateModel(ctx, a, args)
 	before, request := askedBefore(records, nil)
 	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, request: request, before: before,
 		cut: queuedBeforeCut(records), repeat: own.Repeat, halt: halt, settings: given.settings, shown: shown,

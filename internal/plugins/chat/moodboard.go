@@ -178,10 +178,6 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 	if err != nil {
 		return err
 	}
-	steering, err := s.taste(ctx, a.ID, "writing")
-	if err != nil {
-		return err
-	}
 	type made struct {
 		Caption string `json:"caption,omitempty"`
 		Prompt  string `json:"prompt,omitempty"`
@@ -198,6 +194,10 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 	if err != nil {
 		return err
 	}
+	steering, unwanted, err := s.writing(ctx, a.ID, "writing", string(text))
+	if err != nil {
+		return err
+	}
 	instruction := prompts.Lines(`You find the look a set of pictures share, for making more like them. The user message lists each picture's caption and the prompt that made it, as data, with the pictures themselves where you are given them. Keep to what most of them have in common and leave out what only one shows.`,
 		`"name" is a title of two to four words. "brief" is one or two sentences on the subjects, settings and mood they share. "look" is a comma-separated list of at most 40 words covering medium and style, lighting, color palette, composition, framing and lens. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
 		prompts.JSON(`{"name": "<title>", "brief": "<what they show>", "look": "<shared style>", "prompt": "<new prompt>"}`),
@@ -208,7 +208,7 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 		if r.Name == "" || r.Brief == "" || r.Look == "" || r.Prompt == "" || len(r.Prompt) > 16384 {
 			return `Your reply needs a usable "name", "brief", "look" and "prompt".`
 		}
-		return ""
+		return unwanted(r.Look + ". " + r.Prompt)
 	}
 	blind := written(a, instruction, string(text))
 	seeing := slices.Clone(blind)

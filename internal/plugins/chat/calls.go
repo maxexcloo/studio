@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // rerunnable are the tools that queue work, whose calls a person may run again from their card.
@@ -152,7 +153,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 			}
 		}
 		if err == nil && result == nil {
-			result, err = s.runTool(work, a, c, asked, name, tool, args)
+			result, err = s.runTool(tools.WithTyped(work), a, c, asked, name, tool, args)
 		}
 		if err == nil {
 			err = s.save(work, a.ID, c, &saved, Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})

@@ -204,10 +204,10 @@ const closeShare = .2
 // where they are and catch another moment there, as all do where p's brief names their place.
 func rerun(rng *rand.Rand, scene prompts.Scene, p *project) (change string, moved bool) {
 	change = "Keep the subject, their look, the place, and the medium and style, and catch another moment there: a new action and pose, with this light and framing where they suit it. " +
-		strings.TrimPrefix(prompts.Cues(rng, 1, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+		prompts.Cues(rng, 1, prompts.Lighting, prompts.Compositions)[0] + "."
 	if moved = !p.placed() && rng.Float64() >= closeShare; moved {
 		change = "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the place, activity, light and framing with these, choosing another as specific where one clashes with the subject. " +
-			strings.TrimPrefix(prompts.SceneCues(rng, []prompts.Scene{scene}, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+			prompts.SceneCues(rng, []prompts.Scene{scene}, prompts.Lighting, prompts.Compositions)[0] + "."
 	}
 	return change + p.within(), moved
 }

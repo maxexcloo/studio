@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -94,6 +95,32 @@ type Steering struct {
 
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.Phrases() }
+
+// Allowing is the steering without the Never words and tags that own names: what the person typed, or
+// the prompt being changed, stands whatever their taste, which rules only what Studio writes.
+func (s Steering) Allowing(own ...string) Steering {
+	s.Never.Refs = slices.DeleteFunc(slices.Clone(s.Never.Refs), func(r Ref) bool {
+		return (r.Kind == "words" || r.Kind == "tags") &&
+			slices.ContainsFunc(own, func(text string) bool { return Mentions(h3.Descriptive(text), r.ID) })
+	})
+	return s
+}
+
+// Unwanted is why a prompt Studio wrote must be written again, naming the words and tags of never
+// it includes, or "".
+func Unwanted(prompt string, never []string) string {
+	prompt = h3.Descriptive(prompt)
+	var named []string
+	for _, phrase := range never {
+		if Mentions(prompt, phrase) {
+			named = append(named, `"`+phrase+`"`)
+		}
+	}
+	if len(named) == 0 {
+		return ""
+	}
+	return "Your prompt includes " + strings.Join(named, ", ") + ", which the person's taste says never to include; rewrite it without them."
+}
 
 // Complete is a prompt with each word or tag the account always includes that it doesn't name,
 // added at its end; an empty prompt stays empty.

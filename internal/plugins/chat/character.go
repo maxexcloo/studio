@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -52,13 +53,14 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, input ass
 		}
 		text = append(text, "A picture of them: "+description)
 	}
-	instruction := prompts.WriteCharacter
+	instruction, never := prompts.WriteCharacter, []string(nil)
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return assistantDraft{}, err
 		}
-		instruction = prompts.Lines(instruction, prompts.Never(steering.Phrases()))
+		never = steering.Allowing(text...).Phrases()
+		instruction = prompts.Lines(instruction, prompts.Never(never))
 	}
 	messages := written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images
@@ -68,7 +70,11 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, input ass
 		if draft.Text == "" {
 			return `Your reply had no "appearance".`
 		}
-		return ""
+		// Pictures of them show what they show.
+		if len(images) > 0 {
+			return ""
+		}
+		return taste.Unwanted(draft.Text, never)
 	})
 	if err != nil {
 		return assistantDraft{}, err

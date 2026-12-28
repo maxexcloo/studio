@@ -270,7 +270,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	if err != nil {
 		return recreation{}, err
 	}
-	steering, err := s.taste(ctx, a.ID, "writing")
+	steering, unwanted, err := s.writing(ctx, a.ID, "writing", description, item.Title)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -338,7 +338,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if parsed.Prompt = strings.TrimSpace(parsed.Prompt); parsed.Prompt == "" || len(parsed.Prompt) > 16384 {
 			return `Your reply had no usable "prompt".`
 		}
-		return ""
+		return unwanted(parsed.Prompt)
 	}
 	parsed, err := radiance.Write(ctx, written(a, instruction, text), s.askCloud, check)
 	if errors.Is(err, errCloudOut) {

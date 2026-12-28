@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type newMessage struct {
@@ -735,13 +736,6 @@ func (s *service) instruction() string {
 		tasteFirst = "When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. "
 		tasteNote = "Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
 	}
-	browseNote := ""
-	if s.Enabled("civitai") {
-		browseNote += "Civitai tools (civitai, civitai_look, civitai_save, civitai_install) are available for browsing, inspecting, importing and checking/installing LoRAs (installing waits for confirmation). "
-	}
-	if s.Enabled("reddit") {
-		browseNote += "Reddit tools (reddit, reddit_look, reddit_save) are available for browsing, inspecting and importing posts. "
-	}
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
@@ -751,7 +745,6 @@ func (s *service) instruction() string {
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
 		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
 		tasteNote +
-		browseNote +
 		"A generation tool only queues the work: after calling it, briefly report what you queued and with which model (never that it is made or here, without job IDs; conversation cards show progress and results). " +
 		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate). " + prompts.AmericanEnglish
 }
@@ -1369,9 +1362,6 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				var own struct {
 					Repeat bool
 					Scenes int
-					Kind   string
-					Models []string
-					Recipe string
 					DryRun bool `json:"dry_run"`
 				}
 				var unwritten error
@@ -1379,8 +1369,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				ctx, wrote := withWritings(ctx, c.Model)
 				written = wrote
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
-					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
-						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
+					if !own.DryRun {
+						s.preloadGenerateModel(ctx, a, args)
 					}
 					before, request := askedBefore(records[:prior], reply.Calls[:i])
 					cut := queuedBeforeCut(records)
@@ -1443,35 +1433,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	return nil, errToolRounds
 }
 
-// usualModel is the model an account's videos, or else its images, run on where a call names none.
-func (s *service) usualModel(ctx context.Context, a store.Account, kind string) (string, error) {
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return "", err
+// preloadGenerateModel asks Radiance (non-evicting, async) to start loading the local media model a
+// generate call runs on while Chat finishes writing scenes, checking prompts and naming the run.
+func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, args json.RawMessage) {
+	if s.Queue == nil {
+		return
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
-	if err != nil {
-		return "", err
-	}
-	if kind == "video" {
-		return work.For(prefs).VideoModel, nil
-	}
-	return work.For(prefs).ImageModel, nil
-}
-
-// preloadGenerateModel asks Radiance (non-evicting, async) to start loading the target local media
-// model while Chat finishes writing scenes, checking prompts and naming the run.
-func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kind string, models []string) {
-	target := ""
-	if len(models) > 0 {
-		target = strings.TrimSpace(models[0])
-	} else if kind == "" || kind == "image" || kind == "video" {
-		var err error
-		if target, err = s.usualModel(ctx, a, kind); err != nil {
-			return
-		}
-	}
-	if target == "" || radiance.CloudModel(target) {
+	model, err := tools.GenerateModel(ctx, s.Services, a, args)
+	if err != nil || model == "" || radiance.CloudModel(model) {
 		return
 	}
 	base := s.Context
@@ -1481,7 +1450,7 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kin
 	s.wg.Go(func() {
 		pctx, cancel := context.WithTimeout(base, 5*time.Second)
 		defer cancel()
-		s.Queue.Preload(pctx, target)
+		s.Queue.Preload(pctx, model)
 	})
 }
 
@@ -1523,11 +1492,11 @@ type promptCheck struct {
 }
 
 // repeats are the positions of prompts that repeat an earlier one.
-func (p promptCheck) repeats(args string) []int {
+func (p promptCheck) repeats(c Conversation, args string) []int {
 	if p.repeat {
 		return nil
 	}
-	return slices.DeleteFunc(repeats(p.before, args), func(i int) bool { return i < p.from })
+	return slices.DeleteFunc(repeats(c.Variety, p.before, args), func(i int) bool { return i < p.from })
 }
 
 // skeletal are the positions of prompts that open or end like most earlier ones, unless the person
@@ -1548,7 +1517,7 @@ func (p promptCheck) leaning(args string) []int {
 
 // flawed reports whether checked would reword any prompt.
 func (p promptCheck) flawed(c Conversation, args string) bool {
-	return len(p.repeats(args))+len(p.skeletal(c, args))+len(p.leaning(args)) > 0
+	return len(p.repeats(c, args))+len(p.skeletal(c, args))+len(p.leaning(args)) > 0
 }
 
 // checked are a generate call's arguments with prompts that repeat the thread's earlier ones
@@ -1559,8 +1528,12 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	writerModel := s.writerModel(ctx, a, c.Model)
 	list := generatePrompts(string(args))
 	before := append(slices.Clone(check.before), list[:min(check.from, len(list))]...)
-	if same := check.repeats(string(args)); len(same) > 0 {
-		if fresh, err := s.rewritePrompts(ctx, a, writerModel, rewriteInstruction, args, same, before); err == nil {
+	if same := check.repeats(c, string(args)); len(same) > 0 {
+		instruction := rewriteInstruction
+		if c.Variety == "low" {
+			instruction = closeInstruction
+		}
+		if fresh, err := s.rewritePrompts(ctx, a, writerModel, instruction, args, same, before); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args

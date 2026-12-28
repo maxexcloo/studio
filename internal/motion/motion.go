@@ -331,11 +331,8 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
 	add(prompts.Content(b.Explicit))
-	tastes := b.Taste
-	if len(b.Never) > 0 {
-		// Never has a line of its own.
-		tastes = slices.DeleteFunc(slices.Clone(tastes), func(line string) bool { return strings.HasPrefix(line, prompts.NeverLead) })
-	}
+	// Never has a line of its own.
+	tastes := slices.DeleteFunc(slices.Clone(b.Taste), func(line string) bool { return strings.HasPrefix(line, prompts.NeverLead) })
 	add(prompts.Taste(tastes))
 	add(prompts.Never(b.Never))
 	add(prompts.Guide(b.Model, b.guides()))
@@ -561,17 +558,8 @@ func (b Brief) Check(w *Written) string {
 	if text = b.Finish(text); text == "" {
 		return "Your reply had no prompt."
 	}
-	if len(b.Never) > 0 {
-		descriptive := h3.Descriptive(text)
-		var forbidden []string
-		for _, phrase := range b.Never {
-			if taste.Mentions(descriptive, phrase) {
-				forbidden = append(forbidden, `"`+phrase+`"`)
-			}
-		}
-		if len(forbidden) > 0 {
-			return "Your prompt includes " + strings.Join(forbidden, ", ") + ", which the person's taste says never to include; rewrite it without them."
-		}
+	if unwanted := taste.Unwanted(text, b.Never); unwanted != "" {
+		return unwanted
 	}
 	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
 		problems = append(problems, "Your prompt introduces a camera cut, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts.")

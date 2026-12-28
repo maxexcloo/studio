@@ -33,13 +33,13 @@ func (s *service) writeShots(ctx context.Context, a store.Account, brief plugin.
 	if err != nil {
 		return plugin.ShotList{}, err
 	}
-	steering, err := s.taste(ctx, a.ID, "writing")
-	if err != nil {
-		return plugin.ShotList{}, err
-	}
 	people := ""
 	if len(brief.Characters) > 0 {
 		people = "The people it may show. Studio puts their descriptions before each prompt that lists them, so refer to them there by a few words of their look, never by name:\n" + described(brief.Characters)
+	}
+	steering, unwanted, err := s.writing(ctx, a.ID, "writing", brief.Brief, described(brief.Characters))
+	if err != nil {
+		return plugin.ShotList{}, err
 	}
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), prompts.Craft, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
@@ -55,6 +55,9 @@ func (s *service) writeShots(ctx context.Context, a store.Account, brief plugin.
 			t.Prompt, t.Camera = strings.TrimSpace(t.Prompt), strings.TrimSpace(t.Camera)
 			if t.Prompt == "" {
 				return fmt.Sprintf("Shot %d had no \"prompt\".", i+1)
+			}
+			if why := unwanted(t.Prompt); why != "" {
+				return fmt.Sprintf("Shot %d: %s", i+1, why)
 			}
 		}
 		return ""

@@ -191,6 +191,9 @@ func replying(t *testing.T, replies ...string) (*service, store.Account, *[][]ra
 	return s, a, asked
 }
 
+// anything is a check of an account whose Taste never includes nothing.
+func anything(string) string { return "" }
+
 func TestVaryWritesDistinctPrompts(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ change, user, instruction string }{
@@ -252,7 +255,7 @@ func TestVariationsDropNearDuplicates(t *testing.T) {
 	base := "a woman standing on a pier at dusk"
 	got, problem := variations("", base, []string{
 		base + " in a navy wool peacoat", base + " wearing a navy wool peacoat", base + " in a yellow raincoat with rubber boots",
-	})
+	}, anything)
 	if problem != "" || !slices.Equal(got, []string{base + " in a navy wool peacoat", base + " in a yellow raincoat with rubber boots"}) {
 		t.Fatalf("variations = %q, %q", got, problem)
 	}
@@ -273,7 +276,7 @@ func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
 		Label:   "Golden Dusk",
 		Brief:   "Warm backlit harbour glow across wet cobblestones and harbour mist",
 		Request: "Relight the harbour in warm dusk light.",
-	}})
+	}}, anything)
 	if len(got) != 1 || len([]rune(got[0].Brief)) > 34 || strings.HasSuffix(got[0].Brief, "harbo") {
 		t.Fatalf("unexpected brief trim: %+v", got)
 	}

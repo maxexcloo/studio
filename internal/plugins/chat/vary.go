@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"math/rand/v2"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -78,10 +77,10 @@ func directions(rng *rand.Rand, mode changeAction) string {
 	drawn = drawn[:maxSuggestions]
 	rng.Shuffle(len(drawn), func(i, j int) { drawn[i], drawn[j] = drawn[j], drawn[i] })
 	lines := make([]string, 0, maxSuggestions)
-	for i, j := range drawn {
-		lines = append(lines, strconv.Itoa(i+1)+". "+offered[j].text)
+	for _, i := range drawn {
+		lines = append(lines, offered[i].text)
 	}
-	return "\nKinds of change drawn for this set, one idea each, in order; where one cannot apply here, take another kind of your own that no other idea uses:\n" + strings.Join(lines, "\n")
+	return "\nKinds of change drawn for this set, one idea each, in order; where one cannot apply here, take another kind of your own that no other idea uses:\n" + prompts.Numbered(lines)
 }
 
 // seeded is a source of randomness for drawing a writer's choices.

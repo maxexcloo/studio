@@ -68,8 +68,8 @@ func (s *Service) notificationsTool(ctx context.Context, a store.Account, raw js
 	if err != nil || len(args.Changes) == 0 {
 		return prefs, err
 	}
-	if err := json.Unmarshal(args.Changes, &prefs); err != nil {
-		return nil, plugin.ToolError{Message: "Give each notification as true or false"}
+	if err := plugin.Arguments(args.Changes, &prefs); err != nil {
+		return nil, err
 	}
 	return prefs, s.records.setPreferences(ctx, a.ID, prefs)
 }

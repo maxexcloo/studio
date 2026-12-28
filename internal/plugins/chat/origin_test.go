@@ -186,6 +186,11 @@ func TestSuggestedMessagesKnowTheChat(t *testing.T) {
 			t.Errorf("suggested messages weren't given %q:\n%s", want, given)
 		}
 	}
+	// A turn that a later one has replaced asks for none.
+	given, c.Turn = "", "earlier"
+	if s.offerNext(t.Context(), a, c, "Queued a harbour."); given != "" {
+		t.Errorf("a replaced turn asked for messages with %q", given)
+	}
 }
 
 func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
