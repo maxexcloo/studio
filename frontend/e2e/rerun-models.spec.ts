@@ -175,7 +175,7 @@ test("Recreate tries a LoRA, then a model, in three presses and keeps an edit's 
     await page.getByRole("menu").last().getByRole("menuitem", { name: choice }).first().click();
     return (await sent).postDataJSON();
   };
-  expect(await run("Try a LoRA", /^Fixture Adapter/)).toMatchObject({
+  expect(await run("Try a LoRA", /^fixture-adapter/)).toMatchObject({
     model: "fixture-image",
     parentId: made,
     request: { prompt, seed: 4242, references, loras: [{ name: "fixture-adapter" }] },
@@ -206,7 +206,7 @@ test("LoRAs ticked in Edit stay on for the item and leave the account's defaults
   await tile(page, made!).click({ button: "right" });
   await page.getByRole("menuitem", { name: "More in Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: /^LoRAs/ }).click();
-  const row = page.getByRole("menuitemcheckbox", { name: /^Fixture Adapter/ });
+  const row = page.getByRole("menuitemcheckbox", { name: /^fixture-adapter/ });
   await row.click();
   await expect(row).toBeChecked();
   expect(await defaults()).toEqual(before);
