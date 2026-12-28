@@ -34,17 +34,20 @@ test("Fix This marks the fault a person names and repairs only that as a new ver
 
   await fault.fill("The branch is cut short");
   await dialog.getByRole("button", { name: "Find", exact: true }).click();
-  await expect(shows).toHaveValue(/A whole upper branch/);
+  await expect(shows).toHaveValue(/^A whole upper branch.*The trunk continues below/);
   await expect.poll(() => painted(0.25, 0.3)).toBeGreaterThan(0);
   expect(await painted(0.8, 0.8)).toBe(0);
 
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/jobs") && r.method() === "POST");
   await fix.click();
   const job = (await sent).postDataJSON() as {
+    fault: string;
     parentId: number;
-    request: { mask: string; prompt: string };
+    request: { feather: number; mask: string; prompt: string };
   };
   expect(job.parentId).toBe(media);
+  expect(job.fault).toBe("The branch is cut short");
+  expect(job.request.feather).toBeGreaterThan(0);
   expect(job.request.mask).toMatch(/^data:image\/png/);
   expect(job.request.prompt).toMatch(/^A whole upper branch/);
   await expect(dialog).toBeHidden();

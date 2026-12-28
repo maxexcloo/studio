@@ -322,10 +322,10 @@ const ACTIONS: Record<string, string> = {
   "video-edit": "Video Edit",
 };
 
-/** Who asked for a job, when it wasn't the composer: "Dream", or "Chat". */
+/** Who asked for a job, when it wasn't the composer: "Dream", "Chat", or "Fix This · Six fingers". */
 export const origin = (job: StoreJob) =>
   job.origin === "composer"
-    ? ""
+    ? (job.originDetail ?? "")
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
 /** The heading a job of its own sits under: who asked for it. Neighbours share one, so it comes again wherever the list's order returns to them. */

@@ -1,17 +1,19 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { useSubmit } from "../../queries/jobs";
-import { useCloudModels } from "../../queries/models";
+import { useCloudModels, useModels } from "../../queries/models";
 import { OFF } from "../composer/enhance";
 import { askedFor, shortened, stepped } from "../composer/prompt-steps";
 import type { Fix } from "./dialogs";
 import { type Options, useItemChoices } from "./item-jobs";
 import { plain } from "./rerun";
+import { softness } from "./softness";
 
 /** Repairs the masked part of a picture on `model`, which takes a mask, as a new version of it; false when Studio refused it. */
 export function useFix(options: Options) {
   const submit = useSubmit(),
     choices = useItemChoices(),
-    cloud = useCloudModels();
+    cloud = useCloudModels(),
+    models = useModels();
   return (m: StoreMedia, model: string, { prompt, mask, fault }: Fix) =>
     submit
       .mutate({
@@ -20,9 +22,14 @@ export function useFix(options: Options) {
         provider: cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance",
         parentId: m.id,
         action: "edit",
+        fault,
         request: plain({
           prompt,
           mask,
+          // Only a model whose card takes a feather gets one.
+          feather: models.data?.find((x) => x.id === model)?.capabilities.feather
+            ? softness(m)
+            : undefined,
           // The words already say what the place shows, so nothing rewrites them.
           enhance: OFF,
           enhanceAddOns: [],

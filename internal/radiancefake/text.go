@@ -280,7 +280,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			}
 			if strings.Contains(textPart, `{"box": `) {
 				// A fault is in the picture's upper left, but one that names nothing isn't there.
-				parts = []string{`{"box":{"left":100,"top":150,"right":400,"bottom":450},"repair":"A whole upper branch with small green leaves in soft daylight."}`}
+				parts = []string{`{"box":{"left":100,"top":150,"right":400,"bottom":450},"repair":"A whole upper branch with small green leaves in soft daylight","around":"The trunk continues below, with plain sky behind."}`}
 				if strings.Contains(textPart, `What is wrong: "nothing`) {
 					parts = []string{`{"box":null,"repair":""}`}
 				}

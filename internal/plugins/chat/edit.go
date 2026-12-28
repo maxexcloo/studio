@@ -167,6 +167,9 @@ func (s *service) editArea(ctx context.Context, a store.Account, item store.Medi
 	count := int64(max(1, input.Count))
 	in := store.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
 		Settings: store.Settings{Count: &count, References: []store.Reference{{ID: item.ID, Role: "reference"}}}}
+	if s.modelCard(ctx, a, model).Feather {
+		in.Feather = new(softness(item))
+	}
 	if input.LoRAs != nil {
 		in.LoRAs = slices.Clone(*input.LoRAs)
 	} else if model == item.Model {

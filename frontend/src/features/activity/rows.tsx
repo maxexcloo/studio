@@ -37,6 +37,7 @@ import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
+import { originDetailOf } from "../gallery/origins";
 import { useOriginThread } from "../viewer/origin";
 import { JobPromptHistory } from "../viewer/prompt-history";
 import { pauseRun } from "./about";
@@ -202,7 +203,7 @@ export function JobRow(props: {
     typical() &&
     `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
-  const from = () => [job().origin === "dream" ? "" : heading(job()), job().originDetail];
+  const from = () => [job().origin === "dream" ? "" : heading(job()), originDetailOf(job())];
   const originThread = useOriginThread();
   // It opens where it was made, as a run's heading does, from a line of its own.
   const thread = () => {

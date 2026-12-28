@@ -443,7 +443,8 @@ func (b Brief) Source() string {
 		if item.SetNotes != "" {
 			out["setNotes"] = item.SetNotes
 		}
-		if item.OriginDetail != "" {
+		// The composer's names a fault already repaired, which a clip mustn't bring back.
+		if item.OriginDetail != "" && item.Origin != store.OriginComposer {
 			out["originDetail"] = item.OriginDetail
 		}
 		return out

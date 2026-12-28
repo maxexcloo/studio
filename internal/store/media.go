@@ -57,7 +57,7 @@ type Media struct {
 	// project, a comparison or an imported page's URL.
 	OriginRef string `json:"originRef,omitempty"`
 	// OriginDetail names where in its origin the work came from: the chat's title, the MCP client, such as
-	// LibreChat, a site or a subreddit.
+	// LibreChat, a site or a subreddit; for the composer, FixDetail or empty.
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what made the item from its parent, one of Actions.
 	Action  string `json:"action,omitempty"`
