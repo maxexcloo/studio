@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -14,7 +15,7 @@ import (
 )
 
 // Dream's model and LoRA mix: each weighs by its like rate squared over Dream's latest judged results,
-// less its share of Dream's latest images, and exploring favours what Dream has run least.
+// a model's for the GPU time its runs take, less its share of Dream's latest images, and exploring favours what Dream has run least.
 const (
 	judgedResults = 200
 	spreadImages  = 20
@@ -30,6 +31,10 @@ const (
 	// lastClipWeight is the weight left to the model of Dream's last clip, so consecutive clips change model.
 	lastClipWeight = .25
 	runDays        = 30
+	// A model's likes count by the time they take: one twice as quick as the kind's middle model weighs
+	// twice as much, within paceFloor and paceCeiling so a slow one liked far more still leads.
+	paceFloor   = .5
+	paceCeiling = 2.0
 )
 
 // tally is how many of a model's or LoRA's judged results were liked.
@@ -63,6 +68,8 @@ type mix struct {
 	// quality is what each model keeps of its weight for Dream's own checks of its images
 	// (qualityWeights), read only with quality-steering.
 	quality map[string]float64
+	// pace is what each model's weight is multiplied by for how long its runs take (paces).
+	pace map[string]float64
 }
 
 // leaning is how much the person's Taste favours each model and LoRA, by its own references and
@@ -220,8 +227,29 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 	if err := mediaRows.Close(); err != nil {
 		return m, err
 	}
+	seconds, err := modelSeconds(ctx, tx, kind)
+	if err != nil {
+		return m, err
+	}
+	m.pace = paces(seconds)
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=? AND kind=? AND source='explore'`, account, kind).Scan(&m.explored)
 	return m, err
+}
+
+// paces is what each model's weight is multiplied by for its runs' length against the middle one's,
+// so likes weigh per minute of GPU time. A model with no known length, as an untried or a cloud
+// one, has none and keeps its weight.
+func paces(seconds map[string]float64) map[string]float64 {
+	if len(seconds) < 2 {
+		return nil
+	}
+	sorted := slices.Sorted(maps.Values(seconds))
+	middle := (sorted[(len(sorted)-1)/2] + sorted[len(sorted)/2]) / 2
+	out := make(map[string]float64, len(seconds))
+	for model, took := range seconds {
+		out[model] = min(max(paceFloor, middle/took), paceCeiling)
+	}
+	return out
 }
 
 // spread is what a model or LoRA keeps of its weight after its share of the latest images, at
@@ -234,12 +262,18 @@ func (m mix) spread(key string) float64 {
 }
 
 // weight is a model's or LoRA's like rate squared, so a few well liked ones outdraw a long tail,
-// times its spread and the person's leaning, and for a model what its checked images leave it.
+// times its spread and the person's leaning, and for a model what its checked images leave it and
+// how quick its runs are.
 func (m mix) weight(key string) float64 {
 	rate := m.judged[key].rate()
 	w := rate * rate * m.spread(key) * m.lean.of(key)
-	if kept, ok := m.quality[strings.TrimPrefix(key, "model:")]; ok && strings.HasPrefix(key, "model:") {
-		w *= kept
+	if model, ok := strings.CutPrefix(key, "model:"); ok {
+		if kept, ok := m.quality[model]; ok {
+			w *= kept
+		}
+		if pace, ok := m.pace[model]; ok {
+			w *= pace
+		}
 	}
 	return w
 }

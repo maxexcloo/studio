@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 type depthCard struct {
@@ -226,24 +227,11 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
 		t.Fatalf("the liked member should grow a variation card: %+v", pending)
 	}
-	past := func(choice string) []struct {
-		MediaID int64
-		Choice  string
-		Hidden  bool
-	} {
-		return apitest.ReadJSON[struct {
-			Results []struct {
-				MediaID int64
-				Choice  string
-				Hidden  bool
-			}
-		}](t, apitest.Request(t, f, "GET", dreamAPI+"/past?kind=image&choice="+choice, "", nil, 200)).Results
+	discards := func() []store.Media {
+		return apitest.ReadJSON[struct{ Items []store.Media }](t, apitest.Request(t, f, "GET", "/api/media?kind=image&discards=1", "", nil, 200)).Items
 	}
-	if discards := past("discarded"); len(discards) != 1 || discards[0].MediaID != b || !discards[0].Hidden {
-		t.Fatalf("the passed member should list as discarded, ready to keep: %+v", discards)
-	}
-	if all := past(""); len(all) != 2 || all[0].Choice == "" || all[1].Choice == "" {
-		t.Fatalf("Past should list each member with its verdict: %+v", all)
+	if list := discards(); len(list) != 1 || list[0].ID != b || !list[0].Hidden {
+		t.Fatalf("the passed member alone should list as discarded, ready to keep: %+v", list)
 	}
 	apitest.Request(t, f, "POST", fmt.Sprintf("%s/discarded/%d/accept", dreamAPI, b), "", nil, 204).Body.Close()
 	if ids := galleryIDs(t, f); len(ids) != 3 || mediaVerdict(t, f, b) != "neutral" {
@@ -262,7 +250,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 		t.Fatal("a Glitch pass says nothing about taste")
 	}
 	deleted := apitest.ReadJSON[struct{ Deleted int }](t, apitest.Request(t, f, "DELETE", dreamAPI+"/discarded", "", nil, 200))
-	if deleted.Deleted != 2 || len(past("discarded")) != 0 {
+	if deleted.Deleted != 2 || len(discards()) != 0 {
 		t.Fatalf("Delete All should remove both passed members: %+v", deleted)
 	}
 	apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", a), "", nil, 404).Body.Close()

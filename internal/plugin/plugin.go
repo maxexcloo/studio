@@ -265,6 +265,9 @@ type Dream struct {
 	// Unreviewed counts the images Dream made lately that wait for a review, everyone's; nil while
 	// Dream reviews are off.
 	Unreviewed func(ctx context.Context) (int, error)
+	// Discarded narrows a gallery filter to what the account's deck discarded, newest first, each with
+	// why where Dream set it aside itself.
+	Discarded func(ctx context.Context, account int64, f *store.GalleryFilter) error
 }
 
 // Chats is what the Chat plugin offers.

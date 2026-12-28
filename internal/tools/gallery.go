@@ -80,6 +80,10 @@ func (s services) searchSchema() json.RawMessage {
 	for _, band := range store.GallerySizes {
 		sizes = append(sizes, band.ID)
 	}
+	discards := ""
+	if s.enabled("dream") {
+		discards = `"discards":{"type":"boolean","description":"Search what Dream's deck discarded instead of the gallery."},` + "\n"
+	}
 	queryDesc := "Words from prompts, titles and notes."
 	if s.Gallery.FindsSimilar() {
 		queryDesc += " A description, such as a rainy street at night, also finds what looks like it."
@@ -98,7 +102,7 @@ func (s services) searchSchema() json.RawMessage {
 "origins":{"type":"array","items":{`+plugin.Enum(origins...)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Imported items list only when asked for."},
 "imported":{"type":"boolean","description":"`+importedDesc+`"},
 "uploads":{"type":"boolean","description":"`+uploadsDesc+`"},
-`+comparison+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
+`+comparison+discards+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed","archived"],"description":"Only items in this review state; archived ones are left out otherwise."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
@@ -192,6 +196,7 @@ type searchArgs struct {
 	Uploads    bool     `json:"uploads"`
 	Comparison string   `json:"comparison"`
 	Originals  bool     `json:"originals"`
+	Discards   bool     `json:"discards"`
 	View       string   `json:"view"`
 	Sets       bool     `json:"sets"`
 	Similar    []int64  `json:"similar"`
@@ -225,6 +230,17 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	if len(filter.Families) > 0 {
 		library.LoadModelFamilies(ctx, s.Radiance, s.Store).Apply(&filter)
+	}
+	if args.Discards {
+		if !s.enabled("dream") || s.Dream == nil || s.Dream.Discarded == nil {
+			return nil, invalid("discards need the Dream plugin")
+		}
+		if args.Sets || len(args.Similar) > 0 {
+			return nil, invalid("search discards apart from sets and similar")
+		}
+		if err := s.Dream.Discarded(ctx, a.ID, &filter); err != nil {
+			return nil, err
+		}
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
@@ -296,15 +312,7 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	if len(filter.IDs) > 0 {
-		// Similar's matches, which the count doesn't narrow to.
-		var matched []int64
-		matched, err = s.Store.GalleryIDs(ctx, a.ID, filter)
-		result["total"] = len(matched)
-	} else {
-		result["total"], err = s.Store.CountGallery(ctx, a.ID, filter)
-	}
-	if err != nil {
+	if result["total"], err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
 		return nil, err
 	}
 	if len(items) > args.Limit {
@@ -464,6 +472,9 @@ func brief(m store.Media) map[string]any {
 	}
 	if m.Duration > 0 {
 		media["duration"] = m.Duration
+	}
+	if m.Discard != "" {
+		media["discard"] = m.Discard
 	}
 	item := plugin.MediaLinks(m)
 	item["media"] = media
@@ -922,8 +933,8 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 			return nil, err
 		}
 	}
-	if search.View != "" || len(search.Similar) > 0 || search.Sets || search.Cursor != "" {
-		return nil, invalid("save filters only, without view, similar, sets or cursor")
+	if search.View != "" || len(search.Similar) > 0 || search.Sets || search.Discards || search.Cursor != "" {
+		return nil, invalid("save filters only, without view, similar, sets, discards or cursor")
 	}
 	collections, err := s.Store.Collections(ctx, a.ID)
 	if err != nil {

@@ -1,7 +1,7 @@
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
-import { action } from "./helpers";
+import { action, closeFilters, openFilters, pickFilter } from "./helpers";
 import { showCard } from "./helpers-dream";
 
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
@@ -303,6 +303,32 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   expect(undone).toEqual([`${9000 + second}`, `${9000 + first}`]);
 });
 
+/** A gallery item as Discards lists it. */
+const discarded = async (request: APIRequestContext, id: number, discard: string) => ({
+  ...((await (await request.get(`/api/media/${id}`)).json()) as object),
+  discard,
+});
+
+/** Answers Discards with `ids`; returns what each of its reads asked for. */
+async function discards(page: Page, request: APIRequestContext, ids: number[], reason: string) {
+  const asked: URLSearchParams[] = [];
+  const items = await Promise.all(ids.map((id) => discarded(request, id, reason)));
+  await page.route(/\/api\/media\?.*discards=1/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query);
+    // A search finds none of them.
+    const found = query.get("q") ? [] : items;
+    return route.fulfill({ json: { items: found, total: found.length } });
+  });
+  // Their filters offer what the gallery's do.
+  await page.route(/\/api\/gallery\/filters\?.*discards=1/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.delete("discards");
+    return route.continue({ url: url.toString() });
+  });
+  return asked;
+}
+
 test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const prompt = unique("A discarded reed");
   const { results } = await generate(request, { prompt, count: 1 });
@@ -311,25 +337,7 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
     data: { verdict: "hide" },
   });
   expect(disliked.ok()).toBe(true);
-  await page.route("**/api/plugins/dream/past?*", (route) =>
-    route.fulfill({
-      json: {
-        nextCursor: "",
-        results: [
-          {
-            choice: "pass",
-            decidedAt: 1,
-            hidden: false,
-            key: "past-0",
-            kind: "image",
-            mediaId: results[0],
-            prompt,
-            reason: "similar",
-          },
-        ],
-      },
-    }),
-  );
+  const asked = await discards(page, request, results, "similar");
   const kept: string[] = [];
   await page.route("**/api/plugins/dream/discarded/*/accept", (route) => {
     kept.push(route.request().url().split("/").at(-2)!);
@@ -354,6 +362,18 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   await sheet.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveText("AllImagesVideos");
   await page.keyboard.press("Escape");
+  // The gallery's own search and filters narrow the list.
+  if (isPhone(page)) await sheet.getByRole("button", { name: "Search Discards" }).click();
+  const search = sheet.getByRole("textbox", { name: "Search Discards", exact: true });
+  await search.fill("heron");
+  await expect(sheet.getByText("No Matches", { exact: true })).toBeVisible();
+  await search.fill("");
+  await expect(sheet.locator(`a[data-id="${results[0]}"]`)).toBeVisible();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Rating", "Disliked");
+  await expect.poll(() => asked.at(-1)?.get("verdict")).toBe("hide");
+  await panel.getByRole("button", { name: "Use Default", exact: true }).click();
+  await closeFilters(panel);
   await sheet.getByRole("button", { name: "More", exact: true }).first().click();
   await expect(page.getByRole("menuitem", { name: "Delete All", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
@@ -412,38 +432,21 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
 test("Discards stay as the next page of them is read @shared", async ({ page, request }) => {
   const prompt = unique("A paged reed");
   const { results } = await generate(request, { prompt, count: 2 });
-  const discard = (id: number) => ({
-    choice: "pass",
-    decidedAt: 1,
-    hidden: false,
-    key: `past-${id}`,
-    kind: "image",
-    mediaId: id,
-    prompt,
-    reason: "similar",
-  });
-  // The second page waits for the first one's tile, then its item is held.
-  let more!: () => void, answer!: () => void;
-  const wanted = new Promise<void>((resolve) => (more = resolve));
+  const items = await Promise.all(results.map((id) => discarded(request, id, "similar")));
+  // The second page is held until the first one's tile is marked.
+  let answer!: () => void;
   const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/plugins/dream/past?*", async (route) => {
+  await page.route(/\/api\/media\?.*discards=1/, async (route) => {
     const next = new URL(route.request().url()).searchParams.has("cursor");
-    if (next) await wanted;
+    if (next) await held;
     await route.fulfill({
-      json: { nextCursor: next ? "" : "2", results: [discard(results[next ? 1 : 0]!)] },
+      json: { items: [items[next ? 1 : 0]], nextCursor: next ? undefined : "2", total: 2 },
     });
-  });
-  await page.route(/\/api\/media\?id=\d+&id=/, async (route) => {
-    await held;
-    await route.continue();
   });
   await open(page, "/dream-settings/discards");
   const tile = (id: number) => page.getByRole("dialog").locator(`a[data-id="${id}"]`);
   await expect(tile(results[0]!)).toBeVisible();
   await tile(results[0]!).evaluate((el) => el.setAttribute("data-kept", ""));
-  const reading = page.waitForRequest(/\/api\/media\?id=\d+&id=/);
-  more();
-  await reading;
   await expect(page.locator("a[data-kept]")).toBeVisible();
   answer();
   await expect(tile(results[1]!)).toBeVisible();

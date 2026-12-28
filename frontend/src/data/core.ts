@@ -15,6 +15,7 @@ export {
   submitMutation,
   verdictMutation,
 } from "./cache/mutations.ts";
+export { refreshDiscards } from "./cache/media.ts";
 export { queryOptions } from "./cache/options.ts";
 export { keys, queries, queueStatuses, type MediaFilter, type SetFilter } from "./cache/queries.ts";
 export { settingsKeys, settingsQueries } from "./cache/settings.ts";

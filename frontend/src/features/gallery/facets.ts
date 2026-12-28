@@ -5,7 +5,7 @@ import { useFacets } from "../../queries/media";
 import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { listFilter, STORED } from "./filters";
 import { originName } from "./origins";
-import { choices, viewIsOrigin, type Facet, type Kind } from "./state";
+import { choices, viewIsOrigin, type Facet, type Scope } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
@@ -43,7 +43,7 @@ export function useFacetName() {
  * Each facet's values, and the facets that would narrow the list: more than one value, or one chosen.
  * A reader that isn't `wanted` takes what is cached and keeps the counts from being reread for it.
  */
-export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
+export function useShownFacets(kind: () => Scope, wanted?: () => boolean) {
   const facets = useFacets(() => listFilter(kind()), wanted);
   // Only counts that have landed are read, so the filters that need none show without them.
   const data = () => (facets.isSuccess ? facets.data : undefined);

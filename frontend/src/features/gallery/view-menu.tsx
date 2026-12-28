@@ -1,7 +1,8 @@
 import { useNavigate } from "@solidjs/router";
-import { BookmarkPlus, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
+import { BookmarkPlus, Layers, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
+import { api } from "../../api/client";
 import type { StoreCollection, StorePreferences } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
@@ -19,13 +20,26 @@ import { Button } from "../../ui/button";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { byLabel, group } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
-import { narrowed, openView, viewFilters } from "./filters";
-import { hasView, IMPORTED_VIEWS, VIEWS } from "./link";
+import { listToAdd, useAddToProject } from "../browse/add-to-project";
+import { filterOf, narrowed, openView, viewFilters } from "./filters";
+import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "./link";
 import { preloadReview } from "./review-preload";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
-import { choices, choose, setTransient, showAll, type Kind, type Scope } from "./state";
+import { HANDED, useChatAboutThese } from "./selection-menus";
+import {
+  choices,
+  choose,
+  reviewListed,
+  setTransient,
+  showAll,
+  transient,
+  viewIsOrigin,
+  type Kind,
+  type Scope,
+} from "./state";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>
@@ -117,7 +131,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView(),
-    pages = usePageCounts(() => props.kind);
+    pages = usePageCounts(() => props.kind),
+    toProject = useAddToProject(),
+    chatAboutThese = useChatAboutThese();
   const go = (view: string) => {
     setTransient(props.kind, {});
     // Leaving a saved view keeps it as the one Update saves to.
@@ -136,15 +152,17 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     const page = VIEWS.find(([id]) => id === v)?.[0];
     return page ? ready(pages)?.[page] : undefined;
   };
+  const collectionName = () =>
+    ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name;
+  const viewName = () =>
+    c().view.startsWith("collection:")
+      ? (collectionName() ?? "Collection")
+      : (VIEWS.find(([v]) => v === c().view)?.[1] ?? "All");
   const label = () => {
     if (saved()) return saved()!.name;
-    if (c().view.startsWith("collection:"))
-      return (
-        ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name ?? "Collection"
-      );
     // All counts everything; narrowed, it counts only what matches.
     if (c().view === "all" && !c().saved && narrowed(props.kind)) return "Found";
-    return VIEWS.find(([v]) => v === c().view)?.[1] ?? "All";
+    return viewName();
   };
   // A saved view in a collection has its own Rename and Delete in place of the collection's.
   const collection = () =>
@@ -187,6 +205,69 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ...rest(),
     ];
   };
+  // Everything the view lists, as its search and filters leave it, up to the hundred one request reads.
+  const listed = () => {
+    const { jump: _jump, ...narrowing } = transient(props.kind);
+    return api
+      .request("GET /api/media", {
+        query: { ...filterOf(props.kind, c(), narrowing), limit: String(HANDED) },
+      })
+      .then((r) => r.items ?? []);
+  };
+  /** What a review of the list is of: its collection, saved view or view, and its search. */
+  const title = () => {
+    const view = saved()?.name ?? (c().view === "all" ? "" : viewName());
+    const { thread, set, similar } = transient(props.kind);
+    return (
+      [view, c().q.trim() && `“${c().q.trim()}”`].filter(Boolean).join(" · ") ||
+      (thread || set || similar ? "" : "Filtered")
+    );
+  };
+  // What acts on all the view lists. Review has its own row above, and a folded view stands for
+  // more than it lists.
+  const these = (): MenuItem[] => {
+    const inCollection = c().view.startsWith("collection:");
+    const many = (props.count ?? 0) > HANDED,
+      none = !props.count;
+    const capped = (rows: MenuItem[]) =>
+      rows.map((row) =>
+        many || none
+          ? {
+              ...row,
+              disabled: true,
+              items: undefined,
+              description: many ? `Takes up to ${HANDED} items.` : undefined,
+            }
+          : row,
+      );
+    return byLabel([
+      ...(inCollection && props.kind !== "audio"
+        ? capped([
+            ...toProject(listToAdd(collectionName() ?? "", listed)),
+            ...chatAboutThese(props.kind, listed),
+          ])
+        : []),
+      ...(reviewable()
+        ? [
+            {
+              label: "Review These",
+              icon: <Icon of={Layers} />,
+              disabled: none,
+              onSelect: () => reviewListed(props.kind, title()),
+            },
+          ]
+        : []),
+    ]);
+  };
+  const reviewable = () =>
+    hasView("review", props.kind, () => true) &&
+    !["archived", "chats", "comparisons", "review"].includes(c().view) &&
+    !transient(props.kind).ids &&
+    (c().view.startsWith("collection:") ||
+      viewIsOrigin(c()) ||
+      isImportedView(c().view) ||
+      !!c().saved ||
+      narrowed(props.kind));
   const rest = (): MenuItem[] => [
     // One holding only other kinds is left to their pages; an empty one is on every page.
     ...sortedBy(
@@ -206,6 +287,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
+    ...group(these()),
     // Rename, save and update A–Z, then the deletes on their own.
     ...(collection()
       ? [

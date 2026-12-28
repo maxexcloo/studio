@@ -1,18 +1,17 @@
 import { Check, SquareCheck, SquareCheckBig, Trash2, X } from "lucide";
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { documentScroller } from "../../lib/document-scroll";
-import { kept } from "../../lib/entry";
 import { desktop } from "../../lib/viewport";
-import type { DreamKind } from "../../queries/dream";
-import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
-import { useItems } from "../../queries/media";
+import { useAcceptDiscard, useDeleteDiscards } from "../../queries/dream-projects";
+import { useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu, MoreButton } from "../../ui/menu";
@@ -20,22 +19,27 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { ShowMenu } from "../../ui/show-menu";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
+import { FilterChips } from "../gallery/filter-chips";
+import { listFilter, narrowed } from "../gallery/filters";
 import { Grid } from "../gallery/grid";
 import type { Cell } from "../gallery/layout";
 import {
+  clearSelection,
   selecting,
   selection,
   setSelecting,
   setSelection,
   setSelectionMenu,
 } from "../gallery/selection-state";
-import { choices, columnsOf } from "../gallery/state";
+import { choices, choose, clearFilters, columnsOf, filtersChanged } from "../gallery/state";
+import { FilterBody } from "../gallery/toolbar";
+import { useTypedSearch } from "../gallery/typed-search";
 import { DisplayMenu, galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
 import { type Reason, REASONS } from "./verdict";
 
-const KINDS: { value: DreamKind | ""; label: string }[] = [
-  { value: "", label: "All" },
+const KINDS = [
+  { value: "all", label: "All" },
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
 ];
@@ -43,12 +47,13 @@ const KINDS: { value: DreamKind | ""; label: string }[] = [
 const NONE = new Map<number, never>();
 
 /**
- * Settings › Discards: what Dream's deck discarded, in the gallery's grid, each of which can still be
- * kept, and Delete All.
+ * Settings › Discards: what Dream's deck discarded, in the gallery's grid with its search and
+ * filters, each of which can still be kept, and Delete All.
  */
 export function Discards() {
-  const [kind, setKind] = kept<DreamKind | "">("discards:kind", "");
-  const past = usePast(kind, () => "discarded");
+  const c = () => choices("discards");
+  const [text, type] = useTypedSearch(() => "discards");
+  const list = useMediaList(() => listFilter("discards"));
   const accept = useAcceptDiscard();
   const purge = useDeleteDiscards();
   const openViewer = useOpenViewer();
@@ -56,27 +61,35 @@ export function Discards() {
     models = useModels();
   const [confirming, setConfirming] = createSignal(false);
   const [includeUnreviewed, setIncludeUnreviewed] = createSignal(false);
-  const ids = createMemo(() =>
-    past.data.pages.flatMap((p) => p.results ?? []).map((r) => r.mediaId),
+  // What was listed stays until a changed search or filter has its first page.
+  const items = createMemo<StoreMedia[] | undefined>((was) =>
+    list.isSuccess ? list.items() : was,
   );
-  // The discards as the gallery's own items, less any accepted since they were read.
-  const read = useItems(() => (past.isSuccess ? ids() : []));
-  const cells = createMemo((): Cell[] => {
-    const listed = new Set(ids());
-    return (read.data ?? []).filter((m) => listed.has(m.id)).map((item) => ({ item }));
-  });
-  const reasons = createMemo(
-    () =>
-      new Map(
-        past.data.pages
-          .flatMap((p) => p.results ?? [])
-          .flatMap((r) => (r.reason ? [[r.mediaId, REASONS[r.reason as Reason]] as const] : [])),
-      ),
+  const ids = createMemo(() => (items() ?? []).map((m) => m.id));
+  const cells = createMemo((): Cell[] => (items() ?? []).map((item) => ({ item })));
+  /** Whether the list may leave out some of the discards. */
+  const partial = () => c().view !== "all" || narrowed("discards");
+  const empty = () => !!items() && !ids().length && !partial();
+  // Events patch an item without its reason, so one read before stays.
+  const reasons = createMemo<Map<number, string>>(
+    (was) =>
+      new Map([
+        ...(was ?? []),
+        ...(items() ?? []).flatMap((m) =>
+          m.discard ? [[m.id, REASONS[m.discard as Reason]] as const] : [],
+        ),
+      ]),
   );
-  const unreviewedCount = createMemo(() => {
-    const setAside = reasons();
-    return cells().filter((c) => setAside.has(c.item.id) && !c.item.viewedAt).length;
-  });
+  const unreviewedCount = createMemo(
+    () => (items() ?? []).filter((m) => reasons().has(m.id) && !m.viewedAt).length,
+  );
+  // A changed search or filter empties the selection, so nothing off screen is accepted.
+  createEffect(
+    () => JSON.stringify({ ...listFilter("discards"), from: c().date }),
+    (now, was) => {
+      if (was !== undefined && now !== was) clearSelection("discards");
+    },
+  );
   // The layer's section scrolls on desktop and the window on a phone.
   const [grid, setGrid] = createSignal<HTMLElement>();
   const [pane, setPane] = createSignal<HTMLElement>();
@@ -91,7 +104,31 @@ export function Discards() {
       <Toolbar
         noun="Discards"
         start={
-          <ShowMenu value={kind()} options={KINDS} onChange={(v) => setKind(v as DreamKind | "")} />
+          <ShowMenu
+            value={c().view}
+            options={KINDS}
+            onChange={(view) => choose("discards", { view })}
+          />
+        }
+        filters={
+          <FilterPopup
+            active={filtersChanged("discards")}
+            onReset={() => clearFilters("discards", c().q)}
+            class="w-128 outline-none"
+            disabled={empty()}
+          >
+            <Loading fallback={<LoadingState label="Loading Filters" />}>
+              <FilterBody kind="discards" />
+            </Loading>
+          </FilterPopup>
+        }
+        q={text()}
+        onQ={type}
+        searchDisabled={empty()}
+        after={
+          <Show when={desktop()}>
+            <FilterChips kind="discards" inline />
+          </Show>
         }
         tools={<DisplayMenu kind="discards" />}
         select={
@@ -99,7 +136,7 @@ export function Discards() {
             variant="ghost"
             label="Select"
             aria-pressed={selecting("discards") ? "true" : "false"}
-            disabled={!ids().length}
+            disabled={!ids().length && !selecting("discards")}
             onClick={() => setSelecting("discards", !selecting("discards"))}
           >
             <Icon of={SquareCheck} />
@@ -114,7 +151,7 @@ export function Discards() {
                 label: "Delete All",
                 icon: <Icon of={Trash2} />,
                 danger: true,
-                disabled: !ids().length,
+                disabled: !ids().length && !partial(),
                 onSelect: () => {
                   setIncludeUnreviewed(false);
                   setConfirming(true);
@@ -124,7 +161,18 @@ export function Discards() {
           />
         }
       />
-      <Show when={ids().length} fallback={<Empty>No Discards</Empty>}>
+      <Show when={!desktop()}>
+        <FilterChips kind="discards" />
+      </Show>
+      <Show
+        when={ids().length}
+        fallback={
+          // Reading the list waits for its first page, or shows why it failed.
+          <Show when={items() ?? list.data}>
+            <Empty>{partial() ? "No Matches" : "No Discards"}</Empty>
+          </Show>
+        }
+      >
         {/* Tiles reach the layout's media inset, as the gallery's do. */}
         <div ref={setGrid} class="-mx-(--media-text-inset)">
           <Show when={pane()}>
@@ -156,7 +204,7 @@ export function Discards() {
           </Show>
         </div>
       </Show>
-      <More query={past} />
+      <More query={list} />
       <Show when={selecting("discards")}>
         <Selected ids={ids()} onAccept={acceptSelected} />
       </Show>
@@ -169,17 +217,22 @@ export function Discards() {
         onConfirm={() => purge.mutate(includeUnreviewed())}
       >
         <Show
-          when={unreviewedCount() > 0}
+          when={partial() || unreviewedCount() > 0}
           fallback={<p>Discarded results are permanently deleted. Kept ones stay.</p>}
         >
           <div class="space-y-3">
             <p>
+              {partial() && "This deletes every discard, not only those listed. "}
               Reviewed discards are permanently deleted. Kept results and unreviewed results set
               aside by Dream stay.
             </p>
             <SwitchRow
               label="Also Delete Unreviewed"
-              hint={`${unreviewedCount()} set aside by Dream have not been reviewed yet.`}
+              hint={
+                partial()
+                  ? "Deletes those Dream set aside that have not been reviewed yet."
+                  : `${unreviewedCount()} set aside by Dream have not been reviewed yet.`
+              }
               checked={includeUnreviewed()}
               onChange={setIncludeUnreviewed}
             />

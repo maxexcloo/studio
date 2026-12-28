@@ -167,8 +167,8 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		FamilyModels         []string
 		FamilyPrefixes       []string
 	}{account, s.names.Load(), hour, filter, filter.FamilyModels, filter.FamilyPrefixes})
-	// Days moves with the clock, which no revision follows.
-	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
+	// Days moves with the clock, which no revision follows, and the key leaves out IDs.
+	keep := len(filter.IDs) == 0 && filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		out := hit.value
 		// Viewed marks and comparisons move apart from media_revisions, so refresh them live.

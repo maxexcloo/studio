@@ -488,6 +488,24 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 		t.Errorf("Dream should deal an older like in among the new, not after them: %d %v", at, err)
 	}
 
+	// Nor does one busy month crowd out the likes of the months before it.
+	for i := range 10 {
+		add(fmt.Sprintf("starred cove %d", i), "rated", "composer", "star", now-int64(120+30*i)*day, nil)
+	}
+	for i := range 20 * profileReading.older {
+		add(fmt.Sprintf("starred dune %d", i), "rated", "composer", "star", now-60*day, nil)
+	}
+	samples, _, err = s.samples(ctx, a.ID)
+	older := map[string]int{}
+	for _, item := range samples {
+		if words := strings.Fields(item.prompt); len(words) == 3 {
+			older[words[1]]++
+		}
+	}
+	if err != nil || older["cove"] != 10 || older["dune"] < profileReading.older/2 {
+		t.Errorf("every month's likes should be read beside a busy one's: %v %v", older, err)
+	}
+
 	if err := s.forget(ctx, a.ID, false); err != nil {
 		t.Fatal(err)
 	}

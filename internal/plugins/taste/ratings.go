@@ -40,11 +40,13 @@ func scanSample(rows *sql.Rows) (sample, error) {
 
 // Taste reads an account's ratings in two parts: those of the last ratedWithin, sampled evenly
 // once there are more than recent so one busy day can't outweigh the rest, and a steady sample of
-// older likes, so long-held favourites keep counting beside new ones. Each rating weighs the same
+// older likes, so long-held favourites keep counting beside new ones. Older likes are dealt evenly
+// from each olderPeriod that has any, so one busy month can't crowd out the others. Each rating weighs the same
 // either way; the order deals one older like after every olderAfter recent ratings, which
 // Inspiration keeps among prompts liked as much.
 const (
 	ratedWithin = 14 * 24 * time.Hour
+	olderPeriod = 30 * 24 * time.Hour
 	olderAfter  = 3
 )
 
@@ -79,7 +81,9 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			  SELECT c.media_id,r.created_at,c.weight FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			    JOIN media m ON m.id=c.media_id AND m.account_id=?1 WHERE r.account_id=?1),
 			recent AS (SELECT * FROM rated WHERE at>=?3 ORDER BY (id*2654435761)%4294967296 LIMIT ?2),
-			older AS (SELECT * FROM rated WHERE at<?3 AND weight>0 ORDER BY (id*2654435761)%4294967296 LIMIT ?4),
+			older AS (SELECT id,at,weight FROM (
+			  SELECT *,row_number() OVER (PARTITION BY at/?6 ORDER BY (id*2654435761)%4294967296) AS nth FROM rated WHERE at<?3 AND weight>0)
+			  ORDER BY nth,(id*2654435761)%4294967296 LIMIT ?4),
 			picked(id,at,weight,turn) AS (
 			  SELECT id,at,weight,row_number() OVER (ORDER BY at DESC,id DESC) FROM recent
 			  UNION ALL
@@ -87,7 +91,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			SELECT m.id,m.prompt,m.title,m.model,p.at,p.weight,m.kind,m.path,m.width,m.height,
 			       (SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),m.caption,m.tags,m.origin
 			  FROM picked p JOIN media m ON m.id=p.id ORDER BY p.turn`,
-			account, read.recent, time.Now().Add(-ratedWithin).UnixMilli(), read.older, olderAfter)
+			account, read.recent, time.Now().Add(-ratedWithin).UnixMilli(), read.older, olderAfter, olderPeriod.Milliseconds())
 		if err != nil {
 			return err
 		}

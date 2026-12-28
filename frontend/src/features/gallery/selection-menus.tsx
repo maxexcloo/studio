@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { BookmarkX, FolderPlus, ListVideo, Plus } from "lucide";
+import { BookmarkX, FolderPlus, ListVideo, MessageSquare, Plus } from "lucide";
 import { createSignal } from "solid-js";
 
 import type {
@@ -7,9 +7,10 @@ import type {
   StoreCollection,
   StoreMedia,
 } from "../../api/types.gen";
+import { chatAbout, useAskChat } from "../../lib/handover";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
-import { noop } from "../../queries/client";
+import { noop, reportError } from "../../queries/client";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -101,6 +102,27 @@ export function useCompareSelected() {
             }, noop),
         }
       : undefined;
+}
+
+/** The most items a chat or project is handed at once. */
+export const HANDED = 100;
+
+/** Chat About These: opens a chat holding the items themselves, so "all of these" means them. */
+export function useChatAboutThese() {
+  const me = useMe(),
+    askChat = useAskChat();
+  return (kind: Kind, read: () => StoreMedia[] | Promise<StoreMedia[]>): MenuItem[] =>
+    // Audio clips don't attach to chat.
+    kind !== "audio" && hasPlugin(me, "chat")
+      ? [
+          {
+            label: "Chat About These",
+            icon: <Icon of={MessageSquare} />,
+            onSelect: () =>
+              void Promise.resolve(read()).then((items) => askChat(chatAbout(items)), reportError),
+          },
+        ]
+      : [];
 }
 
 /**

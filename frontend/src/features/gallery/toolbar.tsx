@@ -1,5 +1,5 @@
 import { SquareCheck, Upload } from "lucide";
-import { createEffect, createSignal, lazy, Loading, onCleanup, Show, untrack } from "solid-js";
+import { lazy, Loading, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { usePageCounts } from "../../queries/media";
@@ -29,6 +29,7 @@ import {
   type Kind,
   galleryPage,
 } from "./state";
+import { useTypedSearch } from "./typed-search";
 import { DisplayMenu, ViewMenu } from "./view-menu";
 
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
@@ -48,20 +49,7 @@ export function Toolbar(props: {
   const c = () => choices(props.kind);
   const pages = usePageCounts(() => props.kind);
   const saveAs = useSaveViewAs(() => props.kind);
-  const [text, setText] = createSignal(() => c().q);
-  let timer = 0;
-  createEffect(
-    () => c().q,
-    () => clearTimeout(timer),
-  );
-  onCleanup(() => clearTimeout(timer));
-  // Typing stays local; the list follows a moment later.
-  const type = (v: string) => {
-    setText(v);
-    clearTimeout(timer);
-    const kind = props.kind;
-    timer = window.setTimeout(() => choose(kind, { q: v }), 250);
-  };
+  const [text, type] = useTypedSearch(() => props.kind);
   // An empty gallery has nothing to search, sort or select.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
 

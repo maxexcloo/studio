@@ -110,3 +110,62 @@ test("leaving a model's results puts the gallery back, unless its filters were c
   expect(s.narrowedWithEntry("image")).toBe(false);
   expect(s.choices("image")).toMatchObject({ view: "all", family: ["noct"], model: ["moss"] });
 });
+
+test("Review These deals what a collection, search and filters list, and leaving puts both back", () => {
+  steps(
+    () => s.choose("image", { view: "collection:c1", sort: "oldest" }),
+    () => s.choose("image", { q: "weir ", model: ["moss"] }),
+    () => s.reviewListed("image", "Weirs"),
+  );
+  expect(listFilter("image")).toEqual({
+    kind: "image",
+    sort: "newest",
+    collection: "c1",
+    q: "weir",
+    model: ["moss"],
+    review: "pending",
+    verdict: "neutral",
+    viewed: "false",
+  });
+  expect(s.transient("image").within?.title).toBe("Weirs");
+  steps(() => s.unnarrow("image"));
+  expect(s.choices("image")).toMatchObject({ view: "collection:c1", q: "weir ", model: ["moss"] });
+  steps(() => s.choose("image", { view: "review" }));
+  expect(s.choices("image")).toMatchObject({ model: [], viewed: "unviewed", rating: "neutral" });
+});
+
+test("Review These keeps a view's origin and a run it was narrowed to", () => {
+  steps(
+    () => s.choose("image", { view: "dream" }),
+    () => s.reviewListed("image", "Dream"),
+  );
+  expect(listFilter("image")).toMatchObject({ origin: ["dream"], review: "pending" });
+  steps(
+    () => s.unnarrow("image"),
+    () => s.narrow("image", { thread: chat }),
+    () => s.choose("image", { family: ["krea"] }),
+    () => s.reviewListed("image", ""),
+  );
+  expect(listFilter("image")).toMatchObject({
+    origin: ["chat"],
+    "origin-ref": "c1",
+    family: ["krea"],
+    review: "pending",
+  });
+});
+
+test("Discards list one kind or both through the gallery's search and filters", () => {
+  steps(() => s.choose("discards", { view: "all" }));
+  expect(listFilter("discards")).toEqual({ discards: "1", sort: "newest" });
+  steps(
+    () => s.choose("discards", { view: "video" }),
+    () => s.choose("discards", { q: "weir", model: ["moss"] }),
+  );
+  expect(listFilter("discards")).toEqual({
+    discards: "1",
+    kind: "video",
+    sort: "newest",
+    q: "weir",
+    model: ["moss"],
+  });
+});

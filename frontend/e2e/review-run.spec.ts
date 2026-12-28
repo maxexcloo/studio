@@ -156,3 +156,20 @@ test("A reply's More lists each run the chat model named @shared", async ({ page
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByRole("button", { name: `Run: ${night}`, exact: true })).toBeVisible();
 });
+
+test("Review These deals what a search lists, and Back returns to it @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A searched estuary");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  await generate(request, { prompt: unique("Another estuary") });
+  await open(page, "/images");
+  await (await searchFor(page, prompt, 2)).press("Enter");
+  await viewButton(page).click();
+  await pick(page, "Review These");
+  await left(page, 2);
+  await page.goBack();
+  for (const id of ids) await expect(tile(page, id)).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *, .page-view[data-hidden] *)")).toHaveCount(2);
+});

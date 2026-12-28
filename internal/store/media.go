@@ -75,6 +75,8 @@ type Media struct {
 	RunTime int64 `json:"runTime,omitempty"`
 	// Stack is how many of its run's or chat's items a folded list's item stands for.
 	Stack int `json:"stack,omitempty"`
+	// Discard is why Dream set the item aside by itself, similar or glitch, set only as Discards lists it.
+	Discard string `json:"discard,omitempty"`
 	// UpscaleID is the upscaled copy shown in this item's place: the latest its upscale jobs made
 	// unless another was picked, and none when the original was.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`

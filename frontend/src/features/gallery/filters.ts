@@ -18,6 +18,7 @@ import {
   type Facet,
   type Kind,
   type Length,
+  type Scope,
   type Transient,
 } from "./state";
 
@@ -63,26 +64,31 @@ const seedOf = (c: Choices) =>
   c.sort === "shuffle" ? c.seed : c.sort === "best" ? `${c.seed}.${LOADED}` : undefined;
 
 /** The choices as list query parameters, as the data layer builds them. */
-export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
-  const collection = c.view.startsWith("collection:") ? c.view.slice(11) : undefined;
+export function filterOf(scope: Scope, c: Choices, t: Transient = {}): MediaFilter {
+  const discards = scope === "discards";
+  const kind = !discards ? scope : c.view === "all" ? undefined : c.view;
+  // Review narrowed to what a view listed keeps to that view.
+  const view = t.within?.view ?? c.view;
+  const collection = view.startsWith("collection:") ? view.slice(11) : undefined;
   const f: MediaFilter = {
     kind,
+    discards: discards ? "1" : undefined,
     sort: c.sort,
     seed: seedOf(c),
-    q: c.view === "review" ? undefined : c.q.trim() || undefined,
+    q: (c.view === "review" ? t.within?.q : c.q.trim()) || undefined,
     collection,
     review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,
     // Imported and Uploads narrow by Origin among what they hold.
-    imported: c.view === "imported" && !t.thread ? "1" : undefined,
-    uploads: c.view === "uploads" && !t.thread ? "1" : undefined,
+    imported: view === "imported" && !t.thread ? "1" : undefined,
+    uploads: view === "uploads" && !t.thread ? "1" : undefined,
     origin: t.thread
       ? t.thread.origin
-      : viewIsOrigin(c)
-        ? [c.view]
+      : viewIsOrigin({ view })
+        ? [view]
         : c.origin.length
           ? c.origin
           : undefined,
-    verdict: c.view === "liked" ? "star" : c.view === "disliked" ? "hide" : c.rating || undefined,
+    verdict: view === "liked" ? "star" : view === "disliked" ? "hide" : c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
     originals: c.originals ? "1" : undefined,
@@ -111,7 +117,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
 }
 
 /** The list query for the gallery as it stands: its choices and any narrowing. */
-export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transient(kind));
+export const listFilter = (kind: Scope) => filterOf(kind, choices(kind), transient(kind));
 
 /**
  * What the search describes but its words don't find, closest first, among what the other filters
@@ -151,7 +157,7 @@ export const activeCount = (c: Choices) =>
   (c.length !== "any" ? 1 : 0);
 
 /** Whether filters, a search, or a run, thread, link or Similar narrow the list. */
-export const narrowed = (kind: Kind) =>
+export const narrowed = (kind: Scope) =>
   !!activeCount(choices(kind)) || !!choices(kind).q.trim() || narrowedWithEntry(kind);
 
 /** The current view, filters and sort in a saved view's stored form; Review, a deck, is never saved. */

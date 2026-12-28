@@ -89,8 +89,9 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account store.Accoun
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
 	default:
-		f, err := a.parseGallery(r.Context(), mediaQueryOf(query).filterQuery)
-		if err != nil {
+		f, err := a.parseGallery(r.Context(), owner, mediaQueryOf(query).filterQuery)
+		// Discards page by place in their list, which the archive's paging by time can't follow.
+		if err != nil || len(f.IDs) > 0 {
 			plugin.Problem(w, 400, "Invalid gallery filter")
 			return
 		}

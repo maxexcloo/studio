@@ -3,7 +3,6 @@ import {
   Download,
   Ellipsis,
   LayoutDashboard,
-  MessageSquare,
   type IconNode,
   SquareCheckBig,
   Trash2,
@@ -12,7 +11,6 @@ import {
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { chatAbout, useAskChat } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
 import { useShownItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -31,8 +29,10 @@ import {
   animateDefault,
   animateItems,
   editItems,
+  HANDED,
   recreateItems,
   upscaleItems,
+  useChatAboutThese,
   useCollectionItems,
   useCompareSelected,
 } from "./selection-menus";
@@ -49,7 +49,7 @@ const icon = (of: IconNode) => <Icon of={of} />;
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
   const me = useMe();
-  const askChat = useAskChat();
+  const chatAboutThese = useChatAboutThese();
   const { media, run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
@@ -81,17 +81,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
   const sel = () => ({ picked: picked(), actions, keep });
-  // Chat gets the items themselves, so "all of these" means them; audio clips don't attach to chat.
   const chatItems = (): MenuItem[] =>
-    props.kind !== "audio" && hasPlugin(me, "chat") && picked().length <= 100
-      ? [
-          {
-            label: "Chat About These",
-            icon: icon(MessageSquare),
-            onSelect: () => askChat(chatAbout(picked())),
-          },
-        ]
-      : [];
+    picked().length <= HANDED ? chatAboutThese(props.kind, picked) : [];
   const boardItems = (): MenuItem[] =>
     props.kind === "image" &&
     picked().length >= BOARD.min &&

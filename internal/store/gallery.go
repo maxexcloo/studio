@@ -74,6 +74,8 @@ type GalleryFilter struct {
 	IDs []int64 `json:"-"`
 	// Chosen says the caller asked for IDs by name: they list even hidden, disliked, archived or uploaded, as Chat's and Dream's results are.
 	Chosen bool `json:"-"`
+	// Discards says why Dream set aside those of IDs it did itself, for each to carry as its Discard.
+	Discards map[int64]string `json:"-"`
 }
 
 // GallerySize is a long-edge band; its upper bound is inclusive.
@@ -134,6 +136,9 @@ const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdi
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	items, err := s.gallery(ctx, account, filter, cursor, limit)
+	for i, m := range items {
+		items[i].Discard = filter.Discards[m.ID]
+	}
 	if err != nil || !filter.Folded && !filter.Chats && !filter.Comparisons {
 		return items, err
 	}
@@ -304,11 +309,6 @@ func (s *Store) galleryPage(ctx context.Context, clause string, args []any, orde
 // GalleryIDs lists every item the filter matches, in no order, such as for selecting them all.
 func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFilter) ([]int64, error) {
 	where, args := galleryWhere(account, filter)
-	if len(filter.IDs) > 0 {
-		ids, _ := json.Marshal(filter.IDs)
-		where = append(where, "id IN (SELECT value FROM json_each(?))")
-		args = append(args, string(ids))
-	}
 	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
 	if err != nil {
 		return nil, err
@@ -419,6 +419,10 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
 		args = append(args, values...)
+	}
+	if len(filter.IDs) > 0 {
+		ids, _ := json.Marshal(filter.IDs)
+		add("media.id IN (SELECT value FROM json_each(?))", string(ids))
 	}
 	anyOf := func(values []string, clause func(string) string) {
 		if len(values) == 0 {

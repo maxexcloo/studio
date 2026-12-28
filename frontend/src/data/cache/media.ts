@@ -56,8 +56,16 @@ const SERVER_ONLY = [
 const chronological = (filter: MediaFilter) =>
   !filter.sort || filter.sort === "newest" || filter.sort === "oldest";
 
+/** Rereads the lists and filter counts of what Dream's deck discarded, as only the server knows which are. */
+export function refreshDiscards(client: QueryClient) {
+  for (const key of [keys.mediaLists, keys.facetLists])
+    for (const { queryKey } of queriesUnder(client, key))
+      if ((queryKey[1] as MediaFilter | undefined)?.discards) refreshSoon(client, queryKey, true);
+}
+
 /** Whether the item belongs in a list with this filter, or undefined when only the server knows. */
 function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
+  if (filter.discards) return item.hidden ? undefined : false;
   const from = instant(filter.from);
   const until = instant(filter.until);
   const models = [filter.model ?? []].flat();

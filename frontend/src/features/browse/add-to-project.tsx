@@ -25,6 +25,8 @@ export type ToAdd = {
   /** Gallery images, whose shared look writes the brief once there are enough. */
   images?: number[];
   sources: (project: { tryOff?: boolean }) => Promise<DreamSourceInputInput[]>;
+  /** The gallery items it stands for, where only a pick reads them, as a whole collection's. */
+  read?: () => Promise<StoreMedia[]>;
 };
 
 /** Gallery items to add to a project. */
@@ -41,6 +43,14 @@ export const galleryToAdd = (items: StoreMedia[]): ToAdd => ({
         media: [m.id],
       })),
     ),
+});
+
+/** A list of gallery items to add to a project, read once one is picked; `title` names a new project. */
+export const listToAdd = (title: string, read: () => Promise<StoreMedia[]>): ToAdd => ({
+  title,
+  prompts: [],
+  sources: async (project) => galleryToAdd(await read()).sources(project),
+  read,
 });
 
 /** Adds what a pick holds to a project, then offers to open it. */
@@ -97,7 +107,9 @@ export function useAddToProject() {
   const create = (what: ToAdd) =>
     openNewProject({
       draft: writes() ? plainDraft() : plainDraft(what.title.slice(0, 100), what.title),
-      write: writes() ? () => briefOf(what) : undefined,
+      write: writes()
+        ? async () => briefOf(what.read ? galleryToAdd(await what.read()) : what)
+        : undefined,
       onCreated: (p) => void add(p, what),
     });
   return (what: ToAdd): MenuItem[] =>

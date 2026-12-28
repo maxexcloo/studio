@@ -23,9 +23,8 @@ type pastResult struct {
 }
 
 type pastQuery struct {
-	Kind   string `json:"-" query:"kind"`
-	Choice string `json:"-" query:"choice"`
-	Cursor string `json:"-" query:"cursor"`
+	Kind   string
+	Cursor string
 }
 
 type pastPage struct {
@@ -33,14 +32,10 @@ type pastPage struct {
 	NextCursor string       `json:"nextCursor"`
 }
 
-// past is Dream › Past: decided results of one kind or of both, newest first, all, kept (kept or
-// liked) or discarded.
+// past is what the dream tool lists of Discards, of one kind or of both, newest first.
 func (s *service) past(ctx context.Context, a store.Account, in pastQuery) (pastPage, error) {
 	if in.Kind != "" && in.Kind != "image" && in.Kind != "video" {
 		return pastPage{}, plugin.ToolError{Message: "Choose image or video"}
-	}
-	if in.Choice != "" && in.Choice != "kept" && in.Choice != "discarded" {
-		return pastPage{}, plugin.ToolError{Message: "Choose kept or discarded"}
 	}
 	const limit = 50
 	results := []pastResult{}
@@ -48,12 +43,12 @@ func (s *service) past(ctx context.Context, a store.Account, in pastQuery) (past
 		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt,reason) AS (
 			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt,iif(c.decided_by='dream' AND m.choice='pass',c.pass_reason,'')
 			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
-			WHERE c.account_id=?1 AND (?2='' OR c.kind=?2) AND c.status='decided' AND m.choice!=''
+			WHERE c.account_id=?1 AND (?2='' OR c.kind=?2) AND c.status='decided' AND m.choice='pass'
 		)
 		SELECT p.key,p.media,x.kind,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden,p.reason
 		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND (?2='' OR x.kind=?2) AND x.deleted_at IS NULL
-		WHERE (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
-		ORDER BY p.key DESC LIMIT ?5`, a.ID, in.Kind, in.Choice, in.Cursor, limit+1)
+		WHERE ?3='' OR p.key<?3
+		ORDER BY p.key DESC LIMIT ?4`, a.ID, in.Kind, in.Cursor, limit+1)
 		if err != nil {
 			return err
 		}
@@ -69,4 +64,30 @@ func (s *service) past(ctx context.Context, a store.Account, in pastQuery) (past
 		out.Results, out.NextCursor = results[:limit], results[limit-1].Key
 	}
 	return out, err
+}
+
+// discarded narrows a gallery filter to the discards still held, those decided last first.
+func (s *service) discarded(ctx context.Context, account int64, f *store.GalleryFilter) error {
+	f.IDs, f.Chosen, f.Discards = nil, true, map[int64]string{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT x.id,iif(c.decided_by='dream',c.pass_reason,'') FROM dream_cards c
+			JOIN dream_members m ON m.card_id=c.id JOIN media x ON x.id=m.media_id AND x.account_id=c.account_id AND x.deleted_at IS NULL
+			WHERE c.account_id=? AND c.status='decided' AND m.choice='pass' ORDER BY c.id DESC,x.id DESC`, account)
+		if err != nil {
+			return err
+		}
+		f.IDs, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
+			var reason string
+			if err = rows.Scan(&id, &reason); reason != "" {
+				f.Discards[id] = reason
+			}
+			return id, err
+		})
+		return err
+	})
+	if len(f.IDs) == 0 {
+		// No IDs would list everything; this one lists nothing.
+		f.IDs = []int64{0}
+	}
+	return err
 }

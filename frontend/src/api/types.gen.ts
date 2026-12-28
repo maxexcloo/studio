@@ -659,7 +659,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/export": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "except"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "query"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "upTo"?: string; "uploads"?: string; "upscaled"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "discards"?: string; "except"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "query"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "upTo"?: string; "uploads"?: string; "upscaled"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Blob;
@@ -667,7 +667,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/filters": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: StoreGalleryFacets;
@@ -683,7 +683,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/tags": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "search"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "search"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StoreFacetValue> | null;
@@ -691,7 +691,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/timeline": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "period"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "timeZone"?: string; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "period"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "timeZone"?: string; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StoreGalleryPeriod> | null;
@@ -907,7 +907,7 @@ export interface StudioRoutes {
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "meaning"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "meaning"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiMediaPage;
@@ -1289,14 +1289,6 @@ export interface StudioRoutes {
     response: DreamMorning;
     transport: "json";
   };
-  "GET /api/plugins/dream/past": {
-    params: Record<string, never>;
-    query: { "choice"?: string; "cursor"?: string; "kind"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: DreamPastPage;
-    transport: "json";
-  };
   "GET /api/plugins/dream/projects": {
     params: Record<string, never>;
     query: { "archived"?: string; };
@@ -1619,7 +1611,7 @@ export interface StudioRoutes {
   };
   "GET /api/sets": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "character"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "discards"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreGallerySet> | null; "nextCursor"?: string; };
@@ -3779,10 +3771,6 @@ export type DreamModelQuality = { "adherence": number; "anatomy": number; "artef
 
 export type DreamMorning = { "builtAt": number; "cards": Array<DreamCard> | null; "learnt": Array<DreamLesson> | null; "unliked": Array<DreamUnlikedModel> | null; };
 
-export type DreamPastPage = { "nextCursor": string; "results": Array<DreamPastResult> | null; };
-
-export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; "reason"?: string; };
-
 export type DreamPausedState = { "paused": boolean; };
 
 export type DreamPersonal = { "characters": boolean; "draftFirst": boolean; "exploration": string; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; };
@@ -4367,7 +4355,7 @@ export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array
 
 export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
-export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "discard"?: string; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreModelLoading = { "model": string; };
 

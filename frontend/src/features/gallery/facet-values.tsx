@@ -18,7 +18,7 @@ import { SearchField } from "../../ui/text-field";
 import { TITLES, useFacetName } from "./facets";
 import { listFilter } from "./filters";
 import { joined, type Joined } from "./joined";
-import { choices, choose, type Facet, type Kind } from "./state";
+import { choices, choose, type Facet, type Scope } from "./state";
 
 // A facet with more values than this is long: searchable, most used first, its first screenful shown
 // (the chosen, then the most used) until Show All or a search mounts the rest.
@@ -69,7 +69,7 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
  * at the end, open while one is chosen or a search finds one.
  */
 export function FacetValues(props: {
-  kind: Kind;
+  kind: Scope;
   facet: Facet;
   values: StoreFacetValue[];
   more?: boolean;

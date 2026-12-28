@@ -12,7 +12,7 @@ import { FacetValues } from "./facet-values";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { isImportedView } from "./link";
-import { choices, choose, viewIsRating, type Choices, type Kind } from "./state";
+import { choices, choose, viewIsRating, type Choices, type Scope } from "./state";
 
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -28,7 +28,7 @@ const present = (
 };
 
 /** Every filter with its choices in view at once, applied as picked; nothing to open first. */
-export function FilterBody(props: { kind: Kind }) {
+export function FilterBody(props: { kind: Scope }) {
   const c = () => choices(props.kind);
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
@@ -60,7 +60,7 @@ export function FilterBody(props: { kind: Kind }) {
     );
     const lengthValue = c().length === "any" ? "" : c().length;
     const lengthOptions =
-      props.kind === "video"
+      props.kind === "video" || (props.kind === "discards" && c().view === "video")
         ? present(
             Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label })),
             data.lengths,

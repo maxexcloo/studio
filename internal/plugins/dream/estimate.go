@@ -139,18 +139,45 @@ func (s *service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 	return limits, accounts, nil
 }
 
+// timedRuns picks Dream's own finished runs of a kind since a time, whose length runSeconds and
+// modelSeconds average.
+const timedRuns = `FROM jobs WHERE origin='dream' AND NOT ` + store.UpgradeJobSQL + ` AND kind=?
+	AND provider='radiance' AND status='done' AND updated_at-started_at BETWEEN 1 AND 3599999 AND created_at>=?`
+
+const averageSeconds = `coalesce(avg(updated_at-started_at),0)/1000.0`
+
+func timedSince() int64 { return time.Now().AddDate(0, 0, -estimateDays).UnixMilli() }
+
 // runSeconds is what one of Dream's runs of a kind took on average lately, 0 with too few to tell.
 func (s *service) runSeconds(ctx context.Context, kind string) (float64, error) {
 	var n int
 	var seconds float64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT count(*),coalesce(avg(updated_at-started_at),0)/1000.0 FROM jobs WHERE origin='dream' AND NOT `+store.UpgradeJobSQL+` AND kind=?
-			AND provider='radiance' AND status='done' AND updated_at-started_at<3600000 AND created_at>=?`, kind, time.Now().AddDate(0, 0, -estimateDays).UnixMilli()).Scan(&n, &seconds)
+		return tx.QueryRowContext(ctx, "SELECT count(*),"+averageSeconds+" "+timedRuns, kind, timedSince()).Scan(&n, &seconds)
 	})
 	if n < estimateAfter {
 		seconds = 0
 	}
 	return seconds, err
+}
+
+// modelSeconds is the same for each model of a kind, leaving out those with too few runs to tell.
+func modelSeconds(ctx context.Context, tx *sql.Tx, kind string) (map[string]float64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT model,"+averageSeconds+" "+timedRuns+" GROUP BY model HAVING count(*)>=?", kind, timedSince(), estimateAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]float64{}
+	for rows.Next() {
+		var model string
+		var seconds float64
+		if err := rows.Scan(&model, &seconds); err != nil {
+			return nil, err
+		}
+		out[model] = seconds
+	}
+	return out, rows.Err()
 }
 
 // spanOf is how long a day's hours last.

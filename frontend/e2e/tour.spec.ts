@@ -471,22 +471,12 @@ const SCREENS: Screen[] = [
   [
     "dream-settings-discards",
     async (c) => {
-      await c.page.route("**/api/plugins/dream/past?*", (route) =>
-        route.fulfill({
-          json: {
-            nextCursor: "",
-            results: c.seeded.media.map((mediaId, i) => ({
-              choice: "pass",
-              decidedAt: 1,
-              hidden: true,
-              key: `past-${i}`,
-              kind: "image",
-              mediaId,
-              prompt: "A tour discard",
-            })),
-          },
-        }),
-      );
+      // The gallery's own items stand in for discards.
+      await c.page.route(/\/api\/media\?.*discards=1/, (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.delete("discards");
+        return route.continue({ url: url.toString() });
+      });
       await at(c.page, "/dream-settings/discards", (p) =>
         p.getByRole("dialog").locator("a[data-id]"),
       );
