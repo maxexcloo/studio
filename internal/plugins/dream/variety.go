@@ -13,12 +13,12 @@ import (
 )
 
 // shared are an axis's values as options of equal share, but twice the share for each of heavier.
-func shared(axis prompts.Axis, heavier ...string) []option[string] {
-	out := make([]option[string], len(axis.Values))
+func shared(axis prompts.Axis, heavier ...string) []prompts.Option[string] {
+	out := make([]prompts.Option[string], len(axis.Values))
 	for i, v := range axis.Values {
-		out[i] = option[string]{v, 1}
+		out[i] = prompts.Option[string]{Value: v, Share: 1}
 		if slices.Contains(heavier, v) {
-			out[i].share = 2
+			out[i].Share = 2
 		}
 	}
 	return out
@@ -26,9 +26,9 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 
 // mediaOptions builds weighted media choices from the first n entries of prompts.Media.Values,
 // keeping photograph and cinematic film still weighted higher than secondary formats.
-func mediaOptions(n int) []option[string] {
+func mediaOptions(n int) []prompts.Option[string] {
 	n = min(n, len(prompts.Media.Values))
-	out := make([]option[string], n)
+	out := make([]prompts.Option[string], n)
 	for i, v := range prompts.Media.Values[:n] {
 		share := 1.0
 		switch i {
@@ -37,7 +37,7 @@ func mediaOptions(n int) []option[string] {
 		case 1:
 			share = 2
 		}
-		out[i] = option[string]{v, share}
+		out[i] = prompts.Option[string]{Value: v, Share: share}
 	}
 	return out
 }
@@ -47,7 +47,7 @@ func mediaOptions(n int) []option[string] {
 var baseMedia = mediaOptions(8)
 
 // lists are what a new image idea draws its look from, by the part they fill.
-var lists = map[string][]option[string]{
+var lists = map[string][]prompts.Option[string]{
 	"framing":    shared(prompts.Compositions),
 	"expression": shared(prompts.Expressions),
 	"gaze":       shared(prompts.Gazes),
@@ -57,13 +57,13 @@ var lists = map[string][]option[string]{
 	"medium":     shared(prompts.Media, "a photograph"),
 	"subject":    shared(prompts.Subjects),
 	"twist": {
-		{"an impossible change of scale", 1},
-		{"an object made of an unexpected material", 1},
-		{"two different worlds meeting in one place", 1},
-		{"an everyday moment from an unusual viewpoint", 1},
-		{"nature behaving impossibly", 1},
-		{"an animal or creature doing a human job", 1},
-		{"a familiar place in another era", 1},
+		{Value: "an impossible change of scale", Share: 1},
+		{Value: "an object made of an unexpected material", Share: 1},
+		{Value: "two different worlds meeting in one place", Share: 1},
+		{Value: "an everyday moment from an unusual viewpoint", Share: 1},
+		{Value: "nature behaving impossibly", Share: 1},
+		{Value: "an animal or creature doing a human job", Share: 1},
+		{Value: "a familiar place in another era", Share: 1},
 	},
 }
 
@@ -124,13 +124,13 @@ func actionFixesFace(action string) bool {
 func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exploratory, liked bool, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
-	drawFrom := func(id string, options []option[string], into *string) {
+	drawFrom := func(id string, options []prompts.Option[string], into *string) {
 		if err != nil {
 			return
 		}
 		if len(avoid) > 0 {
-			options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
-				return excluded(o.value, avoid)
+			options = slices.DeleteFunc(slices.Clone(options), func(o prompts.Option[string]) bool {
+				return excluded(o.Value, avoid)
 			})
 			if len(options) == 0 {
 				return
@@ -227,7 +227,7 @@ func (p *project) within() string {
 // ideas with that part, other than the last one's, its share scaled by its like rate over the
 // latest liked or passed ideas; an accepted idea counts for neither. It is "" where there is none to
 // draw.
-func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], rng *rand.Rand) (string, error) {
+func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []prompts.Option[string], rng *rand.Rand) (string, error) {
 	if len(options) == 0 {
 		return "", nil
 	}
@@ -258,16 +258,16 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 		return "", err
 	}
 	if len(recent) > 0 && len(options) > 1 {
-		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == recent[0] })
+		options = slices.DeleteFunc(slices.Clone(options), func(o prompts.Option[string]) bool { return o.Value == recent[0] })
 	}
 	// Drop options liked poorly once enough judged ideas back them, unless all do.
-	if good := slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
-		t := rates[o.value]
+	if good := slices.DeleteFunc(slices.Clone(options), func(o prompts.Option[string]) bool {
+		t := rates[o.Value]
 		return t.total >= 5 && float64(t.liked)/float64(t.total) < 0.25
 	}); len(good) > 0 {
 		options = good
 	}
-	return balanced(options, recent, func(v string) float64 {
+	return prompts.Balanced(options, recent, func(v string) float64 {
 		r := rates[v].rate()
 		return r * r
 	}, rng), nil

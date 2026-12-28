@@ -988,6 +988,10 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 type clipWriting struct {
 	opening, closing int64
 	theme            string
+	// decided are the parts of the clip the theme and modifier settle, and talk says they ask for
+	// people to speak.
+	decided motion.Parts
+	talk    bool
 	// modifier is an Animate modifier's instruction the clip tries, folded into its motion.
 	modifier string
 	taste    []string
@@ -1032,7 +1036,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded, Explicit: w.explicit}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Decided: w.decided, Talk: w.talk, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded, Avoided: w.avoided, Explicit: w.explicit}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}
@@ -1057,16 +1061,6 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 				brief.OfferedLoRAs = append(brief.OfferedLoRAs, l.Name)
 			}
 		}
-	}
-	// A new clip or continuation takes a plan that varies it from Dream's latest; a project's theme
-	// decides its own clips.
-	if w.theme == "" {
-		plans, prompts, err := s.recentClips(ctx, a.ID)
-		if err != nil {
-			slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
-		}
-		plan := nextPlan(plans, cmp.Or(brief.Seconds, 5), w.opening != 0, cards[in.Model].Audio, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
-		brief.Plan, brief.Recent = &plan, prompts
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
@@ -1115,6 +1109,13 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			}
 		}
 	}
+	// The plan varies the clip from Dream's latest in every part its theme leaves open.
+	plans, recent, err := s.recentClips(ctx, a.ID)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
+	}
+	brief.Recent = recent
+	brief.Direct(plans, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
 	// takes the rest of the tries, so the clip still gets its motion.
 	seeing := true
@@ -1267,9 +1268,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		return ""
 	}
 	targetFamily, sourceFamily := familyOf(in.Model), familyOf(sourceModel)
-	needsH3 := targetFamily == motion.H3Family && !strings.Contains(c.Prompt, "integrated_multimodal_description:")
-	leavesH3 := targetFamily != motion.H3Family && strings.Contains(c.Prompt, "integrated_multimodal_description:")
-	if !needsH3 && !leavesH3 && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+	if motion.Adapted(c.Prompt, targetFamily) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
 		return
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
@@ -1277,39 +1276,14 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
 	capabilities, _ := library.Capabilities(ctx, s.Store, models)
-	theme := c.Prompt
-	if strings.Contains(c.Prompt, "[Shot 2]") {
-		theme += " multiple shots"
-	}
-	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Theme: theme, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
+	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &store.Media{Kind: "image"}
 	}
 	if slices.Contains(in.Roles, "end") {
 		brief.Closing = &store.Media{Kind: "image"}
 	}
-	goal := "Rewrite this video prompt for the video model " + in.Model + " in its required format. Keep the exact same subject, action, mood, camera move, and sound; change only the format and structure to fit this model."
-	if targetFamily == motion.H3Family {
-		closing := ""
-		if brief.Closing != nil {
-			closing = " and ending on <Picture 2>"
-		}
-		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (starting with [Shot 1], referencing <Picture 1> when there is a first frame" + closing + "), overall_soundscape:, and non_diegetic_music: (N/A unless the source asks for music). Studio adds H3's first-frame line itself, so don't write it."
-	} else {
-		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
-	}
-	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(in.Model, guides))
-	user := prompts.Lines("Prompt: "+c.Prompt, prompts.Never(never))
-	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *motion.Written) string {
-		if problem := brief.Check(written); problem != "" {
-			return problem
-		}
-		if targetFamily != motion.H3Family && (h3.Descriptive(written.Prompt) != written.Prompt || strings.Contains(written.Prompt, "<Picture ")) {
-			return "Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph."
-		}
-		return ""
-	})
+	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
 	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's remaster adapter failed; keeping original prompt", "model", in.Model, "error", err)
@@ -1324,7 +1298,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 func (s *service) recentClips(ctx context.Context, account int64) (plans []motion.Plan, prompts []string, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT prompt,coalesce(inputs->'motion','') FROM dream_cards WHERE account_id=? AND kind='video'
-			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, account, planHistory)
+			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, account, motion.PlanHistory)
 		if err != nil {
 			return err
 		}

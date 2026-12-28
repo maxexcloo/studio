@@ -220,7 +220,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return card{}, err
 		}
 	}
-	var modifiers []string
+	var modifiers []library.Template
 	if kind == "video" {
 		if modifiers, err = s.modifiers(ctx, a); err != nil {
 			return card{}, err
@@ -471,8 +471,8 @@ type builder struct {
 	names     map[string]string
 	available int
 	prompts   []taste.Liked
-	// modifiers are the instructions of the Animate modifiers the account ticked.
-	modifiers []string
+	// modifiers are the Animate modifiers the account ticked.
+	modifiers []library.Template
 	catalogue map[string][]string
 	// listed is the catalogue with the LoRAs only a recipe may bring, such as speed ones.
 	listed    map[string][]string
@@ -1486,18 +1486,18 @@ func (b builder) extend(target int) (card, error) {
 // modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
 const modifierShare = .25
 
-// modifiers are the instructions of the Animate modifiers the account ticked, skipping slow-motion
+// modifiers are the Animate modifiers the account ticked, skipping slow-motion
 // so Dream clips keep natural real-time pacing unless slow motion is explicitly asked for.
-func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, error) {
+func (s *service) modifiers(ctx context.Context, a store.Account) ([]library.Template, error) {
 	p, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
 		return nil, err
 	}
 	styles, err := library.Templates(ctx, s.Store, a, "animate")
-	var out []string
+	var out []library.Template
 	for _, t := range styles {
 		if t.Modifier && t.ID != "animate:slow-motion" && slices.Contains(*p.Modifiers, t.ID) {
-			out = append(out, t.Instruction)
+			out = append(out, t)
 		}
 	}
 	return out, err
@@ -1554,9 +1554,12 @@ func (b builder) animated(limit int) (card, error) {
 			c.ProjectID = &p.ID
 		}
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
+		c.clip.decided, c.clip.talk = theme.Decides()
 		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
 		if theme.Instruction == "" && len(b.modifiers) > 0 && b.rng.Float64() < modifierShare {
-			c.clip.modifier = b.modifiers[b.rng.IntN(len(b.modifiers))]
+			modifier := b.modifiers[b.rng.IntN(len(b.modifiers))]
+			c.clip.modifier = modifier.Instruction
+			c.clip.decided, c.clip.talk = modifier.Decides()
 		}
 		in := inputs{SourceID: source.id, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}

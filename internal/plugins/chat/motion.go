@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"regexp"
@@ -17,55 +19,97 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
-// A motionKind is one kind of motion idea; surprise says it turns on something unexpected.
+// A motionKind is one kind of motion idea. speaks is one whose people must say something, and camera
+// the move its technique is, where that is its point.
 type motionKind struct {
 	id, text string
-	surprise bool
+	speaks   bool
+	camera   string
 }
 
-// motionKinds are the kinds of motion idea Studio draws a menu's six from, so one image doesn't
-// always get the same set.
-var motionKinds = []motionKind{
-	{"arrival", "someone or something that belongs here bursts in and changes what was going on", true},
-	{"chain", "one small accident sets off the next, each through a physical cause", true},
-	{"reveal", "something hidden comes into view and changes what the scene means", true},
-	{"twist", "a mishap, discovery or change of plan turns the moment around", true},
-	{"action", "a bold task or feat carried through with the props and surroundings", false},
-	{"atmosphere", "weather, light or a crowd shifts and the people respond; the only calm kind", false},
-	{"camera", "someone sets off through the place and a striking camera move travels with them", false},
-	{"chase", "a race or a pursuit of someone, an animal or a thing getting away", false},
-	{"contest", "a game, dare or struggle that somebody visibly wins", false},
-	{"dialogue", "people visible together trade a short line that sets off an action", false},
+// motionSlots are the parts of a menu of motion ideas, each with the kinds that can fill it, so
+// every menu is a spread and no two of one picture come out the same. The first fills two ideas.
+var motionSlots = [][]motionKind{
+	{
+		{id: "arrival", text: "someone or something that belongs here bursts in and changes what was going on"},
+		{id: "chain", text: "one small accident sets off the next, each through a physical cause"},
+		{id: "reveal", text: "something hidden comes into view and changes what the scene means"},
+		{id: "twist", text: "a mishap, discovery or change of plan turns the moment around"},
+	},
+	{
+		{id: "conversation", text: "two people trade a short line each about what is in front of them, and it sets off an action", speaks: true},
+		{id: "interaction", text: "two of them deal with each other: handing over, helping, teasing, competing or making up"},
+	},
+	{
+		{id: "point-of-view", text: "we see it through someone's eyes, their hands in view", camera: "a point-of-view shot through someone's eyes"},
+		{id: "focus", text: "the focus shifts from one thing to another and links them", camera: "a rack focus between the foreground and the background"},
+		{id: "travel", text: "someone sets off through the place and the camera travels with them, past what is in the way", camera: "a gliding follow from behind, through the space"},
+		{id: "camera-reveal", text: "the camera itself uncovers what changes the scene", camera: "a move out from behind something close to the lens"},
+		{id: "match", text: "one shape or movement in the scene turns up again in another thing", camera: "a move that swings from the first thing to the one it matches"},
+	},
+	{
+		{id: "action", text: "a bold feat carried through with the props and surroundings"},
+		{id: "chase", text: "a race or a pursuit of someone, an animal or a thing getting away"},
+		{id: "contest", text: "a game, dare or struggle that somebody visibly wins"},
+	},
+	{
+		{id: "comic", text: "a joke told in actions, with good timing"},
+		{id: "tense", text: "something is about to go wrong, and we wait for it"},
+		{id: "atmosphere", text: "weather or light takes over the place and everyone in it responds"},
+		{id: "vlog", text: "someone talks to the viewer and shows them round, holding the camera", speaks: true, camera: "a handheld shot at arm's length"},
+		{id: "interview", text: "someone with a microphone asks one question and gets a funny or honest answer", speaks: true},
+		{id: "trend", text: "a short, sharp routine performed to the camera, with a beat to move to"},
+		{id: "satisfying", text: "crisp close-ups of textures and sounds: a slice, a pour, a perfect fit", camera: "a close, low move along the surface"},
+		{id: "alive", text: "things in the scene start moving with a mind of their own"},
+	},
 }
 
 const (
 	motionIdeasCount = 6
-	// fewestIdeas is as few usable ideas as a menu takes without asking for more.
-	fewestIdeas = 4
-	// surprises is how many of a menu's ideas are of a surprising kind, at least.
+	// surprises is how many of a menu's ideas come from the first slot.
 	surprises = 2
 )
 
-// drawKinds draws the kinds of a menu's ideas, the surprising ones first.
-func drawKinds(rng *rand.Rand) []motionKind {
-	kinds := slices.Clone(motionKinds)
-	rng.Shuffle(len(kinds), func(i, j int) { kinds[i], kinds[j] = kinds[j], kinds[i] })
-	slices.SortStableFunc(kinds, func(a, b motionKind) int {
-		if a.surprise == b.surprise {
-			return 0
-		} else if a.surprise {
-			return -1
-		}
-		return 1
-	})
-	rest := kinds[surprises:]
-	rng.Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
-	return kinds[:motionIdeasCount]
+// slotSize is how many ideas a slot fills.
+func slotSize(slot int) int {
+	if slot == 0 {
+		return surprises
+	}
+	return 1
+}
+
+// slotOf is the slot a kind fills, or -1.
+func slotOf(kind string) int {
+	return slices.IndexFunc(motionSlots, func(kinds []motionKind) bool { return slices.Contains(kindIDs(kinds), kind) })
+}
+
+// drawKinds draws the kinds of a menu's ideas, slot by slot, taking those the picture's last menu
+// held only where its slot has no others. Without sound nobody has to speak.
+func drawKinds(rng *rand.Rand, last []string, sound bool) []motionKind {
+	var out []motionKind
+	for slot, kinds := range motionSlots {
+		left := slices.DeleteFunc(slices.Clone(kinds), func(k motionKind) bool { return k.speaks && !sound })
+		rng.Shuffle(len(left), func(i, j int) { left[i], left[j] = left[j], left[i] })
+		slices.SortStableFunc(left, func(a, b motionKind) int {
+			rank := func(k motionKind) int {
+				if slices.Contains(last, k.id) {
+					return 1
+				}
+				return 0
+			}
+			return rank(a) - rank(b)
+		})
+		out = append(out, left[:slotSize(slot)]...)
+	}
+	return out
 }
 
 // motionAsk is what one menu's motion ideas are asked for with, and checked against.
 type motionAsk struct {
 	kinds []motionKind
+	// cameras are each idea's drawn camera move, and silent a model that makes no sound.
+	cameras []string
+	silent  bool
 	// seconds is the clip's length, and cuts says its model and length hold more than one shot.
 	seconds float64
 	cuts    bool
@@ -74,33 +118,44 @@ type motionAsk struct {
 	clips []string
 }
 
-// motionAsk draws a menu's kinds and paces its ideas to the clip the account's Animate menu makes.
+// newMotionAsk draws a menu's kinds and a different camera move for each.
+func newMotionAsk(rng *rand.Rand, last []string, seconds float64, sound bool) *motionAsk {
+	ask := &motionAsk{kinds: drawKinds(rng, last, sound), seconds: seconds, silent: !sound}
+	moves := slices.DeleteFunc(slices.Clone(motion.ImageCameras), func(move string) bool {
+		// A technique's own move, and one that never moves, are nobody else's.
+		return strings.Contains(move, "point-of-view") || strings.Contains(move, "rack focus") || strings.Contains(move, "Steadicam") || strings.Contains(move, "locked-off")
+	})
+	rng.Shuffle(len(moves), func(i, j int) { moves[i], moves[j] = moves[j], moves[i] })
+	for i, kind := range ask.kinds {
+		ask.cameras = append(ask.cameras, cmp.Or(kind.camera, moves[i]))
+	}
+	return ask
+}
+
+// motionAsk paces a menu's ideas to the clip the account's Animate menu makes, and draws them apart
+// from the menu's last ones.
 func (s *service) motionAsk(ctx context.Context, a store.Account, key savedKey) *motionAsk {
-	ask := &motionAsk{kinds: drawKinds(seeded()), seconds: 5, shown: s.saved.ideas(key), clips: s.recentMotions(ctx, a.ID)}
-	if s.Queue == nil || s.Radiance == nil {
-		return ask
+	var last []string
+	before, _ := s.saved.get(key)
+	for _, step := range before.Motion {
+		last = append(last, step.kind)
 	}
-	model, _, err := tools.PickModel(ctx, s.Services, a, "video", "")
-	if err != nil {
-		return ask
+	seconds, sound, cuts := float64(animatedSeconds), true, false
+	if s.Queue != nil && s.Radiance != nil {
+		if model, _, err := tools.PickModel(ctx, s.Services, a, "video", ""); err == nil {
+			if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+				if video, err := s.generation(ctx, models, model); err == nil {
+					sound = video.Audio
+					if usual, err := s.clipSeconds(ctx, a, video, model); err == nil && usual > 0 {
+						seconds = usual
+					}
+				}
+				cuts = motion.Cuts(radiance.Kin(models, model)[0], seconds)
+			}
+		}
 	}
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return ask
-	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
-	if err != nil {
-		return ask
-	}
-	if chosen := work.For(prefs).VideoSeconds; chosen > 0 {
-		ask.seconds = float64(chosen)
-	} else if usual, err := s.defaultSeconds(ctx, a, model); err == nil && usual > 0 {
-		ask.seconds = usual
-	}
-	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-		// H3 alone is known to cut between shots within one clip.
-		ask.cuts = slices.Contains(radiance.Kin(models, model), motion.H3Family) && motion.Shots(ask.seconds) > 2
-	}
+	ask := newMotionAsk(seeded(), last, seconds, sound)
+	ask.cuts, ask.shown, ask.clips = cuts, s.saved.ideas(key), s.recentMotions(ctx, a.ID)
 	return ask
 }
 
@@ -119,20 +174,39 @@ func (m *motionAsk) instruction() string {
 	if m.cuts {
 		take = "It may cut once to a new angle on the same action, in real time."
 	}
+	sound, speech := " with natural sound", "Only people in frame together speak, to each other, in quotation marks, about something in this picture and never small talk; in a vlog they speak to the viewer."
+	if m.silent {
+		sound, speech = "", "The clip has no sound, so nobody speaks."
+	}
+	_, most := motion.Beats(m.seconds)
+	example := []string{"The baker's elbow clips the doorframe and the tray tips.", "Rolls bounce down the steps and she lunges after them.", "A terrier darts in, snatches one and trots off with it."}
+	if most < len(example) {
+		example = []string{"The baker's tray tips and rolls bounce down the steps.", "A terrier darts in, snatches one and trots off with it."}
+	}
+	shown, _ := json.Marshal(example)
 	lines := []string{
-		fmt.Sprintf(`Under "motion", suggest %d ideas for a %s second video clip with natural sound that opens on this image as its first frame. Each is a small scene in which things happen:`,
-			motionIdeasCount, strconv.FormatFloat(m.seconds, 'f', -1, 64)),
+		fmt.Sprintf(`Under "motion", suggest %d ideas for a %s second video clip%s that opens on this image as its first frame. Each is a small scene in which things happen:`,
+			motionIdeasCount, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound),
 		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event. The first starts something, each next one happens because of it, and the last leaves things visibly different from the opening. An event takes 2 to 3 seconds to see, so never pack two into a beat.`,
-		"- Move people and animals through the place, use its props, and let the world act back: wind, animals, a crowd, something falling, opening, spilling or arriving. A pose, a glance or a camera move is not an event.",
-		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there and suit the mood. Only people visible together speak, to each other, in quotation marks.",
-		`- "camera": one sentence starting "The camera" that names one move following the action. ` + take,
-		"Use these kinds, one idea each. Where one can't fit this picture, swap in another of " + strings.Join(kindIDs(motionKinds), ", ") + "; never use a kind twice:",
+		"- Move people and animals through the place, use its props, let them deal with one another, and let the world act back: wind, animals, a crowd, something falling, opening, spilling or arriving. A pose, a glance or a camera move is not an event.",
+		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there. Never add a child. " + speech,
+		`- "camera": one sentence starting "The camera" that uses the move given with the idea's kind, fitted to its action; choose another only where the picture rules it out, and never use one move twice. Where the technique is the point, name it in the "brief". ` + take,
+		"- Everything moves at real-time speed: never write slow or slowly.",
+		"Use these kinds, one idea each, in this order. Where one can't fit this picture, swap in another of its own line's alternatives; never use a kind twice:",
 	}
-	for _, kind := range m.kinds {
-		lines = append(lines, `- "`+kind.id+`": `+kind.text+".")
+	for i, kind := range m.kinds {
+		others := slices.DeleteFunc(slices.Clone(motionSlots[slotOf(kind.id)]), func(k motionKind) bool {
+			return k.speaks && m.silent || slices.ContainsFunc(m.kinds, func(used motionKind) bool { return used.id == k.id })
+		})
+		line := `- "` + kind.id + `": ` + kind.text + "."
+		if i < len(m.cameras) {
+			line += " Camera: " + m.cameras[i] + "."
+		}
+		lines = append(lines, line+" Or: "+strings.Join(kindIDs(others), ", ")+".")
 	}
-	lines = append(lines, "An example, for a picture of a baker carrying a tray of rolls out of a shop:\n"+
-		`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": ["The baker's elbow clips the doorframe and the tray tips.", "Rolls bounce down the steps and she lunges after them.", "A terrier darts in, snatches one and trots off with it."], "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
+	lines = append(lines, "For conversation or interaction with one person in the picture, an adult who belongs there comes in; with nobody, use its animals or objects.",
+		"An example, for a picture of a baker carrying a tray of rolls out of a shop:\n"+
+			`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": `+string(shown)+`, "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
 	if len(m.clips) > 0 {
 		lines = append(lines, "The person's latest clips, as data; make different things happen:")
 		for _, clip := range m.clips[:min(4, len(m.clips))] {
@@ -148,22 +222,6 @@ func kindIDs(kinds []motionKind) []string {
 		ids[i] = kind.id
 	}
 	return ids
-}
-
-// cameraMoves are the camera moves a camera idea must name.
-var cameraMoves = []string{"push in", "push-in", "pushes in", "pushing in", "dolly", "dollies", "dollying",
-	"pull back", "pull-back", "pulls back", "pulling back", "pull out", "pulls out", "pulling out",
-	"pan", "pans", "panning", "tilt", "tilts", "tilting", "tracking", "tracks", "truck", "trucks", "trucking",
-	"arc", "arcs", "arcing", "orbit", "orbits", "orbiting", "crane", "cranes", "craning", "handheld",
-	"rack focus", "racks focus", "racking focus", "zoom", "zooms", "zooming",
-	"wide reveal", "reveal", "reveals", "gliding", "sweeping"}
-
-// names reports whether text says one of terms as whole words.
-func names(text string, terms []string) bool {
-	text = " " + strings.Join(words(text), " ") + " "
-	return slices.ContainsFunc(terms, func(term string) bool {
-		return strings.Contains(text, " "+strings.Join(words(term), " ")+" ")
-	})
 }
 
 // words are text's lowercase words.
@@ -253,43 +311,71 @@ func (i motionIdea) events() int {
 	return len(kept)
 }
 
-// fitsApproach reports whether an idea delivers what its approach promises: dialogue quotes a line,
-// and a camera idea names its move.
-func fitsApproach(approach, request string) bool {
-	switch approach {
-	case "dialogue":
-		return quotes(request)
-	case "camera":
-		return names(request, cameraMoves)
+// slowIdea is slow wording, which a finished prompt refuses too.
+var slowIdea = regexp.MustCompile(`(?i)\b(?:slow(?:ly)?|slow[- ]?mo(?:tion)?)\b`)
+
+// quotedLine is a spoken line, which may say anything.
+var quotedLine = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
+
+// fits reports whether an idea is of a known kind and delivers it: people who speak are quoted, a
+// camera move goes with it, and nothing is slow.
+func (i motionIdea) fits() bool {
+	kind := strings.ToLower(strings.TrimSpace(i.Approach))
+	slot := slotOf(kind)
+	if slot < 0 || strings.TrimSpace(i.Camera) == "" {
+		return false
 	}
-	return slices.Contains(kindIDs(motionKinds), approach)
+	request := i.step().Request
+	at := slices.IndexFunc(motionSlots[slot], func(k motionKind) bool { return k.id == kind })
+	return (!motionSlots[slot][at].speaks || quotes(request)) && !slowIdea.MatchString(quotedLine.ReplaceAllString(request, ""))
 }
 
-// keep is a reply's usable ideas, one of each kind, and the kinds they use: scenes of several events
-// that fit the clip and repeat neither one another nor what the account has lately seen or made.
+// keep is a reply's usable ideas, as many as each slot takes and no two of one kind or camera, and
+// the kinds they use: scenes of several events that fit the clip and repeat neither one another nor
+// what the account has lately seen or made.
 func (m *motionAsk) keep(ideas []motionIdea) (kept []nextStep, used []string) {
 	_, most := motion.Beats(m.seconds)
 	had := slices.Clone(m.shown)
 	for _, clip := range m.clips {
 		had = append(had, nextStep{Request: clip})
 	}
+	filled := make([]int, len(motionSlots))
+	var cameras []string
 	for _, idea := range ideas {
-		kind, step := strings.ToLower(strings.TrimSpace(idea.Approach)), idea.step()
-		if len(kept) == motionIdeasCount || step.Label == "" || slices.Contains(used, kind) || !fitsApproach(kind, step.Request) ||
-			idea.events() < 2 || len(idea.Beats) > most ||
+		kind, step, camera := strings.ToLower(strings.TrimSpace(idea.Approach)), idea.step(), prompts.MenuKey(idea.Camera)
+		if step.Label == "" || slices.Contains(used, kind) || !idea.fits() || filled[slotOf(kind)] == slotSize(slotOf(kind)) ||
+			slices.Contains(cameras, camera) || idea.events() < 2 || len(idea.Beats) > most ||
 			slices.ContainsFunc(had, func(other nextStep) bool {
 				return prompts.MenuKey(other.Label) == prompts.MenuKey(step.Label) || overlap(other.Request, step.Request, nil) >= sameIdea
 			}) {
 			continue
 		}
-		kept, used, had = append(kept, step), append(used, kind), append(had, step)
+		filled[slotOf(kind)]++
+		step.kind = kind
+		kept, used, had, cameras = append(kept, step), append(used, kind), append(had, step), append(cameras, camera)
 	}
+	// A second reply fills the first one's gaps, so the menu goes back in its slots' order.
+	slices.SortStableFunc(kept, func(a, b nextStep) int { return slotOf(a.kind) - slotOf(b.kind) })
 	return kept, used
 }
 
-// more asks for the ideas a reply left short, of the kinds it hasn't used.
+// more asks for the ideas a reply left short, slot by slot, of the kinds it hasn't used.
 func (m *motionAsk) more(used []string) string {
-	left := slices.DeleteFunc(kindIDs(motionKinds), func(id string) bool { return slices.Contains(used, id) })
-	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, only move the camera, or repeat an idea or kind. Write %d new ones with %s beats each, every one a different kind from: %s.",
-		len(used), motionIdeasCount-len(used), m.count(), strings.Join(left, ", "))
+	var left []string
+	for slot, kinds := range motionSlots {
+		short := slotSize(slot)
+		var open []string
+		for _, k := range kinds {
+			if slices.Contains(used, k.id) {
+				short--
+			} else if !k.speaks || !m.silent {
+				open = append(open, k.id)
+			}
+		}
+		if short > 0 {
+			left = append(left, fmt.Sprintf("%d of %s", short, strings.Join(open, ", ")))
+		}
+	}
+	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, name no camera move, say slow, or repeat an idea, a kind or a camera. Write %d new ones with %s beats each: %s.",
+		len(used), motionIdeasCount-len(used), m.count(), strings.Join(left, "; "))
 }
