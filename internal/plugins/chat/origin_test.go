@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"fmt"
 	"math/rand/v2"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -268,5 +270,28 @@ func TestMenusShareTheirStart(t *testing.T) {
 		if !strings.HasPrefix(other, start[:end]) {
 			t.Errorf("a menu starts differently:\n%s", other)
 		}
+	}
+}
+
+// offerLoRA connects s to a fake Radiance and gives its adapter a reviewed Library record.
+func offerLoRA(t *testing.T, s *service) {
+	t.Helper()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "key")
+	if err := library.Migrate(t.Context(), s.Store); err != nil {
+		t.Fatal(err)
+	}
+	if err := library.Import(t.Context(), s.Store, []library.Entry{
+		{Kind: "loras", ID: radiancefake.Adapter, Name: "Soft Glow", Data: []byte(`{}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// An imported record waits for review, and only reviewed LoRAs are suggested.
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE library_items SET reviewed_at=1")
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
