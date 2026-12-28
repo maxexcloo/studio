@@ -259,7 +259,7 @@ func again(old store.Job) store.Job {
 	return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, EnhanceAddOns: old.EnhanceAddOns, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID,
 		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-		Speed: old.Speed, Draft: old.Draft, History: old.History.Before()}
+		Speed: old.Speed, Draft: old.Draft, Characters: old.Characters, History: old.History.Before()}
 }
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no

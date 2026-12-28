@@ -222,6 +222,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			job.References = append(job.References, ref)
 		}
 		job.References = append(job.References, people...)
+		if len(characters) > 0 {
+			job.Characters = store.CharacterIDs(characters)
+		}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}

@@ -257,18 +257,19 @@ func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p project, f sourc
 			return false, err
 		}
 		prompt := trimPrompt(p.Brief.Description)
+		var shown []int64
 		if len(characters) > 0 {
-			prompt = trimPrompt(characters[0].Prompt(prompt))
+			prompt, shown = trimPrompt(characters[0].Prompt(prompt)), []int64{characters[0].ID}
 		}
 		tries = append(tries, withInputs(card{Format: "pair", Members: 2, Source: "comparison", Question: "Which LoRA strength?", Axis: "strength",
 			Subject: "strength:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt},
-			inputs{Sides: []side{at(f.Name, tryStrengths[0]), at(f.Name, tryStrengths[1])}}))
+			inputs{Characters: shown, Sides: []side{at(f.Name, tryStrengths[0]), at(f.Name, tryStrengths[1])}}))
 		// Without any LoRA the project's first one stands in, so the new one is tried against it.
 		if first := p.Brief.LoRAs[0]; first != f.Name {
 			with, other := at(f.Name, 1), at(first, 1)
 			with.Label, other.Label = "With "+f.Name, "With "+first
 			tries = append(tries, withInputs(card{Format: "pair", Members: 2, Source: "comparison", Question: "Which LoRA?", Axis: "lora",
-				Subject: "lora:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt}, inputs{Sides: []side{with, other}}))
+				Subject: "lora:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt}, inputs{Characters: shown, Sides: []side{with, other}}))
 		}
 	}
 	now := time.Now().UnixMilli()

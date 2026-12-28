@@ -28,9 +28,11 @@ type GalleryFilter struct {
 	FamilyPrefixes []string `json:"-"`
 	LoRAs          []string `json:"loras,omitempty"`
 	Tags           []string `json:"tags,omitempty"`
-	Sizes          []string `json:"sizes,omitempty"`
-	Aspects        []string `json:"aspects,omitempty"`
-	Origins        []string `json:"origins,omitempty"`
+	// Characters are the IDs of saved characters, any of whom an item shows.
+	Characters []string `json:"characters,omitempty"`
+	Sizes      []string `json:"sizes,omitempty"`
+	Aspects    []string `json:"aspects,omitempty"`
+	Origins    []string `json:"origins,omitempty"`
 	// Imported lists what the Imported view does, narrowed to Origins when it names some.
 	Imported bool `json:"imported,omitempty"`
 	// Uploads lists what the Uploads view does, narrowed to Origins when it names some.
@@ -491,6 +493,11 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		} else {
 			where = append(where, "("+strings.Join(parts, " OR ")+")")
 		}
+	}
+	if len(filter.Characters) > 0 {
+		where = append(where, "media.id IN (SELECT media_id FROM shown_characters WHERE character_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)))")
+		chosen, _ := json.Marshal(filter.Characters)
+		args = append(args, string(chosen))
 	}
 	if len(filter.LoRAs) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")

@@ -163,6 +163,34 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID || saved.Angle != made.ID {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
 	}
+	var found struct {
+		Items []struct{ Media store.Media }
+	}
+	call("search", `{"characters":["ada"]}`, &found)
+	if len(found.Items) != 1 || found.Items[0].Media.ID != made.ID {
+		t.Fatalf("a search for Ada found %+v", found)
+	}
+	if reply := call("search", `{"characters":["Nobody"]}`, nil); !reply.IsError {
+		t.Fatalf("a search for nobody saved: %+v", reply)
+	}
+	var details []struct{ Characters []string }
+	call("result", fmt.Sprintf(`{"action":"get","ids":[%d]}`, made.ID), &details)
+	if len(details) != 1 || !slices.Equal(details[0].Characters, []string{"Ada"}) {
+		t.Fatalf("Ada's picture's details: %+v", details)
+	}
+	// A recipe, whole or its LoRAs alone, keeps who the item shows and joins who the call names.
+	call("recipes", fmt.Sprintf(`{"action":"save","name":"Gouache","id":%d}`, made.ID), &recipe)
+	for _, run := range [][2]string{
+		{"reuse", fmt.Sprintf(`{"ids":[%d],"recipe":"Gouache"}`, made.ID)},
+		{"reuse", fmt.Sprintf(`{"ids":[%d],"recipe":"Wash"}`, made.ID)},
+		{"generate", `{"prompt":"a quay","recipe":"Gouache","characters":["ada"]}`},
+		{"generate", `{"prompt":"a quay","recipe":"Wash","characters":["ada"]}`},
+	} {
+		call(run[0], run[1], &queued)
+		if job, err := f.DB.Job(t.Context(), 1, queued.Jobs[0].ID); err != nil || !slices.Equal(job.Characters, []int64{saved.ID}) {
+			t.Errorf("%s %s shows %v, want Ada: %v", run[0], run[1], job.Characters, err)
+		}
+	}
 	var cards prompts.CharacterCards
 	call("characters", `{"action":"cards"}`, &cards)
 	if len(cards.Cards) == 0 || cards.Cards[0].Aspect == "" {

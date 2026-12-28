@@ -137,6 +137,7 @@ type GalleryFacets struct {
 	Families    []FacetValue `json:"families"`
 	Models      []FacetValue `json:"models"`
 	LoRAs       []FacetValue `json:"loras"`
+	Characters  []FacetValue `json:"characters"`
 	Tags        []FacetValue `json:"tags"`
 	MoreTags    bool         `json:"moreTags"`
 	Sizes       []FacetValue `json:"sizes"`
@@ -190,6 +191,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	widens := []widen{
 		{"models", len(filter.Models) > 0, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Models = w.Models }},
 		{"loras", len(filter.LoRAs) > 0, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets, w GalleryFacets) { g.LoRAs = w.LoRAs }},
+		{"characters", len(filter.Characters) > 0, func(f *GalleryFilter) { f.Characters = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Characters = w.Characters }},
 		{"tags", len(filter.Tags) > 0, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Tags, g.MoreTags = w.Tags, w.MoreTags }},
 		{"sizes", len(filter.Sizes) > 0, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Sizes = w.Sizes }},
 		{"aspects", len(filter.Aspects) > 0, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Aspects = w.Aspects }},
@@ -287,7 +289,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		aspects.WriteString(" WHEN " + GalleryAspects[id] + " THEN '" + id + "'")
 	}
 	out := GalleryFacets{
-		Families: []FacetValue{}, Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{},
+		Families: []FacetValue{}, Models: []FacetValue{}, LoRAs: []FacetValue{}, Characters: []FacetValue{}, Tags: []FacetValue{},
 		Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{},
 		Dates: []FacetValue{}, Lengths: []FacetValue{}, Ratings: []FacetValue{}, Viewed: []FacetValue{}, Comparisons: []FacetValue{},
 	}
@@ -405,6 +407,17 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		group.Go(func() error {
 			return scan(gctx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
 				listed(&out.LoRAs))
+		})
+	}
+	if want("characters") {
+		group.Go(func() error {
+			return scan(gctx, "SELECT CAST(c.id AS TEXT), c.name, count(DISTINCT kept.id) FROM kept JOIN shown_characters s ON s.media_id = kept.id JOIN characters c ON c.id = s.character_id GROUP BY c.id ORDER BY 3 DESC, 2",
+				func(rows *sql.Rows) error {
+					var v FacetValue
+					err := rows.Scan(&v.Value, &v.Label, &v.Count)
+					out.Characters = append(out.Characters, v)
+					return err
+				})
 		})
 	}
 	if want("models") || want("loras") {
@@ -754,7 +767,7 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 		}
 		// The gallery's counts leave archived items out, and review alone doesn't move the revision they are kept by.
 		for account := range out {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_revisions VALUES (?, 1) ON CONFLICT DO UPDATE SET revision = revision + 1", account); err != nil {
+			if err := countAgain(ctx, tx, account); err != nil {
 				return err
 			}
 		}

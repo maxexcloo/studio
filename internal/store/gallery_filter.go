@@ -1,6 +1,9 @@
 package store
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 // GallerySorts are the gallery orders a filter may ask for; shuffle needs Seed, and best keeps its order for one.
 var GallerySorts = []string{"", "newest", "oldest", "starred", "best", "shuffle"}
@@ -19,7 +22,8 @@ func (f GalleryFilter) Valid(compare bool) bool {
 		slices.Contains([]string{"", "pending", "reviewed", "archived", "any"}, f.Review) && len(f.Collection) <= 128 &&
 		slices.Contains(GallerySorts, f.Sort) &&
 		(f.From == nil || f.Until == nil || *f.From < *f.Until) && f.Days >= 0 && (f.MinDuration == nil || *f.MinDuration >= 0) && (f.MaxDuration == nil || *f.MaxDuration >= 0) && len(f.Search) <= 512 && len(f.OriginRef) <= 2048 && len(f.OriginRefPrefix) <= 64 && len(f.Seed) <= 64 &&
-		len(f.Models)+len(f.Families)+len(f.LoRAs)+len(f.Tags) <= 50 && all(f.Models, short) && all(f.Families, short) && all(f.LoRAs, short) && all(f.Tags, short) &&
+		len(f.Models)+len(f.Families)+len(f.LoRAs)+len(f.Tags)+len(f.Characters) <= 50 && all(f.Models, short) && all(f.Families, short) && all(f.LoRAs, short) && all(f.Tags, short) &&
+		all(f.Characters, func(v string) bool { id, err := strconv.ParseInt(v, 10, 64); return err == nil && id > 0 }) &&
 		all(f.Sizes, size) && all(f.Aspects, func(v string) bool { return GalleryAspects[v] != "" }) &&
 		len(f.Origins) <= len(Origins) && all(f.Origins, func(v string) bool { return slices.Contains(Origins, v) }) &&
 		(f.Comparison == "" || (f.Comparison == "compared" || f.Comparison == "standalone") && compare) &&

@@ -185,6 +185,9 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 		if err != nil || len(jobs) != 1 {
 			t.Fatalf("%s: %v", test.name, err)
 		}
+		if shown := slices.Sorted(slices.Values(jobs[0].Characters)); !slices.Equal(shown, []int64{mara.ID, ines.ID}) {
+			t.Errorf("%s: shows %v", test.name, shown)
+		}
 		var got []int64
 		for _, ref := range jobs[0].References {
 			if ref.Role != "reference" {

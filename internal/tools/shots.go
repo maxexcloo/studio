@@ -95,7 +95,7 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 			}
 		}
 		job := store.JobInput{Settings: settings, Prompt: prompt, Enhance: "off"}.Job(kind, provider)
-		job.Model, job.History = on.model, shot.History
+		job.Model, job.History, job.Characters = on.model, shot.History, store.CharacterIDs(shot.Characters)
 		if !job.History.Began() {
 			job.History = s.Queue.Beginning(ctx, shot.Prompt, "")
 		}

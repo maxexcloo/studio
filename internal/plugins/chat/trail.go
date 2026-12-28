@@ -134,6 +134,11 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 func (s *service) trailJob(ctx context.Context, a store.Account, input trailStepInput, written map[string]json.RawMessage) (store.Job, error) {
 	job := input.Job.Request.Job(input.Job.Kind, input.Job.Provider)
 	job.Model, job.OriginRef = input.Job.Model, input.Trail
+	if job.Characters == nil && input.SourceID != 0 {
+		if source, err := s.Store.Media(ctx, a.ID, input.SourceID); err == nil {
+			job.Characters = source.Characters
+		}
+	}
 	job.SetTitle = radiance.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), store.MaxTitle)
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {

@@ -57,6 +57,11 @@ func TestStillsAreMadeApprovedAndRedoneOneAtATime(t *testing.T) {
 		}
 		stills = append(stills, s.Still.ID)
 	}
+	for i, want := range []int{1, 0, 0} {
+		if still, err := f.DB.Media(t.Context(), 1, stills[i]); err != nil || len(still.Characters) != want {
+			t.Fatalf("still %d shows %v: %v", i, still.Characters, err)
+		}
+	}
 	apitest.Request(t, f, "POST", path+"/stills", `{}`, nil, 409).Body.Close()
 	item, err := f.DB.Media(t.Context(), 1, stills[1])
 	if err != nil || item.Origin != "composer" || item.OriginRef != fmt.Sprintf("storyboard:%d", made.ID) {

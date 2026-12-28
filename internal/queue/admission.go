@@ -317,6 +317,11 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			job.Run = from.run
 		}
 	}
+	job.AccountID = a.ID
+	var err error
+	if job.Characters, err = q.db.ShownCharacters(ctx, job); err != nil {
+		return job, err
+	}
 	if err := q.begin(ctx, a.ID, &job, params); err != nil {
 		return job, err
 	}
@@ -379,7 +384,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	if err != nil {
 		return job, err
 	}
-	job.AccountID, job.Request = a.ID, body
+	job.Request = body
 	if job.Kind == "upscale" {
 		job.Action = "upscale"
 	}

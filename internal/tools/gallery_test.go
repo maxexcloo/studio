@@ -125,11 +125,11 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 		{"2026-04-05", "2026-04-06", time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC), time.Date(2026, 4, 6, 14, 0, 0, 0, time.UTC)},
 	} {
 		args := searchArgs{From: test.from, Until: test.until}
-		mcp, err := upkeep.filter(t.Context(), args, nil, nil)
+		mcp, err := upkeep.filter(t.Context(), store.Account{}, args, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		chat, err := browser.filter(plugin.WithZone(t.Context(), "Australia/Sydney"), args, nil, nil)
+		chat, err := browser.filter(plugin.WithZone(t.Context(), "Australia/Sydney"), store.Account{}, args, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -269,6 +269,8 @@ type JobInput struct {
 	Speed string `json:"speed,omitempty"`
 	// History is the steps a screen took to the prompt, ignored where none could have taken them.
 	History PromptHistory `json:"history,omitempty"`
+	// Characters are the saved characters the job shows, none when empty; unset takes its parent's.
+	Characters []int64 `json:"characters,omitzero"`
 }
 
 // Job is the job the input asks of a kind on a provider (Radiance when blank), with its request
@@ -294,7 +296,7 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	}
 	body, _ := json.Marshal(request)
 	job := Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
-		Enhance: in.Enhance, Speed: in.Speed}
+		Enhance: in.Enhance, Speed: in.Speed, Characters: slices.Clone(in.Characters)}
 	if in.UpscaleAfter {
 		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize}
 	}

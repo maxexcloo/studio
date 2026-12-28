@@ -102,7 +102,7 @@ func TestChatGeneratesWithItsCharacters(t *testing.T) {
 		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
-	newest := func() (string, []store.Reference) {
+	newest := func() (string, []store.Reference, []int64) {
 		t.Helper()
 		var id int64
 		for _, j := range apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items {
@@ -112,22 +112,30 @@ func TestChatGeneratesWithItsCharacters(t *testing.T) {
 		if err := json.Unmarshal(apitest.RequestOf(t, f, id)["prompt"], &prompt); err != nil {
 			t.Fatal(err)
 		}
-		return prompt, apitest.ReferencesOf(t, f, id)
+		job, err := f.DB.JobRequest(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prompt, apitest.ReferencesOf(t, f, id), job.Characters
 	}
 	call("chat_characters", map[string]any{"characters": []string{"ada", "Ben"}})
 	for _, test := range []struct {
 		name, prompt string
 		args         map[string]any
 		pictures     []int64
+		shown        int
 	}{
-		{"kept", "a tall cook\n\na short baker\n\nAt a market", map[string]any{"prompt": "At a market", "models": []string{radiancefake.ImageModel}}, []int64{items[0], items[2], items[1]}},
-		{"beside a reference", "a tall cook\n\na short baker\n\nOn a pier", map[string]any{"prompt": "On a pier", "models": []string{radiancefake.ImageModel}, "references": []int64{items[3]}}, []int64{items[3], items[0], items[2], items[1]}},
-		{"left out", "An empty street", map[string]any{"prompt": "An empty street", "models": []string{radiancefake.ImageModel}, "characters": []string{}}, nil},
-		{"one named", "a short baker\n\nIn a kitchen", map[string]any{"prompt": "In a kitchen", "models": []string{radiancefake.ImageModel}, "characters": []string{"Ben"}}, []int64{items[2]}},
-		{"a video that starts from a frame", "a tall cook\n\na short baker\n\nThey walk", map[string]any{"prompt": "They walk", "kind": "video", "models": []string{radiancefake.VideoModel}}, nil},
+		{"kept", "a tall cook\n\na short baker\n\nAt a market", map[string]any{"prompt": "At a market", "models": []string{radiancefake.ImageModel}}, []int64{items[0], items[2], items[1]}, 2},
+		{"beside a reference", "a tall cook\n\na short baker\n\nOn a pier", map[string]any{"prompt": "On a pier", "models": []string{radiancefake.ImageModel}, "references": []int64{items[3]}}, []int64{items[3], items[0], items[2], items[1]}, 2},
+		{"left out", "An empty street", map[string]any{"prompt": "An empty street", "models": []string{radiancefake.ImageModel}, "characters": []string{}}, nil, 0},
+		{"one named", "a short baker\n\nIn a kitchen", map[string]any{"prompt": "In a kitchen", "models": []string{radiancefake.ImageModel}, "characters": []string{"Ben"}}, []int64{items[2]}, 1},
+		{"a video that starts from a frame", "a tall cook\n\na short baker\n\nThey walk", map[string]any{"prompt": "They walk", "kind": "video", "models": []string{radiancefake.VideoModel}}, nil, 2},
 	} {
 		call("generate", test.args)
-		prompt, references := newest()
+		prompt, references, shown := newest()
+		if len(shown) != test.shown {
+			t.Errorf("%s: shows %v, want %d", test.name, shown, test.shown)
+		}
 		var pictures []int64
 		for _, r := range references {
 			pictures = append(pictures, r.ID)

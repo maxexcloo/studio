@@ -37,7 +37,7 @@ func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, re
 	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: j.References, Enhance: j.Enhance,
 		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
 		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
-		UpscaleAfter: j.UpscaleAfter, AccountID: j.AccountID}, true
+		UpscaleAfter: j.UpscaleAfter, Characters: j.Characters, AccountID: j.AccountID}, true
 }
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
