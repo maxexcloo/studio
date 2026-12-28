@@ -6,6 +6,8 @@ import type { MenuItem } from "./menu";
 const tell = vi.fn();
 vi.mock("../lib/host-bars", () => ({ iconIn: () => undefined, tell }));
 vi.stubGlobal("Element", class {});
+// Files share their timers, which another may have left faked.
+vi.useRealTimers();
 afterAll(() => vi.unstubAllGlobals());
 const { menus, useHostMenu } = await import("./host-menu");
 
