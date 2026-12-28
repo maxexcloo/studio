@@ -2,12 +2,17 @@ import { AudioLines, Film, Image, IterationCw } from "lucide";
 import { createSignal } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
+import { hosted } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { PLUGINS } from "./plugins";
 
 /** The owner's page order. */
-export const PAGES = ["audio", "chat", "images", "videos", "dream", "iterate"] as const;
-export type Page = (typeof PAGES)[number];
+const ORDER = ["audio", "chat", "images", "videos", "dream", "iterate"] as const;
+export type Page = (typeof ORDER)[number];
+/** Inside the app the galleries are one tab's segments, so they sit together, in its tabs' order. */
+export const PAGES: readonly Page[] = hosted
+  ? ["images", "videos", "audio", "dream", "chat", "iterate"]
+  : ORDER;
 export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
 /** `plugin` marks a page that goes while that plugin is off. */
 export const TABS: Record<Page, { icon: typeof Image; label: string; plugin?: string }> = {

@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
+import { useHostCover } from "../lib/host";
 import { desktop } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
@@ -51,6 +52,7 @@ export function Modal(props: {
   footer?: JSX.Element;
   children: JSX.Element;
 }) {
+  useHostCover(() => props.open);
   let overlay: HTMLElement | undefined,
     frame: HTMLDivElement | undefined,
     body: HTMLDivElement | undefined,

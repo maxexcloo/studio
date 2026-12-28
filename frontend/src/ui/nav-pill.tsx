@@ -16,7 +16,7 @@ export function NavPill(props: {
 }) {
   const size = () => (props.crowded ? NAV_TAB_CROWDED : NAV_TAB);
   return (
-    <nav aria-label={props.label} class="justify-self-center">
+    <nav aria-label={props.label} data-host="segments" class="justify-self-center">
       <div class="tabs__list-container [--nest-inset:3px] [--nest-radius:9999px]">
         <div class="tabs__list" data-orientation="horizontal">
           <span

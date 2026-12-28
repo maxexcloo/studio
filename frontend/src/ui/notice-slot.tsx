@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { CircleAlert, CircleCheck, X } from "lucide";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-import { desktop } from "../lib/viewport";
+import { desktop, hosted } from "../lib/viewport";
 import { Button } from "./button";
 import { ClampedText } from "./clamped-text";
 import { Spinner } from "./empty";
@@ -84,7 +84,11 @@ const Parts = (props: { notice: Notice }) => (
  * pill, its action and Dismiss beside it. The slot is also the live region that announces it. Desktop's headers keep their
  * titles: `Toaster` shows the notification there.
  */
-export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
+type SlotProps = { children?: JSX.Element; class?: JSX.ClassValue };
+
+export const NoticeSlot = hosted ? (props: SlotProps) => <>{props.children}</> : WebNoticeSlot;
+
+function WebNoticeSlot(props: SlotProps) {
   const slot = Symbol();
   onSettled(() => {
     setSlots((s) => [...s, slot]);
@@ -134,7 +138,7 @@ export const SNACKBAR =
  * prompt that stays. Kobalte leaves a top layer usable and unhidden beside an open dialog.
  */
 export function Toaster(props: { children?: JSX.Element }) {
-  const shown = () => (desktop() ? notice() : undefined);
+  const shown = () => (desktop() && !hosted ? notice() : undefined);
   const expiry = useExpiry(shown);
   // It keeps its words as it fades out.
   const last = createMemo<Notice | undefined>((was) => shown() ?? was);

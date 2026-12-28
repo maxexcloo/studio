@@ -5,6 +5,7 @@ import { createEffect, Loading, onSettled, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { recall, remember } from "../lib/entry";
+import { hostBar } from "../lib/host";
 import { follow } from "../lib/link";
 import { onScrollFrame } from "../lib/scroll-frame";
 import { scrollsOnStatusTap } from "../lib/status-tap";
@@ -154,18 +155,25 @@ export function Layer(props: LayerProps) {
                 // Its notices still show here, over a page already named by the app's bar.
                 inApp && "md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-1",
               ]}
-              ref={tapToTop(scroller)}
+              ref={[tapToTop(scroller), hostBar("top")]}
             >
               <NoticeSlot class="flex-1 px-2">
                 <Dialog.Title
                   as="div"
+                  data-host="title"
                   class={["flex shrink-0 items-center pr-2 pl-2 page-title", inApp && "md:sr-only"]}
                 >
                   {props.title}
                 </Dialog.Title>
               </NoticeSlot>
               <Show when={!inApp}>
-                <Button variant="ghost" label="Close" class="ml-auto" onClick={close}>
+                <Button
+                  variant="ghost"
+                  label="Close"
+                  data-host="back"
+                  class="ml-auto"
+                  onClick={close}
+                >
                   <Icon of={X} />
                 </Button>
               </Show>

@@ -1,8 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 
 import { documentScroller } from "../lib/document-scroll";
-import { desktop } from "../lib/viewport";
+import { hostBar } from "../lib/host";
+import { desktop, wide } from "../lib/viewport";
 import { Page } from "./page";
 import { PullIndicator, usePullToRefresh } from "./pull-to-refresh";
 import { Controls, type ToolbarSlots } from "./toolbar";
@@ -19,6 +20,7 @@ export function SidebarList(
     onRefresh?: () => unknown | Promise<unknown>;
   },
 ) {
+  const bar = untrack(wide) ? undefined : "top";
   const [nav, setNav] = createSignal<HTMLElement>();
   const pull = usePullToRefresh(
     () => (desktop() ? nav() : documentScroller()),
@@ -27,7 +29,7 @@ export function SidebarList(
   );
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <div class="flex shrink-0 items-center gap-1">
+      <div ref={hostBar(bar)} class="flex shrink-0 items-center gap-1">
         {props.search}
         <Controls {...props} />
       </div>
@@ -58,12 +60,16 @@ export const DetailHeader = (props: {
   ref?: (el: HTMLDivElement) => void;
 }) => (
   <div
-    ref={props.ref}
+    ref={[props.ref, hostBar("top")]}
     class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-background md:frosted"
   >
     <Page width={props.width} class="flex h-12 items-center gap-1">
-      {props.back}
-      <h2 class="min-w-0 flex-1 truncate text-base font-medium">{props.title}</h2>
+      <span data-host="back" class="contents">
+        {props.back}
+      </span>
+      <h2 data-host="title" class="min-w-0 flex-1 truncate text-base font-medium">
+        {props.title}
+      </h2>
       {props.children}
     </Page>
   </div>

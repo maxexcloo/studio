@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import type { IconNode } from "lucide";
 
+import { drew } from "../lib/host";
+
 const SVG = "http://www.w3.org/2000/svg";
 const built = new WeakMap<IconNode, SVGSVGElement>();
 /** An icon's shapes, built once per icon and cloned for each use, rather than rendered shape by shape. */
@@ -15,7 +17,9 @@ function shapes(of: IconNode) {
     }
     built.set(of, svg);
   }
-  return [...(svg.cloneNode(true) as SVGSVGElement).children];
+  const drawn = [...(svg.cloneNode(true) as SVGSVGElement).children];
+  drew(drawn[0], of);
+  return drawn;
 }
 
 /** A Lucide icon from the framework-free `lucide` package (lucide-solid supports Solid 1 only). */

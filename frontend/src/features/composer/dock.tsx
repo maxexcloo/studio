@@ -15,7 +15,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { departing, leave } from "../../lib/back";
 import { attached } from "../../lib/ref";
-import { desktop } from "../../lib/viewport";
+import { desktop, hosted } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
@@ -295,6 +295,8 @@ function Docked() {
 
   const wantedOn = (p: Page) => {
     if (open()) return true;
+    // The app's Create stands beside its tabs, so a phone's galleries keep their foot clear.
+    if (hosted && !desktop() && p !== "iterate") return false;
     if (p === "iterate") return !listing();
     const kind = kindAt(`/${p}`);
     if (!kind || (kind === "audio" && !models.list("audio").length)) return false;

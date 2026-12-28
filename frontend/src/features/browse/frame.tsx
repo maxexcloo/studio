@@ -147,6 +147,7 @@ export function Frame(props: {
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
       <header
         ref={tapToTop(scroller)}
+        data-host-row
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
         class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >

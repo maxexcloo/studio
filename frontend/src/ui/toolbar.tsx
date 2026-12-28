@@ -2,7 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
 import { createMemo, createSignal, omit, Show, untrack } from "solid-js";
 
-import { desktop } from "../lib/viewport";
+import { hostBar } from "../lib/host";
+import { desktop, hosted } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { SearchField } from "./text-field";
@@ -75,7 +76,9 @@ export function Toolbar(
   const primary = createMemo(() => props.primary);
   const rest = omit(props, "primary");
   let input: HTMLInputElement | undefined;
-  const searchOpen = () => !desktop() && !!props.onQ && (searching() || !!props.q);
+  // The app's own bar holds a phone's plain search, which stands here unseen to take its words.
+  const native = () => hosted && !desktop() && !props.field;
+  const searchOpen = () => !desktop() && !native() && !!props.onQ && (searching() || !!props.q);
   const openSearch = () => {
     setSearching(true);
     requestAnimationFrame(() => input?.focus());
@@ -113,6 +116,7 @@ export function Toolbar(
     );
   return (
     <div
+      data-host-row
       class={[
         !props.placed && [
           "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
@@ -148,7 +152,7 @@ export function Toolbar(
             <Show when={props.onQ}>
               {(onQ) => (
                 <Show
-                  when={desktop()}
+                  when={desktop() || native()}
                   fallback={
                     <Button
                       variant={searchOpen() ? "accent" : "ghost"}
@@ -162,7 +166,11 @@ export function Toolbar(
                     </Button>
                   }
                 >
-                  {field(onQ(), false)}
+                  {native() ? (
+                    <div ref={hostBar("top")}>{field(onQ(), false)}</div>
+                  ) : (
+                    field(onQ(), false)
+                  )}
                 </Show>
               )}
             </Show>

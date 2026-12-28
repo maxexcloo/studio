@@ -3,6 +3,7 @@ import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
 import { downloadsQuery, transferring } from "../../data/cache/library-keys";
+import { hosted } from "../../lib/viewport";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { gated } from "../../queries/gate";
@@ -123,7 +124,10 @@ function Glyph() {
 export function openActivity(job: number) {
   setWantedJob(job);
   [...document.querySelectorAll<HTMLElement>("[data-activity]")]
-    .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")
+    .filter(
+      (el) =>
+        el.getClientRects().length > 0 && (hosted || getComputedStyle(el).visibility !== "hidden"),
+    )
     .at(-1)
     ?.click();
   // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.

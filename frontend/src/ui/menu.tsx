@@ -4,14 +4,15 @@ import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide
 import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
-import { TAP_SLOP } from "../lib/taps";
-import { desktop, standalone } from "../lib/viewport";
+import { desktop, hosted, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
+import { useHostMenu, openHostMenu } from "./host-menu";
 import { Icon } from "./icon";
 import { redLast } from "./menu-items";
 import { closeFocus, focus, useOverlay } from "./overlay";
+import { scrollList } from "./scroll-list";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
@@ -80,52 +81,6 @@ export function opening(close: () => void) {
 /** Notes a menu closing, so a later opening leaves it be. */
 export const closing = (close: () => void) => {
   if (shown === close) shown = undefined;
-};
-
-/**
- * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
- * each touch move the list can't take, judged once from the first move, so a drag that starts
- * against either end is cancelled whole: WebKit never scrolls or sends pointercancel, and Kobalte
- * picks the row the finger lifts over. A list that scrolls takes its own moves instead, bouncing at
- * its ends without chaining to the page, and a press that moved, scrolled the list or stopped its momentum picks
- * nothing.
- */
-export const scrollList = (el: HTMLElement) => {
-  let x = 0,
-    y = 0,
-    top = 0,
-    scrolled = 0,
-    still = false;
-  el.addEventListener("scroll", () => (scrolled = performance.now()), {
-    capture: true,
-    passive: true,
-  });
-  el.addEventListener(
-    "touchmove",
-    (e) => el.scrollHeight > el.clientHeight && e.stopPropagation(),
-    { passive: true },
-  );
-  el.addEventListener(
-    "pointerdown",
-    (e) => {
-      x = e.clientX;
-      y = e.clientY;
-      top = el.scrollTop;
-      still = performance.now() - scrolled > 100;
-    },
-    { capture: true },
-  );
-  el.addEventListener(
-    "pointerup",
-    (e) => {
-      if (e.pointerType === "mouse") return;
-      const tap = Math.hypot(e.clientX - x, e.clientY - y) <= TAP_SLOP && el.scrollTop === top;
-      if (still && tap) return;
-      e.stopPropagation();
-      swallowClick();
-    },
-    { capture: true },
-  );
 };
 
 // Where the pointer last was. A real move reports what it leaves before this hears of it.
@@ -493,7 +448,9 @@ const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
  * action, `lone` shows that action's own button in the menu's place, as its surface renders it;
  * it reads the rows before the menu opens.
  */
-export function Menu(props: {
+export const Menu = hosted ? HostedMenu : WebMenu;
+
+type MenuProps = {
   trigger: (triggerProps: object) => JSX.Element;
   items: MenuItem[] | (() => MenuItem[]);
   placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
@@ -505,7 +462,31 @@ export function Menu(props: {
   wide?: boolean;
   /** Runs when the menu opens. */
   onOpen?: () => void;
-}) {
+};
+
+/** The trigger alone, whose rows the app shows in a menu of its own. */
+function HostedMenu(props: MenuProps) {
+  const id = useHostMenu(
+    () => (typeof props.items === "function" ? props.items() : props.items),
+    () => props.onOpen?.(),
+  );
+  return (
+    <Show
+      when={props.lone && loneAction(props.items)}
+      fallback={props.trigger({
+        "aria-haspopup": "menu",
+        "data-host-menu": id,
+        onClick: (e: MouseEvent) => void openHostMenu(id, e.currentTarget as Element),
+      })}
+    >
+      {(item) =>
+        typeof props.lone === "function" ? props.lone(item()) : <ItemButtons items={[item()]} />
+      }
+    </Show>
+  );
+}
+
+function WebMenu(props: MenuProps) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
   const resolved = () => (typeof props.items === "function" ? props.items() : props.items);

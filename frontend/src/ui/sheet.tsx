@@ -4,6 +4,7 @@ import { X } from "lucide";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import { holdHeight } from "../lib/held";
+import { useHostCover } from "../lib/host";
 import { createSheetMotion } from "../lib/sheet";
 import { desktop, keyboard } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
@@ -63,6 +64,7 @@ export function Sheet(props: SheetProps) {
 }
 
 function Drawer(props: SheetProps) {
+  useHostCover(() => props.open);
   const dismiss = () => props.onOpenChange(false);
   const tap = useOverlay(() => props.open && !props.routed, dismiss, {
     layer: true,

@@ -4,11 +4,12 @@ import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { setHandover } from "../../lib/handover";
+import { hostBar } from "../../lib/host";
 import { follow } from "../../lib/link";
 import { withKeys } from "../../lib/shortcuts";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
-import { desktop, touchOnly, wide } from "../../lib/viewport";
+import { desktop, hosted, touchOnly, wide } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
@@ -69,7 +70,7 @@ export function TopBar() {
   };
   const go = (p: Page) => {
     // On touch screens the page slides away as a swipe would take it.
-    if (touchOnly && !reducedMotion.matches)
+    if (touchOnly && !hosted && !reducedMotion.matches)
       setLeaving({ page: page(), path: location.pathname, top: scrollY });
     navigate(pageTarget(p), { scroll: false });
   };
@@ -132,6 +133,7 @@ export function TopBar() {
               aria-label={TABS[p].label}
               title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
               aria-current={p === page() ? "page" : undefined}
+              data-page={p}
               data-selected={p === page() ? "" : undefined}
               draggable="false"
               onPointerEnter={() => preload(p)}
@@ -171,7 +173,7 @@ export function Bar(props: {
         { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": props.crowded },
         props.class,
       ]}
-      ref={(el) => props.ref?.(el)}
+      ref={[(el) => props.ref?.(el), hostBar("account")]}
     >
       <NoticeSlot class="col-start-1 col-end-[-2]">
         <Wordmark crowded={props.crowded} />

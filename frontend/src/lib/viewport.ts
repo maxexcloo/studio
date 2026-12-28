@@ -35,8 +35,16 @@ export const ios =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/**
+ * Inside Studio Web (`apple-web/`), whose own bars, menus and alerts stand in for these, which hide
+ * (`lib/host.ts`).
+ */
+export const hosted = / StudioWeb\//.test(navigator.userAgent);
+document.documentElement.toggleAttribute("data-hosted", hosted);
+
 /** Running as the installed app rather than in a browser tab. */
 export const standalone =
+  hosted ||
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as { standalone?: boolean }).standalone === true;
 

@@ -1,0 +1,102 @@
+/*
+ * Studio Web, the native app around this one (`apple-web/`): its bars stand over the page and hold
+ * what these held, so these leave the layout but keep their controls for the app to press. The app
+ * sets how far its bars reach in (`--app-top`, `--app-tabs`), and the page keeps clear of them.
+ */
+:root[data-hosted] {
+  --app-top: env(safe-area-inset-top);
+  --app-tabs: env(safe-area-inset-bottom);
+  --app-bottom: env(safe-area-inset-bottom);
+  --font-sans: -apple-system, system-ui, sans-serif;
+  --safe-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+:root[data-hosted][data-host-tabs] {
+  --app-bottom: var(--app-tabs);
+}
+:root[data-hosted] .page-view {
+  --safe-bottom: max(0.75rem, var(--app-bottom));
+}
+:root[data-hosted] [data-host-bar]:not(.boxed *, .popover *) {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+:root[data-hosted] [data-host-bar="account"] {
+  top: calc(var(--app-top) - 3rem) !important;
+}
+/* Desktop's pages keep their own headers; only the shell's bar is the app's. */
+:root[data-hosted]:not([data-phone]) [data-shell],
+:root[data-hosted]:not([data-phone]) .browse {
+  padding-top: var(--app-top);
+}
+:root[data-hosted] .layer-content:not(.boxed *) {
+  padding-top: var(--app-top);
+}
+:root[data-hosted][data-phone] {
+  --dock-bottom: max(var(--dock-floor), calc(var(--app-bottom) - var(--kb)));
+  --dock-clear: calc(1rem + var(--dock-bottom));
+}
+:root[data-hosted][data-phone] [data-shell] {
+  padding-top: var(--app-top);
+}
+:root[data-hosted][data-scroll="page"] {
+  --shell-top: var(--app-top);
+}
+:root[data-hosted][data-scroll="layer"] {
+  --layer-header: var(--app-top);
+}
+:root[data-hosted][data-phone] [data-screen]:not(.browse) {
+  padding-top: var(--app-top);
+}
+/* A page's own row scrolls away with it, under the app's bar. */
+:root[data-hosted][data-phone] [data-host-row]:not(.boxed *) {
+  position: relative;
+  top: 0;
+}
+:root[data-hosted] .browse > header[data-host-row] {
+  padding-top: var(--app-top);
+}
+/* iOS keeps its own selection and callouts for text; a hold on anything else is the app's. */
+:root[data-hosted] {
+  -webkit-touch-callout: none;
+}
+
+/* The Studio theme takes the system's colours, so the page and the app's bars and sheets are one. */
+:root[data-hosted][data-preset="studio"] {
+  --page: #ffffff;
+  --foreground: #000000;
+  --muted: #6c6c70;
+  --danger: #ff3b30;
+  --success: #248a3d;
+  --warning: #b25000;
+  --preset-brand: #007aff;
+  --brand-foreground: #ffffff;
+  --surface: #f2f2f7;
+  --default: #e9e9eb;
+  --overlay: #ffffff;
+  --separator: rgb(60 60 67 / 0.18);
+}
+:root[data-hosted][data-preset="studio"][data-theme="dark"] {
+  --page: #000000;
+  --foreground: #ffffff;
+  --muted: #98989f;
+  --danger: #ff453a;
+  --success: #30d158;
+  --warning: #ff9f0a;
+  --preset-brand: #0a84ff;
+  --surface: #1c1c1e;
+  --default: #2c2c2e;
+  --overlay: #1c1c1e;
+  --separator: rgb(84 84 88 / 0.6);
+}
+:root[data-hosted][data-phone] {
+  --radius-2xl: 2.25rem;
+  --radius-3xl: 2.25rem;
+}
