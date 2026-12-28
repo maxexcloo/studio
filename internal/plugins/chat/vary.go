@@ -79,7 +79,8 @@ var variety = map[string]string{
 	"high": " Make the prompts of one batch clearly different from one another: vary the subject's look, the composition, camera angle, setting, time of day, lighting and palette, while keeping everything the person asked for.",
 }
 
-// recentSubjects is how many titles of the person's latest work a writer sees.
+// recentSubjects is how many titles of the person's latest work a chat's model sees, and a plan's
+// ideas are compared with.
 const recentSubjects = 12
 
 // varietyAxes are what Studio draws for a chat's prompts at its Variety beside their scene and light: High adds medium

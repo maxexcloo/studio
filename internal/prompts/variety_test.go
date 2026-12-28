@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -48,6 +49,29 @@ func TestTakesUp(t *testing.T) {
 		"only passing words": {work, "an older woman wearing a harness prunes a tall cedar", "An older woman wearing glasses writes at a desk.", false},
 	} {
 		if got := TakesUp(test.prompt, test.idea, test.request); got != test.want {
+			t.Errorf("%s: %v, want %v", name, got, test.want)
+		}
+	}
+}
+
+func TestLeastAlike(t *testing.T) {
+	t.Parallel()
+	const dress = "Eight pictures of a woman in a red dress"
+	for name, test := range map[string]struct {
+		request       string
+		ideas, recent []string
+		n             int
+		want          []int
+	}{
+		"made lately": {dress, []string{"a woman in a red dress tackles a football on a castle rampart", "a woman in a red dress rows a skiff", "a woman in a red dress tunes a cello"},
+			[]string{"Castle Football Tackle", "Woman in Red Dress"}, 2, []int{1, 2}},
+		"like another":   {"Dogs", []string{"a beagle digs on a beach", "a beagle runs on a beach", "a husky pulls a sled"}, nil, 2, []int{0, 2}},
+		"named in it":    {"A cat, a dog and a horse", []string{"a cat naps", "a cat leaps", "a dog swims", "a horse grazes"}, nil, 3, []int{0, 2, 3}},
+		"ties, in order": {"Dogs", []string{"a beagle digs", "a husky pulls", "a corgi naps"}, []string{"Beagle Digs"}, 2, []int{1, 2}},
+		"too few":        {"Dogs", []string{"a beagle digs"}, []string{"Beagle Digs"}, 3, []int{0}},
+		"none":           {"Dogs", nil, nil, 3, nil},
+	} {
+		if got := LeastAlike(test.ideas, test.recent, test.request, test.n); !slices.Equal(got, test.want) {
 			t.Errorf("%s: %v, want %v", name, got, test.want)
 		}
 	}
