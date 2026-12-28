@@ -25,24 +25,23 @@ import (
 
 func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 	t.Parallel()
-	reply, failure := "", error(nil)
 	db, err := store.Open(t.Context(), t.TempDir()+"/studio.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	sighted := radiance.Model{ID: "cloud/sighted"}
-	sighted.Capabilities.ImageInput = true
-	s := &service{Services: plugin.Services{Store: db, Assistant: &radiance.Assistant{
-		Model:       "cloud/sighted",
-		CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{sighted}, nil },
-		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+	// Each call has a service and answer of its own, as two nulls end it with a look still out.
+	locate := func(reply string, failure error) inspection {
+		s := cloudLooks(nil)
+		s.Store = db
+		s.Assistant.CloudChat = func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			if !strings.Contains(messages[0].Content, `"six fingers"`) || len(messages[0].Images) != 1 {
 				t.Errorf("asked %+v", messages)
 			}
 			return reply, failure
-		},
-	}}}
+		}
+		return s.locateImage(t.Context(), store.Account{}, "a portrait", "six fingers", "data:image/jpeg;base64,AA==")
+	}
 	for name, c := range map[string]struct {
 		reply  string
 		err    error
@@ -63,14 +62,12 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 		"a refusal":                 {"", radiance.ErrRefused, "unavailable", nil},
 		"a failure":                 {"", errors.New("upstream said 400: invalid image_url"), "unavailable", nil},
 	} {
-		reply, failure = c.reply, c.err
-		got := s.locateImage(t.Context(), store.Account{}, "a portrait", "six fingers", "data:image/jpeg;base64,AA==")
+		got := locate(c.reply, c.err)
 		if got.Status != c.status || (got.Area == nil) != (c.area == nil) || got.Area != nil && *got.Area != *c.area || (got.Reason == "") != (c.status == "found") {
 			t.Errorf("%s: %+v %+v", name, got, got.Area)
 		}
 	}
-	reply, failure = "", radiance.ErrRefused
-	if got := s.locateImage(t.Context(), store.Account{}, "a portrait", "six fingers", ""); !strings.Contains(got.Reason, "declined") {
+	if got := locate("", radiance.ErrRefused); !strings.Contains(got.Reason, "declined") {
 		t.Errorf("a refusal reads %q", got.Reason)
 	}
 }
