@@ -127,7 +127,6 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	verdict := fmt.Sprintf("/api/media/%d/verdict", forest.ID)
 	apitest.Request(t, f, "PUT", verdict, `{"verdict":"star"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"hide"}`, nil, 200).Body.Close()
-	events := apitest.Stream(t, f, "")
 	if e := explain(); e.Samples != 2 {
 		t.Fatalf("wrong training sample count: %+v", e)
 	}
@@ -137,7 +136,6 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 		t.Fatal("background embedding did not start")
 	}
 	unblock.Do(func() { close(release) })
-	apitest.EventOf(t, events, "taste.vectors")
 	suggestion := apitest.ReadJSON[struct {
 		Ideas []struct{ Label, Brief, Prompt string }
 	}](t, apitest.Request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
@@ -262,7 +260,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
 		t.Fatalf("Dream inspiration ignored never-marked dislikes or carried likes text: %q %v", prompts, err)
 	}
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: f.DB, Models: config.Models{Embedding: radiancefake.EmbedModel}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: f.DB, Models: config.Models{Embedding: radiancefake.EmbedModel}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +360,7 @@ func (noopPlugin) Configure(plugin.Services, map[string]any) (plugin.Contributio
 
 func TestTasteObservesGalleryPurged(t *testing.T) {
 	t.Parallel()
-	contribution, err := (taste.Plugin{}).Configure(plugin.Services{}, nil)
+	contribution, err := (taste.Plugin{}).Configure(plugin.Services{Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

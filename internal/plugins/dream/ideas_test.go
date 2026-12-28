@@ -915,6 +915,43 @@ func TestLikedBasesExcludeAnimatedAndPreferFreshContext(t *testing.T) {
 	}
 }
 
+// An image a clip's job refers to was animated, whatever the query asking calls it.
+func TestAReferencedImageWasAnimated(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		picture, clip, fresh := mediaRow(t, tx, a.ID, nil), mediaRow(t, tx, a.ID, nil), mediaRow(t, tx, a.ID, nil)
+		var job int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'video','h3','{}','done',0,0) RETURNING id`, a.ID).Scan(&job); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET kind='video',job_id=? WHERE id=?", job, clip); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id,position,media_id,role) VALUES (?,0,?,'start')", job, picture); err != nil {
+			return err
+		}
+		for _, alias := range []string{"m", "x"} {
+			rows, err := tx.QueryContext(ctx, "SELECT "+alias+".id FROM media "+alias+" WHERE "+alias+".account_id=?1 AND "+alias+".kind='image' AND "+unanimated(alias+".id"), a.ID)
+			if err != nil {
+				return err
+			}
+			got, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(got, []int64{fresh}) {
+				t.Errorf("as %s, the images never animated are %v, want %d alone", alias, got, fresh)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A project's idea runs on its recipe, LoRAs and all, or as usual where a LoRA the recipe needs
 // isn't there to load.
 func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {

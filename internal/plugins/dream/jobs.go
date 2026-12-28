@@ -152,9 +152,6 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if c.Members > 1 && len(in.Sides) == 0 && in.Model == "" {
 			memberModel = models[(slices.Index(models, model)+i)%len(models)]
 		}
-		if in.Model != "" && slices.Contains(models, in.Model) {
-			memberModel = in.Model
-		}
 		memberSeed := uint64(seed) + uint64(i)
 		prompt := c.Prompt
 		if i < len(in.Sides) {

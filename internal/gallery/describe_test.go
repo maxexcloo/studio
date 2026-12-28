@@ -83,7 +83,7 @@ func TestSearchFindsByMeaning(t *testing.T) {
 	add("Storm", "video", 0.9, 0.43, 0)
 	// Most of a gallery has nothing to do with a search, though the model scores it above zero.
 	for i := range 40 {
-		add(fmt.Sprintf("Desert %d", i), "image", unit(desert(i))...)
+		add(fmt.Sprintf("Desert %d", i), "image", store.Unit(desert(i))...)
 	}
 
 	filter := store.GalleryFilter{Kind: "image", Search: "rain"}

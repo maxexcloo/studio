@@ -541,17 +541,30 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 	}
 }
 
-// restoreVerdicts puts back the media verdicts a card's decision set and clears its member choices.
+// restoreVerdicts puts back the media verdicts a card's decision set, but for those given anew since,
+// and clears its member choices.
 func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM media_verdicts WHERE id IN (SELECT (SELECT v.id FROM media_verdicts v
-		WHERE v.media_id=m.media_id ORDER BY v.id DESC LIMIT 1) FROM dream_members m WHERE m.card_id=? AND m.previous_verdict IS NOT NULL)`, card)
+	type set struct {
+		media, verdict int64
+		previous       string
+	}
+	held, err := tx.QueryContext(ctx, `SELECT x.id,v.id,m.previous_verdict FROM dream_members m JOIN media x ON x.id=m.media_id
+		JOIN media_verdicts v ON v.id=(SELECT max(id) FROM media_verdicts WHERE media_id=x.id)
+		WHERE m.card_id=? AND x.account_id=? AND x.verdict=iif(m.choice='like','star','hide') AND v.previous=m.previous_verdict`, card, account)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE media SET verdict=(SELECT m.previous_verdict FROM dream_members m
-		WHERE m.card_id=?1 AND m.media_id=media.id) WHERE account_id=?2 AND id IN
-		(SELECT media_id FROM dream_members WHERE card_id=?1 AND previous_verdict IS NOT NULL)`, card, account); err != nil {
+	standing, err := store.Collect(held, func(rows *sql.Rows) (v set, err error) { return v, rows.Scan(&v.media, &v.verdict, &v.previous) })
+	if err != nil {
 		return err
+	}
+	for _, v := range standing {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM media_verdicts WHERE id=?", v.verdict); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", v.previous, v.media); err != nil {
+			return err
+		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT rating_id FROM dream_members WHERE card_id=? AND rating_id IS NOT NULL", card)
 	if err != nil {

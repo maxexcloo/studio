@@ -509,6 +509,66 @@ func TestSuggestNow(t *testing.T) {
 	}
 }
 
+// A batch with no room in the Inbox asks the text model nothing, and one whose text model fails
+// part way keeps what it wrote.
+func TestSuggestionsAskOnlyWithRoomAndKeepWhatWasWritten(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident", `{"field":"avoid","text":"boats","why":"They keep appearing"}`, "I'm sorry, but I can't help with that request.")
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	proposals := newScheduler()
+	s.proposals, s.Enabled, s.Publish = &proposals, func(string) bool { return false }, func(int64, string, any) error { return nil }
+	count := func(status string) (n int) {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_proposals WHERE status=?", status).Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		for _, name := range []string{"Reef", "Dunes"} {
+			var project int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
+				VALUES (?,?,'a place','','',1) RETURNING id`, a.ID, name).Scan(&project); err != nil {
+				return err
+			}
+			for range missLeast {
+				card := comparisonCard(t, tx, a.ID, "decided", "", 0, nil)
+				if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET project_id=? WHERE id=?", project, card); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,ai_score,ai_note) VALUES (?,?,1,'a boat')", card, mediaRow(t, tx, a.ID, nil)); err != nil {
+					return err
+				}
+			}
+		}
+		for range pendingLimit {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_proposals(account_id,body,created_at,kind,key,title,status) VALUES (?,'{}',?,'project','','x','pending')`,
+				a.ID, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.proposalStep(ctx, a.ID); err != nil || len(*sent) != 0 {
+		t.Fatalf("a full Inbox asked the text model %d times: %v", len(*sent), err)
+	}
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_proposals SET status='dismissed'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.proposalStep(ctx, a.ID); err != nil || len(*sent) != 2 || count("pending") != 1 {
+		t.Fatalf("the edit written before the refusal should be suggested: %d asked, %d waiting, %v", len(*sent), count("pending"), err)
+	}
+}
+
 // newDreamStore is a store with Dream's tables and the Taste tables they build on.
 var newDreamStore = templateStore(func(ctx context.Context, db *store.Store) error {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {

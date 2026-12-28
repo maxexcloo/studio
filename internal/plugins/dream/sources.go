@@ -103,7 +103,7 @@ func (s *service) projectSources(ctx context.Context, a store.Account, in projec
 // its preferred LoRAs (and its allowed ones where it names some), and a model its allowed models
 // where it names some.
 func (s *service) addSource(ctx context.Context, a store.Account, in sourceInput) (source, error) {
-	if !in.valid() || (in.Site != "gallery" && s.Enabled != nil && !s.Enabled(in.Site)) {
+	if !in.valid() || (in.Site != "gallery" && !s.Enabled(in.Site)) {
 		return source{}, plugin.ToolError{Message: "Give a source's kind, where it came from, and its items or its LoRA or model"}
 	}
 	if len(in.Media) > 0 {

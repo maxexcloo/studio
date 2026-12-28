@@ -1267,7 +1267,6 @@ public enum StudioEvent: Equatable, Sendable {
   case storyboardChanged(StoryboardChange)
   case tasteChanged(PluginTasteChange)
   case tasteRefreshing
-  case tasteVectors
   case updateChanged(UpdaterStatus)
   case unknown(String)
 
@@ -1359,7 +1358,6 @@ public enum StudioEvent: Equatable, Sendable {
     case "storyboard.changed": self = .storyboardChanged(try Wire.decode(StoryboardChange.self, from: data))
     case "taste.changed": self = .tasteChanged(try Wire.decode(PluginTasteChange.self, from: data))
     case "taste.refreshing": self = .tasteRefreshing
-    case "taste.vectors": self = .tasteVectors
     case "update.changed": self = .updateChanged(try Wire.decode(UpdaterStatus.self, from: data))
     default: self = .unknown(name)
     }

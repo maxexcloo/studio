@@ -166,6 +166,37 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	}
 }
 
+// Undoing a card takes back the verdicts it gave, never one the person gave the result since.
+func TestUndoKeepsALaterVerdict(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	var card int64
+	var ids []int64
+	if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
+		card = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+		if ids, err = resultIDs(ctx, tx, card, a.ID); err != nil {
+			return err
+		}
+		_, err = s.decide(ctx, tx, a.ID, card, feedback{Action: "members", Members: map[int64]string{ids[0]: "like", ids[1]: "like"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Verdict(ctx, a.ID, ids[0], new("hide")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.undo(ctx, a, named{ID: card}); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"hide", "neutral"} {
+		if item, err := db.Media(ctx, a.ID, ids[i]); err != nil || item.Verdict != want {
+			t.Errorf("result %d is %q after undo, want %q: %v", i, item.Verdict, want, err)
+		}
+	}
+}
+
 func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

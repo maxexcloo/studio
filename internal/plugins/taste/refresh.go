@@ -9,10 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var (
-	refreshing     = events.Of[struct{}]("taste.refreshing")
-	vectorsUpdated = events.Of[struct{}]("taste.vectors")
-)
+var refreshing = events.Of[struct{}]("taste.refreshing")
 
 func (s *service) refresh(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {

@@ -318,9 +318,6 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 						}
 					} else if c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
-							return err
-						}
 					}
 					b.finish(&c)
 					return nil
@@ -367,9 +364,6 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				} else if c.Prompt != "" {
 					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
-							return err
-						}
 					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
 						draft.excluded = b.steering.Phrases()
 					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
@@ -548,12 +542,12 @@ func (b builder) finish(c *card) {
 	if b.kind == "video" && c.Source != "remaster" {
 		c.clip.excluded = b.steering.Phrases()
 		var notes []taste.Note
-		if b.steering.On && b.s != nil && b.s.Taste != nil && b.s.Taste.Notes != nil {
+		if b.steering.On {
 			notes, _ = b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		}
 		c.clip.taste = clipTasteLines(b.steering, b.rng, notes)
 		c.clip.avoided = softDislikes(b.steering)
-		if c.ProjectID != nil && c.clip.context == "" {
+		if c.ProjectID != nil {
 			if p, err := b.project(c.ProjectID); err == nil && p != nil {
 				// A clip that opens on a picture keeps whoever it shows.
 				if c.clip.opening == 0 && c.Source == "project" {
@@ -1293,8 +1287,9 @@ func (b builder) bridge() (card, error) {
 	if len(keyframes) == 0 {
 		return card{}, nil
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
-		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
+	// CROSS JOIN keeps the order, as SQLite otherwise walks the account's media for each card.
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c CROSS JOIN dream_members dm ON dm.card_id=c.id
+		CROSS JOIN media m ON m.id=dm.media_id CROSS JOIN media x ON x.id=c.source_id
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
 		AND `+unanimated("m.id")+` AND `+unanimated("x.id")+`
@@ -1624,11 +1619,6 @@ func (b builder) animated(limit int) (card, error) {
 		if len(offered) > 0 {
 			c.clip.offered = offered
 			c.clip.known = b.learnt.loras
-			if b.tx != nil {
-				if about, err := readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, names(offered)); err == nil {
-					c.clip.about = about
-				}
-			}
 		}
 		if len(params) > 0 {
 			in.Params = params

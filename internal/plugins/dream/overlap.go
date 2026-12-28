@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,7 +69,7 @@ func examples(list []string) []string {
 
 // embedTexts are unit embeddings of texts, nil without an embedding model or when it fails, as
 // comparing by meaning is a refinement nothing waits on.
-func (s *service) embedTexts(ctx context.Context, texts []string, background bool) [][]float64 {
+func (s *service) embedTexts(ctx context.Context, texts []string, background bool) [][]float32 {
 	if s.Models.Embedding == "" || s.Radiance == nil || len(texts) == 0 {
 		return nil
 	}
@@ -90,29 +89,19 @@ func (s *service) embedTexts(ctx context.Context, texts []string, background boo
 	if err != nil || len(vectors) != len(texts) {
 		return nil
 	}
-	for _, v := range vectors {
-		var norm float64
-		for _, x := range v {
-			norm = math.Hypot(norm, x)
-		}
-		for i := range v {
-			if norm > 0 {
-				v[i] /= norm
-			}
-		}
+	out := make([][]float32, len(vectors))
+	for i, v := range vectors {
+		out[i] = store.Unit(v)
 	}
-	return vectors
+	return out
 }
 
-func alikeness(a, b []float64) float64 {
+// alikeness is how alike two embeddings are, 0 for two of different models.
+func alikeness(a, b []float32) float64 {
 	if len(a) != len(b) {
 		return 0
 	}
-	var dot float64
-	for i := range a {
-		dot += a[i] * b[i]
-	}
-	return dot
+	return store.Dot(a, b)
 }
 
 func ideaText(name, description string) string { return name + ": " + description }
@@ -204,6 +193,7 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 	}
 	projectVectors, otherVectors, newVectors := vectors[:len(projects)], vectors[len(projects):len(projects)+len(others)], vectors[len(projects)+len(others):]
 	var out []proposal
+	var failed error
 	n := 0
 	for _, idea := range drafted {
 		if idea.Kind != "project" {
@@ -212,7 +202,7 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 		}
 		v := newVectors[n]
 		n++
-		if slices.ContainsFunc(otherVectors, func(o []float64) bool { return alikeness(v, o) >= closeAlike }) {
+		if slices.ContainsFunc(otherVectors, func(o []float32) bool { return alikeness(v, o) >= closeAlike }) {
 			continue
 		}
 		best, score := -1, closeAlike
@@ -254,7 +244,8 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 			continue
 		}
 		if err != nil {
-			return out, err
+			failed = errors.Join(failed, err)
+			continue
 		}
 		draft.Brief.Description = reply.Description
 		out = append(out, proposal{by: "dream", Kind: "brief", key: "widen:" + strconv.FormatInt(id, 10) + ":" + strings.ToLower(idea.Draft.Name),
@@ -265,12 +256,12 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 	if ok {
 		out = append(out, merge)
 	}
-	return out, err
+	return out, errors.Join(failed, err)
 }
 
 // merging suggests folding the most alike two projects that aren't archived into one, the older
 // keeping its settings with a brief that holds both; none while no two are mergeAlike.
-func (s *service) merging(ctx context.Context, a store.Account, projects []project, vectors [][]float64) (proposal, bool, error) {
+func (s *service) merging(ctx context.Context, a store.Account, projects []project, vectors [][]float32) (proposal, bool, error) {
 	keep, fold, score := -1, -1, mergeAlike
 	for i := range projects {
 		for j := i + 1; j < len(projects); j++ {

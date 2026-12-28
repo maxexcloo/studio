@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math"
 	"net/http"
@@ -123,6 +124,10 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
+	// A batch the Inbox has no room for writes nothing and waits for the next signal.
+	if pending, today, err := s.inboxCounts(ctx, a.ID); err != nil || pending >= pendingLimit || today >= dailyLimit {
+		return err
+	}
 	_, err = s.proposeBatch(ctx, a)
 	return err
 }
@@ -134,13 +139,7 @@ func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (
 		return proposalList{}, plugin.Refuse(http.StatusConflict, "Dream is already making suggestions")
 	}
 	defer s.batching.Delete(a.ID)
-	var pending, today int
-	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
-		if err = dropStale(ctx, tx, a.ID); err == nil {
-			pending, today, err = proposalCounts(ctx, tx, a.ID)
-		}
-		return err
-	})
+	pending, today, err := s.inboxCounts(ctx, a.ID)
 	if err != nil {
 		return proposalList{}, err
 	}
@@ -152,6 +151,17 @@ func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (
 	}
 	made, err := s.proposeBatch(ctx, a)
 	return proposalList{made}, err
+}
+
+// inboxCounts is proposalCounts once stale proposals are gone.
+func (s *service) inboxCounts(ctx context.Context, account int64) (pending, today int, err error) {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
+		if err = dropStale(ctx, tx, account); err == nil {
+			pending, today, err = proposalCounts(ctx, tx, account)
+		}
+		return err
+	})
+	return pending, today, err
 }
 
 // proposalCounts answers the account's pending proposals and those Dream made today.
@@ -166,9 +176,9 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // limits, and publishes each. Callers hold the account in batching.
 func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
 	drafted, err := s.drafts(ctx, a)
-	if err != nil {
-		// The assistant model's proposals wait for the next batch; the rule-based ones still run.
-		drafted = nil
+	if err != nil && !errors.Is(err, radiance.ErrNoModel) {
+		// What the text model didn't write waits for the next batch; the rest go ahead.
+		slog.Warn("Dream's suggestions were cut short", "account", a.ID, "written", len(drafted), "error", err)
 	}
 	made := []proposal{}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -414,9 +424,17 @@ func meanAndSpread(values []float64) (float64, float64) {
 	return mean, math.Sqrt(squares / float64(len(values)))
 }
 
-// drafts are the proposals the account's text model writes: brief edits for projects whose
-// reviewed results keep missing, and new projects from themes recurring in liked results.
+// drafts are the proposals the account's text model writes, checked against its projects (overlaps),
+// with those written before one failed.
 func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, error) {
+	written, err := s.writeDrafts(ctx, a)
+	checked, failed := s.overlaps(ctx, a, written)
+	return checked, errors.Join(err, failed)
+}
+
+// writeDrafts writes the proposals the account's text model makes: brief edits for projects whose
+// reviewed results keep missing, and new projects from themes recurring in liked results.
+func (s *service) writeDrafts(ctx context.Context, a store.Account) ([]proposal, error) {
 	// A brief edit to ask for: from results that missed the brief, or from those kept.
 	type miss struct {
 		project project
@@ -667,7 +685,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	}
 	out = append(out, browsed...)
 	if len(liked) < likesLeast {
-		return s.overlaps(ctx, a, out)
+		return out, nil
 	}
 	var list strings.Builder
 	for i, item := range liked {
@@ -703,7 +721,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		return ""
 	})
 	if errors.Is(err, radiance.ErrUnusable) {
-		return s.overlaps(ctx, a, out)
+		return out, nil
 	}
 	if err != nil {
 		return out, err
@@ -724,7 +742,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			Why: truncateWhy(idea.Why, fmt.Sprintf("A theme in %d images you liked", len(evidence))), Draft: draft, Evidence: evidence,
 			Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(idea.Scope), 200)})
 	}
-	return s.overlaps(ctx, a, out)
+	return out, nil
 }
 
 func truncateWhy(text, fallback string) string {
@@ -977,11 +995,7 @@ func likeness(ids []int64, vectors map[int64][]float32) (float64, bool) {
 			if x == nil || y == nil || len(x) != len(y) {
 				return 0, false
 			}
-			var dot float64
-			for k := range x {
-				dot += float64(x[k]) * float64(y[k])
-			}
-			least = min(least, dot)
+			least = min(least, store.Dot(x, y))
 		}
 	}
 	return least, len(ids) >= 2

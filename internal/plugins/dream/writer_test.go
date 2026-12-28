@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -570,7 +571,7 @@ non_diegetic_music: N/A`))
 func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 	t.Parallel()
 	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}, {Name: "grain", Weight: .5}}
-	known := library.LoRAs{"ink": {Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
+	known := library.LoRAs{"ink": {Description: "line drawing", Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
 	for reply, want := range map[string]string{
 		`{"prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
 		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
@@ -580,7 +581,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		`{"prompt":"A lighthouse in a storm.","loras":["unknown"]}`:              "null",
 	} {
 		s, a, sent := fakeChat(t, "resident", reply)
-		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}, known: known}
+		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, known: known}
 		c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
 		if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 			t.Fatal("the writer should report the written idea")
@@ -590,7 +591,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		if got, _ := json.Marshal(in.Params["loras"]); string(got) != want {
 			t.Errorf("%s: loras %s, want %s", reply, got, want)
 		}
-		if !strings.Contains((*sent)[0], "ink (Ink: line drawing)") || !strings.Contains((*sent)[0], "most ideas need none") {
+		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "most ideas need none") {
 			t.Errorf("the writer should be offered the LoRAs with what they do: %s", (*sent)[0])
 		}
 	}
@@ -710,6 +711,34 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	plans, _, err := s.recentClips(ctx, a.ID)
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
+	}
+}
+
+// A love card's takes keep to the models its project allows, until the project is archived.
+func TestLoveTakesKeepToTheirProjectsModels(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, _ := fakeChat(t, "resident", `{"prompt":"A lantern swaying beside wet timber pilings."}`)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	for _, archived := range []bool{false, true} {
+		c := card{Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", ProjectID: new(int64)}
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled,archived)
+				VALUES (?,?,'a reef','','','{"constraints":{"models":["theirs"]}}',1,?) RETURNING id`, a.ID, fmt.Sprint("Reef ", archived), archived).Scan(c.ProjectID)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.writeLovePrompts(ctx, a, &c, []string{"m1", "theirs"}, taste.Steering{}); err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		others := slices.ContainsFunc(in.Sides, func(x side) bool { return x.Model != "theirs" })
+		if len(in.Sides) != 2 || others != archived {
+			t.Errorf("archived %v: the takes run on %+v", archived, in.Sides)
+		}
 	}
 }
 
@@ -972,6 +1001,15 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatalf("usable should fall back to soft-disliked bases rather than starving (never to Never): %+v", onlyDisliked)
 	}
 
+	finish := func(s *service, a store.Account, c *card) {
+		t.Helper()
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			builder{s: s, tx: tx, ctx: ctx, account: a, kind: "video", steering: steering, rng: seeded()}.finish(c)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// builder.finish carries Taste lines and soft dislikes to writeClip, which passes brief.Taste
 	// and rewrites when a clip mentions a soft-disliked phrase.
 	dislikedReply := written("integrated_multimodal_description: [Shot 1] Live-action, a low-angle shot of the woman shown in <Picture 1> walking past.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A")
@@ -980,7 +1018,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := card{Source: "explore", Prompt: "A woman runs along a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c)
+	finish(s, a, &c)
 	s.writeClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	if len(*sent) != 2 || !strings.Contains((*sent)[0], "Less of: low angle") || !strings.Contains((*sent)[1], `\"low angle\"`) || !strings.Contains((*sent)[1], "which their taste dislikes") || c.Prompt != h3Prompt {
 		t.Fatalf("writeClip should pass Taste and rewrite on soft dislikes: %d chats, prompt=%q, sent=%v", len(*sent), c.Prompt, *sent)
@@ -992,7 +1030,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	c2 := card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c2)
+	finish(s2, a2, &c2)
 	if s2.writeClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
 		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
 	}
