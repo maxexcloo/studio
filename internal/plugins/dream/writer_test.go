@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -710,6 +711,34 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	plans, _, err := s.recentClips(ctx, a.ID)
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
+	}
+}
+
+// A love card's takes keep to the models its project allows, until the project is archived.
+func TestLoveTakesKeepToTheirProjectsModels(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, _ := fakeChat(t, "resident", `{"prompt":"A lantern swaying beside wet timber pilings."}`)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	for _, archived := range []bool{false, true} {
+		c := card{Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", ProjectID: new(int64)}
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled,archived)
+				VALUES (?,?,'a reef','','','{"constraints":{"models":["theirs"]}}',1,?) RETURNING id`, a.ID, fmt.Sprint("Reef ", archived), archived).Scan(c.ProjectID)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.writeLovePrompts(ctx, a, &c, []string{"m1", "theirs"}, taste.Steering{}); err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		others := slices.ContainsFunc(in.Sides, func(x side) bool { return x.Model != "theirs" })
+		if len(in.Sides) != 2 || others != archived {
+			t.Errorf("archived %v: the takes run on %+v", archived, in.Sides)
+		}
 	}
 }
 

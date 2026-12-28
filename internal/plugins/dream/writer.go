@@ -869,7 +869,7 @@ func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, 
 	})
 }
 
-// writeLovePrompts writes a pending love card's members anew (rerun), each for its chosen model,
+// writeLovePrompts writes a pending love card's members anew (rerun), each for a model its project allows,
 // before makeJobs runs, or says why the writer couldn't.
 func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, steering taste.Steering) error {
 	if s.Assistant == nil || s.Radiance == nil || c.Kind != "image" || len(selected) == 0 {
@@ -897,6 +897,13 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 		return err
 	}); err != nil {
 		return err
+	}
+	if p != nil && len(p.Constraints.Models) > 0 {
+		selected = slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+		if len(selected) == 0 {
+			// makeJobs refuses the card, as its project allows none of the models.
+			return nil
+		}
 	}
 	written := make([]string, c.Members)
 	sides := make([]side, c.Members)
