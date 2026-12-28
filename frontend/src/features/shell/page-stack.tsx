@@ -65,11 +65,7 @@ export function PageStack() {
     }
     if (head === "plugin" && second === "dream" && DREAM_HIDDEN_KEYS.has(String(third))) {
       const path = untrack(() => location.pathname);
-      return (
-        shown === "dream" ||
-        path.startsWith("/dream-settings") ||
-        path.startsWith("/settings/dream")
-      );
+      return shown === "dream" || path.startsWith("/dream-settings");
     }
     if (head === "sets" && second === "all" && third && typeof third === "object") {
       const filter = third as SetFilter;

@@ -2,15 +2,19 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../api/types.gen";
+import type {
+  DreamProject,
+  DreamProjectInputInput,
+  DreamProposal,
+  StudioResponse,
+} from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
-import { ready, settle } from "./client";
 import { useAssistantModel } from "./composer";
+import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
-import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
@@ -19,7 +23,10 @@ export const useProjects = (on: () => boolean = () => true) =>
     select: (r) => [...(r.projects ?? [])].sort(byName),
   }));
 export const useDeletedProjects = () =>
-  useQuery(() => ({ ...dreamViews.deletedProjects(), select: (r) => r.projects ?? [] }));
+  useQuery(() => ({
+    ...dreamViews.deletedProjects(),
+    select: (r) => r.projects ?? [],
+  }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
     ...dreamViews.results(id()),
@@ -27,7 +34,10 @@ export const useProjectResults = (id: () => number) =>
   }));
 export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
 export const useProjectSources = (id: () => number) =>
-  useQuery(() => ({ ...dreamViews.sources(id()), select: (r) => r.sources ?? [] }));
+  useQuery(() => ({
+    ...dreamViews.sources(id()),
+    select: (r) => r.sources ?? [],
+  }));
 /** Takes a source out of a project; what it imported or brought stays. */
 export const useRemoveSource = () =>
   useMutation(() => ({
@@ -73,13 +83,19 @@ export const useRestoreProject = () =>
       const params = { id: String(id) };
       const project = await api.request("GET /api/plugins/dream/projects/{id}", { params });
       if (project.archived)
-        await api.request("POST /api/plugins/dream/projects/{id}/undo", { params });
+        await api.request("POST /api/plugins/dream/projects/{id}/undo", {
+          params,
+        });
     },
   }));
 
 /** The chats attached to projects, while `on`. */
 export const useProjectChats = (on: () => boolean) =>
-  useQuery(() => ({ ...dreamViews.chats(), enabled: on(), select: (r) => r.chats ?? [] }));
+  useQuery(() => ({
+    ...dreamViews.chats(),
+    enabled: on(),
+    select: (r) => r.chats ?? [],
+  }));
 /** Attaches a chat to a project, or detaches it given none. */
 export const useAttachChat = () => {
   const client = useQueryClient();
@@ -90,36 +106,30 @@ export const useAttachChat = () => {
             params: { chat },
             body: { projectId: project },
           })
-        : api.request("DELETE /api/plugins/dream/chats/{chat}", { params: { chat } }),
+        : api.request("DELETE /api/plugins/dream/chats/{chat}", {
+            params: { chat },
+          }),
     onSuccess: () => client.invalidateQueries({ queryKey: dreamKeys.chats }),
   }));
 };
 
-export const useProposals = () =>
-  useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
-/** How many suggestions wait on Dream's projects and on Taste's lists. */
-export const useSuggestionCounts = () => {
-  const proposals = useProposals();
-  const taste = useTaste();
-  return () => ({
-    projects: ready(proposals)?.length ?? 0,
-    taste: ready(taste)?.suggestions?.length ?? 0,
-  });
+/** Dream's waiting suggestions; none while Dream is off. */
+export const useProposals = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    ...gated(dreamViews.inbox(), hasPlugin(me, "dream"), null),
+    select: (r: StudioResponse<"GET /api/plugins/dream/inbox"> | null) => r?.proposals ?? [],
+  }));
 };
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
   }));
-const undoDecision = (id: number) =>
-  api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } });
+export const undoDecision = (id: number) =>
+  api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
+    params: { id: String(id) },
+  });
 
-/** Declines every waiting suggestion of Dream's; `onSuccess` hears how many and what brings them back. */
-export const useClearInbox = (onSuccess: (cleared: number, undo: () => void) => void) =>
-  useMutation(() => ({
-    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
-    onSuccess: ({ dismissed, ids }) =>
-      onSuccess(dismissed, () => void settle((ids ?? []).map(undoDecision))),
-  }));
 /** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
 export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
@@ -164,7 +174,9 @@ export const useDeleteDiscards = () =>
 /** Studio's chat model writing one text of a project from what it is given. */
 const write = async (action: string, prompt: string) =>
   (
-    await api.request("POST /api/plugins/chat/assistant", { body: { action, model: "", prompt } })
+    await api.request("POST /api/plugins/chat/assistant", {
+      body: { action, model: "", prompt },
+    })
   ).text?.trim() ?? "";
 /**
  * Writes or improves one text of a project's brief: the Brief from the name, the others from the

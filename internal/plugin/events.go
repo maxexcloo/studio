@@ -49,16 +49,13 @@ type DreamState struct {
 
 // DreamSettings are an account's own Dream choices.
 type DreamSettings struct {
-	Images bool `json:"images"`
-	Videos bool `json:"videos"`
-	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops at.
+	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops
+	// at; 0, an administrator's, never stops.
 	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
 	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
-	// NeverPause keeps Dream making cards however many wait unseen.
-	NeverPause     bool `json:"neverPause"`
-	MixNew         int  `json:"mixNew"`
-	MixComparisons int  `json:"mixComparisons"`
-	MixExisting    int  `json:"mixExisting"`
+	MixNew                 int `json:"mixNew"`
+	MixComparisons         int `json:"mixComparisons"`
+	MixExisting            int `json:"mixExisting"`
 	// Characters suggests a whole character at a time, made while images are.
 	Characters bool `json:"characters"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is

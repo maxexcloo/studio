@@ -12,6 +12,8 @@ const everyday = [
   "/administration/loras",
   "/administration/models",
   "/dream-settings/projects",
+  "/dream-settings/settings",
+  "/dream-settings/suggestions",
   "/dream-settings/taste",
   "/administration/templates",
   "/settings/account",

@@ -1,29 +1,30 @@
 import type { JSX } from "@solidjs/web";
-import { Ban, Check } from "lucide";
+import { Ban, Check, Trash2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
-import type { DreamLikeRate, StudioResponse, TasteRef, TasteTrait } from "../../api/types.gen";
-import { likeRateMinimum } from "../../data/plugins/dream/queries";
-import { sortedBy } from "../../lib/sort";
+import type { StudioResponse, TasteProfile, TasteRef } from "../../api/types.gen";
+import { useDismissAsk } from "../../queries/taste";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { ThumbStrip } from "../viewer/thumb-strip";
+import { type Entry, learntOf } from "./leanings";
 import { KIND, useRefName } from "./names";
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
+type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;
 
-/** A learnt value's menu: like it, dislike it or make it a rule, whichever way Studio read it. */
-function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add }) {
-  const label = () => props.label;
-  const ref = () => ({ kind: props.kind, id: props.id });
+/** An entry's menu: like it, dislike it or make it a rule, whichever way Studio read it, or remove what was learnt from requests. */
+function EntryMenu(props: { entry: Entry; label: string; onAdd: Add }) {
+  const dismiss = useDismissAsk();
+  const ref = () => ({ kind: props.entry.kind, id: props.entry.id });
   // Only a word or tag can be in every prompt.
-  const word = () => ["words", "tags"].includes(props.kind);
+  const word = () => ["words", "tags"].includes(props.entry.kind);
   return (
     <Menu
-      label={`${label()} Actions`}
-      trigger={(p) => <MoreButton {...p} for={label()} />}
+      label={`${props.label} Actions`}
+      trigger={(p) => <MoreButton {...p} for={props.label} />}
       items={[
         {
           label: "Add to Likes",
@@ -51,32 +52,31 @@ function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add })
           divider: !word(),
           onSelect: () => props.onAdd("dislikes", { ...ref(), never: true }),
         },
+        ...(props.entry.ask
+          ? [
+              {
+                label: "Remove",
+                icon: <Icon of={Trash2} />,
+                divider: true,
+                onSelect: () => dismiss.mutate(props.entry.ask!),
+              },
+            ]
+          : []),
       ]}
     />
   );
 }
 
-/** What Taste learnt from ratings, each value with its menu. */
-export function Learnt(props: {
-  title: string;
-  traits: TasteTrait[];
-  /** An action on the whole list; the list then keeps its card while empty, as Notes does. */
-  action?: JSX.Element;
-  onAdd: Add;
-}) {
+function List(props: { title: string; entries: Entry[]; action?: JSX.Element; onAdd: Add }) {
   const name = useRefName();
   const action = createMemo(() => props.action);
+  const label = (e: Entry) => e.name ?? name(e.kind, e.id);
   return (
-    <Group title={props.title} empty={!props.traits.length && !action() && "Nothing Yet"}>
-      <Preview items={props.traits} empty="Nothing Yet" action={action()}>
-        {(t) => (
-          <Row label={t.modelName ?? name(t.kind, t.name)} hint={KIND[t.kind]}>
-            <RefMenu
-              kind={t.kind}
-              id={t.name}
-              label={t.modelName ?? name(t.kind, t.name)}
-              onAdd={props.onAdd}
-            />
+    <Group title={props.title} empty={!props.entries.length && !action() && "Nothing Yet"}>
+      <Preview items={props.entries} empty="Nothing Yet" action={action()}>
+        {(e) => (
+          <Row label={label(e)} hint={[KIND[e.kind], ...e.from].join(" · ")}>
+            <EntryMenu entry={e} label={label(e)} onAdd={props.onAdd} />
           </Row>
         )}
       </Preview>
@@ -84,31 +84,26 @@ export function Learnt(props: {
   );
 }
 
-function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
-  const name = useRefName();
-  // A–Z by the names shown, not the IDs behind them.
-  const sorted = createMemo(() => {
-    const kind = props.kind;
-    const label = (r: DreamLikeRate) => r.modelName ?? name(kind, r.name);
-    return sortedBy(props.rates, label);
-  });
+/** What Studio learnt for and against, each entry with where it came from and its menu. */
+export function Learnt(props: {
+  profile: TasteProfile;
+  /** Dream's like rates, where it runs. */
+  rates?: LikeRatesData;
+  /** An action on all that was learnt. */
+  action: JSX.Element;
+  onAdd: Add;
+}) {
+  const learnt = createMemo(() => learntOf(props.profile, props.rates));
   return (
-    <Show when={props.rates.length}>
-      <Group title={props.title}>
-        <Preview items={sorted()}>
-          {(r) => (
-            <Row label={r.modelName ?? name(props.kind, r.name)}>
-              <span class="text-sm text-muted tabular-nums">
-                {r.strength ? `Best at ${r.strength} · ` : ""}
-                {r.decided >= likeRateMinimum
-                  ? `${Math.round((100 * r.liked) / r.decided)}% of ${r.decided}`
-                  : "Too few verdicts"}
-              </span>
-            </Row>
-          )}
-        </Preview>
-      </Group>
-    </Show>
+    <>
+      <List
+        title="Leans Towards"
+        entries={learnt().towards}
+        action={props.action}
+        onAdd={props.onAdd}
+      />
+      <List title="Leans Away From" entries={learnt().away} onAdd={props.onAdd} />
+    </>
   );
 }
 
@@ -120,19 +115,6 @@ const Alike = (props: { label: string; ids: number[] }) => (
     </Row>
   </Show>
 );
-
-type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;
-
-/** How often Dream's liked and discarded results with each LoRA, model and tag were liked. */
-export function DreamRates(props: { rates: LikeRatesData }) {
-  return (
-    <>
-      <Rates title="Dream LoRAs" kind="loras" rates={props.rates.loras ?? []} />
-      <Rates title="Dream Models" kind="models" rates={props.rates.profiles ?? []} />
-      <Rates title="Dream Tags" kind="tags" rates={props.rates.tags ?? []} />
-    </>
-  );
-}
 
 /** Whether recent likes and results look alike. */
 export function Variety(props: { alike: LikeRatesData["alike"] }) {

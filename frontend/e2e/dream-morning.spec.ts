@@ -32,13 +32,13 @@ test("Morning Picks opens without marking anything, steers both ways and deals a
   const sheet = page.getByRole("dialog", { name: "Morning Picks" });
   const tiles = sheet.getByRole("button", { name: /^Show Pick \d in Dream$/ });
   await expect(tiles).toHaveCount(3);
-  await expect(sheet.getByText("Liked 5 of 6")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "What Dream Learnt" })).toBeVisible();
   await expect(sheet.getByText("6 Results · 42 min")).toBeVisible();
   expect(marks).toEqual([]);
 
-  await sheet.getByRole("button", { name: "More of This" }).first().click();
+  await sheet.getByRole("button", { name: "Steer Dream Toward This" }).first().click();
   await expect(tiles).toHaveCount(2);
-  await sheet.getByRole("button", { name: "Less of This" }).first().click();
+  await sheet.getByRole("button", { name: "Steer Dream Away From This" }).first().click();
   await expect(tiles).toHaveCount(1);
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[0]).toEqual({ path: "POST 9001 more", body: { mediaId: ids[0] } });

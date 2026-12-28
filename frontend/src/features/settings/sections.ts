@@ -17,12 +17,14 @@ import {
   Keyboard,
   Layers,
   LayoutTemplate,
+  Lightbulb,
   MessageSquare,
   Palette,
   Plug,
   Puzzle,
   ScanSearch,
   Server,
+  Settings as SettingsIcon,
   Sparkles,
   User,
   UsersRound,
@@ -102,14 +104,6 @@ export const SETTINGS: Section[] = [
     icon: Cable,
     plugins: ["civitai"],
     view: lazy(() => import("./sections/civitai")),
-  },
-  {
-    id: "dream",
-    title: "Dream",
-    group: "",
-    icon: WandSparkles,
-    plugins: ["dream"],
-    view: lazy(() => import("./sections/dream")),
   },
   {
     id: "mcp",
@@ -307,7 +301,7 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
+/** Dream: an account's Dream records and settings, what waits for its decision and its Taste, A–Z; with Dream off, only the last two. */
 export const DREAM: Section[] = [
   {
     id: "discards",
@@ -330,6 +324,22 @@ export const DREAM: Section[] = [
       () => import("../dream/projects"),
       (m) => m.Projects,
     ),
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    group: "",
+    icon: SettingsIcon,
+    plugins: ["dream"],
+    view: lazy(() => import("./sections/dream")),
+  },
+  {
+    id: "suggestions",
+    title: "Suggestions",
+    group: "",
+    icon: Lightbulb,
+    plugins: ["dream", "taste"],
+    view: lazy(() => import("./sections/suggestions")),
   },
   {
     id: "taste",

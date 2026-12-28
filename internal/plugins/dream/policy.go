@@ -20,6 +20,18 @@ type allocation struct {
 	VideoLimit *int `json:"videoLimit"`
 }
 
+// of is how many of kind the account may make in a day: its own limit within the administrator's.
+func (a allocation) of(rules settings, kind string) int {
+	limit, own := rules.ImageLimit, a.ImageLimit
+	if kind == "video" {
+		limit, own = rules.VideoLimit, a.VideoLimit
+	}
+	if own != nil {
+		return min(limit, *own)
+	}
+	return limit
+}
+
 type quota struct {
 	Limit   int `json:"limit"`
 	Ceiling int `json:"ceiling"`
@@ -66,10 +78,10 @@ const (
 )
 
 // allowance is what an account may make of a kind today. Videos slow as those waiting unseen pile up,
-// lending what is left of their limit to images, unless p never pauses or makes only one kind.
+// lending what is left of their limit to images, unless p never pauses videos or makes only one kind.
 func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, p personal, kind string, now time.Time) (quota, error) {
 	q, err := s.ownAllowance(ctx, tx, account, kind, now)
-	if err != nil || p.NeverPause || !p.Images || !p.Videos {
+	if err != nil || p.PauseAfterUnseenVideos == 0 {
 		return q, err
 	}
 	other := "video"
@@ -112,14 +124,7 @@ func (s *service) ownAllowance(ctx context.Context, tx *sql.Tx, account int64, k
 	if err != nil {
 		return quota{}, err
 	}
-	limit, preferred := rules.ImageLimit, byAccount.ImageLimit
-	if kind == "video" {
-		limit, preferred = rules.VideoLimit, byAccount.VideoLimit
-	}
-	q := quota{Ceiling: limit, Limit: limit}
-	if preferred != nil {
-		q.Limit = min(q.Limit, *preferred)
-	}
+	q := quota{Ceiling: allocation{}.of(rules, kind), Limit: byAccount.of(rules, kind)}
 	err = tx.QueryRowContext(ctx, `SELECT count(j.id),count(CASE WHEN `+sinceReset+` THEN 1 END) FROM `+todaysJobs+` AND j.kind=?5`,
 		account, start.Unix()/86400, start.UnixMilli(), end.UnixMilli(), kind).Scan(&q.Admitted, &q.Used)
 	return q, err

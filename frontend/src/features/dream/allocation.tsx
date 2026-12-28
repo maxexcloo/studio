@@ -17,8 +17,8 @@ import { HeaderAction, type MenuItem } from "../../ui/menu";
 import { Meter } from "../../ui/progress";
 
 const KINDS = [
-  { kind: "image", label: "Images", on: "images" },
-  { kind: "video", label: "Videos", on: "videos" },
+  { kind: "image", label: "Images" },
+  { kind: "video", label: "Videos" },
 ] as const;
 
 const STATUS: Record<string, string> = {
@@ -33,6 +33,7 @@ const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateS
 
 /** What Dream is doing or why it waits, with when it resumes where known, such as "Limit Reached · Resumes 11:00". */
 export function statusOf(state: DreamState) {
+  if (state.locked?.includes("paused")) return "Off for Everyone";
   if (state.paused) return "Paused";
   const reason = state.error || STATUS[state.status] || STATUS.waiting;
   const at = state.resumesAt;
@@ -41,9 +42,9 @@ export function statusOf(state: DreamState) {
     : reason;
 }
 
-/** The kinds Dream makes that have a daily limit, or none at all. */
+/** The kinds Dream makes, each within a daily limit; a limit of 0 makes none. */
 const kinds = (state: DreamState) =>
-  KINDS.filter((k) => state.effective[k.on] && state[k.kind].limit > 0).map((k) => ({
+  KINDS.filter((k) => state[k.kind].limit > 0).map((k) => ({
     ...k,
     q: state[k.kind],
   }));

@@ -3,7 +3,7 @@ import { expect, isPhone, open, test, unique, upload } from "./fixtures";
 // Suggestions come from a route: Dream makes none against the fake Radiance.
 test.use({ serviceWorkers: "block" });
 
-test("A suggested change shows each field it changes on its project's page, and its evidence opens @shared", async ({
+test("A suggested change shows each field it changes, its project counts it, and its evidence opens @shared", async ({
   page,
   request,
 }) => {
@@ -37,10 +37,13 @@ test("A suggested change shows each field it changes on its project's page, and 
   const listed = page.getByRole("article").filter({ hasText: name });
   await expect(listed.getByText("1 Suggestion", { exact: true })).toBeVisible();
   await listed.getByRole("link", { name, exact: true }).click();
-  const card = page
+  await page
     .getByRole("dialog", { name, exact: true })
-    .getByRole("article")
-    .filter({ hasText: "Avoid fog" });
+    .getByRole("link", { name: "1 Suggestion", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/dream-settings\/suggestions$/);
+  const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
+  await expect(card.getByRole("link", { name, exact: true })).toBeVisible();
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
   await expect(card.getByText("Disabled")).toBeVisible();
   await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
@@ -56,7 +59,9 @@ test("A suggested change shows each field it changes on its project's page, and 
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });
 
-test("Taste's tidy-ups lead its page, and Edit changes what one adds @shared", async ({ page }) => {
+test("Taste's tidy-ups wait in Suggestions, and Edit changes what one adds @shared", async ({
+  page,
+}) => {
   const suggestion = {
     change: {
       dislikes: {},
@@ -83,7 +88,7 @@ test("Taste's tidy-ups lead its page, and Edit changes what one adds @shared", a
       json: { ...(await response.json()), suggestions: [suggestion] },
     });
   });
-  await open(page, "/dream-settings/taste");
+  await open(page, "/dream-settings/suggestions");
   const card = page.getByRole("article").filter({ hasText: "Generalise to “long coats”" });
   await expect(card.getByText("Would have changed 12 of your last 100 results.")).toBeVisible();
   await expect(card.getByText("trench coat", { exact: true })).toBeVisible();
@@ -102,7 +107,7 @@ test("Taste's tidy-ups lead its page, and Edit changes what one adds @shared", a
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
 });
 
-test("A suggested project starts in one press where it stands, and Undo brings the suggestion back @shared", async ({
+test("A suggested project starts in one press, and Undo brings the suggestion back @shared", async ({
   page,
   request,
 }) => {
@@ -143,7 +148,7 @@ test("A suggested project starts in one press where it stands, and Undo brings t
       await route.fulfill({ json: proposal });
     }
   });
-  await open(page, "/dream-settings/projects");
+  await open(page, "/dream-settings/suggestions");
   const card = page.getByRole("article").filter({ hasText: name });
   await expect(card).toContainText("From 14 liked harbour pictures");
   await expect(card).toContainText("Goes in 1 Day");
@@ -154,13 +159,12 @@ test("A suggested project starts in one press where it stands, and Undo brings t
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await card.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(card).toHaveCount(1);
-  await expect(card.getByRole("switch", { name: "Enabled" })).toBeChecked();
+  await expect(card).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
 });
 
-test("Taste's waiting suggestions show on Dream and Taste until each is decided", async ({
+test("Taste's waiting suggestions show on Dream and in Suggestions until each is decided", async ({
   page,
   request,
 }) => {
@@ -207,11 +211,14 @@ test("Taste's waiting suggestions show on Dream and Taste until each is decided"
   const more = page.getByRole("button", { name: "More", exact: true });
   await expect(more).toHaveText("2");
   await more.click();
-  const taste = page.getByRole("menuitem", { name: /^Taste/ });
-  await expect(taste).toContainText("2");
-  await taste.click();
+  const suggestions = page.getByRole("menuitem", { name: /^Suggestions/ });
+  await expect(suggestions).toContainText("2");
+  await suggestions.click();
 
-  const layer = page.getByRole("dialog", { name: isPhone(page) ? "Taste" : "Dream", exact: true });
+  const layer = page.getByRole("dialog", {
+    name: isPhone(page) ? "Suggestions" : "Dream",
+    exact: true,
+  });
   const cards = layer.getByRole("article");
   const first = cards.filter({ hasText: "sea mist" });
   await first.getByRole("button", { name: "Accept", exact: true }).click();
@@ -229,7 +236,7 @@ test("Taste's waiting suggestions show on Dream and Taste until each is decided"
   await expect(more).toHaveText("");
 });
 
-test("Clear Suggestions clears Dream's on Projects and Taste's on Taste, and Undo brings them back @shared", async ({
+test("Clear Suggestions clears Dream's and Taste's together, and Undo brings them back @shared", async ({
   page,
 }) => {
   const proposal = {
@@ -271,31 +278,18 @@ test("Clear Suggestions clears Dream's on Projects and Taste's on Taste, and Und
     page.waitForRequest((r) => r.method() === method && r.url().endsWith(path));
   const undo = page.getByRole("button", { name: "Undo", exact: true });
 
-  await open(page, "/dream-settings/projects");
-  const layer = page.getByRole("dialog", {
-    name: isPhone(page) ? "Projects" : "Dream",
-    exact: true,
-  });
-  const more = layer.getByRole("button", { name: "More", exact: true });
-  const [menu, create] = await Promise.all([
-    more.boundingBox(),
-    layer.getByRole("button", { name: "New Project", exact: true }).boundingBox(),
-  ]);
-  expect(create!.y).toBeLessThan(menu!.y + menu!.height);
-  await more.click();
-  const cleared = sent("POST", "/inbox/clear");
-  await page.getByRole("menuitem", { name: "Clear Suggestions" }).click();
-  await cleared;
-  const restored = sent("DELETE", "/inbox/9701/decision");
-  await undo.click();
-  await restored;
-
-  await open(page, "/dream-settings/taste");
-  await expect(page.getByRole("article").first()).toContainText("Only tidies the list.");
-  const refused = tidyUps.map((s) => sent("PUT", `/taste/suggestions/${s.id}`));
+  await open(page, "/dream-settings/suggestions");
+  await expect(page.getByRole("article")).toHaveCount(3);
+  const cleared = [
+    sent("POST", "/inbox/clear"),
+    ...tidyUps.map((s) => sent("PUT", `/taste/suggestions/${s.id}`)),
+  ];
   await page.getByRole("button", { name: "Clear Suggestions", exact: true }).click();
-  await Promise.all(refused);
-  const undone = tidyUps.map((s) => sent("DELETE", `/taste/suggestions/${s.id}`));
+  await Promise.all(cleared);
+  const restored = [
+    sent("DELETE", "/inbox/9701/decision"),
+    ...tidyUps.map((s) => sent("DELETE", `/taste/suggestions/${s.id}`)),
+  ];
   await undo.click();
-  await Promise.all(undone);
+  await Promise.all(restored);
 });

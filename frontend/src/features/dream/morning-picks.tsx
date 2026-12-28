@@ -1,16 +1,14 @@
-import { useNavigate } from "@solidjs/router";
-import type { JSX } from "@solidjs/web";
 import { CircleMinus, CirclePlus, Undo2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamCard, DreamLesson, DreamMorning } from "../../api/types.gen";
+import type { DreamCard, DreamMorning } from "../../api/types.gen";
 import { count, duration, long } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../../queries/dream";
-import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
@@ -18,6 +16,7 @@ import { Icon } from "../../ui/icon";
 import { Page } from "../../ui/page";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
+import { TextLink } from "../../ui/text-link";
 import { PILL, TileButton, TileFoot, TileHead } from "../../ui/tile-corners";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
@@ -33,16 +32,13 @@ export const openMorning = () => void setOpen(true);
 export const morningCards = (m?: DreamMorning) => (m?.cards ?? []).filter((c) => !isOff(c.id));
 
 /** One line over the deck while Morning Picks has some to judge, until dismissed, and the sheet it opens. */
-export function MorningPicks(props: {
-  /** Shown while the bar isn't, so only one line stands over the deck. */
-  fallback: JSX.Element;
-}) {
+export function MorningPicks() {
   const morning = useMorning();
   const picks = createMemo(() => morningCards(ready(morning)));
   const shown = () => picks().length > 0 && seen.dismissed !== ready(morning)?.builtAt;
   return (
     <>
-      <Show when={shown()} fallback={props.fallback}>
+      <Show when={shown()}>
         <Page class="flex shrink-0 items-center gap-2 pb-2 text-sm">
           <span class="min-w-0 flex-1 truncate">
             Morning Picks <span class="text-muted tabular-nums">{picks().length}</span>
@@ -68,18 +64,9 @@ export function MorningPicks(props: {
   );
 }
 
-const KIND: Record<string, string> = { lora: "LoRA", model: "Model", tag: "Tag" };
-const taught = (l: DreamLesson) =>
-  l.strength
-    ? `Best at ${l.strength}`
-    : l.decided
-      ? `Liked ${l.liked} of ${l.decided}`
-      : "Preferred";
-
 function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
-  const navigate = useNavigate();
+  const me = useMe();
   const modelName = useModelName();
-  const loraTitle = useLoraTitles();
   // The picks judged here, which Undo takes back whichever kind the deck shows.
   const [judged, setJudged] = createSignal<number[]>([]);
   const last = () => lastJudgedOf(judged());
@@ -95,10 +82,6 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
     savePrefs({ ...NO_FILTERS, kind: card.kind as DreamKind });
     setOpen(false);
   };
-  const lessons = () =>
-    (props.morning.learnt ?? [])
-      .map((l) => ({ ...l, label: l.kind === "lora" ? loraTitle(l.name) : l.modelName || l.name }))
-      .filter((l) => l.label);
   const unliked = () => (props.morning.unliked ?? []).filter((m) => m.modelName);
   return (
     <Sheet
@@ -155,17 +138,20 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
                         buttons={
                           <span class="flex gap-1">
                             <TileButton
-                              label="More of This"
+                              label="Steer Dream Toward This"
                               icon={CirclePlus}
                               onClick={() => judge(c(), sendMore(c(), m().id))}
                             />
                             <TileButton
-                              label="Less of This"
+                              label="Steer Dream Away From This"
                               icon={CircleMinus}
                               onClick={() =>
                                 judge(
                                   c(),
-                                  sendVerdict(c(), { action: "dislike", reason: "similar" }),
+                                  sendVerdict(c(), {
+                                    action: "dislike",
+                                    reason: "similar",
+                                  }),
                                 )
                               }
                             />
@@ -179,30 +165,12 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
             </For>
           </div>
         </Show>
-        <Show when={lessons().length}>
-          <Group
-            title="What Dream Learnt"
-            action={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setOpen(false);
-                  navigate("/dream-settings/taste");
-                }}
-              >
-                Open Taste
-              </Button>
-            }
-          >
-            <For each={lessons()}>
-              {(l) => (
-                <Row label={l.label} hint={KIND[l.kind]}>
-                  <span class="text-sm text-muted tabular-nums">{taught(l)}</span>
-                </Row>
-              )}
-            </For>
-          </Group>
+        <Show when={props.morning.learnt?.length && hasPlugin(me, "taste")}>
+          <p class="text-sm">
+            <TextLink href="/dream-settings/taste" onClick={() => setOpen(false)}>
+              What Dream Learnt
+            </TextLink>
+          </p>
         </Show>
         <Show when={unliked().length}>
           <Group title="Models Without Likes">

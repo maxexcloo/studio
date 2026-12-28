@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
+import { TextLink } from "../../ui/text-link";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { Words } from "./project-changes";
 import { useAnimateName } from "./project-form";
@@ -102,7 +103,7 @@ function Choices(props: Props) {
   );
 }
 
-/** A project Dream suggests, among the projects: the pictures behind it, its name and why. */
+/** A project Dream suggests: the pictures behind it, its name and why. */
 export function SuggestedProject(props: Props) {
   return (
     <article class="flex flex-col gap-3 rounded-lg bg-(--card-surface) p-4">
@@ -123,7 +124,7 @@ export function SuggestedProject(props: Props) {
   );
 }
 
-/** A change suggested to `project`, on its own page: why, with each field's words as it changes them. */
+/** A change suggested to `project`, which it links to: why, with each field's words as it changes them. */
 export function SuggestedChange(props: Props & { project: DreamProject }) {
   const projects = useProjects();
   const names = useLimitNames();
@@ -135,6 +136,11 @@ export function SuggestedChange(props: Props & { project: DreamProject }) {
     <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
         <h4 class="text-base font-medium wrap-break-word">{props.proposal.title}</h4>
+        <p class="text-sm">
+          <TextLink href={`/dream-settings/projects?project=${props.project.id}`}>
+            {props.project.name}
+          </TextLink>
+        </p>
         <Age proposal={props.proposal} />
       </div>
       <p class="text-sm wrap-break-word text-muted">{props.proposal.why}</p>

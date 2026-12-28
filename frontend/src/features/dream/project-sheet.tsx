@@ -5,6 +5,7 @@ import { For, Loading, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProject, DreamProjectInputInput } from "../../api/types.gen";
 import { leave } from "../../lib/back";
+import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
@@ -28,10 +29,10 @@ import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Section } from "../../ui/section";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
+import { TextLink } from "../../ui/text-link";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
@@ -41,7 +42,6 @@ import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { bringsProject } from "./proposal-diff";
-import { SuggestedChange, type SuggestionActions } from "./suggestions";
 
 /** A project's figures; a share says nothing of a project that takes every turn or none. */
 export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
@@ -53,21 +53,13 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
   ["Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
 ];
 
-/** What the page does with the changes suggested to the project. */
-type Suggested = {
-  onDecided: SuggestionActions["onDecided"];
-  onEditSuggestion: SuggestionActions["onEdit"];
-};
-
-/** A project's sheet at /dream-settings/projects?project=:id: the changes suggested to it, its switches, brief, limits, results and changes. */
-export function ProjectSheet(
-  props: {
-    id?: number;
-    /** The listed project the sheet is of, which names it and takes Edit, or Restore once deleted. */
-    project?: DreamProject;
-    onEdit: (p: DreamProject) => void;
-  } & Suggested,
-) {
+/** A project's sheet at /dream-settings/projects?project=:id: its switches, brief, limits, results and changes. */
+export function ProjectSheet(props: {
+  id?: number;
+  /** The listed project the sheet is of, which names it and takes Edit, or Restore once deleted. */
+  project?: DreamProject;
+  onEdit: (p: DreamProject) => void;
+}) {
   const navigate = useNavigate();
   const close = () => leave(() => navigate("/dream-settings/projects", { replace: true }));
   return (
@@ -94,11 +86,7 @@ export function ProjectSheet(
       <Show when={props.id}>
         {(id) => (
           <Loading fallback={<LoadingState label="Loading Project" />}>
-            <Detail
-              id={id()}
-              onDecided={props.onDecided}
-              onEditSuggestion={props.onEditSuggestion}
-            />
+            <Detail id={id()} />
           </Loading>
         )}
       </Show>
@@ -122,18 +110,16 @@ export function RestoreButton(props: { id: number }) {
   );
 }
 
-function Detail(props: { id: number } & Suggested) {
+function Detail(props: { id: number }) {
   const project = useProject(() => props.id);
   return (
     <Show when={project.isSuccess && project.data} fallback={<Empty>Project Not Found</Empty>}>
-      {(p) => (
-        <Body project={p()} onDecided={props.onDecided} onEditSuggestion={props.onEditSuggestion} />
-      )}
+      {(p) => <Body project={p()} />}
     </Show>
   );
 }
 
-function Body(props: { project: DreamProject } & Suggested) {
+function Body(props: { project: DreamProject }) {
   const navigate = useNavigate();
   const me = useMe();
   const openViewer = useOpenViewer();
@@ -196,18 +182,11 @@ function Body(props: { project: DreamProject } & Suggested) {
   return (
     <div class="space-y-5">
       <Show when={suggested().length}>
-        <Section title="Suggestions">
-          <For each={suggested()} keyed={(x) => x.id}>
-            {(x) => (
-              <SuggestedChange
-                proposal={x()}
-                project={p()}
-                onDecided={props.onDecided}
-                onEdit={props.onEditSuggestion}
-              />
-            )}
-          </For>
-        </Section>
+        {(n) => (
+          <p class="text-sm">
+            <TextLink href="/dream-settings/suggestions">{count(n(), "Suggestion")}</TextLink>
+          </p>
+        )}
       </Show>
       <Stats stats={projectStats(p(), true)} />
       <Show when={!p().archived}>
@@ -372,7 +351,11 @@ function Body(props: { project: DreamProject } & Suggested) {
   );
 }
 
-const SITES: Record<string, string> = { civitai: "Civitai", gallery: "Gallery", reddit: "Reddit" };
+const SITES: Record<string, string> = {
+  civitai: "Civitai",
+  gallery: "Gallery",
+  reddit: "Reddit",
+};
 
 /** What was added to the project from Civitai, Reddit or the gallery; Remove keeps what it brought. */
 function Sources(props: { project: number }) {
@@ -405,7 +388,10 @@ function Sources(props: { project: number }) {
                 s.media?.length
                   ? () =>
                       openViewer(
-                        { id: s.media![0]!, kind: s.kind === "video" ? "video" : "image" },
+                        {
+                          id: s.media![0]!,
+                          kind: s.kind === "video" ? "video" : "image",
+                        },
                         s.media!,
                       )
                   : s.link

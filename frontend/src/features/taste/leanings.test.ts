@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+
+import type { TasteProfile } from "../../api/types.gen";
+import { learntOf } from "./leanings";
+
+const profile = {
+  asks: [
+    { id: 1, kind: "want", phrase: "Lantern", count: 4 },
+    { id: 2, kind: "avoid", phrase: "fog", count: 3 },
+    { id: 3, kind: "avoid", phrase: "hats", count: 3, suggested: true },
+  ],
+  learnt: {
+    liked: [{ kind: "words", name: "lantern", score: 1 }],
+    disliked: [{ kind: "tags", name: "neon", score: 1 }],
+  },
+} as unknown as TasteProfile;
+
+describe("learntOf", () => {
+  it("lists each thing once with every way it was learnt, and leaves out what only waits as a suggestion", () => {
+    const { towards, away } = learntOf(profile);
+    expect(towards).toEqual([
+      {
+        kind: "words",
+        id: "Lantern",
+        ask: 1,
+        from: ["Asked 4 Times", "Ratings & Creations"],
+      },
+    ]);
+    expect(away.map((e) => e.id)).toEqual(["fog", "neon"]);
+  });
+  it("sorts Dream's verdicts by its kind's usual rate, without those too few to tell", () => {
+    const { towards, away } = learntOf(profile, {
+      alike: { likes: [], results: [] },
+      learnt: {},
+      loras: [],
+      profiles: [
+        { name: "a", liked: 12, decided: 20 },
+        { name: "b", liked: 2, decided: 20 },
+        { name: "c", liked: 1, decided: 2 },
+      ],
+      tags: [],
+    });
+    expect(towards.at(-1)).toMatchObject({
+      id: "a",
+      from: ["Liked 12 of 20 in Dream"],
+    });
+    expect(away.at(-1)).toMatchObject({ id: "b" });
+  });
+});

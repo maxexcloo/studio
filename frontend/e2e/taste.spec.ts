@@ -65,6 +65,7 @@ test("Taste leads with Always and Never, apart from Likes and Dislikes @shared",
     "Use Taste In",
     "Likes",
     "Dislikes",
+    "Notes",
   ]);
   // Only a prompt can always include something, so Always takes words alone.
   const always = list(page, "Always");
@@ -214,8 +215,47 @@ test("A suggestion about a rule names Never, where it lists @shared", async ({ p
       json: { ...(await response.json()), suggestions: [suggestion] },
     });
   });
-  await open(page, "/dream-settings/taste");
+  await open(page, "/dream-settings/suggestions");
   const card = page.getByRole("article").filter({ hasText: "sea mist" });
   await expect(card.getByText("Never", { exact: true })).toBeVisible();
   await expect(card.getByText("Dislikes", { exact: true })).toHaveCount(0);
+});
+
+test("Taste lists what was learnt once, with where it came from, and resets as much as is chosen @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    const learnt = {
+      disliked: [],
+      liked: [{ kind: "words", name: "sea mist", score: 1 }],
+      samples: 3,
+    };
+    const asks = [
+      { id: 9901, kind: "want", phrase: "sea mist", count: 4 },
+      { id: 9902, kind: "avoid", phrase: "old pier", count: 3 },
+    ];
+    await route.fulfill({ response, json: { ...(await response.json()), asks, learnt } });
+  });
+  // Answered here, so the shared account keeps its taste.
+  await page.route(/\/api\/plugins\/taste\/(asks\/9902|reset)$/, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await open(page, "/dream-settings/taste");
+  await expect(list(page, "Leans Towards")).toContainText(
+    "Word · Asked 4 Times · Ratings & Creations",
+  );
+  await expect(list(page, "Leans Away From")).toContainText("Left Out Everywhere · Asked 3 Times");
+  const forgotten = page.waitForRequest((r) => r.url().endsWith("/taste/asks/9902"));
+  await page.getByRole("button", { name: "More for old pier", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+  await forgotten;
+
+  await page.getByRole("button", { name: "Reset Taste", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reset Taste", exact: true });
+  await expect(dialog.getByRole("radio", { name: "What Studio Learnt" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Everything" })).toBeVisible();
+  const reset = page.waitForRequest((r) => r.url().endsWith("/taste/reset"));
+  await dialog.getByRole("button", { name: "Reset", exact: true }).click();
+  await reset;
 });

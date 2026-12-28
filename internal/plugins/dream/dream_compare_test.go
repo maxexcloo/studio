@@ -303,17 +303,3 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
 	apitest.Request(t, f, "GET", dreamAPI+"/like-rates", "", nil, 200).Body.Close()
 }
-
-// With no image model chosen, only a change to Make Images is refused.
-func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
-	t.Parallel()
-	radiance := httptest.NewServer(radiancefake.New())
-	defer radiance.Close()
-	f := apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD"}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-video"}, "daily-limit-images": 1}},
-		"taste": {Enabled: true},
-	})
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":40}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
-}
