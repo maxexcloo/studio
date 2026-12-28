@@ -71,8 +71,9 @@ type Catalogue interface {
 }
 
 // Uncensored is the uncensored text model ready to write for the account: its text default or
-// assistant.model where that is one, or that model's uncensored version, else one open on Radiance,
-// else the cloud's first. It is empty without one or without Uncensored Models.
+// assistant.model where that is one, or that model's uncensored version, else the cloud's first, as
+// the owner prefers the cloud for all writing, else one open on Radiance. It is empty without one or
+// without Uncensored Models.
 func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.Store, account store.Account) (Model, error) {
 	if a == nil || !account.Access.Features["uncensoredModels"] {
 		return Model{}, nil
@@ -93,14 +94,14 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 	if err != nil {
 		return Model{}, err
 	}
-	var ready []Model
+	var ready, open []Model
 	models, err := client.Catalogue(ctx, db, account)
 	if err != nil {
 		slog.Warn("Studio could not list Radiance's uncensored text models", "error", err)
 	}
 	for _, m := range models {
 		if m.Capabilities.Chat && !m.Member && m.State == "resident" && restricted.Has(m.ID) {
-			ready = append(ready, m)
+			open = append(open, m)
 		}
 	}
 	if a.CloudChat != nil && a.CloudModels != nil && account.Access.Features["cloudModels"] {
@@ -114,6 +115,7 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 			}
 		}
 	}
+	ready = append(ready, open...)
 	named := func(id string) (Model, bool) {
 		i := slices.IndexFunc(ready, func(m Model) bool { return m.ID == id })
 		if i < 0 {

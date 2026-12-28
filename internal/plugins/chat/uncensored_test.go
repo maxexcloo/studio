@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -223,5 +224,43 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonUncensored}) {
 			t.Errorf("want %+v, got %+v", want, p)
 		}
+	}
+}
+
+// A Radiance model that has to load gives way to the cloud where Studio chose it, but one someone
+// named to write with, and one while the cloud is out, is waited for.
+func TestAWriterThatHasToLoad(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		text, model string
+		out         bool
+		want        []string
+	}{
+		"Studio's own": {radiancefake.ChatModel, radiancefake.ChatModel, false, []string{"cloud/writer"}},
+		"named":        {"", radiancefake.ChatModel, false, nil},
+		"cloud out":    {radiancefake.ChatModel, radiancefake.ChatModel, true, []string{"cloud/writer"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a, asked := uncensoredChat(t, false, false, func(string) error {
+				if c.out {
+					return &remote.Error{Status: 503}
+				}
+				return nil
+			})
+			upstream := httptest.NewServer(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
+			t.Cleanup(upstream.Close)
+			s.Radiance = radiance.New(upstream.URL, "")
+			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{TextModel: &c.text}); err != nil {
+				t.Fatal(err)
+			}
+			draft, err := s.assist(t.Context(), a, assistantInput{Action: "rewrite", Model: c.model, Prompt: "a harbour"})
+			if err != nil || draft.Text == "" {
+				t.Fatalf("draft %+v: %v", draft, err)
+			}
+			if got := asked(); !slices.Equal(got, c.want) {
+				t.Errorf("the cloud was asked %v, want %v", got, c.want)
+			}
+		})
 	}
 }

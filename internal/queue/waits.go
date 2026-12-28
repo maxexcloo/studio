@@ -72,6 +72,9 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 		if q.inFlight(job.Model) {
 			return &hold{model: job.Model}
 		}
+		if e := q.expansions[job.ID]; e.loading != "" {
+			return &hold{model: e.loading, loads: true}
+		}
 		return &hold{why: PreparingPrompt}
 	}
 	for _, id := range ahead {

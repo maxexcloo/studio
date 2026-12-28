@@ -78,32 +78,66 @@ func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
 // gatewayModels keeps a gateway's models with the context length and modalities it lists.
 // The first request waits for the list; later ones get the kept list at once, which refreshes in
 // the background once it is a minute old.
+// listWait is how long a caller waits for the gateway's first list, which goes on being read for
+// whoever asks next.
+var listWait = 20 * time.Second
+
+// gatewayModels keeps a gateway's model list. One read at a time serves everyone and belongs to no
+// caller, so a request that ends early, such as a closed page's, costs nobody else the cloud.
 type gatewayModels struct {
-	client     *remote.Client
-	mu         sync.Mutex
-	models     []radiance.Model
-	at         time.Time
-	refreshing bool
+	client  *remote.Client
+	mu      sync.Mutex
+	models  []radiance.Model
+	at      time.Time
+	reading *reading
+}
+
+// reading is a read of the list under way; its results are set once done is closed.
+type reading struct {
+	done   chan struct{}
+	models []radiance.Model
+	err    error
 }
 
 func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	m.mu.Lock()
-	if m.at.IsZero() {
-		m.mu.Unlock()
-		return retryTransient(ctx, func() ([]radiance.Model, error) { return m.fetch(ctx) })
+	if !m.at.IsZero() {
+		defer m.mu.Unlock()
+		// A failed read keeps the old list and tries again on the next request.
+		if time.Since(m.at) >= time.Minute {
+			m.read()
+		}
+		return m.models, nil
 	}
-	models := m.models
-	if time.Since(m.at) >= time.Minute && !m.refreshing {
-		m.refreshing = true
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-			defer cancel()
-			// A failed refresh keeps the old list and tries again on the next request.
-			_, _ = m.fetch(ctx)
-		}()
-	}
+	first := m.read()
 	m.mu.Unlock()
-	return models, nil
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
+	select {
+	case <-first.done:
+		return first.models, first.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// read is the read under way, started if there is none; m.mu is held.
+func (m *gatewayModels) read() *reading {
+	if m.reading != nil {
+		return m.reading
+	}
+	r := &reading{done: make(chan struct{})}
+	m.reading = r
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		r.models, r.err = retryTransient(ctx, func() ([]radiance.Model, error) { return m.fetch(ctx) })
+		m.mu.Lock()
+		m.reading = nil
+		m.mu.Unlock()
+		close(r.done)
+	}()
+	return r
 }
 
 // cached returns the last fetched model list without triggering a network call.
@@ -137,7 +171,6 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	err := m.client.JSON(ctx, "GET", "/v1/models", nil, &result)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.refreshing = false
 	if err != nil {
 		return nil, err
 	}
