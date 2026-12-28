@@ -17,7 +17,7 @@
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
-    let delete: (Int) -> Void
+    let delete: ([Int]) -> Void
 
     func makeCoordinator() -> Coordinator { feed == nil ? Coordinator(self) : FeedCoordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.make() }
@@ -66,6 +66,10 @@
           grid.selection = Set(ids.joined())
         }
         view.pasted = { [weak self] in self?.grid.session.importClipboard() }
+        view.copied = { [weak self] in
+          guard let self else { return }
+          grid.session.copy(marked.compactMap(grid.list.item))
+        }
         view.asked = { [weak self] path in
           guard let self, let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return nil }
           return MenuGroup.menu(grid.menu(item)) { [weak self] in self?.share($0, from: path) }
@@ -231,15 +235,29 @@
           view.selectionIndexPaths = [first]
           return true
         }
-        guard grid.selection == nil, let id = view.selectionIndexPaths.first.flatMap(source.itemIdentifier), let item = grid.list.item(id)
-        else { return false }
+        let ids = marked
+        let items = ids.compactMap(grid.list.item)
         switch (event.specialKey, event.charactersIgnoringModifiers) {
-        case (.carriageReturn, _), (.enter, _), (_, " "): grid.open(item)
-        case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(id)
-        case (_, "f"): grid.session.rate(item, .star)
-        case (_, "d"): grid.session.rate(item, .hide)
+        case (.carriageReturn, _), (.enter, _), (_, " "):
+          guard grid.selection == nil, let item = items.first else { return false }
+          grid.open(item)
+        case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(ids)
+        case (_, "f"): return rate(items, of: ids, .star)
+        case (_, "d"): return rate(items, of: ids, .hide)
         default: return false
         }
+        return true
+      }
+
+      /// The items chosen, or the one the arrow keys are on.
+      private var marked: [Int] {
+        (grid.selection ?? Set(view.selectionIndexPaths.compactMap(source.itemIdentifier))).sorted(by: >)
+      }
+
+      private func rate(_ items: [StoreMedia], of ids: [Int], _ rating: GalleryQuery.Rating) -> Bool {
+        // Several wait until all are loaded, as Undo needs the ratings they had.
+        guard let first = items.first, items.count == ids.count else { return false }
+        if grid.selection == nil { grid.session.rate(first, rating) } else { Task { await grid.session.rate(together: items, rating) } }
         return true
       }
 
@@ -297,7 +315,7 @@
     }
   }
 
-  final class GridView: NSCollectionView {
+  final class GridView: NSCollectionView, NSMenuItemValidation {
     var selecting = false
     var clicked: (IndexPath, _ adding: Bool) -> Void = { _, _ in }
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
@@ -310,8 +328,18 @@
 
     override func selectAll(_ sender: Any?) { all() }
 
-    var pasted: () -> Void = {}
-    @objc func paste(_ sender: Any?) { pasted() }
+    var pasted: (() -> Void)?
+    var copied: (() -> Void)?
+    @objc func paste(_ sender: Any?) { pasted?() }
+    @objc func copy(_ sender: Any?) { copied?() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+      switch item.action {
+      case #selector(paste(_:)): pasted != nil
+      case #selector(copy(_:)): copied != nil && !selectionIndexPaths.isEmpty
+      default: true
+      }
+    }
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()

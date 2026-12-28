@@ -98,6 +98,7 @@ struct CharactersView: View {
     }
     .overlay { standIn(shown.isEmpty) }
     .searchable(text: $search, placement: .alwaysShown, prompt: "Search Characters")
+    .findable()
     .navigationTitle("Characters")
     .toolbar {
       ToolbarItem {

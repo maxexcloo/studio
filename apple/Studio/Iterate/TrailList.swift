@@ -54,6 +54,7 @@ struct TrailList: View {
   @State private var deleting: Set<String>?
   @State private var renaming: TrailSummary?
   @State private var name = ""
+  @FocusState private var searching: Bool
 
   private var store: IterateStore { session.iterate }
   private var filters: Int { (pinned ? 1 : 0) + (videos ? 1 : 0) + (model.isEmpty ? 0 : 1) }
@@ -179,7 +180,7 @@ struct TrailList: View {
     HStack(spacing: 4) {
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Search Iterate", text: $search).textFieldStyle(.plain)
+        TextField("Search Iterate", text: $search).textFieldStyle(.plain).focused($searching).findable($searching)
         if !search.isEmpty {
           Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.foregroundStyle(.secondary)
         }
@@ -279,7 +280,7 @@ private struct Standing: ViewModifier {
   @Binding var search: String
 
   func body(content: Content) -> some View {
-    if alone { content.navigationTitle("Iterate").searchable(text: $search, prompt: "Search Iterate") } else { content }
+    if alone { content.navigationTitle("Iterate").searchable(text: $search, prompt: "Search Iterate").findable() } else { content }
   }
 }
 

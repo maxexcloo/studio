@@ -9,7 +9,6 @@ struct GalleryView: View {
 
   @State private var query: GalleryQuery
   @State private var search = ""
-  @State private var searching = false
   /// Counts again soon. Nothing drawn reads it, so an item coming draws none of the screen again for it.
   @State private var counting: Task<Void, Never>?
   @State private var counts: StoreGalleryCounts?
@@ -44,7 +43,7 @@ struct GalleryView: View {
   private var list: MediaList { session.list(query) }
 
   private func grid(_ list: MediaList) -> some View {
-    MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
+    MediaGrid(list: list, selection: $selection, delete: { deleting = $0 })
       .safeAreaBar(edge: .top, spacing: 0) {
         if selection == nil {
           VStack(spacing: 0) {
@@ -80,7 +79,8 @@ struct GalleryView: View {
       #if os(macOS)
         .toolbar(removing: root ? .title : nil)
       #endif
-      .searchable(text: $search, isPresented: $searching, prompt: "Search \(query.kind.title)")
+      .searchable(text: $search, prompt: "Search \(query.kind.title)")
+      .findable()
       #if os(iOS)
         .searchToolbarBehavior(.minimize)
       #endif
@@ -121,7 +121,6 @@ struct GalleryView: View {
       .focusedSceneValue(\.gallery, opened)
       .onChange(of: query, initial: true) { opened.dated = query.byDay }
       .onAppear {
-        opened.search = { searching = true }
         opened.filter = { filtering = true }
         opened.date = { dating = true }
         opened.select = { selection = selection == nil ? [] : nil }

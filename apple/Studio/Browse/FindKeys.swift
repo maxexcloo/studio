@@ -1,5 +1,23 @@
 import SwiftUI
 
+extension View {
+  /// Keys iPad keeps from a view with the focus, though not from a shortcut: the arrows and Escape. On the Mac the view hears them itself.
+  @ViewBuilder func arrows(_ keys: [KeyboardShortcut: () -> Void]) -> some View {
+    #if os(iOS)
+      background {
+        ForEach(Array(keys.keys), id: \.self) { key in
+          Button("") { keys[key]?() }.keyboardShortcut(key)
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+      }
+    #else
+      self
+    #endif
+  }
+}
+
 /// What keys do on a screen, while nothing is being typed.
 struct FindKeys: ViewModifier {
   /// Whether something over the screen takes the keys for now.

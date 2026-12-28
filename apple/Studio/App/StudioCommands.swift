@@ -7,6 +7,7 @@ struct StudioCommands: Commands {
   @Environment(\.openWindow) private var openWindow
   @FocusedValue(\.item) private var item
   @FocusedValue(\.gallery) private var gallery
+  @FocusedValue(\.search) private var search
   @AppStorage("grid.columns") private var columns = 0
 
   var body: some Commands {
@@ -16,6 +17,16 @@ struct StudioCommands: Commands {
         .disabled(app.session == nil)
       Button("New Window") { openWindow(id: "main") }
         .keyboardShortcut("n", modifiers: [.command, .shift])
+      if let session = app.session {
+        if session.has(plugin: "chat") {
+          Button("New Chat") { session.router.follow(.newChat(ChatStart())) }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+        }
+        Button("New Iterate Session") { session.router.follow(.trail(Trail.fresh())) }
+        if session.offers(.comparisons) {
+          Button("New Comparison…") { session.router.sheet = .comparison(.draft(Draft())) }
+        }
+      }
     }
     CommandGroup(replacing: .appSettings) {
       Button("Settings…") { app.session?.router.follow(.settings) }
@@ -23,7 +34,7 @@ struct StudioCommands: Commands {
         .disabled(app.session == nil)
     }
     CommandGroup(after: .textEditing) {
-      Button("Search Gallery") { gallery?.search() }.keyboardShortcut("f").disabled(gallery == nil)
+      Button("Search") { search?.go() }.keyboardShortcut("f").disabled(search == nil)
       Button("Select Items") { gallery?.select() }.disabled(gallery == nil)
     }
     CommandGroup(before: .toolbar) {
@@ -39,6 +50,13 @@ struct StudioCommands: Commands {
     }
     CommandMenu("Go") {
       if let session = app.session {
+        #if os(macOS)
+          // iPad's navigation bar brings its own.
+          Button("Back") { session.router.back() }
+            .keyboardShortcut("[")
+            .disabled(!session.router.deep)
+          Divider()
+        #endif
         ForEach(Array(session.places.enumerated()), id: \.element) { index, place in
           Button(place.title) { session.router.go(place) }
             .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
@@ -146,14 +164,44 @@ final class OpenedItem {
 @Observable
 final class OpenedGallery {
   var dated = false
-  @ObservationIgnored var search: () -> Void = {}
   @ObservationIgnored var filter: () -> Void = {}
   @ObservationIgnored var date: () -> Void = {}
   @ObservationIgnored var select: () -> Void = {}
   @ObservationIgnored var refresh: () -> Void = {}
 }
 
+/// The search a window shows, which the Edit menu goes to; one object, for the same reason.
+final class OpenedSearch {
+  var go: () -> Void = {}
+}
+
+extension View {
+  /// Lets the Edit menu's Search, and its key, go to the search field of the screen.
+  func findable() -> some View { modifier(Findable()) }
+
+  /// The same for a screen that follows its search field's focus itself.
+  func findable(_ searching: FocusState<Bool>.Binding) -> some View { modifier(OffersSearch(searching: searching)) }
+}
+
+private struct Findable: ViewModifier {
+  @FocusState private var searching: Bool
+
+  func body(content: Content) -> some View { content.searchFocused($searching).findable($searching) }
+}
+
+private struct OffersSearch: ViewModifier {
+  let searching: FocusState<Bool>.Binding
+  @State private var opened = OpenedSearch()
+
+  func body(content: Content) -> some View {
+    content
+      .focusedSceneValue(\.search, opened)
+      .onAppear { opened.go = { searching.wrappedValue = true } }
+  }
+}
+
 extension FocusedValues {
+  @Entry var search: OpenedSearch?
   @Entry var gallery: OpenedGallery?
   @Entry var item: OpenedItem?
 }

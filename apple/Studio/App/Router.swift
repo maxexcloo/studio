@@ -49,6 +49,11 @@ final class Router {
     raise()
   }
 
+  /// Whether there is a screen to go back to. Beside its list, the open chat is Chat's first.
+  var deep: Bool { self[place].count > (sidebar && place == .chat ? 1 : 0) }
+
+  func back() { if deep { self[place].removeLast() } }
+
   /// Turns to a place, or in a window of one item opens it there.
   func go(_ place: Place) {
     if single { leave(for: place.root) } else { self.place = place }

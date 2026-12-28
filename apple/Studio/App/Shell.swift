@@ -107,6 +107,20 @@ extension View {
   func opensSheets(from router: Router) -> some View { modifier(OpensSheets(router: router)) }
 }
 
+/// Lets Edit's Undo, ⌘Z and a shake take back what a notice offers to, for as long as it does.
+private struct TakesBack: ViewModifier {
+  @Environment(Session.self) private var session
+  @Environment(\.undoManager) private var manager
+
+  func body(content: Content) -> some View {
+    content.onChange(of: session.noticed) {
+      guard let manager else { return }
+      manager.removeAllActions(withTarget: session)
+      if session.undo != nil { manager.registerUndo(withTarget: session) { session in MainActor.assumeIsolated { session.takeBack() } } }
+    }
+  }
+}
+
 /// Says what went wrong in the window in front, over its sheet when one is open: said from beneath, it would close the sheet.
 private struct SaysProblems: ViewModifier {
   @Environment(Session.self) private var session
@@ -162,6 +176,7 @@ private struct OpensSheets: ViewModifier {
     #endif
     .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
+    .modifier(TakesBack())
     // Studio's own addresses, as a chat writes them, open here rather than in a browser.
     .environment(\.openURL, OpenURLAction { url in
       guard let route = session.route(within: url) else { return .systemAction }
