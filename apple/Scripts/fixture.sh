@@ -24,7 +24,29 @@ studio=$!
 trap 'kill $studio $radiance 2>/dev/null' EXIT INT TERM
 until curl -sf "$origin/api/ping" >/dev/null; do sleep 0.2; done
 if [ ! -e "$dir/data/seeded" ]; then
-	make() { curl -sf -o /dev/null -H 'Content-Type: application/json' -d "$1" "$origin/api/jobs"; }
+	send() { curl -sf -X "$1" -H 'Content-Type: application/json' -d "$3" "$origin/api/$2"; }
+	make() { send POST jobs "$1" >/dev/null; }
+	# What the UI tests open by name, first so the gallery still starts with the pictures below.
+	send PUT library/items/loras/fixture-adapter \
+		'{"name":"Analogue Film","data":{"strength":0.6,"strengthRange":[0.4,1.2]},"review":true}' >/dev/null
+	send PATCH preferences '{"loraStacks":[{"name":"Painted","loras":[{"name":"fixture-adapter","strength":0.6}]}]}' >/dev/null
+	for name in Mara Otis June; do
+		send POST characters "{\"name\":\"$name\",\"appearance\":\"a tall person with grey eyes\"}" >/dev/null
+	done
+	for name in Coast Mountains; do send POST gallery/collections "{\"name\":\"$name\"}" >/dev/null; done
+	chat=$(send POST plugins/chat/conversations '{"title":"Harbour Notes","model":"fixture-chat"}' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+	send POST "plugins/chat/conversations/$chat/messages" '{"content":"fixture:reply Boats at anchor."}' >/dev/null
+	send POST "plugins/shares/chats/$chat" '{}' >/dev/null
+	for step in 'boathouse:A blue boathouse' 'lighthouse:A white lighthouse at dusk' 'snow:A snowfield range' 'snow:A snowfield range at dawn'; do
+		make "{\"kind\":\"image\",\"model\":\"fixture-image\",\"trail\":\"trail:${step%%:*}\",\"request\":{\"prompt\":\"${step#*:}\",\"size\":\"1024x768\"}}"
+	done
+	send POST plugins/compare/comparisons '{"title":"Blue Boathouse","prompt":"A blue boathouse",
+		"matrix":{"prompts":["A blue boathouse","A white lighthouse at dusk"],"models":["fixture-image","fixture-pool"],
+		"base":{"kind":"image","model":"fixture-image","settings":{"count":1}}}}' >/dev/null
+	send POST plugins/compare/comparisons '{"prompt":"Waves on a breakwater","variants":[
+		{"kind":"video","model":"fixture-video","label":"Seed 1","settings":{"seed":1}},
+		{"kind":"video","model":"fixture-video","label":"Seed 2","settings":{"seed":2}}]}' >/dev/null
+	send POST plugins/storyboard/storyboards '{"title":"Harbour Morning","brief":"A harbour wakes up."}' >/dev/null
 	i=0
 	while [ $i -lt "$count" ]; do
 		for prompt in 'A container port across flat water' 'A glass cup of black tea' 'Dry desert hills' \

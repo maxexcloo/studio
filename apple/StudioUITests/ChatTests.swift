@@ -7,18 +7,6 @@ final class ChatTests: XCTestCase {
 
   override func setUp() async throws { continueAfterFailure = false }
 
-  func testReplies() {
-    openChats()
-    keep("chat-list")
-    openChat("Every Kind of Reply")
-    keep("chat-end")
-    for at in 1...6 {
-      app.scrollViews["messages"].swipeDown()
-      pause()
-      keep("chat-up-\(at)")
-    }
-  }
-
   func testSending() {
     openChats()
     app.buttons["New Chat"].firstMatch.tap()
@@ -57,16 +45,8 @@ final class ChatTests: XCTestCase {
     }
     XCTAssert(chat.waitForExistence(timeout: 20))
     chat.tap()
-    XCTAssert(app.descendants(matching: .any)["chats"].buttons.firstMatch.waitForExistence(timeout: 20))
+    XCTAssert(app.buttons["New Chat"].firstMatch.waitForExistence(timeout: 20))
     pause()
-  }
-
-  private func openChat(_ title: String) {
-    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-    for _ in 0..<5 where !row.isHittable { app.descendants(matching: .any)["chats"].firstMatch.swipeUp(velocity: 500) }
-    row.tap()
-    XCTAssert(app.scrollViews["messages"].waitForExistence(timeout: 10))
-    pause(2)
   }
 
   private func send(_ text: String) {

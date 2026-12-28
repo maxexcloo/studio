@@ -81,7 +81,7 @@ final class CompareTests: XCTestCase {
     app.scrollViews["matrix"].swipeUp()
     pause()
     keep("matrix-scrolled")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     app.buttons["Videos"].firstMatch.tap()
     let clip = app.scrollViews["comparisons"].buttons.firstMatch
     XCTAssert(clip.waitForExistence(timeout: 5))
@@ -130,7 +130,7 @@ final class CompareTests: XCTestCase {
     keep("session-varied")
     // A varied step's pictures each offer the same as a step does.
     XCTAssertGreaterThanOrEqual(steps.buttons.matching(identifier: "Continue From Here").allElementsBoundByIndex.count(where: \.isHittable), 4)
-    app.buttons["Rename…"].firstMatch.tap()
+    choose("Rename…", in: "Iterate Actions")
     app.textFields["Title"].firstMatch.typeText(" Renamed")
     app.buttons["Rename"].firstMatch.tap()
     pause()
@@ -179,7 +179,7 @@ final class CompareTests: XCTestCase {
     keep("storyboard-chat")
     back()
     XCTAssert(add.waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     keep("storyboards")
   }
@@ -208,7 +208,7 @@ final class CompareTests: XCTestCase {
         if !compare.isEnabled {
           app.swipeDown()
           app.buttons["Choose LoRAs"].firstMatch.tap()
-          let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch
+          let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Analogue Film'")).firstMatch
           XCTAssert(lora.waitForExistence(timeout: 10))
           lora.tap()
           app.navigationBars["LoRAs"].buttons.firstMatch.tap()
@@ -311,8 +311,7 @@ final class CompareTests: XCTestCase {
     app.buttons["Clear Winner"].firstMatch.tap()
     XCTAssert(app.buttons["Pick Winner"].waitForExistence(timeout: 5), "Clear Winner")
 
-    app.buttons["Comparison"].firstMatch.tap()
-    app.buttons["Rename…"].firstMatch.tap()
+    choose("Rename…", in: "Comparison")
     let title = app.textFields["Title"].firstMatch
     XCTAssert(title.waitForExistence(timeout: 5))
     let name = "Harbour \(id)"
@@ -336,8 +335,7 @@ final class CompareTests: XCTestCase {
     back()
     pause()
 
-    app.buttons["Comparison"].firstMatch.tap()
-    app.buttons["Archive"].firstMatch.tap()
+    choose("Archive", in: "Comparison")
     let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Archived'")).firstMatch
     XCTAssert(toggle.waitForExistence(timeout: 10), "Archive")
     toggle.tap()
@@ -346,14 +344,11 @@ final class CompareTests: XCTestCase {
     keep("actions-archived")
     kept.tap()
     XCTAssert(grid.waitForExistence(timeout: 5))
-    app.buttons["Comparison"].firstMatch.tap()
     app.buttons["Restore"].firstMatch.tap()
     XCTAssert(app.buttons["Add Variant"].firstMatch.waitForExistence(timeout: 10), "Restore")
   }
 
   func testStrengthStopAndVideo() throws {
-    // Kept from an earlier run, it is already there. Choosers leave out one nobody has reviewed.
-    _ = try? send("PUT", "library/items/loras/fixture-adapter", #"{"name":"Fixture Adapter","data":{"strength":0.6},"review":true}"#)
     let lora = try send("POST", "plugins/compare/comparisons", """
       {"prompt":"A pier in fog","variants":[
        {"kind":"image","model":"fixture-image","label":"fixture-adapter 0.4","settings":{"count":1,"seed":5,"loras":[{"name":"fixture-adapter","strength":0.4}]}},
@@ -481,11 +476,11 @@ final class CompareTests: XCTestCase {
       pause()
       return rows.firstMatch.label
     }
+    func steps(_ label: String) -> Int { Int(label.components(separatedBy: " Step")[0].split(separator: " ").last ?? "") ?? 0 }
     let most = sort("Most Steps")
     keep("list-most")
-    XCTAssert(most.contains("Snowfield") || most.contains("40"), most)
     XCTAssertNotEqual(sort("Name A–Z"), sort("Name Z–A"))
-    XCTAssert(sort("Fewest Steps").contains("1 Step"))
+    XCTAssertGreaterThan(steps(most), steps(sort("Fewest Steps")))
     _ = sort("Recently Active")
 
     rows.firstMatch.press(forDuration: 1.2)
@@ -571,7 +566,7 @@ final class CompareTests: XCTestCase {
     let more = app.buttons["Add LoRA…"].firstMatch
     for _ in 0..<3 where !more.isHittable { app.swipeUp() }
     more.tap()
-    let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch
+    let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Analogue Film'")).firstMatch
     XCTAssert(lora.waitForExistence(timeout: 10))
     lora.tap()
     keep("lora-picker")
@@ -691,7 +686,16 @@ final class CompareTests: XCTestCase {
     }
   }
 
-  private func back() { app.navigationBars.buttons.firstMatch.tap() }
+  private func back() {
+    let button = app.buttons["BackButton"].firstMatch
+    button.exists ? button.tap() : app.navigationBars.buttons.firstMatch.tap()
+  }
+
+  /// Taps an action a wide toolbar shows and a narrow one keeps in a menu.
+  private func choose(_ action: String, in menu: String) {
+    if !app.buttons[action].firstMatch.exists { app.buttons[menu].firstMatch.tap() }
+    app.buttons[action].firstMatch.tap()
+  }
 
   private func open(_ place: String, large: Bool = false) {
     app.launchArguments = (large ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []) + ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]

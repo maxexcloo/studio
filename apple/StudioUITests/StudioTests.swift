@@ -44,7 +44,7 @@ final class StudioTests: XCTestCase {
     keep("details-next")
     app.buttons["Details"].firstMatch.tap()
     pause()
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     keep("back")
   }
@@ -123,7 +123,7 @@ final class StudioTests: XCTestCase {
     app.buttons["Recent"].firstMatch.tap()
     pause()
     keep("create-recent")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     app.swipeUp()
     pause()
@@ -131,13 +131,13 @@ final class StudioTests: XCTestCase {
     app.buttons["Add LoRA…"].firstMatch.tap()
     pause(2)
     keep("create-loras")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     app.swipeDown()
     pause()
     app.descendants(matching: .any)["model"].firstMatch.tap()
     pause()
     keep("create-model")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     app.buttons["generate"].firstMatch.tap()
     // Review Prompt First, on unless turned off, shows the enhanced prompt before anything runs.
@@ -206,7 +206,7 @@ final class StudioTests: XCTestCase {
     XCTAssert(run.waitForExistence(timeout: 20))
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: run)], timeout: 20)
     run.tap()
-    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    XCTAssert(labelled("Making an Image").waitForExistence(timeout: 10))
     // Words said here go with it to Create.
     change("Animate")
     app.swipeUp()
@@ -225,7 +225,7 @@ final class StudioTests: XCTestCase {
     app.swipeDown()
     pause()
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run Again'")).firstMatch.tap()
-    XCTAssert(app.staticTexts["Making an Image"].waitForExistence(timeout: 10))
+    XCTAssert(labelled("Making an Image").waitForExistence(timeout: 10))
     pause(2)
     // A mask is painted straight from Edit.
     change("Edit")
@@ -294,7 +294,7 @@ final class StudioTests: XCTestCase {
     let reverse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reverse'")).firstMatch
     for _ in 0..<4 where !reverse.isHittable { app.swipeUp() }
     reverse.tap()
-    XCTAssert(app.staticTexts["Making a New Version"].waitForExistence(timeout: 10))
+    XCTAssert(labelled("Making a New Version").waitForExistence(timeout: 10))
     pause(3)
     keep("reversed")
   }
@@ -459,7 +459,7 @@ final class StudioTests: XCTestCase {
     pause(2)
     keep("details-run")
     XCTAssert(app.collectionViews["gallery"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause(2)
     keep("details-back")
   }
@@ -469,7 +469,9 @@ final class StudioTests: XCTestCase {
     open()
     app.buttons["Sort & Size"].firstMatch.tap()
     app.buttons["Go to Date…"].firstMatch.tap()
-    let day = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Monday'")).firstMatch
+    // The fixture's pictures were made today, or before midnight.
+    let days = [Date.now, .now - 86400].map { $0.formatted(.dateTime.weekday(.wide)) }
+    let day = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", days[0], days[1])).firstMatch
     XCTAssert(day.waitForExistence(timeout: 5))
     keep("dates")
     day.tap()
@@ -523,11 +525,12 @@ final class StudioTests: XCTestCase {
     write(app, "sidebar")
     if !row.exists, toggle.exists { toggle.tap(); pause() }
     keep("sidebar")
+    let last = labelled("Storyboards")
     for name in ["Iterate", "Compare", "Storyboards"] {
+      if !last.exists, toggle.exists { toggle.tap(); pause() }
       app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch.tap()
       pause(2)
       keep("sidebar-" + name.lowercased())
-      if !app.staticTexts["Make"].exists, toggle.exists { toggle.tap(); pause() }
     }
   }
 
@@ -561,7 +564,7 @@ final class StudioTests: XCTestCase {
     keep("dark-details")
     app.buttons["Details"].firstMatch.tap()
     pause()
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     app.buttons["Create"].firstMatch.tap()
     pause(2)
     keep("dark-create")
@@ -595,7 +598,7 @@ final class StudioTests: XCTestCase {
         app.buttons["Pause"].firstMatch.tap()
         XCTAssert(app.buttons["Play"].firstMatch.waitForExistence(timeout: 3))
       }
-      app.navigationBars.buttons.firstMatch.tap()
+      back()
       pause()
     }
   }
@@ -664,10 +667,10 @@ final class StudioTests: XCTestCase {
     app.buttons["Activity"].firstMatch.tap()
     XCTAssert(app.navigationBars["Activity"].waitForExistence(timeout: 5))
     keep("activity")
-    app.staticTexts["fixture:wait A heron at dusk"].firstMatch.tap()
+    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'A heron at dusk'")).firstMatch.tap()
     pause(1)
     keep("activity-job")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     app.buttons["Pause"].firstMatch.tap()
     XCTAssert(app.buttons["Resume"].waitForExistence(timeout: 5))
     keep("activity-paused")
@@ -675,6 +678,7 @@ final class StudioTests: XCTestCase {
     let clear = app.buttons["Clear All"].firstMatch
     XCTAssert(clear.waitForExistence(timeout: 5))
     clear.tap()
+    app.buttons["Clear Failed"].firstMatch.tap()
     XCTAssert(clear.waitForNonExistence(timeout: 5))
     pause(2)
     keep("activity-cleared")
@@ -824,7 +828,7 @@ final class StudioTests: XCTestCase {
     reach("Add LoRA…").tap()
     pause(2)
     keep("loras")
-    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter' AND NOT label BEGINSWITH 'Like' AND NOT label BEGINSWITH 'Dislike'"))
+    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Analogue Film' AND NOT label BEGINSWITH 'Like' AND NOT label BEGINSWITH 'Dislike'"))
     if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
     XCTAssert(app.buttons["Suggest LoRAs"].firstMatch.exists)
     app.buttons["Save Stack"].firstMatch.tap()
@@ -832,7 +836,7 @@ final class StudioTests: XCTestCase {
     app.alerts.buttons["Save"].firstMatch.tap()
     XCTAssert(app.staticTexts["Stacks"].waitForExistence(timeout: 5))
     keep("stack")
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     keep("stack-added")
     app.buttons["generate"].firstMatch.tap()
@@ -869,7 +873,7 @@ final class StudioTests: XCTestCase {
     // Going to a picker and back puts the keyboard away.
     app.buttons["Recent"].firstMatch.tap()
     pause()
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     app.buttons["Add Image to Edit"].firstMatch.tap()
     pause(2)
@@ -877,7 +881,7 @@ final class StudioTests: XCTestCase {
     app.staticTexts["Photos"].firstMatch.tap()
     pause(4)
     keep("reference-photos")
-    app.images.matching(NSPredicate(format: "identifier CONTAINS 'PXG'")).firstMatch.tap()
+    app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch.tap()
     pause()
     // A model that takes several lets several be ticked.
     app.buttons.matching(identifier: "Add").allElementsBoundByIndex.last { $0.isHittable && $0.isEnabled }?.tap()
@@ -889,7 +893,9 @@ final class StudioTests: XCTestCase {
     pause(4)
     keep("reference-files")
     let file = app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch
-    if !file.exists { app.buttons["Browse"].firstMatch.tap(); pause(2) }
+    if !file.exists, app.buttons["Browse"].exists { app.buttons["Browse"].firstMatch.tap(); pause(2) }
+    // A new simulator has nothing in Files.
+    guard file.exists else { return }
     file.tap()
     pause(4)
     keep("reference-file-brought")
@@ -1008,8 +1014,9 @@ final class StudioTests: XCTestCase {
   }
 
   /// Keeps Create beside iPad's gallery through two runs, while an item opens and closes.
-  func testCreatePanel() {
+  func testCreatePanel() throws {
     open()
+    try XCTSkipIf(app.windows.firstMatch.frame.width < 700, "iPhone shows Create over the gallery")
     let gallery = app.collectionViews["gallery"]
     create("A tram crossing a bridge")
     keep("panel")
@@ -1056,7 +1063,7 @@ final class StudioTests: XCTestCase {
     create("A tram crossing a bridge")
     app.buttons["Recent"].firstMatch.tap()
     pause()
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     reach("Compare…").tap()
     pause(3)
@@ -1088,7 +1095,7 @@ final class StudioTests: XCTestCase {
     keep("large-create")
     app.buttons["Recent"].firstMatch.tap()
     pause()
-    app.navigationBars.buttons.firstMatch.tap()
+    back()
     pause()
     app.swipeUp()
     pause()
@@ -1144,6 +1151,16 @@ final class StudioTests: XCTestCase {
     field.tap()
     field.typeText(prompt)
     pause()
+  }
+
+  private func labelled(_ label: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+  }
+
+  /// Goes back in whichever screen offers it, as Create has the gallery beside it on iPad.
+  private func back() {
+    let button = app.buttons["BackButton"].firstMatch
+    button.exists ? button.tap() : app.navigationBars.buttons.firstMatch.tap()
   }
 
   /// Scrolls the composer until a button shows.
