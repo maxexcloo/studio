@@ -1,17 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useDismiss } from "../../lib/back";
-import { burst } from "../../lib/taps";
 import { useRating } from "../../queries/media";
 import { CardFace, Still } from "../../ui/deck-card";
 import { Clip } from "../../ui/deck-clip";
-import { pinch, pullDetails } from "../../ui/deck-gestures";
-import { DeckKeys } from "../../ui/deck-keys";
+import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-release";
-import { DEPTH, Stack, type Role, type StackControl } from "../../ui/deck-stack";
-import { NoticeSlot } from "../../ui/notice-slot";
 import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
 import { deckMedia, pinClip } from "./clip-ahead";
@@ -66,12 +61,9 @@ export type Judged = {
   reason?: Reason;
 };
 
-/** How long (ms) a tap waits for a second one, which likes, before it turns Full Screen on or off. */
-const DOUBLE_TAP = 250;
-
 /**
- * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept. The
- * caller turns each verdict into its own change.
+ * Dream's and gallery Review's deck (`ui/deck-frame.tsx`): judge the top card with Dislike, Like
+ * or Accept. The caller turns each verdict into its own change.
  */
 export function Deck(props: {
   cards: DeckCard[];
@@ -97,10 +89,6 @@ export function Deck(props: {
   const openViewer = useOpenViewer();
   const rating = useRating();
   const card = () => props.cards[0];
-  const [liked, setLiked] = createSignal(false);
-  const [bare, setBare] = createSignal(false);
-  const [details, setDetails] = createSignal(false);
-  const [rested, setRested] = createSignal(false);
   const media = () => card()?.media;
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
@@ -122,55 +110,28 @@ export function Deck(props: {
     else rating.hide(p);
   };
 
-  // Full Screen lasts from card to card until it is left.
-  useDismiss(
-    () => bare() && !!card(),
-    () => setBare(false),
-  );
-  // What lies over the media shows, except in Full Screen.
-  const controls = () => !bare();
-  let tap: number | undefined;
-  const dropTap = () => {
-    clearTimeout(tap);
-    tap = undefined;
-  };
-  onCleanup(dropTap);
-  const tapImage = (e: MouseEvent) => {
-    if (tap === undefined) {
-      tap = window.setTimeout(() => {
-        tap = undefined;
-        setBare((b) => !b);
-      }, DOUBLE_TAP);
-      return;
-    }
-    dropTap();
-    if (showingOriginal()) {
+  const deck = createDeck<DeckCard>({
+    cards: () => props.cards,
+    active: () => props.active,
+    onDoubleTap: (): boolean | undefined => {
+      if (!showingOriginal()) return deck.toggleLiked();
       const p = liveParent()!;
-      if (rating.held(p)) return;
+      if (rating.held(p)) return undefined;
       const on = p.verdict !== "star";
       toggleParent("star");
-      burst(e.clientX, e.clientY, on);
-      return;
-    }
-    const on = !liked();
-    setLiked(on);
-    burst(e.clientX, e.clientY, on);
-  };
-
-  let stack: StackControl | undefined, bar: HTMLDivElement | undefined;
-  const reset = () => {
-    dropTap();
-    setLiked(false);
-    setOriginal(false);
-  };
+      return on;
+    },
+    warm: (ahead) =>
+      warmDeckImages(ahead.flatMap((c) => (c.media?.kind === "image" ? [c.media] : []))),
+    onReset: () => setOriginal(false),
+    revive: (id) => props.revive?.(id)?.liked,
+  });
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
     if (!c || showingOriginal()) return;
-    if (props.hold) return stack?.settle();
-    const judged = { liked: liked(), reason };
-    stack?.fly(FLINGS[action]);
-    reset();
-    props.onJudge(c, action, judged);
+    if (props.hold) return deck.settle();
+    const liked = deck.fly(FLINGS[action]);
+    props.onJudge(c, action, { liked, reason });
   };
   onSettled(() => void props.control?.({ accept: () => !showingOriginal() && judge("accept") }));
   /** A picture zooms in the viewer, which opens over the deck. */
@@ -185,62 +146,19 @@ export function Deck(props: {
     for (let i = s.shown + by; s.all[i]; i += by) if (!s.all[i]!.judged) return s.pick(i);
   };
   createEffect(
-    () => card()?.id,
-    (id) => {
-      reset();
-      const back = id === undefined ? undefined : props.revive?.(id);
-      if (back) setLiked(back.liked);
-    },
-  );
-  createEffect(
     () => (props.active ? media() : undefined),
     (m) => {
       if (m) props.onShown?.(m);
     },
   );
-  // Once the top card has settled, warm image cards past the mounted stack so swiping stays instant.
-  let warmed = false;
-  createEffect(
-    () => {
-      if (!props.active) {
-        warmed = false;
-        return [];
-      }
-      if (rested()) warmed = true;
-      if (!warmed) return [];
-      return props.cards
-        .slice(DEPTH, DEPTH + 8)
-        .flatMap((c) => (c.media?.kind === "image" ? [c.media] : []));
-    },
-    (ahead) => warmDeckImages(ahead),
-  );
   const report = () => {
     const m = shownMedia() ?? card()?.pictures?.[0]?.media;
     if (!m) return;
-    if (!showingOriginal()) setLiked(false);
+    if (!showingOriginal()) deck.setLiked(false);
     openReport(m);
   };
 
-  /** A card's face: the top one live, the rest as they arrived. */
-  const face = (
-    c: () => DeckCard,
-    role: () => Role,
-    moving: () => boolean,
-    rested: () => boolean,
-  ) => {
-    const top = () => role() === "top";
-    // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves,
-    // except leaving cards and cards flipped to Original stop immediately so hidden videos never play audio.
-    const playing = createMemo<boolean>(
-      (was) =>
-        props.active &&
-        role() !== "leaving" &&
-        !(top() && original()) &&
-        (moving() ? !!was : top()),
-    );
-    const loaded = createMemo<boolean>(
-      (was) => props.active && (!!was || (!moving() && (top() || (role() === "next" && rested())))),
-    );
+  const face = (c: () => DeckCard, { top, loaded, shared }: FaceState) => {
     // Copies loaded ahead stay while a mounted clip may play them.
     createEffect(
       () => (loaded() ? [c().media?.id, c().parent?.id] : []),
@@ -256,18 +174,11 @@ export function Deck(props: {
     const asOriginal = () => top() && original() && !!c().parent;
     return (
       <CardFace
-        playing={playing()}
-        loaded={loaded()}
-        priority={top() ? "high" : "low"}
+        {...shared}
         title={asOriginal() ? (c().parentTitle ?? c().title) : c().title}
         caption={asOriginal() ? (c().parentCaption ?? "") : c().caption}
         loras={asOriginal() ? (c().parentLoras ?? "") : c().loras}
         media={shown()}
-        bare={top() ? bare() : role() !== "leaving"}
-        alone={bare() && (top() || role() === "leaving")}
-        controls={controls()}
-        onImageTap={tapImage}
-        onWhy={() => setDetails(true)}
       >
         <Show when={c().pictures}>
           {(pictures) => <Pictures of={pictures()} active={top()} onOpen={(m) => openViewer(m)} />}
@@ -280,22 +191,22 @@ export function Deck(props: {
                 "absolute inset-0 bg-surface",
                 top() && original() ? "pointer-events-auto" : "pointer-events-none opacity-0",
               ]}
-              onClick={(e) => tapImage(e)}
+              onClick={(e) => deck.tapImage(e)}
             >
               <Still media={p()} priority="low" />
               <Show when={p().kind !== "image" && loaded()}>
                 <Clip
                   media={p()}
                   active={props.active && top() && original()}
-                  controls={controls()}
-                  alone={bare() && top()}
+                  controls={deck.controls()}
+                  alone={deck.bare() && top()}
                 />
               </Show>
             </div>
           )}
         </Show>
-        <Show when={controls() && !asOriginal() && c().source}>
-          {(source) => <MixBadge source={source()} onOpen={() => setDetails(true)} />}
+        <Show when={deck.controls() && !asOriginal() && c().source}>
+          {(source) => <MixBadge source={source()} onOpen={() => deck.setDetails(true)} />}
         </Show>
         <Show when={top()}>
           <Corners
@@ -304,9 +215,9 @@ export function Deck(props: {
             original={
               parent() ? { on: original(), toggle: () => setOriginal((o) => !o) } : undefined
             }
-            alone={bare()}
-            controls={controls()}
-            toggleAlone={() => setBare((b) => !b)}
+            alone={deck.bare()}
+            controls={deck.controls()}
+            toggleAlone={deck.toggleBare}
           />
         </Show>
       </CardFace>
@@ -314,36 +225,15 @@ export function Deck(props: {
   };
 
   return (
-    // The card sits on the media gutter, in Dream and in Review alike.
-    <div class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
-      {/* Full Screen takes the whole screen, over Studio's own bars. */}
-      <div
-        ref={(el) => pinch(el, zoom)}
-        class={[
-          "flex min-h-0 flex-1 flex-col",
-          bare() && card()
-            ? "fixed inset-0 z-(--layer-raised) bg-media pt-[env(safe-area-inset-top)] pb-(--safe-bottom)"
-            : "relative mx-(--media-inset)",
-        ]}
-        style={{ "container-type": "size" }}
-      >
-        <Show when={!card()}>{props.empty}</Show>
-        <Stack
-          cards={props.cards}
-          control={(c) => (stack = c)}
-          onRested={setRested}
-          locked={showingOriginal()}
-          stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", down: "Liked." }}
-          bar={() => bar}
-          // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.
-          onFling={(to, id) => (id === card()?.id ? judge(VERDICTS[to]) : stack?.settle())}
-          onDetails={() => props.details && setDetails(true)}
-          face={face}
-        />
-        <Show when={bare() && card()}>
-          {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
-          <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar bg-chrome [--nest-radius:9999px] px-3 text-on-media" />
-        </Show>
+    <DeckFrame
+      deck={deck}
+      empty={props.empty}
+      face={face}
+      onFling={(to) => judge(VERDICTS[to])}
+      review={props.review}
+      covered={showingOriginal()}
+      hasDetails={!!props.details}
+      sheet={
         <Show when={card() && props.details}>
           {(render) =>
             render()({
@@ -357,35 +247,15 @@ export function Deck(props: {
                 return showingOriginal();
               },
               get open() {
-                return details();
+                return deck.details();
               },
-              onOpenChange: setDetails,
+              onOpenChange: deck.setDetails,
               onReport: report,
             })
           }
         </Show>
-      </div>
-      <div
-        ref={(el) => {
-          bar = el;
-          pullDetails(el, {
-            start: () => !!card() && !!props.details,
-            open: () => setDetails(true),
-          });
-        }}
-        data-page-swipe
-        class={[
-          "page-bar @container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
-          { hidden: bare() || !card() },
-        ]}
-      >
-        {/* Swiping up on the bar pulls Details up. */}
-        <Show when={card() && props.details}>
-          <span
-            aria-hidden="true"
-            class="pointer-events-none absolute top-0.5 h-1 w-8 rounded-full bg-border"
-          />
-        </Show>
+      }
+      bar={
         <DeckBar
           active={props.active}
           review={props.review}
@@ -397,7 +267,7 @@ export function Deck(props: {
           acceptDisabled={showingOriginal()}
           mediaId={shownMedia()?.id}
           menus={shownMedia() ? props.menus?.(shownMedia()!) : undefined}
-          liked={showingOriginal() ? liveParent()?.verdict === "star" : liked()}
+          liked={showingOriginal() ? liveParent()?.verdict === "star" : deck.liked()}
           disliked={showingOriginal() ? liveParent()?.verdict === "hide" : false}
           canUndo={props.canUndo}
           onUndo={props.onUndo}
@@ -406,30 +276,24 @@ export function Deck(props: {
           accept={() => !showingOriginal() && judge("accept")}
           report={report}
         />
-      </div>
-      <Show when={props.active}>
-        <DeckKeys
-          accept={() => !showingOriginal() && judge("accept")}
-          like={() => (showingOriginal() ? toggleParent("star") : judge("like"))}
-          dislike={() => (showingOriginal() ? toggleParent("hide") : judge("dislike"))}
-          undo={props.onUndo}
-          canUpscale={() => {
-            const m = shownMedia();
-            return !!m && !!props.menus?.(m)?.upscaleNow;
-          }}
-          upscale={() => {
-            const m = shownMedia();
-            if (m) props.menus?.(m)?.upscaleNow?.();
-          }}
-          review={props.review}
-          back={() => setBare(false)}
-          chrome={() => setBare((b) => !b)}
-          details={props.details ? () => setDetails(true) : undefined}
-          side={side}
-          canZoom={() => shownMedia()?.kind === "image"}
-          zoom={zoom}
-        />
-      </Show>
-    </div>
+      }
+      zoom={zoom}
+      keys={{
+        accept: () => !showingOriginal() && judge("accept"),
+        like: () => (showingOriginal() ? toggleParent("star") : judge("like")),
+        dislike: () => (showingOriginal() ? toggleParent("hide") : judge("dislike")),
+        undo: () => props.onUndo(),
+        canUpscale: () => {
+          const m = shownMedia();
+          return !!m && !!props.menus?.(m)?.upscaleNow;
+        },
+        upscale: () => {
+          const m = shownMedia();
+          if (m) props.menus?.(m)?.upscaleNow?.();
+        },
+        side,
+        canZoom: () => shownMedia()?.kind === "image",
+      }}
+    />
   );
 }
