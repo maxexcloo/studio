@@ -26,7 +26,7 @@ import (
 )
 
 type Radiance interface {
-	VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error)
+	VisionReply(ctx context.Context, model, instruction string, images []string) (string, error)
 	Embed(ctx context.Context, model string, input []string) ([][]float64, error)
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
 	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]radiance.Model, error)
@@ -365,7 +365,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		release = done
 		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(ctx), 2*time.Minute)
 		defer cancel()
-		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
+		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image})
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.

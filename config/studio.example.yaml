@@ -257,7 +257,7 @@
 #     idle-minutes: 10
 #     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true
-#     # Writes Dream's prompts. (app)
+#     # Writes Dream's prompts where no local text model is set. (app)
 #     writer-model: cloud/text-model
 #   mcp:
 #     # Connects MCP clients and outside MCP servers. (app)

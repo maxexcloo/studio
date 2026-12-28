@@ -220,7 +220,7 @@ Needs `taste` enabled. Settings appear in Administration › Dream.
 | `plugins.dream.window`             | `00:00-00:00` (any hour)     | —            | Yes | Daily hours Dream may start runs in (`HH:MM-HH:MM`, in `background.timezone`).   |
 | `plugins.dream.idle-minutes`       | `10`                         | `0`–`120`    | Yes | Idle minutes before Dream starts generating.                                     |
 | `plugins.dream.quality-steering`   | `true`                       | —            | Yes | Use vision quality reviews to draw weaker models less often.                     |
-| `plugins.dream.writer-model`       | `assistant.away-model`       | —            | Yes | Cloud text model for writing Dream prompts (needs `cloud`).                      |
+| `plugins.dream.writer-model`       | `assistant.away-model`       | —            | Yes | Cloud text model for Dream prompts where no local one is set (needs `cloud`).    |
 
 ### MCP (`plugins.mcp`)
 

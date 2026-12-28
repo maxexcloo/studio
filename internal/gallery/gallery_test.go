@@ -126,7 +126,7 @@ type captioner struct {
 	calls int
 }
 
-func (c *captioner) VisionReply(context.Context, string, string, []string, int) (string, error) {
+func (c *captioner) VisionReply(context.Context, string, string, []string) (string, error) {
 	c.calls++
 	return `{"title":"Gums","caption":"Gum trees at dusk.","tags":["gum"]}`, nil
 }

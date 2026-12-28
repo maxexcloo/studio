@@ -118,11 +118,10 @@ var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu
 // maxSuggestions caps the ideas and steps a reply offers so menus stay tight and scannable.
 const maxSuggestions = 4
 
-// nextStepsCount caps each next-steps menu to four high-signal options, nextStepsTokens caps
-// its reply with room to spare, and nextStepsBudget bounds writing them in the background.
+// nextStepsCount caps each next-steps menu to four high-signal options, and
+// nextStepsBudget bounds writing them in the background.
 const (
 	nextStepsCount  = 4
-	nextStepsTokens = 1500
 	nextStepsBudget = 2 * time.Minute
 )
 
@@ -492,6 +491,9 @@ func (s *service) write(ctx context.Context, a store.Account, model, instruction
 // uncensored writer and is out.
 func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	reply, err := s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
+	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
+		return "", radiance.ErrRefused
+	}
 	if !s.UncensoredOut(ctx, a, m.ID, err) {
 		return reply.Content, err
 	}
@@ -679,8 +681,13 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	var cues string
 	if strings.TrimSpace(input.Change) == "" {
 		what = "Take each in its own creative direction."
+		rng := seeded()
+		scenes, err := s.scenes(ctx, a.ID, rng, n)
+		if err != nil {
+			return assistantDraft{}, err
+		}
 		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
-			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
+			strings.Join(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
 	steering, err := s.taste(ctx, a.ID, "writing")
@@ -842,7 +849,7 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
-	ctx = s.PreferUncensored(ctx, a)
+	ctx = radiance.WithJob(s.PreferUncensored(ctx, a), "next-steps")
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -856,8 +863,6 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	// Sample freely so menus vary across items.
-	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, nextStepsTokens), 0.9)
 	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
 	before, _ := s.saved.get(key)
@@ -924,6 +929,8 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	case err == nil:
 		return list, nil
 	case cloudOnly && !s.away(ctx):
+		return nil, err
+	case errors.Is(err, radiance.ErrRefused):
 		return nil, err
 	case errors.Is(err, errReply):
 		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)

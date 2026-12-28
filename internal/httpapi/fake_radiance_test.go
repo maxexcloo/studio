@@ -63,15 +63,19 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			t.Fatalf("%s metadata: %+v %v", fixture.kind, written, has)
 		}
 	}
-	listed, err := upstream.Client().Get(upstream.URL + "/v1/videos")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listed.Body.Close()
-	var videos struct{ Data []json.RawMessage }
-	if err := json.NewDecoder(listed.Body).Decode(&videos); err != nil || len(videos.Data) != 0 {
-		t.Fatalf("Radiance still holds the saved video: %v %v", videos.Data, err)
-	}
+	// Studio deletes Radiance's copy in the background once it has kept its own.
+	eventually(t, "Radiance let go of the saved video", func() bool {
+		listed, err := upstream.Client().Get(upstream.URL + "/v1/videos")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer listed.Body.Close()
+		var videos struct{ Data []json.RawMessage }
+		if err := json.NewDecoder(listed.Body).Decode(&videos); err != nil {
+			t.Fatal(err)
+		}
+		return len(videos.Data) == 0
+	})
 }
 
 func TestModelsCarryComposerCapabilities(t *testing.T) {
