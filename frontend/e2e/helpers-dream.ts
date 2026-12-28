@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, open, unique, upload } from "./fixtures";
+import { expect, open, randomColour, unique, upload } from "./fixtures";
 
 /** `count` ready cards of the item, or one of each item, prompted `prompt 1` onwards. */
 async function readyCards(
@@ -89,8 +89,7 @@ export async function morningPicks(...of: Parameters<typeof morningDeck>) {
 export async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
   // Its own pixels: Studio keeps one item for the same file, and an earlier spec's events for it
   // could reach this page.
-  const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
-  const id = await upload(api, `${unique("Swipe")}.png`, colour);
+  const id = await upload(api, `${unique("Swipe")}.png`, randomColour());
   await routeCards(page, api, id, kind, "A swiped card", count);
   await open(page, "/dream");
   if (kind === "video") {

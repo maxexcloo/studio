@@ -1,4 +1,4 @@
-import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
+import { expect, generate, isPhone, open, randomColour, test, unique, upload } from "./fixtures";
 import {
   chooseView,
   closeFilters,
@@ -191,10 +191,7 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
 });
 
 test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
-  // A colour of its own each: Studio adds the same file once, so a colour another spec uploads
-  // would answer with that older item, far down the list, rather than a new arrival.
-  const colour = () => [0, 1, 2].map(() => Math.floor(Math.random() * 256));
-  const first = await upload(request, `${unique("A first kite")}.png`, colour());
+  const first = await upload(request, `${unique("A first kite")}.png`, randomColour());
   await open(page, "/images");
   await chooseView(page, "Uploads");
   await expect(tile(page, first)).toBeVisible();
@@ -205,10 +202,10 @@ test("Uploads arriving while the list refreshes both show @shared", async ({ pag
       await new Promise((later) => setTimeout(later, 1500));
     await route.continue();
   });
-  const second = await upload(request, `${unique("A second kite")}.png`, colour());
+  const second = await upload(request, `${unique("A second kite")}.png`, randomColour());
   // Past the half-second batch of refreshes, so the third upload's refresh lands mid-fetch.
   await page.waitForTimeout(1000);
-  const third = await upload(request, `${unique("A third kite")}.png`, colour());
+  const third = await upload(request, `${unique("A third kite")}.png`, randomColour());
   await expect(tile(page, second)).toBeVisible();
   await expect(tile(page, third)).toBeVisible();
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
@@ -218,7 +215,7 @@ test("Switching the view while the list loads shows the new list @shared", async
   page,
   request,
 }) => {
-  const uploaded = await upload(request, `${unique("A switched kite")}.png`, [40, 160, 90]);
+  const uploaded = await upload(request, `${unique("A switched kite")}.png`, randomColour());
   // Every list answers late, so the view changes while the whole gallery's first page loads.
   await page.route("**/api/media?*", async (route) => {
     await new Promise((later) => setTimeout(later, 1500));

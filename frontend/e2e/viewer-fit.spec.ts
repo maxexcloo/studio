@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, ownAppearance, test, unique, upload } from "./fixtures";
+import {
+  expect,
+  generate,
+  isPhone,
+  open,
+  ownAppearance,
+  randomColour,
+  test,
+  unique,
+  upload,
+} from "./fixtures";
 import { action, openResults, tile, viewerReady } from "./helpers";
 
 /** How far the shown media reaches past each edge of the space its bars and Details leave, in pixels. */
@@ -47,7 +57,7 @@ for (const [shape, width, height] of [
   }) => {
     // With motion, as the opening zoom is when PhotoSwipe resizes nothing.
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+    const colour = randomColour();
     const id = await upload(request, `${unique(shape)}.png`, colour, [width, height]);
     await open(page, `/images/${id}`);
     await viewerReady(page);
@@ -137,7 +147,7 @@ test("A small image shows at its own size and a large one fits the stage @shared
   page,
   request,
 }) => {
-  const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+  const colour = randomColour();
   const small = await upload(request, `${unique("small")}.png`, colour, [120, 90]);
   await open(page, `/images/${small}`);
   await viewerReady(page);
