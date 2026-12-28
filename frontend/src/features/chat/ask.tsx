@@ -1,11 +1,13 @@
 import { Check, Circle } from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import type { RadianceChatCall } from "../../api/types.gen";
+import { thumbUrl } from "../../api/media";
+import type { ChatArea, RadianceChatCall } from "../../api/types.gen";
 import { sendMessage, useAllowCall, useChatTools } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
+import { callArea } from "./call";
 import { pickDraft } from "./current";
 import { toolLine, toolTitle } from "./tools";
 
@@ -110,6 +112,26 @@ function Plan(props: { arguments?: string }) {
   );
 }
 
+/** The part of a picture an edit would change, marked on it, as a model finds the wrong place at times. */
+function Place(props: { id: number; area: ChatArea }) {
+  return (
+    <div class="relative w-fit overflow-hidden rounded-md">
+      <img src={thumbUrl(props)} alt="Picture to edit" class="block max-h-64 max-w-full" />
+      <span
+        role="img"
+        aria-label="Place to Change"
+        class="absolute border-2 border-on-media ring-1 ring-shade/60"
+        style={{
+          left: `${props.area.left}%`,
+          top: `${props.area.top}%`,
+          width: `${props.area.right - props.area.left}%`,
+          height: `${props.area.bottom - props.area.top}%`,
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * A call waiting for the person, an outside one that changes something or a risky one of Studio's
  * own: what it would run, then Allow, Always Allow for an outside tool, or Don't Allow, which joins the thread as their answer.
@@ -121,6 +143,7 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
   const title = () =>
     (tools.isSuccess ? tools.data?.[props.call.function.name]?.title : undefined) ??
     toolTitle(props.call.function.name);
+  const place = createMemo(() => callArea(props.call.function.name, props.call.function.arguments));
   const outside = () => props.call.function.name.includes("__");
   const busy = () => sending() || allow.isPending;
   const run = (always: boolean) =>
@@ -128,7 +151,8 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
   return (
     <div class="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
       <p class="font-medium">{title()}</p>
-      <Show when={toolLine(props.call.function.arguments)}>
+      <Show when={place()}>{(at) => <Place id={at().id} area={at().area} />}</Show>
+      <Show when={place()?.change || toolLine(props.call.function.arguments)}>
         {(line) => <p class="text-xs break-words text-muted">{line()}</p>}
       </Show>
       <Show when={props.answerable}>

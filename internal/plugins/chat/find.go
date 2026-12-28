@@ -23,7 +23,9 @@ const fewTools = 20
 var coreTools = map[string]bool{
 	"generate": true, "edit": true, "animate": true, "reuse": true, "more_like_this": true,
 	"upscale": true, "models": true, "loras": true, "suggest_loras": true,
-	"search": true, "result": true, "review": true, "queue": true, "taste": true,
+	// edit fixes the area this finds.
+	"inspect_image": true,
+	"search":        true, "result": true, "review": true, "queue": true, "taste": true,
 }
 
 // findTool searches additional Studio tools and the person's connected tools, which a step offers

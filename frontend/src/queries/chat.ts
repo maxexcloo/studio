@@ -119,7 +119,7 @@ export const useAutomaticTextModel = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.automatic }));
 };
-/** Whether the assistant has a model that reads images, which Inspect Image needs. */
+/** Whether the assistant has a model that reads images, which Inspect Image and Fix This need. */
 export const useReadsImages = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.vision }));
