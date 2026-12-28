@@ -22,7 +22,6 @@ var jobSettings = map[string]jobSetting{
 	"chat-prompts": {temperature: new(1.0), tokens: 500, each: 350, least: 2000},
 	"describe":     {tokens: 800},
 	"dream":        {temperature: new(1.0), tokens: 1500},
-	"dream-review": {tokens: 400},
 	"inspect":      {tokens: 400},
 	"motion":       {temperature: new(0.8), tokens: 3000},
 	"next-steps":   {temperature: new(0.9), tokens: 2000},

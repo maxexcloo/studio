@@ -35,6 +35,12 @@ const (
 	findingGap   = 1.0
 	// A placement mark of placementPoor or less keeps its fault for Administration's report.
 	placementPoor = 5
+	// An image whose check keeps failing is set aside after reviewAttempts, retrying after a doubling
+	// delay; images older than reviewFresh, which leaves Upkeep a missed night to catch up on, are
+	// caught up at most reviewBackfill a day per account.
+	reviewAttempts = 3
+	reviewBackfill = 20
+	reviewFresh    = 3 * 24 * time.Hour
 )
 
 // marks are one image's marks, from 1 (ruined) to 10 (faultless).
@@ -117,12 +123,15 @@ func cleanDescription(title, caption string, tags []string) (store.Description, 
 	return d, d.Caption != ""
 }
 
-// unchecked selects from the images still waiting for a check at time ?1, as c (card) and x (media).
+// briefless is whether a project's image x, on card c, still has no brief score.
+const briefless = `(c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL))`
+
+// unchecked selects from the images still waiting for their marks or brief score at time ?1, as c (card) and x (media).
 var unchecked = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
 	JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 	WHERE c.kind='image' AND c.source!='character' AND c.status IN ('ready','decided') AND x.kind='image'
 	AND NOT EXISTS(SELECT 1 FROM dream_quality q WHERE q.media_id=x.id
-		AND (q.scored_at IS NOT NULL OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
+		AND (q.scored_at IS NOT NULL AND NOT ` + briefless + ` OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
 
 // unreviewed counts the images made lately that wait for a check, everyone's; older ones are caught
 // up a few a day.
@@ -161,7 +170,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	var prompt string
 	var b brief
 	var raw []byte
-	var needsReview bool
+	var projectImage bool
 	var next *int64
 	var waiting bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -180,10 +189,10 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			coalesce((SELECT p.styles FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.avoid FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.options FROM dream_projects p WHERE p.id=c.project_id),'{}'),
-			c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL)`+unchecked+
+			`+briefless+unchecked+
 			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
-			Scan(&mediaID, &cardID, &prompt, &b.Description, &b.Styles, &b.Avoid, &raw, &needsReview)
-		if err == nil && needsReview {
+			Scan(&mediaID, &cardID, &prompt, &b.Description, &b.Styles, &b.Avoid, &raw, &projectImage)
+		if err == nil && projectImage {
 			b.cast, err = optionLines(ctx, tx, account, raw)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -191,7 +200,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		}
 		// Wake for the earliest retry, or for tomorrow's catching up.
 		if err := tx.QueryRowContext(ctx, `SELECT min(q.due) FROM dream_quality q JOIN media x ON x.id=q.media_id
-			WHERE x.account_id=? AND q.scored_at IS NULL AND q.attempts<? AND q.due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next); err != nil {
+			WHERE x.account_id=? AND q.attempts<? AND q.due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1`+unchecked+` AND c.account_id=?2)`, now.UnixMilli(), account).Scan(&waiting)
@@ -212,7 +221,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		return err
 	}
 	var projectBrief *brief
-	if needsReview && b.Description != "" {
+	if projectImage {
 		projectBrief = &b
 	}
 	var wantCaption bool
@@ -252,7 +261,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		err = radiance.ReplyJSON(text, &reply)
 	}
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
-	if err != nil || !reply.valid() {
+	if err != nil || !reply.valid() || projectImage && (reply.BriefScore < 1 || reply.BriefScore > 10) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -261,32 +270,25 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 				ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+1,due=?2+60000*(1<<attempts)`, mediaID, now.Add(time.Minute).UnixMilli())
 			return err
 		})
-		if err == nil && projectBrief != nil && s.reviews != nil {
-			s.reviews.signal(account)
-		}
 	} else {
-		reviewed := projectBrief != nil && reply.BriefScore >= 1 && reply.BriefScore <= 10
 		briefNote := radiance.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			if err := saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now); err != nil {
 				return err
 			}
-			if reviewed {
-				_, err = tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note,ai_reviewed_at) VALUES (?,?,?,?,?)
-					ON CONFLICT(card_id,media_id) DO UPDATE SET ai_score=excluded.ai_score,ai_note=excluded.ai_note,ai_reviewed_at=excluded.ai_reviewed_at`,
-					cardID, mediaID, reply.BriefScore, briefNote, now.UnixMilli())
+			if projectImage {
+				_, err = tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note) VALUES (?,?,?,?)
+					ON CONFLICT(card_id,media_id) DO UPDATE SET ai_score=excluded.ai_score,ai_note=excluded.ai_note`,
+					cardID, mediaID, reply.BriefScore, briefNote)
 				return err
 			}
 			return nil
 		})
-		if err == nil && reviewed {
+		if err == nil && projectImage {
 			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: cardID, Reviewed: mediaID, AIScore: reply.BriefScore})
 			if reply.BriefScore <= missScore && s.proposals != nil {
 				s.proposals.signal(account)
 			}
-		} else if err == nil && projectBrief != nil && s.reviews != nil {
-			// Fall back to the standalone review pass if the vision model omitted brief_score.
-			s.reviews.signal(account)
 		}
 		if err == nil && wantCaption {
 			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {

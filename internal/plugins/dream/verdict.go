@@ -486,7 +486,7 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',kept=1,undone_at=? WHERE id=?",
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',undone_at=? WHERE id=?",
 			time.Now().UnixMilli(), in.ID); err != nil {
 			return err
 		}
@@ -570,18 +570,7 @@ func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card
 			return err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT rating_id FROM dream_members WHERE card_id=? AND rating_id IS NOT NULL", card)
-	if err != nil {
-		return err
-	}
-	ratings, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
-	if err != nil {
-		return err
-	}
-	if err := s.Taste.Unrate(ctx, tx, account, ratings); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL,rating_id=NULL WHERE card_id=?", card)
+	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL WHERE card_id=?", card)
 	return err
 }
 

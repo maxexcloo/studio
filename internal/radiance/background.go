@@ -197,7 +197,7 @@ func taskOf(ctx context.Context, work Work) Task {
 	switch Job(ctx) {
 	case "caption":
 		return Captions
-	case "quality", "dream-review":
+	case "quality":
 		return DreamReviews
 	}
 	return ""

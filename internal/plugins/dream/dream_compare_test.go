@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
@@ -169,7 +170,8 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 }
 
 // With only a cloud model chosen and the provider's quota under Stops Cloud At, Dream makes its
-// cards in the cloud, and its status counts them.
+// cards in the cloud, and its status counts them. While someone is here it does so with a local model
+// chosen too, and a local card waiting stays unmade either way.
 func TestDreamMakesCloudCardsWithinTheQuota(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -192,26 +194,37 @@ func TestDreamMakesCloudCardsWithinTheQuota(t *testing.T) {
 		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, apitest.PNG)
 	}))
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD",
-			"grok-usage": map[string]any{"url": upstream.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-image"}, "daily-limit-images": 1}},
-		"taste": {Enabled: true},
-	})
-	events := apitest.Stream(t, f, "")
-	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
-	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" {
-		t.Fatalf("Dream should make its card in the cloud: %+v", cards)
-	}
-	state := apitest.ReadJSON[struct {
-		Cloud *struct {
-			Today int
-			Held  bool
+	for _, models := range [][]string{{"grok-imagine-image"}, {radiancefake.ImageModel, "grok-imagine-image"}} {
+		f := apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+			"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD",
+				"grok-usage": map[string]any{"url": upstream.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
+			"dream": {Enabled: true, Settings: map[string]any{"models": models, "daily-limit-images": 1}},
+			"taste": {Enabled: true},
+		})
+		now := time.Now().UnixMilli()
+		apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,origin,status,created_at,updated_at) VALUES (1,'image','x','{}','composer','done',?,?)`, now, now)
+		apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,provider,source) VALUES (1,'single','image','pending','a reef','x',?,'radiance','explore')`, now)
+		events := apitest.Stream(t, f, "")
+		apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+		waitDream(t, events, "dream.card", "ready")
+		if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" {
+			t.Fatalf("Dream should make its card in the cloud: %+v", cards)
 		}
-	}](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if state.Cloud == nil || state.Cloud.Today != 1 || state.Cloud.Held {
-		t.Fatalf("Dream's status should count today's cloud card: %+v", state.Cloud)
+		state := apitest.ReadJSON[struct {
+			Cloud *struct {
+				Today int
+				Held  bool
+			}
+		}](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+		if state.Cloud == nil || state.Cloud.Today != 1 || state.Cloud.Held {
+			t.Fatalf("Dream's status should count today's cloud card: %+v", state.Cloud)
+		}
+		var local int
+		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow("SELECT count(*) FROM jobs WHERE origin='dream' AND provider='radiance'").Scan(&local)
+		}); err != nil || local != 0 {
+			t.Fatalf("a local card ran while someone was here: %d, %v", local, err)
+		}
 	}
 }
 

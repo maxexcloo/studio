@@ -421,7 +421,7 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 
 func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	t.Parallel()
-	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, "fixture-chat")
+	f := depthFixture(t, dreamUpstream(t, `{"artifacts":9,"anatomy":9,"placement":9,"lettering":9,"sharpness":9,"composition":9,"adherence":9,"brief_score":3,"brief_note":"the reef is missing"}`), 3, "fixture-chat")
 	created := apitest.ReadJSON[struct {
 		ID, Version int64
 		Favoured    bool

@@ -154,12 +154,6 @@ func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot
 	if err != nil || maker.model == "" {
 		return false, err
 	}
-	if s.settings.IdleMinutes > 0 {
-		if due, err := s.switchDue(ctx, []store.Job{{Model: maker.model}}, maker.listed, s.settings); err != nil || now.Before(due) {
-			s.schedule(id, due)
-			return false, err
-		}
-	}
 	if c.Character == nil || c.Character.Appearance == "" {
 		made, err := s.newCharacter(ctx, a, c, maker)
 		if err != nil {
