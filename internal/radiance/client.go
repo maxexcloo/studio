@@ -72,7 +72,9 @@ type Client struct {
 	basis fitBasis
 	// modelsCache keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.
 	modelsCache json.RawMessage
-	modelsAt    time.Time
+	// modelsPartial says modelsCache lacks a server's models (ListModels).
+	modelsPartial bool
+	modelsAt      time.Time
 	// fleetCache keeps the latest GET /admin/fleet snapshot for fleetTTL.
 	fleetCache Fleet
 	fleetAt    time.Time
