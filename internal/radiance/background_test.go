@@ -255,6 +255,33 @@ func TestNowGoesAtOnceOrNotAtAll(t *testing.T) {
 	}
 }
 
+// Whoever a held request turned away hears once one could go, without anything being asked or loaded.
+func TestRoomWaitsUntilARequestCouldGo(t *testing.T) {
+	fleet := &radiancefake.Fleet{}
+	b, _ := fastBackground(t, fleet)
+	fleet.Room("parked", 3<<30, true)
+	room := make(chan error, 1)
+	go func() { room <- b.Room(t.Context(), radiancefake.EmbedModel) }()
+	select {
+	case err := <-room:
+		t.Fatalf("room beside a two-card model: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	fleet.Room("parked", 3<<30, false)
+	if err := <-room; err != nil {
+		t.Fatal(err)
+	}
+	if served, _ := fleet.Served(); served != 0 {
+		t.Fatalf("waiting for room sent %d requests", served)
+	}
+	fleet.Room("parked", 0, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := b.Room(ctx, radiancefake.EmbedModel); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("without room: %v", err)
+	}
+}
+
 func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
 	window := Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}
 	idle := FleetModel{ID: "image", State: "resident", TP: 2}

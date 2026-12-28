@@ -13,13 +13,16 @@ test("Search lists what it finds by meaning after its words' matches @shared", a
   const described = await Promise.all(
     [first!, second!].map(async (id) => (await request.get(`/api/media/${id}`)).json()),
   );
-  let asked = 0;
+  let asked = 0,
+    room = true;
   await page.route(
     (url) => url.pathname === "/api/media" && url.searchParams.get("meaning") === "true",
     async (route) => {
       asked++;
       const found = new URL(route.request().url()).searchParams.get("q") === words;
-      await route.fulfill({ json: { items: found ? described : [] } });
+      await route.fulfill({
+        json: room ? { items: found ? described : [] } : { items: [], pending: true },
+      });
     },
   );
   await open(page, "/images");
@@ -43,4 +46,14 @@ test("Search lists what it finds by meaning after its words' matches @shared", a
   // A search nothing answers says so.
   await searchGallery(page, unique("Nothing"));
   await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+
+  // While the search model has no room it says that instead, below what the words found too.
+  room = false;
+  const waits = page.getByText("Similar Not Ready Yet", { exact: true });
+  await searchGallery(page, unique("Nothing"));
+  await expect(waits).toBeVisible();
+  await expect(page.getByText("No Matches", { exact: true })).toBeHidden();
+  await searchGallery(page, words.toLowerCase());
+  await expect(tile(page, worded!)).toBeVisible();
+  await expect(waits).toBeVisible();
 });

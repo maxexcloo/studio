@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +20,8 @@ const maxDescribed = 48
 
 // Described ranks the items a filter keeps, its search aside, by how well they show what the search
 // describes, closest first, leaving out those the search's words find and weak matches. Pending means
-// the embedding model can't read the search without making other work wait.
+// the embedding model can't read the search without making other work wait; the account hears
+// store.GalleryReadable once it could.
 func (s *Service) Described(ctx context.Context, account int64, filter store.GalleryFilter) (found []int64, pending bool, err error) {
 	text := strings.ToLower(strings.Join(strings.Fields(filter.Search), " "))
 	if !s.FindsSimilar() || text == "" {
@@ -29,6 +31,11 @@ func (s *Service) Described(ctx context.Context, account int64, filter store.Gal
 	if err != nil || len(ids) == 0 {
 		return nil, false, err
 	}
+	defer func() {
+		if pending {
+			s.unread.add(account)
+		}
+	}()
 	reads, err := s.readsPictures(ctx, account, ids, vectors)
 	if errors.Is(err, radiance.ErrHeld) {
 		return nil, true, nil
@@ -66,6 +73,56 @@ func (s *Service) Described(ctx context.Context, account int64, filter store.Gal
 		delete(keep, id)
 	}
 	return rank(query, ids, vectors, keep, maxDescribed, stands(query, vectors)), false, nil
+}
+
+// unread holds the accounts whose search by meaning couldn't be read, until one could.
+type unread struct {
+	mu       sync.Mutex
+	accounts map[int64]bool
+	wake     chan struct{}
+	// rest is the least time between telling them, as Radiance may still turn the next search away.
+	rest time.Duration
+}
+
+func (u *unread) add(account int64) {
+	u.mu.Lock()
+	u.accounts[account] = true
+	u.mu.Unlock()
+	select {
+	case u.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (u *unread) take() []int64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	accounts := slices.Collect(maps.Keys(u.accounts))
+	clear(u.accounts)
+	return accounts
+}
+
+// tellReadable tells the accounts whose search by meaning had to wait once one could run, until ctx
+// ends. It never loads the model: the search asked again does, on the terms it always has.
+func (s *Service) tellReadable(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.unread.wake:
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.unread.rest):
+		}
+		if s.background.Room(ctx, s.embedding) != nil {
+			return
+		}
+		for _, account := range s.unread.take() {
+			store.GalleryReadable.Publish(s.hub.Publish, account, struct{}{})
+		}
+	}
 }
 
 // knownItems is how many items' own words test whether the model reads text and pictures alike.

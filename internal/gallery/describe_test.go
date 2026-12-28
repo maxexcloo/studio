@@ -7,7 +7,9 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
@@ -46,7 +48,8 @@ func desert(n int) []float64 {
 }
 
 // A search by meaning lists what its words don't find, closest first, within the other filters and
-// without weak matches; it is read once, and not at all while the model has no room.
+// without weak matches; it is read once, and not at all while the model has no room, when the account
+// hears once it has.
 func TestSearchFindsByMeaning(t *testing.T) {
 	t.Parallel()
 	ctx, dir := t.Context(), t.TempDir()
@@ -60,10 +63,23 @@ func TestSearchFindsByMeaning(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub := events.New()
-	fleet := radiance.Fleet{Models: []radiance.FleetModel{{ID: "embedder", State: "cold"}}}
-	background := radiance.NewBackground(func(context.Context) (radiance.Fleet, error) { return fleet, nil }, radiance.Window{}, 6000)
+	var resident atomic.Bool
+	background := radiance.NewBackground(func(context.Context) (radiance.Fleet, error) {
+		state := "cold"
+		if resident.Load() {
+			state = "resident"
+		}
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embedder", State: state}}}, nil
+	}, radiance.Window{}, 6000)
 	model := &reader{}
 	s := New(db, nil, model, background, hub, config.Models{Embedding: "embedder"}, config.Background{Embeddings: true}, nil)
+	s.unread.rest = 0
+	readable := make(chan int64, 8)
+	store.GalleryReadable.Observe(hub, func(account int64, _ struct{}) { readable <- account })
+	waits, stop := context.WithCancel(ctx)
+	told := make(chan struct{})
+	go func() { s.tellReadable(waits); close(told) }()
+	defer func() { stop(); <-told }()
 	add := func(prompt, kind string, vector ...float32) int64 {
 		item := store.Media{AccountID: a.ID}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -90,7 +106,22 @@ func TestSearchFindsByMeaning(t *testing.T) {
 	if found, pending, err := s.Described(ctx, a.ID, filter); err != nil || !pending || len(found) != 0 || model.asked != 0 {
 		t.Fatalf("without room: %v %v %v, asked %d", found, pending, err, model.asked)
 	}
-	fleet.Models[0].State = "resident"
+	background.Wake()
+	if len(readable) > 0 || model.asked != 0 {
+		t.Fatal("told before there was room")
+	}
+	resident.Store(true)
+	// A job ending wakes what waits; the wait may only now begin, so it is woken until it hears.
+	for account := int64(0); account == 0; {
+		background.Wake()
+		select {
+		case account = <-readable:
+			if account != a.ID {
+				t.Fatalf("told account %d", account)
+			}
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 	for range 2 {
 		if found, pending, err := s.Described(ctx, a.ID, filter); err != nil || pending || !slices.Equal(found, []int64{nearer, near}) {
 			t.Fatalf("found %v, want %v: %v %v", found, []int64{nearer, near}, pending, err)

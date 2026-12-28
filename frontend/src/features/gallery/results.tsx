@@ -189,6 +189,8 @@ export function Results(props: {
     ...queries.media(meaning() ?? filterOf(props.kind, c(), transient(props.kind))),
     enabled: !!meaning(),
   }));
+  // The search model has no room for now; the list refreshes itself once it has.
+  const unread = () => !!meaning() && !!described.data?.pages[0]?.pending;
   createEffect(
     () => (review() ? [] : items()),
     (list) => warmPlaceholders([...list]),
@@ -349,6 +351,9 @@ export function Results(props: {
             <Match when={collectionGone()}>
               <Empty>Collection Deleted</Empty>
             </Match>
+            <Match when={unread()}>
+              <Empty>Similar Not Ready Yet</Empty>
+            </Match>
             <Match when={narrowed(props.kind)}>
               <Empty>No Matches</Empty>
             </Match>
@@ -438,6 +443,11 @@ export function Results(props: {
               ref={(g) => (grid = g)}
             />
           </div>
+        </Show>
+        <Show when={unread()}>
+          <p role="status" class="py-4 text-center text-sm text-muted">
+            Similar Not Ready Yet
+          </p>
         </Show>
         <Show when={list.isFetchingNextPage}>
           <LoadingState label="Loading More" />
