@@ -240,6 +240,12 @@ private struct ProjectCard: View {
         Button("Review \(project.unseen) New", systemImage: "moon.stars") { session.dream.show(project, in: router) }
           .accessibilityLabel("Show in Dream")
       }
+      Toggle("Priority", systemImage: "arrow.up.circle", isOn: Binding { project.favoured } set: { on in
+        session.dream.save(project) { $0.favoured = on }
+      })
+      .toggleStyle(.button)
+      .accessibilityLabel("Higher Priority")
+      .help("Doubles its share of Dream.")
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
