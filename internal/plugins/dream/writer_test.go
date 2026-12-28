@@ -492,7 +492,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
 	// a static still-image prompt via Unwritten.
-	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
+	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image, excluded: []string{"gulls"}}}
 	if s.writeClip(ctx, a, &c, cards, 5, "off") == nil {
 		t.Fatalf("a failed animate writeClip should return false rather than queuing a static prompt: %q", c.Prompt)
 	}
@@ -909,6 +909,28 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	}
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "repeats the previous clip") {
 		t.Fatalf("expected retry rejecting verbatim source prompt repeat: %v", *sent)
+	}
+}
+
+// A clip never takes a reply with something the person dislikes, however else it reads, while slow
+// wording alone is tidied and used.
+func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
+	t.Parallel()
+	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	for reply, want := range map[string]string{
+		"A gull slowly lands beside a red umbrella.": "",
+		"A gull slowly lands beside a red bench.":    "A gull lands beside a red bench.",
+	} {
+		s, a, sent := fakeChat(t, "resident", written(reply), written(reply))
+		if err := library.Migrate(t.Context(), s.Store); err != nil {
+			t.Fatal(err)
+		}
+		c := card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
+			clip: clipWriting{avoided: []string{"umbrella"}}}
+		err := s.writeClip(t.Context(), a, &c, cards, 8, "off")
+		if len(*sent) != 2 || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
+			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)
+		}
 	}
 }
 

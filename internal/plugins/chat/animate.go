@@ -450,17 +450,18 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 		messages[1].Images = images
 	}
 	written, err := writeAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
-		if problem := b.Check(w); problem != "" {
-			return problem
-		}
-		if item.Kind == "video" && item.Prompt != "" {
+		problem := b.Check(w)
+		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
+			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
 			got, prev := h3.Descriptive(w.Prompt), h3.Descriptive(item.Prompt)
-			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) ||
-				prompts.Overlap(got, prev, "") >= 0.45 {
-				return "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
+			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) {
+				return w.Refuse(repeats)
+			}
+			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+				return repeats
 			}
 		}
-		return ""
+		return problem
 	})
 	return written, err
 }

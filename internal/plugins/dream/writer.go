@@ -1133,14 +1133,19 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return s.writerReply(ctx, a, models, messages)
 	}
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
-		if problem := brief.Check(written); problem != "" {
-			return problem
-		}
-		if c.Source == "extend" {
+		problem := brief.Check(written)
+		if written.Usable() && c.Source == "extend" {
+			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
 			got, prev := h3.Descriptive(written.Prompt), h3.Descriptive(sourcePrompt)
-			if normalised(got) == normalised(prev) || prompts.Overlap(got, prev, "") >= 0.45 {
-				return "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
+			if normalised(got) == normalised(prev) {
+				return written.Refuse(repeats)
 			}
+			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+				problem = repeats
+			}
+		}
+		if !written.Usable() {
+			return problem
 		}
 		given := sourcePrompt + " " + w.context
 		if brief.Opening != nil {
@@ -1149,9 +1154,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
 			return excluded(written.Prompt, []string{phrase}) && !excluded(given, []string{phrase})
 		}); i >= 0 {
-			return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`
+			return written.Refuse(`Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`)
 		}
-		return ""
+		return problem
 	})
 	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {

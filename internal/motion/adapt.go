@@ -36,13 +36,14 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 		{Role: "user", Content: prompts.Lines("Prompt: "+prompt, prompts.Never(b.Never))}}
 }
 
-// CheckAdapted is Check for Adapt's reply, which also leaves the other model's format behind.
+// CheckAdapted is Check for Adapt's reply, which also leaves the other model's format behind: Studio
+// takes out what a usable one still carries.
 func (b Brief) CheckAdapted(w *Written) string {
-	if problem := b.Check(w); problem != "" {
-		return problem
+	problem := b.Check(w)
+	if w.usable && b.Family != H3Family && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
+		text := strings.NewReplacer("<Picture 1>", "the opening image", "<Picture 2>", "the closing image").Replace(h3.Descriptive(w.Prompt))
+		w.Prompt = strings.TrimSuffix(strings.Join(strings.Fields(text), " "), " N/A")
+		problem = strings.TrimSpace(problem + " Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph.")
 	}
-	if b.Family != H3Family && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
-		return "Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph."
-	}
-	return ""
+	return problem
 }

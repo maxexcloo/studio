@@ -115,6 +115,11 @@ var (
 	offscreenRef  = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
 	slowCue       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gradually|linger(?:s|ing)?|creeping|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:background|surroundings|scene|world|crowd|room|everything(?: else)?) (?:remains?|holds?|stays?) still)\b`)
+	// slowAdverb is slow wording a sentence reads well without, unless the words before it (leansOn)
+	// or after it (leansBack) need it, as in "very slowly" or "slowly but surely".
+	slowAdverb = regexp.MustCompile(`(?i)^(?:slowly|gradually)$`)
+	leansOn    = regexp.MustCompile(`(?i)\b(?:a|as|even|ever|how|just|less|more|never|not|only|quite|rather|so|too|very|\w+ly(?:,?\s+(?:and|but|or|yet))?)\s+$`)
+	leansBack  = regexp.MustCompile(`(?i)^(?:\s+enough\b|,?\s+(?:and|but|or|yet)\s+\w+ly\b)`)
 	// spoken is a prompt's speech, in H3's tags or in quotes.
 	spoken = regexp.MustCompile(`(?is)<d>.*?</d>|"[^"]*"|“[^”]*”`)
 	// clauseBreak ends a clause; listed joins one named thing to the next.
@@ -124,6 +129,7 @@ var (
 	heard        = regexp.MustCompile(`(?i)\b(?:sounds?|music|melody|score|voices?|says|speaks|whispers|hums?|echo(?:es)?|ambien(?:t|ce))\b`)
 	h3SaysTag    = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
 	h3ValidTag   = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
+	h3Speaker    = regexp.MustCompile(`\(S\d+(?:,S\d+)*\)`)
 	h3DoubleSays = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
 )
 
@@ -467,6 +473,16 @@ type Written struct {
 	Summary string   `json:"summary,omitempty"`
 	Prompt  string   `json:"prompt"`
 	LoRAs   []string `json:"loras,omitempty"`
+	usable  bool
+}
+
+// Usable reports whether Check found the prompt good enough to use, whatever it would rather have.
+func (w Written) Usable() bool { return w.usable }
+
+// Refuse makes the prompt unusable for a caller's own reason, which it returns.
+func (w *Written) Refuse(problem string) string {
+	w.usable = false
+	return problem
 }
 
 // ActionPreview extracts the motion-bearing portion of a video prompt (skipping H3 headers,
@@ -497,10 +513,12 @@ func ActionPreview(prompt string) string {
 var h3Sections = []string{"integrated_multimodal_description:", "overall_soundscape:", "non_diegetic_music:"}
 
 // Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first
-// section on, and says why it is unusable, or "": it is empty, or an H3 prompt lacks a section or,
-// for a clip that opens on a picture, leaves that picture.
+// section on, and says what to ask the writer for again, or "". The prompt is unusable when it is
+// empty, holds what the person's taste never includes, or is an H3 prompt without a section or a
+// picture it opens or ends on; anything else only makes it less good, so it is tidied and Usable.
 func (b Brief) Check(w *Written) string {
 	text := strings.TrimSpace(w.Prompt)
+	var problems []string
 	if b.Family == H3Family {
 		at := 0
 		for _, label := range h3Sections {
@@ -515,37 +533,33 @@ func (b Brief) Check(w *Written) string {
 			}
 			at += len(label)
 		}
-		description, _, _ := strings.Cut(text, h3Sections[1])
+		description, rest, _ := strings.Cut(text, h3Sections[1])
 		if b.Opening != nil && !strings.Contains(description, "<Picture 1>") {
 			return "Your integrated_multimodal_description never names <Picture 1>; open [Shot 1] on what <Picture 1> shows."
-		}
-		if b.Opening != nil && b.shots() == 2 && strings.Contains(description, "[Shot 3]") {
-			return "Your prompt cuts more than once, but the clip may cut only once; write it as [Shot 1] and at most [Shot 2]."
-		}
-		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
-			return "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts."
 		}
 		if b.Opening != nil && b.Closing != nil && !strings.Contains(description, "<Picture 2>") {
 			return "Your integrated_multimodal_description never names <Picture 2>; end [Shot 1] on what <Picture 2> shows."
 		}
+		description = nameSpeaker(description)
+		text = description + h3Sections[1] + rest
+		if b.Opening != nil && b.shots() == 2 && strings.Contains(description, "[Shot 3]") {
+			problems = append(problems, "Your prompt cuts more than once, but the clip may cut only once; write it as [Shot 1] and at most [Shot 2].")
+		}
+		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
+			problems = append(problems, "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts.")
+		}
 		if b.Seconds >= LongSeconds && b.shots() > 1 && !strings.Contains(description, "[Shot 2]") {
-			return "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take."
+			problems = append(problems, "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take.")
 		}
 		if h3DoubleSays.MatchString(description) {
-			return `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[English] ...</d>".`
+			problems = append(problems, `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[English] ...</d>".`)
 		}
 		if len(h3SaysTag.FindAllStringIndex(description, -1)) > len(h3ValidTag.FindAllStringIndex(description, -1)) {
-			return `Your prompt has "says: <d>" without a speaker ID immediately before it; mark each speaker as "(S1) says: <d>[English] ...</d>".`
+			problems = append(problems, `Your prompt has "says: <d>" without a speaker ID immediately before it; mark each speaker as "(S1) says: <d>[English] ...</d>".`)
 		}
 	}
-	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
-		return "Your prompt introduces a camera cut, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts."
-	}
-	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
-		return "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue."
-	}
-	if slow := b.unaskedSlow(text); len(slow) > 0 {
-		return "Your prompt says " + strings.Join(slow, ", ") + ", but normal real-time speed and live motion are wanted; rewrite without those words, with the motion at crisp, natural 1x speed and active movement throughout the frame."
+	if text = b.Finish(text); text == "" {
+		return "Your reply had no prompt."
 	}
 	if len(b.Never) > 0 {
 		descriptive := h3.Descriptive(text)
@@ -559,10 +573,70 @@ func (b Brief) Check(w *Written) string {
 			return "Your prompt includes " + strings.Join(forbidden, ", ") + ", which the person's taste says never to include; rewrite it without them."
 		}
 	}
-	if w.Prompt = b.Finish(text); w.Prompt == "" {
-		return "Your reply had no prompt."
+	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
+		problems = append(problems, "Your prompt introduces a camera cut, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts.")
 	}
-	return ""
+	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
+		problems = append(problems, "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue.")
+	}
+	if slow := b.unaskedSlow(text); len(slow) > 0 {
+		var named []string
+		for _, c := range slow {
+			if quoted := `"` + c.phrase + `"`; !slices.Contains(named, quoted) {
+				named = append(named, quoted)
+			}
+		}
+		problems = append(problems, "Your prompt says "+strings.Join(named, ", ")+", but normal real-time speed and live motion are wanted; rewrite without those words, with the motion at crisp, natural 1x speed and active movement throughout the frame.")
+		text = dropSlow(text, slow)
+	}
+	w.Prompt, w.usable = text, true
+	return strings.Join(problems, " ")
+}
+
+// nameSpeaker puts in the speaker ID an H3 description's only spoken line lacks, unless the
+// description marks several speakers.
+func nameSpeaker(description string) string {
+	at := h3SaysTag.FindStringIndex(description)
+	if at == nil || strings.Count(description, "<d>") != 1 || h3ValidTag.MatchString(description) {
+		return description
+	}
+	id := "(S1)"
+	for i, marked := range h3Speaker.FindAllString(description, -1) {
+		if strings.Contains(marked, ",") || i > 0 && marked != id {
+			return description
+		}
+		id = marked
+	}
+	return description[:at[0]] + id + " " + description[at[0]:]
+}
+
+// dropSlow takes each lone "slowly" or "gradually" among slow out of text where the sentence reads
+// well without it.
+func dropSlow(text string, slow []cue) string {
+	for _, c := range slices.Backward(slow) {
+		before, after := text[:c.at], text[c.at+len(c.phrase):]
+		if !slowAdverb.MatchString(c.phrase) || leansOn.MatchString(before) || leansBack.MatchString(after) ||
+			before != "" && !strings.HasSuffix(before, " ") && !strings.HasSuffix(before, "\n") ||
+			after != "" && !strings.ContainsAny(after[:1], " .,;:!?\n") {
+			continue
+		}
+		lead, rest := strings.TrimRight(before, " "), strings.TrimLeft(after, " ")
+		opens := lead == "" || strings.ContainsAny(lead[len(lead)-1:], ".;:!?]\n")
+		if opens || strings.HasSuffix(lead, ",") {
+			rest = strings.TrimLeft(strings.TrimPrefix(rest, ","), " ")
+		}
+		switch ends := rest == "" || strings.ContainsAny(rest[:1], ".,;:!?\n"); {
+		case ends && opens:
+			// The word is the whole sentence.
+		case ends:
+			text = strings.TrimSuffix(lead, ",") + rest
+		case opens && text[c.at] < 'a':
+			text = before + strings.ToUpper(rest[:1]) + rest[1:]
+		default:
+			text = before + rest
+		}
+	}
+	return text
 }
 
 // avoids reports whether option matches a phrase the person's taste dislikes or never includes.
@@ -574,9 +648,12 @@ func (b Brief) avoids(option string) bool {
 	})
 }
 
-// cue is a phrase found in a text, with its clause up to it; a phrase listed after another shares
+// cue is a phrase found in a text at a place, with its clause up to it; a phrase listed after another shares
 // that one's.
-type cue struct{ phrase, lead string }
+type cue struct {
+	phrase, lead string
+	at           int
+}
 
 func cues(re *regexp.Regexp, text string) []cue {
 	var out []cue
@@ -588,7 +665,7 @@ func cues(re *regexp.Regexp, text string) []cue {
 		} else if breaks := clauseBreak.FindAllStringIndex(lead, -1); len(breaks) > 0 {
 			lead = lead[breaks[len(breaks)-1][1]:]
 		}
-		out, end = append(out, cue{strings.ToLower(text[at[0]:at[1]]), lead}), at[1]
+		out, end = append(out, cue{strings.ToLower(text[at[0]:at[1]]), lead, at[0]}), at[1]
 	}
 	return out
 }
@@ -615,26 +692,21 @@ func (b Brief) asksViewer(re *regexp.Regexp) bool {
 
 func (b Brief) wantsSlow() bool { return len(b.requested(slowAsk)) > 0 }
 
-// unaskedSlow quotes the slow or frozen wording of a written prompt's action that the request
-// doesn't use itself; speech and sound may be slow.
-func (b Brief) unaskedSlow(prompt string) []string {
+// unaskedSlow is the slow or frozen wording of a finished prompt's action that the request doesn't
+// use itself; speech and sound may be slow.
+func (b Brief) unaskedSlow(prompt string) []cue {
 	if b.wantsSlow() {
 		return nil
 	}
-	// Finish drops quotes around the whole prompt, which are no speech.
-	action, _, _ := strings.Cut(b.Finish(prompt), h3Sections[1])
+	action, _, _ := strings.Cut(prompt, h3Sections[1])
+	// Speech is blanked at its own length, which keeps each cue's place in prompt.
+	action = spoken.ReplaceAllStringFunc(action, func(speech string) string { return strings.Repeat(".", len(speech)) })
 	stem := func(phrase string) string { return strings.TrimSuffix(strings.TrimSuffix(phrase, "ing"), "s") }
 	asked := map[string]bool{}
 	for _, phrase := range b.requested(slowCue) {
 		asked[stem(phrase)] = true
 	}
-	var out []string
-	for _, c := range cues(slowCue, spoken.ReplaceAllString(action, ".")) {
-		if quoted := `"` + c.phrase + `"`; !asked[stem(c.phrase)] && !heard.MatchString(c.lead) && !slices.Contains(out, quoted) {
-			out = append(out, quoted)
-		}
-	}
-	return out
+	return slices.DeleteFunc(cues(slowCue, action), func(c cue) bool { return asked[stem(c.phrase)] || heard.MatchString(c.lead) })
 }
 
 // Finish readies the writer's reply for the video model: it drops enclosing quotes and leads an
