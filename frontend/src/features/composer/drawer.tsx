@@ -30,6 +30,9 @@ type PanelComponent = Component<{
   onSwitchKind: (kind: Kind) => void;
 }>;
 
+/** As tall as an image's controls on a phone, four rows of chips and actions or a wider one's three, so what loads takes their place without a jump. */
+export const CONTROLS = "min-h-[14.2rem] min-[25rem]:min-h-[11.4rem]";
+
 /**
  * The composer on phones: a sheet as tall as its content, the prompt, the chips wrapped so all
  * show, then the footer with Generate. While the prompt is being typed into it fills the sheet
@@ -112,8 +115,8 @@ export function ComposerDrawer(props: {
             <PromptTools />
           </Show>
         </div>
-        <Loading fallback={<ModelsLoading class="min-h-44" />}>
-          <ModelsGuard class="min-h-44">
+        <Loading fallback={<ModelsLoading class={CONTROLS} />}>
+          <ModelsGuard class={CONTROLS}>
             <Dynamic
               component={props.panel}
               flush

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Film, Image } from "lucide";
-import { createEffect, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
 import { keyName } from "../../lib/shortcuts";
@@ -22,6 +22,7 @@ import { Instructions, VoiceChip } from "./audio";
 import { DraftCharactersChip } from "./characters-chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
+import { CONTROLS } from "./drawer";
 import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
@@ -66,9 +67,13 @@ export default function Panel(props: PanelProps) {
 }
 
 /** While `when`, as in a phone's drawer that builds the panel as it slides open, mounts a frame later in a task of its own. */
-function NextFrame(props: { when?: boolean; children: JSX.Element }) {
+function NextFrame(props: { when?: boolean; onMount?: () => void; children: JSX.Element }) {
   const framed = useFirstFrame();
-  return <Show when={!props.when || reducedMotion.matches || framed()}>{props.children}</Show>;
+  const on = () => !props.when || reducedMotion.matches || framed();
+  createEffect(on, (on) => {
+    if (on) props.onMount?.();
+  });
+  return <Show when={on()}>{props.children}</Show>;
 }
 
 function Expanded(props: PanelProps) {
@@ -76,6 +81,8 @@ function Expanded(props: PanelProps) {
     gen = useGenerate(),
     count = useCount();
   const caps = () => gen.current()?.caps;
+  // A phone's drawer keeps the height it loaded at until its chips, a frame or two later, fill it.
+  const [built, setBuilt] = createSignal(false);
   // Audio is offered once a model's card says it makes it.
   const models = useMediaModels();
   const outputs = () =>
@@ -198,6 +205,7 @@ function Expanded(props: PanelProps) {
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
         { "@container": desktop(), "px-1": !props.flush, hidden: !props.shown },
+        props.flush && !built() && CONTROLS,
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
@@ -266,7 +274,7 @@ function Expanded(props: PanelProps) {
                 <CountChip />
               </Show>
               <LengthChip />
-              <NextFrame when={props.flush}>
+              <NextFrame when={props.flush} onMount={() => setBuilt(true)}>
                 <Show when={composer.kind !== "audio"}>
                   <AssistantChip />
                 </Show>
