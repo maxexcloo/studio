@@ -24,7 +24,7 @@ import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { useItemChoices } from "../gallery/item-jobs";
 import { keptSeed } from "../gallery/recreate-menu";
-import { followTile, revealTile } from "../gallery/reveal";
+import { followNow, followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
 import { openShortcuts } from "../shell/sheets";
 import { ViewerChrome } from "./chrome";
@@ -304,6 +304,7 @@ export default function Viewer() {
       const open = pswp;
       pswp = undefined;
       if (!open) return;
+      followNow();
       if (open.opener.isOpen) return open.close();
       // Left while it was still opening, when PhotoSwipe's close and destroy do nothing: remove it now.
       open.isDestroying = true;

@@ -71,7 +71,9 @@ export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
   const shown = els.filter((el): el is HTMLElement => el instanceof HTMLElement);
   // Already closing: a second Escape or button tap while fading must not run `done` again.
   if (shown.some((el) => fading.has(el))) return;
-  if (reducedMotion.matches || !shown.length) return done();
+  // A phone's layer hides the app beneath, so a fade would end on an empty screen.
+  const covering = document.documentElement.dataset.scroll === "layer";
+  if (reducedMotion.matches || covering || !shown.length) return done();
   for (const el of shown) {
     fading.add(el);
     el.style.pointerEvents = "none";

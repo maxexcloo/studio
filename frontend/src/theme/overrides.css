@@ -136,25 +136,29 @@ html[data-scroll="page"] [data-shell] {
   padding-top: 0;
   translate: none;
 }
-/* The top bar's height at every density, as DESIGN.md gives it. Where a page's sticky bars start:
-   under it while the page scrolls with the window. */
+/* The top bar's height at every density, as DESIGN.md gives it. A phone's covers the status bar too. */
 .shell-top {
   height: 3.75rem;
   /* Its tabs and buttons only just fit a phone, so Density and Size leave them be. */
   --spacing: 4px;
   --spacing-11: 44px;
 }
+/* Where a page's sticky bars start: under the top bar while the page scrolls with the window. */
 :root {
+  --shell-bar: calc(3.75rem + env(safe-area-inset-top));
   --shell-top: 0px;
 }
 html[data-scroll="page"] {
-  --shell-top: calc(3.75rem + env(safe-area-inset-top));
+  --shell-top: var(--shell-bar);
 }
-html[data-scroll="page"] .shell-top {
+html[data-phone] [data-shell] {
+  padding-top: 0;
+}
+html[data-phone] .shell-top {
   position: sticky;
   top: -1px;
   z-index: var(--layer-raised);
-  height: calc(var(--shell-top) + 1px);
+  height: calc(var(--shell-bar) + 1px);
   margin-bottom: -1px;
   padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
@@ -173,7 +177,7 @@ html[data-scroll="page"] .page-stack {
   flex-direction: column;
 }
 /* Each selector ends in a class: flipping data-scroll then restyles only these, not the whole page. */
-html[data-scroll="page"] .page-view:is(:not([data-hidden]), [data-peek]) {
+html[data-scroll="page"] .page-view:not([data-hidden]) {
   position: relative;
   display: flex;
   flex: 1 0 auto;
@@ -185,38 +189,48 @@ html[data-scroll="page"] .page-view:is(:not([data-hidden]), [data-peek]) {
     flex-direction: column;
   }
 }
-/* A page while it slides: its edges show either side of the gap between two. */
-[data-slide] {
-  background: var(--background);
-  will-change: transform;
-  box-shadow:
-    -1px 0 var(--separator),
-    1px 0 var(--separator);
-}
 /*
- * The page a swipe brings in beside the shown one (features/shell/page-swipe.ts). Where pages scroll
- * with the window it fills the screen beneath the top bar, scrolled to where it was left.
+ * The page a swipe brings in beside the shown one (features/shell/page-swipe.ts), out of view until
+ * it moves. The nearest one's bars show, over the other's, whose own keep only their background.
  */
+[data-slide],
+[data-slide] .page-bar {
+  will-change: transform;
+}
+.page-view[data-front] {
+  z-index: 1;
+}
+html[data-phone] [data-slide]:not([data-front]) .page-bar > * {
+  visibility: hidden;
+}
 .page-view[data-peek] {
-  background: var(--background);
   visibility: visible;
   content-visibility: visible;
-  /* Out of view until the swipe moves it. */
-  transform: translate3d(calc(100% + 1rem), 0, 0);
+  transform: translate3d(calc(100vw + 1rem), 0, 0);
 }
-html[data-scroll="page"] .page-view[data-peek] {
+/*
+ * On a phone it is laid out as the window will show it, scrolled to where it was left, so landing
+ * changes nothing. It is wide enough either side to hold its bars still without cutting them off.
+ */
+html[data-phone] .page-view[data-peek] {
+  --shell-top: var(--shell-bar);
   position: fixed;
-  inset: var(--shell-top) 0 0;
+  inset: 0 calc(-100vw - 2rem);
+  padding-inline: calc(100vw + 2rem);
   overflow: hidden;
-  & > * {
-    --shell-top: 0px;
-  }
+  pointer-events: none;
   & > .h-full {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     height: auto;
+    padding-top: var(--shell-bar);
+    contain: layout;
   }
 }
-html[data-scroll="page"] .page-view[data-peek]:has([data-anchored]) > .h-full {
-  height: 100%;
+html[data-phone] .page-view[data-peek]:has([data-anchored]) > .h-full {
+  flex: 1 1 0;
+  min-height: 0;
 }
 .composer-dock:not([data-anchored]) {
   transition:
@@ -235,6 +249,9 @@ html[data-scroll="page"] .page-view[data-peek]:has([data-anchored]) > .h-full {
     transform var(--duration-base) var(--ease-out),
     visibility 0s linear var(--duration-base);
 }
+.composer-dock[data-still] {
+  transition: none;
+}
 html[data-scroll="page"] .composer-dock:not([data-anchored]) {
   position: fixed;
   bottom: var(--kb);
@@ -242,7 +259,7 @@ html[data-scroll="page"] .composer-dock:not([data-anchored]) {
 /* Placed over a page's pane, and held in view beneath the top bar while the page scrolls with the window. */
 @utility over-pane {
   position: absolute;
-  html[data-scroll="page"] & {
+  :is(html[data-scroll="page"], html[data-phone] [data-peek]) & {
     position: fixed;
     margin-top: var(--shell-top);
   }
@@ -258,11 +275,11 @@ html[data-scroll="page"] .composer-dock:not([data-anchored]) {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  html[data-scroll] &:not([data-anchored]) {
+  :is(html[data-scroll], html[data-phone] [data-peek]) &:not([data-anchored]) {
     overflow: visible;
   }
   /* Heights don't resolve in a page that grows with the window, so a pane and the part that fills it grow instead. */
-  html[data-scroll="page"] &:not([data-anchored]) {
+  :is(html[data-scroll="page"], html[data-phone] [data-peek]) &:not([data-anchored]) {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;

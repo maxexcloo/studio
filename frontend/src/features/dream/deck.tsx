@@ -375,7 +375,7 @@ export function Deck(props: {
         }}
         data-page-swipe
         class={[
-          "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
+          "page-bar @container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
           { hidden: bare() || !card() },
         ]}
       >

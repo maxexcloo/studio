@@ -12,7 +12,7 @@ import { askTrailStep } from "../../queries/composer";
 import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
 import { settleProposal } from "../composer/proposal";
-import { page } from "../shell/pages";
+import { barPage } from "../shell/pages";
 import { fresh, show, trail } from "./shown";
 
 type Body = StudioRequest<"POST /api/jobs">;
@@ -110,7 +110,7 @@ export const cancelVary = () => {
 };
 
 /** Whether the composer sends to Iterate: while its page shows. */
-export const iterating = () => page() === "iterate";
+export const iterating = () => barPage() === "iterate";
 
 /** Tidies what the last trail left as another opens: its finished steps, and a prompt being edited or varied. */
 export function settleTrail() {

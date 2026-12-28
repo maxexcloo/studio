@@ -103,11 +103,12 @@ export function strip(h: { place: (x: number) => void; rest: (i: number) => void
     goalX = i ? -i * step : 0;
     if (reducedMotion.matches) return finish();
     const from = now,
-      began = performance.now(),
       s = paced(spring, motionScale());
+    let began: number | undefined;
     const tick = (time: number) => {
-      // The frame's own time can be a little before the release it follows.
-      now = springAt(from, goalX, s, Math.max(0, time - began) / 1000);
+      // Its first frame is one frame on however late it comes, as after mounting a page, so none is skipped.
+      began ??= time - 1000 / 60;
+      now = springAt(from, goalX, s, (time - began) / 1000);
       if (rested(now, goalX)) return finish();
       frame = requestAnimationFrame(tick);
       h.place(now.x);

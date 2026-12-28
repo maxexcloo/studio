@@ -1,3 +1,4 @@
+import { returning } from "../../lib/back";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
 import { pan } from "../../lib/drag";
 import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
@@ -6,7 +7,7 @@ import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { iteratePath, listing as listingTrail, trail } from "../iterate/shown";
-import { dockBar, floatingChrome, indicator, leaving, page, setLeaving, type Page } from "./pages";
+import { indicator, leaving, page, setFront, setLeaving, type Page } from "./pages";
 
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element) =>
@@ -54,8 +55,13 @@ export function pageSwipe(
       ? `/chat/${shownChat()}`
       : `/${p}`;
   };
-  const shift = (e: HTMLElement, x: number) =>
-    (e.style.transform = `translate3d(${Math.round(x * 100) / 100}px, 0, 0)`);
+  const across = (x: number) => `translate3d(${Math.round(x * 100) / 100}px, 0, 0)`;
+  /** Moves a page to `x`, a phone's bars staying where they are; without `x` it goes back to its place. */
+  const shift = (e: HTMLElement, x?: number) => {
+    e.style.transform = x === undefined ? "" : across(x);
+    for (const bar of e.getElementsByClassName("page-bar") as HTMLCollectionOf<HTMLElement>)
+      bar.style.transform = x === undefined || desktop() ? "" : across(-x);
+  };
 
   /** Scrolls the page drawn `i` along from home to `top` or where it was left, its fixed parts held in view. */
   const seat = (i: number, top?: number) => {
@@ -69,7 +75,7 @@ export function pageSwipe(
     if (actual === b.top) return;
     b.undo();
     b.top = actual;
-    b.undo = holdFixed(b.el, actual, -actual);
+    b.undo = holdFixed(b.el, actual);
   };
   /** Draws the page `i` along from home beside it, out of view until it is moved. */
   const show = (i: number, top?: number) => {
@@ -84,12 +90,8 @@ export function pageSwipe(
   /** Puts the pages beside back; `park` leaves those next to home drawn out of view for the next swipe. */
   const hide = (park: boolean) => {
     for (const [i, { el: e, undo }] of beside) {
-      if (park && Math.abs(i) === 1) {
-        // Keep parked left neighbours off-screen to the left so clearing transform never flashes them across.
-        e.style.transform = i < 0 ? "translate3d(calc(-100% - 1rem), 0, 0)" : "";
-        continue;
-      }
-      e.style.transform = "";
+      shift(e);
+      if (park && Math.abs(i) === 1) continue;
       undo();
       delete e.dataset.peek;
       delete e.dataset.slide;
@@ -97,47 +99,14 @@ export function pageSwipe(
     }
   };
 
-  /** The indicator between the tabs and any shared dock/floating chrome animate 1:1 with the swipe. */
+  /** The indicator follows between the tabs, and the bars change over to the nearest page's halfway. */
   const point = (x: number) => {
     const at = home - x / step,
       stop = Math.min(row.length - 1, Math.max(0, at)),
       from = rowTabs[Math.floor(stop)]!,
-      to = rowTabs[Math.ceil(stop)]!,
-      frac = stop % 1;
-    const bar = indicator.el;
-    if (bar) pointIndicator(bar, from + (to - from) * frac, at - stop);
-    const dock = dockBar.el;
-    if (dock && dockBar.wantedOn) {
-      const fromPage = row[Math.floor(stop)]!,
-        toPage = row[Math.ceil(stop)]!;
-      const a = dockBar.wantedOn(fromPage) ? 1 : 0,
-        b = dockBar.wantedOn(toPage) ? 1 : 0;
-      if (a !== b) {
-        const vis = a + (b - a) * frac;
-        const { style } = dock;
-        style.transition = "none";
-        style.visibility = vis > 0.01 ? "visible" : "hidden";
-        style.opacity = String(Math.round(vis * 1000) / 1000);
-        style.transform =
-          vis >= 0.999
-            ? ""
-            : `translate3d(0, ${Math.round((1 - vis) * 28 * 10) / 10}px, 0) scale(${(0.97 + 0.03 * vis).toFixed(4)})`;
-        style.pointerEvents = "none";
-      } else if (dock.style.transition === "none") {
-        dock.style.transition =
-          dock.style.visibility =
-          dock.style.opacity =
-          dock.style.transform =
-          dock.style.pointerEvents =
-            "";
-      }
-    }
-    const pill = floatingChrome.el;
-    if (pill) {
-      const fade = Math.max(0, 1 - Math.min(1, Math.abs(x / step) * 2));
-      pill.style.transition = "none";
-      pill.style.opacity = String(Math.round(fade * 1000) / 1000);
-    }
+      to = rowTabs[Math.ceil(stop)]!;
+    if (indicator.el) pointIndicator(indicator.el, from + (to - from) * (stop % 1), at - stop);
+    setFront(row[Math.round(stop)]);
   };
   const place = (x: number) => {
     if (homeEl) shift(homeEl, x);
@@ -171,15 +140,17 @@ export function pageSwipe(
   /** Lifts the shown page out of the window's scroll, keeping its fixed parts where they are. */
   const lift = (rect?: DOMRect) => {
     active = true;
-    const e = homeEl ?? el(page()),
-      { top, bottom } = rect ?? e.getBoundingClientRect();
-    const undo = desktop() ? () => {} : holdFixed(e, -top, bottom - innerHeight);
+    const e = homeEl ?? el(page());
+    const undo =
+      document.documentElement.dataset.scroll === "page"
+        ? holdFixed(e, -(rect ?? e.getBoundingClientRect()).top)
+        : () => {};
     e.dataset.slide = "";
     if (indicator.el) indicator.el.style.transition = "none";
     release = () => {
       undo();
       delete e.dataset.slide;
-      e.style.transform = "";
+      shift(e);
     };
   };
   const clear = (park = false) => {
@@ -193,20 +164,8 @@ export function pageSwipe(
       style.transform = `translateX(${pages().indexOf(page()) * 100}%)`;
       style.transformOrigin = style.transition = "";
     }
-    if (dockBar.el) {
-      const { style } = dockBar.el;
-      style.transition =
-        style.visibility =
-        style.opacity =
-        style.transform =
-        style.pointerEvents =
-          "";
-    }
-    if (floatingChrome.el) {
-      const { style } = floatingChrome.el;
-      style.transition = style.opacity = style.transform = "";
-    }
     active = false;
+    setFront(undefined);
     setLeaving(undefined);
   };
 
@@ -289,7 +248,8 @@ export function pageSwipe(
     changed(was: Page | undefined) {
       // Wait until Solid commits data-hidden on the old and new pages before releasing slide
       // transforms, so the old page never flickers back for a frame before restoreNow runs.
-      const landed = opening;
+      const landed = opening,
+        back = returning();
       queueMicrotask(() => {
         if (landed) {
           clear();
@@ -298,9 +258,9 @@ export function pageSwipe(
         if (was && !opening && leaving() && stack.clientWidth) return slide(was);
         const slid = active;
         clear();
-        // Only once the page is back in the flow is there room to scroll to its place.
-        if (slid) restoreNow();
-        else if (was && !touchOnly) fadeIn(el(page()));
+        // Once the page is back in the flow there is room to scroll to its place, before it is painted.
+        restoreNow();
+        if (was && !slid && !touchOnly && !back) fadeIn(el(page()));
       });
     },
   };

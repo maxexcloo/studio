@@ -60,7 +60,7 @@ export function SidebarList(
   );
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <div class="flex shrink-0 items-center gap-1">
+      <div class="page-bar flex shrink-0 items-center gap-1">
         {props.search}
         <Controls {...props} />
       </div>
@@ -92,7 +92,7 @@ export const DetailHeader = (props: {
 }) => (
   <div
     ref={props.ref}
-    class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-background md:frosted"
+    class="page-bar sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-background md:frosted"
   >
     <Page width={props.width} class="flex h-12 items-center gap-1">
       {props.back}

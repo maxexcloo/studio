@@ -1,6 +1,7 @@
 import { AudioLines, Film, Image, IterationCw } from "lucide";
 import { createSignal } from "solid-js";
 
+import { leftAt, onLeave } from "../../lib/left";
 import { scrollTop } from "../../lib/taps";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { PLUGINS } from "./plugins";
@@ -26,11 +27,16 @@ export function usePages() {
     PAGES.filter((p) => !TABS[p].plugin || !me.isSuccess || hasPlugin(me, TABS[p].plugin));
 }
 
-const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
+const named = (path: string) => path.split("/")[1] ?? "";
+// What a layer covered is found beneath it again after a reload.
+const { pathname } = window.location;
+const start = isPage(named(pathname)) ? pathname : (leftAt<string>("page") ?? pathname);
+const first = named(start);
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
-export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
+export const [page, setPage] = createSignal<Page>(isPage(first) ? first : "images");
 /** The page's last address, as `/chat/<id>` for an open chat. */
-export const [pagePlace, setPagePlace] = createSignal(window.location.pathname);
+export const [pagePlace, setPagePlace] = createSignal(start);
+onLeave("page", () => beneath());
 /** Where an overlay closes back to: the page as it was left, such as the chat that was open. */
 export const beneath = () => {
   const [, name] = pagePlace().split("/");
@@ -43,15 +49,16 @@ export const [layerTitle, setLayerTitle] = createSignal<string>();
 /** The top bar's tab indicator, which follows the pages as they slide. */
 export const indicator: { el?: HTMLElement } = {};
 
-/** Shared floating dock & pill refs so page swipes animate them in/out 1:1 with the finger. */
-export const dockBar: { el?: HTMLElement; wantedOn?: (p: Page) => boolean } = {};
-export const floatingChrome: { el?: HTMLElement } = {};
-
 /**
  * The page a tap on another tab slides out, with its address and scroll as they were, until the
  * slide ends.
  */
 export const [leaving, setLeaving] = createSignal<{ page: Page; path: string; top: number }>();
+
+/** While the pages slide, the one nearest the middle. */
+export const [front, setFront] = createSignal<Page>();
+/** The page whose bars show: they stay still as pages slide beneath them, and change over once. */
+export const barPage = () => front() ?? leaving()?.page ?? page();
 
 /** Each page's scroller, so an empty header tap, the active tab or, with no browser on, the wordmark can scroll it to the top. */
 export const scrollers = new Map<Page, HTMLElement>();

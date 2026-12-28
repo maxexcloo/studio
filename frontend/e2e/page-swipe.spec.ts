@@ -16,10 +16,10 @@ async function carried(page: Page, from: number, to: number, y: number) {
   await lift();
 }
 const right = (page: Page, y = 400) => touchDrag(page, [60, y], [330, y]);
-/** Where a page's section sits across the screen. */
+/** Where a page's content sits across the screen. */
 const across = (page: Page, name: string) =>
   page
-    .locator(`.page-view[aria-label="${name}"]`)
+    .locator(`.page-view[aria-label="${name}"] > *`)
     .evaluate((e) => Math.round(e.getBoundingClientRect().x));
 /** Makes each page taller than the screen whatever it holds. */
 const tall = (page: Page) =>
@@ -171,9 +171,9 @@ test("The pages and the tab indicator follow the finger, then settle", async ({ 
   expect(await across(page, "Videos")).toBe(0);
 });
 
-/** Records where a page's section sits each frame until `stop` is read. */
+/** Records where a page's content sits each frame until `recorded` reads it. */
 const record = (page: Page, name: string) =>
-  page.locator(`.page-view[aria-label="${name}"]`).evaluate((e) => {
+  page.locator(`.page-view[aria-label="${name}"] > *`).evaluate((e) => {
     const seen: number[] = [];
     Object.assign(window, { seen });
     const look = () => {
@@ -183,6 +183,42 @@ const record = (page: Page, name: string) =>
     look();
   });
 const recorded = (page: Page) => page.evaluate(() => (window as never as { seen: number[] }).seen);
+
+test("The bars stay still as pages slide beneath them, and change over once", async ({ page }) => {
+  await open(page, "/videos");
+  await expect(
+    page.locator('.page-view[aria-label="Dream"][data-peek] .page-bar').first(),
+  ).toBeAttached({ timeout: 15_000 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    const bars = new Set<number>(),
+      dock: number[] = [];
+    Object.assign(window, { bars, dock });
+    const look = () => {
+      for (const view of document.querySelectorAll(
+        ".page-view[data-front], .page-view:not([data-hidden])",
+      ))
+        for (const bar of view.querySelectorAll(".page-bar"))
+          if (bar.checkVisibility()) bars.add(Math.round(bar.getBoundingClientRect().x));
+      const composer = document.querySelector("form[aria-label=Composer]")!.parentElement!;
+      const seen = Number(getComputedStyle(composer).opacity);
+      if (seen !== dock.at(-1)) dock.push(seen);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await left(page);
+  await expect(page).toHaveURL(/\/dream$/);
+  await clean(page);
+  // Longer than the composer's own fade.
+  await page.waitForTimeout(400);
+  const { bars, dock } = await page.evaluate(() => {
+    const w = window as never as { bars: Set<number>; dock: number[] };
+    return { bars: [...w.bars], dock: w.dock };
+  });
+  expect(bars).toEqual([0]);
+  expect(dock).toEqual([1, 0]);
+});
 
 test("A pull past the first page gives way, then bounces back", async ({ page }) => {
   await open(page, "/audio");

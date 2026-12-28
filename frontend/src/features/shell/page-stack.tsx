@@ -14,6 +14,7 @@ import {
 
 import { refetchVisible, setQueryVisibility, type SetFilter } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
+import { returning } from "../../lib/back";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
@@ -21,7 +22,7 @@ import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
 import { galleryPage, type Kind } from "../gallery/state";
 import { pageSwipe } from "./page-swipe";
-import { page, TABS, usePages, type Page } from "./pages";
+import { front, page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
 import { ahead, warm, warmPages, whenStill } from "./warm";
 
@@ -88,8 +89,9 @@ export function PageStack() {
       if (!p || untrack(visited).includes(p)) return;
       const visit = () => setVisited((v) => (v.includes(p) ? v : [...v, p]));
       // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
-      // indicator respond within a frame rather than waiting for the page to build.
-      if (!untrack(visited).length && !under) visit();
+      // indicator respond within a frame rather than waiting for the page to build; one gone back to
+      // is there in the first frame.
+      if ((!untrack(visited).length && !under) || returning()) visit();
       else afterPaint(visit);
     },
   );
@@ -144,6 +146,7 @@ export function PageStack() {
             aria-hidden={`${s !== page() || covered()}`}
             // What styles and finds the shown page, as Kobalte's dialogs set aria-hidden too.
             data-hidden={s !== page() ? "" : undefined}
+            data-front={s === front() ? "" : undefined}
             aria-label={TABS[s].label}
             class={[
               "page-view absolute inset-0 flex flex-col",

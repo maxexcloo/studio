@@ -113,6 +113,7 @@ describe("the strip", () => {
     s.grab();
     s.drag(-200);
     s.release(-200, -1000);
+    frame!(performance.now());
     frame!(performance.now() + 60);
     expect(s.moving).toBe(true);
     const { x, v } = s.now;
@@ -125,6 +126,7 @@ describe("the strip", () => {
     s.drag(50);
     expect(s.now.x).toBeCloseTo(x + 50);
     s.release(50, 1200);
+    frame!(performance.now());
     frame!(performance.now() + 5000);
     expect(rest).toHaveBeenCalledExactlyOnceWith(0);
     expect(place).toHaveBeenLastCalledWith(0);

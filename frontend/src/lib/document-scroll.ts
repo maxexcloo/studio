@@ -74,18 +74,14 @@ export function moveBy(el: HTMLElement, by: number) {
 export const keepPlace = (key: string, top: number) => void places.set(key, top);
 
 /**
- * A moved element holds its fixed parts (a page's dock and what sits over its pane) itself, so for a
- * drag they shift down by `top` and up by `bottom` to stay where they were. Returns the undo.
+ * A moved page holds what is fixed over its pane itself, so for a drag that shifts down by `top` to
+ * stay where it was. Returns the undo.
  */
-export function holdFixed(el: HTMLElement, top: number, bottom: number) {
-  if (document.documentElement.dataset.scroll !== "page") return () => {};
-  const over = [...el.querySelectorAll<HTMLElement>(".over-pane")],
-    docks = [...el.querySelectorAll<HTMLElement>(".composer-dock:not([data-anchored])")];
+export function holdFixed(el: HTMLElement, top: number) {
+  const over = [...el.querySelectorAll<HTMLElement>(".over-pane")];
   for (const o of over) o.style.marginTop = `calc(var(--shell-top) + ${top}px)`;
-  for (const d of docks) d.style.marginBottom = `${bottom}px`;
   return () => {
     for (const o of over) o.style.marginTop = "";
-    for (const d of docks) d.style.marginBottom = "";
   };
 }
 
@@ -110,12 +106,15 @@ export function restoreNow() {
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);
+  const uncovered = root.dataset.scroll === "layer" && top?.mode !== "layer";
   setOwner(top?.key);
   if (top) root.dataset.scroll = top.mode;
   else delete root.dataset.scroll;
   // The layout change clamps the scroll first, which mustn't count as the new owner's place.
   cancelAnimationFrame(restoring);
   restoring = requestAnimationFrame(restore);
+  // The page a closed layer lay over is laid out already, so it shows at its place from its first frame.
+  if (uncovered) queueMicrotask(restoreNow);
 }
 
 /** Makes the document the scroller of the view `key`; returns the cleanup that hands it back. */
