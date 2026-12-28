@@ -15,6 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
+// The actions of Compare's tools.
+var readActions = []string{"list", "get"}
+var runActions = []string{"run", "again", "add", "continue", "retry", "rename", "winner", "archive", "restore"}
+
 func (s *service) tools() map[string]plugin.Tool {
 	provider := ""
 	if s.Enabled("cloud") {
@@ -31,14 +35,14 @@ func (s *service) tools() map[string]plugin.Tool {
 		returnsLink = " Returns a link to the results."
 	}
 	return map[string]plugin.Tool{
-		"comparisons": {Title: "Comparisons", Call: s.toolCall("list", "get"), InputSchema: plugin.Schema(`
-"action":{"enum":["list","get"],"description":"list comparisons, or read one with its lettered variants."},
+		"comparisons": {Title: "Comparisons", Call: s.toolCall(readActions...), InputSchema: plugin.Schema(`
+"action":{`+plugin.Enum(readActions...)+`,"description":"list comparisons, or read one with its lettered variants."},
 `+id+`,
 "query":{"type":"string","description":"list: words from titles and prompts."},
 "cursor":{"type":"string","description":"list: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again", "add", "continue", "retry", "rename", "winner", "archive", "restore"), InputSchema: plugin.Schema(`
-"action":{"enum":["run","again","add","continue","retry","rename","winner","archive","restore"],"description":"run a new comparison; or, on one: run it again, add variants, continue a scouted matrix with the models the user chose, retry a failed variant, rename it, pick its winner, archive or restore it."},
+		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall(runActions...), InputSchema: plugin.Schema(`
+"action":{`+plugin.Enum(runActions...)+`,"description":"run a new comparison; or, on one: run it again, add variants, continue a scouted matrix with the models the user chose, retry a failed variant, rename it, pick its winner, archive or restore it."},
 "title":{"type":"string","description":"run and rename: the title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from, whose prompt, kind, model and settings fill in what the variants leave out."},

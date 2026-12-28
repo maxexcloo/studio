@@ -34,9 +34,9 @@ const sampledTaste = 12
 const (
 	recentIdeas    = 100
 	shownIdeas     = 4
-	shownSubjects  = 24
-	shownDisliked  = 20
-	shownMotifs    = 14
+	shownSubjects  = 12
+	shownDisliked  = 10
+	shownMotifs    = 7
 	shownNotes     = 2
 	shownSaved     = 12
 	motifImages    = 20
@@ -49,16 +49,6 @@ const (
 	// similarPause is how long a Too Similar pass keeps its subject out of new ideas.
 	similarPause = 14 * 24 * time.Hour
 )
-
-// visualDirections take turns giving each new idea one open visual choice.
-var visualDirections = []string{
-	"Lead with an action caught at one instant, its effect visible in the same moment.",
-	"Compose around the setting, with distinct foreground and background planes.",
-	"Build the scene around a particular interaction between the subject and the world around them.",
-	"Choose a viewpoint and distance that give the subject a distinct silhouette and position in the frame.",
-	"Use a distinctive lighting situation that shapes what happens in the scene.",
-	"Use a visual treatment suited to the subject, preserving a medium already required.",
-}
 
 // writing is what a new idea's writer is given. Template is the card's drafted prompt, which the
 // written idea replaces; without one the card isn't made.
@@ -75,16 +65,14 @@ type writing struct {
 	notes    []string
 	excluded []string
 	// avoided are explicit words and tags the account dislikes while Dream's taste is on.
-	avoided   []string
-	direction int
+	avoided []string
 	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	offered []lora
 	about   map[string]string
 	known   library.LoRAs
-	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
-	look     look
-	examples string
+	// look is the look drawn for this idea (drawLook).
+	look look
 	// saved are the saved characters, whom a taste idea's people are unlike.
 	saved []string
 	// characters are the saved characters a project's idea shows people from.
@@ -130,7 +118,7 @@ func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
-	w.steering, w.excluded, w.avoided, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering), b.count
+	w.steering, w.excluded, w.avoided = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering)
 	if b.steering.On {
 		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
@@ -151,6 +139,9 @@ func (b builder) history(w *writing) error {
 		if w.project.placed() {
 			w.look.Setting = ""
 		}
+		if w.project.active() {
+			w.look.Action = ""
+		}
 		if w.kind == "video" {
 			// Video models make moving footage, not static print/craft media.
 			w.look.Medium = ""
@@ -159,9 +150,6 @@ func (b builder) history(w *writing) error {
 			if w.saved, err = column(b.ctx, b.tx, "SELECT appearance FROM characters WHERE account_id=? AND trim(appearance)<>'' ORDER BY id DESC LIMIT ?", b.account.ID, shownSaved); err != nil {
 				return err
 			}
-		}
-		if w.kind == "image" {
-			w.examples = prompts.Examples(b.rng, 2)
 		}
 	}
 	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
@@ -255,17 +243,17 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	}
 	system = append(system,
 		prompts.Craft,
-		"Describe one single picture of one moment (never a collage, grid, split screen, panels, contact sheet, storyboard, or repeated subject) unless the brief asks for it.",
+		"Describe one single picture of one moment, unless the brief asks for several in one.",
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
-		"Treat liked prompts as evidence of taste, never templates to paraphrase. Avoid recent ideas and disliked subjects, including reworded versions of the same scene. Keep the kinds of subjects, medium or visual treatment they like, and vary at least two open choices (subject, relationships, outfit, setting, action, composition or silhouette) from recent ideas.",
+		"Treat liked prompts as evidence of taste, never templates to paraphrase. Keep the kinds of subjects, medium or visual treatment they like.",
 		"Choose framing, lens, light source, palette, garments and medium deliberately to fit the moment and the look their taste favors, worded as the model's guide prefers.",
 		"Give people natural, unforced expressions and posture grounded in what they are doing—matching any expression and gaze given below, and letting face and gaze follow the moment naturally otherwise.",
 	)
 	if w.kind == "video" {
 		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear action already under way; Studio writes the clip's motion and format from it afterwards.",
-			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
+			prompts.Footage)
 	}
-	system = append(system, `Plan before you write: in "concepts", name three distinct candidate concepts in a few words each, none like a recent idea, then write the prompt for the strongest one that suits their taste and drawn choices.`,
+	system = append(system, `Plan before you write: in "concepts", name three distinct candidate concepts in a few words each, then write the prompt for the strongest one that suits their taste and drawn choices.`,
 		`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
 		`In "title", name the idea in two to five Title Case words (e.g. "Street Food at Dusk"), without medium, camera or style.`,
 		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
@@ -282,11 +270,10 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	case w.basis != "":
 		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition using the cues below; never copy, lightly reword, or reuse the basis's location or pose.")
 	case w.project == nil:
-		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike the recent ideas and their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like. Choose a subject unlike any recent idea's, rather than another take on one of them.")
+		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
 	default:
 		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination unlike the project's recent ideas. Taste and liked prompts only fill in what the brief leaves open.")
 	}
-	idea = append(idea, "For one open visual choice: "+visualDirections[w.direction%len(visualDirections)])
 	shape := `{"concepts": ["<three concepts>"], "hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
 	if len(w.offered) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
@@ -333,30 +320,18 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	}
 	add("Liked prompts:", examples, likeCharacters)
 	add("People they saved as characters, whom nobody in this idea may be or look like:", w.saved, ideaCharacters)
-	add("Recent Dream ideas to avoid repeating:", append(slices.Clone(w.subjects), w.recent[:min(len(w.recent), shownIdeas)]...), ideaCharacters)
+	add("Recent Dream ideas; choose another subject and scene, never another take on one of these:", append(slices.Clone(w.subjects), w.recent[:min(len(w.recent), shownIdeas)]...), ideaCharacters)
 	if len(w.motifs) > 0 {
 		user = append(user, "Recently repeated motifs to leave out this time: "+strings.Join(w.motifs, ", ")+".")
 	}
 	if len(w.disliked) > 0 {
 		user = append(user, "Disliked subjects to avoid: "+strings.Join(w.disliked, " | "))
 	}
-	if w.examples != "" {
-		user = append(user, w.examples)
-	}
-	if len(w.offered) > 0 {
-		add("LoRAs you may load up to two of, by ID, only where what each does clearly suits the idea you write; most ideas need none, two must do different jobs, and a LoRA for a subject the idea doesn't show must stay off. When you load a LoRA, follow its prompting guide and integrate its concepts naturally rather than fighting it:", described(names(w.offered), w.about), loraCharacters)
+	if loras := prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about), "ideas"); loras != "" {
+		user = append(user, loras)
 	}
 	if len(w.loras) > 0 {
-		user = append(user, "It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: "+strings.Join(w.loras, "; "))
-		var loaded []string
-		for _, id := range w.loras {
-			if info := w.about[id]; info != "" {
-				loaded = append(loaded, id+" ("+info+")")
-			}
-		}
-		if len(loaded) > 0 {
-			add("Loaded LoRA details and prompting guides — follow each LoRA's prompting guide and integrate its concepts naturally into the scene rather than fighting them:", loaded, loraCharacters)
-		}
+		user = append(user, "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.")
 	}
 	l := w.look
 	if w.project != nil {
@@ -378,7 +353,11 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
 	}
 	if l.Lighting != "" {
-		idea = append(idea, "Light it with "+l.Lighting+", unless the medium rules that out.")
+		light := l.Lighting
+		if l.OtherLighting != "" {
+			light += ", or " + l.OtherLighting + ", whichever suits the scene"
+		}
+		idea = append(idea, "Light it with "+light+", unless the medium rules it out.")
 	}
 	if l.Palette != "" {
 		idea = append(idea, "Use "+l.Palette+", where the medium allows.")
@@ -390,7 +369,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		idea = append(idea, "Set it in "+l.Setting+", unless the subject, the brief or what they avoid rules that out; then choose another place as specific.")
 	}
 	if l.Mood != "" {
-		idea = append(idea, "Give it a "+l.Mood+" mood.")
+		idea = append(idea, "Give it a "+l.Mood+" mood, shown rather than named.")
 	}
 	if l.Twist != "" {
 		idea = append(idea, "Give the idea a surprising twist, still one coherent scene: "+l.Twist+".")
@@ -545,7 +524,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	for _, l := range w.liked {
 		in.Likes = append(in.Likes, l.Prompt)
 	}
-	in.look = w.look
+	in.look = w.look.lit(c.Prompt)
 	for _, x := range w.characters {
 		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {
 			in.Characters = append(in.Characters, x.ID)
@@ -594,7 +573,7 @@ func (w writing) changeMessages(a store.Account, guide string) []radiance.ChatMe
 	}
 	system := prompts.Lines(
 		opening+carried,
-		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
+		"Return the whole prompt rewritten with the change applied.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
@@ -1155,7 +1134,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 			if json.Unmarshal([]byte(raw), &plan) == nil {
 				plans = append(plans, plan)
 			}
-			if len(prompts) < shownClips {
+			if len(prompts) < motion.ShownClips {
 				summary := strings.TrimSpace(plan.Summary)
 				if summary == "" {
 					summary = motion.ActionPreview(prompt)

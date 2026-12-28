@@ -511,7 +511,7 @@ func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if len(instructions) != 2 || strings.Contains(instructions[0], "Already offered") ||
-		!strings.Contains(instructions[1], "Already offered, so suggest genuinely different directions instead: Add Rain.") {
+		!strings.Contains(instructions[1], "Already offered, so suggest genuinely different ones instead: Add Rain.") {
 		t.Fatalf("instructions %q, want the first grounded and the second to avoid Add Rain", instructions)
 	}
 }

@@ -19,6 +19,13 @@ import (
 
 const writerProperty = `"model":{"type":"string","description":"A text model to write with; omit for the default text model."}`
 
+// What a chat or preset may set, "" for the default, and what chat_presets does.
+var (
+	thinkings     = []string{"", "off", "low", "medium", "high"}
+	varieties     = []string{"", "low", "high"}
+	presetActions = []string{"list", "save", "delete"}
+)
+
 func (s *service) tools() map[string]plugin.Tool {
 	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
 	return map[string]plugin.Tool{
@@ -43,14 +50,14 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, instead of a prompt; asking again brings others."}`, ""), Call: s.assistantTool("suggest")},
 		"chat_presets": {Title: "Chat Presets", Mutates: true, Asks: asksForEveryone, Call: s.presetsTool, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save","delete"],"description":"list presets, with one's whole instructions when named; save a new preset or changes to one, keeping what is left out; or delete one."},
+"action":{`+plugin.Enum(presetActions...)+`,"description":"list presets, with one's whole instructions when named; save a new preset or changes to one, keeping what is left out; or delete one."},
 "name":{"type":"string","description":"The preset."},
 "rename":{"type":"string","description":"save: its new name."},
 "everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
 "model":{"type":"string","description":"save: the chat model; a new preset needs one."},
-"thinking":{"enum":["","off","low","medium","high"],"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
+"thinking":{`+plugin.Enum(thinkings...)+`,"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
 "instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
-"variety":{"enum":["","low","high"],"description":"save: how varied replies are; empty for the default."},
+"variety":{`+plugin.Enum(varieties...)+`,"description":"save: how varied replies are; empty for the default."},
 "servers":{"type":"array","items":{"type":"string"},"description":"save: IDs of the outside MCP servers it turns on, as other presets list them."},
 "uncensored":{"type":"boolean","description":"save: list it only to accounts allowed uncensored models."}`, `"action"`),
 			Description: "List, save or delete chat presets, the setups a new chat can start from: a model, thinking, instructions and variety. A user's own preset stands in for one offered to everyone by the same name. Change them only when the user asks."},

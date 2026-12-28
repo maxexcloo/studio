@@ -30,11 +30,10 @@ const tidyStyle = "improve:tidy"
 const (
 	tidyNegative    = "Also tidy the negative prompt below (comma-separated unwanted traits): fix spelling, write in English, deduplicate, and add nothing."
 	extendNegative  = "Also extend the negative prompt below: keep existing entries and add up to eight relevant traits to avoid, comma-separated in English (at most 50 words total), never naming anything the prompt asks for."
-	negativeReply   = `Reply with JSON only: {"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}.`
 	writtenNegative = "Also write a negative prompt: " + prompts.NegativeTraits + ", never naming anything the prompt asks for."
 )
 
-const negativeTraits = prompts.NegativeTraits
+var negativeReply = prompts.JSON(`{"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}`)
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
 // sides and a retry all send the same prompt.

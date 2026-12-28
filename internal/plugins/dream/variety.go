@@ -12,59 +12,34 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// shared are an axis's values as options of equal share, but twice the share for each of heavier.
-func shared(axis prompts.Axis, heavier ...string) []prompts.Option[string] {
-	out := make([]prompts.Option[string], len(axis.Values))
-	for i, v := range axis.Values {
-		out[i] = prompts.Option[string]{Value: v, Share: 1}
-		if slices.Contains(heavier, v) {
-			out[i].Share = 2
-		}
-	}
-	return out
-}
-
-// mediaOptions builds weighted media choices from the first n entries of prompts.Media.Values,
-// keeping photograph and cinematic film still weighted higher than secondary formats.
-func mediaOptions(n int) []prompts.Option[string] {
-	n = min(n, len(prompts.Media.Values))
-	out := make([]prompts.Option[string], n)
-	for i, v := range prompts.Media.Values[:n] {
-		share := 1.0
-		switch i {
-		case 0:
-			share = 3
-		case 1:
-			share = 2
-		}
-		out[i] = prompts.Option[string]{Value: v, Share: share}
+// weighted are values as options of equal share, but for the first few, which take the shares given.
+func weighted(values []string, shares ...float64) []prompts.Option[string] {
+	out := prompts.Even(values)
+	for i, share := range shares {
+		out[i].Share = share
 	}
 	return out
 }
 
 // baseMedia are realistic and classic artistic media for accounts without likes yet,
 // leaving out novelty craft formats (miniatures, pixel art, dioramas, collages, printmaking).
-var baseMedia = mediaOptions(8)
+var baseMedia = weighted(prompts.Media.Values[:8], 3, 2)
 
 // lists are what a new image idea draws its look from, by the part they fill.
 var lists = map[string][]prompts.Option[string]{
-	"framing":    shared(prompts.Compositions),
-	"expression": shared(prompts.Expressions),
-	"gaze":       shared(prompts.Gazes),
-	"lighting":   shared(prompts.Lighting),
-	"mood":       shared(prompts.Moods),
-	"palette":    shared(prompts.Palettes),
-	"medium":     shared(prompts.Media, "a photograph"),
-	"subject":    shared(prompts.Subjects),
-	"twist": {
-		{Value: "an impossible change of scale", Share: 1},
-		{Value: "an object made of an unexpected material", Share: 1},
-		{Value: "two different worlds meeting in one place", Share: 1},
-		{Value: "an everyday moment from an unusual viewpoint", Share: 1},
-		{Value: "nature behaving impossibly", Share: 1},
-		{Value: "an animal or creature doing a human job", Share: 1},
-		{Value: "a familiar place in another era", Share: 1},
-	},
+	"framing":    prompts.Even(prompts.Compositions.Values),
+	"expression": prompts.Even(prompts.Expressions.Values),
+	"gaze":       prompts.Even(prompts.Gazes.Values),
+	"lighting":   prompts.Even(prompts.Lighting.Values),
+	"mood":       prompts.Even(prompts.Moods.Values),
+	"palette":    prompts.Even(prompts.Palettes.Values),
+	"medium":     weighted(prompts.Media.Values, 2),
+	"subject":    prompts.Even(prompts.Subjects.Values),
+	"twist": prompts.Even([]string{
+		"an impossible change of scale", "an object made of an unexpected material", "two different worlds meeting in one place",
+		"an everyday moment from an unusual viewpoint", "nature behaving impossibly", "an animal or creature doing a human job",
+		"a familiar place in another era",
+	}),
 }
 
 // look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
@@ -78,11 +53,13 @@ type look struct {
 	Expression string `json:"expression,omitempty"`
 	Gaze       string `json:"gaze,omitempty"`
 	Lighting   string `json:"lighting,omitempty"`
-	Palette    string `json:"palette,omitempty"`
-	Setting    string `json:"setting,omitempty"`
-	Mood       string `json:"mood,omitempty"`
-	Subject    string `json:"subject,omitempty"`
-	Twist      string `json:"twist,omitempty"`
+	// OtherLighting is a second light the writer may take instead, which lit then settles.
+	OtherLighting string `json:"-"`
+	Palette       string `json:"palette,omitempty"`
+	Setting       string `json:"setting,omitempty"`
+	Mood          string `json:"mood,omitempty"`
+	Subject       string `json:"subject,omitempty"`
+	Twist         string `json:"twist,omitempty"`
 }
 
 // varietyHistory is how many of Dream's latest ideas a new one balances against, judgedIdeas how
@@ -117,10 +94,10 @@ func actionFixesFace(action string) bool {
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
-// ideas don't settle into one look: a composition, a scene (newScenes) and lighting always, which a
-// project's brief overrules where it sets its own; expression and gaze optionally when the action
-// does not already fix the face; and medium, mood, palette, subject and twist only where open, the
-// medium from baseMedia until something is liked.
+// ideas don't settle into one look: a composition, a scene (newScenes) and two lights to choose from
+// always, which a project's brief overrules where it sets its own; expression and gaze optionally
+// when the action does not already fix the face; and medium, mood, palette, subject and twist only
+// where open, the medium from baseMedia until something is liked.
 func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exploratory, liked bool, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
@@ -143,6 +120,7 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exp
 	}
 	draw("framing", &l.Framing)
 	draw("lighting", &l.Lighting)
+	drawFrom("lighting", slices.DeleteFunc(slices.Clone(lists["lighting"]), func(o prompts.Option[string]) bool { return o.Value == l.Lighting }), &l.OtherLighting)
 	if err != nil {
 		return l, err
 	}
@@ -176,6 +154,18 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exp
 		draw("twist", &l.Twist)
 	}
 	return l, err
+}
+
+// lit is the look with the light its written prompt used, so Dream learns from that one: the one
+// more of whose words the prompt holds.
+func (l look) lit(prompt string) look {
+	held := func(light string) float64 {
+		return 1 - float64(prompts.Added(light, prompt))/float64(max(1, prompts.Added(light, "")))
+	}
+	if l.OtherLighting != "" && held(l.OtherLighting) > held(l.Lighting) {
+		l.Lighting = l.OtherLighting
+	}
+	return l
 }
 
 // newScenes draws n places and activities unlike each other, those of the account's latest work and
@@ -214,6 +204,9 @@ func rerun(rng *rand.Rand, scene prompts.Scene, p *project) (change string, move
 
 // placed reports whether the project's brief names a place, which nothing drawn replaces.
 func (p *project) placed() bool { return p != nil && prompts.NamesPlace(p.Brief.Description) }
+
+// active reports whether the project's brief says what its subject does, which nothing drawn replaces.
+func (p *project) active() bool { return p != nil && prompts.NamesActivity(p.Brief.Description) }
 
 // within holds a change to the project's brief, or is "" without a project.
 func (p *project) within() string {

@@ -12,10 +12,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// The actions of Reddit's tools.
+var readActions = []string{"listing", "post", "comments", "subreddits", "feeds", "liked", "hidden"}
+var saveActions = []string{"like", "unlike", "follow", "unfollow", "rename_collection", "delete_collection", "save_feeds", "import", "hide", "unhide"}
+
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"reddit": {Title: "Reddit", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["listing","post","comments","subreddits","feeds","liked","hidden"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; liked a page of the liked posts, each by its collection, and the subreddits and users followed, newest first; hidden what the user hid."},
+"action":{`+plugin.Enum(readActions...)+`,"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; liked a page of the liked posts, each by its collection, and the subreddits and users followed, newest first; hidden what the user hid."},
 "path":{"type":"string","description":"listing: the page, such as /r/pics, /r/pics/top?t=week, /r/a+b/new, /u/someone or /search?q=words."},
 "after":{"type":"string","description":"listing, comments and liked: the next of the previous page."},
 "user":{"type":"string","description":"comments: the user's name, without u/."},
@@ -32,7 +36,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "ids":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":6,"description":"Up to six Reddit post IDs to look at (first media item of each)."}`, ""),
 			Description: "Look at up to six images or video previews from a Reddit post (or the first media item of up to six posts) alongside titles, prompts, text and captions."},
 		"reddit_save": {Title: "Like & Import From Reddit", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["like","unlike","follow","unfollow","rename_collection","delete_collection","save_feeds","import","hide","unhide"],"description":"like likes a post, in collection list where given; unlike takes it out of Liked and every collection, or only out of list, where it stays liked; follow or unfollow a subreddit or user; hide (Dislike) keeps a post, subreddit or user out of the user's listings, and unhide brings it back; rename_collection moves a collection's posts to name; delete_collection removes a collection, whose posts stay liked; save_feeds replaces the user's feeds; import saves one image or video of a post (by index) or all of its media (when index is left out) to the gallery."},
+"action":{`+plugin.Enum(saveActions...)+`,"description":"like likes a post, in collection list where given; unlike takes it out of Liked and every collection, or only out of list, where it stays liked; follow or unfollow a subreddit or user; hide (Dislike) keeps a post, subreddit or user out of the user's listings, and unhide brings it back; rename_collection moves a collection's posts to name; delete_collection removes a collection, whose posts stay liked; save_feeds replaces the user's feeds; import saves one image or video of a post (by index) or all of its media (when index is left out) to the gallery."},
 "kind":{"enum":["post","subreddit","user"],"description":"follow, unfollow, hide and unhide: what id names."},
 "id":{"type":"string","description":"The post's ID, or the subreddit or user's name."},
 "subreddit":{"type":"string","description":"like and import: the post's subreddit, where known."},
@@ -169,7 +173,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "next": next}, nil
 	}
-	return nil, plugin.Choose([]string{"listing", "post", "comments", "subreddits", "feeds", "liked", "hidden"})
+	return nil, plugin.Choose(readActions)
 }
 
 func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -224,7 +228,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return s.importWholePost(ctx, a, args.ID, args.Subreddit)
 	}
-	return nil, plugin.Choose([]string{"like", "unlike", "follow", "unfollow", "rename_collection", "delete_collection", "save_feeds", "import", "hide", "unhide"})
+	return nil, plugin.Choose(saveActions)
 }
 
 // importWholePost saves all of a post's media for a tool: the item itself where it has one, else

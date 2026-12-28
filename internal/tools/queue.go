@@ -21,7 +21,6 @@ func (s services) queueActions() []string {
 }
 
 func (s services) queueTools() map[string]plugin.Tool {
-	actionsJSON, _ := json.Marshal(s.queueActions())
 	localDesc, localIDs := "", ""
 	if s.enabled("cloud") {
 		localDesc = ", run_locally a failed cloud video on a local model"
@@ -30,12 +29,12 @@ func (s services) queueTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"queue": {Title: "Show Activity", Call: s.queue, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
-"status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."},
+"status":{"type":"array","items":{`+plugin.Enum(store.JobStatuses...)+`},"description":"Only jobs in these states."},
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators."},
-"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
+"action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators."},
+"speed":{`+plugin.Enum(store.Speeds...)+`,"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},

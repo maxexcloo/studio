@@ -11,8 +11,14 @@ import (
 // AmericanEnglish tells a writer how to spell prompt text for generation models.
 const AmericanEnglish = "Use American English spelling for prompt text (color, gray, center). Keep quoted text and any language the person asks for exactly as given."
 
+// NoFiller keeps out words that show nothing.
+const NoFiller = "Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count."
+
+// Footage keeps a clip's prompt from describing a photograph.
+const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph", "portrait" and "still".`
+
 // Craft is how every prompt for a generation model is written.
-const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact ("a navy wool peacoat"), never as a request or a comparison ("a different coat", "a bigger hat"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count.`
+const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact ("a navy wool peacoat"), never as a request or a comparison ("a different coat", "a bigger hat"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. ` + NoFiller
 
 // refersBack matches wording that leans on another prompt or an earlier turn, which the
 // generation model never sees.
@@ -26,7 +32,7 @@ func RefersBack(prompt string) string { return refersBack.FindString(prompt) }
 const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete result and never copy them, so "smaller text" on "a poster with a bold headline across the top" gives "a poster with a small, neat headline in one corner", and "bigger hat" on "a man in a hat" gives "a man in an oversized wide-brimmed hat". A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`
 
 // Edit is how a change to a picture the model is given is written.
-const Edit = `The model receives the picture itself with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture. Name what changes by how it looks in the picture, and state each change as its finished result ("change the coat to a navy wool peacoat"), in concrete words and at full strength, so it is unmistakable at a glance. Then say in one sentence what stays exactly as it is, such as the face, pose, framing and light, leaving out whatever the change replaces. Leave out filler, quality tags and settings. Where the guide below says how its model takes edits or names its pictures, follow the guide.`
+const Edit = `The model receives the picture itself with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture. Name what changes by how it looks in the picture, and state each change as its finished result ("change the coat to a navy wool peacoat"), in concrete words and at full strength, so it is unmistakable at a glance. Then say in one sentence what stays exactly as it is, such as the face, pose, framing and light, leaving out whatever the change replaces. ` + NoFiller + ` Where the guide below says how its model takes edits or names its pictures, follow the guide.`
 
 // NewForm is how a changed prompt is written for a model other than the one it was written for.
 const NewForm = `The current prompt was written for another model. Write the whole prompt again in the form, order and length this model's guide asks for, with the change applied at full strength and nothing else lost: every subject, detail, style and quoted text stays, and nothing the change doesn't ask for is added.`
@@ -103,6 +109,21 @@ func Output(kind string) string {
 		return "The draft makes a video: write every idea for a few seconds of moving footage, with its action, motion and camera movement."
 	}
 	return ""
+}
+
+// Offered tells a refreshed menu's writer the latest labels it already showed, each cut to a menu's
+// length, or is "" without any.
+func Offered(offered []string) string {
+	var labels []string
+	for _, label := range offered[:min(20, len(offered))] {
+		if line := []rune(strings.Join(strings.Fields(label), " ")); len(line) > 0 {
+			labels = append(labels, string(line[:min(40, len(line))]))
+		}
+	}
+	if len(labels) == 0 {
+		return ""
+	}
+	return "\nAlready offered, so suggest genuinely different ones instead: " + strings.Join(labels, "; ") + "."
 }
 
 // NegativeTraits describes what a written negative prompt contains.

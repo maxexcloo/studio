@@ -12,21 +12,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// avoidOffered tells a refreshed suggestion call which labels were already shown so it picks
-// genuinely different directions instead of repeating itself.
-func avoidOffered(offered []string) string {
-	labels := []string{}
-	for _, label := range offered[:min(20, len(offered))] {
-		if label = menuText(label, 40); label != "" {
-			labels = append(labels, label)
-		}
-	}
-	if len(labels) == 0 {
-		return ""
-	}
-	return "\nAlready offered, so suggest genuinely different directions instead: " + strings.Join(labels, "; ") + "."
-}
-
 // A direction is one kind of change a menu of suggestions can take; inPlace says an edit that
 // keeps the viewpoint and the place can make it.
 type direction struct {
@@ -130,14 +115,14 @@ func (s *service) scenes(ctx context.Context, account int64, rng *rand.Rand, n i
 const openScenes = "\nWhere the person leaves a new picture's scene open, even for one picture, call generate with scenes, as many as they ask for; write prompts yourself only for scenes they describe.\n"
 
 // varied is the chat's Variety for its writer and, unless it is low, what follows each message: who
-// writes open scenes, rotating craft examples and the subjects the person made lately elsewhere, so
-// prompts don't settle on the writer's favourites. They come apart, as the system prompt stays the
-// same across turns for prefix caching.
+// writes open scenes and the subjects the person made lately elsewhere, so prompts don't settle on
+// the writer's favourites. They come apart, as the system prompt stays the same across turns for
+// prefix caching.
 func (s *service) varied(ctx context.Context, account int64, c Conversation) (text, choices string, err error) {
 	if c.Variety == "low" {
 		return variety["low"], "", nil
 	}
-	choices = openScenes + prompts.Examples(seeded(), 2)
+	choices = openScenes
 	var titles []string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''

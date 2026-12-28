@@ -42,7 +42,6 @@ func (s services) maintenanceActions() []string {
 func (s services) adminTools() map[string]plugin.Tool {
 	hasBenchmarks := s.admin().Benchmarks != nil
 	hasUpdater := s.admin().CheckUpdate != nil
-	actionsJSON, _ := json.Marshal(s.maintenanceActions())
 	connectionsDesc := "connections checks Radiance and connections"
 	if s.enabled("cloud") {
 		connectionsDesc = "connections checks Radiance, cloud and connections"
@@ -56,7 +55,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
 		modelDesc += "; run_benchmark/benchmarks: target model"
 		benchProps = `
-"suite":{"enum":["all","betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark/benchmarks: benchmark suite, or all."},
+"suite":{` + plugin.Enum(append([]store.Suite{"all"}, store.Suite("").Choices()...)...) + `,"description":"run_benchmark/benchmarks: benchmark suite, or all."},
 "quick":{"type":"boolean","description":"run_benchmark: run short form."},`
 		readParts = append(readParts, "benchmarks")
 		actParts = append(actParts, "run or stop a benchmark")
@@ -71,7 +70,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 	maintDesc := "Read Studio's " + joinDesc(readParts, "and") + ", or, only when asked, " + joinDesc(actParts, "or") + "."
 	out := map[string]plugin.Tool{
 		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service", "update"), Call: s.maintenance, InputSchema: plugin.Schema(`
-"action":{"enum":`+string(actionsJSON)+`,"description":"`+actionDesc+`."},
+"action":{`+plugin.Enum(s.maintenanceActions()...)+`,"description":"`+actionDesc+`."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
 "model":{"type":"string","description":"`+modelDesc+`."},`+benchProps+`
 "days":{"type":"integer","minimum":1,"maximum":90,"description":"usage and performance: how many days back; performance takes 7 or 30, defaulting to 30."},

@@ -79,12 +79,6 @@ type side struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
-var framing = []string{
-	"a wide composition with a clear foreground",
-	"an off-center subject and generous negative space",
-	"a close composition with a tactile texture",
-}
-
 const seriesLength = 4
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
@@ -600,8 +594,7 @@ func (b builder) steered() (card, error) {
 	if !slices.Contains(b.models, model) && len(b.models) > 0 {
 		model = b.mix.model(b.models, b.learnt.scores, b.rng)
 	}
-	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept",
-		Prompt: trimPrompt(prompt) + "\nExplore a fresh take on this idea with " + framing[b.count%len(framing)] + "."}
+	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept", Prompt: trimPrompt(prompt)}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: model, basis: prompt,
 		liked: b.liked(false, prompt), known: b.learnt.loras, shape: b.shapes[model], card: b.cards[model], lean: b.steering}
 	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
@@ -660,8 +653,7 @@ func (b builder) idea() (card, error) {
 		if basis, err = b.basis(); err != nil {
 			return card{}, err
 		}
-		c = card{Source: "taste", Reason: "Learnt from your taste",
-			Prompt: trimPrompt(basis) + "\nTry " + framing[b.count%len(framing)] + "."}
+		c = card{Source: "taste", Reason: "Learnt from your taste", Prompt: trimPrompt(basis)}
 		in.Likes = []string{basis}
 		source, err := b.source(basis)
 		if err != nil {

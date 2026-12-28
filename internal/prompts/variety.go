@@ -30,8 +30,8 @@ var (
 		"a cool, guarded expression", "a tired, heavy-lidded stillness", "a serious, steady look",
 		"a slightly parted-lip pause mid-thought", "a distant, unreadable expression", "a tense, watchful look",
 		"a composed, poised expression", "a wistful, subdued look", "a candid, caught-off-guard neutrality",
-		"a pensive look out of a window", "a determined look, jaw set", "a curious head tilt, eyes narrowed with interest",
-		"a relieved exhale, eyes briefly closed", "a sleepy, heavy-lidded look", "a startled look, caught off guard",
+		"a determined look, jaw set", "a curious head tilt, eyes narrowed with interest",
+		"a relieved exhale, eyes briefly closed", "a startled look, caught off guard",
 		"a dreamy, faraway look, chin resting on a hand", "a thoughtful look, brow lightly knitted", "a confident look, chin slightly raised",
 		"a soft, tender look at something held", "a quiet, private half-smile", "a brief amused glance",
 		"eyes crinkled in an unforced laugh", "a warm, relaxed expression", "a wry smirk", "a subtle satisfied look",
@@ -58,9 +58,10 @@ var (
 	Palettes = Axis{"palette", []string{
 		"a two-color palette", "muted, faded analog tones", "a saturated complementary color pair", "monochrome with one accent color",
 	}}
-	Moods = Axis{"mood", []string{
+	// A mood's name says how it is used, as writers otherwise copy its words into the prompt.
+	Moods = Axis{"mood, shown rather than named", []string{
 		"quiet and tender", "warm and unguarded", "tense, about to happen", "restrained and still", "melancholy and still",
-		"eerie and uncanny", "quietly resolved", "cozy and intimate", "dreamlike", "gritty and urgent",
+		"eerie and uncanny", "cozy and intimate", "dreamlike", "gritty and urgent",
 	}}
 	Compositions = Axis{"composition", []string{
 		"a wide view that sets the subject in its surroundings", "a close-up", "an overhead view", "a low angle looking up",
@@ -117,34 +118,9 @@ func Sample[T any](rng *rand.Rand, items []T, n int) []T {
 	return out
 }
 
-// examples show the craft of a strong prompt, never subjects to reuse.
-var examples = []string{
-	"A night-shift baker dusts flour across a steel counter, caught mid-throw as the powder hangs in a shaft of fluorescent light, steam rising from racks of bread behind her, shot on 35mm with deep shadows and a warm-cool palette.",
-	"An overhead view of a fisherman's hands untangling a bright orange net on wet gray planks, rain beading on the rope, a gull's shadow crossing the frame, muted tones with one saturated accent.",
-	"A watercolor of a crowded tram at dusk, passengers' faces lit by phone screens, the city a blur of violet and amber through fogged windows, loose wet-on-wet washes and crisp ink lines.",
-	"A low-angle shot of a farmhand leaping between two hay bales against a towering storm front, his shirt snapping in the wind, hard late sun lighting him gold against a slate-blue sky.",
-	"A paper-cut diorama of a fox reading a newspaper in a tiny cafe, layered card shapes casting soft shadows, warm tungsten light from a matchbox lamp, a teacup steaming beside it.",
-	"A cinematic film still of two climbers sharing a thermos on a narrow ledge at blue hour, their breath visible, a valley of lights far below, anamorphic lens flare from a headlamp.",
-	"A linocut print of a lighthouse keeper hauling a lamp up spiral stairs, bold carved lines, a two-color palette of ink black and signal red, waves curling at the base like teeth.",
-	"A close-up of an old woman threading a needle by a window, her eyes narrowed in concentration, soft overcast light picking out every wrinkle and the silver thimble on her finger.",
-	"An isometric pixel-art scene of a rooftop garden party at night, string lights, tiny figures dancing around a barbecue, a cat stealing a sausage at the edge of the roof.",
-	"A wide view of a lone cyclist crossing a salt flat at noon, the heat shimmer doubling her reflection, a cloudless sky, the frame almost empty except for her long hard shadow.",
-}
-
-// Examples are n of the craft examples drawn at random, as a block for a writer, so each call
-// sees different ones.
-func Examples(rng *rand.Rand, n int) string {
-	picked := Sample(rng, rng.Perm(len(examples)), n)
-	lines := make([]string, len(picked))
-	for i, j := range picked {
-		lines[i] = "- " + examples[j]
-	}
-	return "Examples of the craft only, never subjects, settings or wording to reuse; the model's guide decides the format:\n" + strings.Join(lines, "\n")
-}
-
 // Plan asks a writer to pick distinct concepts before writing their prompts.
 func Plan(n int) string {
-	return fmt.Sprintf(`First plan: in "plan", name %d concepts in a few words each, every one a clearly different subject or role, setting, action, camera distance, lighting and opening structure from the others and from any recent prompts given—never repeat one template or pose formula. Then write a prompt for each concept, in order.`, n)
+	return fmt.Sprintf(`First plan: in "plan", name %d concepts in a few words each, every one a clearly different subject or role, setting, action, camera distance, lighting and opening structure from the others. Then write a prompt for each concept, in order.`, n)
 }
 
 // Overlap is how alike two prompts are, as the Jaccard similarity of their content words other

@@ -52,7 +52,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("a plan without a line or a move should carry the clip on sound and leave the camera to the scene:\n%s", quiet)
 	}
 	brief.Plan = nil
-	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") ||
+	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take.") || strings.Contains(themed, "[Shot 2]") ||
 		!strings.Contains(themed, "Write no speech unless two or more people") || !strings.Contains(themed, "A lone person NEVER talks, mutters or whispers to themselves") {
 		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
 	}
@@ -61,7 +61,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("an explicit cut theme should allow cuts:\n%s", withCut)
 	}
 	brief.Theme = ""
-	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take, its action") || strings.Contains(plain, "[Shot 2]") {
+	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take.") || strings.Contains(plain, "[Shot 2]") {
 		t.Errorf("a clip that opens on a picture should be one take:\n%s", plain)
 	}
 	brief.Family, brief.Seconds = "ltx2", 4

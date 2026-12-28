@@ -47,6 +47,12 @@ func Schema(properties, required string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + properties + `},"required":[` + required + `]}`)
 }
 
+// Enum is a schema's list of the values an argument may take, so the list the code checks is the one shown.
+func Enum[T ~string](values ...T) string {
+	raw, _ := json.Marshal(values)
+	return `"enum":` + string(raw)
+}
+
 // Arguments reads a tool's arguments strictly, naming what is wrong for the caller.
 func Arguments(raw json.RawMessage, target any) error {
 	if len(bytes.TrimSpace(raw)) == 0 {

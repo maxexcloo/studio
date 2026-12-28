@@ -99,13 +99,16 @@ func (s *service) editNote(ctx context.Context, a store.Account, in noteEdit) (t
 	return n, plugin.Missing(err, notFound)
 }
 
+// noteActions are what the note argument does.
+var noteActions = []string{"add", "list", "edit", "delete"}
+
 func noteSchema(dream bool) string {
 	dreamNote := ""
 	if dream {
 		dreamNote = ", which Dream draws on"
 	}
 	return `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you they want in generated pictures and video` + dreamNote + `; list the notes; or edit or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
-"action":{"type":"string","enum":["add","list","edit","delete"]},"text":{"type":"string","description":"For add and edit: the note, in one sentence."},"id":{"type":"integer","description":"For edit and delete: the note's ID."}}}`
+"action":{"type":"string",` + plugin.Enum(noteActions...) + `},"text":{"type":"string","description":"For add and edit: the note, in one sentence."},"id":{"type":"integer","description":"For edit and delete: the note's ID."}}}`
 }
 
 type noteAction struct {
@@ -133,5 +136,5 @@ func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (
 		})
 		return notes, err
 	}
-	return nil, plugin.Choose([]string{"add", "list", "edit", "delete"})
+	return nil, plugin.Choose(noteActions)
 }

@@ -2,7 +2,9 @@ package dream
 
 import (
 	"database/sql"
+	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -30,7 +32,7 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 				return err
 			}
 			if l.Medium == prompts.Media.Values[0] || !slices.Contains(base, l.Medium) ||
-				l.Framing == prompts.Compositions.Values[0] || l.Action == "" || l.Lighting == "" || l.Setting == "" || l.Subject == "" || l.Twist != "" {
+				l.Framing == prompts.Compositions.Values[0] || l.Action == "" || l.Lighting == "" || l.OtherLighting == "" || l.OtherLighting == l.Lighting || l.Setting == "" || l.Subject == "" || l.Twist != "" {
 				t.Fatalf("unexpected open look before any like: %+v", l)
 			}
 			if actionFixesFace(l.Action) && (l.Expression != "" || l.Gaze != "") {
@@ -75,5 +77,24 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 	}
 	if !actionFixesFace("asleep where they sat down") || !actionFixesFace("dozing against a window") || actionFixesFace("tying a shoelace") {
 		t.Fatal("actionFixesFace did not match expected face-locking actions")
+	}
+}
+
+// An idea offered two lights keeps the one its prompt used, which Dream learns from, and the first
+// where the prompt tells neither.
+func TestIdeasKeepTheLightTheirPromptUsed(t *testing.T) {
+	t.Parallel()
+	l := look{Lighting: "candlelight or firelight", OtherLighting: "neon light at night"}
+	for prompt, want := range map[string]string{
+		"A cook leans over a pan as neon flickers across the night street.": l.OtherLighting,
+		"A cook leans over a pan by candlelight.":                           l.Lighting,
+		"A cook leans over a pan.":                                          l.Lighting,
+	} {
+		if got := l.lit(prompt).Lighting; got != want {
+			t.Errorf("%q kept %q, want %q", prompt, got, want)
+		}
+	}
+	if raw, _ := json.Marshal(l); strings.Contains(string(raw), "neon") {
+		t.Errorf("a card should keep only the light it used: %s", raw)
 	}
 }

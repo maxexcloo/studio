@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,9 +21,7 @@ type videoEditForm struct {
 }
 
 func (a API) videoEdit(ctx context.Context, account store.Account, in videoEditForm) (store.Media, error) {
-	switch in.Edit {
-	case "reverse", "loop", "smooth", "slow":
-	default:
+	if !slices.Contains(media.Edits, in.Edit) {
 		return store.Media{}, plugin.ToolError{Message: "Unknown video edit"}
 	}
 	item, err := a.DB.Media(ctx, account.ID, in.ID)

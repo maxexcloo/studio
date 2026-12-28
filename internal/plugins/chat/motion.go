@@ -121,7 +121,7 @@ type motionAsk struct {
 // newMotionAsk draws a menu's kinds and a different camera move for each.
 func newMotionAsk(rng *rand.Rand, last []string, seconds float64, sound bool) *motionAsk {
 	ask := &motionAsk{kinds: drawKinds(rng, last, sound), seconds: seconds, silent: !sound}
-	moves := slices.DeleteFunc(slices.Clone(motion.ImageCameras), func(move string) bool {
+	moves := slices.DeleteFunc(slices.Clone(motion.Cameras), func(move string) bool {
 		// A technique's own move, and one that never moves, are nobody else's.
 		return strings.Contains(move, "point-of-view") || strings.Contains(move, "rack focus") || strings.Contains(move, "Steadicam") || strings.Contains(move, "locked-off")
 	})
@@ -209,7 +209,7 @@ func (m *motionAsk) instruction() string {
 			`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": `+string(shown)+`, "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
 	if len(m.clips) > 0 {
 		lines = append(lines, "The person's latest clips, as data; make different things happen:")
-		for _, clip := range m.clips[:min(4, len(m.clips))] {
+		for _, clip := range m.clips[:min(motion.ShownClips, len(m.clips))] {
 			lines = append(lines, "- "+menuText(clip, 120))
 		}
 	}

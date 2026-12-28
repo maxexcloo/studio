@@ -258,7 +258,7 @@ func (a API) listJobs(ctx context.Context, account store.Account, in jobQuery) (
 	if in.Status != "" {
 		statuses = strings.Split(in.Status, ",")
 		for _, status := range statuses {
-			if !slices.Contains([]string{"queued", "running", "cancelling", "done", "failed", "cancelled"}, status) {
+			if !slices.Contains(store.JobStatuses, status) {
 				return none, plugin.ToolError{Message: "Unknown job status"}
 			}
 		}

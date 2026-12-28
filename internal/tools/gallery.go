@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -64,17 +65,20 @@ func (s services) searchSchema() json.RawMessage {
 	}
 	externalList := "files uploaded, shared, or imported from " + joinList(external, "or")
 	originText = append(originText, externalList)
-	originsJSON, _ := json.Marshal(origins)
 	importedDesc := "Only what the Imported view lists (" + externalList + "), narrowed by origins when given."
 	uploadsDesc := "Only what the Uploads view lists (files uploaded, shared, or imported from a URL), narrowed by origins when given."
 	comparison := ""
 	if s.enabled("compare") {
 		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
 	}
-	sorts, bestDesc := `"newest","oldest","liked","shuffle"`, ""
+	sorts, bestDesc := []string{"newest", "oldest", "liked", "shuffle"}, ""
 	if s.Gallery.FindsSimilar() {
-		sorts += `,"best"`
+		sorts = append(sorts, "best")
 		bestDesc = " best puts what looks most like the user's likes and least like their dislikes first, once they have rated enough."
+	}
+	var sizes []string
+	for _, band := range store.GallerySizes {
+		sizes = append(sizes, band.ID)
 	}
 	queryDesc := "Words from prompts, titles and notes."
 	if s.Gallery.FindsSimilar() {
@@ -88,9 +92,9 @@ func (s services) searchSchema() json.RawMessage {
 "families":{"type":"array","items":{"type":"string"},"description":"Only items from these model families, as models lists them."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
-"sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
-"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
-"origins":{"type":"array","items":{"enum":`+string(originsJSON)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Imported items list only when asked for."},
+"sizes":{"type":"array","items":{`+plugin.Enum(sizes...)+`},"description":"Only items whose long edge is in these bands."},
+"aspects":{"type":"array","items":{`+plugin.Enum(taste.Orientations...)+`},"description":"Only items of these shapes."},
+"origins":{"type":"array","items":{`+plugin.Enum(origins...)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Imported items list only when asked for."},
 "imported":{"type":"boolean","description":"`+importedDesc+`"},
 "uploads":{"type":"boolean","description":"`+uploadsDesc+`"},
 `+comparison+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
@@ -103,7 +107,7 @@ func (s services) searchSchema() json.RawMessage {
 "days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
 "min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
 "max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
-"sort":{"enum":[`+sorts+`],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed.`+bestDesc+`"},
+"sort":{`+plugin.Enum(sorts...)+`,"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed.`+bestDesc+`"},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
@@ -119,13 +123,13 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"action":{`+plugin.Enum(resultActions...)+`,"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
 "everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items, or the whole gallery, as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["like","dislike","unrate","undo_rating","show_upscale","report","viewed","details","review","save_frame","video_edit","join","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; undo_rating puts back the rating before the last change; details sets the title and notes. collect adds the items to a collection, making it when new; join makes one video of several, played in the order of ids."},
+"action":{`+plugin.Enum(galleryActions...)+`,"description":"What to do; undo_rating puts back the rating before the last change; details sets the title and notes. collect adds the items to a collection, making it when new; join makes one video of several, played in the order of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
 "title":{"type":"string","description":"details and set: the new title."},
 "notes":{"type":"string","description":"details and set: the new notes."},
@@ -138,7 +142,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
-"edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
+"edit":{`+plugin.Enum(media.Edits...)+`,"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
 			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), join videos into one, and manage collections, saved views, or result sets."},
 		"review": {Title: "Look at Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
@@ -584,7 +588,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			return out, err
 		})
 	}
-	return nil, plugin.Choose([]string{"get", "versions", "export"})
+	return nil, plugin.Choose(resultActions)
 }
 
 // promptStep is a step of a prompt's history as tools give it: its words only where it changed them.
@@ -648,6 +652,8 @@ func refusalText(err error) string {
 // verdicts and rating put the screen's Like and Dislike in place of the stored verdict.
 var verdicts = map[string]string{"like": "star", "dislike": "hide", "unrate": "neutral", "liked": "star", "disliked": "hide", "unrated": "neutral"}
 var rating = map[string]string{"star": "liked", "hide": "disliked", "neutral": "unrated"}
+
+var resultActions = []string{"get", "versions", "export"}
 
 var galleryActions = []string{"like", "dislike", "unrate", "undo_rating", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit", "join",
 	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "rename_view", "delete_view", "set"}

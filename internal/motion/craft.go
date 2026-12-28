@@ -32,11 +32,10 @@ var (
 	// Stories are shapes a clip can hold, adding longer or text-to-video arcs beyond ImageStories.
 	Stories = append(append([]string(nil), ImageStories...),
 		"reversal: whoever has the upper hand loses it in one move",
-		"near miss: a mishap almost happens and is saved at the last instant",
 		"escalation: the same action builds cleanly across beats",
 	)
-	// ImageCameras are camera moves a clip opening on a picture can make from its framing.
-	ImageCameras = []string{
+	// Cameras are a clip's lead camera move and what motivates it.
+	Cameras = []string{
 		lockedOff,
 		"a steady lateral slide past foreground objects",
 		"a pull back that reveals the surroundings",
@@ -63,10 +62,6 @@ var (
 		"a camera that lets someone pass close to the lens and turns with them",
 		"a camera that travels with a thrown or falling thing",
 	}
-	// Cameras are a clip's lead camera move and what motivates it, adding moves suited to text-to-video.
-	Cameras = append(append([]string(nil), ImageCameras...),
-		"a descending aerial move that finds the action",
-	)
 	// Lenses are the optics a text-to-video clip is seen through (image-to-video keeps frame 1's lens).
 	Lenses = []string{
 		"a wide 24mm lens close to the action, with deep space behind",
@@ -122,10 +117,10 @@ func LensFits(camera, lens string) bool {
 	if strings.Contains(l, "telephoto") && (strings.Contains(c, "close") || strings.Contains(c, "fast circle") || strings.Contains(c, "handheld") || strings.Contains(c, "point-of-view") || strings.Contains(c, "steadicam")) {
 		return false
 	}
-	if strings.Contains(l, "macro") && (strings.Contains(c, "crane") || strings.Contains(c, "aerial") || strings.Contains(c, "pull back") || strings.Contains(c, "steadicam") || strings.Contains(c, "whip pan") || strings.Contains(c, "at a run") || strings.Contains(c, "from high above")) {
+	if strings.Contains(l, "macro") && (strings.Contains(c, "crane") || strings.Contains(c, "pull back") || strings.Contains(c, "steadicam") || strings.Contains(c, "whip pan") || strings.Contains(c, "at a run") || strings.Contains(c, "from high above")) {
 		return false
 	}
-	if strings.Contains(l, "low to the ground") && (strings.Contains(c, "aerial") || strings.Contains(c, "crane") || strings.Contains(c, "from high above")) {
+	if strings.Contains(l, "low to the ground") && (strings.Contains(c, "crane") || strings.Contains(c, "from high above")) {
 		return false
 	}
 	return true

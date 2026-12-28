@@ -175,7 +175,7 @@ func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversat
 		if c.Variety == "low" {
 			drawn = strings.TrimSpace(variety["low"])
 		}
-		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn, prompts.Examples(rng, 1)), args.Prompt)
+		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn), args.Prompt)
 	}
 	return messages, nil
 }
