@@ -70,7 +70,23 @@ test("Reddit's Review deck swipes media posts to like, dislike, skip and undo @s
   const like = browser(page).getByRole("button", { name: "Like", exact: true });
   const dislike = browser(page).getByRole("button", { name: "Dislike", exact: true });
   await expect(skip).toBeVisible();
+  // A double tap likes the card without Full Screen, which hides the bar, and Skip keeps that like.
+  await browser(page)
+    .locator("[class*='isolate touch-none'] > :not([aria-hidden])")
+    .first()
+    .locator("img")
+    .last()
+    .dblclick();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  // Longer than a single tap waits.
+  await page.waitForTimeout(400);
+  await expect(skip).toBeVisible();
+  const saved = page.waitForRequest(
+    (r) => r.method() !== "GET" && r.url().includes("/reddit/bookmarks/"),
+  );
   await skip.click();
+  await saved;
+  await expect(like).toHaveAttribute("aria-pressed", "false");
   await like.click();
   await dislike.click();
   await browser(page).getByRole("button", { name: "Undo", exact: true }).first().click();

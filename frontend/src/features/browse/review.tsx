@@ -1,19 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Undo2 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { useDismiss } from "../../lib/back";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
-import { ActionBar, ActionButton, BarDivider } from "../../ui/action-bar";
-import { ContextMenu } from "../../ui/context-menu";
+import { DeckActions } from "../../ui/deck-actions";
 import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck-card";
-import { pinch, pullDetails } from "../../ui/deck-gestures";
-import { DeckKeys } from "../../ui/deck-keys";
+import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-release";
-import { DEPTH, Light, Stack, type Role, type StackControl } from "../../ui/deck-stack";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { BarAction } from "./bar-action";
 import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
@@ -60,7 +52,7 @@ const deckMedia = (c: BrowseCard): DeckMedia => {
 /**
  * Shared swipe-deck Review for Civitai and Reddit listings. Deals unjudged items from the active
  * listing, feeding Like (save) and Dislike (hide) into Taste learning while keeping Skip
- * session-only and Undo instant.
+ * session-only and Undo instant. As in Dream, a double tap marks the card liked, so skipping it likes it.
  */
 export function BrowseReview<T extends BrowseCard>(props: {
   items: T[];
@@ -78,11 +70,10 @@ export function BrowseReview<T extends BrowseCard>(props: {
   offer: (item: T) => Offer;
   details: (item: T, close: () => void) => JSX.Element;
 }) {
-  const [history, setHistory] = createSignal<{ item: T; action: Action }[]>([]);
-  const [revived, setRevived] = createSignal<T[]>([]);
-  const [bare, setBare] = createSignal(false);
-  const [details, setDetails] = createSignal(false);
-  const [rested, setRested] = createSignal(false);
+  /** Each verdict and what it did, a skipped card double-tapped to like it (`tapped`) being liked. */
+  type Judged = { item: T; action: Action; tapped: boolean };
+  const [history, setHistory] = createSignal<Judged[]>([]);
+  const [revived, setRevived] = createSignal<Judged[]>([]);
 
   createEffect(
     () => props.scope,
@@ -95,7 +86,7 @@ export function BrowseReview<T extends BrowseCard>(props: {
   const judgedIds = createMemo(() => new Set(history().map((h) => h.item.id)));
   const cards = createMemo(() => {
     const judged = judgedIds();
-    const back = revived().filter((item) => !judged.has(item.id));
+    const back = revived().flatMap(({ item }) => (judged.has(item.id) ? [] : [item]));
     const backIds = new Set(back.map((item) => item.id));
     const fresh = props.items.filter(
       (item) => !judged.has(item.id) && !backIds.has(item.id) && !item.liked && !item.hidden,
@@ -111,19 +102,23 @@ export function BrowseReview<T extends BrowseCard>(props: {
   createEffect(card, (top) => void props.onTop?.(top));
   onCleanup(() => props.onTop?.(undefined));
 
-  useDismiss(
-    () => bare() && !!card(),
-    () => setBare(false),
-  );
-  const controls = () => !bare();
-
-  let stack: StackControl | undefined, bar: HTMLDivElement | undefined;
-  const judge = (action: Action) => {
+  const deck = createDeck<T>({
+    cards,
+    active: () => props.active,
+    warm: (ahead) =>
+      warmImages(
+        ahead.map((c) => (c.kind === "image" ? c.url : undefined)),
+        true,
+      ),
+    revive: (id) => revived().find((r) => r.item.id === id)?.tapped,
+  });
+  const judge = (verdict: Action) => {
     const c = card();
     if (!c) return;
-    stack?.fly(FLINGS[action]);
-    setRevived((r) => r.filter((x) => x.id !== c.id));
-    setHistory((h) => [...h, { item: c, action }]);
+    const tapped = deck.fly(FLINGS[verdict]);
+    const action = verdict === "skip" && tapped ? "like" : verdict;
+    setRevived((r) => r.filter((x) => x.item.id !== c.id));
+    setHistory((h) => [...h, { item: c, action, tapped }]);
     if (action === "like") props.onLike(c);
     else if (action === "dislike") props.onDislike(c);
   };
@@ -131,7 +126,7 @@ export function BrowseReview<T extends BrowseCard>(props: {
     const last = history().at(-1);
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
-    setRevived((r) => [last.item, ...r.filter((x) => x.id !== last.item.id)]);
+    setRevived((r) => [last, ...r.filter((x) => x.item.id !== last.item.id)]);
     if (last.action === "like") props.onUnlike(last.item);
     else if (last.action === "dislike") props.onUndislike(last.item);
   };
@@ -144,24 +139,6 @@ export function BrowseReview<T extends BrowseCard>(props: {
     },
   );
 
-  let warmed = false;
-  createEffect(
-    () => {
-      if (!props.active) {
-        warmed = false;
-        return [];
-      }
-      if (rested()) warmed = true;
-      if (!warmed) return [];
-      return cards().slice(DEPTH, DEPTH + 6);
-    },
-    (ahead) =>
-      warmImages(
-        ahead.map((c) => (c.kind === "image" ? c.url : undefined)),
-        true,
-      ),
-  );
-
   const zoom = () => {
     const c = card();
     if (c?.kind === "image") props.onZoom?.(c);
@@ -172,167 +149,68 @@ export function BrowseReview<T extends BrowseCard>(props: {
     return c ? props.offer(c) : undefined;
   });
 
-  const face = (c: () => T, role: () => Role, moving: () => boolean, isRested: () => boolean) => {
-    const top = () => role() === "top";
-    const playing = createMemo<boolean>(
-      (was) => props.active && role() !== "leaving" && (moving() ? !!was : top()),
-    );
-    const loaded = createMemo<boolean>(
-      (was) => !!was || (!moving() && (top() || (role() === "next" && isRested()))),
-    );
+  const face = (c: () => T, { top, shared }: FaceState) => {
     const shown = createMemo(() => deckMedia(c()));
     return (
-      <CardFace
-        media={shown()}
-        title={c().title}
-        caption={c().subtitle}
-        priority={top() ? "high" : "low"}
-        playing={playing()}
-        loaded={loaded()}
-        bare={top() ? bare() : role() !== "leaving"}
-        alone={bare() && (top() || role() === "leaving")}
-        controls={controls()}
-        onImageTap={() => setBare((b) => !b)}
-        onWhy={() => setDetails(true)}
-      >
+      <CardFace {...shared} media={shown()} title={c().title} caption={c().subtitle}>
         <Show when={top()}>
-          <FullScreen alone={bare()} controls={controls()} onToggle={() => setBare((b) => !b)} />
+          <FullScreen alone={deck.bare()} controls={deck.controls()} onToggle={deck.toggleBare} />
         </Show>
       </CardFace>
     );
   };
 
   return (
-    <div class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
-      <div
-        ref={(el) => pinch(el, zoom)}
-        class={[
-          "flex min-h-0 flex-1 flex-col",
-          bare() && card()
-            ? "fixed inset-0 z-(--layer-raised) bg-media pt-[env(safe-area-inset-top)] pb-(--safe-bottom)"
-            : "relative mx-(--media-inset)",
-        ]}
-        style={{ "container-type": "size" }}
-      >
-        <Show when={!card()}>
-          <ReviewEnd pages={props.pages} />
-        </Show>
-        <Stack
-          cards={cards()}
-          control={(c) => (stack = c)}
-          onRested={setRested}
-          stamps={{ right: "Skipped.", left: "Not This.", down: "Liked." }}
-          bar={() => bar}
-          onFling={(to, id) => (id === card()?.id ? judge(VERDICTS[to]) : stack?.settle())}
-          onDetails={() => setDetails(true)}
-          face={face}
-        />
-        <Show when={bare() && card()}>
-          <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar bg-chrome [--nest-radius:9999px] px-3 text-on-media" />
-        </Show>
+    <DeckFrame
+      deck={deck}
+      empty={<ReviewEnd pages={props.pages} />}
+      face={face}
+      onFling={(to) => judge(VERDICTS[to])}
+      review
+      hasDetails
+      sheet={
         <Sheet
-          open={details() && !!card()}
-          onOpenChange={setDetails}
+          open={deck.details() && !!card()}
+          onOpenChange={deck.setDetails}
           title="Details"
           placement="right"
           reopens
         >
-          <Show when={card()}>{(c) => props.details(c(), () => setDetails(false))}</Show>
+          <Show when={card()}>{(c) => props.details(c(), () => deck.setDetails(false))}</Show>
         </Sheet>
-      </div>
-      <div
-        ref={(el) => {
-          bar = el;
-          pullDetails(el, { start: () => !!card(), open: () => setDetails(true) });
-        }}
-        data-page-swipe
-        class={[
-          "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
-          { hidden: bare() || !card() },
-        ]}
-      >
-        <Show when={card()}>
-          <span
-            aria-hidden="true"
-            class="pointer-events-none absolute top-0.5 h-1 w-8 rounded-full bg-border"
-          />
-        </Show>
+      }
+      bar={
         <Show when={topOffer()}>
           {(offer) => (
-            <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:flex-nowrap max-md:[&>*>div]:flex max-md:[&>*>div]:min-w-0">
-              <ActionBar page dock>
-                <div class="flex min-w-0 items-center text-muted max-md:flex-1 max-md:justify-between max-md:[&_button]:size-auto! max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-0! max-md:[&_button]:flex-1 max-md:[&>*]:flex max-md:[&>*]:flex-1">
-                  <For each={firstPart(offer())} keyed={(a) => a.label}>
-                    {(a) => <BarAction action={a()} compact={!desktop()} />}
-                  </For>
-                </div>
-                <Show when={firstPart(offer()).length}>
-                  <BarDivider />
-                </Show>
-                <div class="flex shrink-0 items-center gap-0.5">
-                  <ActionButton
-                    label="Undo"
-                    keys={SHORTCUTS.Deck.undo.keys}
-                    disabled={!history().length}
-                    onClick={undo}
-                  >
-                    <Icon of={Undo2} />
-                  </ActionButton>
-                  <ActionButton
-                    label="Like"
-                    keys={SHORTCUTS.Deck.like.keys}
-                    disabled={!card()}
-                    mark
-                    class="relative"
-                    onClick={() => judge("like")}
-                  >
-                    <Light to="down" class="inset-0 bg-star/25" />
-                    <Icon of={LIKE} class="relative" />
-                  </ActionButton>
-                  <ContextMenu class="contents" items={() => dislikeRows(offer())}>
-                    <ActionButton
-                      label="Dislike"
-                      keys={SHORTCUTS.Deck.dislike.keys}
-                      disabled={!card()}
-                      mark
-                      class="relative"
-                      onClick={() => judge("dislike")}
-                    >
-                      <Light to="left" class="inset-0 bg-danger/25" />
-                      <Icon of={DISLIKE} class="relative" />
-                    </ActionButton>
-                  </ContextMenu>
-                  <ActionButton
-                    label="Skip"
-                    keys={SHORTCUTS.Deck.skip.keys}
-                    disabled={!card()}
-                    class="relative"
-                    onClick={() => judge("skip")}
-                  >
-                    <Light to="right" class="inset-0 bg-warning/25" />
-                    <Icon of={Check} class="relative" />
-                  </ActionButton>
-                  <MoreMenu items={() => moreRows(offer())} />
-                </div>
-              </ActionBar>
-            </div>
+            <DeckActions
+              review
+              wide={!!firstPart(offer()).length}
+              tools={
+                <For each={firstPart(offer())} keyed={(a) => a.label}>
+                  {(a) => <BarAction action={a()} compact={!desktop()} />}
+                </For>
+              }
+              disabled={!card()}
+              liked={deck.liked()}
+              canUndo={!!history().length}
+              onUndo={undo}
+              like={() => judge("like")}
+              dislike={() => judge("dislike")}
+              dislikeItems={() => dislikeRows(offer())}
+              accept={() => judge("skip")}
+              more={<MoreMenu items={() => moreRows(offer())} />}
+            />
           )}
         </Show>
-      </div>
-      <Show when={props.active}>
-        <DeckKeys
-          review
-          accept={() => judge("skip")}
-          like={() => judge("like")}
-          dislike={() => judge("dislike")}
-          undo={undo}
-          back={() => setBare(false)}
-          chrome={() => setBare((b) => !b)}
-          details={() => setDetails(true)}
-          canZoom={() => card()?.kind === "image" && !!props.onZoom}
-          zoom={zoom}
-        />
-      </Show>
-    </div>
+      }
+      zoom={zoom}
+      keys={{
+        accept: () => judge("skip"),
+        like: () => judge("like"),
+        dislike: () => judge("dislike"),
+        undo,
+        canZoom: () => card()?.kind === "image" && !!props.onZoom,
+      }}
+    />
   );
 }

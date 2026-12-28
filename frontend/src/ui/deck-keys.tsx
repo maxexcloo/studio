@@ -3,7 +3,7 @@ import { untrack } from "solid-js";
 import { SHORTCUTS } from "../lib/shortcut-keys";
 import { useShortcuts } from "../lib/shortcuts";
 
-type Keys = {
+export type Keys = {
   accept: () => void;
   like: () => void;
   dislike: () => void;
