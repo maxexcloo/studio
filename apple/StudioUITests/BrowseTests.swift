@@ -656,7 +656,8 @@ final class BrowseTests: XCTestCase {
   }
 
   private func open(_ site: String) {
-    app.launchArguments = ["-browse.site", site.lowercased()]
+    // Each test starts at the site's front, not where the last one left it.
+    app.launchArguments = ["-browse.site", site.lowercased(), "-browse.civitai", "none"]
     app.launch()
     #if os(iOS)
       if ProcessInfo.processInfo.environment["LANDSCAPE"] != nil { XCUIDevice.shared.orientation = .landscapeLeft }
@@ -672,19 +673,16 @@ final class BrowseTests: XCTestCase {
     }
     XCTAssert(browse.waitForExistence(timeout: 30))
     browse.tap()
-    // What was last searched for is still searched for.
-    let clear = app.buttons["Clear Search & Filters"].firstMatch
-    wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { [tiles] _, _ in tiles.firstMatch.exists || clear.exists }, object: nil)], timeout: 30)
-    if clear.exists { clear.tap() }
     XCTAssert(tiles.firstMatch.waitForExistence(timeout: 30))
     pause(2)
   }
 
   /// Beside the picture where there is room, else over its lower half.
-  /// Details sit beside the picture on iPad and over it on iPhone.
+  /// Details sit beside the picture on iPad and over it on iPhone, where a keyboard may cover the lower half.
   private func scrollDetails() {
     let window = app.windows.firstMatch
-    window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.4)))
+    let from = app.keyboards.firstMatch.exists ? 0.5 : 0.8
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: from)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: from - 0.35)))
   }
 
   private func closeDetails() {
