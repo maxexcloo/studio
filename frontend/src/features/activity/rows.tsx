@@ -1,5 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import {
+  ArrowUpRight,
   AudioLines,
   CircleAlert,
   Film,
@@ -11,9 +12,9 @@ import {
   Square,
   X,
 } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
-import type { StoreHeldModel, StoreJob } from "../../api/types.gen";
+import type { HttpapiModelEntry, StoreHeldModel, StoreJob } from "../../api/types.gen";
 import { duration, elapsed } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import {
@@ -32,8 +33,7 @@ import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Progress } from "../../ui/progress";
-import { Grip, MoveButtons, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
-import { TextLink } from "../../ui/text-link";
+import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
@@ -82,7 +82,12 @@ function Lead(props: { job: StoreJob; place?: number }) {
         </span>
       }
     >
-      <span class={[LEAD, "relative bg-default text-sm text-muted tabular-nums"]}>
+      <span
+        class={[
+          "grid w-10 shrink-0 place-items-center overflow-hidden text-sm text-muted tabular-nums",
+          !props.place && "relative h-10 rounded-sm bg-default",
+        ]}
+      >
         <Show
           when={
             props.job.status === "running" || (props.job.status === "cancelling" && previews()[0])
@@ -114,11 +119,22 @@ function Lead(props: { job: StoreJob; place?: number }) {
   );
 }
 
+/** Every row's one control before its `⋯` (Stop, Retry or the grip) stands in one column. */
+export const CONTROL = "-mr-2 flex shrink-0 items-center max-md:-ml-2";
+
+/** Why a waiting job waits: the server's reason, or its model loading. */
+export const waitReason = (job: StoreJob, models?: HttpapiModelEntry[]) =>
+  job.status === "queued"
+    ? job.waiting ||
+      (models?.find((m) => m.id === job.model)?.state === "loading" ? "Loading Model" : "")
+    : "";
+
 /**
- * One job as a record row: a lead, its title, one detail line (model, why it waits, origin), one
- * trailing action (Stop, Retry or the reorder grip) and its menu; beneath, its progress or a plain
- * failure, and once opened what was sent and the error as reported. In a run it is titled by what
- * tells it from the run's other jobs.
+ * One job as a record row: a lead, its title, one detail line (how far it is or why it waits, its
+ * model, who asked), when it starts, one control and its menu; beneath, its progress or a plain
+ * failure, and once opened the whole line and what was sent. In a run it is titled by what tells it
+ * from the run's other jobs and says only what the run's heading doesn't, so most that wait take
+ * one line.
  */
 export function JobRow(props: {
   job: StoreJob;
@@ -126,6 +142,8 @@ export function JobRow(props: {
   run?: Entry;
   /** Whether the run's jobs share GPUs in different ways, so each says its own. */
   mixed?: boolean;
+  /** The reason to wait its run's heading gives for every job. */
+  said?: string;
   drag?: Drag;
   move?: MoveActions;
 }) {
@@ -167,16 +185,21 @@ export function JobRow(props: {
   const loading = () => model()?.state === "loading";
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
-  const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
+  const reason = () => {
+    const why = waitReason(job(), models.data);
+    return why !== props.said && why;
+  };
   const canStart = () => queued() && !held() && !stuck() && !props.ctx.paused;
   const waitIn = () => {
     if (!canStart()) return undefined;
     const secs = props.ctx.wait.get(job().id);
-    return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
+    return secs && secs > 0 ? `~${duration(secs)}` : undefined;
   };
-  // Closed, a phone's waiting row keeps to one detail line, but a reason to wait still shows whole.
-  const brief = () => queued() && !desktop() && !open();
-  const usual = () => canStart() && !brief() && typical() && `Usually ${elapsed(typical()!)}`;
+  const usual = () =>
+    canStart() &&
+    (open() || (desktop() && !props.run)) &&
+    typical() &&
+    `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
   const from = () => [job().origin === "dream" ? "" : heading(job()), job().originDetail];
   const originThread = useOriginThread();
@@ -185,27 +208,44 @@ export function JobRow(props: {
     const t = props.run ? undefined : originThread(job());
     return t?.href.startsWith("/") ? t : undefined;
   };
-  const asker = () => (props.run || thread() ? [] : from());
+  const asker = () => (props.run ? [] : from());
   const line = (parts: (string | number | false | undefined)[]) =>
     parts.filter(Boolean).join(" · ");
   const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
-  const meta = () =>
+  const progress = () =>
     line([
-      // A run names its model in its heading, or in each row's title where it compares models, so
-      // only a job that switched names its own; a reason to wait takes the model's place, so a
-      // phone shows it whole.
-      (!props.run || (!props.run.comparison && job().model !== props.run.model)) &&
-        !reason() &&
-        name(),
-      reason(),
-      waitIn(),
-      (!props.run || props.mixed) && gpuMode(),
-      queued() && (held() || stuck()) && "Paused",
-      failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      ...(usual() || (brief() && reason()) ? [] : asker()),
+      job().status === "cancelling"
+        ? "Stopping"
+        : job().waiting && (job().progress <= 0 || job().waiting === "Waiting for Storage")
+          ? job().waiting
+          : runState(
+              job().progress,
+              steps(),
+              timeLeft(job(), now(), typical()),
+              loading(),
+              runTime(job(), now()),
+              job().phase,
+            ),
+      job().status === "running" && slow(job(), now(), typical()) && "Slower Than Usual",
     ]);
-  // With how long it usually takes, one line is too long, so that and who asked take a second.
-  const about = () => usual() && line([usual(), ...asker()]);
+  const switched = () => !!props.run && !props.run.comparison && job().model !== props.run.model;
+  // A run names its model in its heading, or in each row's title where it compares models, so only
+  // a job that switched names its own; a reason to wait takes the model's place.
+  const meta = createMemo(() =>
+    line([
+      live() && progress(),
+      (!props.run || switched() || open()) && (!reason() || open()) && name(),
+      reason(),
+      (!props.run || props.mixed) && gpuMode(),
+      queued() && !props.run && (held() || stuck()) && "Paused",
+      failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
+      job().fallback,
+      job().enhanceSkipped && "Enhance failed, so the prompt ran as written",
+      usual(),
+      ...asker(),
+    ]),
+  );
+  const compact = () => !!props.run && queued() && !meta();
   const edit = () =>
     void fromJob(job()).then(
       () => {
@@ -214,8 +254,20 @@ export function JobRow(props: {
       },
       () => toast.error("Couldn't open the job in the composer."),
     );
-  const editItem = (): MenuItem[] =>
-    composerKind(job().kind)
+  const editItem = (): MenuItem[] => [
+    ...(thread()
+      ? [
+          {
+            label: thread()!.label,
+            icon: <Icon of={ArrowUpRight} />,
+            onSelect: () => {
+              props.ctx.close();
+              navigate(thread()!.href);
+            },
+          },
+        ]
+      : []),
+    ...(composerKind(job().kind)
       ? [
           {
             label: "Recreate in Composer",
@@ -224,7 +276,8 @@ export function JobRow(props: {
             onSelect: edit,
           },
         ]
-      : [];
+      : []),
+  ];
   const menu = (): MenuItem[] =>
     queued()
       ? [
@@ -270,39 +323,35 @@ export function JobRow(props: {
             },
           ];
   const trailing = () => (
-    <Show
-      when={live()}
-      fallback={
-        <Show
-          when={failed()}
-          fallback={
-            // A phone's grip has room of its own around it, so the name takes the gaps beside it.
-            <div class="flex shrink-0 items-center max-md:-mr-1 max-md:-ml-3">
-              <Show when={desktop()}>
-                <MoveButtons label="Job" move={props.move} />
-              </Show>
-              <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-            </div>
-          }
-        >
-          <Show when={job().retryable}>
-            <Button size="sm" variant="ghost" label="Retry" onClick={() => retry.mutate(job().id)}>
-              <Icon of={RotateCw} />
-            </Button>
-          </Show>
+    <>
+      <Show when={waitIn()}>
+        {(wait) => (
+          <span class="shrink-0 text-xs text-muted tabular-nums" title={`Starts in ${wait()}`}>
+            <span class="sr-only">Starts in </span>
+            {wait()}
+          </span>
+        )}
+      </Show>
+      <div class={[CONTROL, "empty:hidden"]}>
+        <Show when={queued() && props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+        <Show when={failed() && job().retryable}>
+          <Button size="sm" variant="ghost" label="Retry" onClick={() => retry.mutate(job().id)}>
+            <Icon of={RotateCw} />
+          </Button>
         </Show>
-      }
-    >
-      <Button
-        size="sm"
-        variant="ghost"
-        label={job().status === "cancelling" ? "Stopping" : "Stop"}
-        disabled={job().status === "cancelling"}
-        onClick={() => cancel.mutate(job().id)}
-      >
-        <Icon of={Square} class="fill-current" />
-      </Button>
-    </Show>
+        <Show when={live()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            label={job().status === "cancelling" ? "Stopping" : "Stop"}
+            disabled={job().status === "cancelling"}
+            onClick={() => cancel.mutate(job().id)}
+          >
+            <Icon of={Square} />
+          </Button>
+        </Show>
+      </div>
+    </>
   );
 
   return (
@@ -311,7 +360,7 @@ export function JobRow(props: {
       // Rows out of view skip style and layout, so a long queue closes, and fills in, as lightly as a short one.
       style={{
         "content-visibility": "auto",
-        "contain-intrinsic-size": "auto 4.5rem",
+        "contain-intrinsic-size": `auto ${compact() ? 2.5 : 3.5}rem`,
       }}
       data-order={props.drag?.at()}
     >
@@ -319,14 +368,9 @@ export function JobRow(props: {
         name={title()}
         meta={
           <>
-            <span class={["block empty:hidden", brief() && !reason() && "truncate"]}>{meta()}</span>
-            <span class="block empty:hidden">{about()}</span>
+            <span class={["block empty:hidden", !open() && "truncate"]}>{meta()}</span>
             <Show when={failed()}>
               <span class="block text-danger">{job().error}</span>
-            </Show>
-            <span class="block empty:hidden">{job().fallback}</span>
-            <Show when={job().enhanceSkipped}>
-              <span class="block">Enhance failed, so the prompt ran as written.</span>
             </Show>
             <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
           </>
@@ -338,41 +382,16 @@ export function JobRow(props: {
           </span>
         }
         expanded={open()}
+        compact={compact()}
         oneLine
         wrapMeta
         onOpen={() => props.ctx.toggle(job().id)}
         trailing={trailing()}
         menu={menu()}
       />
-      <div class="space-y-1.5 pb-2 pl-13 empty:hidden">
-        <Show when={thread()}>
-          {(t) => (
-            <p class="truncate text-xs text-muted">
-              <TextLink href={t().href} title={t().label} onClick={() => props.ctx.close()}>
-                {line(from()) || t().label}
-              </TextLink>
-            </p>
-          )}
-        </Show>
+      <div class={["space-y-1.5 pb-2 pl-13 empty:hidden", live() && "-mt-1.5"]}>
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
-          <p class="text-xs text-muted tabular-nums">
-            {job().status === "cancelling"
-              ? "Stopping"
-              : job().waiting && (job().progress <= 0 || job().waiting === "Waiting for Storage")
-                ? job().waiting
-                : runState(
-                    job().progress,
-                    steps(),
-                    timeLeft(job(), now(), typical()),
-                    loading(),
-                    runTime(job(), now()),
-                    job().phase,
-                  )}
-            {job().status === "running" && slow(job(), now(), typical())
-              ? " · Slower Than Usual"
-              : ""}
-          </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex flex-wrap gap-1.5">
               {/* By place, so a new partial swaps the image's source rather than remounting it. */}

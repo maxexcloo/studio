@@ -2,7 +2,6 @@ import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, GripVertical } from
 import { createSignal, Show } from "solid-js";
 
 import { reorder } from "../lib/reorder";
-import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import type { MenuItem } from "./menu";
@@ -101,13 +100,13 @@ export const MoveButtons = (props: { label: string; move?: MoveActions }) => (
   </Show>
 );
 
-/** A row's moves for its `⋯`: to the front and back, and on a phone, which has no room for `MoveButtons`, up and down. */
+/** A row's moves for its `⋯`, beside its grip. */
 export const moveItems = (move?: MoveActions): MenuItem[] => {
   const row = (can: boolean | undefined, label: string, icon: typeof ArrowUp, run?: () => void) =>
     can && run ? [{ label, icon: <Icon of={icon} />, onSelect: run }] : [];
   return [
-    ...row(move?.canUp && !desktop(), "Move Up", ArrowUp, move?.onUp),
-    ...row(move?.canDown && !desktop(), "Move Down", ArrowDown, move?.onDown),
+    ...row(move?.canUp, "Move Up", ArrowUp, move?.onUp),
+    ...row(move?.canDown, "Move Down", ArrowDown, move?.onDown),
     ...row(move?.canUp, "Move to Front", ArrowUpToLine, move?.onFront),
     ...row(move?.canDown, "Move to Back", ArrowDownToLine, move?.onBack),
   ];
@@ -120,7 +119,7 @@ export const Grip = (props: { drag: Drag }) => (
     aria-label="Reorder"
     title="Drag, or press ↑ or ↓, to reorder"
     ref={(el) => props.drag.grip(el)}
-    class="grid size-8 pointer-coarse:size-11 cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
+    class="grid size-8 touch-target cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
   >
     <Icon of={GripVertical} class="size-4" />
   </button>

@@ -35,11 +35,14 @@ const byQueueOrder = (a: StoreJob, b: StoreJob) =>
       ? place(a) - place(b) || a.id - b.id
       : a.id - b.id);
 
-/** Jobs by run within each section, in queue order: each run where its first job falls. */
+/** A run's key: its running and waiting jobs are one row, its failures another. */
+const runKey = (job: StoreJob) => `${job.status === "failed" ? "Failed" : "Active"} ${job.groupId}`;
+
+/** Jobs by run, its failures apart, in queue order: each run where its first job falls. */
 export function runs(jobs: StoreJob[]): StoreJob[][] {
   const byRun = new Map<string, StoreJob[]>();
   for (const job of [...jobs].sort(byQueueOrder)) {
-    const key = `${sectionOf(job)} ${job.groupId}`;
+    const key = runKey(job);
     byRun.set(key, [...(byRun.get(key) ?? []), job]);
   }
   return [...byRun.values()];
@@ -67,7 +70,7 @@ export const bucketOf = (job: StoreJob): Bucket => {
   return "image";
 };
 
-/** A run's jobs in one section; `done` and `total` count every job its run has shown, `ids` in the order they came. */
+/** A run's jobs in one section, its waiting ones in Running with those that run; `done` and `total` count every job its run has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
   section: Section;
@@ -84,6 +87,8 @@ export type Entry = {
   model: string;
   /** Whether its jobs were asked for different things, so its heading can't name what it makes. */
   varied: boolean;
+  /** Its jobs' titles without the opening words most of them share, for those that open so. */
+  told: Map<number, string>;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
 export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry[] {
@@ -107,7 +112,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       total = Math.max(shown.size, listed + (done?.[group] ?? 0)),
       asked = [...shown.values()].filter((j) => !j.fallback).map((j) => j.model);
     return {
-      id: `${section} ${group}`,
+      id: runKey(run[0]),
       section,
       bucket: bucketOf(run[0]),
       group,
@@ -119,6 +124,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       comparison: new Set(asked).size > 1,
       model: asked[0] ?? run[0].model,
       varied: new Set([...shown.values()].map(jobTitle)).size > 1,
+      told: toldApart([...shown.values()]),
     };
   });
 }
@@ -131,6 +137,9 @@ export const linePositions = (jobs: StoreJob[]) =>
       .sort(byQueueOrder)
       .map((j, i) => [j.id, i + 1]),
   );
+
+/** A run's waiting jobs, in line. */
+export const queuedIds = (e: Entry) => e.jobs.filter((j) => j.status === "queued").map((j) => j.id);
 
 /** Every waiting row moves, within its own bucket. */
 export const movable = (e: Entry) =>
@@ -188,11 +197,13 @@ export type SectionGroup = {
  * Groups entries into Status sections (Running, Waiting, Failed), and inside each section
  * separates generation types (Images, Videos, Audio, Upscales) and Dream (always last).
  * Non-Dream buckets follow the queue order of their earliest job so whatever runs next shows first.
- * Counts cover every row; only the first `listed` rows, and `limit` jobs, are laid out.
+ * Counts cover every row, by what each job is doing: a run in Running may hold waiting jobs too,
+ * which move with Waiting's heading of their kind. Only the first `listed` rows, and `limit` jobs, are laid out.
  */
 export function groupSections(rows: Entry[], limit: number, listed = rows.length): SectionGroup[] {
   const out: SectionGroup[] = [];
   let left = limit;
+  const underRunning = new Map<Bucket, number[]>();
   for (const [i, e] of rows.entries()) {
     let sec = out.find((s) => s.section === e.section);
     if (!sec) out.push((sec = { section: e.section, jobs: 0, buckets: [] }));
@@ -212,11 +223,17 @@ export function groupSections(rows: Entry[], limit: number, listed = rows.length
       else sec.buckets.push(bucket);
     }
     if (left > 0 && i < listed) bucket.blocks.push({ entry: e, rows: left });
-    bucket.jobs += e.jobs.length;
-    for (const j of e.jobs) if (j.status === "queued") bucket.waitingIds.push(j.id);
-    sec.jobs += e.jobs.length;
+    const own = e.jobs.filter((j) => sectionOf(j) === e.section).length;
+    bucket.jobs += own;
+    sec.jobs += own;
     left -= e.jobs.length;
+    const waiting = queuedIds(e);
+    if (e.section === "Waiting") bucket.waitingIds.push(...waiting);
+    else if (waiting.length)
+      underRunning.set(e.bucket, [...(underRunning.get(e.bucket) ?? []), ...waiting]);
   }
+  for (const b of out.find((s) => s.section === "Waiting")?.buckets ?? [])
+    b.waitingIds.unshift(...(underRunning.get(b.bucket) ?? []));
   return out;
 }
 
@@ -245,10 +262,15 @@ function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) 
   return job.startedAt ? Math.max(0, usual - (at - job.startedAt)) : usual;
 }
 
+/** Whether a job waits for something no estimate covers, as `internal/queue` words it. */
+const stuckFor = (job: StoreJob) =>
+  /^Waiting for (a Graphics Card|Memory|Storage)$/.test(job.waiting ?? "");
+
 /**
  * Estimated wait in seconds until each queued job starts, counting down with `at` by provider
  * queue order (local Radiance jobs vs cloud jobs). Held jobs are skipped when estimating the
- * wait for jobs behind them.
+ * wait for jobs behind them. Behind work stuck for a card, memory or storage there is no telling,
+ * so those jobs have none.
  */
 export function waitSeconds(
   jobs: StoreJob[],
@@ -256,10 +278,15 @@ export function waitSeconds(
   at: number,
   held: (job: StoreJob) => boolean = () => false,
 ) {
-  const active = new Map<string, number>();
+  const active = new Map<string, number>(),
+    blocked = new Set<string>();
   for (const j of jobs) {
     if (j.status !== "running" && j.status !== "cancelling") continue;
     const lane = j.provider === "cloud" ? "cloud" : "local";
+    if (stuckFor(j)) {
+      blocked.add(lane);
+      continue;
+    }
     const left = remainingMs(j, at, times);
     // Track the soonest slot freeing up on a lane (or the lone running job's remaining time).
     active.set(lane, active.has(lane) ? Math.min(active.get(lane)!, left) : left);
@@ -267,8 +294,12 @@ export function waitSeconds(
   const queued = jobs.filter((j) => j.status === "queued").sort(byQueueOrder);
   const ahead = new Map(active);
   const out = new Map<number, number>();
+  // Another job running beside a stuck one still frees its place.
+  for (const lane of active.keys()) blocked.delete(lane);
   for (const j of queued) {
     const lane = j.provider === "cloud" ? "cloud" : "local";
+    if (stuckFor(j) && !held(j)) blocked.add(lane);
+    if (blocked.has(lane)) continue;
     const ms = ahead.get(lane) ?? 0;
     out.set(j.id, Math.max(0, Math.round(ms / 1000)));
     if (!held(j)) ahead.set(lane, ms + typicalMs(j, times));
@@ -297,9 +328,9 @@ export const heading = (job: StoreJob) =>
   job.origin === "composer" && job.originRef ? "Iterate" : originName(job.origin);
 
 /**
- * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
+ * What a run is: who asked, what every one of its jobs makes, then a comparison, its action and
  * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images"); a run its maker
- * titled names that too ("MCP · Gum Trees · 4 Images").
+ * titled names that instead ("MCP · Gum Trees · 4 Images").
  */
 export function runTitle(e: Entry) {
   const job = e.jobs[0],
@@ -310,7 +341,7 @@ export function runTitle(e: Entry) {
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
   const who = e.dream ? job.originDetail : origin(job);
-  return [who, job.setTitle || (!origin(job) && !e.varied && job.title && jobTitle(job)), what]
+  return [who, job.setTitle || (!e.varied && job.title && jobTitle(job)), what]
     .filter(Boolean)
     .join(" · ");
 }
@@ -318,7 +349,7 @@ export function runTitle(e: Entry) {
 /** What tells a run's job from the others: its model in a comparison, what it makes where the heading doesn't say, else its place ("Video 2"). */
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
   (e.comparison && model) ||
-  ((e.varied || origin(job)) && job.title && jobTitle(job)) ||
+  (e.varied && job.title && (e.told.get(job.id) ?? jobTitle(job))) ||
   `${job.kind === "video" ? "Video" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 const PHASES: Record<string, string> = { decoding: "Decoding", encoding: "Encoding" };
@@ -355,3 +386,28 @@ const clauses = (title = "") =>
     .split(/[,.]/)
     .map((c) => c.trim())
     .filter(Boolean);
+
+const OPENING = 12;
+/**
+ * What tells a run's titles apart: each without its leading words that at least half the others
+ * open with too, in any order ("A candid 35mm film photograph of a baker" beside "A 35mm film
+ * photograph of a tailor" reads "Baker"). Three words or more go, and something must be left.
+ */
+function toldApart(jobs: StoreJob[]) {
+  const words = (job: StoreJob) => (job.title ?? "").split(/\s+/).filter(Boolean);
+  const plain = (word: string) => word.toLowerCase().replace(/[,.:;]+$/, "");
+  const opens = new Map<string, number>();
+  for (const job of jobs)
+    for (const word of new Set(words(job).slice(0, OPENING).map(plain)))
+      opens.set(word, (opens.get(word) ?? 0) + 1);
+  const told = new Map<number, string>();
+  for (const job of jobs) {
+    const all = words(job);
+    const shared = (word: string) => ((opens.get(plain(word)) ?? 0) - 1) * 2 >= jobs.length - 1;
+    let lead = 0;
+    while (jobs.length > 1 && lead < Math.min(OPENING, all.length) && shared(all[lead]!)) lead++;
+    const rest = clauses(all.slice(lead).join(" "))[0];
+    if (lead >= 3 && rest) told.set(job.id, rest[0]!.toUpperCase() + rest.slice(1));
+  }
+  return told;
+}
