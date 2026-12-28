@@ -23,7 +23,7 @@ type Setting struct {
 	Description string `json:"description"`
 	// Options names where a text or list setting's choices come from, for the app to offer:
 	// hours (a daily span), timezone (IANA zones), values:<a>,<b>… (a fixed set) or models:<kind>, where kind is chat,
-	// vision, embedding, image or video, cloud:<kind> takes only cloud models and <kind>+cloud takes both.
+	// vision, embedding, mask, image or video, cloud:<kind> takes only cloud models and <kind>+cloud takes both.
 	Options string `json:"options,omitempty"`
 	// Needs names the plugin a setting means nothing without; the app hides it while that plugin is off.
 	Needs string `json:"needs,omitempty"`

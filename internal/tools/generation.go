@@ -617,6 +617,9 @@ func (s services) mask(ctx context.Context, a store.Account, args generateArgs) 
 	if errors.Is(err, radiance.ErrNoMaskModel) {
 		return "", invalid("no model here can find a picture's subject, so mask isn't available")
 	}
+	if errors.Is(err, radiance.ErrMaskModelGone) {
+		return "", invalid(err.Error())
+	}
 	if err != nil {
 		return "", err
 	}

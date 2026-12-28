@@ -199,6 +199,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
 	client.Fits, client.Samples = db, db
+	client.SetMaskModel(cfg.Models.Mask)
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
 		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
@@ -347,6 +348,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			c = without(c, waiting)
 			jobs.SetGPUUse(c.Radiance.GPUUse)
 			services.Assistant.SetAway(c.Assistant.AwayModel)
+			client.SetMaskModel(c.Models.Mask)
 			if upd != nil {
 				upd.SetMode(c.Updates.Mode)
 			}

@@ -17,17 +17,45 @@ import (
 // ErrNoMaskModel says Radiance lists no model that masks a picture's subject.
 var ErrNoMaskModel = errors.New("Radiance has no mask model")
 
-// SubjectMask is Mask from the first mask model Radiance lists.
+// ErrMaskModelGone says Radiance doesn't list the chosen mask model. Another never stands in for it,
+// as its masks may be worse.
+var ErrMaskModelGone = errors.New("The mask model chosen in Administration isn't available")
+
+// SetMaskModel sets the mask model, models.mask, as an administrator saves it; empty takes
+// DefaultMaskModel.
+func (c *Client) SetMaskModel(model string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.maskModel = model
+}
+
+// DefaultMaskModel is the first mask model listed, or empty without one. A mask model's card states
+// image_mask and nothing of how good its masks are, so Studio ranks none.
+func DefaultMaskModel(models []Model) string {
+	i := slices.IndexFunc(models, func(m Model) bool { return m.Capabilities.Mask })
+	if i < 0 {
+		return ""
+	}
+	return models[i].ID
+}
+
+// SubjectMask is Mask from the chosen mask model, else DefaultMaskModel.
 func (c *Client) SubjectMask(ctx context.Context, db *store.Store, account store.Account, picture []byte, mime string) ([]byte, error) {
 	models, err := c.Catalogue(ctx, db, account)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(models, func(m Model) bool { return m.Capabilities.Mask })
-	if i < 0 {
-		return nil, ErrNoMaskModel
+	c.mu.Lock()
+	model := c.maskModel
+	c.mu.Unlock()
+	if model == "" {
+		if model = DefaultMaskModel(models); model == "" {
+			return nil, ErrNoMaskModel
+		}
+	} else if !slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Mask }) {
+		return nil, ErrMaskModelGone
 	}
-	return c.Mask(ctx, models[i].ID, picture, mime)
+	return c.Mask(ctx, model, picture, mime)
 }
 
 // Mask is a grey PNG mask of a picture's subject, white where the subject is, from a model whose
