@@ -15,9 +15,11 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -209,7 +211,9 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		if err != nil {
 			return err
 		}
+		var sent atomic.Bool
 		id, err = r.Submit(func(ctx context.Context) (string, error) {
+			ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
 			var response struct {
 				RequestID string `json:"request_id"`
 				ID        string `json:"id"`
@@ -229,6 +233,9 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			if !refused && !lost {
 				// The provider took the video, but its ID couldn't be read or saved.
 				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
+			}
+			if lost && sent.Load() {
+				return queue.Permanent{Err: queue.Reason{Text: "Studio lost the connection while ordering this video, so it may have been bought — check before trying again", Err: err}}
 			}
 			return p.rerun(ctx, j, r, err)
 		}
