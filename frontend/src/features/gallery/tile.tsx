@@ -12,7 +12,7 @@ import {
   WandSparkles,
   X,
 } from "lucide";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -27,7 +27,7 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-marks";
 import { NameOrId } from "../../ui/stored-id";
 import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
-import { HoverClip, useHoverPlay } from "../../ui/tile-media";
+import { HoverClip, useHoverPlay, usePictureRetry } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
 import { type Part, unsaidLoras } from "./differences";
@@ -47,7 +47,6 @@ const ACTION_MARKS: Record<string, typeof Check> = {
 };
 /** The widest, in effective pixels (DPR capped at 2), a tile shows the 512 px thumbnail before switching to display. */
 const THUMB_REACH = 768;
-const RETRIES = 3;
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
 // Narrower, the run time leaves the time room to show whole.
@@ -140,42 +139,27 @@ export function Tile(props: {
   const clip = useHoverPlay(() => props.item.kind === "video");
   const [broken, setBroken] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
-  const [attempt, setAttempt] = createSignal(0);
-  // Every reload asks afresh, so none is answered from the cache.
-  const [tries, setTries] = createSignal(0);
   const [fallback, setFallback] = createSignal(false);
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(retry));
+  const retry = usePictureRetry();
   const badge = () =>
     props.reason ?? (!desktop() && props.show.differences !== "never" ? props.badge : undefined);
   const image = () => props.item.kind === "image";
   const audio = () => props.item.kind === "audio";
   // Cap DPR at 2 so 3x phones keep gallery grid tiles on 512 px thumbnails instead of 2560 px display copies.
   const large = () => image() && props.box.width * Math.min(devicePixelRatio, 2) > THUMB_REACH;
-  const src = () => {
-    const base = (large() || fallback() ? displayUrl : thumbUrl)(props.item);
-    return tries() ? `${base}${base.includes("?") ? "&" : "?"}retry=${tries()}` : base;
-  };
+  const src = () => retry.src((large() || fallback() ? displayUrl : thumbUrl)(props.item));
   // A thumbnail that fails is retried after 1, 2 and 4 s, then the display copy is tried the same way.
   const failed = () => {
-    if (attempt() < RETRIES)
-      retry = setTimeout(
-        () => {
-          setAttempt(attempt() + 1);
-          setTries(tries() + 1);
-        },
-        1000 * 2 ** attempt(),
-      );
-    else if (image() && !large() && !fallback()) {
+    if (retry.again()) return;
+    if (image() && !large() && !fallback()) {
       setFallback(true);
-      setAttempt(0);
+      retry.restart(retry.tries());
     } else setBroken(true);
   };
   // Try Again starts over from the thumbnail.
   const retryPreview = () => {
     setFallback(false);
-    setAttempt(0);
-    setTries(tries() + 1);
+    retry.restart(retry.tries() + 1);
     setBroken(false);
   };
   const navigate = useNavigate();

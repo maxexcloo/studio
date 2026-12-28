@@ -16,7 +16,7 @@ import {
 } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { chatAbout } from "../../lib/handover";
+import { chatAbout, useAskChat } from "../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
@@ -99,6 +99,7 @@ const PICTURE_ONLY = ["animate", "chat", "edit", "project", "upscale"];
 
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
+  const askChat = useAskChat();
   const me = useMe();
   const jobs = useItemJobs(options);
   const { menus, prepare, want } = useItemMenus(options, jobs);
@@ -218,10 +219,7 @@ export function useItemActions(options: Options = {}) {
                     group: "discover" as const,
                     label: "Chat About This",
                     icon: icon(MessageSquare),
-                    onSelect: () => {
-                      chatAbout([m]);
-                      navigate("/chat");
-                    },
+                    onSelect: () => askChat(chatAbout([m])),
                   },
                 ]
               : []),

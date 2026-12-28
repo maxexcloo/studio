@@ -1,8 +1,7 @@
-import { useNavigate } from "@solidjs/router";
 import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
-import { setHandover } from "../../lib/handover";
+import { useAskChat } from "../../lib/handover";
 import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
@@ -59,12 +58,12 @@ const details = (card: DreamCard) =>
 export function useCardAsks() {
   const more = useSteerDream(),
     variations = useVariations(),
-    navigate = useNavigate(),
+    askChat = useAskChat(),
     me = useMe();
   // Opens a new chat with the card's details and up to four image results, the one shown first; a question sends.
   const chat = (card: DreamCard, media: StoreMedia, question = "") => {
     const others = mediaOf(card).filter((m) => m.id !== media.id);
-    setHandover({
+    askChat({
       text: question,
       images: [media, ...others]
         .filter((m) => m.kind === "image")
@@ -73,7 +72,6 @@ export function useCardAsks() {
       files: [{ name: `Dream card ${card.id}`, text: details(card) }],
       send: !!question,
     });
-    navigate("/chat");
   };
   // Questions, then what it makes, each A–Z.
   return (card: DreamCard, media: StoreMedia) => [

@@ -25,6 +25,7 @@ import { Row } from "../../../ui/row";
 import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../activity/health";
+import { cardFill, FillCue } from "./card-memory";
 import { gib } from "./measures";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
@@ -209,19 +210,15 @@ export default function Workers() {
                   {(c) => {
                     const total = () => c().totalBytes ?? 0;
                     const used = () => Math.max(0, total() - c().freeBytes);
-                    const pct = () => (total() > 0 ? Math.round((used() / total()) * 100) : 0);
                     const waiting = () => c().waiting ?? 0;
-                    const tone = () => {
-                      if (total() > 0 && pct() >= 95) return "danger" as const;
-                      if (c().freeBytes <= 0 && waiting() > 0) return "danger" as const;
-                      if ((total() > 0 && pct() >= 85) || waiting() > 0) return "warning" as const;
-                      return "default" as const;
-                    };
-                    const cue = () => {
-                      if (c().freeBytes <= 0 && waiting() > 0) return "Stalled";
-                      if (total() > 0 && pct() >= 95) return "Full";
-                      if (total() > 0 && pct() >= 85) return "Tight";
-                      return "";
+                    // Requests waiting for memory warn, and with none free they are stalled.
+                    const fill = () => {
+                      if (waiting() > 0 && c().freeBytes <= 0)
+                        return { tone: "danger", cue: "Stalled" } as const;
+                      const full = cardFill(used(), total());
+                      return waiting() > 0 && full.tone === "default"
+                        ? ({ tone: "warning", cue: "" } as const)
+                        : full;
                     };
                     const cardName = () =>
                       cards.data!.length > 1 ? `Card ${c().card}` : "GPU Memory";
@@ -232,16 +229,7 @@ export default function Workers() {
                           <span>
                             {cards.data!.length > 1 && `Card ${c().card} · `}
                             {gib(c().freeBytes / 2 ** 30)} Free
-                            <Show when={cue()}>
-                              {(label) => (
-                                <span
-                                  class={tone() === "danger" ? " text-danger" : " text-warning"}
-                                >
-                                  {" "}
-                                  · {label()}
-                                </span>
-                              )}
-                            </Show>
+                            <FillCue {...fill()} />
                           </span>
                         }
                       >
@@ -249,22 +237,13 @@ export default function Workers() {
                           <span>
                             {cards.data!.length > 1 && `Card ${c().card} · `}
                             {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
-                            <Show when={cue()}>
-                              {(label) => (
-                                <span
-                                  class={tone() === "danger" ? " text-danger" : " text-warning"}
-                                >
-                                  {" "}
-                                  · {label()}
-                                </span>
-                              )}
-                            </Show>
+                            <FillCue {...fill()} />
                           </span>
                           <Meter
                             label={`${cardName()} Used`}
                             value={used()}
                             max={total()}
-                            tone={tone()}
+                            tone={fill().tone}
                             class="w-40 max-w-full"
                           />
                         </div>

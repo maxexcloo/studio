@@ -6,7 +6,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
-import { setHandover } from "../../lib/handover";
+import { useAskChat } from "../../lib/handover";
 import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
@@ -93,6 +93,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
   const me = useMe();
   const remove = useDeleteCharacter();
   const navigate = useNavigate();
+  const askChat = useAskChat();
   const [confirming, setConfirming] = createSignal(false);
   const c = () => props.character;
   return (
@@ -145,13 +146,12 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
                   divider: true,
                   onSelect: () => {
                     const character = c();
-                    setHandover({
+                    askChat({
                       text: "",
                       placeholder: `What would you like to make with ${character.name}?`,
                       images: [],
                       characters: [character.id],
                     });
-                    navigate("/chat");
                   },
                 },
               ]

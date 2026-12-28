@@ -1,7 +1,7 @@
 import type { StoreFacetValue } from "../../api/types.gen";
 import { useFacets } from "../../queries/media";
 import { useFamilyName, useModelNameOrId } from "../../queries/models";
-import { listFilter } from "./filters";
+import { listFilter, STORED } from "./filters";
 import { originName } from "./origins";
 import { choices, viewIsOrigin, type Facet, type Kind } from "./state";
 
@@ -14,18 +14,6 @@ export const TITLES: Record<Facet, string> = {
   origin: "Origin",
   size: "Size",
   tag: "Tag",
-};
-const KEYS: Record<
-  Facet,
-  "families" | "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"
-> = {
-  family: "families",
-  model: "models",
-  lora: "loras",
-  aspect: "aspects",
-  size: "sizes",
-  origin: "origins",
-  tag: "tags",
 };
 
 /**
@@ -52,7 +40,7 @@ export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
   const facets = useFacets(() => listFilter(kind()), wanted);
   // Only counts that have landed are read, so the filters that need none show without them.
   const data = () => (facets.isSuccess ? facets.data : undefined);
-  const values = (f: Facet) => data()?.[KEYS[f]] ?? [];
+  const values = (f: Facet) => data()?.[STORED[f]] ?? [];
   return {
     raw: data,
     pending: () => facets.isPending,

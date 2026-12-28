@@ -18,7 +18,6 @@ import {
 } from "../data/core";
 import { adopt } from "../lib/account";
 import { appPath } from "../lib/link";
-import { unsubscribePush } from "../pwa/push";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
@@ -115,12 +114,6 @@ export function useWorkDefaults() {
     },
   };
 }
-export const useSessions = () =>
-  useQuery(() => ({
-    ...settingsQueries.sessions(),
-    select: (list) => list ?? [],
-  }));
-export const useStats = () => useQuery(() => settingsQueries.stats());
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */
@@ -188,12 +181,6 @@ export const useSavePreferences = () => {
     ),
   };
 };
-/** Puts the account's own settings back to their defaults. */
-export const useResetPreferences = () =>
-  useMutation(() => ({
-    mutationFn: () => api.request("DELETE /api/preferences"),
-    onSuccess: (prefs) => queryClient.setQueryData(keys.preferences, prefs),
-  }));
 export const useSaveSetting = () => {
   const save = useMutation(() => ({
     mutationFn: ({ key, value }: { key: string; value: PluginAppSetting["value"] }) =>
@@ -240,20 +227,6 @@ export const useSetUncensored = () => {
     ),
   };
 };
-// Forms that show their own error in place call these directly, outside the mutation cache's toast.
-export const changePassword = (body: { current: string; password: string }) =>
-  api.request("PUT /api/me/password", { body });
-export const changeUsername = (body: { current: string; username: string }) =>
-  api.request("PUT /api/me/username", { body });
-/** Updates the signed-in account's display name without altering its sign-in identity. */
-export const useRenameMe = () =>
-  useMutation(() => ({
-    meta: { inlineError: true },
-    mutationFn: (name: string) => api.request("PATCH /api/me", { body: { name } }),
-    onSuccess: (account) => {
-      queryClient.setQueryData<Me>(keys.me, (me) => (me ? { ...me, name: account.name } : me));
-    },
-  }));
 /**
  * Ends this session, and this browser's notifications with it, then shows sign-in; the shell's Sign
  * Out calls it. One that fails says so and changes nothing.
@@ -264,17 +237,10 @@ export const signOut = async () => {
   } catch (e) {
     return reportError(e);
   }
-  await unsubscribePush().catch(noop);
+  await import("../pwa/push").then((push) => push.unsubscribePush()).catch(noop);
   location.assign(`/${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>
   api.request(p.setUp ? "POST /api/sign-in/set-up" : "POST /api/sign-in", {
     body: { username: p.username, password: p.password },
   });
-export const useSignOutSession = () =>
-  useMutation(() => ({
-    mutationFn: (id?: string): Promise<unknown> =>
-      id
-        ? api.request("DELETE /api/sessions/{id}", { params: { id } })
-        : api.request("DELETE /api/sessions"),
-  }));

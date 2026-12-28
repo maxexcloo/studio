@@ -4,17 +4,18 @@ import type {
   StoreBenchmark,
   StoreModelPerformance,
 } from "../../../api/types.gen.ts";
-import { bytes, dateTime, elapsed } from "../../../lib/format.ts";
+import { bytes, dateTime, elapsed, whole } from "../../../lib/format.ts";
 import type { Stat } from "../../../ui/stat-table.tsx";
 
-const number = (n: number) => n.toLocaleString("en-AU");
+/** "1,240", or nothing for a zero or unmeasured count, which tables leave out. */
+export const wholeOver = (n: number | undefined) => (n ? whole(n) : undefined);
 const compact = new Intl.NumberFormat("en-AU", {
   maximumFractionDigits: 1,
   notation: "compact",
 });
 /** A figure to the digits its size needs: "0.08", "12.4", "1,240". */
 const figure = (n: number) =>
-  n < 1 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : number(Math.round(n));
+  n < 1 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : whole(Math.round(n));
 
 /** A column's figure, the number it sorts by and its unit, or no value where it wasn't measured. */
 const shown = (
@@ -69,7 +70,7 @@ export const JOBS: Record<string, string> = {
 
 /** What Studio measured of one model's requests; Slow is the time 95% of them finished within. */
 export const averages = (m: StoreModelPerformance): Stat[] => [
-  shown("Runs", m.samples, undefined, number),
+  shown("Runs", m.samples, undefined, whole),
   seconds("Median", m.medianMs),
   seconds("Slow", m.p95Ms),
   seconds("First Token", m.ttftMs),
@@ -83,7 +84,7 @@ export const averages = (m: StoreModelPerformance): Stat[] => [
 ];
 
 export const traffic = (t: PluginTraffic): Stat[] => [
-  shown("Requests", t.requests, undefined, number),
+  shown("Requests", t.requests, undefined, whole),
   seconds("Average", t.latencyMs),
   seconds("First Token", t.ttftMs),
   shown("Decode", t.decodeTps, "tok/s"),

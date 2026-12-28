@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import {
   Columns2,
   Download,
@@ -13,7 +12,7 @@ import {
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { chatAbout } from "../../lib/handover";
+import { chatAbout, useAskChat } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
 import { useShownItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -50,7 +49,7 @@ const icon = (of: IconNode) => <Icon of={of} />;
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
   const me = useMe();
-  const navigate = useNavigate();
+  const askChat = useAskChat();
   const { media, run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
@@ -89,10 +88,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           {
             label: "Chat About These",
             icon: icon(MessageSquare),
-            onSelect: () => {
-              chatAbout(picked());
-              navigate("/chat");
-            },
+            onSelect: () => askChat(chatAbout(picked())),
           },
         ]
       : [];

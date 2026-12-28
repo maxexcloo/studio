@@ -9,6 +9,32 @@ import { Icon } from "./icon";
 
 const RETRIES = 3;
 
+/** Asks for a picture that failed again after 1, 2 and 4 s, each time afresh, so none comes from the cache. */
+export function usePictureRetry() {
+  const [tries, setTries] = createSignal(0);
+  let asked = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  return {
+    tries,
+    /** The picture's address for the try under way. */
+    src: (url?: string) =>
+      url && tries() ? `${url}${url.includes("?") ? "&" : "?"}retry=${tries()}` : url,
+    /** Asks again in a while, or says it has given up. */
+    again: () => {
+      if (asked >= RETRIES) return false;
+      timer = setTimeout(() => setTries(tries() + 1), 1000 * 2 ** asked++);
+      return true;
+    },
+    /** Starts over at a try, as for another picture. */
+    restart: (at: number) => {
+      clearTimeout(timer);
+      asked = 0;
+      setTries(at);
+    },
+  };
+}
+
 /**
  * A tile's picture, or a video's still, filling the positioned box that clips it: a sheen crosses
  * the box until it loads, then it fades in. One of Studio's that fails is asked for again after 1, 2
@@ -21,25 +47,18 @@ export function Poster(props: {
 }) {
   const [loaded, setLoaded] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
-  // Every reload asks afresh, so none is answered from the cache.
-  const [tries, setTries] = createSignal(0);
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  const retry = usePictureRetry();
   let prev = untrack(() => props.src);
   createEffect(
     () => props.src,
     (next) => {
       if (next === prev) return;
       prev = next;
-      clearTimeout(retry);
-      retry = undefined;
       setLoaded(false);
       setFailed(false);
-      setTries(0);
+      retry.restart(0);
     },
   );
-  onCleanup(() => clearTimeout(retry));
-  const src = () =>
-    tries() ? `${props.src}${props.src!.includes("?") ? "&" : "?"}retry=${tries()}` : props.src;
   return (
     <>
       <Show when={!loaded()}>
@@ -53,7 +72,7 @@ export function Poster(props: {
         </Show>
       </Show>
       <img
-        src={src()}
+        src={retry.src(props.src)}
         alt=""
         loading="lazy"
         decoding="async"
@@ -63,9 +82,7 @@ export function Poster(props: {
           props.onLoad?.(e.currentTarget as HTMLImageElement);
         }}
         onError={() => {
-          if (tries() < RETRIES && props.src?.startsWith("/"))
-            retry = setTimeout(() => setTries(tries() + 1), 1000 * 2 ** tries());
-          else setFailed(true);
+          if (!props.src?.startsWith("/") || !retry.again()) setFailed(true);
         }}
         class={[
           "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",

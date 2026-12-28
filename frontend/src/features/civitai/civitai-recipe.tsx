@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { dateTime, duration } from "../../lib/format";
+import { dateTime, duration, whole } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
 import { ready } from "../../queries/client";
@@ -120,7 +120,7 @@ function Made(props: RecipeProps) {
                 ),
             },
           ],
-          ["Likes", likes() ? likes().toLocaleString("en-AU") : undefined],
+          ["Likes", likes() ? whole(likes()) : undefined],
           ["Rating", ratingName(props.item.nsfwLevel)],
         ]}
       />

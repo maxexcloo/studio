@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
+import { lockReason } from "../../../lib/locked";
 import { useRevealed } from "../../../lib/reveal";
 import { collate } from "../../../lib/sort";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";
@@ -142,6 +143,8 @@ type Note = (key: string, value: PluginAppSetting["value"] | undefined) => JSX.E
 export function Placed(props: {
   held?: Held;
   section: string;
+  /** Which of the section's settings show, by key; by default all. */
+  only?: (key: string) => boolean;
   groupOf?: (key: string) => string | undefined;
   /** The section's own groups by title, A–Z among the settings' groups. */
   own?: Record<string, () => JSX.Element>;
@@ -162,7 +165,7 @@ export function Placed(props: {
       trail={props.trail}
       held={props.held}
       note={props.note}
-      match={(s) => place(s) === props.section}
+      match={(s) => place(s) === props.section && (props.only?.(s.key) ?? true)}
     />
   );
 }
@@ -290,15 +293,7 @@ function Setting(props: {
   const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
-  const envLocked = () => s().source === "env";
-  const fileLocked = () => s().source === "file" && !s().writable;
-  const locked = () => envLocked() || fileLocked();
-  const lockReason = () =>
-    envLocked()
-      ? `Set by ${s().envVar}`
-      : fileLocked()
-        ? "Set in read-only studio.yaml"
-        : undefined;
+  const locked = () => !!lockReason(s());
   const waitingEnv = () => extractEnvVar(s().waiting);
   const missingEnv = () => (!s().waiting ? extractEnvVar(s().missing) : undefined);
   // A running plugin's switch links to the page holding its settings.

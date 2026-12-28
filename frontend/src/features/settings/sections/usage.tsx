@@ -15,6 +15,7 @@ import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
 import { originName } from "../../gallery/origins";
+import { wholeOver } from "./measures";
 
 type Sort = "failed" | "name" | "results" | "time";
 /** The model table's column each sort goes by. */
@@ -32,7 +33,6 @@ const SORTS: SortChoice<Sort>[][] = [
 ];
 
 /** A count, or nothing for none. */
-const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);
 
 /** The unit a column of times shares, by its longest: hours, minutes or seconds. */
 const unitOf = (ms: number) =>
@@ -223,14 +223,14 @@ export default function Usage() {
                 name: r.name,
                 flag: KINDS[r.kind] ?? r.kind,
                 stats: [
-                  ["Results", number(r.outputs), r.outputs || undefined],
+                  ["Results", wholeOver(r.outputs), r.outputs || undefined],
                   [
                     "Liked",
                     r.starred ? String(Math.round((r.starred / r.marked) * 100)) : undefined,
                     r.starred ? r.starred / r.marked : undefined,
                     "%",
                   ],
-                  ["Failed", number(r.failed), r.failed || undefined],
+                  ["Failed", wholeOver(r.failed), r.failed || undefined],
                   ["GPU Time", amount(r.ms / unit().ms), r.ms || undefined, unit().name],
                 ],
               }))}
@@ -245,8 +245,8 @@ export default function Usage() {
                   key: o.origin,
                   name: originName(o.origin),
                   stats: [
-                    ["Results", number(o.outputs), o.outputs || undefined],
-                    ["Failed", number(o.failed), o.failed || undefined],
+                    ["Results", wholeOver(o.outputs), o.outputs || undefined],
+                    ["Failed", wholeOver(o.failed), o.failed || undefined],
                   ],
                 }))}
               />

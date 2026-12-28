@@ -1,14 +1,55 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { PushPreferences, PushPreferencesReply, StudioRequest } from "../api/types.gen";
-import { keys, queries } from "../data/core";
+import type {
+  PushPreferences,
+  PushPreferencesReply,
+  StudioRequest,
+  StudioResponse,
+} from "../api/types.gen";
+import { keys, queries, settingsQueries } from "../data/core";
 import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
 import { optimistic, queryClient } from "./client";
 import { patchCached } from "./settings";
 
 const pushStatusKey = ["push-status"];
+
+export const useSessions = () =>
+  useQuery(() => ({
+    ...settingsQueries.sessions(),
+    select: (list) => list ?? [],
+  }));
+export const useStats = () => useQuery(() => settingsQueries.stats());
+/** Puts the account's own settings back to their defaults. */
+export const useResetPreferences = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/preferences"),
+    onSuccess: (prefs) => queryClient.setQueryData(keys.preferences, prefs),
+  }));
+// Forms that show their own error in place call these directly, outside the mutation cache's toast.
+export const changePassword = (body: { current: string; password: string }) =>
+  api.request("PUT /api/me/password", { body });
+export const changeUsername = (body: { current: string; username: string }) =>
+  api.request("PUT /api/me/username", { body });
+/** Updates the signed-in account's display name without altering its sign-in identity. */
+export const useRenameMe = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (name: string) => api.request("PATCH /api/me", { body: { name } }),
+    onSuccess: (account) => {
+      queryClient.setQueryData<StudioResponse<"GET /api/me">>(keys.me, (me) =>
+        me ? { ...me, name: account.name } : me,
+      );
+    },
+  }));
+export const useSignOutSession = () =>
+  useMutation(() => ({
+    mutationFn: (id?: string): Promise<unknown> =>
+      id
+        ? api.request("DELETE /api/sessions/{id}", { params: { id } })
+        : api.request("DELETE /api/sessions"),
+  }));
 
 export const useNotifications = () => useQuery(() => queries.notifications());
 export const useDevices = () =>

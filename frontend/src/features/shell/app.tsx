@@ -16,14 +16,11 @@ import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
 import { openActivity } from "../activity/activity";
 import { AccountGate } from "../auth/gate";
-import { NewProjectForm } from "../browse/new-project";
 import { openLink, setBrowsing } from "../browse/open";
-import { CharacterWizard } from "../characters/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { choices, kindAt, narrowFromLink } from "../gallery/state";
 import { showIterate } from "../iterate/shown";
 import { pagePath } from "../viewer/link";
-import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { barPage, isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
@@ -34,11 +31,20 @@ import { UpdateBanner } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
+const CharacterWizard = lazy(() =>
+  import("../characters/open").then((m) => ({ default: m.CharacterWizard })),
+);
 const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
+const NewProjectForm = lazy(() =>
+  import("../browse/new-project").then((m) => ({ default: m.NewProjectForm })),
+);
+const ReportDialog = lazy(() =>
+  import("../viewer/report").then((m) => ({ default: m.ReportDialog })),
+);
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
 );
@@ -255,10 +261,10 @@ function Shell(props: { children: JSX.Element }) {
           <UpdateBanner />
         </Show>
       </Toaster>
-      <ReportDialog />
-      <NewProjectForm />
-      <CharacterWizard />
       <Loading fallback={null}>
+        <ReportDialog />
+        <NewProjectForm />
+        <CharacterWizard />
         <Dialogs />
         <ShortcutsSheet />
         <InstallSheet />

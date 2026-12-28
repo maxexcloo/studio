@@ -5,6 +5,7 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
 import { settingsQueries } from "../../data/core";
 import { count } from "../../lib/format";
+import { lockReason } from "../../lib/locked";
 import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";
@@ -43,17 +44,11 @@ export function RadianceStep(props: StepProps) {
   const envSetting = () => settings.data?.find((s) => s.key === "radiance.api-key-env");
   const running = () => connections.data?.find((c) => c.name === "Radiance");
 
-  const urlLockReason = () => {
-    const s = urlSetting();
-    if (!s) return undefined;
-    if (s.source === "env") return `Set by ${s.envVar}`;
-    if (s.source === "file" && !s.writable) return "Set in read-only studio.yaml";
-    return undefined;
-  };
+  const urlLockReason = () => lockReason(urlSetting());
   const urlLocked = () => !!urlLockReason();
   const envEditable = () => {
     const s = envSetting();
-    return !!s && s.source !== "env" && !(s.source === "file" && !s.writable);
+    return !!s && !lockReason(s);
   };
 
   const url = () =>

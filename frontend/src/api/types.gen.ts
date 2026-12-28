@@ -4065,7 +4065,7 @@ export type LibraryRemap = { "from": string; "kind": string; "rows": number; "to
 
 export type LibraryRenameFormInput = { "name": string; };
 
-export type LibraryRestoreFormInput = { "version": number; };
+export type LibraryRestoreFormInput = { "review"?: boolean; "version": number; };
 
 export type LibraryReview = { "at": number; "by": string; "changed"?: boolean; };
 

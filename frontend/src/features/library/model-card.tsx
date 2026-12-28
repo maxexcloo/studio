@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { modelState } from "../../data/models";
+import { whole } from "../../lib/format";
 import { useLibraryModels } from "../../queries/library";
 import { KINDS, useModels, type Model } from "../../queries/models";
 import { Labelled } from "../../ui/group";
@@ -46,7 +47,7 @@ export function ModelCard(props: { id: string }) {
           : c.kind === "chat"
             ? [
                 ["Reads Images", yes(c.vision)],
-                ["Context", context() ? `${context()!.toLocaleString("en-AU")} Tokens` : undefined],
+                ["Context", context() ? `${whole(context()!)} Tokens` : undefined],
               ]
             : []) as [string, string | undefined][]),
     ];

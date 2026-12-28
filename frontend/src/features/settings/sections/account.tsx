@@ -2,15 +2,13 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
 import { touchOnly } from "../../../lib/viewport";
+import { changePassword, changeUsername, useResetPreferences } from "../../../queries/account";
 import {
-  changePassword,
-  changeUsername,
   hasPlugin,
   isAdmin,
   useDeployment,
   useMe,
   usePreferences,
-  useResetPreferences,
   useSavePreferences,
   useSetUncensored,
 } from "../../../queries/settings";

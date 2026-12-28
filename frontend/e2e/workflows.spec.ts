@@ -93,13 +93,6 @@ test("A deleted result is gone for good", async ({ page, request }) => {
   expect((await request.get(`/api/media/${media}`)).status()).toBe(404);
 });
 
-test("The account menu opens Settings", async ({ page }) => {
-  await open(page, "/images");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings/);
-});
-
 test("Compare on a selection compares the selected images as they are", async ({
   page,
   request,

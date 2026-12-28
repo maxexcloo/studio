@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { whole } from "../../lib/format";
 import { useCivitaiPlaces } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
@@ -91,12 +92,11 @@ export function useScan(on: {
   };
 }
 
-const count = (n: number) => n.toLocaleString("en-AU");
 /** How many of those read a search of images or videos has found. */
 export const found = (found: number, read: number) =>
-  `${count(found)} of the ${count(read)} ${view.tab} read so far`;
+  `${whole(found)} of the ${whole(read)} ${view.tab} read so far`;
 /** How far a search has read, beside Search More. */
-export const searchedSoFar = (read: number) => `Searched ${count(read)}`;
+export const searchedSoFar = (read: number) => `Searched ${whole(read)}`;
 
 /** Empty listing state while scanning pages, once nothing matches, or with nobody followed. */
 export function NoMatches(props: { more: Pages; paused: boolean; read: number; media: boolean }) {

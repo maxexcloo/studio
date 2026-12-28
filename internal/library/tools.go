@@ -252,7 +252,7 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 	case "revert":
 		return l.revert(ctx, a, revertForm{args.ref(), args.Version, args.From})
 	case "restore_template":
-		return l.restoreTemplate(ctx, a, restoreForm{args.ID, args.Version})
+		return l.restoreTemplate(ctx, a, restoreForm{ID: args.ID, Version: args.Version})
 	case "normalise":
 		return l.applyNormalise(ctx, a, plugin.None{})
 	case "fill":

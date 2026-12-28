@@ -21,15 +21,12 @@ export const keys = {
   detail: (id: number) => ["item", id, "detail"],
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
   facetLists: ["gallery-facets"],
-  failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
   items: ["item"],
   job: (id: number) => ["job", id],
   jobHistory: (id: number, at: number) => ["job-history", id, at],
   /** Each read of several jobs as they stand, by the first job of each. */
   jobBatches: ["jobs-batch"],
-  /** A group's first job, which names the group. */
-  jobGroup: (group: number) => ["job-group", group],
   me: ["me"],
   media: (filter: MediaFilter) => ["media", filter],
   mediaLists: ["media"],
@@ -144,15 +141,6 @@ export const queries = {
       queryFn: () => api.request("GET /api/gallery/counts", { query: { kind } }),
       queryKey: keys.pageCounts(kind),
     }),
-  /** Failed jobs, newest first, for retrying or clearing them together. */
-  failedJobs: () =>
-    infiniteQueryOptions({
-      getNextPageParam: nextCursor,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam }) =>
-        api.request("GET /api/jobs", { query: { cursor: pageParam, status: "failed" } }),
-      queryKey: keys.failedJobs,
-    }),
   item: (id: number) =>
     queryOptions({
       queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
@@ -175,12 +163,6 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/jobs/{id}/history", { params: { id: String(id) } }),
       queryKey: keys.jobHistory(id, at),
-    }),
-  /** A group's first job; a group has no name of its own, so its first run names it. */
-  jobGroup: (group: number) =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/jobs", { query: { group: String(group), limit: "1" } }),
-      queryKey: keys.jobGroup(group),
     }),
   me: () =>
     queryOptions({

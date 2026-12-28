@@ -31,9 +31,7 @@ export const useTestRadiance = () =>
 export const useConnectRadiance = () =>
   useMutation(() => ({
     meta: { inlineError: true },
-    mutationFn: async (input: string | { url: string; apiKeyEnv?: string | null }) => {
-      const url = typeof input === "string" ? input : input.url;
-      const apiKeyEnv = typeof input === "string" ? undefined : input.apiKeyEnv;
+    mutationFn: async ({ url, apiKeyEnv }: { url: string; apiKeyEnv?: string | null }) => {
       let needsRestart = false;
       if (apiKeyEnv !== undefined) {
         const envList = await api.request("PUT /api/admin/settings/{key}", {
