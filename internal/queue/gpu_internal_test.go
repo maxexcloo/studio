@@ -2,7 +2,10 @@ package queue
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,122 +16,196 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// Automatic gives a person's few images both cards and runs Dream's work and a large batch on one
-// beside text, keeping the resident member while the work waiting finishes before the other loads.
-// A chosen Speed or GPU Use overrides it; a video always gets both.
+// Automatic goes by who asked: a person's work gets both cards whatever its size, even with the
+// one-card member resident, and Dream's gets one, keeping the resident member while
+// its waiting images finish before the other loads. A chosen Speed or GPU Use overrides it; a video
+// always gets both.
 func TestGPUUsePicksAPoolsMember(t *testing.T) {
 	t.Parallel()
-	q := &Queue{view: &fleetView{
+	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	dream := store.Job{Kind: "image", Model: "krea", Origin: "dream"}
+	with := func(job store.Job, kind, speed string) store.Job {
+		job.Kind, job.Speed = kind, speed
+		return job
+	}
+	for name, c := range map[string]struct {
+		job      store.Job
+		use      string
+		resident string
+		waiting  int
+		want     string
+	}{
+		"a person's image":                         {job: own, waiting: 1, want: "krea-fast"},
+		"a person's batch of 40":                   {job: own, waiting: 40, want: "krea-fast"},
+		"a person's, one-card member resident":     {job: own, resident: "krea-1card", waiting: 1, want: "krea-fast"},
+		"a chat's":                                 {job: store.Job{Kind: "image", Model: "krea", Origin: "chat"}, waiting: 1, want: "krea-fast"},
+		"Dream's":                                  {job: dream, waiting: 1, want: "krea-1card"},
+		"Dream's few, two-card member resident":    {job: dream, resident: "krea-fast", waiting: 2, want: "krea-fast"},
+		"Dream's many, two-card member resident":   {job: dream, resident: "krea-fast", waiting: 40, want: "krea-1card"},
+		"Dream's video, one-card member resident":  {job: with(dream, "video", ""), resident: "krea-1card", want: "krea-fast"},
+		"Dream's video":                            {job: with(dream, "video", ""), waiting: 1, want: "krea-fast"},
+		"a person's Side by Side":                  {job: with(own, "image", store.SpeedSide), resident: "krea-fast", waiting: 1, want: "krea-1card"},
+		"Dream's Full Speed":                       {job: with(dream, "image", store.SpeedFull), resident: "krea-1card", waiting: 1, want: "krea-fast"},
+		"a person's under GPU Use Side by Side":    {job: own, use: config.GPUSideBySide, waiting: 1, want: "krea-1card"},
+		"a person's video under Side by Side":      {job: with(own, "video", ""), use: config.GPUSideBySide, waiting: 1, want: "krea-fast"},
+		"Dream's under GPU Use Full Speed":         {job: dream, use: config.GPUFullSpeed, resident: "krea-1card", waiting: 1, want: "krea-fast"},
+		"Full Speed chosen under GPU Use one card": {job: with(own, "image", store.SpeedFull), use: config.GPUSideBySide, waiting: 1, want: "krea-fast"},
+	} {
+		q := &Queue{view: kreaPool(c.resident, ""), gpuUse: c.use}
+		member, side := q.member(c.job, c.waiting, 4)
+		if member != c.want || side != (c.want == "krea-1card") {
+			t.Errorf("%s runs on %q, side by side %v; want %q", name, member, side, c.want)
+		}
+	}
+}
+
+// While a text or speech model holds one card, a person's image runs on the other card alone, unless
+// the one-card member can't make it. Dream's images, videos and a chosen Speed or GPU Use are as they
+// are without one.
+func TestTextHoldingACardMovesAPersonsImages(t *testing.T) {
+	t.Parallel()
+	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	asks := func(s store.JobRequestSummary) store.Job {
+		job := own
+		job.RequestSummary = &s
+		return job
+	}
+	with := func(kind, origin, speed string) store.Job {
+		return store.Job{Kind: kind, Model: "krea", Origin: origin, Speed: speed}
+	}
+	small, large := "1024x1024", "2048x2048"
+	writer := radiance.FleetModel{ID: "writer", TP: 1, State: "resident"}
+	text := func(change func(*radiance.FleetModel)) radiance.FleetModel {
+		m := writer
+		change(&m)
+		return m
+	}
+	for name, c := range map[string]struct {
+		job  store.Job
+		use  string
+		text radiance.FleetModel
+		want string
+	}{
+		"open and idle":              {job: own, text: writer, want: "krea-1card"},
+		"answering":                  {job: own, text: text(func(m *radiance.FleetModel) { m.InFlight = 1 }), want: "krea-1card"},
+		"opening":                    {job: own, text: text(func(m *radiance.FleetModel) { m.State = "loading" }), want: "krea-1card"},
+		"a voice":                    {job: own, text: text(func(m *radiance.FleetModel) { m.ID = "voice" }), want: "krea-1card"},
+		"a listener":                 {job: own, text: text(func(m *radiance.FleetModel) { m.ID = "listener" }), want: "krea-1card"},
+		"not loaded":                 {job: own, text: text(func(m *radiance.FleetModel) { m.State = "cold" }), want: "krea-fast"},
+		"parked":                     {job: own, text: text(func(m *radiance.FleetModel) { m.State = "parked" }), want: "krea-fast"},
+		"across both cards":          {job: own, text: text(func(m *radiance.FleetModel) { m.TP = 2 }), want: "krea-fast"},
+		"on the text server":         {job: own, text: text(func(m *radiance.FleetModel) { m.TextServer = true }), want: "krea-fast"},
+		"only embeddings":            {job: own, text: text(func(m *radiance.FleetModel) { m.ID = "embedder" }), want: "krea-fast"},
+		"only music":                 {job: own, text: text(func(m *radiance.FleetModel) { m.ID = "band" }), want: "krea-fast"},
+		"a request one card takes":   {job: asks(store.JobRequestSummary{Size: &small, References: []int64{1, 2}}), text: writer, want: "krea-1card"},
+		"too large for one card":     {job: asks(store.JobRequestSummary{Size: &large}), text: writer, want: "krea-fast"},
+		"too many pictures":          {job: asks(store.JobRequestSummary{References: []int64{1, 2, 3}}), text: writer, want: "krea-fast"},
+		"LoRAs one card won't apply": {job: asks(store.JobRequestSummary{Loras: []string{"grain:1"}}), text: writer, want: "krea-fast"},
+		"a person's video":           {job: with("video", store.OriginComposer, ""), text: writer, want: "krea-fast"},
+		"a person's Full Speed":      {job: with("image", store.OriginComposer, store.SpeedFull), text: writer, want: "krea-fast"},
+		"GPU Use Full Speed":         {job: own, use: config.GPUFullSpeed, text: writer, want: "krea-fast"},
+		"Dream's image":              {job: with("image", "dream", ""), text: writer, want: "krea-1card"},
+		"Dream's video":              {job: with("video", "dream", ""), text: writer, want: "krea-fast"},
+	} {
+		view := kreaPool("", "")
+		view.fleet.Models[0] = c.text
+		q := &Queue{view: view, gpuUse: c.use}
+		if member, side := q.member(c.job, 40, 4); member != c.want || side != (c.want == "krea-1card") {
+			t.Errorf("%s: runs on %q, side by side %v; want %q", name, member, side, c.want)
+		}
+	}
+	// Dream's few stay on the two-card member already resident, beside text or not.
+	q := &Queue{view: kreaPool("krea-fast", "writer")}
+	if member, _ := q.member(with("image", "dream", ""), 2, 4); member != "krea-fast" {
+		t.Errorf("Dream's few run on %q beside text, want the resident krea-fast", member)
+	}
+}
+
+// kreaHeld is a held provider over kreaPool, whose text model text says is loaded or not.
+type kreaHeld struct {
+	residentHeld
+	text *atomic.Bool
+}
+
+func (h kreaHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+	view := kreaPool("", map[bool]string{true: "writer"}[h.text.Load()])
+	return view.fleet, view.cards, nil
+}
+
+// Each image of a person's batch goes by whether text holds a card as it starts: the first after the
+// card frees up gets both again, and Activity says the same of those waiting.
+func TestABatchTakesBothCardsOnceTextLeaves(t *testing.T) {
+	t.Parallel()
+	f := newAffinityFixture(t)
+	held := kreaHeld{f.provider, &atomic.Bool{}}
+	f.q.providers["image"], f.q.providers["video"] = held, held
+	held.text.Store(true)
+	f.q.readFleet(t.Context())
+	batch := make([]store.Job, 4)
+	for i := range batch {
+		batch[i] = store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)}
+	}
+	if err := f.q.AdmitBatch(t.Context(), f.account, batch, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, text := range []bool{true, false, false, true} {
+		select {
+		case job := <-f.provider.started:
+			if want := map[bool]string{true: "krea-1card", false: "krea-fast"}[text]; job.Member != want || job.SideBySide != text {
+				t.Fatalf("image %d, text loaded %v, runs on %q, side by side %v; want %q", i+1, text, job.Member, job.SideBySide, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("image %d didn't start", i+1)
+		}
+		if i == len(batch)-1 {
+			break
+		}
+		next := []bool{false, false, true}[i]
+		held.text.Store(next)
+		f.q.readFleet(t.Context())
+		waiting, err := f.q.db.Waiting(t.Context(), f.account.ID)
+		if err != nil || len(waiting) != len(batch)-1-i {
+			t.Fatalf("%d images wait after image %d started: %v", len(waiting), i+1, err)
+		}
+		f.q.Annotate(t.Context(), waiting)
+		if waiting[0].SideBySide != next {
+			t.Errorf("with text loaded %v, the next image shows side by side %v", next, waiting[0].SideBySide)
+		}
+		f.provider.finish <- struct{}{}
+	}
+}
+
+// kreaPool is a fleet with a text model and a pool of a one-card and a two-card member, open naming
+// those loaded.
+func kreaPool(open ...string) *fleetView {
+	view := &fleetView{
 		fleet: radiance.Fleet{Models: []radiance.FleetModel{
+			{ID: "writer", TP: 1, State: "cold"},
 			{ID: "krea-1card", TP: 1, State: "cold", LoadSeconds: 15},
 			{ID: "krea-fast", TP: 2, State: "cold", LoadSeconds: 15},
 		}},
-		cards: map[string]radiance.Model{"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1card", "krea-fast"}}},
-		at:    time.Now(),
-	}, gpuUse: config.GPUAutomatic}
-	pick := func(job store.Job, images, waiting int) string {
-		t.Helper()
-		member, _ := q.member(job, images, waiting, 4)
-		return member
-	}
-	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
-	if got := pick(own, 2, 2); got != "krea-fast" {
-		t.Errorf("a person's two images run on %q", got)
-	}
-	if got := pick(own, 40, 40); got != "krea-1card" {
-		t.Errorf("a batch of 40 runs on %q", got)
-	}
-	if got := pick(store.Job{Kind: "image", Model: "krea", Origin: "dream"}, 1, 1); got != "krea-1card" {
-		t.Errorf("Dream's image runs on %q", got)
-	}
-	// Resident, the one-card member finishes two images before the two-card one would load.
-	q.view.fleet.Models[0].State = "resident"
-	if got := pick(own, 2, 2); got != "krea-1card" {
-		t.Errorf("with the one-card member resident, two images run on %q", got)
-	}
-	full := own
-	full.Speed = store.SpeedFull
-	if got := pick(full, 2, 2); got != "krea-fast" {
-		t.Errorf("Full Speed runs on %q", got)
-	}
-	q.gpuUse = config.GPUSideBySide
-	if got := pick(store.Job{Kind: "image", Model: "krea"}, 1, 1); got != "krea-1card" {
-		t.Errorf("GPU Use Side by Side runs on %q", got)
-	}
-	if side := q.sideBySide(store.Job{Kind: "video", Model: "krea"}, 1); side {
-		t.Error("a video runs side by side")
-	}
-}
-
-func TestPlaceLargeBatchNonPoolAndAnnotateBatch(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	a, err := db.Account(ctx, "owner", "Owner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	batchJobs := make([]store.Job, largeBatch)
-	for i := range batchJobs {
-		batchJobs[i] = store.Job{AccountID: a.ID, Kind: "image", Model: "solo", Origin: store.OriginComposer, Request: []byte(`{"prompt":"gum"}`)}
-	}
-	large, err := db.CreateJobBatch(ctx, batchJobs, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	small, err := db.CreateJobBatch(ctx, []store.Job{
-		{AccountID: a.ID, Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"gum"}`)},
-	}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	poolBatchJobs := make([]store.Job, largeBatch)
-	for i := range poolBatchJobs {
-		poolBatchJobs[i] = store.Job{AccountID: a.ID, Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"gum"}`)}
-	}
-	poolLarge, err := db.CreateJobBatch(ctx, poolBatchJobs, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := &Queue{
-		ctx: ctx,
-		db:  db,
-		view: &fleetView{
-			fleet: radiance.Fleet{Models: []radiance.FleetModel{
-				{ID: "solo", TP: 1, State: "resident"},
-				{ID: "krea-1card", TP: 1, State: "cold"},
-				{ID: "krea-fast", TP: 2, State: "cold"},
-			}},
-			cards: map[string]radiance.Model{
-				"solo": {ID: "solo"},
-				"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1card", "krea-fast"}},
-			},
-			at: time.Now(),
+		cards: map[string]radiance.Model{
+			"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1card", "krea-fast"}},
+			"krea-1card": {ID: "krea-1card", Card: []byte(`{"capabilities":{"image_generation":true}}`),
+				Capabilities: radiance.Capabilities{Image: true, ImageEdit: true, ImageMaxRefs: 2, ImageMaxPixels: 1024 * 1024, LoRAs: new(bool)}},
+			"writer":   {ID: "writer", Capabilities: radiance.Capabilities{Chat: true}},
+			"listener": {ID: "listener", Capabilities: radiance.Capabilities{AudioInput: true}},
+			"voice":    {ID: "voice", Capabilities: radiance.Capabilities{AudioCapabilities: radiance.AudioCapabilities{Audio: true, AudioKind: "speech"}}},
+			"band":     {ID: "band", Capabilities: radiance.Capabilities{AudioCapabilities: radiance.AudioCapabilities{Audio: true, AudioKind: "music"}}},
+			"embedder": {ID: "embedder", Capabilities: radiance.Capabilities{Embedding: true}},
 		},
-		gpuUse: config.GPUAutomatic,
+		at: time.Now(),
 	}
-	if _, side := q.place(large[0]); !side {
-		t.Fatal("a non-pool large batch under Automatic should set side = true")
+	for i, m := range view.fleet.Models {
+		if slices.Contains(open, m.ID) {
+			view.fleet.Models[i].State = "resident"
+		}
 	}
-	if _, side := q.place(small[0]); side {
-		t.Fatal("a single image under Automatic should not set side = true")
-	}
-	listed := []store.Job{small[0], poolLarge[0]}
-	q.Annotate(ctx, listed)
-	if listed[0].SideBySide {
-		t.Fatal("Annotate marked a single queued image SideBySide")
-	}
-	if !listed[1].SideBySide {
-		t.Fatal("Annotate should mark a queued large batch SideBySide")
-	}
+	return view
 }
 
-// Activity says a waiting job runs side by side exactly when the member it would run on does, here
-// the resident one-card member, as the two-card one takes longer to load than one image to make.
+// What Activity says of a waiting job is where it would run. A person's batch stays on both cards to
+// its last image, though the one-card member is resident.
 func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -141,27 +218,50 @@ func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, err := db.CreateJobBatch(ctx, []store.Job{
-		{AccountID: a.ID, Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"gum"}`)},
-	}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
+	batch := func(origin string, n int) []store.Job {
+		jobs := make([]store.Job, n)
+		for i := range jobs {
+			jobs[i] = store.Job{AccountID: a.ID, Kind: "image", Model: "krea", Origin: origin, Request: []byte(`{"prompt":"gum"}`)}
+		}
+		jobs, err := db.CreateJobBatch(ctx, jobs, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jobs
 	}
-	q := &Queue{ctx: ctx, db: db, gpuUse: config.GPUAutomatic, view: &fleetView{
-		fleet: radiance.Fleet{Models: []radiance.FleetModel{
-			{ID: "krea-1card", TP: 1, State: "resident"},
-			{ID: "krea-fast", TP: 2, State: "cold", LoadSeconds: 60},
-		}},
-		cards: map[string]radiance.Model{"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1card", "krea-fast"}}},
-		at:    time.Now(),
-	}}
-	placed, side := q.place(jobs[0])
-	if placed.Member != "krea-1card" || !side {
-		t.Fatalf("one image runs on %q, side by side %v; want the resident one-card member", placed.Member, side)
+	q := &Queue{ctx: ctx, db: db, gpuUse: config.GPUAutomatic, view: kreaPool("krea-1card")}
+	for origin, want := range map[string]string{store.OriginComposer: "krea-fast", "dream": "krea-1card"} {
+		jobs := batch(origin, 12)
+		q.Annotate(ctx, jobs)
+		for i, job := range jobs {
+			placed, side := q.place(job)
+			if placed.Member != want || side != (want == "krea-1card") || job.SideBySide != side {
+				t.Fatalf("%s image %d runs on %q, side by side %v, shown as %v; want %q", origin, i+1, placed.Member, side, job.SideBySide, want)
+			}
+			if err := db.Write(ctx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, "UPDATE jobs SET status='done' WHERE id=?", job.ID)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	q.Annotate(ctx, jobs)
-	if !jobs[0].SideBySide {
-		t.Fatal("Activity isn't told the image runs side by side")
+}
+
+// Text keeps to one card while images run beside it, as Dream's do and a person's while text holds a
+// card, and otherwise leaves the member to Radiance.
+func TestTextTakesOneCardBesideImagesOnTheOther(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ origin, open, want string }{
+		{store.OriginComposer, "", "krea"},
+		{store.OriginComposer, "writer", "krea-1card"},
+		{"dream", "", "krea-1card"},
+	} {
+		q := &Queue{view: kreaPool(c.open), gpuUse: config.GPUAutomatic, placed: time.Now()}
+		_, q.side = q.member(store.Job{Kind: "image", Model: "krea", Origin: c.origin}, 1, typicalImage)
+		if got := q.textMember(t.Context(), "krea"); got != c.want {
+			t.Errorf("beside a %s image with %q open, text asks for %q, want %q", c.origin, c.open, got, c.want)
+		}
 	}
 }
 
@@ -232,7 +332,8 @@ func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
 	if len(stub.loaded) != 0 {
 		t.Fatalf("preloaded while another model was in flight: %q", <-stub.loaded)
 	}
-	// Idle server: Preload resolves pool "krea" to a fitting concrete member and honours cooldown.
+	// Idle server: Preload loads the member a person's image will name, though the one-card one fits
+	// free memory, and honours cooldown.
 	stub.fleetVal.Models[2].InFlight = 0
 	q.fleetDirty = true
 	q.Preload(t.Context(), "krea")
@@ -240,12 +341,20 @@ func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
 	if len(stub.loaded) != 1 {
 		t.Fatalf("expected 1 preload call, got %d", len(stub.loaded))
 	}
-	if got := <-stub.loaded; got != "krea-1" {
-		t.Fatalf("preloaded %q, want concrete member krea-1", got)
+	if got := <-stub.loaded; got != "krea-2" {
+		t.Fatalf("preloaded %q for a person, want both cards' krea-2", got)
 	}
 	q.Preload(t.Context(), "krea")
 	q.wg.Wait()
 	if len(stub.loaded) != 0 {
 		t.Fatalf("expected cooldown to suppress repeat preload")
+	}
+	q.Preload(radiance.WithBackground(t.Context()), "krea")
+	q.wg.Wait()
+	if len(stub.loaded) != 1 {
+		t.Fatalf("expected 1 preload call for background work, got %d", len(stub.loaded))
+	}
+	if got := <-stub.loaded; got != "krea-1" {
+		t.Fatalf("preloaded %q for background work, want one card's krea-1", got)
 	}
 }

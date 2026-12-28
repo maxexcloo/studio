@@ -9,6 +9,12 @@
 // automatically, whatever its origin, except a comparison's side, which keeps its model (Dream
 // withdraws the pair). A prompt a local model refuses, a missing source or an invalid request never
 // retries.
+//
+// Automatic GPU Use goes by who asked for the work. A person's images run across both cards, except
+// while a text or speech model, Studio's or another app's, holds one: each image starting then runs
+// on the other card alone, at once, rather than push that model out, and the next one after it
+// leaves gets both again. Background work runs on one card. Videos, and images the one-card model can't make,
+// always get both, and a chosen Speed or GPU Use wins.
 package queue
 
 import (

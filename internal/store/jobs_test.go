@@ -315,7 +315,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	}
 }
 
-func TestJobHotPathIndexesAndGroupImages(t *testing.T) {
+func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "studio.sqlite")
@@ -406,12 +406,12 @@ func TestJobHotPathIndexesAndGroupImages(t *testing.T) {
 		}
 	}
 
-	counts, err := db.GroupImages(ctx, a.ID, []int64{10, 20, 999})
+	counts, err := db.GroupWaiting(ctx, a.ID, []int64{10, 20, 999})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !maps.Equal(counts, map[int64]GroupCount{10: {All: 5, Waiting: 5}, 20: {All: 4}}) {
-		t.Fatalf("GroupImages = %v, want 5 waiting in group 10 and 4 running in 20", counts)
+	if !maps.Equal(counts, map[int64]int{10: 5}) {
+		t.Fatalf("GroupWaiting = %v, want 5 waiting in group 10 alone", counts)
 	}
 }
 
