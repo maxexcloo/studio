@@ -86,7 +86,7 @@ struct DiscardsView: View {
         item: discard.item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(discard.id) },
         note: titled ? TileNote(title: discard.item.title) : nil, badges: preferences?.tileBadges != .never, whole: whole)
         .equatable()
-        .overlay(alignment: .top) {
+        .overlay(alignment: accepts(side) ? .topLeading : .top) {
           if let reason = discard.reason {
             Text(reason.title).font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3)
               .background(.black.opacity(0.55), in: .capsule).padding(6)
@@ -94,6 +94,16 @@ struct DiscardsView: View {
         }
     }
     .buttonStyle(.plain)
+    .overlay(alignment: .topTrailing) {
+      if accepts(side) {
+        Button("Accept \(discard.item.label)", systemImage: "checkmark") { accept([discard.id]) }
+          .labelStyle(.iconOnly).font(.subheadline.bold()).foregroundStyle(.white)
+          .frame(width: 32, height: 32).background(.black.opacity(0.55), in: .circle)
+          .frame(width: 44, height: 44).contentShape(.rect)
+          .buttonStyle(.plain)
+          .help("Accept")
+      }
+    }
     .opensViewer(discard.id, in: space)
     .contextMenu {
       Button("Accept", systemImage: "checkmark") { accept([discard.id]) }
@@ -101,6 +111,9 @@ struct DiscardsView: View {
     }
     .accessibilityHint(discard.reason?.title ?? "")
   }
+
+  /// Whether a tile has room for its own Accept; smaller ones are accepted by selecting them.
+  private func accepts(_ side: Double) -> Bool { selection == nil && side >= 140 }
 
   /// The items about one, as many as the viewer opens among.
   private func around(_ id: Int) -> [Int] {
