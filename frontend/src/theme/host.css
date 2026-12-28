@@ -60,7 +60,7 @@
   position: relative;
   top: 0;
 }
-:root[data-hosted] .browse > header[data-host-row] {
+:root[data-hosted][data-phone] .browse > header[data-host-row] {
   padding-top: var(--app-top);
 }
 /* iOS keeps its own selection and callouts for text; a hold on anything else is the app's. */
