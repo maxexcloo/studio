@@ -177,6 +177,34 @@ private struct Cancels: ViewModifier {
   }
 #endif
 
+// MARK: Selecting
+
+/// The bar while rows or tiles are chosen: Select All first, how many between, and Done last.
+struct SelectionToolbar: ToolbarContent {
+  /// What is chosen, in the plural.
+  let things: String
+  let count: Int
+  /// Whether everything is chosen.
+  let all: Bool
+  let selectAll: () -> Void
+  let selectNone: () -> Void
+  let done: () -> Void
+
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .cancellationAction) {
+      Button(all ? "Select None" : "Select All") { all ? selectNone() : selectAll() }
+    }
+    ToolbarItem(placement: .principal) {
+      Text(count == 0 ? "Select \(things)" : "\(count) Selected")
+        .font(.headline)
+        .monospacedDigit()
+        .contentTransition(.numericText())
+        .moves(with: count)
+    }
+    ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) }
+  }
+}
+
 // MARK: Nothing to show
 
 /// A list with nothing in it yet: what it lacks, a line on it, and one way to begin.

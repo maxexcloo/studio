@@ -82,7 +82,7 @@ extension Session {
     let parts = (link.scheme == "studio" ? [link.host() ?? ""] : []) + link.pathComponents.filter { $0 != "/" }
     if parts.first == "create" {
       // `/create/12` works from an item.
-      router.sheet = .composer(parts.dropFirst().first.flatMap(Int.init).map(ComposerStart.recreate) ?? .blank)
+      router.sheet = .composer(parts.dropFirst().first.flatMap(Int.init).map { .recreate($0) } ?? .blank)
     } else if parts.first == "activity" {
       router.sheet = .activity
     } else if let job = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "job" })?.value.flatMap(Int.init) {

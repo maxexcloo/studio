@@ -37,6 +37,8 @@ struct MaskEditor: View {
   @State private var picture: CGImage?
   @State private var marks: [Mark] = []
   @State private var undone: [Mark] = []
+  /// How many marks it opened with: one where the draft already had a mask.
+  @State private var before = 0
   @State private var painting: Stroke?
   @State private var brush = 0.08
   @State private var tool = Tool.paint
@@ -79,7 +81,8 @@ struct MaskEditor: View {
           #if os(iOS)
             .gesture(
               TwoFingerPan { by in
-                (panning, painting, idle) = (true, nil, true)
+                halt()
+                panning = true
                 pan(by, size)
               } ended: {
                 panning = false
@@ -124,9 +127,12 @@ struct MaskEditor: View {
         Button("Redo", systemImage: "arrow.uturn.forward") { if let last = undone.popLast() { marks.append(last) } }
           .disabled(undone.isEmpty)
           .keyboardShortcut("z", modifiers: [.command, .shift])
-        Button("Done", role: .confirm) { finish() }.disabled(marks.isEmpty)
       }
+      ToolbarItem(placement: .confirmationAction) { Button("Use Mask") { finish() }.disabled(marks.isEmpty) }
     }
+    // Cancel stands where Back would, which would drop what was painted without asking.
+    .navigationBarBackButtonHidden()
+    .cancels(unsaved: marks.count != before || !undone.isEmpty)
     #if os(iOS)
       // Pencil's own shortcuts change tool, unless they are turned off in Settings.
       .onPencilDoubleTap { _ in if doubleTap != .ignore { tool = tool == .erase ? .paint : .erase } }
@@ -136,6 +142,19 @@ struct MaskEditor: View {
       keyed = true
       await load()
     }
+  }
+
+  /// Two fingers move the picture. What one painted as the second came down was only on its way there, but more is kept.
+  private func halt() {
+    if painting?.points.count ?? 0 > 8 { keep() } else { painting = nil }
+    idle = true
+  }
+
+  private func keep() {
+    guard let painting else { return }
+    marks.append(.stroke(painting))
+    self.painting = nil
+    undone = []
   }
 
   private var painted: Bool { if case .cleared? = marks.last { false } else { !marks.isEmpty } }
@@ -175,7 +194,8 @@ struct MaskEditor: View {
   private func pinch(_ size: CGSize, in space: CGSize) -> some Gesture {
     MagnifyGesture()
       .onChanged { value in
-        (pinching, painting, idle) = (true, nil, true)
+        halt()
+        pinching = true
         let by = min(max(zoom * value.magnification / pinched, 1), 8) / zoom
         pinched = value.magnification
         let at = CGPoint(x: value.startLocation.x - space.width / 2, y: value.startLocation.y - space.height / 2)
@@ -187,9 +207,9 @@ struct MaskEditor: View {
   private var controls: some View {
     VStack(spacing: 14) {
       HStack {
-        Image(systemName: "circle.fill").font(.system(size: 6))
+        Image(systemName: "circle.fill").imageScale(.small).font(.caption2)
         Slider(value: $brush, in: 0.02...0.25) { Text("Brush Size") }.labelsHidden()
-        Image(systemName: "circle.fill").font(.system(size: 18))
+        Image(systemName: "circle.fill").font(.title3)
       }
       .foregroundStyle(.secondary)
       HStack {
@@ -232,10 +252,7 @@ struct MaskEditor: View {
         if painting == nil { painting = Stroke(points: [point], width: brush / zoom, erases: tool == .erase) } else { painting!.points.append(point) }
       }
       .onEnded { _ in
-        guard let painting else { return }
-        marks.append(.stroke(painting))
-        self.painting = nil
-        undone = []
+        keep()
       }
   }
 
@@ -272,7 +289,7 @@ struct MaskEditor: View {
     await session.perform {
       let item = try await session.send(API.getMedia(id: id))
       self.item = item
-      if marks.isEmpty, let kept = composer.draft.mask, let mask = Self.image(kept) { marks = [.whole(mask)] }
+      if marks.isEmpty, let held = composer.draft.mask, let mask = Self.image(held) { (marks, before) = ([.whole(mask)], 1) }
       picture = try await session.account.images.image(
         ImageRequest(media: id, .display, pixels: CGSize(width: 1600, height: 1600), fill: false))
     }

@@ -174,9 +174,9 @@ enum ComposerStart: Hashable {
   case draft(GalleryQuery.Kind, Draft)
   /// An item to edit or animate, with what was said of it elsewhere.
   case animate(Int, saying: String = ""), edit(Int, saying: String = "")
-  case recreate(Int), reference(Int)
+  case recreate(Int, saying: String = ""), reference(Int, saying: String = "")
   /// An item's picture, opened on painting its mask.
-  case mask(Int)
+  case mask(Int, saying: String = "")
   /// An item's LoRAs, put in the draft as it is.
   case loras(Int)
   case character(StoreCharacter)

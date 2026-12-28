@@ -215,6 +215,28 @@ final class ChatStore {
 
   // MARK: Projects
 
+  /// Whether chats can keep to a Dream project.
+  var keepsProjects: Bool { session.has(plugin: "dream") }
+
+  func attach(_ chat: String, to project: DreamProject) {
+    projects.removeAll { $0.id == project.id }
+    projects.append(project)
+    attach(chat, to: project.id)
+  }
+
+  /// A new project's brief from what was asked for in a chat, its latest requests first.
+  func brief(of chat: String) async throws -> String {
+    let page = try await session.send(API.getChatConversations(id: chat))
+    let asked = page.messages.filter { $0.role == "user" }.compactMap(\.content).filter { !$0.isEmpty }
+    let instructions = page.conversation.instructions ?? ""
+    return try await session.write(
+      "brief",
+      from: [
+        "Carry on this chat: \(page.conversation.title)", instructions.isEmpty ? "" : "Its instructions: \(instructions)",
+        "What was asked for, latest first:\n" + asked.reversed().map { "- \($0.prefix(1000))" }.joined(separator: "\n"),
+      ].filter { !$0.isEmpty }.joined(separator: "\n\n"))
+  }
+
   func attach(_ chat: String, to project: Int?) {
     let before = attached[chat]
     attached[chat] = project

@@ -26,7 +26,9 @@ struct ChangeView: View {
       var items: [StoreMedia] = []
       let read = await session.perform { for id in ids { items.append(try await session.send(API.getMedia(id: id))) } }
       guard read, !items.isEmpty else { return dismiss() }
-      changing = Changing(items: items, mode: mode, session: session)
+      let made = Changing(items: items, mode: mode, session: session)
+      made.words = session.composer.saying[ids] ?? ""
+      changing = made
     }
     .drawer()
     #if os(macOS)
@@ -45,6 +47,8 @@ private struct ChangeForm: View {
   @State private var reviewing = false
   @State private var guiding = false
   @State private var guide = ""
+  /// The run being checked is of the words typed, rather than a suggestion or a template.
+  @State private var own = false
 
   var body: some View {
     let words = changing.words.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,7 +62,7 @@ private struct ChangeForm: View {
       if changing.alone {
         elsewhere
       } else if changing.mode == .edit, changing.kind == "image", changing.items.count <= 8 {
-        Section { row("Edit Together in Composer", "square.stack") { open(together) } }
+        Section { row("Edit Together in Create", "square.stack") { open(together) } }
       }
     }
     .formStyle(.grouped)
@@ -68,7 +72,7 @@ private struct ChangeForm: View {
       if changing.changes {
         HStack(spacing: 12) {
           if changing.alone {
-            Button { open(start) } label: { Text("Open in Composer").frame(maxWidth: .infinity) }.buttonStyle(.glass)
+            Button { open(start) } label: { Text("Open in Create").frame(maxWidth: .infinity) }.buttonStyle(.glass)
           }
           Button { run(.words(words)) } label: {
             Text(changing.mode.title(for: changing.kind)).frame(maxWidth: .infinity)
@@ -99,7 +103,12 @@ private struct ChangeForm: View {
         }
       }
     }
-    .navigationDestination(isPresented: $reviewing) { RewriteView(changing: changing, done: dismiss.callAsFunction) }
+    .navigationDestination(isPresented: $reviewing) { RewriteView(changing: changing) {
+        if own { forget() }
+        dismiss()
+      } }
+    // Typed words outlast the sheet, until they are run or taken into Create.
+    .onChange(of: changing.words) { session.composer.saying[items] = changing.words }
     .onChange(of: reviewing) { if !reviewing { changing.stop() } }
     // With nothing written, it goes back to the words asked with.
     .onChange(of: changing.proposing) { if !changing.proposing, changing.proposals.isEmpty { reviewing = false } }
@@ -208,7 +217,7 @@ private struct ChangeForm: View {
     if changing.mode == .edit {
       Section {
         if item.kind == "image", changing.editors.contains(where: { $0.caps.inpaint == true && $0.runs }) {
-          row("Paint Mask…", "paintbrush.pointed") { open(.mask(item.id)) }
+          row("Paint Mask…", "paintbrush.pointed") { open(.mask(item.id, saying: changing.words)) }
         }
         if item.kind == "image", !item.prompt.isEmpty {
           row("Continue in Iterate", "arrow.trianglehead.2.clockwise") {
@@ -216,8 +225,8 @@ private struct ChangeForm: View {
             router.open(.trail(Trail.fresh(from: item.id)))
           }
         }
-        row("Reference in Composer", "photo.badge.plus") { open(.reference(item.id)) }
-        if !changing.changes { row("Open in Composer", "sparkles") { open(start) } }
+        row("Reference in Create", "photo.badge.plus") { open(.reference(item.id, saying: changing.words)) }
+        if !changing.changes { row("Open in Create", "sparkles") { open(start) } }
       }
     } else if changing.mode == .recreate {
       Section {
@@ -227,8 +236,8 @@ private struct ChangeForm: View {
           }
         }
         if !item.model.isEmpty { SaveRecipeButton(item: item) }
-        if !item.settings.loras.isEmpty { row("Use LoRAs in Composer", "square.stack.3d.up") { open(.loras(item.id)) } }
-        if !changing.changes, item.kind != "audio" || !item.prompt.isEmpty { row("Open in Composer", "sparkles") { open(start) } }
+        if !item.settings.loras.isEmpty { row("Use LoRAs in Create", "square.stack.3d.up") { open(.loras(item.id)) } }
+        if !changing.changes, item.kind != "audio" || !item.prompt.isEmpty { row("Open in Create", "sparkles") { open(start) } }
       }
     }
   }
@@ -243,7 +252,7 @@ private struct ChangeForm: View {
     return switch changing.mode {
     case .edit: .edit(id, saying: changing.words)
     case .animate: .animate(id, saying: changing.words)
-    case .recreate: .recreate(id)
+    case .recreate: .recreate(id, saying: changing.words)
     }
   }
 
@@ -255,11 +264,18 @@ private struct ChangeForm: View {
     return .draft(.image, draft)
   }
 
+  private var items: [Int] { changing.items.map(\.id) }
+
+  private func forget() { session.composer.saying[items] = nil }
+
   private func open(_ start: ComposerStart) { router.sheet = .composer(start) }
 
   private func run(_ ask: Changing.Ask) {
     writing = false
-    if changing.run(ask) { dismiss() } else { reviewing = true }
+    own = ask == .words(changing.words.trimmed)
+    guard changing.run(ask) else { return reviewing = true }
+    if own { forget() }
+    dismiss()
   }
 }
 
@@ -484,7 +500,6 @@ private struct ModelChooser: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button(count > 1 ? "Run on \(count)" : "Run") {
             dismiss()
@@ -493,6 +508,7 @@ private struct ModelChooser: View {
           .disabled(count == 0)
         }
       }
+      .cancels(unsaved: false)
     }
     #if os(macOS)
       .frame(width: 380, height: 460)

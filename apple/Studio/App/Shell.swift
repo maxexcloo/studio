@@ -51,7 +51,7 @@ struct Shell: View {
       if !narrow {
         ForEach(Place.making.filter(session.has)) { place in
           Tab(place.title, systemImage: place.symbol, value: place) {
-            PlaceView(place: place).task { router.showed(place) }
+            Group { if place == .iterate { IteratePlace() } else { PlaceView(place: place) } }.task { router.showed(place) }
               #if os(iOS)
                 .toolbarVisibility(router.coversTabs(in: place, beside: true) ? .hidden : .automatic, for: .tabBar)
               #endif

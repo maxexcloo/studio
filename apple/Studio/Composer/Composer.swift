@@ -251,6 +251,11 @@ final class Composer {
     return nil
   }
 
+  /// What Change Prompt has been asked for so far.
+  var wanted = ""
+  /// Words typed to change items, by the items, until they are used.
+  @ObservationIgnored var saying: [[Int]: String] = [:]
+
   // MARK: Opening from elsewhere
 
   func open(_ start: ComposerStart) async {
@@ -259,10 +264,14 @@ final class Composer {
     case .draft(let kind, let draft): replace(with: draft, in: kind, why: Self.taken)
     case .animate(let id, let words): await open(id) { try await self.animate($0, saying: words) }
     case .edit(let id, let words): await open(id) { try await self.edit($0, saying: words) }
-    case .mask(let id): await open(id) { try await self.edit($0, saying: "") }
+    case .mask(let id, let words): await open(id) { try await self.edit($0, saying: words) }
     case .loras(let id): await open(id) { self.takeLoras(of: $0) }
-    case .recreate(let id): await open(id) { self.recreate($0) }
-    case .reference(let id): await open(id) { try await self.refer(to: $0) }
+    case .recreate(let id, let words):
+      wanted = words
+      await open(id) { self.recreate($0) }
+    case .reference(let id, let words):
+      await open(id) { try await self.refer(to: $0) }
+      if draft.prompt.trimmed.isEmpty, !words.isEmpty { draft.prompt = words }
     case .character(let character):
       await ready()
       kind = .image

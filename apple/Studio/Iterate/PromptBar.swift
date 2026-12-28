@@ -36,9 +36,17 @@ struct PromptBar: View {
     return first || store.mode == .editing ? "Describe an image…" : "Describe a change…"
   }
 
+  /// Why nothing typed can be sent yet.
+  private var blocker: String? {
+    guard let model else { return catalogue.loaded ? "No model makes images here." : "Loading models…" }
+    if !model.runs { return "\(model.name) \(model.status == .failed ? "failed to start" : "is offline")." }
+    if waits, store.mode == .change { return "Wait for the last change to be written." }
+    return store.next.uploads > 0 ? "Wait for the reference upload to finish." : nil
+  }
+
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   private var ready: Bool {
-    model?.runs == true && !(waits && store.mode == .change) && store.next.uploads == 0 && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    blocker == nil && (varying != nil || !store.draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
   }
 
   var body: some View {
@@ -47,8 +55,8 @@ struct PromptBar: View {
       if let failure = store.failure {
         Text(failure).font(.footnote).foregroundStyle(.red).padding(.horizontal, 4)
       }
-      if waits, store.mode == .change, !store.draft.prompt.isEmpty {
-        Text("Wait for the last change to be written.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+      if let blocker, !store.draft.prompt.isEmpty || varying != nil {
+        Text(blocker).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
       }
       if store.mode != .change {
         HStack(spacing: 6) {
@@ -75,7 +83,8 @@ struct PromptBar: View {
         .textFieldStyle(.plain)
         .lineLimit(1...6)
         .focused($typing)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 6)
+        .padding(.top, 4)
         .accessibilityIdentifier("change")
         .onKeyPress(.escape) {
           guard store.mode != .change else { return .ignored }
@@ -97,8 +106,7 @@ struct PromptBar: View {
           .disabled(!ready)
       }
     }
-    .padding(12)
-    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    .boxed()
     .frame(maxWidth: 760)
     .padding(.horizontal, 12)
     .padding(.bottom, 8)

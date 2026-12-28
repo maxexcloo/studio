@@ -25,9 +25,11 @@ struct SettingsView: View {
           .accessibilityElement(children: .combine)
         }
       }
-      Section {
-        ForEach(rows, id: \.title) { row in
-          NavigationLink(value: row.route) { Label(row.title, systemImage: row.symbol) }
+      ForEach(session.settings(keyboard: keyboard), id: \.title) { section in
+        Section(section.title) {
+          ForEach(section.rows, id: \.title) { row in
+            NavigationLink(value: row.route) { Label(row.title, systemImage: row.symbol) }
+          }
         }
       }
       if session.administrator {
@@ -42,7 +44,7 @@ struct SettingsView: View {
       }
       Section {
         LabeledContent("Studio", value: session.me?.version ?? "")
-        LabeledContent("App", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        LabeledContent("App", value: Self.version)
       }
       Section {
         // An account of a Studio without sign-in has nothing to sign out of but this address.
@@ -57,16 +59,25 @@ struct SettingsView: View {
     }
   }
 
-  private var rows: [(title: String, symbol: String, route: Route)] {
-    var rows = SettingsPage.allCases.filter { $0 != .account && $0 != .stats && ($0 != .shortcuts || keyboard) }
-      .map { (title: $0.title, symbol: $0.symbol, route: Route.settingsPage($0)) }
-    rows.append(("Characters", "person.crop.rectangle.stack", .characters))
-    rows.append(("Share Links", "link", .shares))
-    if session.notifications.offered { rows.append(("Notifications", "bell.badge", .notifications)) }
-    rows.append(("Dream", "moon.stars", .dreamSettings))
-    rows.append(("Taste", "heart.text.square", .taste))
-    rows.sort { $0.title < $1.title }
-    rows.append((SettingsPage.stats.title, SettingsPage.stats.symbol, .settingsPage(.stats)))
-    return rows.filter { session.offers($0.route) }
+  static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+}
+
+extension Session {
+  typealias SettingsRow = (title: String, symbol: String, route: Route)
+
+  /// The pages of Settings this Studio has, by section.
+  func settings(keyboard: Bool) -> [(title: String, rows: [SettingsRow])] {
+    func page(_ page: SettingsPage) -> SettingsRow { (page.title, page.symbol, .settingsPage(page)) }
+    var app = [page(.appearance)]
+    if notifications.offered { app.append(("Notifications", "bell.badge", .notifications)) }
+    app.append(page(.device))
+    if keyboard { app.append(page(.shortcuts)) }
+    let all: [(title: String, rows: [SettingsRow])] = [
+      ("Creating", [page(.prompts), page(.models), page(.chat), ("Dream", "moon.stars", .dreamSettings), ("Taste", "heart.text.square", .taste)]),
+      ("App", app),
+      ("Your Library", [("Characters", "person.crop.rectangle.stack", .characters), ("Share Links", "link", .shares), page(.stats)]),
+      ("Connections", [page(.connections), page(.mcp)]),
+    ]
+    return all.map { ($0.title, $0.rows.filter { offers($0.route) }) }.filter { !$0.rows.isEmpty }
   }
 }

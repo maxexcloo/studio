@@ -55,37 +55,56 @@ private struct LoraRow: View {
 
   private static let usual = -2.0...2.0
 
+  @State private var unfolded = false
+
   var body: some View {
     let info = session.catalogue.loras[lora.name]
     let fits = session.catalogue.known(for: model).map { $0.contains(lora.name) } ?? true
+    let name = info?.name ?? lora.name
     VStack(alignment: .leading, spacing: 6) {
-      Toggle(isOn: $lora.enabled) {
-        Text(info?.name ?? lora.name)
-        if !fits { Text("Doesn't fit this model, so it waits.") } else if let summary = info?.summary, !summary.isEmpty { Text(summary).lineLimit(2) }
+      HStack(spacing: 4) {
+        Button("Details of \(name)", systemImage: "chevron.right") { withMotion { unfolded.toggle() } }
+          .labelStyle(.iconOnly)
+          .font(.footnote.weight(.semibold))
+          .rotationEffect(.degrees(unfolded ? 90 : 0))
+          .hitArea()
+          .buttonStyle(.borderless)
+          .accessibilityValue(unfolded ? "Expanded" : "Collapsed")
+        Toggle(name, isOn: $lora.enabled).disabled(!lora.enabled && full)
       }
-      .disabled(!lora.enabled && full)
-      if lora.enabled, fits {
+      if !fits {
+        Text("Doesn't fit this model, so it waits.").font(.footnote).foregroundStyle(.secondary)
+      } else if lora.enabled {
         strength(info)
-        if let words = info?.triggers, !words.isEmpty, info?.slider == nil { triggers(words) }
         if info != nil, info?.range == nil, info?.slider == nil, !(0...1.5).contains(lora.strength) {
           Text("Strengths outside 0–1.5 often break the picture.").font(.footnote).foregroundStyle(.orange)
         }
       }
-      HStack(spacing: 16) {
-        Button("Replace…", action: replace).accessibilityLabel("Replace \(info?.name ?? lora.name)")
-        if lora.enabled, fits, let info, abs(info.strength - lora.strength) > 0.001 { Button("Default Strength") { lora.strength = info.strength } }
-        if let source = info?.source { Link("Source", destination: source) }
-        Spacer(minLength: 0)
-        Button("Remove", role: .destructive, action: remove).accessibilityLabel("Remove \(info?.name ?? lora.name)")
-      }
-      .buttonStyle(.borderless)
-      .font(.footnote)
+      if unfolded { details(info, name, fits: fits) }
     }
   }
 
-  @ViewBuilder private func strength(_ info: LoraInfo?) -> some View {
+  @ViewBuilder private func details(_ info: LoraInfo?, _ name: String, fits: Bool) -> some View {
+    if let summary = info?.summary, !summary.isEmpty { Text(summary).font(.footnote).foregroundStyle(.secondary) }
+    if lora.enabled, fits {
+      if let range = info?.range, info?.slider == nil {
+        Text("Suggested \(range.lowerBound.formatted())–\(range.upperBound.formatted())").font(.footnote).foregroundStyle(.secondary)
+      }
+      if let words = info?.triggers, !words.isEmpty, info?.slider == nil { triggers(words) }
+    }
+    FlowLayout(spacing: 16) {
+      Button("Replace…", action: replace).accessibilityLabel("Replace \(name)")
+      if lora.enabled, fits, let info, abs(info.strength - lora.strength) > 0.001 { Button("Default Strength") { lora.strength = info.strength } }
+      if let source = info?.source { Link("Source", destination: source) }
+      Button("Remove", role: .destructive, action: remove).accessibilityLabel("Remove \(name)")
+    }
+    .buttonStyle(.borderless)
+    .font(.footnote)
+  }
+
+  private func strength(_ info: LoraInfo?) -> some View {
     let range = info?.range ?? Self.usual
-    HStack {
+    return HStack {
       if let words = info?.slider { Text(words.negative).font(.caption).foregroundStyle(.secondary) }
       // Rounded here, as a step this fine draws a crowd of ticks. One set beyond the range keeps its place.
       Slider(
@@ -94,10 +113,8 @@ private struct LoraRow: View {
       ) { Text("Strength") }
         .labelsHidden()
       if let words = info?.slider { Text(words.positive).font(.caption).foregroundStyle(.secondary) }
-      Text(lora.strength, format: .number.precision(.fractionLength(2))).font(.callout).monospacedDigit()
-    }
-    if let range = info?.range, info?.slider == nil {
-      Text("Suggested \(range.lowerBound.formatted())–\(range.upperBound.formatted())").font(.footnote).foregroundStyle(.secondary)
+      NumberField(title: "Strength", value: $lora.strength, range: min(range.lowerBound, Self.usual.lowerBound)...max(range.upperBound, Self.usual.upperBound), digits: 2)
+        .font(.callout)
     }
   }
 

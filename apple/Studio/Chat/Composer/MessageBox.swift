@@ -42,8 +42,7 @@ struct MessageBox: View {
           .onKeyPress(phases: .down, action: press)
         controls
       }
-      .padding(10)
-      .glassEffect(.regular, in: .rect(cornerRadius: 26))
+      .boxed()
     }
     .disabled(thread.kept || thread.state == .missing)
     .pasteDestination(for: ChatPaste.self) { box.attach(files: $0.map(\.file)) }
@@ -107,7 +106,7 @@ struct MessageBox: View {
       modelChip
       StopButton(thread: thread)
       Button("Send", systemImage: "arrow.up") { send() }
-        .labelStyle(.iconOnly).fontWeight(.semibold).prominent().buttonBorderShape(.circle)
+        .labelStyle(.iconOnly).fontWeight(.semibold).prominent(glass: false).buttonBorderShape(.circle)
         .disabled(!box.ready).accessibilityIdentifier("send")
     }
   }
@@ -218,6 +217,9 @@ struct MessageBox: View {
 }
 
 extension View {
+  /// The glass a message is written on, in Chat and Iterate alike.
+  func boxed() -> some View { padding(10).glassEffect(.regular, in: .rect(cornerRadius: 26)) }
+
   /// An icon in the message box, with a full-sized place to press.
   fileprivate func controlIcon(on: Bool = false) -> some View {
     labelStyle(.iconOnly).menuIndicator(.hidden).font(.body.weight(.medium))

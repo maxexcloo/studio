@@ -134,7 +134,9 @@ struct SignInView: View {
             .onSubmit(proceed)
         }
       } footer: {
-        if options?.setUp == true {
+        if options?.setUp == true, !confirmation.isEmpty, confirmation != password {
+          Text("The passwords don't match.").foregroundStyle(.red)
+        } else if options?.setUp == true {
           Text("Use letters, digits, dots, dashes or underscores. Passwords need at least 8 characters.")
         }
       }
@@ -159,7 +161,7 @@ struct SignInView: View {
   private var ready: Bool {
     guard options != nil else { return !address.trimmingCharacters(in: .whitespaces).isEmpty }
     guard asksPassword else { return true }
-    return !username.isEmpty && !password.isEmpty && (options?.setUp != true || confirmation == password)
+    return !username.isEmpty && !password.isEmpty && (options?.setUp != true || (password.count >= 8 && confirmation == password))
   }
 
   private func reset() {

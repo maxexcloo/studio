@@ -130,7 +130,7 @@ final class CompareTests: XCTestCase {
     keep("session-varied")
     // A varied step's pictures each offer the same as a step does.
     XCTAssertGreaterThanOrEqual(steps.buttons.matching(identifier: "Continue From Here").allElementsBoundByIndex.count(where: \.isHittable), 4)
-    choose("Rename…", in: "Iterate Actions")
+    choose("Rename…", in: "Session Actions")
     app.textFields["Title"].firstMatch.typeText(" Renamed")
     app.buttons["Rename"].firstMatch.tap()
     pause()
@@ -244,7 +244,7 @@ final class CompareTests: XCTestCase {
     app.buttons["Unpin"].firstMatch.tap()
     XCTAssert(app.staticTexts["Pinned"].waitForNonExistence(timeout: 5))
 
-    let search = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Search Iterate'")).firstMatch
+    let search = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Search Sessions'")).firstMatch
     if !search.exists { app.collectionViews.firstMatch.swipeDown() }
     search.tap()
     search.typeText("lighthouse")
@@ -335,7 +335,7 @@ final class CompareTests: XCTestCase {
     back()
     pause()
 
-    choose("Archive", in: "Comparison")
+    app.buttons["Archive"].firstMatch.tap()
     let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Archived'")).firstMatch
     XCTAssert(toggle.waitForExistence(timeout: 10), "Archive")
     toggle.tap()
@@ -430,13 +430,16 @@ final class CompareTests: XCTestCase {
     field.typeText(" at night")
 
     app.buttons["References, LoRAs & Settings"].firstMatch.tap()
-    XCTAssert(app.buttons["Done"].waitForExistence(timeout: 5))
+    let advanced = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Advanced Settings'")).firstMatch
+    XCTAssert(advanced.waitForExistence(timeout: 5))
     keep("changes-settings")
+    for _ in 0..<4 where !advanced.isHittable { app.swipeUp() }
+    advanced.tap()
     let dice = app.buttons["New Seed"].firstMatch
     for _ in 0..<4 where !dice.isHittable { app.swipeUp() }
     dice.tap()
     keep("changes-seed")
-    app.buttons["Done"].firstMatch.tap()
+    app.buttons["Close"].firstMatch.tap()
     pause()
     keep("changes-editing")
     app.buttons["Generate"].firstMatch.tap()
@@ -471,7 +474,8 @@ final class CompareTests: XCTestCase {
     let rows = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9] Steps?.*'"))
     XCTAssert(rows.firstMatch.waitForExistence(timeout: 10))
     func sort(_ name: String) -> String {
-      app.buttons["Sort"].firstMatch.tap()
+      app.buttons["Sort & Filter"].firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label == 'Sort' OR label BEGINSWITH 'Sort,'")).firstMatch.tap()
       app.buttons[name].firstMatch.tap()
       pause()
       return rows.firstMatch.label
@@ -486,12 +490,12 @@ final class CompareTests: XCTestCase {
     rows.firstMatch.press(forDuration: 1.2)
     app.buttons["Pin"].firstMatch.tap()
     XCTAssert(app.staticTexts["Pinned"].waitForExistence(timeout: 5))
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     keep("list-filters")
     app.buttons["Pinned"].firstMatch.tap()
     pause()
     XCTAssertEqual(rows.count, 1, "Pinned")
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     app.buttons["Clear Filters"].firstMatch.tap()
     pause()
     XCTAssertGreaterThan(rows.count, 1)
@@ -501,7 +505,7 @@ final class CompareTests: XCTestCase {
     rows.firstMatch.tap()
     keep("list-selecting")
     app.buttons["Delete"].firstMatch.tap()
-    XCTAssert(app.staticTexts["Delete Iterate"].waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts["Delete Session"].waitForExistence(timeout: 5))
     confirm()
     XCTAssert(app.buttons[gone].waitForNonExistence(timeout: 20), "Delete")
     keep("list-deleted")
@@ -571,7 +575,7 @@ final class CompareTests: XCTestCase {
     lora.tap()
     keep("lora-picker")
     app.navigationBars["LoRAs"].buttons.firstMatch.tap()
-    app.buttons["Done"].firstMatch.tap()
+    app.buttons["Close"].firstMatch.tap()
     pause()
     XCTAssertEqual(app.buttons["References, LoRAs & Settings"].firstMatch.value as? String, "1 Reference · 1 LoRA")
     field.tap()
@@ -622,7 +626,7 @@ final class CompareTests: XCTestCase {
       XCTAssert(app.collectionViews["steps"].buttons.firstMatch.waitForExistence(timeout: 10))
       try audit("session-\(name)", large)
       app.buttons["References, LoRAs & Settings"].firstMatch.tap()
-      XCTAssert(app.buttons["Done"].waitForExistence(timeout: 5))
+      XCTAssert(app.buttons["Close"].waitForExistence(timeout: 5))
       try audit("settings-\(name)", large)
 
       open("Compare", large: large)

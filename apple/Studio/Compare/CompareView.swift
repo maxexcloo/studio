@@ -63,6 +63,7 @@ struct CompareView: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar { toolbar }
+      .toolbarTitleMenu { if model.comparison != nil, !model.archived { Button(.rename, "Rename…", perform: rename) } }
       .menuBar { rows }
       .overlay(alignment: .bottom) { offer }
       .safeAreaInset(edge: .top, spacing: 0) {
@@ -175,6 +176,7 @@ struct CompareView: View {
       }
     }
     if model.comparison != nil, !model.archived, sizeClass != .compact {
+      ToolbarSpacer(.fixed, placement: .primaryAction)
       ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model) }
     }
     if model.comparison != nil {
@@ -183,12 +185,14 @@ struct CompareView: View {
       } else {
         let spread = sizeClass != .compact
         let save: (() -> Void)? = winning(model.comparison?.winnerId).map { won in { saving = won } }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItemGroup(placement: .primaryAction) {
-          if spread { ComparisonOrganising(model: model, rename: rename) { dismiss() } }
+          if spread { ComparisonOrganising(model: model, rename: rename) }
+          ArchiveButton(model: model) { dismiss() }
           // Beside the wide toolbar it holds nothing until there is a result.
           if !spread || save != nil || done.first?.media != nil || model.comparison?.parentId != nil {
             Menu("Comparison", systemImage: "ellipsis") {
-              ComparisonMenu(model: model, first: done.first?.media, spread: spread, save: save, rename: rename, close: { dismiss() })
+              ComparisonMenu(model: model, first: done.first?.media, spread: spread, save: save, rename: rename)
             }
           }
         }
@@ -226,7 +230,7 @@ struct CompareView: View {
           if model.canPick {
             Button { pick(item) } label: {
               VStack(spacing: 3) {
-                Image(systemName: winner ? "trophy.fill" : "trophy").font(.system(size: 19)).frame(height: 22)
+                Image(systemName: winner ? "trophy.fill" : "trophy").font(.title3).frame(height: 22)
                 Text(winner ? "Clear Winner" : "Pick Winner").font(.caption2).lineLimit(1)
               }
               .frame(minHeight: 40)
@@ -298,7 +302,7 @@ struct CompareView: View {
         switch next {
         case .strength: Label("Save Default Strength…", systemImage: "square.and.arrow.down")
         case .iterate: Label("Continue in Iterate", systemImage: "arrow.trianglehead.2.clockwise")
-        case .recreate: Label("Recreate in Composer…", systemImage: "arrow.clockwise")
+        case .recreate: Label("Recreate in Create…", systemImage: "arrow.clockwise")
         }
       }
       .buttonStyle(.glass)

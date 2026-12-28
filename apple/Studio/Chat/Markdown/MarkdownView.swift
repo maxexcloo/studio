@@ -155,6 +155,7 @@ struct MessageButton: ButtonStyle {
 struct FlowLayout: Layout {
   var spacing = 6.0
   var trailing = false
+  var centred = false
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let lines = lines(subviews, width: proposal.width ?? .infinity)
@@ -165,7 +166,7 @@ struct FlowLayout: Layout {
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     var y = bounds.minY
     for line in lines(subviews, width: bounds.width) {
-      var x = trailing ? bounds.maxX - line.width : bounds.minX
+      var x = trailing ? bounds.maxX - line.width : centred ? bounds.midX - line.width / 2 : bounds.minX
       for (index, size) in line.items {
         subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
         x += size.width + spacing

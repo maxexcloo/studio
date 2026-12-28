@@ -12,6 +12,11 @@ final class ChatTests: XCTestCase {
     app.buttons["New Chat"].firstMatch.tap()
     pause()
     keep("chat-new")
+    // A starter's words go in the box, to finish.
+    app.buttons["Make an Image"].firstMatch.tap()
+    let box = app.descendants(matching: .any)["message"].firstMatch
+    XCTAssertEqual((box.value as? String)?.hasPrefix("Make an image of"), true)
+    box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
     send("fixture:reply A **bold** start")
     // A reply just written is a text view, whose words are its value.
     XCTAssert(app.textViews.matching(NSPredicate(format: "value == 'A bold start'")).firstMatch.waitForExistence(timeout: 10))

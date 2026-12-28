@@ -11,8 +11,8 @@ struct TrailView: View {
   @Environment(\.zoomSpace) private var space
 
   let id: String
-  /// Which session shows beside the list.
-  @Binding var open: String?
+  /// Which session shows beside the list, where it does.
+  var open: Binding<String?>?
 
   @State private var model: TrailModel?
   @State private var away = false
@@ -82,6 +82,9 @@ struct TrailView: View {
         }
       }
     }
+    .toolbarTitleMenu {
+      if let trail, trail.first != nil { Button(.rename, "Rename…") { name = trail.name; renaming = true } }
+    }
     .menuBar { rows }
     .task {
       if model == nil { model = TrailModel(id: id, session: session) }
@@ -96,13 +99,13 @@ struct TrailView: View {
       Button("Cancel", role: .cancel) {}
       Button("Rename") { if let trail { Task { await store.rename(trail, to: name) } } }
     }
-    .confirmationDialog("Delete Iterate", isPresented: $deleting, titleVisibility: .visible) {
+    .confirmationDialog("Delete Session", isPresented: $deleting, titleVisibility: .visible) {
       Button("Delete", role: .destructive) {
-        if sizeClass == .compact { dismiss() } else { open = Trail.fresh() }
+        if let open { open.wrappedValue = Trail.fresh() } else { dismiss() }
         Task { await store.delete([id]) }
       }
     } message: {
-      Text("Delete every picture in this iterate? This can't be undone.")
+      Text("Delete every picture in this session? This can't be undone.")
     }
   }
 
@@ -176,5 +179,5 @@ struct TrailView: View {
 
   private func branch(_ item: StoreMedia) { go(Trail.fresh(from: item.id)) }
 
-  private func go(_ id: String) { if sizeClass == .compact { router.open(.trail(id)) } else { open = id } }
+  private func go(_ id: String) { if let open { open.wrappedValue = id } else { router.open(.trail(id)) } }
 }

@@ -327,7 +327,7 @@ struct GalleryView: View {
     private var tools: some View {
       Menu("Tools", systemImage: "wrench.and.screwdriver") {
         Section {
-          Button(.iterate) { router.open(.iterate) }
+          Button(.iterate) { router.follow(.iterate) }
           if session.offers(.comparisons) { Button(.compare) { router.open(.comparisons) } }
           if session.offers(.storyboards) { Button("Storyboards", systemImage: "rectangle.3.group") { router.open(.storyboards) } }
           Button("Characters", systemImage: "person.crop.rectangle.stack") { router.open(.characters) }

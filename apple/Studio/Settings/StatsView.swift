@@ -21,10 +21,11 @@ struct StatsView: View {
       }
       Section("Days") {
         fact("Active Days", stats.activeDays.formatted())
-        if let day = Self.day(stats.busiestDay) { fact("Busiest Day", "\(day) · \(Self.count(stats.busiestOutputs, "result"))") }
+        if let day = Self.day(stats.busiestDay) { fact("Busiest Day", day) }
         fact("Current Streak", Self.count(stats.streak, "day"))
         if let day = Self.day(stats.firstDay) { fact("First Result", day) }
         fact("Longest Streak", Self.count(stats.longestStreak, "day"))
+        if stats.busiestOutputs > 0 { fact("Most in a Day", Self.count(stats.busiestOutputs, "result")) }
         if let model = stats.modelName, !model.isEmpty { fact("Most-Used Model", model) }
       }
     }

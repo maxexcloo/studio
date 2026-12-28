@@ -44,9 +44,8 @@ struct TrailList: View {
   @AppStorage("iterate.videos") private var videos = false
   @AppStorage("iterate.model") private var model = ""
 
-  @Binding var open: String?
-  /// Whether it stands beside the open session, with its controls in its own header.
-  let beside: Bool
+  /// The session open beside it, where one is.
+  var open: Binding<String?>?
 
   @State private var search = ""
   @State private var selection: Set<String>?
@@ -58,6 +57,7 @@ struct TrailList: View {
   @FocusState private var searching: Bool
 
   private var store: IterateStore { session.iterate }
+  private var beside: Bool { open != nil }
   private var filters: Int { (pinned ? 1 : 0) + (videos ? 1 : 0) + (model.isEmpty ? 0 : 1) }
 
   private var shown: [TrailSummary] {
@@ -76,16 +76,25 @@ struct TrailList: View {
       if !top.isEmpty { Section("Pinned") { rows(top) } }
       Section { rows(shown.filter { !$0.pinned }) }
     }
-    .listStyle(.plain)
+    #if os(iOS)
+      .listStyle(.plain)
+    #else
+      .listStyle(.sidebar)
+    #endif
     .rowKeys(on: selection == nil ? marked : nil) { go($0) } delete: { id in
       if !store.writing(id) { deleting = [id] }
     }
     .accessibilityIdentifier("sessions")
     .overlay { placeholder(shown) }
-    .safeAreaInset(edge: .top, spacing: 0) { if beside { header } }
-    .safeAreaInset(edge: .bottom, spacing: 0) { if beside, selection != nil { selecting.padding(12).background(.bar) } }
-    .modifier(Standing(alone: !beside, search: $search))
-    .toolbar { if !beside { alone } }
+    .keepsSwipes(selection != nil)
+    .safeAreaBar(edge: .bottom) { if let selection { chosen(shown.filter { selection.contains($0.id) }) } }
+    .navigationTitle("Iterate")
+    // Beside a session its buttons leave no room for a title.
+    .toolbar(removing: beside ? .title : nil)
+    .searchable(text: $search, placement: placement, prompt: "Search Sessions")
+    .searchFocused($searching)
+    .findable($searching)
+    .toolbar { toolbar(shown) }
     .refreshable { await store.load() }
     .alert("Rename Session", isPresented: $renaming.presence(), presenting: renaming) { trail in
       TextField("Title", text: $name)
@@ -93,16 +102,16 @@ struct TrailList: View {
       Button("Rename") { Task { await store.rename(trail, to: name) } }
     }
     .confirmationDialog(
-      deleting?.count == 1 ? "Delete Iterate" : "Delete \(deleting?.count ?? 0) Iterates", isPresented: $deleting.presence(),
+      deleting?.count == 1 ? "Delete Session" : "Delete \(deleting?.count ?? 0) Sessions", isPresented: $deleting.presence(),
       titleVisibility: .visible, presenting: deleting
     ) { ids in
       Button("Delete", role: .destructive) {
         selection = nil
-        if let open, ids.contains(open) { self.open = Trail.fresh() }
+        if let open, let now = open.wrappedValue, ids.contains(now) { open.wrappedValue = Trail.fresh() }
         Task { await store.delete(ids) }
       }
     } message: { ids in
-      Text("Delete every picture in \(ids.count == 1 ? "this iterate" : "these iterates")? This can't be undone.")
+      Text("Delete every picture in \(ids.count == 1 ? "this session" : "these sessions")? This can't be undone.")
     }
   }
 
@@ -113,8 +122,8 @@ struct TrailList: View {
         .hovers()
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: beside ? 12 : 16, bottom: 6, trailing: 12))
-        .listRowBackground(beside && selection == nil && trail.id == open ? AnyView(Rectangle().fill(.fill)) : nil)
-        .accessibilityAddTraits(beside && trail.id == open ? .isSelected : [])
+        .listRowBackground(beside && selection == nil && trail.id == open?.wrappedValue ? AnyView(Rectangle().fill(.fill)) : nil)
+        .accessibilityAddTraits(beside && trail.id == open?.wrappedValue ? .isSelected : [])
         .swipeActions(edge: .leading) {
           if selection == nil, trail.first != nil { pin(trail).tint(.orange) }
         }
@@ -145,7 +154,7 @@ struct TrailList: View {
     }
   }
 
-  private func go(_ id: String) { if beside { open = id } else { router.open(.trail(id)) } }
+  private func go(_ id: String) { if let open { open.wrappedValue = id } else { router.open(.trail(id)) } }
 
   private func rename(_ trail: TrailSummary) {
     name = trail.name
@@ -163,140 +172,89 @@ struct TrailList: View {
       case .failed(let message): LoadFailure(message: message) { await store.load() }
       case .ready:
         if search.isEmpty, filters == 0 {
-          ContentUnavailableView {
-            Label("No Sessions", systemImage: "arrow.trianglehead.2.clockwise")
-          } actions: {
-            if !beside { Button("New Session") { go(Trail.fresh()) } }
-          }
+          EmptyList(
+            "No Sessions", symbol: "arrow.trianglehead.2.clockwise", about: "Describe an image, then change it step by step.", action: start)
         } else {
-          ContentUnavailableView {
-            Label("No Matches", systemImage: "magnifyingglass")
-          } actions: {
-            Button("Clear Search & Filters") {
-              search = ""
-              clear()
-            }
-          }
+          NoResults(search: search, clear: filters == 0 ? nil : { clear() })
         }
       }
     }
+  }
+
+  /// Beside a new session already, the list has no need to offer one.
+  private var start: (title: String, run: () -> Void)? {
+    if beside { return nil }
+    return ("New Session", { go(Trail.fresh()) })
+  }
+
+  /// Over the sessions rather than the open one.
+  private var placement: SearchFieldPlacement {
+    #if os(iOS)
+      .automatic
+    #else
+      .sidebar
+    #endif
   }
 
   // MARK: Controls
 
-  private var header: some View {
-    HStack(spacing: 4) {
-      HStack(spacing: 6) {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Search Iterate", text: $search).textFieldStyle(.plain).focused($searching).findable($searching)
-        if !search.isEmpty {
-          Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.foregroundStyle(.secondary)
-        }
-      }
-      .padding(.horizontal, 10)
-      .frame(minHeight: 36)
-      .background(.quaternary, in: .capsule)
-      Group {
-        select
-        sort
-        filter
-      }
-      .menuStyle(.button)
-      Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .option]).help("New Session")
-    }
-    .labelStyle(HeaderIcon())
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .buttonStyle(.borderless)
-    .menuIndicator(.hidden)
-    .padding(.horizontal, 12)
-    .background(.bar)
-  }
-
-  @ToolbarContentBuilder private var alone: some ToolbarContent {
-    if selection != nil {
-      ToolbarItem(placement: .cancellationAction) { Button("Done") { selection = nil } }
-      ToolbarItem(placement: .principal) { Text(chosen).font(.headline) }
-      ToolbarItem(placement: .primaryAction) { deleteChosen }
+  @ToolbarContentBuilder private func toolbar(_ shown: [TrailSummary]) -> some ToolbarContent {
+    if let selection {
+      SelectionToolbar(
+        things: "Sessions", count: selection.count, all: !shown.isEmpty && shown.allSatisfy { selection.contains($0.id) },
+        selectAll: { self.selection = Set(shown.map(\.id)) }, selectNone: { self.selection = [] }, done: { self.selection = nil })
     } else {
+      ToolbarItem(placement: extras) { Button(.select) { selection = [] }.disabled(store.trails.isEmpty).help("Select") }
       ToolbarItemGroup(placement: .primaryAction) {
-        select
-        sort
-        filter
-      }
-      ToolbarItem(placement: .primaryAction) {
-        Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .option])
+        Menu(.sortFilter) { options }.badge(filters).help("Sort & Filter")
+        Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.keyboardShortcut("n", modifiers: [.command, .option]).help("New Session")
       }
     }
   }
 
-  private var chosen: String { selection.map { $0.isEmpty ? "Select Sessions" : "\($0.count) Selected" } ?? "" }
+  /// Across from New Session, as in Chat.
+  private var extras: ToolbarItemPlacement {
+    #if os(iOS)
+      beside ? .topBarLeading : .primaryAction
+    #else
+      .secondaryAction
+    #endif
+  }
 
-  private var selecting: some View {
-    HStack {
-      Button("Done") { selection = nil }
-      Spacer()
-      Text(chosen).font(.subheadline)
-      Spacer()
-      deleteChosen.labelStyle(.iconOnly)
+  private func chosen(_ trails: [TrailSummary]) -> some View {
+    let pinned = !trails.isEmpty && trails.allSatisfy(\.pinned)
+    return ActionBar {
+      Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
+        Task { for trail in trails where trail.pinned == pinned { await store.pin(trail) } }
+        selection = nil
+      }
+      .disabled(trails.isEmpty || trails.contains { $0.first == nil })
+    } delete: {
+      Button(.delete, asks: true) { deleting = Set(trails.map(\.id)) }
+        .disabled(trails.isEmpty || trails.contains { store.writing($0.id) })
     }
+    .padding(.bottom, 8)
   }
 
-  private var deleteChosen: some View {
-    Button(.delete) { deleting = selection }
-      .disabled(selection?.isEmpty ?? true || selection?.contains(where: store.writing) ?? false)
-  }
-
-  private var select: some View {
-    Button(.select) { selection = [] }.disabled(store.trails.isEmpty).help("Select")
-  }
-
-  private var sort: some View {
-    Menu("Sort", systemImage: "arrow.up.arrow.down") {
-      Picker("Sort", selection: $order) { ForEach(Order.allCases) { Text($0.title) } }.pickerStyle(.inline).labelsHidden()
-    }
-    .help("Sort")
-  }
-
-  /// The filters there is anything to tell apart by.
-  @ViewBuilder private var filter: some View {
+  /// The orders, and the filters there is anything to tell apart by.
+  @ViewBuilder private var options: some View {
     let models = Set(store.trails.flatMap(\.models))
-    let pins = pinned || store.trails.contains(where: \.pinned)
-    let clips = videos || store.trails.contains(where: \.videos)
-    if models.count > 1 || !model.isEmpty || pins || clips {
-      Menu("Filters", systemImage: filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
-        if models.count > 1 || !model.isEmpty {
-          Picker("Model", selection: $model) {
-            Text("Any Model").tag("")
-            ForEach(models.map { ($0, session.catalogue.model($0)?.name ?? "Unknown Model") }.sorted { $0.1 < $1.1 }, id: \.0) { Text($0.1).tag($0.0) }
-          }
-          .pickerStyle(.inline)
+    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: $order) { ForEach(Order.allCases) { Text($0.title) } }.pickerStyle(.menu)
+    Section {
+      if videos || store.trails.contains(where: \.videos) { Toggle("Has Videos", systemImage: "film", isOn: $videos) }
+      if pinned || store.trails.contains(where: \.pinned) { Toggle("Pinned", systemImage: "pin", isOn: $pinned) }
+      if models.count > 1 || !model.isEmpty {
+        Picker("Model", systemImage: "cpu", selection: $model) {
+          Text("Any").tag("")
+          ForEach(models.map { ($0, session.catalogue.model($0)?.name ?? "Unknown Model") }.sorted { $0.1 < $1.1 }, id: \.0) { Text($0.1).tag($0.0) }
         }
-        if pins { Toggle("Pinned", systemImage: "pin", isOn: $pinned) }
-        if clips { Toggle("Has Videos", systemImage: "film", isOn: $videos) }
-        if filters > 0 { Button("Clear Filters", systemImage: "xmark", action: clear) }
+        .pickerStyle(.menu)
       }
-      .help("Filters")
     }
+    if filters > 0 { Button("Clear Filters", systemImage: "xmark", action: clear) }
   }
 
   private func clear() { (pinned, videos, model) = (false, false, "") }
-}
-
-/// The list as a screen of its own, with its title and search in the bar.
-private struct Standing: ViewModifier {
-  let alone: Bool
-  @Binding var search: String
-
-  func body(content: Content) -> some View {
-    if alone { content.navigationTitle("Iterate").searchable(text: $search, prompt: "Search Iterate").findable() } else { content }
-  }
-}
-
-/// A symbol with room to tap beside the others over the list.
-private struct HeaderIcon: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    Label(configuration).labelStyle(.iconOnly).frame(width: 34, height: 44).contentShape(.rect)
-  }
 }
 
 /// A session's own actions, the same from its row and its header. All but Delete wait for its first result.
@@ -327,18 +285,11 @@ struct TrailActions: View {
   }
 
   @ViewBuilder private var others: some View {
-      Button(.rename, "Rename…", perform: rename)
-      Button(.showInGallery) {
-        router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
-      }
-      Button("Copy Session Link", systemImage: "link") {
-        #if os(iOS)
-          UIPasteboard.general.url = link
-        #else
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(link.absoluteString, forType: .string)
-        #endif
-      }
+    Button(.rename, "Rename…", perform: rename)
+    Button(.showInGallery) {
+      router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
+    }
+    Button("Copy Session Link", systemImage: "link") { session.copy("Link", link.absoluteString) }
   }
 }
 
@@ -357,7 +308,7 @@ struct TrailMenu: View {
     } else {
       TrailActions(trail: trail, rename: rename, delete: delete, part: .first)
       Button("New Session", systemImage: "plus", action: fresh)
-      Menu("Iterate Actions", systemImage: "ellipsis") {
+      Menu("Session Actions", systemImage: "ellipsis") {
         TrailActions(trail: trail, rename: rename, delete: delete, part: .rest)
       }
     }

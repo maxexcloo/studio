@@ -140,7 +140,7 @@ private struct Placeholder: View {
         } else if store.modelsRead, store.models.isEmpty {
           ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
         } else if !thread.running {
-          ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
+          Starters(box: thread.box)
         }
       }
     }
@@ -248,21 +248,33 @@ private struct ThreadBar: ViewModifier {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItemGroup(placement: .primaryAction) {
-          if let chat = thread.about {
-            if beside {
-              if !store.projects.isEmpty { Menu("Project", systemImage: "folder") { ChatProject(chat: chat.id).pickerStyle(.inline) } }
+        if let chat = thread.about {
+          if beside {
+            ToolbarItemGroup(placement: .primaryAction) {
+              if store.keepsProjects { Menu("Dream Project", systemImage: "folder") { ChatProject(chat: chat.id).pickerStyle(.inline) } }
               PinButton(chat: chat)
-              Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.modifier(LockedWith(thread: thread)).help("Rename")
+              Button(.rename) { store.asking = .rename(chat) }.modifier(LockedWith(thread: thread)).help("Rename")
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+          }
+          ToolbarItemGroup(placement: .primaryAction) {
             if !thread.results.isEmpty { ChatGalleryButton(chat: chat, results: thread.results.count) }
             if beside { Menu(.share) { ChatSharing(chat: chat) } }
             Menu("Chat Actions", systemImage: "ellipsis") { ThreadMenu(thread: thread, beside: beside) }
           }
-          if !beside, !thread.isNew {
+        }
+        if !beside, !thread.isNew {
+          ToolbarSpacer(.fixed, placement: .primaryAction)
+          ToolbarItem(placement: .primaryAction) {
             Button(.newChat) { open?(.newChat(ChatStart())) }
               .keyboardShortcut("o", modifiers: [.command, .shift])
           }
+        }
+      }
+      .toolbarTitleMenu {
+        if let chat = thread.about {
+          Button(.rename, "Rename…") { store.asking = .rename(chat) }.modifier(LockedWith(thread: thread))
+          if store.keepsProjects { ChatProject(chat: chat.id).pickerStyle(.menu) }
         }
       }
       .menuBar { rows }

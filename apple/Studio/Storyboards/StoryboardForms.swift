@@ -12,6 +12,7 @@ struct StoryboardForm: View {
 
   @State private var title = ""
   @State private var brief = ""
+  @FocusState private var inBrief: Bool
   @State private var characters: Set<Int> = []
 
   // A new one may leave its title to the text model; it needs something to be known by.
@@ -27,7 +28,7 @@ struct StoryboardForm: View {
   }
 
   var body: some View {
-    FormSheet(title: editing == nil ? "New Storyboard" : "Edit Storyboard", action: editing == nil ? "Create" : "Save", ready: ready,
+    FormSheet(title: editing == nil ? "New Storyboard" : "Edit Storyboard", action: editing == nil ? "Create" : "Save", ready: ready, needs: "Add a title or a brief.",
       edited: title != (editing?.title ?? "") || brief != (editing?.brief ?? "")
         || characters != Set(editing?.characters.map(\.id) ?? []), delete: delete
     ) {
@@ -41,9 +42,10 @@ struct StoryboardForm: View {
         }
       saved(next)
     } content: {
-      Section { TextField("Title", text: $title) }
+      Section { TextField("Title", text: $title).submitLabel(.next).onSubmit { inBrief = true } }
       Section("Brief") {
         TextField("Brief", text: $brief, prompt: Text("The story or idea the shots tell"), axis: .vertical).labelsHidden().lineLimit(5...14)
+          .focused($inBrief)
           .accessibilityIdentifier("brief")
       }
       Cast(all: $0, chosen: $characters)
@@ -78,7 +80,7 @@ struct ShotForm: View {
   }
 
   var body: some View {
-    FormSheet(title: editing == nil ? "New Shot" : "Edit Shot", action: editing == nil ? "Add" : "Save", ready: !prompt.blank,
+    FormSheet(title: editing == nil ? "New Shot" : "Edit Shot", action: editing == nil ? "Add" : "Save", ready: !prompt.blank, needs: "Write a prompt for the shot.",
       edited: prompt != (editing?.prompt ?? "") || camera != (editing?.camera ?? "")
         || seconds != (editing?.seconds ?? 5) || characters != Set(editing?.characters.map(\.id) ?? []), delete: delete
     ) {
@@ -147,7 +149,7 @@ struct WriteShots: View {
       }
       .cancels(unsaved: false)
     }
-    .presentationDetents([.height(260), .medium])
+    .presentationSizing(.form)
     #if os(macOS)
       .frame(width: 360, height: 200)
     #endif
@@ -160,6 +162,8 @@ private struct FormSheet<Fields: View>: View {
   let title: String
   let action: String
   let ready: Bool
+  /// What it still lacks while it can't be saved.
+  let needs: String
   /// Whether it holds words not yet saved, which a tap outside the form must not lose.
   let edited: Bool
   let delete: (() -> Void)?
@@ -176,6 +180,7 @@ private struct FormSheet<Fields: View>: View {
       Form {
         if let failure { Text(failure).foregroundStyle(.red) }
         content(characters)
+        if !ready { Section {} footer: { Text(needs) } }
         if let delete {
           Section {
             Button(.delete) {

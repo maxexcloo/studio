@@ -10,13 +10,8 @@ struct ReferencePicker: View {
   @Environment(\.dismiss) private var dismiss
   let composer: Composer
   @State private var slot: ReferenceSlot
-  @State private var type: String
+  @State private var query: GalleryQuery
 
-  @State private var search = ""
-  @State private var searched = ""
-  @State private var uploads = false
-  @State private var rating: GalleryQuery.Rating?
-  @State private var sort = GalleryQuery.Sort.newest
   /// What is ticked, in the order it fills the places.
   @State private var picked: [StoreMedia] = []
   @State private var photos: [PhotosPickerItem] = []
@@ -26,16 +21,7 @@ struct ReferencePicker: View {
   init(composer: Composer, slot: ReferenceSlot) {
     self.composer = composer
     _slot = State(initialValue: slot)
-    _type = State(initialValue: slot.role.kind)
-  }
-
-  private var query: GalleryQuery {
-    var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: type) ?? .image)
-    query.view = uploads ? .uploads : .all
-    query.rating = rating
-    query.sort = sort
-    query.search = searched
-    return query
+    _query = State(initialValue: GalleryQuery(kind: GalleryQuery.Kind(rawValue: slot.role.kind) ?? .image))
   }
 
   private var types: [UTType] { slot.role.takes.map(UTType.init(kind:)) }
@@ -47,45 +33,20 @@ struct ReferencePicker: View {
   }
 
   var body: some View {
-    let list = session.list(query)
     let places = places
-    ScrollView {
-      if let held = composer.draft.reference(slot) { holding(held) }
-      sources(places.count)
-      filters
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 3)], spacing: 3) {
-        ForEach(list.items) { item in
-          let at = picked.firstIndex { $0.id == item.id }
-          Button { choose(item, places) } label: { tile(item, at) }
-            .buttonStyle(.plain)
-            .disabled(at == nil && picked.count >= places.count)
-            .accessibilityLabel(item.label)
-            .accessibilityIdentifier("reference")
-            .accessibilityAddTraits(at == nil ? [] : .isSelected)
-            .contextMenu {
-              Button("Choose", systemImage: "checkmark") { choose(item, places) }
-            } preview: {
-              if item.kind != "audio" {
-                MediaImage(id: item.shown.id, variant: .display, hash: item.thumbhash, size: CGSize(width: 340, height: 340 / max(item.ratio, 0.4)), fill: false)
-              } else {
-                Text(item.label).padding()
-              }
-            }
-            .onAppear { list.reached(item.id) }
+    GalleryChoices(
+      kinds: slot.role.takes.compactMap(GalleryQuery.Kind.init(rawValue:)), query: $query, chosen: picked.map(\.id),
+      full: picked.count >= places.count, choose: { choose($0, places) }
+    ) {
+      VStack(alignment: .leading, spacing: 8) {
+        if let held = composer.draft.reference(slot) { holding(held) }
+        sources(places.count)
+        if slot.role.kind == "image", query.kind == .video {
+          Text("A video gives its last frame.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
       }
-      .padding(.top, 8)
+      .padding(.bottom, 8)
     }
-    .overlay {
-      if list.items.isEmpty {
-        switch list.state {
-        case .loading: ProgressView()
-        case .failed(let message): LoadFailure(message: message) { await list.reload() }
-        case .ready: ContentUnavailableView("Nothing Found", systemImage: query.kind.symbol)
-        }
-      }
-    }
-    .searchable(text: $search, prompt: "Search \(query.kind.title)")
     .navigationTitle(slot.title)
     .toolbar {
       if places.count > 1 {
@@ -93,11 +54,6 @@ struct ReferencePicker: View {
           Button(picked.isEmpty ? "Add" : "Add \(picked.count)") { add(places) }.disabled(picked.isEmpty)
         }
       }
-    }
-    .task(id: query) { await list.load() }
-    .task(id: search) {
-      guard search != searched, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
-      searched = search
     }
     .onChange(of: photos) {
       guard !photos.isEmpty else { return }
@@ -199,63 +155,6 @@ struct ReferencePicker: View {
     .buttonBorderShape(.roundedRectangle(radius: 14))
     .controlSize(.large)
     .padding([.horizontal, .top], 16)
-  }
-
-  private var filters: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ScrollView(.horizontal) {
-        HStack(spacing: 8) {
-          Picker("Source", selection: $uploads) {
-            Text("Gallery").tag(false)
-            Text("Uploads").tag(true)
-          }
-          if slot.role.takes.count > 1 {
-            Picker("Type", selection: $type) {
-              ForEach(slot.role.takes, id: \.self) { Text(GalleryQuery.Kind(rawValue: $0)?.title ?? "").tag($0) }
-            }
-          }
-          Picker("Rating", selection: $rating) {
-            Text("Any Rating").tag(GalleryQuery.Rating?.none)
-            ForEach(GalleryQuery.Rating.allCases) { Text($0.title).tag(GalleryQuery.Rating?.some($0)) }
-          }
-          Picker("Sort", selection: $sort) {
-            ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best }) { Text($0.title).tag($0) }
-          }
-        }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .fixedSize()
-        .padding(.horizontal, 12)
-      }
-      .scrollIndicators(.hidden)
-      if slot.role.kind == "image", type == "video" {
-        Text("A video gives its last frame.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
-      }
-    }
-    .padding(.top, 8)
-  }
-
-  private func tile(_ item: StoreMedia, _ at: Int?) -> some View {
-    GeometryReader { space in
-      if item.kind == "audio" {
-        MediaTile(item: item, size: space.size)
-      } else {
-        MediaImage(id: item.shown.id, hash: item.thumbhash, size: space.size)
-      }
-    }
-    .aspectRatio(1, contentMode: .fit)
-    .overlay(alignment: .topTrailing) {
-      if let at {
-        Text(at + 1, format: .number)
-          .font(.footnote.bold())
-          .foregroundStyle(.white)
-          .frame(minWidth: 24, minHeight: 24)
-          .background(.tint, in: .circle)
-          .padding(6)
-      }
-    }
-    .overlay { if at != nil { Rectangle().strokeBorder(.tint, lineWidth: 3) } }
-    .contentShape(.rect)
   }
 
   // MARK: Choosing
