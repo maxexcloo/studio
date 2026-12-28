@@ -9,7 +9,7 @@ import { cachedMedia, useDerived, useItems, useVersions } from "../../queries/me
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
-import { originName } from "../gallery/origins";
+import { originOf } from "../gallery/origins";
 import { plainModelName, referencesOf } from "./facts";
 import { change } from "./lineage-change";
 import { useOpenViewer } from "./link";
@@ -17,9 +17,7 @@ import { OriginRows } from "./origin-rows";
 
 /** How an original came about: "Composer · Krea 2", without a model nothing names any more. */
 const made = (m: StoreMedia) =>
-  [originName(m.origin), plainModelName(named(m.model, m.modelName) ?? "")]
-    .filter(Boolean)
-    .join(" · ");
+  [originOf(m), plainModelName(named(m.model, m.modelName) ?? "")].filter(Boolean).join(" · ");
 
 type Node = { m: StoreMedia; depth: number; note: string };
 /** A thumbnail's item: a reference is known only by its ID. */
