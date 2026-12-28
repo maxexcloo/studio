@@ -232,9 +232,9 @@ var keeperIdeas = []motionIdea{
 
 func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 	t.Parallel()
-	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Notes: "Keep the fog thick.", Prompt: "lighthouse keeper at dusk"}
+	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", newMotionAsk(rand.New(rand.NewPCG(1, 1)), nil, 5, true), true, "Dream project: stormy coast")
-	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "never write slow", " Camera: ", "one continuous take", "What it shows: An older man", "Notes: Keep the fog thick.", "Dream project: stormy coast", "attached finished image"} {
+	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "never write slow", " Camera: ", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}

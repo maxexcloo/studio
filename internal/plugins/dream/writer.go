@@ -1099,7 +1099,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		*frame = &item
 	}
 	if brief.Opening != nil {
-		if ctxText := s.itemContext(ctx, a.ID, *brief.Opening); ctxText != "" {
+		if ctxText := s.ItemContext(ctx, a.ID, *brief.Opening); ctxText != "" {
 			if brief.Context == "" {
 				brief.Context = ctxText
 			} else if !strings.Contains(brief.Context, ctxText) {
@@ -1196,54 +1196,6 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		c.Inputs, _ = json.Marshal(in)
 	}
 	return nil
-}
-
-// itemContext pulls origin context for an item (set title/notes, item notes, Dream card/project
-// context, and Chat conversation or Iterate trail context via plugin.Chats), walking up derived
-// parents up to 3 hops so animations and extensions follow what the user asked for.
-func (s *service) itemContext(ctx context.Context, account int64, item store.Media) string {
-	var parts []string
-	add := func(line string) {
-		if line = strings.TrimSpace(line); line != "" && !slices.Contains(parts, line) {
-			parts = append(parts, line)
-		}
-	}
-	hasSetTitle := strings.TrimSpace(item.SetTitle) != ""
-	if hasSetTitle {
-		add("Series / set: " + radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
-	}
-	hasSetNotes := strings.TrimSpace(item.SetNotes) != ""
-	if hasSetNotes {
-		add("Set notes: " + radiance.Line(item.SetNotes, 240))
-	}
-	if note := radiance.Line(item.Notes, 240); note != "" {
-		add("Item notes: " + note)
-	}
-	origin := item
-	for hops := 0; origin.OriginRef == "" && origin.ParentID != nil && *origin.ParentID > 0 && hops < 3; hops++ {
-		parent, err := s.Store.Media(ctx, account, *origin.ParentID)
-		if err != nil {
-			break
-		}
-		if !hasSetTitle && strings.TrimSpace(parent.SetTitle) != "" {
-			hasSetTitle = true
-			add("Series / set: " + radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
-		}
-		if !hasSetNotes && strings.TrimSpace(parent.SetNotes) != "" {
-			hasSetNotes = true
-			add("Set notes: " + radiance.Line(parent.SetNotes, 240))
-		}
-		origin = parent
-	}
-	for _, line := range s.origin(ctx, account, item, origin) {
-		add(line)
-	}
-	if (s.Enabled == nil || s.Enabled("chat")) && s.Chats != nil && s.Chats.Origin != nil {
-		for _, line := range s.Chats.Origin(ctx, account, item, origin) {
-			add(line)
-		}
-	}
-	return strings.Join(parts, "\n")
 }
 
 // writeRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for

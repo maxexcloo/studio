@@ -327,7 +327,7 @@ export function useGenerate() {
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
         const typed = d.prompt,
-          mode = { verbatim: editingPrompt(), varying: varyingPrompt() },
+          mode = { verbatim: editingPrompt(), varying: varyingPrompt(), source: d.parentId },
           restoreMode = leaveModes();
         updateDraft({ prompt: "" });
         const putBack = () => {

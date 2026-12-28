@@ -273,7 +273,9 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	s.Chats = &plugin.Chats{Origin: s.chatOrigin}
 	got := s.combineContext(ctx, a.ID, store.Media{
+		ID:        99,
 		Origin:    "chat",
 		OriginRef: conv.ID,
 		SetTitle:  "Round 3 Hotel Lobby",
@@ -282,7 +284,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 		"Round 3 Hotel Lobby",
 		"Culture Shock Series",
 		"Candid slice-of-life film feel.",
-		"Opening chat request: Start a series of candid slice-of-life scenes in Tokyo",
+		"User request in chat: Start a series of candid slice-of-life scenes in Tokyo",
 		"Round 3 in a busy Tokyo hotel lobby",
 		"Setting up natural candid hotel and street scenes.",
 		"Keep it lively.",

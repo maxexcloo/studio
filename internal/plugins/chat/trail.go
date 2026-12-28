@@ -39,6 +39,8 @@ type trailStepInput struct {
 	Vary bool `json:"vary,omitempty"`
 	// Variants is how many variations to write.
 	Variants int `json:"variants,omitempty"`
+	// SourceID is the item the composer's draft came from.
+	SourceID int64 `json:"sourceId,omitempty"`
 	// Job is the generation the written prompt runs on.
 	Job trailJob `json:"job"`
 }
@@ -170,12 +172,22 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 	ctx = radiance.WithJob(ctx, "vary")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
-		Change: input.Change, Variants: input.Variants}
+		Change: input.Change, Variants: input.Variants, SourceID: input.SourceID}
 	for _, lora := range input.Job.Request.LoRAs {
 		ask.LoRAs = append(ask.LoRAs, lora.Name)
 	}
 	for _, ref := range input.Job.Request.References {
 		ask.ReferenceIDs = append(ask.ReferenceIDs, ref.ID)
+	}
+	ask.Context = s.sourceContext(ctx, a.ID, ask)
+	steps, err := s.trailContext(ctx, a.ID, input.Trail, 0)
+	if err != nil {
+		return trailStepWritten{}, err
+	}
+	for _, step := range steps {
+		if !strings.Contains(ask.Context, step) {
+			ask.Context += "\n" + step
+		}
 	}
 	if !input.Vary {
 		ask.Action, ask.Mode = "ask-change", actionRecreate
