@@ -142,7 +142,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		if err := needIDs(); err != nil {
 			return nil, err
 		}
-		return s.Queue.RetryEach(ctx, a, args.IDs)
+		return s.Queue.RetryEach(ctx, a, args.IDs), nil
 	case "retry_smaller", "run_locally":
 		if args.Action == "run_locally" && !s.enabled("cloud") {
 			return nil, plugin.Choose(s.queueActions())

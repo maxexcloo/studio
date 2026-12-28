@@ -82,12 +82,24 @@ func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client, in
 	return &Upscale{db, files, client, interval}
 }
 
+// catalogue reads the models the account may use, logging why it can't: the refusal reaches screens.
+func (p *Upscale) catalogue(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+	models, err := p.client.Catalogue(ctx, p.db, a)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("list the models that upscale", "error", err)
+		}
+		return nil, ErrUpscaleUnavailable
+	}
+	return models, nil
+}
+
 // UpscaleOptions lists the upscalers on the account's catalogue with the standard upscale targets.
 func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOptions, error) {
 	p := q.providers["upscale"].(*Upscale)
-	models, err := p.client.Catalogue(ctx, p.db, a)
+	models, err := p.catalogue(ctx, a)
 	if err != nil {
-		return UpscaleOptions{}, fmt.Errorf("%w: %v", ErrUpscaleUnavailable, err)
+		return UpscaleOptions{}, err
 	}
 	preferences, err := p.db.Preferences(ctx, a.ID)
 	if err != nil {
@@ -231,9 +243,9 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	if err != nil {
 		return err
 	}
-	models, err := p.client.Catalogue(ctx, p.db, a)
+	models, err := p.catalogue(ctx, a)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpscaleUnavailable, err)
+		return err
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == job.Model && m.Capabilities.ImageUpscale })
 	if i < 0 {

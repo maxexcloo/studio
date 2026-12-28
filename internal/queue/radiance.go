@@ -254,8 +254,8 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				break
 			}
 			if saved == 0 {
-				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
-					return cmp.Or(yerr, err)
+				if reporter.Yield() {
+					return err
 				}
 			}
 			if memoryWait(err) {
@@ -553,8 +553,8 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
-			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
-				return id, cmp.Or(yerr, err)
+			if reporter.Yield() {
+				return id, err
 			}
 			if memoryWait(err) {
 				refusals++
@@ -601,7 +601,6 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 			case "failed":
 				return video.Failure()
 			case "completed":
-				reporter.setHeld(false)
 				saved, err := record(video)
 				if err != nil {
 					return err
@@ -617,8 +616,8 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				}
 			case "queued":
 				reporter.Waiting()
-				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
-					return cmp.Or(yerr, context.Canceled)
+				if reporter.Yield() {
+					return context.Canceled
 				}
 				if err := reporter.checkHold(ctx, reason); err != nil {
 					return err

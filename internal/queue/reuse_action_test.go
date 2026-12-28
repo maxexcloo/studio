@@ -43,7 +43,7 @@ func TestReuseKeepsAnEditsStrengthWithItsReferences(t *testing.T) {
 func TestAModelTheGatewayListsRunsInTheCloud(t *testing.T) {
 	t.Parallel()
 	q := &Queue{}
-	q.SetCloudKind(func(id string) string { return map[string]string{"gpt-image-1": "image"}[id] })
+	q.SetCloud(func(id string) string { return map[string]string{"gpt-image-1": "image"}[id] }, nil)
 	for _, test := range []struct {
 		kind, model string
 		want        store.Provider

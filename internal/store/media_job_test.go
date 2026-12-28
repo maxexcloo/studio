@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -96,6 +97,27 @@ func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 		if err := db.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE account_id=? AND id=?", account, id).Scan(&got); err != nil || got != want {
 			t.Errorf("image %d: draft %v, %v; want %v", id, got, err, want)
 		}
+	}
+}
+
+// Bulk drafts' old "off" goes from saved preferences, leaving the others, and isn't taken again.
+func TestTheOldDraftModeIsForgotten(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, databaseBefore(t, "150", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+		`INSERT INTO account_preferences VALUES (1,'{"draftBulkImages":"off","draftBulkMin":10}'),(2,'{"draftBulkImages":"remake"}')`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if prefs, err := db.Preferences(ctx, 1); err != nil || prefs.DraftBulkImages != nil || prefs.DraftThreshold() != 10 {
+		t.Errorf("off became %+v: %v", prefs, err)
+	}
+	if prefs, err := db.Preferences(ctx, 2); err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages != DraftModeRemake {
+		t.Errorf("remake became %+v: %v", prefs, err)
+	}
+	off := DraftMode("off")
+	if _, err := db.PatchPreferences(ctx, 1, Preferences{DraftBulkImages: &off}); !errors.Is(err, ErrPreferences) {
+		t.Errorf("off was saved: %v", err)
 	}
 }
 

@@ -163,13 +163,14 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, cre
 	return refs, nil
 }
 
-// likeAnimated stars the source image when a user animates it, unless it is already liked.
+// likeAnimated stars the source image when a user animates it, unless it is already liked. Running a
+// job again likes nothing, as the picture may have been disliked since.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
 func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]store.Reference) {
 	seen := map[int64]bool{}
 	star := "star"
 	for i, job := range jobs {
-		if job.Kind != "video" || job.Origin == "dream" {
+		if job.Kind != "video" || job.Origin == "dream" || job.RetryOf != 0 {
 			continue
 		}
 		var ids []int64

@@ -39,17 +39,14 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
 // waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
 // Likewise a job left waiting keeps its model's later jobs waiting, own and Dream's apart, so they
-// can't overtake it when what held it ends mid-pass.
+// can't overtake it when what held it ends mid-pass and a long line is read only once.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
 	q.mu.Lock()
 	q.passed = map[string]bool{}
 	q.mu.Unlock()
-	busy := map[string]string{}
-	for model := range q.busyModels() {
-		busy[model] = q.says(hold{model: model})
-	}
+	busy := q.busyModels()
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
@@ -59,13 +56,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	if err != nil {
 		return err
 	}
-	// passed are the jobs this pass goes by without trying to launch them, by why they wait.
-	passed := map[string][]store.Job{"": held}
+	// passed are the jobs this pass goes by without trying to launch them, by what holds them.
+	passed := map[hold][]store.Job{{}: held}
 	show := func() {
 		q.creating.Lock()
 		defer q.creating.Unlock()
-		for why, jobs := range passed {
-			q.showWaits(jobs, why)
+		for h, jobs := range passed {
+			q.showWaits(jobs, h)
 		}
 		clear(passed)
 	}
@@ -78,25 +75,27 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	type lane struct {
 		model string
 		dream bool
+		paced bool
 	}
-	// waiting is why each lane's first job left waiting does, which its later ones show too.
-	waiting := map[lane]string{}
+	// waiting is what holds each lane's first job left waiting, which its later ones show too.
+	waiting := map[lane]hold{}
 	// rewriting are each lane's jobs passed over while their requests were being rewritten.
 	rewriting := map[lane][]int64{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if why := busy[job.Model]; why != "" && paced(job) {
+		if busy[job.Model] && paced(job) {
 			q.mu.Lock()
 			q.passed[job.Model] = true
 			q.mu.Unlock()
-			passed[why] = append(passed[why], job)
+			h := hold{model: job.Model}
+			passed[h] = append(passed[h], job)
 			continue
 		}
-		if why, waits := waiting[lane{job.Model, job.Background()}]; waits && paced(job) {
-			if why != "" {
-				passed[why] = append(passed[why], job)
+		if h, waits := waiting[lane{job.Model, job.Background(), paced(job)}]; waits {
+			if h != (hold{}) {
+				passed[h] = append(passed[h], job)
 			}
 			continue
 		}
@@ -119,14 +118,14 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			q.creating.Unlock()
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
-			its := lane{current.Model, current.Background()}
-			var why string
-			active, why = q.launch(current, rewriting[its]...)
-			if active == nil && paced(current) {
+			its := lane{current.Model, current.Background(), paced(current)}
+			var h hold
+			active, h = q.launch(current, rewriting[its]...)
+			if active == nil {
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else {
-					waiting[its] = why
+					waiting[its] = h
 				}
 			}
 		}
@@ -359,13 +358,13 @@ func Refusal(err error) bool {
 
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
-func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]RetryOutcome, error) {
+func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) []RetryOutcome {
 	outcomes := make([]RetryOutcome, 0, len(ids))
 	for _, id := range ids {
 		job, err := q.Retry(ctx, a, id)
 		outcomes = append(outcomes, retried(id, job, err))
 	}
-	return outcomes, nil
+	return outcomes
 }
 
 func retried(id int64, job store.Job, err error) RetryOutcome {
@@ -475,7 +474,7 @@ func (q *Queue) RetryFailed(ctx context.Context, a store.Account, group int64) (
 			ids = append(ids, job.ID)
 		}
 	}
-	return q.RetryEach(ctx, a, ids)
+	return q.RetryEach(ctx, a, ids), nil
 }
 
 // Move places the account's waiting jobs ids together at position among its other waiting jobs and
