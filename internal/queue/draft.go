@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -144,62 +146,130 @@ func requestImages(ctx context.Context, jobs []store.Job) (int, func()) {
 	return int(max(made, r.total.Load())), func() { r.made.Add(-int64(batch)) }
 }
 
-// Rate records an item's verdict, or undoes its last with a nil one, and upgrades a bulk draft it
-// newly likes. It also answers the verdict the item had.
+// Rate records an item's verdict, or undoes its last with a nil one. It also answers the verdict the
+// item had.
 func (q *Queue) Rate(ctx context.Context, a store.Account, id int64, verdict *string) (store.Media, string, error) {
 	item, was, err := q.db.Rate(ctx, a.ID, id, verdict)
-	if err != nil {
-		return item, was, err
+	if err == nil {
+		store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
 	}
-	store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
-	if verdict != nil && *verdict == "star" && was != "star" {
-		q.PromoteLiked(ctx, a, id)
-	}
-	return item, was, nil
+	return item, was, err
 }
 
-// PromoteLiked queues a higher-res upgrade (upscale or native remake) for each newly liked bulk
-// draft. The like stands whether or not its upgrade can be queued.
-func (q *Queue) PromoteLiked(ctx context.Context, a store.Account, ids ...int64) {
-	for _, id := range ids {
-		// An upgrade is a request of its own, never part of the bulk run that asked for the like.
-		if err := q.promote(WithRequest(ctx), a, id); err != nil {
-			slog.Warn("upgrade a liked bulk draft", "media", id, "error", err)
+// upgradesSince is how far back a liked draft is still upgraded, and upgradeAgain how long one that
+// couldn't be started waits to be looked at again.
+const (
+	upgradesSince = 7 * 24 * time.Hour
+	upgradeAgain  = time.Hour
+)
+
+// SetUpgradeHold registers what keeps an account's upgrades of liked drafts waiting: Dream's hours,
+// where Dream runs for it.
+func (q *Queue) SetUpgradeHold(hold func(context.Context, store.Account) bool) { q.upgradeHold = hold }
+
+// RunUpgrades upgrades liked drafts until ctx ends, looking every minute. Idle is how long nobody
+// must have been here where Dream doesn't say.
+func (q *Queue) RunUpgrades(ctx context.Context, idle time.Duration) {
+	for wait(ctx, time.Minute) == nil {
+		if err := q.UpgradeLiked(ctx, cmp.Or(q.quiet, idle)); err != nil && ctx.Err() == nil {
+			slog.Error("upgrade liked drafts", "error", err)
 		}
 	}
 }
 
-func (q *Queue) promote(ctx context.Context, a store.Account, id int64) error {
-	if draft, err := q.db.IsDraft(ctx, a.ID, id); err != nil || !draft {
-		return err
-	}
-	item, err := q.db.Media(ctx, a.ID, id)
+// UpgradeLiked starts one upgrade (upscale or native remake) for each account with liked bulk drafts
+// still owed one, as Dream's work, once nobody has been here or liked one for idle. A waiting upgrade
+// whose draft is no longer liked is cancelled. Only one call may run at a time.
+func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
+	unwanted, err := q.db.UnwantedUpgrades(ctx)
 	if err != nil {
 		return err
 	}
-	if item.Hidden || item.Width <= 0 || item.Height <= 0 || item.Width*item.Height > draftThreshold {
-		return nil
-	}
-	prefs, err := q.db.Preferences(ctx, a.ID)
-	if err != nil {
-		return err
-	}
-	if prefs.DraftBulkImages != nil && *prefs.DraftBulkImages == store.DraftModeRemake {
-		handled, err := q.remakeLiked(ctx, a, item)
-		if err != nil || handled {
+	for _, job := range unwanted {
+		if _, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, true); err != nil {
 			return err
 		}
 	}
-	return q.upscaleLiked(ctx, a, prefs, item)
+	if !q.Unattended(ctx) {
+		return nil
+	}
+	now := time.Now()
+	quiet := now.Add(-idle).UnixMilli()
+	if here, err := q.lastHere(ctx); err != nil || here > quiet {
+		return err
+	}
+	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), draftThreshold)
+	if err != nil {
+		return err
+	}
+	maps.DeleteFunc(q.upgradeTried, func(_ int64, at time.Time) bool { return now.Sub(at) >= upgradeAgain })
+	accounts := map[int64][]store.OwedUpgrade{}
+	for _, draft := range owed {
+		accounts[draft.Account] = append(accounts[draft.Account], draft)
+	}
+	for id, drafts := range accounts {
+		// Someone still liking drafts is still going through the run.
+		if drafts[len(drafts)-1].LikedAt > quiet {
+			continue
+		}
+		a, err := q.db.EnabledAccount(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if q.upgradeHold != nil && q.upgradeHold(ctx, a) {
+			continue
+		}
+		for _, draft := range drafts {
+			if _, tried := q.upgradeTried[draft.Media]; tried {
+				continue
+			}
+			started, err := q.upgrade(ctx, a, draft.Media)
+			if started {
+				break
+			}
+			if errors.Is(err, ErrUpscaleUnavailable) {
+				slog.Warn("upgrade a liked bulk draft", "media", draft.Media, "error", err)
+				break
+			}
+			q.upgradeTried[draft.Media] = now
+			if err != nil {
+				slog.Warn("upgrade a liked bulk draft", "media", draft.Media, "error", err)
+			}
+		}
+	}
+	return nil
+}
+
+// upgrade queues a liked draft's upgrade as the account's preferences choose, reporting whether it
+// could.
+func (q *Queue) upgrade(ctx context.Context, a store.Account, id int64) (bool, error) {
+	item, err := q.db.Media(ctx, a.ID, id)
+	if err != nil {
+		return false, err
+	}
+	prefs, err := q.db.Preferences(ctx, a.ID)
+	if err != nil {
+		return false, err
+	}
+	if prefs.DraftBulkImages != nil && *prefs.DraftBulkImages == store.DraftModeRemake {
+		if started, err := q.remakeLiked(ctx, a, item); err != nil || started {
+			return started, err
+		}
+	}
+	size := ""
+	if prefs.UpscaleSize != nil {
+		size = *prefs.UpscaleSize
+	}
+	return q.UpscaleIdle(ctx, a, item, size, store.UpgradeOrigin.Ref)
 }
 
 // remakeLiked queues a native higher-res remake of item (same model, prompt, LoRAs and seed),
-// returning handled=false so the caller can fall back to upscaling when the model has no native
+// returning false so the caller can fall back to upscaling when the model has no native
 // resolution above ~1K, or the picture can't be made again: its mask isn't kept, or a reference is gone.
 func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Media) (bool, error) {
-	if exists, err := q.db.HasDraftUpgrade(ctx, a.ID, item.ID, "recreate"); err != nil || exists {
-		return true, err
-	}
 	prompt := cmp.Or(item.Settings.Sent, item.Prompt)
 	if prompt == "" || item.Model == "" {
 		return false, nil
@@ -229,8 +299,9 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		if err != nil {
 			return false, nil
 		}
+		job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
 		_, err = q.Admit(ctx, a, job)
-		return true, err
+		return err == nil, err
 	}
 	card, _, err := q.knownCard(ctx, item.Model)
 	if err != nil {
@@ -259,43 +330,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if err != nil {
 		return false, nil
 	}
+	job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
 	_, err = q.Admit(ctx, a, job)
-	return true, err
-}
-
-// upscaleLiked queues an upscale of item with the account's preferred upscaler and size (default 2×).
-func (q *Queue) upscaleLiked(ctx context.Context, a store.Account, prefs store.Preferences, item store.Media) error {
-	if item.UpscaleID != nil {
-		return nil
-	}
-	if exists, err := q.db.HasDraftUpgrade(ctx, a.ID, item.ID, "upscale"); err != nil || exists {
-		return err
-	}
-	var chosenSize string
-	if prefs.UpscaleSize != nil {
-		chosenSize = *prefs.UpscaleSize
-	}
-	size, err := afterSize(chosenSize)
-	if err != nil {
-		size = upscaleInput{}
-	}
-	if size.Target != 0 && size.Target <= max(item.Width, item.Height) {
-		return nil
-	}
-	scale := size.factor()
-	if size.Target != 0 {
-		scale = 0
-	}
-	options, err := q.UpscaleOptions(ctx, a)
-	if err != nil {
-		return err
-	}
-	engine, ok := options.Engine(false, scale)
-	if !ok {
-		return nil
-	}
-	request, _ := json.Marshal(size)
-	id := item.ID
-	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id})
-	return err
+	return err == nil, err
 }

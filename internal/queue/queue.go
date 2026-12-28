@@ -59,6 +59,11 @@ type Queue struct {
 	attended    atomic.Int64
 	onAttend    func()
 
+	// upgradeHold keeps an account's upgrades of liked drafts waiting (SetUpgradeHold), and
+	// upgradeTried is when each draft was last found impossible to upgrade; only UpgradeLiked uses it.
+	upgradeHold  func(context.Context, store.Account) bool
+	upgradeTried map[int64]time.Time
+
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
 	runLimits RunLimits
@@ -181,7 +186,7 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{},
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }

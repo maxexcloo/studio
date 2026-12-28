@@ -170,6 +170,10 @@ func (j Job) Untaken() bool {
 // work, runs at low priority and notifies nobody.
 func (j Job) Background() bool { return j.Origin == "dream" }
 
+// Unseen reports whether the job is a liked draft's upgrade (UpgradeOrigin), which no list, count or
+// event shows.
+func (j Job) Unseen() bool { return j.Origin == UpgradeOrigin.Kind && j.OriginRef == UpgradeOrigin.Ref }
+
 // Tier is where a job's origin puts it in line: the composer's and other direct runs first, then
 // Iterate's (the composer's with a trail), then Chat's and MCP's, then Dream's. jobTier is the same
 // in SQL.
@@ -441,7 +445,7 @@ func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, e
 	var staged bool
 	var group int64
 	var origin string
-	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), origin
+	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), iif(`+UpgradeJobSQL+`, 'composer', origin)
 		FROM jobs WHERE account_id = ? AND id = ?`, account, job).Scan(&set, &staged, &group, &origin); err != nil {
 		return 0, false, err
 	}
@@ -489,7 +493,7 @@ var jobStatusLiterals = map[string]string{
 }
 
 func listJobsFilter(account, group, before int64, limit int, statuses ...string) (string, []any, bool) {
-	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL"}
+	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL", "NOT " + UpgradeJobSQL}
 	args := []any{account, before}
 	if group != 0 {
 		where = append(where, "coalesce(group_id,id) = ?")
@@ -511,7 +515,7 @@ func listJobsFilter(account, group, before int64, limit int, statuses ...string)
 	return "WHERE " + strings.Join(where, " AND ") + " ORDER BY id DESC LIMIT ?", args, true
 }
 
-// ListJobs pages an account's unarchived jobs newest first, optionally only those in group (0 for any) or with the given statuses.
+// ListJobs pages an account's unarchived jobs a person may see (not Unseen) newest first, optionally only those in group (0 for any) or with the given statuses.
 func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limit int, statuses ...string) ([]Job, error) {
 	filter, args, ok := listJobsFilter(account, group, before, limit, statuses...)
 	if !ok {
@@ -649,6 +653,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt, result_title FROM jobs WHERE account_id = ? AND id = ?",
 			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative, &named); err != nil {
 			return err
+		}
+		if from == UpgradeOrigin {
+			from = Origin{Kind: OriginComposer}
 		}
 		var set int64
 		var staged bool

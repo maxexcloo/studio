@@ -2,6 +2,7 @@ package queue
 
 import (
 	"log/slog"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -134,6 +135,7 @@ func (q *Queue) showWaits(jobs []store.Job, why string) {
 		}
 		return
 	}
+	changed = slices.DeleteFunc(changed, store.Job.Unseen)
 	q.Annotate(q.ctx, changed)
 	accounts := map[int64][]store.Job{}
 	for _, job := range changed {
@@ -172,6 +174,9 @@ func (q *Queue) showWait(job store.Job, why, model string) {
 		if q.ctx.Err() == nil {
 			slog.Warn("show how long a job waits", "job", job.ID, "error", err)
 		}
+		return
+	}
+	if shown.Unseen() {
 		return
 	}
 	jobs := []store.Job{shown}

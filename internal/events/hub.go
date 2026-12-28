@@ -95,7 +95,18 @@ func (h *Hub) Observe(kind string, notify func(int64, any)) {
 	h.observers[kind] = append(h.observers[kind], notify)
 }
 
+// Publish sends an event to the account's screens and to observers; a payload whose Unseen says so
+// goes to observers alone.
 func (h *Hub) Publish(account int64, kind string, value any) error {
+	if hidden, ok := value.(interface{ Unseen() bool }); ok && hidden.Unseen() {
+		h.mu.Lock()
+		notify := h.observers[kind]
+		h.mu.Unlock()
+		for _, observer := range notify {
+			observer(account, value)
+		}
+		return nil
+	}
 	if liveOnly[kind] {
 		h.mu.Lock()
 		f := h.feeds[account]

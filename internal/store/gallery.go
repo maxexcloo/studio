@@ -846,35 +846,10 @@ func namedSet(ctx context.Context, db interface {
 	return id, err
 }
 
-// IsDraft reports whether an image was made small by a bulk run, whatever the account's setting is now.
-func (s *Store) IsDraft(ctx context.Context, account, id int64) (bool, error) {
-	var draft bool
-	err := s.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE id = ? AND account_id = ?", id, account).Scan(&draft)
-	return draft, err
-}
-
 // MaskedImage reports whether an image was made by an edit within a painted mask.
 func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
 	var masked bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
 	return masked, err
-}
-
-// HasDraftUpgrade reports whether an image already has a queued, running or finished upgrade of
-// action ("upscale" or "recreate"), so liking it again never duplicates the job.
-func (s *Store) HasDraftUpgrade(ctx context.Context, account, id int64, action string) (bool, error) {
-	var exists bool
-	if action == "upscale" {
-		err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
-			SELECT 1 FROM jobs WHERE account_id = ?1 AND parent_id = ?2 AND kind = 'upscale' AND status NOT IN ('cancelled', 'failed')
-		)`, account, id).Scan(&exists)
-		return exists, err
-	}
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM jobs WHERE account_id = ?1 AND parent_id = ?2 AND action = 'recreate' AND status NOT IN ('cancelled', 'failed')
-	) OR EXISTS(
-		SELECT 1 FROM media WHERE account_id = ?1 AND parent_id = ?2 AND action = 'recreate' AND deleted_at IS NULL
-	)`, account, id).Scan(&exists)
-	return exists, err
 }
