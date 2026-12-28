@@ -168,7 +168,7 @@ func (s *script) serve(t *testing.T) string {
 		case strings.Contains(system, "no longer opens or ends with the words"):
 			reply, _ := json.Marshal(map[string]string{"prompt": s.reword(body.Messages[1].Content, r.Context().Done())})
 			apitest.ChatReply(w, string(reply))
-		case strings.Contains(system, "Name one idea for each of"):
+		case strings.Contains(system, "ideas for pictures or clips"):
 			s.mu.Lock()
 			s.planned = append(s.planned, system)
 			s.mu.Unlock()
@@ -560,9 +560,11 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 		variety, plan string
 		shows         []string
 	}{
-		"an idea each":    {3, 1, "", reply(ideas...), ideas},
-		"high variety":    {3, 1, "high", reply(ideas...), ideas},
-		"more than asked": {2, 1, "", reply(ideas...), ideas[:2]},
+		"an idea each": {3, 1, "", reply(ideas...), ideas},
+		"high variety": {3, 1, "high", reply(ideas...), ideas},
+		"a spare one":  {2, 1, "", reply(ideas...), ideas[:2]},
+		// One made lately, and one like another, make way for the spares.
+		"like others":     {3, 1, "", reply("a glassblower turns a vase at noon", ideas[0], "a welder mends a trawler's hull at sea", ideas[1], ideas[2]), ideas},
 		"too few":         {3, 1, "", reply(ideas[:2]...), append([]string{""}, ideas[:2]...)},
 		"one given twice": {3, 1, "", reply(ideas[0], ideas[0], ideas[1]), append([]string{""}, ideas[:2]...)},
 		"none":            {3, 1, "", reply(), []string{"", "", ""}},
@@ -611,7 +613,8 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
 			}
 			for _, system := range s.planned {
-				if !strings.Contains(system, "\n1. lighting: ") || !strings.Contains(system, "Glassblower at Noon") {
+				if !strings.Contains(system, "\n1. lighting: ") || strings.Contains(system, "Glassblower") ||
+					!strings.Contains(system, fmt.Sprintf("Name %d ideas", test.scenes+2)) || !strings.Contains(system, "Anyone shown is an adult unless they ask otherwise.") {
 					t.Errorf("the plan was asked with %s", system)
 				}
 			}

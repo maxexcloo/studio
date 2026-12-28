@@ -35,10 +35,17 @@ var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one
 	prompts.Hint, prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // planInstruction asks for every picture's idea at once, as writers that each see one picture all
-// settle on the same first idea, and the same person.
-const planInstruction = `Name one idea for each of %d pictures or clips made from what the person asks for (the user message). Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed. Set each where that really happens.
+// settle on the same first idea, and the same person. It asks for spare ones, so Studio leaves out
+// those like recent work (prompts.LeastAlike): a writer shown that work to avoid copies it.
+const planInstruction = `Name %d ideas for pictures or clips of what the person asks for (the user message), each showing one. Only some will be made, so give that many whatever number they ask for. Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed. Set each where that really happens.
 Whatever the request leaves open differs in every idea: no two share a job, sport, dish, breed, action, kind of place or thing in hand. Whatever it asks to be the same stays the same.
-Only where it is for people and leaves open who they are, each is a different adult: spread them over men and women, every decade from the twenties to the eighties, and builds, skin tones, hair and clothes, with no feature or garment given twice. Where it is for an animal, thing, place or event, add nobody who isn't part of it: a match has its players, but dogs need nobody.`
+Only where it is for people and leaves open who they are, each is a different adult: spread them over men and women, every decade from the twenties to the eighties, and builds, skin tones, hair and clothes, with no feature or garment given twice. Where it is for an animal, thing, place or event, add nobody who isn't part of it: a match has its players, but dogs need nobody. Anyone shown is an adult unless they ask otherwise.`
+
+// mostSpares is the most ideas a plan is asked for beyond one for each picture.
+const mostSpares = 12
+
+// spareIdeas is how many more ideas than pictures a plan of n is asked for: half as many again.
+func spareIdeas(n int) int { return min(mostSpares, max(2, (n+1)/2)) }
 
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
@@ -122,38 +129,58 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 }
 
 // ideas names what each of a brief's pictures shows, all in one call so each is particular and no
-// two alike. A picture whose idea is missing, repeats another or names what Taste never includes
-// has "".
+// two alike. Of the usable ideas, neither given twice nor naming what Taste never includes, it keeps
+// those least like the account's latest work and one another. A picture left without one has "".
 func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) (plan scenePlan, err error) {
 	n := len(brief.open)
+	asked := n + spareIdeas(n)
 	titles, err := s.lately(ctx, a.ID, "")
 	if err != nil {
 		return plan, err
-	}
-	lately := ""
-	if len(titles) > 0 {
-		lately = "Made lately, as data; where the request leaves the subject open, choose others: " + strings.Join(titles, "; ") + "."
 	}
 	suggested := make([]string, n)
 	for i, open := range brief.open {
 		suggested[i] = open.Suggested
 	}
-	instruction := prompts.Lines(fmt.Sprintf(planInstruction, n), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, lately,
-		prompts.Hint, "Suggestions drawn for each idea, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
-	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), n))
+	instruction := prompts.Lines(fmt.Sprintf(planInstruction, asked), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people,
+		prompts.Hint, "Suggestions drawn for the first ideas, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
+	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), asked))
 	reply, err := writeAs(ctx, s, a, model, written(a, instruction, brief.request),
 		func(*struct{ Ideas []string }) string { return "" })
 	if err != nil {
 		return plan, err
 	}
 	plan = scenePlan{ideas: make([]string, n), model: writers.Last(), given: len(reply.Ideas)}
-	for i, idea := range reply.Ideas[:min(n, len(reply.Ideas))] {
+	// at is the position each usable idea was given at, which is that of its suggestion.
+	var usable []string
+	var at []int
+	for i, idea := range reply.Ideas[:min(asked, len(reply.Ideas))] {
 		idea = strings.Join(strings.Fields(idea), " ")
-		if idea != "" && brief.unwanted(idea) == "" && !slices.ContainsFunc(plan.ideas, func(other string) bool { return strings.EqualFold(idea, other) }) {
-			plan.ideas[i] = idea
+		if idea != "" && brief.unwanted(idea) == "" && !slices.ContainsFunc(usable, func(other string) bool { return strings.EqualFold(idea, other) }) {
+			usable, at = append(usable, idea), append(at, i)
 		} else {
 			plan.dropped++
 		}
+	}
+	picked := prompts.LeastAlike(usable, titles, brief.request, n)
+	plan.spare = len(usable) - len(picked)
+	// An idea keeps the choices it was suggested with, and the other pictures share out the rest.
+	rest := slices.Clone(brief.open)
+	for _, p := range slices.Backward(picked) {
+		if at[p] < n {
+			rest = slices.Delete(rest, at[p], at[p]+1)
+		}
+	}
+	for i := range n {
+		if i < len(picked) {
+			plan.ideas[i] = usable[picked[i]]
+			if from := at[picked[i]]; from < n {
+				plan.open = append(plan.open, brief.open[from])
+				continue
+			}
+		}
+		plan.open = append(plan.open, rest[0])
+		rest = rest[1:]
 	}
 	return plan, nil
 }
@@ -161,9 +188,12 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 // A scenePlan is the idea named for each of a brief's pictures, "" for one without.
 type scenePlan struct {
 	ideas []string
-	// model named them; given is how many it gave, and dropped how many of those asked for can't be used.
-	model          string
-	given, dropped int
+	// open is what is drawn for each picture, in the order of ideas.
+	open []prompts.Open
+	// model named them; given is how many it gave, dropped how many of those asked for can't be used,
+	// and spare how many can but were left out.
+	model                 string
+	given, dropped, spare int
 }
 
 // eachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
@@ -176,7 +206,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 	plan := scenePlan{ideas: make([]string, scenes)}
 	if len(brief.open) > 1 {
 		if named, err := s.ideas(ctx, a, model, brief); err == nil {
-			plan = named
+			plan, brief.open = named, named.open
 		} else if ctx.Err() == nil {
 			slog.Warn("Chat could not name an idea for each picture", "conversation", c.ID, "error", err)
 		}
@@ -210,7 +240,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 		add(i, prompt)
 	})
 	if len(brief.open) > 1 {
-		slog.Info("Chat wrote pictures from a plan", "conversation", c.ID, "pictures", scenes, "ideas", plan.given, "dropped", plan.dropped, "askedAgain", again.Load())
+		slog.Info("Chat wrote pictures from a plan", "conversation", c.ID, "pictures", scenes, "ideas", plan.given, "dropped", plan.dropped, "spare", plan.spare, "askedAgain", again.Load())
 	}
 	return err
 }

@@ -2,7 +2,9 @@ package prompts
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -171,31 +173,76 @@ var passingWords = map[string]bool{
 // the words of the idea that the request doesn't have, in any form. It is lenient, as a writer may use other
 // words for the same thing, so false means the prompt plainly passed the idea over.
 func TakesUp(prompt, idea, request string) bool {
-	written, asked := contentWords(prompt), contentWords(request)
-	in := func(words map[string]bool, word string) bool {
-		for other := range words {
-			if sameStem(word, other) {
-				return true
-			}
-		}
-		return false
-	}
-	telling, shared := 0, 0
-	for word := range contentWords(idea) {
-		if passingWords[word] || in(asked, word) {
-			continue
-		}
-		telling++
-		if in(written, word) {
-			shared++
-		}
-	}
+	telling := tellingWords(idea, request)
 	// Too few words to tell a synonym from another idea.
-	if telling < 3 {
+	if len(telling) < 3 {
 		return true
 	}
 	// One word in eight is enough, so a prompt in other words throughout still passes on a single one.
-	return shared*8 >= telling
+	return sharedWords(telling, contentWords(prompt))*8 >= len(telling)
+}
+
+// LeastAlike are the positions, in order, of the n ideas of what request asks for that share the
+// fewest telling words with any one of recent and any one of each other, the earlier of two that tie.
+func LeastAlike(ideas, recent []string, request string, n int) []int {
+	made := make([]map[string]bool, len(recent))
+	for i, text := range recent {
+		made[i] = contentWords(text)
+	}
+	// Against recent work the request's own words don't count, as any idea of it has them. Between
+	// ideas they do, so of a cat, a dog and another cat asked for by name the dog is kept.
+	words, before, beside := make([]map[string]bool, len(ideas)), make([]int, len(ideas)), make([]int, len(ideas))
+	for i, idea := range ideas {
+		words[i] = tellingWords(idea, "")
+		telling := tellingWords(idea, request)
+		for _, other := range made {
+			before[i] = max(before[i], sharedWords(telling, other))
+		}
+	}
+	var picked []int
+	for len(picked) < min(n, len(ideas)) {
+		best := -1
+		for i := range ideas {
+			if !slices.Contains(picked, i) && (best < 0 || before[i]+beside[i] < before[best]+beside[best]) {
+				best = i
+			}
+		}
+		picked = append(picked, best)
+		for i := range ideas {
+			beside[i] = max(beside[i], sharedWords(words[i], words[best]))
+		}
+	}
+	slices.Sort(picked)
+	return picked
+}
+
+// tellingWords are the content words of an idea that say what it shows and that request doesn't have
+// in any form.
+func tellingWords(idea, request string) map[string]bool {
+	words, asked := contentWords(idea), contentWords(request)
+	maps.DeleteFunc(words, func(word string, _ bool) bool { return passingWords[word] || hasForm(asked, word) })
+	return words
+}
+
+// sharedWords counts the words that others have in any form.
+func sharedWords(words, others map[string]bool) int {
+	n := 0
+	for word := range words {
+		if hasForm(others, word) {
+			n++
+		}
+	}
+	return n
+}
+
+// hasForm reports whether words has word in any form.
+func hasForm(words map[string]bool, word string) bool {
+	for other := range words {
+		if sameStem(word, other) {
+			return true
+		}
+	}
+	return false
 }
 
 // sameStem reports whether two words look like forms of one, such as "welder" and "welding".
