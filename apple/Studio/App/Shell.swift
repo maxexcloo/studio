@@ -18,9 +18,15 @@ struct Shell: View {
     private let narrow = false
   #endif
 
+  /// The place shown. Create stands among the tabs, but opens over the place it is tapped in.
+  private var tab: Binding<Place?> {
+    Binding { router.place } set: { place in
+      if let place { router.place = place } else { router.sheet = .composer(.blank) }
+    }
+  }
+
   var body: some View {
-    @Bindable var router = router
-    TabView(selection: $router.place) {
+    TabView(selection: tab) {
       ForEach(session.places) { place in
         Tab(place.title, systemImage: place.symbol, value: place) {
           Group { if place == .chat { ChatPlace() } else { PlaceView(place: place) } }
@@ -36,6 +42,9 @@ struct Shell: View {
           .tabPlacement(.sidebarOnly)
         }
       }
+      #if os(iOS)
+        if narrow { Tab("Create", systemImage: "plus", value: Place?.none, role: .prominent) { Color.clear } }
+      #endif
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewSidebarBottomBar { AccountMenu().labelStyle(.titleAndIcon).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
@@ -377,11 +386,39 @@ private struct PlaceView: View {
     @Bindable var router = router
     NavigationStack(path: $router[place]) {
       RouteView(route: place.root)
+        .showsActivity()
         .navigationDestination(for: Route.self) { RouteView(route: $0) }
     }
     .environment(\.zoomSpace, space)
   }
 }
+
+extension View {
+  /// Activity at the top right of a place on iPhone.
+  func showsActivity() -> some View {
+    #if os(iOS)
+      modifier(ShowsActivity())
+    #else
+      self
+    #endif
+  }
+}
+
+#if os(iOS)
+  private struct ShowsActivity: ViewModifier {
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+      content.toolbar {
+        if sizeClass == .compact, !router.immersed {
+          ToolbarSpacer(.fixed, placement: .topBarTrailing)
+          ToolbarItem(placement: .topBarTrailing) { ActivityButton() }
+        }
+      }
+    }
+  }
+#endif
 
 /// Hands each route to the feature that shows it.
 struct RouteView: View {
@@ -446,7 +483,6 @@ private struct SheetView: View {
 
     func body(content: Content) -> some View {
       content
-        .tabViewBottomAccessory(isEnabled: shown && sizeClass == .compact) { CreateBar() }
         .overlay(alignment: .bottomTrailing) {
           if shown, sizeClass != .compact { CreateButton().padding(24) }
         }
@@ -476,7 +512,7 @@ extension View {
     #endif
   }
 
-  /// Create, above iPhone's tab bar, over the corner on iPad and in the toolbar on the Mac.
+  /// Create, over the corner on iPad; it is among iPhone's tabs and in the Mac's toolbar.
   fileprivate func createAccessory(shown: Bool) -> some View {
     #if os(iOS)
       modifier(CreateAccessory(shown: shown))

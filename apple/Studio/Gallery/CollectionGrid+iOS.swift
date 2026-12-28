@@ -118,11 +118,11 @@
         self.grid = grid
         let insets = UIEdgeInsets(
           top: grid.insets.top, left: grid.insets.leading, bottom: grid.insets.bottom, right: grid.insets.trailing)
-        if view.contentInset != insets {
+        if insets != self.insets {
           let top = view.contentOffset.y <= -view.contentInset.top + 1
-          view.contentInset = insets
-          view.verticalScrollIndicatorInsets = UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0)
-          if top { view.contentOffset.y = -insets.top }
+          view.move(from: self.insets, to: insets)
+          self.insets = insets
+          if top { view.contentOffset.y = -view.contentInset.top }
         }
         resize()
         show()
@@ -133,12 +133,13 @@
         }
       }
 
+      private var insets = UIEdgeInsets.zero
       private var width = 0.0
       private var columns = 0
       private var rowShape: Feed.Shape?
 
       /// The height a feed's picture has to fit in.
-      private var room: Double { view.bounds.height - view.contentInset.top - view.contentInset.bottom }
+      private var room: Double { view.bounds.height - insets.top - insets.bottom }
 
       fileprivate func size(at path: IndexPath) -> CGSize {
         guard let feed = grid.feed, let item = source.itemIdentifier(for: path).flatMap(grid.list.item) else { return layout.itemSize }
@@ -368,6 +369,17 @@
       func collectionView(_ view: UICollectionView, cancelPrefetchingForItemsAt paths: [IndexPath]) {
         for id in paths.compactMap(source.itemIdentifier) { ahead.removeValue(forKey: id)?.cancel() }
       }
+    }
+  }
+
+  extension UIScrollView {
+    /// Changes its own insets, keeping the room the system adds for the spinner while it refreshes.
+    func move(from old: UIEdgeInsets, to new: UIEdgeInsets) {
+      contentInset.top += new.top - old.top
+      contentInset.left = new.left
+      contentInset.bottom = new.bottom
+      contentInset.right = new.right
+      verticalScrollIndicatorInsets = UIEdgeInsets(top: new.top, left: 0, bottom: new.bottom, right: 0)
     }
   }
 

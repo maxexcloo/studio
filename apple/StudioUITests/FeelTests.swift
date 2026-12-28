@@ -1,0 +1,62 @@
+import XCTest
+
+/// What the iPhone's search, refresh and tab bar do as they are used.
+@MainActor
+final class FeelTests: XCTestCase {
+  private let app = XCUIApplication()
+
+  private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
+  private func keep(_ name: String) {
+    if let folder = ProcessInfo.processInfo.environment["SHOTS"] {
+      try? app.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+  }
+  private func open() {
+    app.launchArguments = ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]
+    app.launch()
+    XCTAssert(app.collectionViews["gallery"].cells.firstMatch.waitForExistence(timeout: 40))
+    pause(3)
+  }
+
+  func testSearch() {
+    open()
+    for place in ["Gallery", "Chat", "Browse", "Library", "Dream"] {
+      let tab = app.tabBars.buttons[place].firstMatch
+      guard tab.exists else { print("FEEL no tab \(place)"); continue }
+      tab.tap()
+      pause(2)
+      let search = app.buttons["Search"].firstMatch
+      let field = app.searchFields.firstMatch
+      if search.exists { search.tap() } else if field.exists { field.tap() } else { print("FEEL no search \(place)"); continue }
+      pause(2)
+      keep("search-\(place)")
+      print("FEEL \(place) open:", app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { "\($0.label)@\(Int($0.frame.midX)),\(Int($0.frame.midY))" })
+      let close = app.buttons.matching(NSPredicate(format: "label IN[c] {'close', 'cancel'}")).firstMatch
+      print("FEEL \(place) close exists \(close.exists) hittable \(close.exists && close.isHittable)")
+      if close.exists { close.tap() }
+      pause(2)
+      keep("search-\(place)-closed")
+      print("FEEL \(place) keyboard after close \(app.keyboards.count), field \(field.exists)")
+    }
+  }
+
+  func testRefresh() {
+    open()
+    let grid = app.collectionViews["gallery"]
+    let from = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    from.press(forDuration: 0.05, thenDragTo: grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .slow, thenHoldForDuration: 2)
+    pause(2)
+  }
+
+  func testViewer() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 4).tap()
+    pause(3)
+    app.navigationBars.buttons["BackButton"].firstMatch.tap()
+    pause(3)
+    app.collectionViews["gallery"].cells.element(boundBy: 4).tap()
+    pause(3)
+    app.swipeDown(velocity: .fast)
+    pause(3)
+  }
+}

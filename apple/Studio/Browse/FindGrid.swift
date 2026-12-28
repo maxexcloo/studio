@@ -157,6 +157,7 @@ struct FindCollection {
 
     #if os(iOS)
       var refresh: RefreshAction?
+      private var insets = UIEdgeInsets.zero
       private var ends: [UIHostingController<AnyView>] = []
     #else
       private let scroll = NSScrollView()
@@ -525,11 +526,11 @@ struct FindCollection {
 
     private func inset() {
       let insets = UIEdgeInsets(top: grid.insets.top, left: grid.insets.leading, bottom: grid.insets.bottom, right: grid.insets.trailing)
-      guard view.contentInset != insets else { return }
+      guard insets != self.insets else { return }
       let top = view.contentOffset.y <= -view.contentInset.top + 1
-      view.contentInset = insets
-      view.verticalScrollIndicatorInsets = UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0)
-      if top { view.contentOffset = CGPoint(x: -insets.left, y: -insets.top) }
+      view.move(from: self.insets, to: insets)
+      self.insets = insets
+      if top { view.contentOffset = CGPoint(x: -insets.left, y: -view.contentInset.top) }
     }
 
     private func jump(to top: Double) { view.contentOffset = CGPoint(x: -view.contentInset.left, y: top - view.contentInset.top) }
