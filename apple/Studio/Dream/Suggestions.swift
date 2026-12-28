@@ -83,21 +83,24 @@ private struct Decision: View {
   var why: (() -> Void)?
   var acceptName = "Accept"
   let accept: () -> Void
+  @Environment(\.horizontalSizeClass) private var sizeClass
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 16) {
-        others
-        Spacer()
-        choices
-      }
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 16) { others }
-        choices
+    Group {
+      if sizeClass == .compact {
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 16) { others }
+          choices
+        }
+      } else {
+        HStack(spacing: 16) {
+          others
+          Spacer()
+          choices
+        }
       }
     }
     .buttonBorderShape(.capsule)
-    .fixedSize(horizontal: false, vertical: true)
   }
 
   @ViewBuilder private var others: some View {

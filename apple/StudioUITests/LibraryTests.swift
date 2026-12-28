@@ -474,6 +474,7 @@ final class LibraryTests: XCTestCase {
 
   func testShares() {
     open("Library")
+    pause()
     tap("Share Links")
     let links = app.buttons.matching(NSPredicate(format: "label CONTAINS ' · Shared '"))
     let chat = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Chat · Shared '")).firstMatch

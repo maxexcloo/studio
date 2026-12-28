@@ -330,8 +330,6 @@ final class DreamTests: XCTestCase {
     pill("Projects")
     let night = app.staticTexts["Night Trains"].firstMatch
     XCTAssert(night.waitForExistence(timeout: 5))
-    app.swipeUp()
-    pause()
     let card = app.buttons.matching(identifier: "Decline").allElementsBoundByIndex.first { $0.frame.minY > night.frame.minY }
     card?.tap()
     XCTAssert(night.waitForNonExistence(timeout: 5))
@@ -510,7 +508,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Make"].firstMatch.tap()
     pause()
     steer.tap()
-    XCTAssert(app.buttons["Dream Will Make More Like This"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts["Dream Will Make More Like This"].firstMatch.waitForExistence(timeout: 5))
     keep("steered")
 
     pill("Projects")
