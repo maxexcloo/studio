@@ -312,7 +312,6 @@ func (s *service) merging(ctx context.Context, a store.Account, projects []proje
 	draft := k.input()
 	draft.Version = k.Version
 	draft.Name, draft.Brief.Description, draft.Brief.Styles = reply.Name, reply.Description, reply.Styles
-	draft.Cast.Taste = k.Cast.Taste || f.Cast.Taste
 	draft.Cast.Characters = slices.Compact(slices.Sorted(slices.Values(slices.Concat(k.Cast.Characters, f.Cast.Characters))))
 	draft.Brief.Avoid = strings.TrimPrefix(strings.Trim(k.Brief.Avoid+", "+f.Brief.Avoid, ", "), ", ")
 	if !draft.valid() {

@@ -69,6 +69,8 @@ type service struct {
 	// unjudged holds, by model, a LoRA stack a comparison wanted that Radiance hasn't confirmed, for
 	// judgeLoRAs to ask about once the model is open.
 	unjudged sync.Map
+	// characterRests holds, by account, when Dream next tries to write a character after failing to.
+	characterRests sync.Map
 	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
 	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).

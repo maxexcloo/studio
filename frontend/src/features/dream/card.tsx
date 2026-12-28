@@ -8,6 +8,7 @@ import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./capti
 const SOURCES: Record<string, string> = {
   animate: "Animates an image",
   change: "Changes a liked image",
+  character: "Someone new",
   comparison: "Comparison",
   explore: "New ground",
   extend: "Continues a clip",

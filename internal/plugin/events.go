@@ -59,6 +59,8 @@ type DreamSettings struct {
 	MixNew         int  `json:"mixNew"`
 	MixComparisons int  `json:"mixComparisons"`
 	MixExisting    int  `json:"mixExisting"`
+	// Characters suggests a whole character at a time, made while images are.
+	Characters bool `json:"characters"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is
 	// off and -1 extends each kept clip once.
 	TargetLength int `json:"targetLength"`

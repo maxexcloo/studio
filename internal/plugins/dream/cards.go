@@ -25,7 +25,7 @@ type card struct {
 	// Members is how many results the card holds: a comparison has two or three sides, a set a series.
 	Members int `json:"members"`
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
-	// revisit, change, remaster, animate, extend or love); a comparison's Question is what it asks,
+	// revisit, change, remaster, animate, extend, love or character); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
 	Source string `json:"source"`
 	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.
@@ -49,6 +49,8 @@ type card struct {
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
+	// Character is whom a character card holds, with the ID they were saved under once kept.
+	Character *store.Character `json:"character,omitempty"`
 	// Parent is what the first result was made from, shown as its original.
 	Parent *store.Media `json:"parent,omitempty"`
 	// clip is what a video card's motion writer is given while it is proposed.
@@ -119,6 +121,7 @@ var sourceGroups = map[string][]string{
 	"likes":       {"love", "revisit", "series", "change", "animate", "remaster", "extend"},
 	"comparisons": {"comparison"},
 	"projects":    {"project"},
+	"characters":  {"character"},
 }
 
 func groupOf(source string) string {
@@ -326,7 +329,7 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 		return cardPage{}, plugin.ToolError{Message: "Choose short, medium, long or extended"}
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
-		return cardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons or projects"}
+		return cardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons, projects or characters"}
 	}
 	if q.Project != "" && view == "active" {
 		number, err := strconv.ParseInt(q.Project, 10, 64)
@@ -362,14 +365,14 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 				return err
 			}
 		}
-		var undone []card
+		var leading []card
 		if view == "active" {
-			if undone, err = readUndoneCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
+			if leading, err = readLeadingCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
 				return err
 			}
 		}
-		if len(undone) >= limit {
-			out.Cards = undone[:limit]
+		if len(leading) >= limit {
+			out.Cards = leading[:limit]
 		} else if f.mixed {
 			if out.Cards, err = readMixedCards(ctx, tx, a.ID, view, f, cursor, limit); err != nil {
 				return err
@@ -377,12 +380,12 @@ func (s *service) cardsView(ctx context.Context, a store.Account, view string, p
 		} else if out.Cards, err = readCards(ctx, tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
 		}
-		if len(undone) > 0 && len(undone) < limit {
-			seen := make(map[int64]bool, len(undone))
-			for _, c := range undone {
+		if len(leading) > 0 && len(leading) < limit {
+			seen := make(map[int64]bool, len(leading))
+			for _, c := range leading {
 				seen[c.ID] = true
 			}
-			merged := slices.Clone(undone)
+			merged := slices.Clone(leading)
 			for _, c := range out.Cards {
 				if !seen[c.ID] {
 					merged = append(merged, c)
@@ -471,7 +474,7 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family str
 		if g := groupOf(source); g != "" && !slices.Contains(out.Sources, g) {
 			out.Sources = append(out.Sources, g)
 		}
-		if format != "" && !slices.Contains(out.Formats, format) {
+		if format != "" && source != "character" && !slices.Contains(out.Formats, format) {
 			out.Formats = append(out.Formats, format)
 		}
 		if model != "" && !slices.Contains(out.Models, model) {
@@ -569,7 +572,7 @@ func cardsWhereSQL(account int64, view string, f deckFilter, cursor int64) (stri
 		args = append(args, f.kind)
 	}
 	if f.format != "" {
-		where = append(where, "c.format=?")
+		where = append(where, "c.format=? AND c.source!='character'")
 		args = append(args, f.format)
 	}
 	if f.source != "" {
@@ -653,10 +656,11 @@ func collectCards(rows *sql.Rows) ([]card, error) {
 	})
 }
 
-func readUndoneCards(ctx context.Context, tx *sql.Tx, account int64, f deckFilter, cursor int64, limit int) ([]card, error) {
+// readLeadingCards are the ready cards the deck deals first: those just undone, then a character.
+func readLeadingCards(ctx context.Context, tx *sql.Tx, account int64, f deckFilter, cursor int64, limit int) ([]card, error) {
 	where, args := cardsWhereSQL(account, "active", f, cursor)
 	args = append(args, limit)
-	rows, err := tx.QueryContext(ctx, cardColumns+where+` AND c.undone_at IS NOT NULL ORDER BY c.undone_at DESC, c.id DESC LIMIT ?`, args...)
+	rows, err := tx.QueryContext(ctx, cardColumns+where+` AND (c.undone_at IS NOT NULL OR c.source='character') ORDER BY c.undone_at DESC, c.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -763,6 +767,7 @@ func embedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []card) er
 				}
 			}
 		}
+		cards[i].Character = characterOf(cards[i])
 		if first := firstMedia(c); first != nil && first.ParentID != nil {
 			parents = append(parents, *first.ParentID)
 		}

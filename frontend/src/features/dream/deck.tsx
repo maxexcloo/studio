@@ -20,6 +20,7 @@ import { DeckBar } from "./deck-bar";
 import { warmDeckImages } from "./image-ahead";
 import type { DeckMenus } from "./menus";
 import { MixBadge } from "./mix";
+import { Pictures, type Picture } from "./pictures";
 import type { Reason, Verdict } from "./verdict";
 
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", down: "like" };
@@ -45,6 +46,8 @@ export type DeckCard = {
   source?: string;
   /** A comparison's sides, for its switch. */
   sides?: Sides;
+  /** A character's pictures, which it shows together in place of one result. */
+  pictures?: Picture[];
 };
 
 type DeckDetails = (p: {
@@ -212,7 +215,7 @@ export function Deck(props: {
     (ahead) => warmDeckImages(ahead),
   );
   const report = () => {
-    const m = shownMedia();
+    const m = shownMedia() ?? card()?.pictures?.[0]?.media;
     if (!m) return;
     if (!showingOriginal()) setLiked(false);
     openReport(m);
@@ -266,6 +269,9 @@ export function Deck(props: {
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >
+        <Show when={c().pictures}>
+          {(pictures) => <Pictures of={pictures()} active={top()} onOpen={(m) => openViewer(m)} />}
+        </Show>
         {/* The original stays decoded over the result, so Original shows it at once; video originals play only while shown. */}
         <Show when={parentShown()}>
           {(p) => (

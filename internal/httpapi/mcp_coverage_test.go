@@ -93,6 +93,7 @@ var reach = map[string]string{
 	"PUT /api/gallery/views/{view}":                      "gallery",
 	"DELETE /api/gallery/views/{view}":                   "gallery",
 	"POST /api/characters":                               "characters",
+	"POST /api/characters/pictures":                      "generate",
 	"PUT /api/characters/{id}":                           "characters",
 	"DELETE /api/characters/{id}":                        "delete_character",
 	"POST /share":                                        "upload",

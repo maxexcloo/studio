@@ -2,10 +2,13 @@ package httpapi_test
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -41,4 +44,17 @@ func TestCharactersKeepTheirPictures(t *testing.T) {
 	}
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 204).Body.Close()
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 404).Body.Close()
+}
+
+func TestACharactersPictureIsMadeFromTheirCard(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/characters/pictures",
+		`{"name":"Mara","appearance":"a tall sailor","role":"face","model":"`+radiancefake.ImageModel+`","provider":"radiance","run":"r"}`, nil, 202))
+	if prompt := string(apitest.RequestOf(t, f, job.ID)["prompt"]); !strings.Contains(prompt, "a tall sailor") {
+		t.Errorf("the picture should show their appearance: %s", prompt)
+	}
+	apitest.Request(t, f, "POST", "/api/characters/pictures", `{"role":"hat","model":"`+radiancefake.ImageModel+`"}`, nil, 400).Body.Close()
 }

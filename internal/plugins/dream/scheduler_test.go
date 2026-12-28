@@ -134,9 +134,9 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	}
 	defer db.Close()
 	defer cancel()
-	// Dream's foreign key points to Taste's rating table.
+	// Dream's foreign key and migrations build on Taste's tables.
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
+		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY); CREATE TABLE taste_profiles(account_id INTEGER PRIMARY KEY,value TEXT)")
 		return err
 	})
 	if err != nil {

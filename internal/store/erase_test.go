@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +30,7 @@ func TestEveryTableIsErasedOrShared(t *testing.T) {
 	}
 	t.Cleanup(db.Close)
 	sets := migrationSets(t)
-	for _, scope := range slices.Sorted(maps.Keys(sets)) {
+	for _, scope := range scopes(sets) {
 		if err := db.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
 			t.Fatal(err)
 		}

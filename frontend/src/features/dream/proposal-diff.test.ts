@@ -29,9 +29,9 @@ describe("fieldChanges", () => {
   });
 
   it("names who a suggestion casts, leaving out a deleted character", () => {
-    const draft = { ...project, cast: { characters: [1, 2], taste: true } } as DreamProjectInput;
+    const draft = { ...project, cast: { characters: [1, 2] } } as DreamProjectInput;
     expect(fieldChanges(project, draft, names, (t) => t)).toEqual([
-      { label: "Cast", before: "", after: "Mara, Taste Cast" },
+      { label: "Cast", before: "", after: "Mara" },
     ]);
   });
 });

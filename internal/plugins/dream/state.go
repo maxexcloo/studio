@@ -35,7 +35,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
 		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
-		TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
+		Characters: true, TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
 
@@ -475,7 +475,8 @@ func (s *service) stopWaiting(ctx context.Context, account int64) error {
 		}
 		var reverted bool
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			res, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='pending' WHERE id=?1 AND status='generating'
+			// A character put back made nothing, so its day hasn't begun.
+			res, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='pending',inputs=json_remove(inputs,'$.character.tried') WHERE id=?1 AND status='generating'
 				AND NOT EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=?1 AND d.active=1 AND j.status<>'queued')`, card)
 			if err != nil {
 				return err

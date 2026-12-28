@@ -1,9 +1,10 @@
-import { ArrowUpRight, Flag } from "lucide";
+import { ArrowUpRight, Flag, Pencil } from "lucide";
 import { Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
+import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
+import { mediaOf } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -12,6 +13,7 @@ import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { DetailLink, Facts, Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
+import { openCharacter } from "../characters/open";
 import { Details as ItemDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
@@ -78,6 +80,8 @@ export function Details(props: {
   media?: StoreMedia;
   project?: DreamProject;
   onReport: () => void;
+  /** A character card's person was saved from the wizard. */
+  onSaved: (card: DreamCard, character: StoreCharacter) => void;
 }) {
   const openViewer = useOpenViewer();
   const modelName = useModelName();
@@ -107,8 +111,21 @@ export function Details(props: {
     props.onOpenChange(false);
     openViewer(to);
   };
+  /** Opens the wizard on a character card's person; saving them there keeps the card. */
+  const editFirst = (character: StoreCharacter) => {
+    // The deck may deal another card before they are saved.
+    const { card, onSaved } = props;
+    props.onOpenChange(false);
+    openCharacter({ character, card: card.id, onSaved: (saved) => onSaved(card, saved) });
+  };
   const cardActions = (m: StoreMedia): MenuItem[] => [
-    { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => go(m) },
+    props.card.character
+      ? {
+          label: "Edit First…",
+          icon: <Icon of={Pencil} />,
+          onSelect: () => editFirst(props.card.character!),
+        }
+      : { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => go(m) },
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,
@@ -136,7 +153,7 @@ export function Details(props: {
       placement="right"
       reopens
       actions={
-        <Show when={props.media}>
+        <Show when={props.card.character ? mediaOf(props.card)[0] : props.media}>
           {(m) => (
             <Menu
               label="More"
@@ -203,7 +220,13 @@ export function Details(props: {
           fallback={
             <Show when={props.card.prompt}>
               {(prompt) => (
-                <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
+                <Section
+                  title={props.card.character ? "Appearance" : "Prompt"}
+                  copy={{
+                    text: prompt(),
+                    label: props.card.character ? "Copy Appearance" : "Copy Prompt",
+                  }}
+                >
                   <LongText of={props.card.id} class="select-text">
                     {prompt()}
                   </LongText>
