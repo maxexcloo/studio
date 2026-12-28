@@ -338,6 +338,7 @@ struct GalleryView: View {
           savedViews
           Divider().frame(height: 20)
           ImportMenu()
+          if router.folded { Button("Library", systemImage: Place.library.symbol) { router.open(.library) } }
           Button("Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.iterate) }
           if session.offers(.comparisons) {
             Button("Compare", systemImage: "rectangle.split.2x1") { router.open(.comparisons) }

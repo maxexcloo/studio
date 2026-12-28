@@ -18,6 +18,7 @@ struct AccountMenu: View {
         if session.offers(.taste), !session.has(.dream) {
           Button("Taste", systemImage: "heart.text.square") { router.leave(for: .taste) }
         }
+        if router.folded { Button("Library", systemImage: Place.library.symbol) { router.leave(for: .library) } }
         Button("Settings", systemImage: "gear") { router.leave(for: .settings) }
         if session.administrator {
           Button("Administration", systemImage: "wrench.and.screwdriver") { router.leave(for: .web(.administration)) }

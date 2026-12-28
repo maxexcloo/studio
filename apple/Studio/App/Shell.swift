@@ -18,6 +18,17 @@ struct Shell: View {
     private let narrow = false
   #endif
 
+  private struct Fit: Equatable {
+    let narrow: Bool
+    let places: [Place]
+  }
+
+  /// The tabs: iPhone's bar holds five with Create, so Library gives up its own once there are five without it.
+  private var places: [Place] {
+    let all = session.places
+    return narrow && all.count > 4 ? all.filter { $0 != .library } : all
+  }
+
   /// The place shown. Create stands among the tabs, but opens over the place it is tapped in.
   private var tab: Binding<Place?> {
     Binding { router.place } set: { place in
@@ -27,7 +38,7 @@ struct Shell: View {
 
   var body: some View {
     TabView(selection: tab) {
-      ForEach(session.places) { place in
+      ForEach(places) { place in
         Tab(place.title, systemImage: place.symbol, value: place) {
           Group { if place == .chat { ChatPlace() } else { PlaceView(place: place) } }
             .task { router.showed(place) }
@@ -64,14 +75,15 @@ struct Shell: View {
     }
     .onAppear {
       // A link that opened the app comes first.
-      guard router.place == .gallery, router[.gallery].isEmpty, session.has(last), !narrow || session.places.contains(last) else { return }
+      guard router.place == .gallery, router[.gallery].isEmpty, session.has(last), !narrow || places.contains(last) else { return }
       router.place = last
     }
     .onChange(of: router.place) { last = router.place }
-    .onChange(of: narrow, initial: true) {
+    .onChange(of: Fit(narrow: narrow, places: places), initial: true) {
+      router.folded = !places.contains(.library)
       router.sidebar = !narrow
       // A window made narrow has no sidebar, so what was open there carries on in Gallery.
-      guard narrow, Place.making.contains(router.place) else { return }
+      guard narrow, Place.making.contains(router.place) || (router.folded && router.place == .library) else { return }
       router[.gallery] = [router.place.root] + router[router.place]
       router.place = .gallery
     }

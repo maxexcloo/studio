@@ -18,6 +18,8 @@ final class Router {
 
   /// Whether a sidebar shows, with rows for what is otherwise reached from Gallery.
   @ObservationIgnored var sidebar = false
+  /// Whether Library opens from Gallery, as iPhone's bar has room for four places beside Create.
+  var folded = false
   /// Whether its window shows one item and what is opened from it, without places to change between.
   @ObservationIgnored let single: Bool
   /// Brings its window to the front, as Activity and Create open things there from windows of their own on the Mac.
@@ -67,7 +69,7 @@ final class Router {
 
   /// Turns to a place, or in a window of one item opens it there.
   func go(_ place: Place) {
-    if single { leave(for: place.root) } else { self.place = place }
+    if single || (folded && place == .library) { leave(for: place.root) } else { self.place = place }
   }
 
   /// Opens a job in Activity, or Activity alone once the job has left it.
@@ -86,7 +88,7 @@ final class Router {
   func follow(_ route: Route) {
     if single { return leave(for: route) }
     sheet = nil
-    place = sidebar ? route.row ?? route.place : route.place
+    place = sidebar ? route.row ?? route.place : folded && route.place == .library ? .gallery : route.place
     // Chat shows one chat at a time beside its list.
     var path = place == .chat ? [] : self[place]
     if route == place.root { path = [] } else if path.last != route { path.append(route) }
