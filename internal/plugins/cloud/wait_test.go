@@ -57,7 +57,7 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 			}))
 			defer gateway.Close()
 			dir := t.TempDir()
-			q, db, account, stop := cloudVideos(t, dir, gateway.URL)
+			q, db, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
 			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -69,7 +69,7 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 			}
 			if test.restart {
 				stop()
-				q, db, _, _ = cloudVideos(t, dir, gateway.URL)
+				q, db, _, _ = cloudVideos(t, dir, gateway.URL, time.Minute)
 				if err := q.Resume(); err != nil {
 					t.Fatal(err)
 				}

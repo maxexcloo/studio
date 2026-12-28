@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
 import { media } from "../fixtures.ts";
@@ -30,6 +30,7 @@ function setup(recent = vi.fn(async () => [media(9)])) {
 const created = (id: number): StudioEvent => ({ type: "media.created", payload: media(id) });
 
 beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 test("tells what the stream replays on return, not what arrives while shown", async () => {
   const { open, receive, report, show } = setup();

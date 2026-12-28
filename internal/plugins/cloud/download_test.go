@@ -60,7 +60,7 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 				}
 			}))
 			defer gateway.Close()
-			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL)
+			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
 			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -80,10 +80,10 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 }
 
 // cloudVideos opens Studio's queue in dir with a gateway's cloud videos, retrying a failed job at
-// once, and returns what stops it as a restart does.
-func cloudVideos(t *testing.T, dir, gateway string) (*queue.Queue, *store.Store, store.Account, func()) {
+// once and giving up on a request after timeout, and returns what stops it as a restart does.
+func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*queue.Queue, *store.Store, store.Account, func()) {
 	t.Helper()
-	client, err := remote.New(gateway, "key", time.Minute)
+	client, err := remote.New(gateway, "key", timeout)
 	if err != nil {
 		t.Fatal(err)
 	}

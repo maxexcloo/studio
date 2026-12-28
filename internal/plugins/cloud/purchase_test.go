@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +54,7 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 				fmt.Fprint(w, test.answer)
 			}))
 			defer gateway.Close()
-			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL)
+			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
 			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -75,6 +76,60 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 			}
 			if submits.Load() != test.submits || job.Status != "failed" || job.Error != test.error {
 				t.Fatalf("%d submits ended %s (%q), want %d and failed (%q)", submits.Load(), job.Status, job.Error, test.submits, test.error)
+			}
+		})
+	}
+}
+
+// A cloud video whose order was sent but never answered may have been bought, so it is never
+// ordered again by itself; one the provider never heard, or answered with an error, is.
+func TestACloudVideoOrderThatLostItsConnectionStops(t *testing.T) {
+	const lost = "Studio lost the connection while ordering this video, so it may have been bought — check before trying again"
+	for name, test := range map[string]struct {
+		answer http.HandlerFunc
+		orders int32
+		error  string
+	}{
+		"dropped after sending":   {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, 1, lost},
+		"timed out after sending": {func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }, 1, lost},
+		"server error":            {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, 2, radiance.GatewayErrorMessage},
+		"never connected":         {nil, 0, "Studio could not reach the generator — try again in a moment"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var orders atomic.Int32
+			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				orders.Add(1)
+				_, _ = io.Copy(io.Discard, r.Body)
+				test.answer(w, r)
+			}))
+			defer gateway.Close()
+			if test.answer == nil {
+				gateway.Close()
+			}
+			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, 500*time.Millisecond)
+			first, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			job := settle(t, db, first)
+			// A retry is a job of its own in the first one's place, and would start within a millisecond.
+			wait := 20 * time.Second
+			if test.error == lost {
+				wait = 200 * time.Millisecond
+			}
+			retried := false
+			for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+				if err != nil || len(jobs) != 1 {
+					t.Fatalf("the video's job: %+v %v", jobs, err)
+				}
+				if retried = jobs[0].ID != first.ID; retried {
+					job = settle(t, db, jobs[0])
+				}
+			}
+			if retried == (test.error == lost) || orders.Load() != test.orders || job.Status != "failed" || job.Error != test.error || !job.Retryable {
+				t.Fatalf("%d orders ended %s (%q), retried %v, want %d and failed (%q)", orders.Load(), job.Status, job.Error, retried, test.orders, test.error)
 			}
 		})
 	}

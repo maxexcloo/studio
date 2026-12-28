@@ -21,8 +21,9 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// oneFails fails every run on "first" with its status, or 500, records the model of each run and
-// stops listing "first" once unlisted is set.
+// oneFails fails every run on "first" with its status, or 500, and keeps those on other models going
+// until its queue stops. It records the model of each run and stops listing "first" once unlisted is
+// set.
 type oneFails struct {
 	mu       *sync.Mutex
 	runs     *[]string
@@ -30,7 +31,7 @@ type oneFails struct {
 	unlisted *bool
 }
 
-func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) error {
+func (f oneFails) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	_, err := reporter.Submit(func(context.Context) (string, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -44,7 +45,11 @@ func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) erro
 		}
 		return "", nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (oneFails) Cancel(context.Context, store.Job) error { return nil }
@@ -283,7 +288,15 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 			jobs[i].References = []store.Reference{{ID: picture.ID, Role: "reference"}}
 		}
 	}
+	// Admitting starts each job as it goes by, so one that fails meanwhile would let an edit from the
+	// end take its place. Let go together, they start in order.
+	if err := f.q.Hold(ctx, true); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.q.AdmitBatch(ctx, f.account, jobs, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.q.Hold(ctx, false); err != nil {
 		t.Fatal(err)
 	}
 	group := jobs[0].GroupID
