@@ -72,7 +72,6 @@ struct TrailView: View {
     .navigationTitle(trail?.name ?? "New Session")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbarVisibility(.hidden, for: .tabBar)
     #endif
     .toolbar {
       if let trail {

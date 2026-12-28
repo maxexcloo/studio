@@ -31,6 +31,9 @@ struct Shell: View {
         Tab(place.title, systemImage: place.symbol, value: place) {
           Group { if place == .chat { ChatPlace() } else { PlaceView(place: place) } }
             .task { router.showed(place) }
+            #if os(iOS)
+              .toolbarVisibility(router.coversTabs(in: place, beside: !narrow) ? .hidden : .automatic, for: .tabBar)
+            #endif
         }
         .badge(place == .dream ? session.dream.waiting : 0)
       }
@@ -38,6 +41,9 @@ struct Shell: View {
         ForEach(Place.making.filter(session.has)) { place in
           Tab(place.title, systemImage: place.symbol, value: place) {
             PlaceView(place: place).task { router.showed(place) }
+              #if os(iOS)
+                .toolbarVisibility(router.coversTabs(in: place, beside: true) ? .hidden : .automatic, for: .tabBar)
+              #endif
           }
           .tabPlacement(.sidebarOnly)
         }

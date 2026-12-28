@@ -31,7 +31,7 @@ final class FeelTests: XCTestCase {
       pause(2)
       keep("search-\(place)")
       print("FEEL \(place) open:", app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { "\($0.label)@\(Int($0.frame.midX)),\(Int($0.frame.midY))" })
-      let close = app.buttons.matching(NSPredicate(format: "label IN[c] {'close', 'cancel'}")).firstMatch
+      let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
       print("FEEL \(place) close exists \(close.exists) hittable \(close.exists && close.isHittable)")
       if close.exists { close.tap() }
       pause(2)
@@ -43,9 +43,22 @@ final class FeelTests: XCTestCase {
   func testRefresh() {
     open()
     let grid = app.collectionViews["gallery"]
-    let from = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-    from.press(forDuration: 0.05, thenDragTo: grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .slow, thenHoldForDuration: 2)
+    let from = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+    from.press(forDuration: 0, thenDragTo: grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: 400, thenHoldForDuration: 1)
     pause(2)
+  }
+
+  func testCreate() {
+    open()
+    keep("bar-Gallery")
+    for place in ["Dream", "Chat", "Library"] {
+      app.tabBars.buttons[place].firstMatch.tap()
+      pause(2)
+      keep("bar-\(place)")
+    }
+    app.tabBars.buttons["Create"].firstMatch.tap()
+    pause(2)
+    keep("create")
   }
 
   func testViewer() {

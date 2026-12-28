@@ -54,7 +54,6 @@ struct ReviewDeck: View {
     }
     #if os(iOS)
       .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar)
-      .toolbarVisibility(.hidden, for: .tabBar)
       .statusBarHidden(bare)
     #endif
     .inspector(isPresented: $details) {

@@ -51,7 +51,6 @@ private struct ReviewScreen: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .navigationSubtitle(remaining)
-      .toolbarVisibility(.hidden, for: .tabBar)
     #else
       .navigationSubtitle(remaining)
     #endif
@@ -78,11 +77,9 @@ private struct ReviewScreen: View {
     .onAppear {
       showing = true
       focused = true
-      router.immersed = true
     }
     .onDisappear {
       showing = false
-      router.immersed = false
       clips.values.forEach { $0.close() }
       clips = [:]
     }

@@ -61,7 +61,6 @@ struct CompareView: View {
       .navigationSubtitle(model.summary)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
       #endif
       .toolbar { toolbar }
       .menuBar { rows }

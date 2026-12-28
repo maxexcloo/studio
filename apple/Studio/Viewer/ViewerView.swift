@@ -96,7 +96,6 @@ struct ViewerView: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbarColorScheme(dark ? .dark : nil, for: .navigationBar)
         .statusBarHidden(!chrome)
         .zoomsFrom(current ?? route.id, in: space)

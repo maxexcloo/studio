@@ -26,7 +26,6 @@ struct StudioWebView: View {
     .navigationTitle(page.title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbarVisibility(.hidden, for: .tabBar)
     #endif
     .toolbar {
       ToolbarItem {
@@ -44,11 +43,7 @@ struct StudioWebView: View {
       made.load()
     }
     .onChange(of: web?.page.url) { leave() }
-    .onAppear { router.immersed = true }
-    .onDisappear {
-      router.immersed = false
-      web?.settle()
-    }
+    .onDisappear { web?.settle() }
     .modifier(WebAsking(web: web, answer: $answer))
   }
 

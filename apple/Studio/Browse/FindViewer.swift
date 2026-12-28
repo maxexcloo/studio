@@ -112,7 +112,6 @@ struct FindViewer: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar)
-      .toolbarVisibility(.hidden, for: .tabBar)
       .statusBarHidden(!chrome)
     #endif
     .zoomsFrom(current?.find ?? start, in: space)

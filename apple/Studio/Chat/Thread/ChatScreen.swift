@@ -245,7 +245,6 @@ private struct ThreadBar: ViewModifier {
       .navigationTitle(thread.title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(beside ? .automatic : .hidden, for: .tabBar)
       #endif
       .toolbar {
         ToolbarItemGroup(placement: .primaryAction) {
