@@ -283,15 +283,6 @@ export async function withLoras(page: Page, seeded: Seeded) {
     route.fulfill({
       json: {
         items: [{ name: id(names[0]!), uses: 3, latest: seeded.media[0] }],
-        stacks: [
-          {
-            liked: 4,
-            loras: [
-              { name: "ink-wash", strength: 0.6 },
-              { name: "soft-light", strength: 0.3 },
-            ],
-          },
-        ],
       },
     }),
   );

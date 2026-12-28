@@ -19,6 +19,7 @@ import {
   type StoreJobInputInput,
   type StoreLoRA,
   type StoreMedia,
+  type StoreRecipe,
 } from "../../api/types.gen";
 import { canRun } from "../../data/models";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
@@ -123,12 +124,14 @@ export function useRecreateMenu(ctx: {
   const { again, others, recipeTakes, rerunJob, runsAsIs, withRecipe } = ctx.jobs;
   const me = useMe(),
     recreating = useRecreateSettings(),
-    recipes = useRecipeRows(),
     media = useMediaModels(),
     compareRun = useCompareRun(),
     navigate = useNavigate(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
+  // The model whose LoRAs the open Try a Recipe goes by, "" for one that takes none.
+  const [trying, setTrying] = createSignal("", { ownedWrite: true });
+  const recipes = useRecipeRows(trying);
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const comparing = (m: StoreMedia) =>
     hasPlugin(me, "compare") && m.kind !== "audio" && !m.hidden && !!m.model;
@@ -266,15 +269,26 @@ export function useRecreateMenu(ctx: {
     ].filter((row) => row.items.length);
   };
   const tryRecipe = (m: StoreMedia): MenuItem[] => {
+    // LoRAs alone go by the item's own model, so of several they run on those made with that model.
+    const takes = (x: StoreMedia, r: Pick<StoreRecipe, "model">) =>
+      r.model ? recipeTakes(x, r) : !!x.prompt && x.model === m.model;
     const rows = (items: StoreMedia[], done?: () => void): MenuItem[] =>
-      recipes(m.kind, (r) => {
-        items.filter((x) => recipeTakes(x, r)).forEach((x) => void withRecipe(x, r));
-        done?.();
-      }).map(({ recipe, ...row }) =>
-        items.some((x) => recipeTakes(x, recipe.closest ?? recipe))
-          ? row
-          : { ...row, description: "Takes no source picture.", disabled: true },
-      );
+      recipes
+        .rows(m.kind, (r) => {
+          items.filter((x) => takes(x, r)).forEach((x) => void withRecipe(x, r));
+          done?.();
+        })
+        .map(({ recipe, ...row }) =>
+          items.some((x) => takes(x, recipe.closest ?? recipe))
+            ? row
+            : {
+                ...row,
+                description: "Takes no source picture.",
+                // Its LoRAs may still suit the item's own model.
+                disabled: !row.items,
+                onSelect: undefined,
+              },
+        );
     const saved = m.prompt ? rows([m]) : [];
     return saved.length
       ? [
@@ -282,6 +296,12 @@ export function useRecreateMenu(ctx: {
             label: "Try a Recipe",
             description: ABOUT.tryRecipe,
             icon: icon(NotebookText),
+            onOpen: () =>
+              setTrying(
+                media.loaded(m.kind as Kind).find((x) => x.id === m.model)?.caps.loras
+                  ? m.model
+                  : "",
+              ),
             items: saved,
             several: ({ items, done }) => ({ items: rows(items, () => done([])) }),
           },

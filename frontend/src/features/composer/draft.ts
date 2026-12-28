@@ -324,12 +324,14 @@ function onModel(p: MediaModel) {
 
 /**
  * Runs a recipe's model, LoRAs and settings in the draft, keeping its prompt, negative prompt,
- * references, seed and count; a recipe without a size keeps the draft's shape.
+ * references, seed and count; a recipe without a size keeps the draft's shape, and one without a
+ * model changes only the LoRAs.
  */
 export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: MediaModel) {
   const s = r.settings,
     [w = 0, h = 0] = (s.size ?? "").split("x").map(Number);
-  const patch: Partial<Draft> = {
+  const loras = (s.loras ?? []).map((l) => ({ ...l, enabled: true }));
+  const whole = (): Partial<Draft> => ({
     ...onModel(p),
     steps: s.steps,
     guidance: s.guidance,
@@ -343,12 +345,13 @@ export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: Media
     sound: s.sound,
     voice: s.voice,
     transparent: s.background === "transparent",
-    loras: (s.loras ?? []).map((l) => ({ ...l, enabled: true })),
-  };
+    loras,
+  });
+  const patch = r.model ? whole() : { loras };
   const kind = composer.kind,
     before = snapshot(draft());
   updateDraft(patch);
-  undoable("Recipe applied", () => {
+  undoable(r.model ? "Recipe applied" : "LoRAs replaced", () => {
     setComposer((c) => {
       for (const key of Object.keys(patch))
         Object.assign(c[kind], { [key]: before[key as keyof Draft] });

@@ -264,20 +264,7 @@ describe("toolInfo", () => {
     ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
   });
 
-  it("lists LoRA stacks, comparisons, Dream's cards and its discards", () => {
-    expect(
-      info(
-        "loras",
-        { action: "stacks" },
-        {
-          saved: [{ name: "Night", loras: [{ name: "ink_v2", strength: 0.8 }] }],
-          liked: [{ loras: [{ name: "ink_v2" }, { name: "glow", strength: 1 }], liked: 4 }],
-        },
-      ).rows,
-    ).toEqual([
-      { title: "Night", badges: undefined, detail: "0.8 Ink Wash" },
-      { title: "Often Liked Together", badges: ["4 Likes"], detail: "Ink Wash, 1 Soft Glow" },
-    ]);
+  it("lists comparisons, Dream's cards and its discards", () => {
     expect(
       info(
         "comparisons",

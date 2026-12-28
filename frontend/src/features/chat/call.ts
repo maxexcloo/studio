@@ -142,9 +142,11 @@ export function withInputs(
   }
   if (before.model !== after.model) {
     if (name === "generate") delete a.model;
-    // A model picked takes the recipe's place.
-    delete a.recipe;
-    delete a.recipe_closest;
+    // A model picked takes the recipe's place, unless only its LoRAs run.
+    if (!a.recipe_loras_only) {
+      delete a.recipe;
+      delete a.recipe_closest;
+    }
     // Default names no model, so the tool picks its own.
     if (!after.model) delete a[f.model!];
     else a[f.model!] = name === "generate" ? [after.model] : after.model;

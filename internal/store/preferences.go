@@ -50,8 +50,6 @@ type Preferences struct {
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty" tool:"Enhance add-ons for prompts typed in Studio: guides (follow the model's guide), negative (write a negative prompt) or Improve Prompt add-on style IDs; unset, guides, negative and improve:fix, or guides alone while enhance is off."`
 	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
-	// LoRAStacks are saved LoRAs with their strengths, by name; a patch replaces the whole list.
-	LoRAStacks *[]LoRAStack `json:"loraStacks,omitempty" tool:"Saved LoRA stacks: the whole list, each {name, loras: [{name, strength}]}. Read it first and keep the others."`
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
 	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 4x.
 	Modifiers     *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
@@ -90,12 +88,6 @@ type ChatPreset struct {
 	Servers      []string `json:"servers,omitempty"`
 	// Uncensored presets are listed only to accounts with Uncensored Models access.
 	Uncensored bool `json:"uncensored,omitempty"`
-}
-
-// LoRAStack is LoRAs that go together, under a name.
-type LoRAStack struct {
-	Name  string `json:"name"`
-	LoRAs []LoRA `json:"loras"`
 }
 
 // DraftMode is how bulk image creations draft at ~1K and promote liked results to higher resolution.
@@ -281,7 +273,6 @@ func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
 	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.ChatPresets == nil || PresetsValid(*p.ChatPresets)) &&
-		(p.LoRAStacks == nil || stacksValid(*p.LoRAStacks)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
 		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
@@ -337,19 +328,6 @@ func PresetsValid(presets []ChatPreset) bool {
 		names[name] = true
 	}
 	return len(presets) <= 50
-}
-
-// stacksValid reports whether LoRA stacks are few, named once each and hold what a run takes.
-func stacksValid(stacks []LoRAStack) bool {
-	names := map[string]bool{}
-	for _, s := range stacks {
-		name := strings.ToLower(s.Name)
-		if s.Name == "" || len(s.Name) > 60 || strings.TrimSpace(s.Name) != s.Name || names[name] || len(s.LoRAs) == 0 || !lorasValid(s.LoRAs) {
-			return false
-		}
-		names[name] = true
-	}
-	return len(stacks) <= 50
 }
 
 // lorasValid reports whether LoRAs are as many as a run takes, each named and at a strength it takes.
@@ -498,13 +476,13 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 }
 
 // ResetPreferences puts the account's settings back to their defaults. What isn't a setting stays:
-// the unsent chat message, the saved LoRA stacks and what was last read and seen.
+// the unsent chat message and what was last read and seen.
 func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preferences, error) {
 	prefs, err := s.Preferences(ctx, account)
 	if err != nil {
 		return Preferences{}, err
 	}
-	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatRead: prefs.ChatRead, ChatReadFrom: prefs.ChatReadFrom, LoRAStacks: prefs.LoRAStacks,
+	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatRead: prefs.ChatRead, ChatReadFrom: prefs.ChatReadFrom,
 		SeenAudio: prefs.SeenAudio, SeenImages: prefs.SeenImages, SeenVideos: prefs.SeenVideos}
 	raw, err := json.Marshal(kept)
 	if err != nil {

@@ -100,7 +100,7 @@ func (o *offered) cloud() bool {
 // allows reports whether the account may see a combination at all: one that needs a feature or
 // plugin it doesn't have is left out rather than called gone.
 func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
-	return !o.models.Has(model) && (o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
+	return !o.models.Has(model) && (model == "" || o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
 		(len(loras) == 0 || o.account.Access.Features["loras"]) &&
 		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[l.Name] })
 }
@@ -133,9 +133,12 @@ func (o *offered) missing(ctx context.Context, kind, model string, loras []store
 	return out
 }
 
-// now is a recipe as it runs now.
+// now is a recipe as it runs now. LoRAs alone are for the model they run on to judge.
 func (o *offered) now(ctx context.Context, r store.Recipe) (Recipe, error) {
 	out, target := Recipe{Recipe: r}, r.Model
+	if r.Model == "" {
+		return out, nil
+	}
 	var gone []string
 	if !o.lists(r.Kind, r.Model) {
 		gone, target = append(gone, radiance.NameOfModel(ctx, o.Store, r.Model)), o.nearest(ctx, r)
@@ -335,13 +338,22 @@ func (o *offered) recipes(ctx context.Context, saved []store.Recipe) ([]Recipe, 
 }
 
 // RecipeNamed is the account's recipe of a name, in any case, for a tool to run: with closest, its
-// closest replacement where something it uses is gone, which is otherwise refused.
-func RecipeNamed(ctx context.Context, s plugin.Services, a store.Account, name string, closest bool) (store.Recipe, error) {
+// closest replacement where something it uses is gone, which is otherwise refused; with lorasOnly,
+// its LoRAs alone.
+func RecipeNamed(ctx context.Context, s plugin.Services, a store.Account, name string, closest, lorasOnly bool) (store.Recipe, error) {
 	saved, err := s.Store.Recipes(ctx, a.ID)
 	if err != nil {
 		return store.Recipe{}, err
 	}
 	saved = slices.DeleteFunc(saved, func(r store.Recipe) bool { return !strings.EqualFold(r.Name, strings.TrimSpace(name)) })
+	if lorasOnly {
+		for i, r := range saved {
+			if len(r.Settings.LoRAs) == 0 {
+				return store.Recipe{}, plugin.InputError("the recipe " + r.Name + " has no LoRAs")
+			}
+			saved[i] = r.LoRAsOnly()
+		}
+	}
 	o, err := newOffered(ctx, s, a)
 	if err != nil {
 		return store.Recipe{}, err
@@ -486,7 +498,7 @@ func (l library) recipeTools() map[string]plugin.Tool {
 "kind":{"enum":["image","video","audio"],"description":"save without id: what it makes; image when left out."},
 "model":{"type":"string","description":"save without id: the model's ID from models."},
 "settings":{"type":"object","description":"save: settings by Studio's names, over the item's: size, seconds, steps, guidance, sampler, scheduler, quality, loras as [{name, strength}]."}`, ""),
-			Description: "List or save the user's recipes: a model, LoRAs, strengths and settings under a name, without a prompt or seed. Run one by passing its name as recipe to generate or reuse."},
+			Description: "List or save the user's recipes: a model, LoRAs, strengths and settings under a name, without a prompt or seed; one without a model is LoRAs for any model. Run one by passing its name as recipe to generate or reuse."},
 		"delete_recipe": {Title: "Delete Recipe", Mutates: true, Destructive: true, MCPOnly: true, Call: l.deleteRecipeTool,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The recipe."}`, `"name"`),
 			Description: "Delete a saved recipe. Only when the user asks."},
