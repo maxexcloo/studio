@@ -57,7 +57,7 @@
 #   text-url: http://localhost:8001
 #   # Environment variable holding the local text server's API key.
 #   text-api-key-env: STUDIO_RADIANCE_TEXT_API_KEY
-#   # Automatic keeps background work to one card. (app)
+#   # Automatic keeps to one card beside text. (app)
 #   gpu-use: automatic
 
 # # The text models that write for Studio itself; each is optional.

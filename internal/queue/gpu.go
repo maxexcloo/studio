@@ -26,7 +26,8 @@ func (q *Queue) SetGPUUse(use string) {
 
 // sideBySide reports whether job runs on one card beside text: its own Speed, else
 // radiance.gpu-use, else Automatic's choice, which goes by who asked: a person's work gets both
-// cards and background work one. A video always gets both. q.mu is held.
+// cards, unless text holds one (member), and background work one. A video always gets both. q.mu is
+// held.
 func (q *Queue) sideBySide(job store.Job) bool {
 	if job.Kind == "video" {
 		return false
@@ -72,7 +73,8 @@ func (q *Queue) TwoWays(model string) bool {
 }
 
 // member is the pool member job names under the layout it runs in, empty to leave the choice to
-// Radiance. Automatic keeps background work on the member already resident while the images its
+// Radiance. Automatic moves a person's image to the one-card member while text holds a card, if that
+// member can make it, and keeps background work on the member already resident while the images its
 // group has waiting would finish before the other one loads, so the cards don't change over for a
 // few. q.mu is held.
 func (q *Queue) member(job store.Job, waiting int, typical float64) (string, bool) {
@@ -80,6 +82,9 @@ func (q *Queue) member(job store.Job, waiting int, typical float64) (string, boo
 	one, two := q.members(job.Model)
 	if one == "" {
 		return "", side
+	}
+	if !side && !job.Background() && q.automatic(job) && q.textHoldsCard() && makes(q.view.cards[one], job) {
+		side = true
 	}
 	want, other := two, one
 	if side {
@@ -98,7 +103,43 @@ func (q *Queue) member(job store.Job, waiting int, typical float64) (string, boo
 // keepsWarm reports whether job is a background image Automatic places, which may stay on the member
 // already resident; q.mu is held.
 func (q *Queue) keepsWarm(job store.Job) bool {
-	return job.Background() && job.Kind != "video" && job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
+	return job.Background() && q.automatic(job)
+}
+
+// automatic reports whether Automatic decides how many cards job gets: an image with no Speed of its
+// own under GPU Use Automatic. q.mu is held.
+func (q *Queue) automatic(job store.Job) bool {
+	return job.Kind != "video" && job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
+}
+
+// textHoldsCard reports whether a text or speech model, Studio's or another app's, is open or
+// opening on one card, answering or not: a two-card image model would push it out. One across every
+// card leaves none free, and one on the separate text server holds none of these cards. q.mu is held.
+func (q *Queue) textHoldsCard() bool {
+	return slices.ContainsFunc(q.view.fleet.Models, func(m radiance.FleetModel) bool {
+		c := q.view.cards[m.ID].Capabilities
+		return !m.Adapter && !m.TextServer && m.TP <= 1 && (resident(m) || m.State == "loading") &&
+			(c.Chat || c.AudioInput || c.AudioKind == "speech")
+	})
+}
+
+// makes reports whether a pool's member can make an image job: a pool's card states its widest
+// member's limits, and Radiance refuses a job past those of the member it names. A limit the card
+// doesn't state holds nothing back.
+func makes(card radiance.Model, job store.Job) bool {
+	asked, c := job.RequestSummary, card.Capabilities
+	if asked == nil {
+		return true
+	}
+	if n := len(asked.References); n > 0 && card.Stated() && (!c.ImageEdit || c.ImageMaxRefs > 0 && n > int(c.ImageMaxRefs)) {
+		return false
+	}
+	if asked.Size != nil && c.ImageMaxPixels > 0 {
+		if width, height := radiance.Size(*asked.Size); width*height > c.ImageMaxPixels {
+			return false
+		}
+	}
+	return len(asked.Loras) == 0 || !card.NoLoRAs()
 }
 
 // loadSeconds is how long Radiance last took to load model, or a typical load of 20 s before it
