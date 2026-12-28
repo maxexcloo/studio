@@ -13,24 +13,6 @@ import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Reveal } from "./reveal";
 export { Section } from "./section";
 
-/** How many a heading holds, right beside its name. */
-export const Count = (props: { of: number }) => (
-  <>
-    {" "}
-    <span class="ml-0.5 font-normal text-muted tabular-nums">{props.of}</span>
-  </>
-);
-
-const noteText = (note: JSX.Element) => (typeof note === "number" ? undefined : note);
-const Titled = (props: { title?: JSX.Element; note?: JSX.Element }) => (
-  <>
-    {props.title}
-    <Show when={typeof props.note === "number"}>
-      <Count of={props.note as number} />
-    </Show>
-  </>
-);
-
 /** A box's header row: its name with any count beside it, then any other note and its one action at the right. */
 export const GroupHeader = (props: {
   title?: JSX.Element;
@@ -39,44 +21,47 @@ export const GroupHeader = (props: {
   /** Collapsible header toggle: renders the title and note as a disclosure button with a chevron. */
   open?: boolean;
   onToggle?: () => void;
+  /** A quieter heading inside a box. */
+  small?: boolean;
 }) => (
   <div class="flex min-h-11 items-center gap-3 py-2">
-    <Show
-      when={props.onToggle}
-      fallback={
-        <>
-          <h3 class="min-w-0 grow truncate text-sm font-medium">
-            <Titled title={props.title} note={props.note} />
-          </h3>
-          <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
-            {noteText(props.note)}
-          </span>
-        </>
-      }
+    {/* The count stands beside the heading, not in it, so the heading keeps its name. */}
+    <div
+      class={[
+        "relative flex min-w-0 grow items-center gap-1.5",
+        props.small ? "text-xs tracking-wide text-muted uppercase" : "text-sm",
+      ]}
     >
-      <h3 class="min-w-0 grow text-sm font-medium">
-        <button
-          type="button"
-          aria-expanded={props.open ? "true" : "false"}
-          onClick={() => props.onToggle?.()}
-          class="-my-2 flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left outline-none focus-visible:status-focused"
-        >
-          <Icon
-            of={ChevronDown}
-            class={[
-              "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
-              !props.open && "-rotate-90",
-            ]}
-          />
-          <span class="min-w-0 grow truncate">
-            <Titled title={props.title} note={props.note} />
-          </span>
-        </button>
-      </h3>
-      <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
-        {noteText(props.note)}
-      </span>
-    </Show>
+      <Show
+        when={props.onToggle}
+        fallback={<h3 class="min-w-0 truncate font-medium">{props.title}</h3>}
+      >
+        <h3 class="min-w-0 font-medium">
+          {/* Pressed anywhere on the header, its count included. */}
+          <button
+            type="button"
+            aria-expanded={props.open ? "true" : "false"}
+            onClick={() => props.onToggle?.()}
+            class="flex w-full cursor-pointer items-center gap-2 text-left [text-transform:inherit] outline-none after:absolute after:inset-x-0 after:-inset-y-3 after:rounded-md focus-visible:after:status-focused"
+          >
+            <Icon
+              of={ChevronDown}
+              class={[
+                "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
+                !props.open && "-rotate-90",
+              ]}
+            />
+            <span class="min-w-0 truncate">{props.title}</span>
+          </button>
+        </h3>
+      </Show>
+      <Show when={typeof props.note === "number"}>
+        <span class="shrink-0 text-muted tabular-nums">{props.note}</span>
+      </Show>
+    </div>
+    <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
+      {typeof props.note === "number" ? undefined : props.note}
+    </span>
     <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>
 );

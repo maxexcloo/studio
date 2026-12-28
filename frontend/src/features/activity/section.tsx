@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 
 import { useMove } from "../../queries/jobs";
-import { Count, Group, GroupHeader } from "../../ui/group";
+import { Group, GroupHeader } from "../../ui/group";
 import { createReorder, Grip, type Drag } from "../../ui/reorder";
 import { Reveal } from "../../ui/reveal";
 import {
@@ -101,12 +101,9 @@ export function SectionBox(props: {
                   <GroupHeader
                     open={open()}
                     onToggle={() => props.ctx.fold(key())}
-                    title={
-                      <span class="text-xs tracking-wide text-muted uppercase">
-                        {bucket().label}
-                        <Count of={bucket().jobs} />
-                      </span>
-                    }
+                    title={bucket().label}
+                    note={bucket().jobs}
+                    small
                     action={
                       <Show when={moves()}>
                         <HeaderGrip drag={drag} />

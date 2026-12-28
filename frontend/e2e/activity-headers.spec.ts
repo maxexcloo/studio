@@ -37,10 +37,12 @@ test("Headers fold on a press and move, and both are remembered @shared", async 
     }),
   );
   let queue = await openActivity(page);
-  const header = (name: RegExp) => queue.getByRole("button", { name, expanded: true });
+  const header = (name: string) => queue.getByRole("button", { name, exact: true, expanded: true });
   const row = (id: number) => queue.locator(`[data-activity-job="${id}"]`);
   const headings = () => queue.getByRole("heading", { level: 3 });
-  await expect(headings()).toHaveText([/^Waiting 1$/, /^Failed 3$/, /^Images 1$/, /^Dream 2$/]);
+  await expect(headings()).toHaveText(["Waiting", "Failed", "Images", "Dream"]);
+  for (const count of [/^Waiting\s*1$/, /^Failed\s*3$/, /^Images\s*1$/, /^Dream\s*2$/])
+    await expect(queue.getByText(count)).toBeVisible();
 
   // A run folds from anywhere on its header, not only its arrow, whose button covers the words.
   await queue.getByText("0 of 2 Done", { exact: true }).click({ force: true });
@@ -65,15 +67,15 @@ test("Headers fold on a press and move, and both are remembered @shared", async 
     .focus();
   await page.keyboard.press("ArrowUp");
   await expect(headings()).toHaveText([/^Failed/, /^Dream/, /^Images/, /^Waiting/]);
-  await header(/^Images 1$/).click();
+  await header("Images").click();
   await expect(row(2)).toBeHidden();
-  await header(/^Waiting 1$/).click();
+  await header("Waiting").click();
   await expect(row(1)).toBeHidden();
 
   queue = await openActivity(page);
   await expect(headings()).toHaveText([/^Failed/, /^Dream/, /^Images/, /^Waiting/]);
   for (const id of [1, 2, 3]) await expect(row(id)).toBeHidden();
-  await queue.getByRole("button", { name: /^Images 1$/ }).click();
+  await queue.getByRole("button", { name: "Images", exact: true }).click();
   await expect(row(2)).toBeVisible();
 
   // Dragged past a taller section, a header takes its place once and stays there.

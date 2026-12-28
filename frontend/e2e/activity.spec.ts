@@ -210,8 +210,8 @@ test.describe(() => {
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
-    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed) \d+$/ });
-    await expect(sections).toHaveText([/^Running/, /^Waiting/, /^Failed/]);
+    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed)$/ });
+    await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
     const grip = (id: number) =>

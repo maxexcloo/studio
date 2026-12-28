@@ -156,8 +156,8 @@ test("LoRAs groups by type and family and filters by family, named as its model'
   await expect(
     library(page)
       .getByRole("heading", { level: 3 })
-      .filter({ hasText: /^(Images · Harbour Family|Other · reef) \d+$/ }),
-  ).toHaveText([/^Images · Harbour Family/, /^Other · reef/]);
+      .filter({ hasText: /^(Images · Harbour Family|Other · reef)$/ }),
+  ).toHaveText(["Images · Harbour Family", "Other · reef"]);
   const panel = await openFilters(page);
   await pickFilter(panel, "Family", "Harbour Family");
   await page.keyboard.press("Escape");
