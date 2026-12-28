@@ -73,9 +73,7 @@ struct CompareView: View {
         bar.frame(maxWidth: .infinity, minHeight: 60)
       }
       .animation(.snappy, value: next)
-      .inspector(isPresented: $details) {
-        if let item = selected?.media { InspectorDrawer(title: "Details", shown: $details) { DetailsView(item: item) } }
-      }
+      .details(isPresented: $details) { if let item = selected?.media { DetailsView(item: item) } }
       .confirmationDialog("Delete Item", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting) { item in
         Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
       } message: { _ in

@@ -96,17 +96,11 @@ struct FindViewer: View {
     .navigationTitle(leaf?.find.title ?? "")
     .navigationSubtitle(subtitle)
     .toolbar { toolbar }
-    .inspector(isPresented: $details) {
+    .details(isPresented: $details) {
       if let leaf {
         FindDetails(find: leaf.find, index: leaf.index)
-          .contentMargins(.top, 20, for: .scrollContent)
-          .presentationDetents([.medium, .large])
-          .presentationBackgroundInteraction(.enabled(upThrough: .medium))
           .environment(session)
           .environment(session.router)
-          #if os(iOS)
-            .presentationBackground(Color(.systemGroupedBackground))
-          #endif
       }
     }
     #if os(iOS)

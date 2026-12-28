@@ -55,11 +55,7 @@ private struct ReviewScreen: View {
       .navigationSubtitle(remaining)
     #endif
     .toolbar { toolbar }
-    .inspector(isPresented: $details) {
-      if let top {
-        InspectorDrawer(title: "Details", shown: $details) { DetailsView(item: top).id(top.id) }
-      }
-    }
+    .details(isPresented: $details) { if let top { DetailsView(item: top).id(top.id) } }
     .choices(isPresented: $filtering) { FilterView(query: $deck.query).environment(session) }
     .confirmationDialog(marking?.title ?? "", isPresented: $marking.presence(), titleVisibility: .visible, presenting: marking) { what in
       Button("Mark Viewed") { what.run(on: deck) }

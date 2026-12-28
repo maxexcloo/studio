@@ -139,10 +139,22 @@ final class FeelTests: XCTestCase {
     pause(1.5)
     keep("drawer-details")
     app.buttons["Done"].firstMatch.tap()
-    pause()
+    pause(1.5)
     app.buttons["Edit"].firstMatch.tap()
     pause(2)
     keep("drawer-edit")
+  }
+
+  /// Library from Gallery, where Browse takes its tab.
+  func testFoldedLibrary() {
+    open()
+    keep("folded-bar")
+    print("FEEL tabs:", app.tabBars.buttons.allElementsBoundByIndex.map(\.label))
+    app.buttons["Account"].firstMatch.tap()
+    pause()
+    app.buttons["Library"].firstMatch.tap()
+    pause(2)
+    keep("folded-library")
   }
 
   func testCreate() {

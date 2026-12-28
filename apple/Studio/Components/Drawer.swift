@@ -45,30 +45,38 @@ private struct DrawerGround: ViewModifier {
   }
 }
 
-/// What an inspector shows: a column beside the screen, or on iPhone a drawer with its title and Done.
-struct InspectorDrawer<Content: View>: View {
-  let title: String
-  @Binding var shown: Bool
-  @ViewBuilder let content: Content
+extension View {
+  /// Details of what is on screen: a column beside it, or on iPhone a drawer with its title and Done.
+  func details(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+    modifier(Details(shown: isPresented, content: content))
+  }
+}
 
-  var body: some View {
+private struct Details<Words: View>: ViewModifier {
+  @Binding var shown: Bool
+  @ViewBuilder let content: () -> Words
+
+  func body(content screen: Content) -> some View {
     #if os(iOS)
       if UIDevice.current.userInterfaceIdiom == .phone {
-        NavigationStack {
-          content
-            .drawerGround()
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { shown = false } } }
+        // An inspector here takes a navigation stack for the screen's own, and closes the screen.
+        screen.sheet(isPresented: $shown) {
+          NavigationStack {
+            content()
+              .drawerGround()
+              .navigationTitle("Details")
+              .navigationBarTitleDisplayMode(.inline)
+              .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { shown = false } } }
+          }
+          .drawer()
+          // What it is about stays bright and in use behind it.
+          .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
-        .drawer()
-        // What it is about stays bright and in use behind it.
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
       } else {
-        content.contentMargins(.top, 20, for: .scrollContent)
+        screen.inspector(isPresented: $shown) { content().contentMargins(.top, 20, for: .scrollContent) }
       }
     #else
-      content.contentMargins(.top, 20, for: .scrollContent)
+      screen.inspector(isPresented: $shown) { content().contentMargins(.top, 20, for: .scrollContent) }
     #endif
   }
 }

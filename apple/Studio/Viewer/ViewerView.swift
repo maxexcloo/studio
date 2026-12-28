@@ -81,11 +81,7 @@ struct ViewerView: View {
           if title == nil { title = item?.label }
         }
       #endif
-      .inspector(isPresented: $details) {
-        if let item {
-          InspectorDrawer(title: "Details", shown: $details) { DetailsView(item: item) }
-        }
-      }
+      .details(isPresented: $details) { if let item { DetailsView(item: item) } }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(chrome ? .visible : .hidden, for: .navigationBar)

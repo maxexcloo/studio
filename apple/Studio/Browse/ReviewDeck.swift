@@ -56,11 +56,9 @@ struct ReviewDeck: View {
       .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar)
       .statusBarHidden(bare)
     #endif
-    .inspector(isPresented: $details) {
+    .details(isPresented: $details) {
       if details, let top = deck.top {
         FindDetails(find: top)
-          .contentMargins(.top, 20, for: .scrollContent)
-          .presentationDetents([.medium, .large])
           .environment(session)
           .environment(session.router)
       }
