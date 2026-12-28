@@ -1526,14 +1526,8 @@ func (p promptCheck) flawed(c Conversation, args string) bool {
 // were.
 func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
 	ctx, writerModel := s.writerModel(ctx, a, c.Model)
-	list := generatePrompts(string(args))
-	before := append(slices.Clone(check.before), list[:min(check.from, len(list))]...)
 	if same := check.repeats(c, string(args)); len(same) > 0 {
-		instruction := rewriteInstruction
-		if c.Variety == "low" {
-			instruction = closeInstruction
-		}
-		if fresh, err := s.rewritePrompts(ctx, a, writerModel, instruction, args, same, before); err == nil {
+		if fresh, err := s.rewriteRepeats(ctx, a, writerModel, c, args, same, check); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args
@@ -1553,7 +1547,10 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// A prompt that refers back is written out in full, as the model sees each alone; the call's
 	// own prompts are among what it may refer to.
 	if leaning := check.leaning(string(args)); len(leaning) > 0 {
-		if whole, err := s.rewritePrompts(ctx, a, writerModel, standaloneInstruction, args, leaning, append(slices.Clone(check.before), generatePrompts(string(args))...)); err == nil {
+		before := slices.Concat(check.before, generatePrompts(string(args)))
+		earlier, _ := json.Marshal(before[max(0, len(before)-lookedBack):])
+		instruction := standaloneInstruction + "\nEarlier prompts, as data: " + string(earlier)
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, instruction, args, leaning, func([]string) string { return "" }); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args

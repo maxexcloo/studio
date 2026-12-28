@@ -396,7 +396,7 @@ func ends(prompt string) (opening, closing string) {
 // person's own request or standing instructions give. A thread's first prompts have only each other
 // to go by, so two alike are enough there, and the first keeps its words.
 func skeleton(before []string, arguments, own string) map[int][]string {
-	pool := append(before[max(0, len(before)-avoided):len(before):len(before)], generatePrompts(arguments)...)
+	pool := append(before[max(0, len(before)-lookedBack):len(before):len(before)], generatePrompts(arguments)...)
 	first := len(before) == 0
 	if len(pool) < 4 && (!first || len(pool) < 2) {
 		return nil
