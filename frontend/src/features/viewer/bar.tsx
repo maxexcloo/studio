@@ -21,7 +21,7 @@ const KEYS: Record<string, string> = {
 const BAR = ["accept", "dislike", "like"];
 
 /**
- * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), by name on desktop, then Like and
+ * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), by name on desktop, a hairline, then Like and
  * Dislike (or Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯,
  * on every device. Each create menu's trigger carries `data-menu`, so keys can open it.
  */
@@ -139,7 +139,6 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
         <div class="flex flex-wrap items-center justify-center gap-0.5">
           <For each={main()}>{(id) => action(id)}</For>
         </div>
-        <BarDivider />
       </Show>
       <Menu
         label="More"

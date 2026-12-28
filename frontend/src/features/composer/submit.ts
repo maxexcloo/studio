@@ -208,6 +208,8 @@ const error = () => {
 const [sending, setSending] = createSignal(false);
 // A signal write applies on flush, so a second tap in the same tick still reads false from it.
 let inFlight = false;
+/** How long Generate stays greyed out after a send, before a phone's composer closes. */
+export const SENT_FOR = 600;
 const [sent, setSent] = createSignal(false);
 export { error, sent };
 
@@ -378,7 +380,7 @@ export function useGenerate() {
       setSending(false);
     }
     setSent(true);
-    setTimeout(() => setSent(false), 1500);
+    setTimeout(() => setSent(false), SENT_FOR);
     return true;
   };
   return { current, blocks, reasons, job, run, pending: sending };

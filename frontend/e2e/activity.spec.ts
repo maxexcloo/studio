@@ -467,7 +467,7 @@ test.describe(() => {
   });
 });
 
-test("Generate on a phone says Sent before the composer closes", async ({ page }) => {
+test("Generate on a phone greys out before the composer closes", async ({ page }) => {
   test.skip(!isPhone(page), "desktop keeps the composer open");
   await open(page, "/images");
   const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
@@ -476,7 +476,7 @@ test("Generate on a phone says Sent before the composer closes", async ({ page }
   await sheet.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A sent kite"));
   await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await sheet.locator("[data-send]").click();
-  await expect(sheet.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
+  await expect(sheet.locator("[data-send]")).toHaveAttribute("aria-disabled", "true");
   await expect(sheet).toHaveCount(0);
 });
 

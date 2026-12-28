@@ -67,7 +67,6 @@ export function OfferBar(props: { offer: Offer; compact: boolean }) {
       <ContextMenu class="contents" items={() => dislikeRows(props.offer)}>
         <DislikeButton on={disliked(props.offer)} onClick={() => hideItem(props.offer)} />
       </ContextMenu>
-      <BarDivider />
       <MoreMenu items={() => moreRows(props.offer)} />
     </>
   );

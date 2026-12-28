@@ -52,7 +52,7 @@ export const SectionHeading = (props: { children: string }) => (
 /**
  * A page's or section's toolbar: what it is (`start`), its search and filters on the left, and on the
  * right Zoom, Sort and its actions, on desktop and phone alike. On phones search is an icon that opens
- * the field over the row with a Cancel, and the action in words wraps under it; Settings' search is that
+ * the field as a second row with a ×, and the action in words wraps under the first; Settings' search is that
  * icon on any screen narrower than `lg:` too. A screen without a list to search leaves out `onQ`.
  */
 export function Toolbar(
@@ -65,7 +65,7 @@ export function Toolbar(
     q?: string;
     onQ?: (q: string) => void;
     /**
-     * A search of the screen's own in place of the plain field, wide or opened over a phone's row,
+     * A search of the screen's own in place of the plain field, wide or opened as a phone's second row,
      * which `done` gives back; `onQ("")` clears it.
      */
     field?: (phone: boolean, done: () => void) => JSX.Element;
