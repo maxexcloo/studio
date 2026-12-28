@@ -3,8 +3,8 @@ import { For } from "solid-js";
 import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 
-/** One of a character's pictures; a `sheet` shows whole rather than filling its place. */
-export type Picture = { label: string; sheet: boolean; media: StoreMedia };
+/** One of a character's pictures; `whole` shows all of it rather than filling its place, which would cut off a head or feet. */
+export type Picture = { label: string; whole: boolean; media: StoreMedia };
 
 /** A character's pictures over their card, each opening in the viewer. */
 export const Pictures = (props: {
@@ -32,7 +32,7 @@ export const Pictures = (props: {
             alt=""
             draggable="false"
             decoding="async"
-            class={["size-full select-none", p().sheet ? "object-contain" : "object-cover"]}
+            class={["size-full select-none", p().whole ? "object-contain" : "object-cover"]}
           />
         </button>
       )}

@@ -124,8 +124,8 @@ export function DreamDeck() {
         source: e.card.source,
         pictures: ROLES.flatMap(({ role, label }) => {
           const media = mediaOf(e.card).find((m) => m.id === who[role]);
-          const sheet = role === "turnaround" || role === "expressions";
-          return media ? [{ label, media, sheet }] : [];
+          const whole = ["body", "expressions", "turnaround"].includes(role);
+          return media ? [{ label, media, whole }] : [];
         }),
       };
     // A comparison's base isn't one of its sides, so it offers no Original.
