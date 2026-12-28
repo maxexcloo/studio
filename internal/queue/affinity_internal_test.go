@@ -335,11 +335,7 @@ func TestOverdueVideoGoesAheadOfWaitingImages(t *testing.T) {
 	image := f.admit("cool", "")
 	f.idle()
 	yields := func(r *run) bool {
-		yielded, err := (&Reporter{queue: f.q, run: r}).Yield(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return yielded
+		return (&Reporter{queue: f.q, run: r}).Yield()
 	}
 	if !yields(&run{model: warm.Model, job: warm}) {
 		t.Error("a video Radiance hasn't taken should give way to a waiting image")

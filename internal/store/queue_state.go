@@ -230,7 +230,7 @@ func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
+	return s.jobs(ctx, releaseColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
 }
 
 // HeldWaiting lists the queued jobs a pause or hold keeps waiting that still show why they waited

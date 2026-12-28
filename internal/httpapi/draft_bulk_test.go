@@ -189,6 +189,11 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 		t.Fatalf("high-res model bulk draft should scale to 1K: %+v %v", draft.Settings.Size, err)
 	}
 
+	// Running the draft again isn't its upgrade, which it is still owed.
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"parentId":%d,"action":"recreate","request":{"prompt":"red cliffs","size":"1024x1024"}}`,
+		radiancefake.ImageModel, draft.ID), nil, 202).Body.Close()
+	apitest.EventOf(t, events, "job.done")
+
 	// Liking the draft has Studio remake it larger with the same seed, as the composer's.
 	rate(t, f, draft.ID, "star")
 	remake := upgrade(t, f)

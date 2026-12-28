@@ -286,7 +286,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
 	if q.ProviderOf("image", item.Model) == store.ProviderCloud {
-		if item.Model != "grok-imagine-image-2.0" || item.Settings.Resolution == "2k" || item.Settings.Resolution == "4k" {
+		var resolutions []string
+		if q.cloudResolutions != nil {
+			resolutions = q.cloudResolutions(item.Model)
+		}
+		// A draft that names none is the model's smallest.
+		if at := max(0, slices.Index(resolutions, item.Settings.Resolution)); at >= len(resolutions)-1 {
 			return false, nil
 		}
 		job, err := q.ReuseJob(item, Reuse{
@@ -294,7 +299,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 			SameSeed: true,
 			Count:    1,
 			Enhance:  "off",
-			Settings: store.Settings{Resolution: "2k", Negative: neg, References: item.Settings.References},
+			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg, References: item.Settings.References},
 		})
 		if err != nil {
 			return false, nil

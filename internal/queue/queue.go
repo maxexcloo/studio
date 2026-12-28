@@ -50,7 +50,9 @@ type Queue struct {
 	prepareHook Prepare
 	expandHook  Prepare
 	cloudKind   func(model string) string
-	providers   map[string]Provider
+	// cloudResolutions are a cloud model's resolutions (SetCloud).
+	cloudResolutions func(model string) []string
+	providers        map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
 	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,
 	// cancels the timer waiting to look again once it has passed.
@@ -150,10 +152,7 @@ type run struct {
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
 	// GPUs for, a video Radiance hasn't started while an image waits, or one not sent when Studio's
 	// storage failed.
-	requeue bool
-	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
-	// but hasn't started.
-	held     bool
+	requeue  bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
 	// preview was, so screens hear at most one of each every stepEvery.
@@ -359,7 +358,9 @@ func (q *Queue) Wait() {
 
 // Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
 // start sends them again; a run cut without it, as by a crash, starts again only once.
-func (q *Queue) Requeue(ctx context.Context) error { return q.db.RequeueUnsent(ctx) }
+func (q *Queue) Requeue(ctx context.Context) error {
+	return q.db.RequeueUnsent(ctx, q.files.InParts())
+}
 
 // Drain gives work without a remote ID time to finish before the host interrupts it.
 func (q *Queue) Drain(ctx context.Context) {
@@ -397,9 +398,9 @@ func (q *Queue) Running() []int64 {
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
 // Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
 // it starts after waits, as every model shares the GPUs (waitsFor). A job left waiting shows why,
-// which launch returns without how long that may take. ahead are the jobs before it in this pass
+// and launch returns what holds it, empty where that is decided again soon. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
-func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
+func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 	waits := job.Status == "queued" && job.RadianceID == ""
 	var side bool
 	var others company
@@ -417,20 +418,20 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 	q.mu.Lock()
 	if q.draining {
 		q.mu.Unlock()
-		return nil, ""
+		return nil, hold{}
 	}
 	if waits {
 		if h := q.waitsFor(job, others, ahead); h != nil {
 			q.mu.Unlock()
-			why := q.says(*h)
 			switch {
 			case h.soon:
+				return nil, hold{}
 			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWait(job, why, h.model)
+				q.showWait(job, *h)
 			default:
-				q.showWaits([]store.Job{job}, why)
+				q.showWaits([]store.Job{job}, *h)
 			}
-			return nil, why
+			return nil, *h
 		}
 	}
 	expanded := q.expansions[job.ID]
@@ -475,7 +476,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 		}
 		q.releaseNext()
 	})
-	return active, ""
+	return active, hold{}
 }
 
 // expansion is a waiting job's request as its expand hooks rewrote it.
@@ -987,6 +988,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				slog.Warn("stop a requeued job", "id", job.ID, "error", err)
 				job.Status, job.Error = "failed", "Studio could not stop this run"
 				return q.update(active, job, store.JobFailed)
+			}
+			if !slices.Contains(q.files.InParts(), job.ID) {
+				if err := q.db.ForgetStart(context.WithoutCancel(q.ctx), job.ID); err != nil {
+					return err
+				}
 			}
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
 			return q.update(active, job, store.JobQueued)

@@ -4311,7 +4311,7 @@ export type StoreColourScheme = "auto" | "black" | "dark" | "light";
 
 export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
-export type StoreDraftMode = "off" | "remake" | "upscale";
+export type StoreDraftMode = "remake" | "upscale";
 
 export type StoreFacetValue = { "count": number; "label"?: string; "value": string; };
 

@@ -38,7 +38,7 @@ func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []
 			if a, err = q.db.EnabledAccount(ctx, account); errors.Is(err, sql.ErrNoRows) {
 				continue
 			} else if err == nil {
-				_, err = q.RetryEach(ctx, a, ids)
+				q.RetryEach(ctx, a, ids)
 			}
 		case "clear":
 			var n int64

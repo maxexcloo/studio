@@ -270,6 +270,25 @@ func TestChatModelsSayRadianceIsDown(t *testing.T) {
 	apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 424).Body.Close()
 }
 
+// Upscaling while Radiance is down says so without its address or what the connection reported.
+func TestUpscalingSaysOnlyThatItIsUnavailable(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
+	item, err := f.Files.Ingest(t.Context(), "upscale-source", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, answer := range []*http.Response{
+		apitest.Request(t, f, "GET", "/api/upscale", "", nil, 503),
+		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":"up","request":{},"parentId":%d}`, item.ID), nil, 503),
+	} {
+		if said := apitest.ReadJSON[map[string]string](t, answer)["error"]; said != "Upscaling is unavailable" {
+			t.Errorf("a person was told %q", said)
+		}
+	}
+}
+
 func TestChatOnCloudModels(t *testing.T) {
 	t.Parallel()
 	var asked, sawImage, effort atomic.Value

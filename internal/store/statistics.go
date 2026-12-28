@@ -165,7 +165,7 @@ func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, boo
 // waiting work in the order it starts. Cloud work runs beside the rest, and Dream's waiting work
 // starts after a person's.
 func (s *Store) Ahead(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND provider IS NOT ?
+	return s.jobs(ctx, releaseColumns, `WHERE account_id=? AND provider IS NOT ?
 		AND (status='running' OR status='queued' AND origin IS NOT 'dream') ORDER BY status='queued',`+
 		jobLine, account, ProviderCloud)
 }

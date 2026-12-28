@@ -120,7 +120,7 @@ func open(ctx context.Context, driver, path, dsn string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
-	if err := errors.Join(s.titleUntitled(ctx), s.titleCased(ctx)); err != nil {
+	if err := s.titleUntitled(ctx); err != nil {
 		s.Close()
 		return nil, err
 	}

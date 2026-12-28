@@ -46,7 +46,6 @@ func (r *Reporter) Started() error {
 	r.run.hear()
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
-	r.run.held = false
 	return r.started()
 }
 
@@ -66,7 +65,6 @@ func (r *Reporter) Progress(progress int) error {
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
-	r.run.held = false
 	if err := r.started(); err != nil {
 		return err
 	}
@@ -179,7 +177,7 @@ func (r *Reporter) Submitted() {
 // own work on Radiance runs or waits, and a video Radiance hasn't taken while an image it starts
 // after waits. Neither asks Radiance to load its model again then; the run returns and goes back in
 // the queue.
-func (r *Reporter) Yield(ctx context.Context) (bool, error) {
+func (r *Reporter) Yield() bool {
 	q := r.queue
 	r.run.mu.Lock()
 	job := r.run.job
@@ -193,21 +191,11 @@ func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 		r.run.requeue = true
 		r.run.mu.Unlock()
 	}
-	return yields, nil
+	return yields
 }
 
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.
-func (r *Reporter) Waiting() {
-	r.run.hear()
-	r.setHeld(true)
-}
-
-// setHeld records whether Radiance holds the run in its queue, where Dream's may yield.
-func (r *Reporter) setHeld(held bool) {
-	r.run.mu.Lock()
-	r.run.held = held
-	r.run.mu.Unlock()
-}
+func (r *Reporter) Waiting() { r.run.hear() }
 
 // Submit lets an in-flight request return a cancellable ID even if the user cancels.
 func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
