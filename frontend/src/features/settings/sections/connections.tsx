@@ -10,6 +10,7 @@ import { Button } from "../../../ui/button";
 import { EnvCallout } from "../../../ui/env-callout";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
+import { Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
 import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
@@ -63,11 +64,13 @@ export default function Connections() {
             label={c().uses}
             hint={
               <>
-                <span>
-                  {[c().key ? `Key from ${c().key}` : "No key", !c().settings?.length && c().url]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+                <Stats
+                  layout="inline"
+                  stats={[
+                    ["Key", c().key || "None"],
+                    ["Address", c().settings?.length ? undefined : c().url],
+                  ]}
+                />
                 <Show when={result() && !result()!.healthy && result()!.detail}>
                   {(detail) => <span class="block text-danger">{detail()}</span>}
                 </Show>

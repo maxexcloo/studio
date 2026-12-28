@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamMorning, StoreMedia } from "../../api/types.gen";
-import { count, duration, long } from "../../lib/format";
+import { duration, long } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../../queries/dream";
@@ -15,8 +15,8 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Page } from "../../ui/page";
-import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
+import { StatTable } from "../../ui/stat-table";
 import { TextLink } from "../../ui/text-link";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { TileThumbs } from "../gallery/tile-actions";
@@ -179,15 +179,17 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
         </Show>
         <Show when={unliked().length}>
           <Group title="Models Without Likes">
-            <For each={unliked()}>
-              {(m) => (
-                <Row label={m.modelName}>
-                  <span class="text-sm text-muted tabular-nums">
-                    {`${count(m.results, "Result")} · ${long(m.tookMs)}`}
-                  </span>
-                </Row>
-              )}
-            </For>
+            <StatTable
+              nameLabel="Model"
+              rows={unliked().map((m) => ({
+                key: m.model,
+                name: m.modelName!,
+                stats: [
+                  ["Results", String(m.results), m.results],
+                  ["Render Time", long(m.tookMs), m.tookMs],
+                ],
+              }))}
+            />
           </Group>
         </Show>
       </div>
