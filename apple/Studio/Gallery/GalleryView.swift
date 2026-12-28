@@ -1,6 +1,15 @@
 import StudioKit
 import SwiftUI
 
+/// Select as an icon on iPhone, where the views need the room.
+private struct SelectStyle: LabelStyle {
+  let icon: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    if icon { configuration.icon.accessibilityLabel(Text("Select")) } else { configuration.title }
+  }
+}
+
 /// A gallery of images, videos or audio, with its views, search, sort and filters.
 struct GalleryView: View {
   @Environment(Session.self) private var session
@@ -242,7 +251,7 @@ struct GalleryView: View {
       if !root {
         ToolbarItem(placement: .primaryAction) { Button("Select") { selection = [] }.disabled(list.isEmpty) }
       }
-      if !wide { ToolbarItemGroup(placement: .primaryAction) { arranging } }
+      if !full { ToolbarItemGroup(placement: .primaryAction) { arranging } }
       #if os(macOS)
         ToolbarItemGroup(placement: .primaryAction) {
           ActivityButton()
@@ -252,10 +261,10 @@ struct GalleryView: View {
     }
   }
 
-  /// Whether iPad's tabs fill the bar, so sorting and filters go beside Select, not into a menu of what didn't fit.
-  private var wide: Bool {
+  /// Whether the bar is full, with iPad's tabs or iPhone's kinds and Activity, so sorting and filters go beside Select.
+  private var full: Bool {
     #if os(iOS)
-      root && sizeClass == .regular
+      root
     #else
       false
     #endif
@@ -355,14 +364,16 @@ struct GalleryView: View {
         .padding(.leading, 12)
       }
       .scrollIndicators(.hidden)
-      if wide {
+      if full {
         HStack(spacing: 4) { arranging }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .padding(.leading, 12)
       }
       // An action rather than a view, so it reads as text beside the filled views.
-      Button { selection = [] } label: { Text("Select").frame(minHeight: 44).contentShape(.rect) }
+      Button { selection = [] } label: {
+        Label("Select", systemImage: "checkmark.circle").labelStyle(SelectStyle(icon: sizeClass == .compact)).frame(minHeight: 44).contentShape(.rect)
+      }
         .buttonStyle(.borderless)
         .fontWeight(.medium)
         .disabled(list.isEmpty)

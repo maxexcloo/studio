@@ -418,8 +418,7 @@ extension View {
     func body(content: Content) -> some View {
       content.toolbar {
         if sizeClass == .compact, !router.immersed {
-          ToolbarSpacer(.fixed, placement: .topBarTrailing)
-          ToolbarItem(placement: .topBarTrailing) { ActivityButton() }
+          ToolbarItem(placement: .topBarPinnedTrailing) { ActivityButton() }
         }
       }
     }

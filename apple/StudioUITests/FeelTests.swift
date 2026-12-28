@@ -48,6 +48,50 @@ final class FeelTests: XCTestCase {
     pause(2)
   }
 
+  /// Closing once words are in the field, the list has moved and an item was opened.
+  func testSearchUsed() {
+    open()
+    let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("fixture")
+    pause(2)
+    app.swipeUp()
+    pause()
+    keep("used-scrolled")
+    app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
+    pause(2)
+    app.navigationBars.buttons["BackButton"].firstMatch.tap()
+    pause(2)
+    keep("used-back")
+    print("FEEL used: close exists \(close.exists) hittable \(close.exists && close.isHittable)")
+    if close.exists { close.tap() }
+    pause(2)
+    keep("used-closed")
+    print("FEEL used: field after \(app.searchFields.firstMatch.exists)")
+  }
+
+  func testBrowse() {
+    open()
+    app.tabBars.buttons["Browse"].firstMatch.tap()
+    pause(3)
+    keep("browse")
+    for site in ["Civitai", "Reddit"] {
+      let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", site)).firstMatch
+      if row.exists { row.tap() }
+      pause(4)
+      keep("browse-\(site)")
+      app.buttons["Search"].firstMatch.tap()
+      pause(2)
+      keep("browse-\(site)-search")
+      let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
+      print("FEEL \(site) close exists \(close.exists) hittable \(close.exists && close.isHittable)")
+      if close.exists { close.tap() }
+      pause(2)
+      keep("browse-\(site)-closed")
+      print("FEEL \(site) field after \(app.searchFields.firstMatch.exists) keyboard \(app.keyboards.count)")
+    }
+  }
+
   func testCreate() {
     open()
     keep("bar-Gallery")

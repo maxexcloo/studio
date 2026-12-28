@@ -71,7 +71,7 @@ struct ChatPlace: View {
         .environment(\.chatsBeside, true)
       } else {
         NavigationStack(path: $router[.chat]) {
-          ChatRoutes(route: .chats).navigationDestination(for: Route.self) { RouteView(route: $0) }
+          ChatRoutes(route: .chats).showsActivity().navigationDestination(for: Route.self) { RouteView(route: $0) }
         }
       }
     }
