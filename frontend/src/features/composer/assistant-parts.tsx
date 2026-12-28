@@ -26,7 +26,11 @@ export function applyPatch(
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
   updateDraft(set);
   if (typeof patch.prompt === "string")
-    propose(patch.prompt, { enhanced: options?.enhanced, review: options?.review, summary: options?.summary });
+    propose(patch.prompt, {
+      enhanced: options?.enhanced,
+      review: options?.review,
+      summary: options?.summary,
+    });
 }
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs and the pictures its model takes. */
