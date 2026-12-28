@@ -11,7 +11,6 @@ import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { useReviewFirst } from "../viewer/change";
 import {
-  applyPatch,
   askChange,
   assist,
   changeMode,
@@ -20,11 +19,10 @@ import {
   Suggested,
   Templates,
 } from "./assistant-parts";
-import { draft, updateDraft } from "./draft";
+import { changeDraft, draft, updateDraft } from "./draft";
 import { NEGATIVE, useEnhance } from "./enhance";
-import { aspectOf } from "./profile";
 import { shortened, stepped } from "./prompt-steps";
-import { busy, propose, setBusy } from "./proposal";
+import { applyPatch, busy, propose, setBusy } from "./proposal";
 import { useGenerate } from "./submit";
 
 /** The AI tools: Check Prompt First and Enhance's level and add-ons, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
@@ -45,11 +43,7 @@ function Tools() {
   const model = useAssistantModel();
   const change = (ask: { change?: string; templateId?: string }, name = ask.change) =>
     askChange(model(), current(), ask, (out) => {
-      // A template made for one screen brings its shape.
-      const [w = 0, h = 0] = (out.size ?? "").split("x").map(Number);
-      if (w && h) updateDraft({ size: out.size, aspect: aspectOf(w, h) });
-      else if (out.aspect) updateDraft({ size: "", aspect: out.aspect });
-      applyPatch(out.patch ?? {}, {
+      applyPatch(out, {
         review: review.first() || gen.reasons().length > 0,
         summary: out.summary,
         made: { step: "changed", model: out.writer, detail: shortened(name) },
@@ -74,7 +68,7 @@ function Tools() {
             if (!out.text) return;
             const { negative, prompt, history } = snapshot(draft()),
               written = out.text.trim();
-            updateDraft({
+            const undo = changeDraft({
               negative: written,
               history: prompt.trim()
                 ? stepped(
@@ -84,8 +78,7 @@ function Tools() {
                   )
                 : undefined,
             });
-            if (negative.trim())
-              undoable("Negative prompt replaced.", () => updateDraft({ negative, history }));
+            if (negative.trim()) undoable("Negative prompt replaced.", undo);
           });
         }}
       >

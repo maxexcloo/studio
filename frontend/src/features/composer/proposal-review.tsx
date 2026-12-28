@@ -10,11 +10,11 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
-import { applyPatch, askChange, draftContext } from "./assistant-parts";
+import { askChange, draftContext } from "./assistant-parts";
 import { composer, draft, updateDraft, type Lora } from "./draft";
 import { addLoraToDraft } from "./loras";
 import { shortened } from "./prompt-steps";
-import { busy, previewed, proposal } from "./proposal";
+import { applyPatch, busy, previewed, proposal } from "./proposal";
 import { editing, readCurrent } from "./submit";
 
 /** Compatible visible LoRA suggestions not already attached to the draft. */
@@ -205,7 +205,7 @@ function ReviewStrip() {
     const enhanced = previewed();
     await askChange(writer, current(), { change: step.request }, (out) => {
       if (out.patch)
-        applyPatch(out.patch, {
+        applyPatch(out, {
           enhanced,
           review: true,
           made: { step: "changed", model: out.writer, detail: shortened(step.request) },

@@ -55,6 +55,11 @@ test("A comparison's tile deals out its items and offers Open Comparison, and cl
   await pile.getByRole("button", { name: "Open Comparison", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
+  // Uploads have no model to run again.
+  await more(page).click();
+  await expect(page.getByRole("menuitem", { name: /^Recreate in Composer/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^(Add Variant|Compare Again)/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   // The unfolded pile beneath has a Close of its own.
   await page
     .getByRole("dialog", { name: "Comparison", exact: true })

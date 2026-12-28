@@ -60,9 +60,10 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
   off = ["uncensoredModels"];
   const asked: unknown[] = [];
   await page.route("**/api/me/features", async (route) => {
-    asked.push(route.request().postDataJSON());
-    uncensoredModels = true;
-    off = undefined;
+    const body = route.request().postDataJSON();
+    asked.push(body);
+    uncensoredModels = body.uncensoredModels;
+    off = uncensoredModels ? undefined : ["uncensoredModels"];
     const response = await page.request.get("/api/me");
     await route.fulfill({ response });
   });
@@ -72,4 +73,7 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
   await page.getByText("Uncensored", { exact: true }).click();
   await expect(uncensored).toBeChecked();
   await expect.poll(() => asked).toEqual([{ uncensoredModels: true }]);
+  await page.getByText("Uncensored", { exact: true }).click();
+  await expect(uncensored).not.toBeChecked();
+  await expect.poll(() => asked).toEqual([{ uncensoredModels: true }, { uncensoredModels: false }]);
 });

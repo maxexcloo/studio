@@ -11,8 +11,8 @@ vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() 
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { draft, recreate, updateDraft } = await import("./draft");
-const { propose, undoProposal } = await import("./proposal");
+const { draft, recreate, switchKind, updateDraft } = await import("./draft");
+const { applyPatch, propose, undoProposal } = await import("./proposal");
 const steps = () => snapshot(draft()).history?.map((s) => s.step);
 
 beforeEach(() => {
@@ -57,4 +57,37 @@ test("a recreated item's prompt starts from what was asked for", () => {
   recreate({ id: 1, kind: "image", model: "m", prompt: "a leaf", settings: {} } as never);
   flush();
   expect(steps()).toEqual(["asked"]);
+});
+
+test("a template's shape, seed and sampler go back with its prompt, and nothing changed since", () => {
+  const before = { prompt: "a fox", negative: "text", size: "1024x1024", aspect: "1:1" };
+  updateDraft({ ...before, seed: "5", sampler: "euler", loras: [] });
+  flush();
+  const patch = { prompt: "a fox poster", negative_prompt: "blur", seed: 9, sampler: "dpm" };
+  applyPatch({ patch, size: "1080x1920" }, { made: { step: "changed" } });
+  flush();
+  expect(draft()).toMatchObject({ size: "1080x1920", aspect: "9:16", seed: "9", sampler: "dpm" });
+  const loras = [{ name: "ink", strength: 1, enabled: true }];
+  updateDraft({ loras });
+  flush();
+  undoProposal();
+  flush();
+  expect(draft()).toMatchObject({ ...before, seed: "5", sampler: "euler", loras });
+});
+
+test("a template's named shape goes back too, on the output it changed", () => {
+  updateDraft({ prompt: "a fox", size: "1024x1024", aspect: "1:1" });
+  flush();
+  applyPatch({ patch: { prompt: "a wide fox" }, aspect: "16:9" });
+  flush();
+  expect(draft()).toMatchObject({ size: "", aspect: "16:9" });
+  switchKind("video");
+  updateDraft({ prompt: "a boat" });
+  flush();
+  undoProposal();
+  flush();
+  expect(draft().prompt).toBe("a boat");
+  switchKind("image");
+  flush();
+  expect(draft()).toMatchObject({ prompt: "a fox", size: "1024x1024", aspect: "1:1" });
 });

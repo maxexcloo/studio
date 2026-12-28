@@ -1,7 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { ChatAssistantInputInput, JSONValue, QueueCapabilities } from "../../api/types.gen";
+import type { ChatAssistantInputInput, QueueCapabilities } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
@@ -12,27 +12,10 @@ import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { allows, templateFolders, templateLine } from "../gallery/template-menu";
-import { composer, draft, updateDraft, type Draft } from "./draft";
+import { composer, draft } from "./draft";
 import { sentPictures } from "./profile";
-import { propose, type ProposeOptions, setBusy, stoppable } from "./proposal";
+import { setBusy, stoppable } from "./proposal";
 import { useCurrent } from "./submit";
-
-/** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
-export function applyPatch(
-  patch: Record<string, JSONValue>,
-  options?: Pick<ProposeOptions, "enhanced" | "made" | "review" | "summary">,
-) {
-  const set: Partial<Draft> = {};
-  if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
-  if (typeof patch.seed === "number") set.seed = String(patch.seed);
-  if (typeof patch.sampler === "string") set.sampler = patch.sampler;
-  // A negative prompt written with the prompt goes in with it, so one Undo takes both back.
-  const both = typeof patch.prompt === "string" && set.negative;
-  if (both) delete set.negative;
-  updateDraft(set);
-  if (typeof patch.prompt === "string")
-    propose(patch.prompt, { ...options, negative: both || undefined });
-}
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs, the pictures its model takes and the item it came from. */
 export const draftContext = (caps: QueueCapabilities | undefined) => ({
