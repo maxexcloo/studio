@@ -329,7 +329,11 @@ export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; coun
           actions={actions}
         />
       </Show>
-      <Show when={spot().place !== SAVED && !spot().q && props.about?.description}>
+      <Show
+        when={
+          spot().place !== SAVED && !(spot().place in HOME) && !spot().q && props.about?.description
+        }
+      >
         {(description) => (
           <Popup
             title={placeLabel(spot().place, props.reddit.places())}
