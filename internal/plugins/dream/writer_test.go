@@ -1001,6 +1001,15 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatalf("usable should fall back to soft-disliked bases rather than starving (never to Never): %+v", onlyDisliked)
 	}
 
+	finish := func(s *service, a store.Account, c *card) {
+		t.Helper()
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			builder{s: s, tx: tx, ctx: ctx, account: a, kind: "video", steering: steering, rng: seeded()}.finish(c)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// builder.finish carries Taste lines and soft dislikes to writeClip, which passes brief.Taste
 	// and rewrites when a clip mentions a soft-disliked phrase.
 	dislikedReply := written("integrated_multimodal_description: [Shot 1] Live-action, a low-angle shot of the woman shown in <Picture 1> walking past.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A")
@@ -1009,7 +1018,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := card{Source: "explore", Prompt: "A woman runs along a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c)
+	finish(s, a, &c)
 	s.writeClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	if len(*sent) != 2 || !strings.Contains((*sent)[0], "Less of: low angle") || !strings.Contains((*sent)[1], `\"low angle\"`) || !strings.Contains((*sent)[1], "which their taste dislikes") || c.Prompt != h3Prompt {
 		t.Fatalf("writeClip should pass Taste and rewrite on soft dislikes: %d chats, prompt=%q, sent=%v", len(*sent), c.Prompt, *sent)
@@ -1021,7 +1030,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	c2 := card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c2)
+	finish(s2, a2, &c2)
 	if s2.writeClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
 		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
 	}

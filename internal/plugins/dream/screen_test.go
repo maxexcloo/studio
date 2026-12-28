@@ -30,7 +30,7 @@ func angled(angle float64) []float32 {
 
 // newScreenStore is a Dream store with Taste's tables, which a verdict reads.
 var newScreenStore = templateStore(func(ctx context.Context, db *store.Store) error {
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func tasted(db *store.Store, client *radiance.Client) *plugin.Taste {
 	if client == nil {
 		client = radiance.New("", "")
 	}
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: db, Radiance: client, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: db, Radiance: client, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		panic(err)
 	}

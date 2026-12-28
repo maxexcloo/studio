@@ -35,7 +35,7 @@ func tasteStore(t testing.TB) (*service, store.Account) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, learnt: map[int64]learnt{}}, a
+	return &service{Services: plugin.Services{Store: db, Enabled: func(string) bool { return true }, Publish: func(int64, string, any) error { return nil }}, learnt: map[int64]learnt{}}, a
 }
 
 func write(t *testing.T, s *service, do func(*sql.Tx) error) {

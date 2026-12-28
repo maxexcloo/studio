@@ -166,9 +166,6 @@ type resolution struct {
 }
 
 func (s *service) enabledAreas() []string {
-	if s.Enabled == nil {
-		return areaNames
-	}
 	var out []string
 	if s.Enabled("chat") {
 		out = append(out, "chats")
@@ -197,10 +194,8 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	if err != nil {
 		return profile{}, err
 	}
-	if s.Enabled != nil {
-		allowed := s.enabledAreas()
-		out.Preferences.Areas = slices.DeleteFunc(slices.Clone(out.Preferences.Areas), func(a string) bool { return !slices.Contains(allowed, a) })
-	}
+	allowed := s.enabledAreas()
+	out.Preferences.Areas = slices.DeleteFunc(slices.Clone(out.Preferences.Areas), func(a string) bool { return !slices.Contains(allowed, a) })
 	for _, band := range store.GallerySizes {
 		out.Resolutions = append(out.Resolutions, resolution{band.ID, band.Label})
 	}

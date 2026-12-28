@@ -783,7 +783,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 // savePendingInputs persists updated inputs on a pending card so retries keep adapted prompts and
 // recentClips reads love-clip motion plans.
 func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, raw json.RawMessage) error {
-	if cardID == 0 || s.Store == nil {
+	if cardID == 0 {
 		return nil
 	}
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -860,7 +860,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	var notes []taste.Note
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		liked, err = baseOf(ctx, tx, a.ID, *c.SourceID, "video")
-		if err == nil && steering.On && s.Taste != nil && s.Taste.Notes != nil {
+		if err == nil && steering.On {
 			notes, _ = s.Taste.Notes(ctx, tx, a.ID, shownNotes)
 		}
 		return err

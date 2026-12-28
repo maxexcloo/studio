@@ -25,9 +25,6 @@ const (
 // and Reddit, from the sites its Dream settings learn from. Only the phrases Taste learnt from those
 // saves reach the text model.
 func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, taken []string) ([]proposal, error) {
-	if !s.Enabled("taste") || s.Taste.Browsed == nil {
-		return nil, nil
-	}
 	var browsed []taste.Browsed
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		state, err := s.readState(ctx, tx, a)

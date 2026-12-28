@@ -260,7 +260,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
 		t.Fatalf("Dream inspiration ignored never-marked dislikes or carried likes text: %q %v", prompts, err)
 	}
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: f.DB, Models: config.Models{Embedding: radiancefake.EmbedModel}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: f.DB, Models: config.Models{Embedding: radiancefake.EmbedModel}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func (noopPlugin) Configure(plugin.Services, map[string]any) (plugin.Contributio
 
 func TestTasteObservesGalleryPurged(t *testing.T) {
 	t.Parallel()
-	contribution, err := (taste.Plugin{}).Configure(plugin.Services{}, nil)
+	contribution, err := (taste.Plugin{}).Configure(plugin.Services{Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

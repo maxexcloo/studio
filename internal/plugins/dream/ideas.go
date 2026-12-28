@@ -542,12 +542,12 @@ func (b builder) finish(c *card) {
 	if b.kind == "video" && c.Source != "remaster" {
 		c.clip.excluded = b.steering.Phrases()
 		var notes []taste.Note
-		if b.steering.On && b.s != nil && b.s.Taste != nil && b.s.Taste.Notes != nil {
+		if b.steering.On {
 			notes, _ = b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		}
 		c.clip.taste = clipTasteLines(b.steering, b.rng, notes)
 		c.clip.avoided = softDislikes(b.steering)
-		if c.ProjectID != nil && c.clip.context == "" {
+		if c.ProjectID != nil {
 			if p, err := b.project(c.ProjectID); err == nil && p != nil {
 				// A clip that opens on a picture keeps whoever it shows.
 				if c.clip.opening == 0 && c.Source == "project" {

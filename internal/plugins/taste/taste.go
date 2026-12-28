@@ -60,16 +60,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		s.stale(account)
 		s.signal()
 	}
-	enabled := func(id string) bool { return deps.Enabled != nil && deps.Enabled(id) }
 	observe := map[string]func(int64, any){
 		store.MediaCreated.Name(): wake, store.MediaDeleted.Name(): wake, store.MediaUpdated.Name(): wake,
 		store.MediaVerdict.Name(): wake, store.GalleryPurged.Name(): wake, plugin.TasteChanged.Name(): wake,
 		store.JobQueued.Name(): func(int64, any) { s.signal() },
 	}
-	if enabled("dream") {
+	if deps.Enabled("dream") {
 		observe[plugin.DreamCardChanged.Name()] = s.dreamChanged
 	}
-	chatOn, dreamOn, cloudOn := enabled("chat"), enabled("dream"), enabled("cloud")
+	chatOn, dreamOn, cloudOn := deps.Enabled("chat"), deps.Enabled("dream"), deps.Enabled("cloud")
 	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
 	return plugin.Contribution{
 		Observe: observe,

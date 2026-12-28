@@ -34,7 +34,7 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)
 	}
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestChatTasteCarriesNotesWhereOn(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	s, a := testChat(t, nil, func(string, any) {})
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "fixture")
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: s.Radiance, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: s.Radiance, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
