@@ -216,7 +216,12 @@ var dispatchOrder = ` ORDER BY ` + jobLine
 
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
+	jobs, err := s.jobs(ctx, releaseColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
+	// The whole line in order gives each job its place.
+	for i := range jobs {
+		jobs[i].Line = i + 1
+	}
+	return jobs, err
 }
 
 // ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: in dispatch

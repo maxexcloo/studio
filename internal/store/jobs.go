@@ -259,7 +259,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title, draft, prompt_history"
 
 // releaseColumns leave out a job's place in line, which costs a count per queued job, for
-// what doesn't read it: releasing and estimating a wait.
+// what doesn't read it, such as releasing, or numbers the line itself, as Waiting does.
 var releaseColumns = strings.Replace(jobColumns, jobLineAt, "0", 1)
 var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result_title, draft, '[]'"
 
@@ -568,13 +568,15 @@ func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job
 		OR retry_of IN (SELECT value FROM json_each(?2))) ORDER BY id`, account, string(wanted))
 }
 
+// Unfinished lists every account's jobs that haven't settled, without their places in line.
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
+	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }
 
-// Stoppable lists the account's queued and running jobs, or every account's for 0.
+// Stoppable lists the account's queued and running jobs, or every account's for 0,
+// without their places in line.
 func (s *Store) Stoppable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
+	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
 }
 
 func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
