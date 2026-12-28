@@ -277,7 +277,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           <Locked
             why={
               entry.namedUncensored
-                ? "The model's name says it is uncensored, so this stays on."
+                ? "The model's ID says it is uncensored, so this stays on."
                 : undefined
             }
           >
