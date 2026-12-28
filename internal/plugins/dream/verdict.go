@@ -425,7 +425,8 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 			return errConflict
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT c.id,c.status,d.job_id FROM dream_cards c LEFT JOIN dream_jobs d ON c.id=d.card_id AND d.active=1
-			WHERE c.parent_card=? AND c.status!='withdrawn'`, in.ID)
+			WHERE c.status!='withdrawn' AND (c.parent_card=?1 OR c.account_id=?2 AND c.status!='decided' AND c.source IN ('remaster','extend')
+			AND c.source_id IN (SELECT media_id FROM dream_members WHERE card_id=?1))`, in.ID, a.ID)
 		if err != nil {
 			return err
 		}
@@ -478,13 +479,14 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 		if galleryRemoved, err = store.Collect(hidden, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) }); err != nil {
 			return err
 		}
-		for _, query := range []string{
-			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
-			"DELETE FROM dream_steers WHERE card_id=?",
-		} {
-			if _, err := tx.ExecContext(ctx, query, in.ID); err != nil {
-				return err
-			}
+		// A withdrawn remake or continuation gives up its clip, so one liked again is made again.
+		ids, _ := json.Marshal(removed)
+		if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='withdrawn',source_id=iif(source IN ('remaster','extend'),NULL,source_id)
+			WHERE id IN (SELECT value FROM json_each(?))`, string(ids)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dream_steers WHERE card_id=?", in.ID); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',undone_at=? WHERE id=?",
 			time.Now().UnixMilli(), in.ID); err != nil {

@@ -268,6 +268,34 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", a), "", nil, 404).Body.Close()
 }
 
+// Undoing a like withdraws the remake and the continuation it started, which liking it again may start anew.
+func TestUndoWithdrawsWhatTheLikeStarted(t *testing.T) {
+	t.Parallel()
+	f := depthFixture(t, dreamUpstream(t, ""), 1, "")
+	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "quota_reached")
+	apitest.Request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	c := depthCards(t, f, "/cards")[0]
+	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
+	apitest.Request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
+	for _, card := range []string{"'remaster','pending'", "'extend','ready'", "'remaster','decided'"} {
+		apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,kind,source,status,prompt,reason,created_at,source_id) VALUES (1,'single','video',`+card+`,'p','r',0,?)`, c.Jobs[0].Media[0].ID)
+	}
+	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	var left string
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT group_concat(source||' '||status||' '||(source_id IS NOT NULL),', ' ORDER BY id) FROM dream_cards WHERE id!=?`, c.ID).Scan(&left)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "love withdrawn 1, remaster withdrawn 0, extend withdrawn 0, remaster decided 1"; left != want {
+		t.Errorf("undoing a like left %q, want %q", left, want)
+	}
+}
+
 func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	t.Parallel()
 	url := dreamUpstream(t, "")
