@@ -305,16 +305,16 @@ for (const path of ["/images", "/videos", "/audio"])
       (await page.getByRole(role, { name, exact: true }).first().boundingBox())!.x;
     const order = isPhone(page)
       ? [
-          await x("button", /^Search /),
           await x("button", /^Filters/),
+          await x("button", /^Search /),
           await x("button", /^Sort/),
           await x("button", "Select"),
           await x("button", "View"),
           await x("button", "Import"),
         ]
       : [
-          await x("textbox", /^Search /),
           await x("button", /^Filters/),
+          await x("textbox", /^Search /),
           await x("slider", "Zoom"),
           await x("button", /^Sort/),
           await x("button", "Select"),
@@ -322,7 +322,7 @@ for (const path of ["/images", "/videos", "/audio"])
         ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     if (!isPhone(page)) {
-      // The gap sits between Filters and Zoom.
+      // The gap sits between search and Zoom.
       expect(order[2]! - order[1]!).toBeGreaterThan(200);
     }
   });
