@@ -1,0 +1,160 @@
+package chat
+
+import (
+	"context"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const redShed = "A gum tree beside a red shed"
+
+// tasted is a service whose account's taste is full, with its writer's replies.
+func tasted(t *testing.T, replies ...string) (*service, store.Account, *[][]radiance.ChatMessage) {
+	s, a, asked := replying(t, replies...)
+	s.Enabled = func(id string) bool { return id == "taste" }
+	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
+		words := func(id string, always, never bool) taste.Side {
+			return taste.Side{Refs: []taste.Ref{{Kind: "words", ID: id, Always: always, Never: never}}}
+		}
+		likes, dislikes := words("a welder", false, false), words("clutter", false, false)
+		likes.Text, dislikes.Text = "Shipyards at night", "Busy scenes"
+		return taste.Steering{On: true, Likes: likes, Dislikes: dislikes, Learnt: "Likes portraits.",
+			Always: words("film grain", true, false), Never: words("hats", false, true)}, nil
+	}}
+	return s, a, asked
+}
+
+// A writer that changes a prompt or remakes an item sees what to include and keep out, never what
+// the person likes, which it would copy over the subject. One that fills in what is left open sees both.
+func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
+	t.Parallel()
+	image := queue.Capabilities{Kind: "image"}
+	change := func(mode changeAction) func(*testing.T, *service, store.Account) error {
+		return func(t *testing.T, s *service, a store.Account) error {
+			_, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
+			return err
+		}
+	}
+	vary := func(change string) func(*testing.T, *service, store.Account) error {
+		return func(t *testing.T, s *service, a store.Account) error {
+			_, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
+			return err
+		}
+	}
+	assist := func(input assistantInput) func(*testing.T, *service, store.Account) error {
+		return func(t *testing.T, s *service, a store.Account) error {
+			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
+			upstream := httptest.NewServer(radiancefake.New())
+			t.Cleanup(upstream.Close)
+			s.Radiance = radiance.New(upstream.URL, "")
+			input.Model, input.Prompt = "cloud/talker", redShed
+			_, err := s.assist(t.Context(), a, input)
+			return err
+		}
+	}
+	const (
+		one  = `{"action":"recreate","prompt":"A gum tree beside a red shed at dusk","text":"A gum tree beside a red shed at dusk"}`
+		many = `{"variations":["A gum tree beside a red shed in fog","A gum tree beside a red shed under snow"]}`
+	)
+	for name, c := range map[string]struct {
+		reply string
+		write func(*testing.T, *service, store.Account) error
+		likes bool
+	}{
+		"a composer change": {one, change(""), false},
+		"a recreation":      {one, change(actionRecreate), false},
+		"an edit":           {one, change(actionEdit), false},
+		"variations":        {many, vary("weather"), false},
+		"blank variations":  {many, vary(""), false},
+		"a fix":             {one, assist(assistantInput{Action: "fix", Issue: "The shed is blue"}), false},
+		"Tidy":              {one, assist(assistantInput{Action: "rewrite", TemplateID: tidyStyle}), false},
+		"an add-on alone":   {one, assist(assistantInput{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
+		"Creative":          {one, assist(assistantInput{Action: "rewrite", TemplateID: "improve:creative"}), true},
+		"a described picture": {one, func(t *testing.T, s *service, a store.Account) error {
+			s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+				reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
+				return reply.Content, err
+			}}
+			_, err := s.writePrompt(t.Context(), a, nil, store.Media{Kind: "image"}, redShed, "flux", image)
+			return err
+		}, false},
+		"More Like This": {`{"prompts":["A gum tree bends over a red shed as storm clouds gather, seen from low in wet grass"]}`, func(t *testing.T, s *service, a store.Account) error {
+			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
+			hub := events.New()
+			files, err := media.New(filepath.Join(t.TempDir(), "studio"), s.Store, hub)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			s.Queue = queue.New(ctx, s.Store, files, hub, map[string]queue.Provider{"image": endless{}})
+			t.Cleanup(func() { cancel(); s.Queue.Wait() })
+			item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: redShed, Model: "m"}
+			if _, err := s.Store.IngestMedia(t.Context(), "fixture", &item); err != nil {
+				return err
+			}
+			_, err = s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
+			return err
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a, asked := tasted(t, c.reply)
+			if err := c.write(t, s, a); err != nil {
+				t.Fatal(err)
+			}
+			told := (*asked)[0][0].Content
+			for _, limit := range []string{"film grain", "hats", "clutter", "Busy scenes"} {
+				if !strings.Contains(told, limit) {
+					t.Errorf("the writer wasn't told %q:\n%s", limit, told)
+				}
+			}
+			for _, like := range []string{"a welder", "Shipyards at night", "Likes portraits."} {
+				if strings.Contains(told, like) != c.likes {
+					t.Errorf("told %q is %v, want %v:\n%s", like, !c.likes, c.likes, told)
+				}
+			}
+		})
+	}
+}
+
+// Every change is carried out with the subject there is, said once before anything of the prompt's own.
+func TestAChangeKeepsTheSubject(t *testing.T) {
+	t.Parallel()
+	s, a, asked := tasted(t, `{"prompt":"one"}`, `{"prompt":"two"}`)
+	paparazzi, err := library.FindTemplate(t.Context(), nil, a, "change", "change:paparazzi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(actionRecreate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
+		if _, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
+			nil, queue.Capabilities{Kind: "image"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := (*asked)[0], (*asked)[1]
+	if first[1].Content != direction || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
+		t.Fatalf("the writer wasn't told once to keep the subject: %+v", first)
+	}
+	// Two prompts changed the same way share all but themselves, for prefix caching.
+	lead, _, found := strings.Cut(first[0].Content, redShed)
+	if !found || !strings.HasPrefix(second[0].Content, lead) || !strings.Contains(lead, prompts.KeepSubject) {
+		t.Errorf("the two writers share no prefix up to their prompts:\n%s", first[0].Content)
+	}
+}

@@ -69,7 +69,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	origin := s.ItemContext(ctx, a.ID, item)
-	steering, unwanted, err := s.writing(ctx, a.ID, "writing", item.Prompt, origin)
+	steering, unwanted, err := s.changing(ctx, a.ID, item.Prompt, origin)
 	if err != nil {
 		return nil, err
 	}

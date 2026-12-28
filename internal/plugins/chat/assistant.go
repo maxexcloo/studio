@@ -394,11 +394,19 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if input.Action == "suggest" {
 		area = "suggestions"
 	}
-	steering, unwanted, err := s.writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
+	// A fix, Tidy and add-ons alone leave nothing open for what the person likes to fill.
+	limited := input.Action == "fix" || levelOff || input.TemplateID == tidyStyle
+	var steering string
+	var unwanted func(prompt string) string
+	if limited {
+		steering, unwanted, err = s.changing(ctx, a.ID, input.Prompt, input.Context, styles)
+	} else {
+		steering, unwanted, err = s.writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
+	}
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	if steering != "" && input.Action == "rewrite" {
+	if steering != "" && input.Action == "rewrite" && !limited {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
 	}
 	switch {
@@ -746,7 +754,7 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	if input.Context != "" {
 		origin = itemContextLead + input.Context
 	}
-	steering, unwanted, err := s.writing(ctx, a.ID, "writing", input.Prompt, input.Change, input.Context)
+	steering, unwanted, err := s.changing(ctx, a.ID, input.Prompt, input.Change, input.Context)
 	if err != nil {
 		return assistantDraft{}, err
 	}
@@ -849,7 +857,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if combined != "" {
 		extraContext = itemContextLead + combined
 	}
-	steering, unwanted, err := s.writing(ctx, a.ID, "writing", own...)
+	steering, unwanted, err := s.changing(ctx, a.ID, own...)
 	if err != nil {
 		return assistantDraft{}, err
 	}
@@ -879,7 +887,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	}
 	messages := written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
-		form, shape, summary, prompts.Guide(input.GenerationModel, guides))+varying+extraContext+steering+`
+		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides))+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages

@@ -692,11 +692,22 @@ func (s *service) taste(ctx context.Context, account int64, area string) (string
 // must be written again for naming what Taste never includes, or "". Never doesn't cover the words
 // in own, which are what the person typed or the prompt being changed.
 func (s *service) writing(ctx context.Context, account int64, area string, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	return s.writingWith(ctx, account, area, func(all taste.Steering) taste.Steering { return all.Sampled(seeded(), sampledTaste) }, own)
+}
+
+// changing is writing for a writer that changes an existing prompt or remakes an item, which sees only
+// taste's limits.
+func (s *service) changing(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
+}
+
+// writingWith is writing with what keep leaves of the steering.
+func (s *service) writingWith(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
 	var never []string
 	steering, err = s.tasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
 		all = all.Allowing(own...)
 		never = all.Phrases()
-		return all.Sampled(seeded(), sampledTaste)
+		return keep(all)
 	})
 	return steering, func(prompt string) string { return taste.Unwanted(prompt, never) }, err
 }
