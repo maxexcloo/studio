@@ -27,6 +27,8 @@ type SheetProps = {
   tall?: boolean;
   /** Of fixed height, for content that fills it: the height it had or, while the keyboard is up, all the room above that. */
   fill?: boolean;
+  /** Its content changes at a press, as a wizard's steps: a desktop's modal keeps its top edge. */
+  steps?: boolean;
   /** No title row: the title names it for assistive tech alone. */
   untitled?: boolean;
   /** Its route opens and closes it, so Back already does. */
@@ -54,6 +56,7 @@ export function Sheet(props: SheetProps) {
         routed={props.routed}
         reopens={props.reopens}
         untitled={props.untitled}
+        steps={props.steps}
         class={props.tall ? "h-[min(48rem,calc(100dvh-4rem))]" : undefined}
       >
         {props.children}
