@@ -52,6 +52,7 @@ struct SuggestionsView: View {
     .overlay { placeholder(empty: proposals.isEmpty && tidying.isEmpty) }
     .navigationTitle("Suggestions")
     .searchable(text: $search, prompt: "Search Suggestions")
+    .findable()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .searchToolbarBehavior(.minimize)

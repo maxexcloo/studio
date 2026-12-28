@@ -13,7 +13,7 @@ struct MediaGrid: View {
 
   let list: MediaList
   @Binding var selection: Set<Int>?
-  let delete: (Int) -> Void
+  let delete: ([Int]) -> Void
 
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
@@ -82,7 +82,7 @@ struct MediaGrid: View {
   }
 
   private func menu(_ item: StoreMedia) -> [MenuGroup] {
-    ItemMenuRows(item: item, session: session, among: list.query, delete: { delete(item.id) })
+    ItemMenuRows(item: item, session: session, among: list.query, delete: { delete([item.id]) })
       .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
   }
 }

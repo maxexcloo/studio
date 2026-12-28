@@ -57,6 +57,7 @@ struct CivitaiScreen: View {
     .toolbar(removing: namesItself ? .title : nil)
     .toolbar { toolbar(list) }
     .searchable(text: $search, isPresented: $searching, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
+    .findable()
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
     #endif

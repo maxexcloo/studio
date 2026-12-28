@@ -22,6 +22,7 @@ struct ViewerView: View {
   @State private var deleting = false
   @State private var opened = OpenedItem()
   @State private var keys = PageKeys()
+  @FocusState private var keyed: Bool
   @AppStorage("viewer.strip") private var strip = false
   #if os(macOS)
     @State private var shown = Shown()
@@ -124,8 +125,12 @@ struct ViewerView: View {
       .onChange(of: item, initial: true) { opened.show(item) }
       .onAppear { (opened.thumbnails, opened.details, opened.delete) = ({ strip.toggle() }, { details.toggle() }, { deleting = true }) }
       .focusable()
+      .focused($keyed)
       .focusEffectDisabled()
+      .onAppear { keyed = true }
+      .onChange(of: details || deleting || router.sheet != nil) { _, covered in if !covered { keyed = true } }
       .onKeyPress(phases: [.down, .repeat], action: pressed)
+      .arrows(arrows)
   }
 
   private func pager(_ list: MediaList) -> some View {
@@ -255,6 +260,20 @@ struct ViewerView: View {
     case "i": return hit(item) { _ in details.toggle() }
     default: return .ignored
     }
+  }
+
+  private var arrows: [KeyboardShortcut: () -> Void] {
+    [
+      KeyboardShortcut(.leftArrow, modifiers: []): { _ = step(-1) },
+      KeyboardShortcut(.rightArrow, modifiers: []): { _ = step(1) },
+      KeyboardShortcut(.leftArrow, modifiers: .shift): { skip(-1) },
+      KeyboardShortcut(.rightArrow, modifiers: .shift): { skip(1) },
+      KeyboardShortcut(.escape, modifiers: []): { _ = leave() },
+    ]
+  }
+
+  private func skip(_ way: Double) {
+    if let playing = keys.playing, playing.item == current { playing.skip(way * 5) }
   }
 
   private func hit<Target>(_ target: Target?, _ run: (Target) -> Void) -> KeyPress.Result {

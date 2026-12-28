@@ -38,6 +38,7 @@ struct ChatListView: View {
     .toolbar(removing: beside && selection == nil ? .title : nil)
     .searchable(text: $search, placement: placement, prompt: "Search Chats")
     .searchFocused($searching)
+    .findable($searching)
     .refreshable { await list.reload() }
     .toolbar { toolbar(list) }
     .background { ReadMarks(list: list) }

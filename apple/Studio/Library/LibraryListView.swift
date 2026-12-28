@@ -25,6 +25,7 @@ struct LibraryListView: View {
     .overlay { standIn }
     .navigationTitle(title)
     .searchable(text: $filter.search, placement: .alwaysShown, prompt: "Search \(title)")
+    .findable()
     .toolbar { toolbar }
     .sheet(isPresented: $filtering) {
       LibraryFilterView(filter: $filter, choices: list.choices)

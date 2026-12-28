@@ -38,6 +38,7 @@ struct StoryboardsView: View {
     .overlay { placeholder }
     .navigationTitle("Storyboards")
     .searchable(text: $search, prompt: "Search Storyboards")
+    .findable()
     .toolbar {
       ToolbarItem(placement: .primaryAction) { Button("New Storyboard", systemImage: "plus") { creating = true }.keyboardShortcut("n", modifiers: [.command, .option]) }
     }
