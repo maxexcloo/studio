@@ -115,7 +115,8 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 }
 
 // localRequest keeps what a Radiance model takes from a cloud request: prompt, negative, seed and
-// size, from the aspect ratio when no size is set.
+// size, from the aspect ratio when no size is set. A clip keeps its shape alone, on the model's own
+// canvas, as the size beside a cloud clip's shape is Studio's own.
 func localRequest(j store.Job) (json.RawMessage, error) {
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(j.Request, &in); err != nil {
@@ -127,11 +128,20 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 			out[key] = value
 		}
 	}
-	var aspect string
-	if _, sized := out["size"]; !sized && json.Unmarshal(in["aspect_ratio"], &aspect) == nil {
-		if ratio, ok := queue.Ratio(aspect); ok {
-			out["size"], _ = json.Marshal(queue.Capabilities{}.Fit(ratio, queue.StandardPixels))
+	var aspect, size string
+	_ = json.Unmarshal(in["aspect_ratio"], &aspect)
+	_ = json.Unmarshal(in["size"], &size)
+	ratio, shaped := queue.Ratio(aspect)
+	if strings.HasSuffix(j.Kind, "video") {
+		if width, height := radiance.Size(size); !shaped && width > 0 && height > 0 {
+			aspect, shaped = radiance.Aspect(width, height), true
 		}
+		delete(out, "size")
+		if shaped {
+			out["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspect})
+		}
+	} else if size == "" && shaped {
+		out["size"], _ = json.Marshal(queue.Capabilities{}.Fit(ratio, queue.StandardPixels))
 	}
 	var seconds float64
 	if json.Unmarshal(in["duration"], &seconds) == nil && seconds > 0 && strings.HasSuffix(j.Kind, "video") {

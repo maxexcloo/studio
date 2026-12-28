@@ -227,7 +227,7 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 			defer test.fleet.mu.Unlock()
 			sent := test.fleet.sent[len(test.fleet.sent)-1]
 			delete(sent, "model")
-			if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9"}}` {
+			if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9","short_edge":720}}` {
 				t.Errorf("the switched job sent %s", got)
 			}
 		})
@@ -333,14 +333,14 @@ func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ 
 	return job, true
 }
 
-func TestACloudVideoMovingToALocalModelIsFramedByItsShape(t *testing.T) {
+func TestACloudVideoMovingToALocalModelKeepsItsSize(t *testing.T) {
 	t.Parallel()
 	q, a := newVideoQueue(t, &videoFleet{})
 	q.ensureFleet(t.Context())
 	job := store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
 	q.providers[job.Route()] = localVideo{}
 	moved, ok := q.Closest(t.Context(), a, job, nil)
-	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","target":{"aspect_ratio":"85:48"}}` {
+	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","size":"1360x768"}` {
 		t.Fatalf("moved %v to %s as %s", ok, moved.Model, moved.Request)
 	}
 }

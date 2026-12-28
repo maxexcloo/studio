@@ -85,6 +85,17 @@ export const TIERS = {
   ],
 };
 
+/**
+ * A size as asked for: a picture's pixels, "1024 × 1024", but a clip's shape and resolution, as its
+ * model makes the nearest size it can: "16:9 · 720p" for 1280x720.
+ */
+export function askedSize(kind: string, size: string) {
+  if (kind !== "video") return size.replace("x", " × ");
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  const tier = TIERS.video.find((t) => Math.abs((w * h) / t.pixels - 1) < 0.05);
+  return `${aspectOf(w, h, ASPECTS.video)} · ${tier?.name ?? `${Math.min(w, h)}p`}`;
+}
+
 type Sizing = Pick<QueueCapabilities, "defaultSize" | "maxPixels" | "sizeMultiple">;
 
 /** The size a model makes when a request names none, from its card. */

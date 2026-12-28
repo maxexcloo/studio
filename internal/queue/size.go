@@ -40,26 +40,16 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 	return nil
 }
 
-// resize fits the size of a job moving to another model to that model's card, at the same shape: an
-// image larger than the model makes takes the most it makes, and a video is framed by its aspect
-// ratio, from which Radiance makes the model's own canvas.
+// resize fits the size of an image job moving to another model to that model's card: one larger than
+// it makes takes the most it makes, at the same shape. A clip keeps its size, which Radiance fits to
+// the model's own (radiance.StartVideo).
 func resize(card radiance.Model, params map[string]json.RawMessage) {
 	var size string
 	if json.Unmarshal(params["size"], &size) != nil {
 		return
 	}
 	width, height := radiance.Size(size)
-	if width <= 0 || height <= 0 {
-		return
-	}
-	switch c := ModelCapabilities(card); {
-	case c.Kind == "video":
-		target := map[string]json.RawMessage{}
-		_ = json.Unmarshal(params["target"], &target)
-		target["aspect_ratio"], _ = json.Marshal(aspectOf(width, height))
-		params["target"], _ = json.Marshal(target)
-		delete(params, "size")
-	case c.Kind == "image" && c.MaxPixels > 0 && width*height > c.MaxPixels:
+	if c := ModelCapabilities(card); width > 0 && height > 0 && c.Kind == "image" && c.MaxPixels > 0 && width*height > c.MaxPixels {
 		params["size"], _ = json.Marshal(c.Fit(float64(width)/float64(height), c.MaxPixels))
 	}
 }
@@ -128,7 +118,8 @@ func requestSeconds(raw json.RawMessage) (float64, error) {
 }
 
 // frameVideo asks Radiance for a video framed like its first picture, on the model's own canvas, when
-// the job names no size or target; otherwise Radiance stretches the picture to the default canvas.
+// the job names no size or target; otherwise Radiance stretches the picture to the default canvas. An
+// extension keeps the resolution its clip was asked for, where the same model made it.
 func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
 	if job.Kind != "video" || params["size"] != nil || params["target"] != nil {
 		return
@@ -140,7 +131,16 @@ func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, pa
 	if err != nil || picture.Width <= 0 || picture.Height <= 0 {
 		return
 	}
-	params["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspectOf(picture.Width, picture.Height)})
+	if job.Action == "extend" && job.ParentID != nil {
+		if clip, err := q.db.Media(ctx, account, *job.ParentID); err == nil && clip.Model == job.Model {
+			if width, height := radiance.Size(clip.Settings.Size); width > 0 && height > 0 {
+				scale := float64(min(width, height)) / float64(min(picture.Width, picture.Height))
+				params["size"], _ = json.Marshal(fmt.Sprintf("%.0fx%.0f", float64(picture.Width)*scale, float64(picture.Height)*scale))
+				return
+			}
+		}
+	}
+	params["target"], _ = json.Marshal(map[string]string{"aspect_ratio": radiance.Aspect(picture.Width, picture.Height)})
 }
 
 // frameEdit reshapes the default size a hook gave an image edit to its last picture, as Radiance
@@ -160,12 +160,4 @@ func (q *Queue) frameEdit(ctx context.Context, account int64, job store.Job, par
 		return
 	}
 	params["size"], _ = json.Marshal(ModelCapabilities(card).Fit(float64(picture.Width)/float64(picture.Height), width*height))
-}
-
-// aspectOf reads a shape as Radiance's w:h, in lowest terms.
-func aspectOf(width, height int) string {
-	d := width
-	for r := height; r != 0; d, r = r, d%r {
-	}
-	return fmt.Sprintf("%d:%d", width/d, height/d)
 }
