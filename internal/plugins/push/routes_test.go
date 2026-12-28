@@ -2,9 +2,13 @@ package push_test
 
 import (
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
@@ -72,5 +76,44 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	list = apitest.ReadJSON[struct{ Devices []map[string]any }](t, apitest.Request(t, f, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
 	if len(list.Devices) != 0 {
 		t.Fatal("unsubscribed device still listed")
+	}
+}
+
+// With Apple's key the native app registers, and stops hearing once its session ends.
+func TestAppRegistersUntilItsSessionEnds(t *testing.T) {
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FIXTURE_APNS_KEY", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
+	settings := map[string]any{"apns-key-env": "FIXTURE_APNS_KEY", "apns-key-id": "fixture-key"}
+	if _, err := (push.Plugin{}).Configure(plugin.Services{}, settings); err == nil {
+		t.Fatal("took a key without its team")
+	}
+	settings["apns-team-id"] = "fixture-team"
+	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"push": push.Plugin{}},
+		map[string]config.Plugin{"push": {Enabled: true, Settings: settings}}, func(s *plugin.Services) { s.DataDir = t.TempDir() })
+	type list struct {
+		App     bool
+		Devices []push.Device
+	}
+	const path = "/api/plugins/push/subscriptions"
+	body := `{"deviceId":"fixture-native","label":"iPhone","environment":"sandbox","token":"aa01"}`
+	apitest.Request(t, f, "POST", path+"/app", strings.Replace(body, "sandbox", "elsewhere", 1), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", path+"/app", body, nil, 201).Body.Close()
+	if got := apitest.ReadJSON[list](t, apitest.Request(t, f, "GET", path, "", nil, 200)); !got.App || len(got.Devices) != 1 {
+		t.Fatalf("the app isn't registered: %+v", got)
+	}
+	other := f
+	jar, _ := cookiejar.New(nil)
+	other.Client = &http.Client{Transport: f.Client.Transport, Jar: jar}
+	apitest.Request(t, other, "GET", "/api/me", "", nil, 200).Body.Close()
+	apitest.Request(t, other, "DELETE", "/api/sessions", "", nil, 200).Body.Close()
+	if got := apitest.ReadJSON[list](t, apitest.Request(t, other, "GET", path, "", nil, 200)); len(got.Devices) != 0 {
+		t.Fatalf("a signed-out app still hears: %+v", got)
 	}
 }
