@@ -272,7 +272,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	if err != nil {
 		return recreation{}, err
 	}
-	steering, unwanted, err := s.writing(ctx, a.ID, "writing", description, item.Title)
+	steering, unwanted, err := s.changing(ctx, a.ID, description, item.Title)
 	if err != nil {
 		return recreation{}, err
 	}

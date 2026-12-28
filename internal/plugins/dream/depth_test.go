@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -627,6 +628,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	draws := func() *rand.Rand { return rand.New(rand.NewPCG(1, 0)) }
 	for _, theme := range themes {
 		if theme.Modifier {
 			continue // A modifier adjusts a theme and has no video line of its own.
@@ -636,11 +638,12 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		if theme.Pick {
 			names = names[:1]
 		}
-		direction, err := theme.Direction(ctx, db, b.account, "")
+		direction, err := theme.Direction(ctx, db, b.account, "", draws())
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, stored := range names {
+			b.rng = draws()
 			if found, err := b.theme(stored); err != nil || found.Video != theme.Video || found.Video == "" || found.Instruction != direction {
 				t.Fatalf("theme %s: %+v %v", theme.ID, found, err)
 			}

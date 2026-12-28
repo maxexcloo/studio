@@ -168,6 +168,14 @@ func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
 	return rest
 }
 
+// Limits is the steering without what they like and what Studio learnt, for a writer changing a prompt
+// that exists: the change and the prompt say what to show, and a writer copies what it is shown, even
+// over the prompt's own subject.
+func (s Steering) Limits() Steering {
+	s.Likes, s.Learnt = Side{}, ""
+	return s
+}
+
 // Apart is the steering without its liked words and tags, and those.
 func (s Steering) Apart() (rest Steering, words []Ref) {
 	var others []Ref

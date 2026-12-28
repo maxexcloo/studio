@@ -3,6 +3,8 @@ package library
 import (
 	"database/sql"
 	"encoding/json"
+	"maps"
+	"math/rand/v2"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -79,24 +81,71 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
 	fixed := Template{Instruction: "Light it from one window."}
-	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit"); err != nil || text != fixed.Instruction {
+	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit", nil); err != nil || text != fixed.Instruction {
 		t.Fatalf("a fixed template should go as written: %q %v", text, err)
 	}
 	dynamic := fixed
 	dynamic.Dynamic = true
-	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit")
+	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit", nil)
 	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") {
 		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
 	}
-	pick, err := FindTemplate(t.Context(), db, store.Account{}, "change", "change:pick-social")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for action, selfie := range map[string]bool{"edit": false, "recreate": true} {
-		text, err := pick.Direction(t.Context(), db, store.Account{}, action)
-		if err != nil || !strings.Contains(text, "- Movie Poster: ") || strings.Contains(text, "- Pick for Me") || strings.Contains(text, "- Mirror Selfie: ") != selfie {
-			t.Fatalf("Pick for Me on %s offers the wrong approaches: %q %v", action, text, err)
+}
+
+// Pick for Me offers a few of its folder's approaches at a time, and in turn all that the action takes.
+func TestPickForMeDrawsAFewApproaches(t *testing.T) {
+	t.Parallel()
+	db := templateStore(t)
+	var templates []Template
+	for _, kind := range []string{"animate", "change"} {
+		list, err := Templates(t.Context(), db, store.Account{}, kind)
+		if err != nil {
+			t.Fatal(err)
 		}
+		templates = append(templates, list...)
+	}
+	named := regexp.MustCompile(`(?m)^- ([^:]+): `)
+	picks := 0
+	for _, pick := range templates {
+		if !pick.Pick {
+			continue
+		}
+		picks++
+		actions := []string{"edit", "recreate"}
+		if pick.Kind == "animate" {
+			actions = []string{""}
+		}
+		for _, action := range actions {
+			if action != "" && !pick.Allows(action) {
+				continue
+			}
+			want, offered, first := map[string]bool{}, map[string]bool{}, map[string]bool{}
+			for _, other := range templates {
+				if other.Kind == pick.Kind && other.Group == pick.Group && other.Dynamic && !other.Pick && !other.Modifier && !other.Uncensored && (action == "" || other.Allows(action)) {
+					want[other.Name] = true
+				}
+			}
+			for seed := range uint64(100) {
+				text, err := pick.Direction(t.Context(), db, store.Account{}, action, rand.New(rand.NewPCG(seed, 0)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				found, once := named.FindAllStringSubmatch(text, -1), map[string]bool{}
+				for _, name := range found {
+					once[name[1]], offered[name[1]] = true, true
+				}
+				if len(found) != pickedFrom || len(once) != pickedFrom {
+					t.Fatalf("%s %s offered %q", pick.ID, action, found)
+				}
+				first[found[0][1]] = true
+			}
+			if !maps.Equal(offered, want) || !maps.Equal(first, want) {
+				t.Errorf("%s %s offered %v, led with %v, want %v", pick.ID, action, offered, first, want)
+			}
+		}
+	}
+	if picks != 7 {
+		t.Errorf("found %d Pick for Me templates", picks)
 	}
 }
 
