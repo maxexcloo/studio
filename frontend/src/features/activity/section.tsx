@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 
 import { useMove } from "../../queries/jobs";
-import { Group, GroupHeader } from "../../ui/group";
-import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import { Count, Group, GroupHeader } from "../../ui/group";
+import { createReorder, Grip, type Drag } from "../../ui/reorder";
 import { Reveal } from "../../ui/reveal";
 import {
   BUCKET_LABELS,
@@ -13,23 +13,13 @@ import {
   type SectionGroup,
 } from "./model";
 import type { RowContext } from "./rows";
-import { arranged, reslotted, sameKeys, saveView, stepMoves, view } from "./view";
+import { arranged, reslotted, sameKeys, saveView, view } from "./view";
 
-const Count = (props: { of: number }) => (
-  <>
-    {" "}
-    <span class="ml-0.5 font-normal text-muted tabular-nums">{props.of}</span>
-  </>
-);
-
-/** A header's arrows and grip; a touch screen's taller grip takes the header's own padding. */
-const Moves = (props: { label: string; drag?: Drag; move?: MoveActions }) => (
-  <Show when={props.move}>
-    <div class="-my-2 flex shrink-0 items-center">
-      <MoveButtons label={props.label} move={props.move} />
-      <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-    </div>
-  </Show>
+/** A header's grip, over those of the rows beneath, which their `⋯` follows; a touch screen's taller one takes the header's own padding. */
+const HeaderGrip = (props: { drag: Drag }) => (
+  <div class="-my-2 flex shrink-0 items-center mr-12 max-md:mr-[--spacing(11)]">
+    <Grip drag={props.drag} />
+  </div>
 );
 
 /**
@@ -40,7 +30,6 @@ export function SectionBox(props: {
   section: SectionGroup;
   ctx: RowContext;
   drag?: Drag;
-  move?: MoveActions;
   action?: JSX.Element;
   children: (bucket: () => BucketGroup) => JSX.Element;
 }) {
@@ -90,16 +79,12 @@ export function SectionBox(props: {
       collapsible
       open={!props.ctx.folded(name())}
       onToggle={() => props.ctx.fold(name())}
-      title={
-        <>
-          {name()}
-          <Count of={props.section.jobs} />
-        </>
-      }
+      title={name()}
+      note={props.section.jobs}
       action={
         <>
           {props.action}
-          <Moves label={name()} drag={props.drag} move={props.move} />
+          <Show when={props.drag}>{(drag) => <HeaderGrip drag={drag()} />}</Show>
         </>
       }
     >
@@ -108,7 +93,7 @@ export function SectionBox(props: {
           {(bucket) => {
             const key = () => `${name()} ${bucket().bucket}`;
             const open = () => !headed() || !props.ctx.folded(key());
-            const moves = () => stepMoves(keys(), bucket().bucket, drop);
+            const moves = () => keys().length > 1 && keys().includes(bucket().bucket);
             const drag = reorder.drag(untrack(() => bucket().bucket));
             return (
               <div data-order={moves() ? drag.at() : undefined}>
@@ -122,7 +107,11 @@ export function SectionBox(props: {
                         <Count of={bucket().jobs} />
                       </span>
                     }
-                    action={<Moves label={bucket().label} drag={drag} move={moves()} />}
+                    action={
+                      <Show when={moves()}>
+                        <HeaderGrip drag={drag} />
+                      </Show>
+                    }
                   />
                 </Show>
                 <Reveal when={open()}>

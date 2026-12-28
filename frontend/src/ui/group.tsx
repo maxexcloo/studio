@@ -13,7 +13,25 @@ import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Reveal } from "./reveal";
 export { Section } from "./section";
 
-/** A box's header row: its name, then any note and its one action at the right. */
+/** How many a heading holds, right beside its name. */
+export const Count = (props: { of: number }) => (
+  <>
+    {" "}
+    <span class="ml-0.5 font-normal text-muted tabular-nums">{props.of}</span>
+  </>
+);
+
+const noteText = (note: JSX.Element) => (typeof note === "number" ? undefined : note);
+const Titled = (props: { title?: JSX.Element; note?: JSX.Element }) => (
+  <>
+    {props.title}
+    <Show when={typeof props.note === "number"}>
+      <Count of={props.note as number} />
+    </Show>
+  </>
+);
+
+/** A box's header row: its name with any count beside it, then any other note and its one action at the right. */
 export const GroupHeader = (props: {
   title?: JSX.Element;
   note?: JSX.Element;
@@ -27,8 +45,12 @@ export const GroupHeader = (props: {
       when={props.onToggle}
       fallback={
         <>
-          <h3 class="min-w-0 grow truncate text-sm font-medium">{props.title}</h3>
-          <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+          <h3 class="min-w-0 grow truncate text-sm font-medium">
+            <Titled title={props.title} note={props.note} />
+          </h3>
+          <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
+            {noteText(props.note)}
+          </span>
         </>
       }
     >
@@ -46,23 +68,27 @@ export const GroupHeader = (props: {
               !props.open && "-rotate-90",
             ]}
           />
-          <span class="min-w-0 grow truncate">{props.title}</span>
+          <span class="min-w-0 grow truncate">
+            <Titled title={props.title} note={props.note} />
+          </span>
         </button>
       </h3>
-      <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+      <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">
+        {noteText(props.note)}
+      </span>
     </Show>
     <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>
 );
 
 /**
- * A box of rows with dividers, under a header row: its title, then any count or note
+ * A box of rows with dividers, under a header row: its title with any count beside it, then any note
  * and its one action (a `⋯` menu or a button acting on all its rows) at the right. Given `empty`,
  * that line stands centred under the header, or in the box's place unboxed.
  */
 export function Group(props: {
   title?: JSX.Element;
-  /** What describes the list, such as a count, at the header's right. */
+  /** What describes the list: a number is its count, beside the title; anything else sits at the header's right. */
   note?: JSX.Element;
   /** The header's one action: the `⋯` menu of what it names, or a button acting on all its rows. */
   action?: JSX.Element;

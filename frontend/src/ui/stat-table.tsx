@@ -150,7 +150,7 @@ export function StatTable(props: {
   const sticky = "sticky left-0 z-1 bg-(--card-surface) text-left";
   return (
     // Bled to its card's edges, so a table too wide scrolls to the end of the card, not short of it.
-    <div class="-mx-4 overflow-x-auto overscroll-x-contain rounded-b-lg">
+    <div class="-mx-4 overflow-x-auto overscroll-x-contain rounded-lg">
       <table class="w-full text-sm">
         <thead>
           <tr class="align-top text-xs text-muted">

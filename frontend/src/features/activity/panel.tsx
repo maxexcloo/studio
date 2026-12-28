@@ -55,7 +55,7 @@ import {
 import { JobRow, type RowContext } from "./rows";
 import { SectionBox } from "./section";
 import { Transfers } from "./transfers";
-import { arranged, reslotted, sameKeys, saveView, stepMoves, view } from "./view";
+import { arranged, reslotted, sameKeys, saveView, view } from "./view";
 
 const ROWS_A_FRAME = 4;
 // Finished jobs listed at first and per step as the end nears, a few screens' worth.
@@ -275,8 +275,7 @@ export default function QueuePanel(props: { close: () => void }) {
                     <SectionBox
                       section={s()}
                       ctx={ctx}
-                      drag={handle}
-                      move={stepMoves(sectionKeys(), s().section, dropSection)}
+                      drag={sectionKeys().length > 1 ? handle : undefined}
                       action={
                         <Show when={s().section === "Failed"}>
                           <Show when={failedJobs().some((j) => j.retryable)}>

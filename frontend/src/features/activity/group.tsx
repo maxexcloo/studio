@@ -242,7 +242,7 @@ export function RunGroup(props: {
           <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
         </div>
         <div class="relative flex shrink-0 items-center gap-3">
-          <div class="flex items-center empty:hidden">
+          <div class="flex items-center empty:hidden max-md:-mr-1">
             <Show when={desktop()}>
               <MoveButtons label="Run" move={props.move} />
             </Show>

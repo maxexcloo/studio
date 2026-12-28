@@ -156,6 +156,8 @@ export function Sections(props: {
                   <div
                     class={[
                       "space-y-0.5",
+                      // Clear of the layer's title, as the headings after it are of the rows above them.
+                      run()[0]!.group && "first:pt-2",
                       run()[0]!.apart ? "border-t border-separator pt-2" : "mb-4",
                     ]}
                   >

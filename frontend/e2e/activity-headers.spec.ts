@@ -46,8 +46,15 @@ test("Headers fold on a press and move, and both are remembered @shared", async 
   await queue.getByText("0 of 2 Done", { exact: true }).click({ force: true });
   await expect(row(3)).toBeHidden();
   await expect(row(2)).toBeVisible();
-  // Moved by its arrow or by its grip's keys, neither touches the queue.
-  await queue.getByRole("button", { name: "Move Failed Up", exact: true }).click();
+  // Moved by its grip's keys, neither a section nor a heading here touches the queue.
+  await queue
+    .locator("[data-order]")
+    .filter({ has: page.getByRole("heading", { name: /^Failed/ }) })
+    .last()
+    .getByRole("button", { name: "Reorder" })
+    .first()
+    .focus();
+  await page.keyboard.press("ArrowUp");
   await expect(headings()).toHaveText([/^Failed/, /^Images/, /^Dream/, /^Waiting/]);
   await queue
     .locator("[data-order]")
