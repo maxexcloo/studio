@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -21,7 +23,10 @@ import (
 
 // Fix This (#4972): a person names a fault, the vision model says where it is, and a masked edit
 // repairs only that place. Studio never looks for faults itself, as a trial found the model invents
-// most of them, and never repairs a place the person hasn't seen, as the model can be wrong.
+// most of them, and never repairs a place the person hasn't seen, as the model can be wrong. A cloud
+// model looks three times at once and the answer the others agree with is kept, as a single look
+// marks the wrong thing or far too much now and then, by chance. A Radiance one looks once, as three
+// would queue on its card.
 
 const (
 	// maxFault is the longest fault a person may name.
@@ -41,6 +46,11 @@ const (
 	// picture's shorter side: half leastMargin, so the faulty thing itself is wholly painted again.
 	// mostSoft is the composer's most, in pixels. softness.ts has the same two.
 	softEdge, mostSoft = 0.015, 64
+	// looks is how many times a cloud model looks for a fault, and agreeing the least overlap, as
+	// intersection over union, at which two looks mean the same place.
+	looks, agreeing = 3, 0.3
+	// lateLook is how long a look still out may take once two agree.
+	lateLook = 1500 * time.Millisecond
 )
 
 // Area is a rectangle of a picture, its edges in percent of the picture's width and height from the
@@ -84,23 +94,43 @@ func softness(item store.Media) int64 {
 // box is a place as the vision model gives it, in thousandths of the picture; an edge it leaves out is nil.
 type box struct{ Left, Top, Right, Bottom *float64 }
 
+// edges are a box's edges cut to the picture; ok is false where it holds none of it.
+func (b *box) edges() (left, top, right, bottom float64, ok bool) {
+	if b == nil || b.Left == nil || b.Top == nil || b.Right == nil || b.Bottom == nil {
+		return 0, 0, 0, 0, false
+	}
+	left, top, right, bottom = inPicture(*b.Left), inPicture(*b.Top), inPicture(*b.Right), inPicture(*b.Bottom)
+	return left, top, right, bottom, left < right && top < bottom
+}
+
+func inPicture(v float64) float64 { return min(max(v, 0), 1000) }
+
+// size is how much of the picture a box holds, in square thousandths.
+func (b *box) size() float64 {
+	left, top, right, bottom, _ := b.edges()
+	return (right - left) * (bottom - top)
+}
+
+// overlap is the intersection of two boxes that hold some of the picture over their union.
+func (b *box) overlap(c *box) float64 {
+	left, top, right, bottom, _ := b.edges()
+	l, t, r, d, _ := c.edges()
+	shared := max(min(right, r)-max(left, l), 0) * max(min(bottom, d)-max(top, t), 0)
+	return shared / (b.size() + c.size() - shared)
+}
+
 // place is a box as an area with a margin, cut to the picture, or why it is none.
 func (b *box) place() (*Area, string) {
-	const unseen, whole = "Studio couldn't find that in the image", "That covers nearly the whole image"
-	if b == nil || b.Left == nil || b.Top == nil || b.Right == nil || b.Bottom == nil {
-		return nil, unseen
+	left, top, right, bottom, ok := b.edges()
+	if !ok {
+		return nil, "Studio couldn't find that in the image"
 	}
-	cut := func(v float64) float64 { return min(max(v, 0), 1000) }
-	left, top, right, bottom := cut(*b.Left), cut(*b.Top), cut(*b.Right), cut(*b.Bottom)
 	wide, tall := right-left, bottom-top
-	if wide <= 0 || tall <= 0 {
-		return nil, unseen
-	}
 	if wide*tall >= mostOfPicture*1000*1000 {
-		return nil, whole
+		return nil, "That covers nearly the whole image"
 	}
 	x, y := max(wide*placeMargin, leastMargin), max(tall*placeMargin, leastMargin)
-	percent := func(v float64) float64 { return math.Round(cut(v)) / 10 }
+	percent := func(v float64) float64 { return math.Round(inPicture(v)) / 10 }
 	return &Area{percent(left - x), percent(top - y), percent(right + x), percent(bottom + y)}, ""
 }
 
@@ -117,40 +147,158 @@ func repairWords(repair, around string) string {
 	return menuText(repair+" "+around, maxRepair)
 }
 
+// sighting is one look's answer: where the fault is, nil where it saw none, and the words for that place.
+type sighting struct {
+	Box    *box   `json:"box"`
+	Repair string `json:"repair"`
+	Around string `json:"around"`
+}
+
+// agreed is the sighting whose box overlaps the others' most, the tighter of two alike, whole, as
+// one's words never suit another's box; two is whether two sightings mean its place. A lone
+// sighting stands, as there is nothing to hold it against. It has no box where two saw nothing or
+// no two mean the same place.
+func agreed(seen []sighting) (best sighting, two bool) {
+	if len(seen) == 1 {
+		return seen[0], false
+	}
+	most := 0.0
+	for i, one := range seen {
+		if _, _, _, _, ok := one.Box.edges(); !ok {
+			continue
+		}
+		sum, same := 0.0, false
+		for j, other := range seen {
+			if _, _, _, _, ok := other.Box.edges(); !ok || i == j {
+				continue
+			}
+			o := one.Box.overlap(other.Box)
+			sum, same = sum+o, same || o >= agreeing
+		}
+		if same && (sum > most || sum == most && one.Box.size() < best.Box.size()) {
+			best, two, most = one, true, sum
+		}
+	}
+	return best, two
+}
+
+// unseen counts the sightings that hold no place.
+func unseen(seen []sighting) (n int) {
+	for _, one := range seen {
+		if _, _, _, _, ok := one.Box.edges(); !ok {
+			n++
+		}
+	}
+	return n
+}
+
+// sighted reads a look's reply, or why there is none.
+func sighted(reply string, err error) (out sighting, _ error) {
+	if radiance.Declined(reply, err) {
+		return out, cmp.Or(err, radiance.ErrRefused)
+	}
+	if err == nil {
+		err = radiance.ReplyJSON(reply, &out)
+	}
+	return out, err
+}
+
+// sight looks for a fault and returns the answer to keep: what cloud looks agree on, whatever became
+// of the rest, else a Radiance model's one look where the cloud is out or has no model for it.
+func (s *service) sight(ctx context.Context, a store.Account, instruction, picture string) (sighting, error) {
+	type glance struct {
+		call  context.Context
+		reply string
+		ok    bool
+		err   error
+	}
+	looking, stop := context.WithCancel(radiance.WithJob(ctx, "inspect"))
+	back := make(chan glance, looks)
+	for range looks {
+		// Each look is a call of its own, so that three at once don't count as retries.
+		call, done := radiance.WithCall(looking)
+		defer done()
+		go func() {
+			reply, ok, err := s.lookCloud(call, instruction, picture)
+			back <- glance{call, reply, ok, err}
+		}()
+	}
+	defer stop()
+	var (
+		seen            []sighting
+		out             context.Context
+		refused, failed error
+		late            <-chan time.Time
+	)
+	for range looks {
+		select {
+		case <-late:
+			best, _ := agreed(seen)
+			return best, nil
+		case g := <-back:
+			if g.err == nil && !g.ok {
+				out = cmp.Or(out, g.call)
+				continue
+			}
+			one, err := sighted(g.reply, g.err)
+			switch {
+			case radiance.Declined("", err):
+				refused = err
+			case err != nil:
+				failed = err
+				if ctx.Err() == nil {
+					slog.Warn("A look for Fix This failed", "error", err)
+				}
+			default:
+				seen = append(seen, one)
+			}
+		}
+		if unseen(seen) > 1 {
+			return sighting{}, nil
+		}
+		if _, two := agreed(seen); two && late == nil {
+			late = time.After(lateLook)
+		}
+	}
+	switch {
+	case len(seen) > 0:
+		best, _ := agreed(seen)
+		return best, nil
+	case refused != nil:
+		return sighting{}, refused
+	case out != nil:
+		// It finishes the call of a look the cloud couldn't answer.
+		return sighted(s.lookLocal(out, a, instruction, picture))
+	}
+	return sighting{}, failed
+}
+
 // locateImage has the vision model find a named fault in an image and say what its place should
 // show: the thing put right, and what is around it as it is now.
 func (s *service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) inspection {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	named, _ := json.Marshal(menuText(fault, maxFault))
 	summary, _ := json.Marshal(menuText(prompt, 2000))
-	reply, err := s.look(ctx, a, prompts.Lines(
+	seen, err := s.sight(ctx, a, prompts.Lines(
 		"A person says what is wrong with one part of this image. Find that part, and say how it should look once repaired.",
 		`"box" is the whole faulty thing (the whole hand, not one finger), drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it, never cut partway (a flag with its pole from top to bottom, a lamp with its post); part of something large stops at a natural joint (a hand at the wrist). Left and right are as seen in the image unless the words say whose. Where several parts fit, take the one that fits best. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,
 		`"repair" is one sentence in American English describing only what that part shows once it is right: the thing, its position, and the material, light and style around it.`,
-		`"around" is one or two short sentences in American English, at most 40 words, on what else shows in and just around the box, exactly as it is now and where: what carries on past an edge (a pole that continues below, an arm from the lower left) and what is beside or behind it (a stone wall on the right, plain blue sky). Say only what you see, and leave out the faulty thing. An empty string where there is nothing else.`,
+		`"around" is one or two short sentences in American English, at most 40 words, on what else shows inside the box, exactly as it is now and where: what is beside or behind the faulty thing (a stone wall on the right, plain blue sky), and what crosses an edge of the box, as it looks at that edge (a bare forearm from the lower left, a pole that continues below). Never mention a thing wholly outside the box, or how something looks further along: where a bare forearm crosses the edge and its sleeve starts beyond it, say the bare forearm and leave out the sleeve. Say only what you see, and leave out the faulty thing. An empty string where there is nothing else.`,
 		`Neither "repair" nor "around" mentions the box, the fault, an edit or a repair.`,
 		prompts.Data("the person's words and the image's prompt"),
 		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<what that part shows>", "around": "<what else is there, or empty>"}`),
 		"What is wrong: "+string(named), "The image's prompt: "+string(summary)), picture)
-	var outcome struct {
-		Box    *box   `json:"box"`
-		Repair string `json:"repair"`
-		Around string `json:"around"`
-	}
 	switch {
 	case errors.Is(err, errNoVision):
 		return inspection{Status: "unavailable", Reason: "No model can read images right now"}
-	case radiance.Declined(reply, err):
+	case radiance.Declined("", err):
 		return inspection{Status: "unavailable", Reason: "The vision model declined to read this image"}
-	case err == nil:
-		err = radiance.ReplyJSON(reply, &outcome)
-	}
-	if err != nil {
+	case err != nil:
 		slog.Warn("Fix This found no place", "error", err)
 		return inspection{Status: "unavailable", Reason: "Studio could not read this image right now"}
 	}
-	out := inspection{Status: "found", Repair: repairWords(outcome.Repair, outcome.Around)}
-	if out.Area, out.Reason = outcome.Box.place(); out.Area == nil {
+	out := inspection{Status: "found", Repair: repairWords(seen.Repair, seen.Around)}
+	if out.Area, out.Reason = seen.Box.place(); out.Area == nil {
 		out.Status = "not-found"
 	}
 	return out
