@@ -392,7 +392,12 @@ export function Grid(props: GridProps) {
       props.more &&
       rows().length > 0 &&
       (virtual.items().at(-1)?.index ?? 0) >= rows().length - 1,
-    (near) => void (near && props.onEnd()),
+    (near) => {
+      if (!near) return;
+      // A frame later, as a page that has just landed is laid out only after its load ends.
+      const frame = requestAnimationFrame(() => props.onEnd());
+      return () => cancelAnimationFrame(frame);
+    },
   );
 
   const item = (id: number) => cells().find((c) => c.item.id === id)?.item;
