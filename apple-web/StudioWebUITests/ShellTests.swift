@@ -10,25 +10,25 @@ final class ShellTests: XCTestCase {
     let server = ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8901"
     app.launchArguments = ["-connect", server]
     app.launch()
-    XCTAssert(app.tabBars.buttons["Gallery"].waitForExistence(timeout: 15))
+    XCTAssert(app.buttons["Gallery"].firstMatch.waitForExistence(timeout: 15))
   }
 
   private func shot(_ name: String) {
-    let kept = XCTAttachment(screenshot: app.screenshot())
+    let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     kept.name = name
     kept.lifetime = .keepAlways
     add(kept)
   }
 
   func testSwipesBackFromAChat() {
-    app.tabBars.buttons["Chat"].tap()
+    app.buttons["Chat"].firstMatch.tap()
     let row = app.webViews.staticTexts["Boats at anchor."].firstMatch
     XCTAssert(row.waitForExistence(timeout: 5))
     row.tap()
     XCTAssert(app.navigationBars.buttons["Back"].waitForExistence(timeout: 5))
     let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
     edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-    XCTAssert(app.tabBars.buttons["Chat"].waitForExistence(timeout: 5))
+    XCTAssert(app.buttons["Chat"].firstMatch.waitForExistence(timeout: 5))
     sleep(1)
     shot("Swiped Back")
     XCTAssert(row.isHittable)
@@ -53,14 +53,41 @@ final class ShellTests: XCTestCase {
     let tile = app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Blue Boathouse'")).firstMatch
     XCTAssert(tile.waitForExistence(timeout: 5))
     tile.press(forDuration: 0.8)
-    let delete = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete'")).firstMatch
+    // A row only the menu has, as the tiles beneath have a Dislike of their own.
     let animate = app.buttons["Animate"].firstMatch
     XCTAssert(animate.waitForExistence(timeout: 5))
     shot("Held")
-    for _ in 0..<3 where !delete.exists { app.buttons["Dislike"].firstMatch.swipeUp() }
+    let delete = app.buttons["Delete"].firstMatch
+    // Quickly, as a finger resting on a row with a menu of its own opens that.
+    let window = app.coordinate(withNormalizedOffset: .zero)
+    let point = { (row: CGRect) in window.withOffset(CGVector(dx: row.midX, dy: row.midY)) }
+    let (low, high) = (point(app.buttons["Add to Collection"].firstMatch.frame), point(animate.frame))
+    for _ in 0..<3 where !delete.exists || !delete.isHittable {
+      low.press(forDuration: 0, thenDragTo: high, withVelocity: .fast, thenHoldForDuration: 0)
+    }
     delete.tap()
-    // The app's own alert or notice answers, whichever Studio asks for.
-    sleep(1)
-    shot("Delete")
+    let sure = app.alerts.buttons["Delete"].firstMatch
+    XCTAssert(sure.waitForExistence(timeout: 5))
+    shot("Confirms")
+    sure.tap()
+    XCTAssert(tile.waitForNonExistence(timeout: 5))
+    shot("Deleted")
+  }
+
+  func testTurnsSideways() {
+    let tile = app.webViews.links.firstMatch
+    XCTAssert(tile.waitForExistence(timeout: 5))
+    defer { XCUIDevice.shared.orientation = .portrait }
+    for (name, side) in [("Sideways", UIDeviceOrientation.landscapeLeft), ("Upright", .portrait)] {
+      XCUIDevice.shared.orientation = side
+      sleep(2)
+      shot(name)
+      XCTAssert(tile.isHittable)
+      XCTAssert(app.buttons["Chat"].firstMatch.isHittable)
+    }
+    app.buttons["Chat"].firstMatch.tap()
+    XCUIDevice.shared.orientation = .landscapeLeft
+    sleep(2)
+    shot("Chat Sideways")
   }
 }

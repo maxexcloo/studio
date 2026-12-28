@@ -43,6 +43,8 @@
       super.viewIsAppearing(animated)
       guard page.view.superview == nil else { return }
       view.backgroundColor = page.look.background
+      build(state.places)
+      registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.build(self.state.places) }
       selectedTab = tab(state.place) ?? tabs.first
       top?.take(page.view)
       settle(state)
@@ -77,6 +79,9 @@
     // MARK: Tabs
 
     private func build(_ places: [String]) {
+      // A narrow bar folds a sixth tab, Create, under More: Browse, which the account menu also opens, makes way.
+      let narrow = traitCollection.horizontalSizeClass == .compact && places.count > 4
+      let places = narrow ? places.filter { $0 != "browse" } : places
       let had = Dictionary(uniqueKeysWithValues: tabs.map { ($0.identifier, $0) })
       var list = places.map { id in
         had[id]
@@ -227,9 +232,14 @@
     }
 
     private func cover(_ cover: Host.Cover) {
-      let alpha: CGFloat = cover == .none ? 1 : 0
-      UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) { [self] in
-        for tab in tabs { (tab.viewController as? UINavigationController)?.navigationBar.alpha = alpha }
+      let bars = tabs.compactMap { ($0.viewController as? UINavigationController)?.navigationBar }
+      let shows = cover == .none
+      if shows { for bar in bars { bar.isHidden = false } }
+      UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        for bar in bars { bar.alpha = shows ? 1 : 0 }
+      } completion: { [weak self] _ in
+        // An iPad's glass buttons outlast their bar's fading.
+        if self?.state.cover != Host.Cover.none { for bar in bars { bar.isHidden = true } }
       }
       setNeedsStatusBarAppearanceUpdate()
       place()

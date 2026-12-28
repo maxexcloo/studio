@@ -25,9 +25,19 @@ final class SignInTests: XCTestCase {
     XCTAssert(name.waitForExistence(timeout: 5))
     name.tap()
     name.typeText("fixture\n")
-    for label in ["Password", "Confirm Password"] where app.secureTextFields[label].exists {
-      app.secureTextFields[label].tap()
-      app.secureTextFields[label].typeText("fixture-pass")
+    let password = app.secureTextFields["Password"]
+    password.tap()
+    // iOS offers a password of its own in the keyboard's place, and drops what is typed until its close button,
+    // which is outside the app's reach but by where it is, is pressed.
+    if !app.keyboards.keys["q"].waitForExistence(timeout: 3) {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.925, dy: 0.597)).tap()
+      XCTAssert(app.keyboards.keys["q"].waitForExistence(timeout: 3))
+    }
+    password.typeText("fixture-pass")
+    let again = app.secureTextFields["Confirm Password"]
+    if again.exists {
+      again.tap()
+      again.typeText("fixture-pass")
     }
     app.typeText("\n")
     XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 10))

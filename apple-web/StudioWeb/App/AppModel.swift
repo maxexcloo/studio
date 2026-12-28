@@ -24,20 +24,23 @@ final class AppModel {
   func start() async {
     guard case .starting = phase, !starting else { return }
     starting = true
+    let kept = (try? await SessionStore().all()) ?? []
     #if DEBUG
       // `-forget YES` starts signed out, for trying sign-in.
       if UserDefaults.standard.bool(forKey: "forget") {
-        for saved in (try? await SessionStore().all()) ?? [] { try? await SessionStore().remove(saved) }
+        for saved in kept { try? await SessionStore().remove(saved) }
+        UserDefaults.standard.removeObject(forKey: "server")
         (address, phase) = ("", .signedOut(notice: nil))
         return
       }
       // `-connect <address>` opens a single-user Studio, for trying the app without typing.
-      if let server = UserDefaults.standard.string(forKey: "connect").flatMap(StudioServer.init), server.url.absoluteString != address {
+      if let server = UserDefaults.standard.string(forKey: "connect").flatMap(StudioServer.init),
+        server.url.absoluteString != address || !kept.contains(where: { $0.server == server })
+      {
         do { try await signIn(to: server, with: .thisComputer) } catch { phase = .signedOut(notice: error.localizedDescription) }
         return
       }
     #endif
-    let kept = (try? await SessionStore().all()) ?? []
     if let saved = kept.first(where: { $0.server.url.absoluteString == address }) ?? kept.first {
       open(saved)
     } else {

@@ -313,7 +313,7 @@ final class StudioPage: NSObject {
     (() => {
       // A kept page whose own scripts have gone from the server.
       addEventListener("error", (event) => {
-        if (event.target.matches?.('script[src], link[rel="stylesheet"]'))
+        if (event.target.matches?.('script[src], link:is([rel="modulepreload"], [rel="stylesheet"])'))
           webkit.messageHandlers.studio.postMessage({ type: "stale" });
       }, true);
       // The app stands for an installed one, so nothing offers to install it.
