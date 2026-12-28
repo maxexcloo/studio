@@ -138,8 +138,8 @@ export default function Dream() {
   );
   return (
     // Clips, so a card dragged down doesn't resize the page's scroll area every frame.
-    <div class="flex h-full flex-col overflow-clip">
-      <Page class="shrink-0">
+    <div class="flex h-full flex-col overflow-y-clip">
+      <Page class="page-bar shrink-0">
         <Toolbar
           placed
           noun="Dream"

@@ -1,6 +1,7 @@
 import type { LocationChange } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { afterPaint } from "./after-paint";
 import { desktop, ios } from "./viewport";
 
 /**
@@ -56,6 +57,13 @@ let ids = Date.now(),
 /** Whether a leave's step back is on its way, so what it closes can start closing at the press. */
 const [departing, setDeparting] = createSignal(false);
 export { departing };
+let returned = false;
+/** Whether what shows now is being gone back to, so it is drawn whole at once rather than coming in. */
+export const returning = () => returned;
+const returns = () => {
+  returned = true;
+  afterPaint(() => (returned = false));
+};
 const resume = () => {
   while (deferred.length && !popping && !leaving) deferred.shift()!();
 };
@@ -115,6 +123,7 @@ addEventListener(
     }
     if (at === undefined) {
       here = address();
+      returns();
       const keys: string[] = history.state?.reopen ?? [];
       const floats: number[] = history.state?.floats ?? [];
       // Once the router has read this pop.
@@ -350,10 +359,14 @@ export function leave(home: () => void, mark = "pushed") {
       (ios && history.state?.trail) || [];
     const last = mark === "pushed" && trail.at(-1);
     if (last) {
+      returns();
       goBack(last.at, { trail: trail.slice(0, -1), bag: last.bag });
       return void setTimeout(() => last.reopen.forEach((key) => reopens.get(key)?.()));
     }
-    if (ios || !history.state?.[mark]) return home();
+    if (ios || !history.state?.[mark]) {
+      returns();
+      return home();
+    }
     // An address takes the layers over it along; layers left open over anything else keep it.
     if (mark !== "pushed" && entries.length) return;
     const n = entries.length + 1;

@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 
 let follow: ((id: number) => boolean) | undefined;
 let reveal: ((id: number) => boolean) | undefined;
-let pending: ReturnType<typeof setTimeout> | undefined;
+let pending: { timer: ReturnType<typeof setTimeout>; run: () => void } | undefined;
 let wanted: { id: number; timer: ReturnType<typeof setTimeout> } | undefined;
 
 const clearWanted = () => {
@@ -50,11 +50,18 @@ export const registerReveal = (run: (id: number) => boolean, track: (id: number)
 };
 /** Scrolls the item's tile into view instantly, without focusing it, once the viewer paging behind it pauses. */
 export const followTile = (id: number, scoped = false) => {
-  clearTimeout(pending);
-  pending = setTimeout(() => {
+  clearTimeout(pending?.timer);
+  const run = () => {
+    pending = undefined;
     if (!scoped && follow?.(id)) return;
     revealElement(id, false);
-  }, 300);
+  };
+  pending = { timer: setTimeout(run, 300), run };
+};
+/** Does so at once, as Back takes the viewer off a page it hasn't followed yet. */
+export const followNow = () => {
+  clearTimeout(pending?.timer);
+  pending?.run();
 };
 const [lit, setLit] = createSignal<ReadonlySet<number>>(new Set());
 let unlit: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +82,8 @@ export const highlightOnReveal = (id: number) => {
 
 /** Scrolls the item's tile into view and focuses it, as the viewer does on close. */
 export const revealTile = (id: number, scoped = false) => {
-  clearTimeout(pending);
+  clearTimeout(pending?.timer);
+  pending = undefined;
   clearWanted();
   if (litOnReveal === id) highlight([id]);
   litOnReveal = undefined;

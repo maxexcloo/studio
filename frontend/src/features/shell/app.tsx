@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
 import { departs, returnsWith } from "../../lib/back";
-import { attached } from "../../lib/ref";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { desktop, inApp } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
@@ -27,16 +26,7 @@ import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
-import {
-  floatingChrome,
-  isPage,
-  layerTitle,
-  page,
-  setPage,
-  setPagePlace,
-  TABS,
-  usePages,
-} from "./pages";
+import { barPage, isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { pluginList } from "./plugins";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
@@ -217,8 +207,8 @@ function Shell(props: { children: JSX.Element }) {
   };
   // Dream and a gallery in Review show a deck.
   const onDeck = () => {
-    const kind = kindAt(`/${page()}`);
-    return page() === "dream" || (!!kind && choices(kind).view === "review");
+    const kind = kindAt(`/${barPage()}`);
+    return barPage() === "dream" || (!!kind && choices(kind).view === "review");
   };
   useAwayNotice();
   useTitle();
@@ -250,19 +240,7 @@ function Shell(props: { children: JSX.Element }) {
             <PageStack />
           </Show>
           <Show when={!inApp && awayNotice()}>
-            {(n) => (
-              <NewPill
-                ref={attached((el: HTMLElement) => {
-                  floatingChrome.el = el;
-                  return () => {
-                    if (floatingChrome.el === el) floatingChrome.el = undefined;
-                  };
-                })}
-                label={n().message}
-                deck={onDeck()}
-                onClick={n().show}
-              />
-            )}
+            {(n) => <NewPill label={n().message} deck={onDeck()} onClick={n().show} />}
           </Show>
           <Show when={!inApp}>
             <Loading fallback={null}>

@@ -14,7 +14,6 @@ import {
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { departing, leave } from "../../lib/back";
-import { attached } from "../../lib/ref";
 import { desktop } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
@@ -33,7 +32,7 @@ import { choices, galleryPage, kindAt } from "../gallery/state";
 import { listing } from "../iterate/shown";
 import { iterating } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { dockBar, page, setPage, type Page } from "../shell/pages";
+import { barPage, front, page, setPage } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import {
@@ -230,7 +229,7 @@ function Docked() {
     (was) => !!was || !landed || late() || (loaded() && models.settled()),
   );
   const gallery = () => {
-    const kind = iterating() ? "image" : kindAt(`/${page()}`);
+    const kind = iterating() ? "image" : kindAt(`/${barPage()}`);
     return kind === "audio" && !models.list("audio").length ? undefined : kind;
   };
   createEffect(
@@ -309,33 +308,24 @@ function Docked() {
     if (!popupOpen) close();
   };
 
-  const wantedOn = (p: Page) => {
+  const wanted = () => {
     if (open()) return true;
-    if (p === "iterate") return !listing();
-    const kind = kindAt(`/${p}`);
+    if (iterating()) return !listing();
+    const kind = kindAt(`/${barPage()}`);
     if (!kind || (kind === "audio" && !models.list("audio").length)) return false;
     return !selecting(kind) && choices(kind).view !== "review";
   };
-  const wanted = () => wantedOn(page());
-  // Keep the dock mounted once built so page swipes can animate it smoothly in and out 1:1 with the finger.
-  const built = createMemo<boolean>((was) => !!was || wanted());
-  dockBar.wantedOn = wantedOn;
-  onCleanup(() => {
-    if (dockBar.wantedOn === wantedOn) dockBar.wantedOn = undefined;
-  });
+  // Built before a swipe first needs it, and kept.
+  const built = createMemo<boolean>((was) => !!was || wanted() || !!ahead()[0]);
 
   return (
     <Show when={built()}>
       <div
-        ref={attached((el: HTMLDivElement) => {
-          dockBar.el = el;
-          return () => {
-            if (dockBar.el === el) dockBar.el = undefined;
-          };
-        })}
         // A phone types here under an open session, whose page doesn't scroll with the window.
         data-anchored={!desktop() && iterating() && !listing() ? "" : undefined}
         data-dock-hidden={!wanted() ? "" : undefined}
+        // As pages slide it changes over with their own bars, at once.
+        data-still={front() ? "" : undefined}
         aria-hidden={!wanted() ? "true" : undefined}
         inert={!wanted()}
         class={[

@@ -2,7 +2,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { createEffect } from "solid-js";
 
-import { useBack } from "../lib/back";
+import { returning, useBack } from "../lib/back";
 import { fadeOut } from "../theme/motion";
 import { closeFocus, openFocus } from "./overlay";
 
@@ -27,6 +27,7 @@ export function Screen(props: {
   children: JSX.Element;
 }) {
   let content: HTMLElement | undefined;
+  const enters = !returning();
   // Escape, and Back where it takes one, fade it out before it closes, as `closeScreen` does from inside.
   const close = () => fadeOut([content], props.onClose);
   useBack(
@@ -60,7 +61,8 @@ export function Screen(props: {
           onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
           tabindex="-1"
           class={[
-            "fixed inset-y-0 inset-x-(--content-inset) z-(--layer-screen) flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none animate-view-enter",
+            "fixed inset-y-0 inset-x-(--content-inset) z-(--layer-screen) flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none",
+            enters && "animate-view-enter",
             props.class,
           ]}
         >

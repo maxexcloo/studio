@@ -3,6 +3,7 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { type IconNode, X } from "lucide";
 import { createEffect, Loading, onSettled, Show } from "solid-js";
 
+import { returning } from "../lib/back";
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { recall, remember } from "../lib/entry";
 import { leftAt, onLeave } from "../lib/left";
@@ -51,6 +52,7 @@ export const HEADER_ROW =
 export function Layer(props: LayerProps) {
   let frame: HTMLDivElement | undefined, overlay: HTMLElement | undefined;
   let closing = false;
+  const enters = !returning();
   // Its own Close, Escape and the backdrop fade it out before its route unmounts it; Back unmounts it at once.
   const close = () => {
     if (closing) return;
@@ -122,7 +124,8 @@ export function Layer(props: LayerProps) {
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
           class={[
-            "fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer items-center justify-center bg-backdrop motion-safe:animate-[fade_var(--duration-open)_var(--ease-out)]",
+            "fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer items-center justify-center bg-backdrop",
+            enters && "motion-safe:animate-[fade_var(--duration-open)_var(--ease-out)]",
             !inApp && "md:flex",
           ]}
         />
@@ -144,8 +147,9 @@ export function Layer(props: LayerProps) {
             tabindex="-1"
             class={[
               "layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none",
+              !inApp && enters && "motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)]",
               !inApp &&
-                "motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay",
+                "md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay",
             ]}
           >
             <header

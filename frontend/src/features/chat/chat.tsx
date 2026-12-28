@@ -10,8 +10,16 @@ import { refetchFailed } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
-import { leaving, page, scrollers } from "../shell/pages";
-import { current, deleting, setChatAtList, setCurrent, setDeleting, setShown } from "./current";
+import { page, pagePlace, scrollers } from "../shell/pages";
+import {
+  chatAtList,
+  current,
+  deleting,
+  setChatAtList,
+  setCurrent,
+  setDeleting,
+  setShown,
+} from "./current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
@@ -22,8 +30,7 @@ import { Thread } from "./thread";
  * list or the thread, as Iterate's.
  */
 export default function Chat() {
-  const location = useLocation();
-  const atList = () => !wide() && location.pathname === "/chat" && !handover();
+  const atList = useAtList();
   return (
     <div class="flex h-full">
       <Show when={desktop()} fallback={<PhonePanes />}>
@@ -34,7 +41,7 @@ export default function Chat() {
         >
           <ChatList />
         </aside>
-        <div hidden={atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div hidden={!wide() && atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
           <Loading fallback={<LoadingState label="Loading Chat" />}>
             <Open />
           </Loading>
@@ -48,13 +55,19 @@ export default function Chat() {
   );
 }
 
+/** Whether Chat's address is its list, which it keeps while a layer or another page covers it. */
+const useAtList = () =>
+  createMemo<boolean>((was) =>
+    page() === "chat" ? pagePlace() === "/chat" && !handover() : (was ?? chatAtList()),
+  );
+
 /** The open chat: a handed-over draft starts a new one; otherwise the one last open, or none yet. */
 function Open() {
   const location = useLocation();
   const navigate = useNavigate();
   // `/chat/<id>` opens that chat, which the page keeps while another page shows.
   const linked = () => {
-    const [, p, chat] = location.pathname.split("/");
+    const [, p, chat] = pagePlace().split("/");
     return p === "chat" ? chat : undefined;
   };
   createEffect(linked, (chat) => {
@@ -157,14 +170,7 @@ function Dialogs() {
  * list), while sideways swipes always move between app pages.
  */
 function PhonePanes() {
-  const location = useLocation();
-  // A tab that slides Chat's list away keeps it showing until it has gone. The address leaves Chat
-  // before the page does, and under a layer it isn't Chat's, so the pane showing then stays.
-  const atList = createMemo<boolean>((was) => {
-    if (page() !== "chat") return leaving()?.page === "chat" && !!was;
-    if (!/^\/chat(\/|$)/.test(location.pathname)) return !!was;
-    return location.pathname === "/chat" && !handover();
-  });
+  const atList = useAtList();
   createEffect(
     () => (page() === "chat" ? atList() : undefined),
     (v) => {

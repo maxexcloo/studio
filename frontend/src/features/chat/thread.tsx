@@ -314,7 +314,7 @@ export function Thread(props: { id: string }) {
       {/* Anchored at the bottom of the flex column so the box stays put above the keyboard. */}
       <div
         data-anchored
-        class="composer-dock inset-x-0 z-(--layer-raised) shrink-0 bg-background px-(--dock-inset) md:frosted"
+        class="page-bar composer-dock inset-x-0 z-(--layer-raised) shrink-0 bg-background px-(--dock-inset) md:frosted"
       >
         <div class="relative mx-auto max-w-(--composer-width)">
           {/* Over the thread's foot; its transform holds the pill there even as the window scrolls the thread. */}
