@@ -233,7 +233,9 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		return FieldError{"parentId", fmt.Errorf("%w: choose the image to upscale", ErrInvalidJob)}
 	}
 	source, err := p.db.Media(ctx, a.ID, *job.ParentID)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Hidden {
+	// A Dream result stays hidden until it is judged, yet Upscale is on its card.
+	waiting := source.Origin == "dream" && source.Action != "upscale"
+	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Hidden && !waiting {
 		return FieldError{"parentId", fmt.Errorf("%w: choose an image in your gallery to upscale", ErrInvalidJob)}
 	}
 	if err != nil {
