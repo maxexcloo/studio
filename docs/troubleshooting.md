@@ -113,6 +113,10 @@ Studio can't write to its data folder, or less than 512 MiB is free on its disk.
 
 The data folder works, but saving failed four times, most often because `ffmpeg` could not make a thumbnail. The run isn't repeated by itself. Check Studio's log for the cause, then retry it.
 
+### Following a Run Through Radiance's Logs
+
+Studio logs a `trace` ID with each run and local chat reply it sends to Radiance, and with their errors. Radiance 2.14.0 and later logs the same ID as `trace=` on each request, so search both logs for it.
+
 ## Cloud Models
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit

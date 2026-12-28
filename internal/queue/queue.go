@@ -515,9 +515,9 @@ type expansion struct {
 	done chan struct{}
 	job  store.Job
 	err  error
-	// loading is the text model Radiance is loading for the rewrite, until its reply begins; q.mu guards it.
+	// loading is the text model the rewrite waits on Radiance to load, until its reply begins; q.mu guards it.
 	loading string
-	// why is how far that load is, as Radiance last said; q.mu guards it.
+	// why is what holds that model or how far its load is, as Radiance last said; q.mu guards it.
 	why string
 	// trace names the job's work in Radiance's log, its rewrite and its run alike (radiance.WithTrace).
 	trace context.Context
@@ -545,13 +545,19 @@ func (q *Queue) expandAhead(job store.Job) {
 		}
 		ctx, cancel := context.WithCancel(e.trace)
 		unfollow := func() {}
+		// asked follows the rewrite's request from the start, as Radiance says it loads the model only
+		// after a keepalive; "" once the reply begins.
+		asked := func(model string) {
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			unfollow()
+			unfollow = q.followLoad(ctx, e, model)
+		}
 		loading := func(model string) {
 			q.mu.Lock()
 			changed := e.loading != model
 			if changed {
-				unfollow()
 				e.loading, e.why = model, ""
-				unfollow = q.followLoad(ctx, e, model)
 			}
 			q.mu.Unlock()
 			if changed {
@@ -559,7 +565,17 @@ func (q *Queue) expandAhead(job store.Job) {
 				q.wg.Go(q.releaseNext)
 			}
 		}
-		e.job, e.err = q.expanded(radiance.WithBegun(radiance.WithLoading(ctx, loading), func() { loading("") }), job)
+		rewrite := radiance.WithAsked(radiance.WithLoading(ctx, func(model string) {
+			q.mu.Lock()
+			held := e.loading != ""
+			q.mu.Unlock()
+			if !held {
+				loading(model)
+				// The first look may have come before the load began, so this looks again.
+				asked(model)
+			}
+		}), asked)
+		e.job, e.err = q.expanded(radiance.WithBegun(rewrite, func() { asked(""); loading("") }), job)
 		cancel()
 		close(e.done)
 		q.mu.Lock()
@@ -572,8 +588,8 @@ func (q *Queue) expandAhead(job store.Job) {
 	})
 }
 
-// followLoad keeps e's why to how far Radiance has got with loading model, none for "", until the
-// returned func is called or ctx ends. q.mu is held.
+// followLoad keeps what e waits on to what Radiance says holds model, none for "", until the returned
+// func is called or ctx ends. q.mu is held.
 func (q *Queue) followLoad(ctx context.Context, e *expansion, model string) (unfollow func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	if reason := q.holdReason(model); model != "" && reason != nil {
@@ -582,7 +598,7 @@ func (q *Queue) followLoad(ctx context.Context, e *expansion, model string) (unf
 				q.mu.Lock()
 				moved := why != "" && why != e.why && ctx.Err() == nil
 				if moved {
-					e.why = why
+					e.loading, e.why = model, why
 				}
 				q.mu.Unlock()
 				if moved {

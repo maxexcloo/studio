@@ -359,6 +359,9 @@ var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 // stream runs a streamed chat completion and records how it ran.
 func (c *Client) stream(ctx context.Context, model string, payload []byte, delta func(string)) (ChatMessage, error) {
 	t := timing{start: time.Now()}
+	if c.upstream == "" {
+		asked(ctx, model)
+	}
 	reply, err := c.read(ctx, payload, delta, &t)
 	c.sample(ctx, model, Job(ctx), t, err)
 	return reply, err

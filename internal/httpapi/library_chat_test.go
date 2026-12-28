@@ -313,13 +313,20 @@ func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
 	if draft.Text != "A gum tree at dawn." {
 		t.Fatalf("assistant reply after the load: %+v", draft)
 	}
-	if loading := apitest.EventOf(t, events, "model.loading"); string(loading.Data) != `{"model":"fixture-chat"}` {
-		t.Fatalf("loading event: %s", loading.Data)
-	}
-	// Whoever asked sees how far the load is until the reply begins.
-	for _, want := range []string{"Loading Fixture Chat · 40% Read", ""} {
-		if waits := apitest.EventOf(t, events, "model.waiting"); string(waits.Data) != fmt.Sprintf(`{"model":"fixture-chat","waiting":%q}`, want) {
-			t.Fatalf("waiting event: %s, want %q", waits.Data, want)
+	// Whoever asked sees how far the load is until the reply begins, which Radiance's own word that it
+	// loads the model may come before or after.
+	loading, waits := "", []string{}
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		switch ev.Kind {
+		case "model.loading":
+			loading = string(ev.Data)
+		case "model.waiting":
+			waits = append(waits, string(ev.Data))
+			return string(ev.Data) == `{"model":"fixture-chat","waiting":""}`
 		}
+		return false
+	})
+	if loading != `{"model":"fixture-chat"}` || waits[0] != `{"model":"fixture-chat","waiting":"Loading Fixture Chat · 40% Read"}` {
+		t.Fatalf("loading event %s, waiting events %v", loading, waits)
 	}
 }
