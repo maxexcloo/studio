@@ -159,6 +159,57 @@ func Added(text, base string) int {
 	return n
 }
 
+// passingWords say little of what a picture shows, so an idea and a prompt sharing one says nothing.
+var passingWords = map[string]bool{
+	"adult": true, "aged": true, "elderly": true, "female": true, "holding": true, "into": true, "large": true, "male": true,
+	"man": true, "middle": true, "old": true, "older": true, "over": true, "people": true, "person": true, "same": true,
+	"sitting": true, "small": true, "standing": true, "that": true, "through": true, "under": true, "wearing": true, "while": true,
+	"who": true, "woman": true, "year": true, "years": true, "young": true, "younger": true,
+}
+
+// TakesUp reports whether a prompt written from an idea of what request asks for shows any of it: by
+// the words of the idea that the request doesn't have, in any form. It is lenient, as a writer may use other
+// words for the same thing, so false means the prompt plainly passed the idea over.
+func TakesUp(prompt, idea, request string) bool {
+	written, asked := contentWords(prompt), contentWords(request)
+	in := func(words map[string]bool, word string) bool {
+		for other := range words {
+			if sameStem(word, other) {
+				return true
+			}
+		}
+		return false
+	}
+	telling, shared := 0, 0
+	for word := range contentWords(idea) {
+		if passingWords[word] || in(asked, word) {
+			continue
+		}
+		telling++
+		if in(written, word) {
+			shared++
+		}
+	}
+	// Too few words to tell a synonym from another idea.
+	if telling < 3 {
+		return true
+	}
+	// One word in eight is enough, so a prompt in other words throughout still passes on a single one.
+	return shared*8 >= telling
+}
+
+// sameStem reports whether two words look like forms of one, such as "welder" and "welding".
+func sameStem(a, b string) bool {
+	x, y := []rune(a), []rune(b)
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	if len(x) < 4 {
+		return len(y)-len(x) <= 2 && strings.HasPrefix(string(y), string(x))
+	}
+	return string(x[:4]) == string(y[:4])
+}
+
 var commonWords = map[string]bool{
 	"a": true, "an": true, "the": true, "and": true, "or": true, "in": true, "on": true, "at": true,
 	"to": true, "of": true, "with": true, "for": true, "from": true, "by": true, "as": true, "is": true,

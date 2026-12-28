@@ -21,7 +21,8 @@ function Text(props: {
   name?: string;
   before: string;
   after: string;
-  first: boolean;
+  /** Shows the words alone, not against those before. */
+  whole: boolean;
   of: unknown;
 }) {
   return (
@@ -31,7 +32,7 @@ function Text(props: {
           <span class="text-foreground">{props.name}: </span>
         </Show>
         <span class="whitespace-pre-line">
-          <Show when={!props.first} fallback={props.after}>
+          <Show when={!props.whole} fallback={props.after}>
             <Words before={props.before} after={props.after} />
           </Show>
         </span>
@@ -91,7 +92,7 @@ export function PromptHistory(props: {
                     label={`Copy ${s().name} Prompt`}
                     before={s().before.prompt}
                     after={s().step.prompt ?? ""}
-                    first={!i}
+                    whole={s().anew}
                     of={props.of}
                   />
                 </Show>
@@ -101,7 +102,7 @@ export function PromptHistory(props: {
                     name="Negative"
                     before={s().before.negative}
                     after={s().step.negative ?? ""}
-                    first={!i}
+                    whole={!i}
                     of={props.of}
                   />
                 </Show>

@@ -205,7 +205,7 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 		return radiance.ChatMessage{Role: "assistant", Content: text}, nil
 	}
 	brief := sceneBrief{request: "people at work", unwanted: func(string) string { return "" }, open: make([]prompts.Open, 2)}
-	if err := s.eachScene(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string, string) {}); err != nil {
+	if err := s.eachScene(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string) {}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
