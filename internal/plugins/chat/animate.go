@@ -62,6 +62,9 @@ type animateResult struct {
 	Jobs    []store.Job   `json:"jobs"`
 }
 
+// maxTakes is the most different prompts one item's clips get; more clips than that share them.
+const maxTakes = 8
+
 // motionWriters bounds how many motion prompts one request writes at once.
 const motionWriters = 4
 
@@ -180,6 +183,10 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 		decided, talk := style.Decides()
 		brief.Decided, brief.Talk = brief.Decided.With(decided), brief.Talk || talk
+	}
+	// Speech the person asks for themselves outlasts a modifier that rules it out.
+	if own := motion.Named(input.Instruction); own.Speech && !own.Silent {
+		brief.Decided.Silent = false
 	}
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
@@ -528,10 +535,10 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		brief.Recent = s.recentMotions(ctx, a.ID)
 	}
 	// Each clip gets a plan and prompt of its own, so several of one picture differ as much as those
-	// of several pictures; a prompt someone reviewed makes them all.
+	// of several pictures, up to maxTakes; a prompt someone reviewed makes them all.
 	takes := 1
 	if run && input.Prompt == "" {
-		takes = max(1, input.Count)
+		takes = min(maxTakes, max(1, input.Count))
 	}
 	plans := s.plans.latest(a.ID)
 	rng := seeded()
@@ -579,27 +586,38 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if !run {
 		return result, nil
 	}
-	for i := range result.Prompts {
-		item := items[i/takes]
-		if result.Prompts[i].Error != "" {
-			continue
+	for n, item := range items {
+		// The item's clips are shared among the prompts Studio could write for it.
+		drafts := result.Prompts[n*takes : (n+1)*takes]
+		var written []*motionDraft
+		for i := range drafts {
+			if drafts[i].Error == "" {
+				written = append(written, &drafts[i])
+			}
 		}
-		in := store.JobInput{Prompt: result.Prompts[i].Prompt, Enhance: enhanceOff}
-		if brief.Seconds > 0 {
-			in.Seconds = &brief.Seconds
-		}
-		in.References = []store.Reference{{ID: item.ID}}
-		job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
-		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
-		if input.switched {
-			job = s.Queue.Switched(job, "", "")
-		}
-		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
-			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
-			continue
-		}
-		for range max(1, input.Count) / takes {
-			result.Jobs = append(result.Jobs, job)
+		clips := max(1, input.Count)
+		for i, draft := range written {
+			in := store.JobInput{Prompt: draft.Prompt, Enhance: enhanceOff}
+			if brief.Seconds > 0 {
+				in.Seconds = &brief.Seconds
+			}
+			in.References = []store.Reference{{ID: item.ID}}
+			job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
+			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
+			if input.switched {
+				job = s.Queue.Switched(job, "", "")
+			}
+			if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
+				draft.Error = "Studio couldn't read the clip's last frame"
+				continue
+			}
+			share := clips / len(written)
+			if i < clips%len(written) {
+				share++
+			}
+			for range share {
+				result.Jobs = append(result.Jobs, job)
+			}
 		}
 	}
 	if len(result.Jobs) == 0 {

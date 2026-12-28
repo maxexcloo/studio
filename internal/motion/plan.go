@@ -54,11 +54,12 @@ func lighter(values []string, rare ...string) []prompts.Option[string] {
 }
 
 // Parts are the parts of a clip its request already decides, which its plan leaves alone.
-type Parts struct{ Events, Camera, Speech bool }
+// Silent is speech decided by ruling it out.
+type Parts struct{ Events, Camera, Speech, Silent bool }
 
 // With is the parts either decides.
 func (p Parts) With(other Parts) Parts {
-	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech}
+	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent}
 }
 
 const moveWords = `(?:push(?:es|ing)?|pull(?:s|ing)?)[- ](?:in|out|back)|(?:whip[- ])?pan(?:s|ning)?|tilt(?:s|ing)? (?:up|down)|track(?:s|ing)(?: shot)?|truck(?:s|ing) (?:left|right)|orbit(?:s|ing)?|crane(?:s|d)?(?: shot| up| down)|handheld|hand-held|steadicam|(?:crash )?zoom(?:s|ing)?|doll(?:y|ies|ying)|drone|rack focus|point[- ]of[- ]view|pov|locked[- ]off|static (?:camera|shot|frame)`
@@ -70,6 +71,7 @@ var (
 	// cutOnly is one that only says how it is cut.
 	cutOnly   = regexp.MustCompile(`(?i)^\W*(?:(?:in|as|with|use|make|it|a|the|an|quick|hard|jump|fast|several|two|three|short) )*(?:cuts?(?: (?:to|once|twice|between|back)\b|\W*$)|shots?\b|no cuts|one (?:continuous )?(?:shot|take)|single[- ]take|unbroken (?:shot|take))`)
 	speechAsk = regexp.MustCompile(`(?i)\b(?:say(?:s|ing)?|speak(?:s|ing)?|talk(?:s|ing)?|tell(?:s|ing)?|ask(?:s|ing)?|whisper(?:s|ing)?|shout(?:s|ing)?|yell(?:s|ing)?|argu(?:e|es|ing)|chat(?:s|ting)?|repl(?:y|ies)|sing(?:s|ing)?|dialogue|conversation|speech|spoken|silent(?:ly)?|silence|wordless(?:ly)?)\b|["“]`)
+	silentAsk = regexp.MustCompile(`(?i)\b(?:(?:no|without)(?: \w+)? (?:talk(?:ing)?|speaking|speech|dialogue|conversation|words)|says? nothing|silent(?:ly)?|in silence|wordless(?:ly)?)\b|\b(?:nobody|no one|never) (?:speaks?|talks?|says anything)\s*(?:$|[.,:;!\n])`)
 	refusal   = regexp.MustCompile(`(?i)^\W*(?:(?:and|with) )?(?:no|without|nobody|never)\b`)
 	sentences = regexp.MustCompile(`[.!?\n;]+`)
 )
@@ -77,7 +79,8 @@ var (
 // Named are the parts words name themselves: a camera move, speech or its absence, and events in
 // any sentence that does more than direct the camera.
 func Named(words string) Parts {
-	parts := Parts{Camera: cameraAsk.MatchString(words), Speech: speechAsk.MatchString(words)}
+	parts := Parts{Camera: cameraAsk.MatchString(words), Speech: speechAsk.MatchString(words), Silent: silentAsk.MatchString(words)}
+	parts.Speech = parts.Speech || parts.Silent
 	for _, sentence := range sentences.Split(words, -1) {
 		// A camera direction runs to the end of its sentence, a cut or a refusal to the next comma.
 		for clause := range strings.SplitSeq(sentence, ",") {

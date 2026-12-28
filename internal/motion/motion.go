@@ -103,10 +103,15 @@ var (
 	cutAsk     = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|multiple shots|several shots|two shots|three shots)\b`)
 	oneTakeAsk = regexp.MustCompile(`(?i)\b(one continuous (?:shot|take)|no (?:\w+ )?cuts?|without cuts?|single[- ]take|unbroken (?:shot|take))\b`)
 	proseCut   = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut)\b`)
-	// viewerAsk is a request for someone to face, show or speak to the viewer.
-	viewerAsk = regexp.MustCompile(`(?i)\b(?:vlog\w*|piece to camera|street interview|(?:talk|speak|say|tell|address|show|present|danc|perform|sing|wave|turn|look|play)\w*\b[^.;\n]{0,60}\bto (?:the |their )?(?:camera|viewers?|lens)|(?:tell|show|address|greet|ask)\w* (?:the )?viewers?)\b`)
-	// impossibleAsk is a request for what cannot happen, which lifts the rule that nothing impossible does.
-	impossibleAsk = regexp.MustCompile(`(?i)\b(?:stop[- ]motion|com(?:e|es|ing) (?:alive|to life)|mind of (?:its|their) own|dolly[- ]zoom|(?:background|world) (?:stretch|warp)\w*|morph\w*|transform\w*|levitat\w*|magic\w*|surreal\w*|impossibl\w*)\b`)
+	// facingAsk is a request for someone to face, show or perform to the viewer, and tellingAsk for
+	// someone to speak to them, which faces them too.
+	facingAsk  = regexp.MustCompile(`(?i)\b(?:(?:show|present|danc|perform|sing|wav|look|gaz|star|smil|wink|pos|play|turn)\w*\b[^.;\n]{0,60}\b(?:to|at|into|toward|for) (?:the |their )?(?:camera|viewers?|lens)|fac(?:e|es|ing) (?:the )?(?:camera|viewers?|lens)|show\w* (?:the )?viewers?)\b`)
+	tellingAsk = regexp.MustCompile(`(?i)\b(?:vlog\w*|piece to camera|interview\w*|(?:talk|speak|say|tell|address|explain|chat)\w*\b[^.;\n]{0,60}\b(?:to|at|into) (?:the |their )?(?:camera|viewers?|lens)|(?:tell|address|greet|ask)\w* (?:the )?viewers?)\b`)
+	// backTurned is a phrase about someone's back to the camera, which is neither.
+	backTurned = regexp.MustCompile(`(?i)\bbacks?\s+(?:\w+\s+)?(?:to|toward|on) (?:the |their )?(?:camera|viewers?|lens)\b`)
+	// impossibleAsk is a clear request for what cannot happen, which lifts the rule that nothing
+	// impossible does; "magic hour" and a storm that transforms a street are neither.
+	impossibleAsk = regexp.MustCompile(`(?i)\b(?:stop[- ]motion|(?:objects?|things?|toys?|dolls?|statues?|paintings?|drawings?|posters?|furniture|food|props?)\b[^.;\n]{0,40}\bcom(?:e|es|ing) (?:alive|to life)|minds? of (?:its|their) own|dolly[- ]zoom|morph\w*|levitat\w*)\b`)
 	offscreenRef  = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
 	slowCue       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gradually|linger(?:s|ing)?|creeping|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:background|surroundings|scene|world|crowd|room|everything(?: else)?) (?:remains?|holds?|stays?) still)\b`)
@@ -191,7 +196,8 @@ func (b Brief) Instruction() string {
 		}
 	}
 	guided := len(b.Guides) > 0
-	viewer := len(b.requested(viewerAsk)) > 0
+	asksTelling := b.asksViewer(tellingAsk)
+	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	possible := "Let nothing impossible happen: no morphing, and nothing appearing from nowhere."
 	if len(b.requested(impossibleAsk)) > 0 {
@@ -242,11 +248,11 @@ func (b Brief) Instruction() string {
 	add(b.camera(shots, guided))
 	if b.Audio {
 		facing := ", and not addressed to the camera"
-		if viewer {
+		if telling {
 			facing = ""
 		}
 		music := " Leave out music unless the theme, a modifier or the request asks for it."
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone speaks, write lines of 3 to 10 words about what is in front of them, specific to this picture and never small talk, starting after the first second and ending before the last%s. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action.%s", b.speechRule(viewer), facing, Speech(seconds), music))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone speaks, write lines of 3 to 10 words about what is in front of them, specific to this picture and never small talk, starting after the first second and ending before the last%s. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action.%s", b.speechRule(telling), facing, Speech(seconds), music))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -358,9 +364,12 @@ func (b Brief) camera(shots int, guided bool) string {
 
 // speechRule says when the clip has speech: as the theme or request asks, a plan's drawn line
 // between people in frame, or none. Nobody alone talks unless it is to the viewer, where asked.
-func (b Brief) speechRule(viewer bool) string {
+func (b Brief) speechRule(telling bool) string {
 	never := "A lone person NEVER talks, mutters or whispers to themselves, to objects or to empty air, and NEVER invent an off-screen voice replying."
-	if viewer {
+	if b.Decided.Silent {
+		return "Nobody speaks, as the request, theme or a modifier asks: carry the clip on performance and natural sound."
+	}
+	if telling {
 		return "Someone in frame speaks to the viewer or an interviewer in frame, as the theme or request asks. NEVER invent an off-screen voice replying."
 	}
 	if b.Talk {
@@ -597,6 +606,11 @@ func (b Brief) requested(re *regexp.Regexp) []string {
 		}
 	}
 	return out
+}
+
+// asksViewer reports whether the clip asks for someone to face or speak to the viewer.
+func (b Brief) asksViewer(re *regexp.Regexp) bool {
+	return slices.ContainsFunc(b.requested(re), func(phrase string) bool { return !backTurned.MatchString(phrase) })
 }
 
 func (b Brief) wantsSlow() bool { return len(b.requested(slowAsk)) > 0 }

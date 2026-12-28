@@ -379,7 +379,8 @@ func TestDirectFillsOnlyWhatIsOpen(t *testing.T) {
 		"The camera whip pans to the door.":      {Camera: true},
 		"He says hello as the camera pulls back": {Events: true, Camera: true, Speech: true},
 		"She cuts the cake.":                     {Events: true},
-		"Quick cuts, no talking":                 {Speech: true},
+		"Quick cuts, no talking":                 {Speech: true, Silent: true},
+		"Nobody talks to themselves.":            {Speech: true},
 	} {
 		if got := Named(words); got != want {
 			t.Errorf("Named(%q) = %+v, want %+v", words, got, want)
@@ -446,6 +447,50 @@ func TestTheGuideSetsLengthAndForm(t *testing.T) {
 		b.Guides = nil
 		if got := b.Instruction(); !strings.Contains(got, fmt.Sprintf("Write about %d words.", Words(8, family == H3Family))) {
 			t.Errorf("%s without a guide has no length:\n%s", family, got)
+		}
+	}
+}
+
+// Facing the viewer and speaking to them are asked for apart, and a request for silence wins.
+func TestFacingTheViewerIsNotSpeakingToThem(t *testing.T) {
+	t.Parallel()
+	const telling, eyes = "Someone in frame speaks to the viewer", "not on the camera"
+	for words, want := range map[string]struct{ telling, eyes bool }{
+		"She turns, her back to the camera.":                    {false, true},
+		"He talks on the phone with his back to the camera.":    {false, true},
+		"A short, sharp routine performed to the camera.":       {false, false},
+		"She talks to the camera about the garden.":             {true, false},
+		"Someone with a microphone holds a street interview.":   {true, false},
+		"They tell the viewer one surprising thing about here.": {true, false},
+	} {
+		b := Brief{Audio: true, Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: words}
+		if got := b.Instruction(); strings.Contains(got, telling) != want.telling || strings.Contains(got, eyes) != want.eyes {
+			t.Errorf("%q: speaks %v, eyes kept off the camera %v", words, strings.Contains(got, telling), strings.Contains(got, eyes))
+		}
+	}
+	quiet := Brief{Audio: true, Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: "She talks to the camera.", Decided: Named("No talking."), Talk: true}
+	if got := quiet.Instruction(); strings.Contains(got, telling) || !strings.Contains(got, "Nobody speaks") {
+		t.Error("a request for silence lost to the theme")
+	}
+}
+
+// Only a clear request for the impossible lifts the rule against it.
+func TestEverydayWordsKeepTheRuleAgainstTheImpossible(t *testing.T) {
+	t.Parallel()
+	for words, lifted := range map[string]bool{
+		"They walk home at magic hour.":                        false,
+		"The storm transforms the street under a surreal sky.": false,
+		"She transforms the room with paint.":                  false,
+		"The street comes alive as the market opens.":          false,
+		"Objects in the scene come alive.":                     true,
+		"The chairs move with a mind of their own.":            true,
+		"The scene plays in stop motion.":                      true,
+		"A dolly zoom on his face.":                            true,
+		"The cup levitates.":                                   true,
+	} {
+		b := Brief{Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: words}
+		if got := !strings.Contains(b.Instruction(), "Let nothing impossible happen"); got != lifted {
+			t.Errorf("%q lifted the rule: %v", words, got)
 		}
 	}
 }

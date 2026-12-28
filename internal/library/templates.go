@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -46,11 +45,11 @@ func (t Template) Decides() (parts motion.Parts, talk bool) {
 	named := motion.Named(t.Instruction)
 	switch {
 	case t.Modifier:
-		return motion.Parts{Camera: named.Camera, Speech: named.Speech}, false
+		return motion.Parts{Camera: named.Camera, Speech: named.Speech, Silent: named.Silent}, false
 	case t.Group == GroupCamera:
 		return motion.Parts{Camera: true}, false
 	case t.Group == GroupActing:
-		return motion.Parts{Events: true, Speech: true}, !strings.Contains(t.Instruction, "Nobody speaks")
+		return motion.Parts{Events: true, Speech: true, Silent: named.Silent}, !named.Silent
 	}
 	return motion.Parts{Events: true}, false
 }

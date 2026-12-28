@@ -134,6 +134,14 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if len(several.Prompts) != 2 || len(several.Jobs) != 2 || string(apitest.RequestOf(t, f, several.Jobs[1].ID)["seconds"]) != `"8"` {
 		t.Fatalf("two clips of one picture: %+v", several)
 	}
+	// A large count shares a few prompts and still makes every clip asked for.
+	many := apitest.ReadJSON[struct {
+		Prompts []struct{ Prompt string }
+		Jobs    []store.Job
+	}](t, apitest.Request(t, f, "POST", animate, body(`,"count":19`), nil, 202))
+	if len(many.Prompts) != 8 || len(many.Jobs) != 19 {
+		t.Fatalf("19 clips of one picture made %d jobs from %d prompts", len(many.Jobs), len(many.Prompts))
+	}
 	queued := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
 	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
