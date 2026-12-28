@@ -11,6 +11,7 @@ import { noop } from "../../queries/client";
 import { hasPlugin, patchCached, useMe } from "../../queries/settings";
 import { useOrderShots, useWriteShots } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
 import { RecordRow } from "../../ui/group";
@@ -280,6 +281,9 @@ function Row(props: {
 }) {
   const shotItems = useShotItems();
   const s = () => props.shot;
+  const line = () =>
+    failure(s())?.error ||
+    [duration(s().length), s().camera, names(s().characters)].filter(Boolean).join(" · ");
   const still = "relative my-2 w-16 shrink-0 overflow-hidden rounded-sm bg-shade md:w-24";
   const shape = () => ({ "aspect-ratio": Math.max(1, ratio(props.storyboard.aspect)) });
   return (
@@ -309,10 +313,15 @@ function Row(props: {
       <div class="min-w-0 flex-1">
         <RecordRow
           name={s().prompt}
-          flags={[standing(s())]}
+          flags={[desktop() && standing(s())]}
           meta={
-            failure(s())?.error ||
-            [duration(s().length), s().camera, names(s().characters)].filter(Boolean).join(" · ")
+            // A phone's name takes two lines, so its flag shares the line under them.
+            <span class="flex items-center gap-2">
+              <Show when={!desktop() && standing(s())}>
+                {(flag) => <Chip size="sm">{flag()}</Chip>}
+              </Show>
+              <span class="min-w-0 truncate">{line()}</span>
+            </span>
           }
           onOpen={props.onEdit}
           trailing={
