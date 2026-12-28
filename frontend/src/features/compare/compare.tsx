@@ -6,10 +6,11 @@ import { createMemo, Loading, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
+import { hostBar } from "../../lib/host";
 import { persisted } from "../../lib/persisted";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { desktop, hosted } from "../../lib/viewport";
 import { noop } from "../../queries/client";
 import {
   useComparison,
@@ -199,18 +200,20 @@ function Workspace(props: { id: number; back: () => void }) {
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
   ]);
 
+  // The app's bar, like a phone's, holds the layouts in its menu.
+  const segments = () => desktop() && !hosted;
   return (
     <>
-      <header class="flex shrink-0 items-center gap-2 py-2 ps-4 pe-2 md:px-4">
+      <header ref={hostBar("top")} class="flex shrink-0 items-center gap-2 py-2 ps-4 pe-2 md:px-4">
         <NoticeSlot class="flex-1">
           <div class="min-w-0 flex-1">
-            <h1 class="truncate text-base font-medium">
+            <h1 data-host="title" class="truncate text-base font-medium">
               {c().title || (differs().includes("Prompt") ? "" : c().prompt) || "Comparison"}
             </h1>
             <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
           </div>
         </NoticeSlot>
-        <Show when={desktop()}>
+        <Show when={segments()}>
           <Segmented<Layout>
             label="Layout"
             value={layout()}
@@ -221,10 +224,10 @@ function Workspace(props: { id: number; back: () => void }) {
         <Menu
           label="Comparison"
           lone
-          items={desktop() ? items() : [...layoutItems(layout(), setLayout), ...group(items())]}
+          items={segments() ? items() : [...layoutItems(layout(), setLayout), ...group(items())]}
           trigger={(p) => <MoreButton {...p} />}
         />
-        <Button variant="ghost" label="Close" onClick={() => props.back()}>
+        <Button variant="ghost" label="Close" data-host="back" onClick={() => props.back()}>
           <Icon of={X} />
         </Button>
       </header>

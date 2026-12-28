@@ -52,7 +52,7 @@
 :root[data-hosted][data-scroll="layer"] {
   --layer-header: var(--app-top);
 }
-:root[data-hosted][data-phone] [data-screen]:not(.browse) {
+:root[data-hosted] [data-screen]:has(> [data-host-bar], > header > [data-host-bar]) {
   padding-top: var(--app-top);
 }
 /* A page's own row scrolls away with it, under the app's bar. */

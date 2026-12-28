@@ -4,6 +4,7 @@ import { X } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
+import { hostBar } from "../../lib/host";
 import { useShortcuts } from "../../lib/shortcuts";
 import { reportError } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -102,14 +103,16 @@ export default function Setup() {
     >
       <Show when={!closing()}>
         <header class="shrink-0">
-          <div class="flex items-center gap-2 py-2 ps-4 pe-2 md:px-4">
+          <div ref={hostBar("top")} class="flex items-center gap-2 py-2 ps-4 pe-2 md:px-4">
             <NoticeSlot class="flex-1">
-              <h1 class="page-title">Set Up Studio</h1>
+              <h1 data-host="title" class="page-title">
+                Set Up Studio
+              </h1>
               <span class="flex-1 text-sm text-muted tabular-nums">
                 {at() + 1} of {STEPS.length}
               </span>
             </NoticeSlot>
-            <Button variant="ghost" label="Close" onClick={() => void close()}>
+            <Button variant="ghost" label="Close" data-host="back" onClick={() => void close()}>
               <Icon of={X} />
             </Button>
           </div>
