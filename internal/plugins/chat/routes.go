@@ -211,8 +211,8 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 	}
 	if in.Title != nil && (*in.Title == "" || len(*in.Title) > 160) ||
 		in.Instructions != nil && len(*in.Instructions) > store.MaxChatInstructions ||
-		in.Thinking != nil && !slices.Contains([]string{"", "off", "low", "medium", "high"}, *in.Thinking) ||
-		in.Variety != nil && !slices.Contains([]string{"", "low", "high"}, *in.Variety) ||
+		in.Thinking != nil && !slices.Contains(thinkings, *in.Thinking) ||
+		in.Variety != nil && !slices.Contains(varieties, *in.Variety) ||
 		in.Servers != nil && len(*in.Servers) > maxServers ||
 		in.Characters != nil && len(*in.Characters) > queue.MaxReferences {
 		return c, errInput

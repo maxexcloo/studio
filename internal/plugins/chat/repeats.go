@@ -24,15 +24,18 @@ const (
 // avoided is how many of a thread's latest prompts a rewrite is told to move away from.
 const avoided = 30
 
+// eachRewritten is the reply of a writer rewriting several prompts.
+var eachRewritten = prompts.JSON(`{"prompts": ["<prompt>"]}`) + " Give one for each prompt given, in order."
+
 var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was.`,
-	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+	prompts.Craft, eachRewritten)
 
 // closeInstruction is rewriteInstruction for a chat at low Variety, whose prompts stay close.
 var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, unlike any earlier prompt, and keep everything else as written.`,
-	prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+	eachRewritten)
 
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
-	prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+	eachRewritten)
 
 // refersBack are the 0-based positions of a generate call's prompts that refer to another prompt
 // or an earlier turn.
@@ -167,7 +170,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 var chatArguments = []struct{ name, schema, description string }{
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
-	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."},
+	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
 	{"scenes", `{"type":"integer","minimum":1,"maximum":100}`, "For new pictures whose scene the person leaves open, a single one included: exactly as many as they ask for, with prompt holding only what they want in every one (subject, look, style and anything to keep out), nothing you add, and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."},
 	{"prompt", "", ""},
 	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},

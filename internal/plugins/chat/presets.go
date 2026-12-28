@@ -131,9 +131,8 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	actions := []string{"list", "save", "delete"}
-	if !slices.Contains(actions, args.Action) {
-		return nil, plugin.Choose(actions)
+	if !slices.Contains(presetActions, args.Action) {
+		return nil, plugin.Choose(presetActions)
 	}
 	list, err := s.presetLists(ctx, a)
 	if err != nil {

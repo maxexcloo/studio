@@ -6,13 +6,21 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// The actions of Dream's tools.
+var readActions = []string{"status", "cards", "morning_picks", "inbox", "discards", "estimate"}
+var judgeActions = []string{"keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"}
+var projectReads = []string{"list", "get", "results", "sources"}
+var projectEdits = []string{"create", "update", "undo", "add_source", "remove_source"}
 
 // The tools make the calls Dream's routes serve, so a chat and the app share every check.
 func (s *service) tools() map[string]plugin.Tool {
@@ -27,7 +35,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	card := `"card":{"type":"integer","description":"The card to judge or undo. Keep or like a character card to save who it holds to Characters; either teaches the user's taste."}`
 	// judge is judge_dream's arguments; an administrator's copy adds account.
 	judge := `
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream toward it (more), undo a verdict or a decision on a suggestion, pause or resume Dream, decide a suggestion, clear them all (clear_inbox) or ask for some now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
+"action":{` + plugin.Enum(judgeActions...) + `,"description":"Judge a card, keep it and steer Dream toward it (more), undo a verdict or a decision on a suggestion, pause or resume Dream, decide a suggestion, clear them all (clear_inbox) or ask for some now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
 ` + card + `,
 "reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. ` + reasonTeach + `similar steers Dream away from it for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
@@ -39,7 +47,6 @@ func (s *service) tools() map[string]plugin.Tool {
 "allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0, which makes none of that kind, to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
 "kind":{"enum":["image","video"],"description":"reset_limit: the kind."}`
 	project := `"id":{"type":"integer","description":"The project."}`
-	aspects, _ := json.Marshal(projectAspects)
 	fields := `"version":{"type":"integer","minimum":1,"description":"update: the version you read."},
 "name":{"type":"string","description":"The project's name."},
 "brief":{"type":"object","additionalProperties":false,"description":"What the project makes.","properties":{
@@ -50,14 +57,14 @@ func (s *service) tools() map[string]plugin.Tool {
 "constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
 "recipes":{"type":"array","items":{"type":"string"},"description":"Saved recipes the project's ideas run on, by name from recipes."},
 "models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
-"aspects":{"type":"array","items":{"enum":` + string(aspects) + `},"description":"Allowed shapes."},
+"aspects":{"type":"array","items":{` + plugin.Enum(taste.Orientations...) + `},"description":"Allowed shapes."},
 "resolutions":{"type":"object","additionalProperties":false,"description":"Allowed sizes as WIDTHxHEIGHT for each kind.","properties":{
 "image":{"type":"array","items":{"type":"string"},"description":"Allowed image sizes."},
 "video":{"type":"array","items":{"type":"string"},"description":"Allowed video sizes."}}},
 "loras":{"type":"array","items":{"type":"string"},"description":"Allowed LoRAs."},
 "noLoras":{"type":"boolean","description":"Run without LoRAs."},
 "transparent":{"type":"boolean","description":"Images with or without a transparent background."},
-"ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{"enum":["steps","cfg","seconds","count"]},
+"ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{` + plugin.Enum(slices.Sorted(maps.Keys(rangeParams))...) + `},
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "cast":{"type":"object","additionalProperties":false,"description":"Who the project's people are; leave out for anyone.","properties":{
@@ -85,7 +92,6 @@ func (s *service) tools() map[string]plugin.Tool {
 	if len(outsideSites) > 0 {
 		sourceAbout = "add_source: what was added. Import a " + strings.Join(outsideSites, " or ") + " picture, video or post first and give its media; install a LoRA or model first and give its ID."
 	}
-	siteEnum, _ := json.Marshal(sites)
 	sources := []string{"ideas", "likes"}
 	sourceDesc := "cards: only those from new ideas, from liked results, projects or characters."
 	if s.Enabled("compare") {
@@ -93,19 +99,18 @@ func (s *service) tools() map[string]plugin.Tool {
 		sourceDesc = "cards: only those from new ideas, from liked results, comparisons, projects or characters."
 	}
 	sources = append(sources, "projects", "characters")
-	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
-		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards", "estimate"), InputSchema: plugin.Schema(`
-"action":{"enum":["status","cards","morning_picks","inbox","discards","estimate"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
+		"dream": {Title: "Dream", Call: s.dreamTool(readActions...), InputSchema: plugin.Schema(`
+"action":{`+plugin.Enum(readActions...)+`,"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
 "window":{"type":"string","description":"estimate: hours to try, such as 22:00-06:00; Dream's own when left out."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
-"source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
+"source":{`+plugin.Enum(sources...)+`,"description":"`+sourceDesc+`"},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
-"sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
+"sort":{`+plugin.Enum(cardSorts...)+`,"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, its suggestions and their discards."},
-		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
+		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool(judgeActions...),
 			InputSchema: plugin.Schema(judge, `"action"`), AdminSchema: plugin.Schema(judge+`,
 "account":{"type":"integer","description":"pause and resume: an administrator's pause of another account's Dream, by its ID from accounts."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, pause or resume Dream, accept, dismiss, clear or ask for suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
@@ -116,19 +121,19 @@ func (s *service) tools() map[string]plugin.Tool {
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
 			Description: "Keep a Dream card's result and queue new seeds of it, which join the user's gallery as they finish."},
-		"project": {Title: "Dream Project", Call: s.projectTool("list", "get", "results", "sources"), InputSchema: plugin.Schema(`
-"action":{"enum":["list","get","results","sources"],"description":"List projects, read one, read its results, or read what was added to it from `+fromPlaces+`."},
+		"project": {Title: "Dream Project", Call: s.projectTool(projectReads...), InputSchema: plugin.Schema(`
+"action":{`+plugin.Enum(projectReads...)+`,"description":"List projects, read one, read its results, or read what was added to it from `+fromPlaces+`."},
 `+project+`,
 "archived":{"type":"boolean","description":"list: archived projects instead."},
 "cursor":{"type":"string","description":"results: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's Dream projects, read one with its brief and limits, read its results, or read its sources."},
-		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo", "add_source", "remove_source"), InputSchema: plugin.Schema(`
-"action":{"enum":["create","update","undo","add_source","remove_source"],"description":"Create a project, update one at the version you read, undo its last change, or add or remove a source."},
+		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool(projectEdits...), InputSchema: plugin.Schema(`
+"action":{`+plugin.Enum(projectEdits...)+`,"description":"Create a project, update one at the version you read, undo its last change, or add or remove a source."},
 `+project+`,
 `+fields+`,
 "source":{"type":"object","additionalProperties":false,"description":"`+sourceAbout+`","properties":{
 "kind":{"enum":["image","video","post","lora","model"],"description":"What it is."},
-"site":{"enum":`+string(siteEnum)+`,"description":"Where it came from."},
+"site":{`+plugin.Enum(sites...)+`,"description":"Where it came from."},
 "title":{"type":"string","description":"Its title on its site."},
 "link":{"type":"string","description":"Its HTTPS page on its site."},
 "media":{"type":"array","items":{"type":"integer"},"description":"image, video or post: the gallery items imported for it."},

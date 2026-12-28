@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -189,7 +190,7 @@ func (f *projectInput) valid() bool {
 		len(f.Brief.Description) <= maxDescription && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Recipes, 240) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
-		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(projectAspects, v) }) &&
+		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(taste.Orientations, v) }) &&
 		len(f.AnimationTheme) <= 2048 && len(f.Cast.Characters) <= 20
 }
 

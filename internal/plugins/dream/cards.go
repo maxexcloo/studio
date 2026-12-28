@@ -142,6 +142,9 @@ type deckFilter struct {
 	oldest, mixed                                                   bool
 }
 
+// cardSorts are the deck's orders, the first its usual one.
+var cardSorts = []string{"mixed", "newest", "oldest"}
+
 var cardFormats = []string{"single", "pair", "set"}
 
 var cardAspects = map[string]string{
@@ -299,8 +302,8 @@ func (s *service) projectResults(ctx context.Context, a store.Account, in result
 
 func (s *service) cardsView(ctx context.Context, a store.Account, view string, projectID int64, q cardQuery) (cardPage, error) {
 	const limit = 20
-	if !slices.Contains([]string{"", "mixed", "newest", "oldest"}, q.Sort) {
-		return cardPage{}, plugin.ToolError{Message: "Choose mixed, newest or oldest"}
+	if q.Sort != "" && !slices.Contains(cardSorts, q.Sort) {
+		return cardPage{}, plugin.Choose(cardSorts)
 	}
 	f := deckFilter{
 		kind:    q.Kind,

@@ -27,8 +27,8 @@ import (
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
-	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}}, direction: len(visualDirections) + 1,
-		aim: "a new concept", look: look{Medium: "a 3D render", Framing: "a close-up", Twist: "nature behaving impossibly"},
+	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}},
+		aim: "a new concept", look: look{Medium: "a 3D render", Framing: "a close-up", Twist: "nature behaving impossibly", Lighting: "candlelight or firelight", OtherLighting: "neon light at night", Mood: "dreamlike"},
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
@@ -46,24 +46,25 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"motifs to leave out this time: fog", visualDirections[1], "the brief comes first", "Disliked subjects to avoid: Clowns", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
+		"motifs to leave out this time: fog", "the brief comes first", "Disliked subjects to avoid: Clowns", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- ink", "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.",
+		"Light it with candlelight or firelight, or neon light at night, whichever suits the scene", "Give it a dreamlike mood, shown rather than named."} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
-	if w.project = nil; !strings.Contains(w.messages(store.Account{}, "")[1].Content, "Choose a subject unlike any recent idea's") {
+	if w.project = nil; !strings.Contains(w.messages(store.Account{}, "")[1].Content, "Explore fresh ground") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
 	w.basis = long
 	built := w.messages(store.Account{}, "")
-	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Choose a subject unlike") ||
+	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Explore fresh ground") ||
 		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
 		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
 	}
 	// Ideas for one model share their whole instruction, and other models all but its end, so the
 	// providers' prefix caches hold it.
 	other := w
-	other.basis, other.direction, other.look = "", 3, look{Medium: "ink"}
+	other.basis, other.look = "", look{Medium: "ink"}
 	if built[0].Content != other.messages(store.Account{}, "")[0].Content {
 		t.Error("ideas for one model should share the instruction")
 	}

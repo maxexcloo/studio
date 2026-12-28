@@ -95,16 +95,7 @@ func ideasInstruction(kind string, references int, offered []string) string {
 	if references > 0 {
 		instruction += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; build every idea around them, and a prompt may refer to them as reference image 1 and so on.", references)
 	}
-	labels := make([]string, 0, min(20, len(offered)))
-	for _, label := range offered[:min(20, len(offered))] {
-		if label = radiance.Line(label, 40); label != "" {
-			labels = append(labels, label)
-		}
-	}
-	if len(labels) > 0 {
-		instruction += "\nAlready offered, so suggest genuinely different ideas instead: " + strings.Join(labels, "; ") + "."
-	}
-	return instruction
+	return instruction + prompts.Offered(offered)
 }
 
 // draftKind is what the draft's generation model makes, image or video, or "" when it names

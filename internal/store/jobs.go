@@ -133,6 +133,9 @@ const (
 	SpeedSide = "side-by-side"
 )
 
+// Speeds are the choices SpeedOf takes.
+var Speeds = []string{"automatic", SpeedFull, SpeedSide}
+
 // SpeedOf is the Speed a person's choice names, "automatic" or empty leaving it to
 // radiance.gpu-use; ok is false for any other word.
 func SpeedOf(choice string) (speed string, ok bool) {
@@ -501,14 +504,8 @@ func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	return job, err
 }
 
-var jobStatusLiterals = map[string]string{
-	"queued":     "'queued'",
-	"running":    "'running'",
-	"cancelling": "'cancelling'",
-	"done":       "'done'",
-	"failed":     "'failed'",
-	"cancelled":  "'cancelled'",
-}
+// JobStatuses are the states a job may be in.
+var JobStatuses = []string{"queued", "running", "cancelling", "done", "failed", "cancelled"}
 
 func listJobsFilter(account, group, before int64, limit int, statuses ...string) (string, []any, bool) {
 	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL", "NOT " + UpgradeJobSQL}
@@ -520,7 +517,7 @@ func listJobsFilter(account, group, before int64, limit int, statuses ...string)
 	if len(statuses) > 0 {
 		var quoted []string
 		for _, status := range statuses {
-			if literal, ok := jobStatusLiterals[status]; ok && !slices.Contains(quoted, literal) {
+			if literal := "'" + status + "'"; slices.Contains(JobStatuses, status) && !slices.Contains(quoted, literal) {
 				quoted = append(quoted, literal)
 			}
 		}

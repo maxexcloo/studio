@@ -79,10 +79,12 @@ func variationCount(n int) int {
 }
 
 // variationRules shape the prompts of every set of variations.
-const variationRules = `Rewrite each variation as a complete standalone prompt, preserving subject identity and everything not being varied. Make one distinct, concrete visual choice per variation—never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
+const variationRules = `Rewrite each variation as a complete standalone prompt, preserving subject identity and everything not being varied. ` + distinctVariations
 
 // editVariationRules are variationRules for a model that is given the picture.
-const editVariationRules = `Write each variation as an edit instruction of its own, in the form above. Make one distinct, concrete visual choice per variation, never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
+const editVariationRules = `Write each variation as an edit instruction of its own, in the form above. ` + distinctVariations
+
+const distinctVariations = `Make one distinct, concrete visual choice per variation, never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
 
 // sameVariation is the overlap of what two variations change past which they are one idea.
 const sameVariation = 0.7
@@ -137,7 +139,7 @@ const (
 var assistantInstructions = map[string]string{
 	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English.",
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
-	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+negativeTraits+". Never list anything the prompt asks for.",
+	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+prompts.NegativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
 	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place. Preserve the subject, composition and style unless they caused the problem.",
 		prompts.Craft, prompts.JSON(`{"text": "<the revised prompt>"}`)),
@@ -418,7 +420,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if input.Action == "suggest" {
 		input.Context = s.sourceContext(ctx, a.ID, input)
-		extra += directions(seeded(), "") + avoidOffered(input.Offered)
+		extra += directions(seeded(), "") + prompts.Offered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
 				extra += "\n" + prompts.Output(c.Kind)
@@ -821,7 +823,7 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
 	}
 	draft := assistantDraft{Action: offered[0]}
-	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied, complete and standing on its own.`,
+	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
 		prompts.InPlace, prompts.Craft)
 	if editing {
 		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
@@ -836,7 +838,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if input.MediaID > 0 {
 		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
 			if !editing && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
-				form = prompts.Lines(`Return "prompt": the whole prompt, complete and standing on its own.`, prompts.NewForm, prompts.Craft)
+				form = prompts.Lines(`Return "prompt": the whole prompt.`, prompts.NewForm, prompts.Craft)
 			}
 			if !editing && item.Action == string(actionEdit) {
 				// An edit's prompt says only what changed, so the picture before it says the rest.
@@ -1015,7 +1017,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		drawn = directions(seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + avoidOffered(labels(offered)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + prompts.Offered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, unwanted, text, image, motion, cloudOnly)
 	if err != nil {

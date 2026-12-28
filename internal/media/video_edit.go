@@ -29,6 +29,9 @@ var ErrEditBusy = errors.New("Another video edit is running. Try again when it f
 
 var editSlot = make(chan struct{}, 1)
 
+// Edits are the edits EditVideo makes.
+var Edits = []string{"reverse", "loop", "smooth", "slow"}
+
 func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (store.Media, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

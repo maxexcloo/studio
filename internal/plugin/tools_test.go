@@ -36,3 +36,10 @@ func TestMediaLinksAppPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestEnumListsAnOptionsValues(t *testing.T) {
+	type size string
+	if got := "{" + Enum[size]("", "large") + "}"; got != `{"enum":["","large"]}` {
+		t.Errorf("enum %s", got)
+	}
+}

@@ -577,6 +577,3 @@ func countWithin(count int, c constraints) int {
 	}
 	return max(1, min(8, count))
 }
-
-// projectAspects are the shapes a project may keep to.
-var projectAspects = []string{"landscape", "portrait", "square"}

@@ -23,6 +23,9 @@ type Plan struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+// ShownClips is how many of the latest clips a writer sees, to make different things happen.
+const ShownClips = 4
+
 // PlanHistory is how many of the latest clips' plans a new one is balanced against.
 const PlanHistory = 20
 
@@ -146,12 +149,8 @@ func (b *Brief) Direct(recent []Plan, rng *rand.Rand) {
 		plan.Story = draw(shapes, func(p Plan) string { return p.Story }, nil)
 	}
 	if !b.Decided.Camera {
-		moves := ImageCameras
-		if b.Opening == nil {
-			moves = Cameras
-		}
 		// A camera that never moves suits only a clip whose action fills the frame.
-		plan.Camera = draw(lighter(moves, lockedOff), func(p Plan) string { return p.Camera },
+		plan.Camera = draw(lighter(Cameras, lockedOff), func(p Plan) string { return p.Camera },
 			func(move string) bool { return move != lockedOff || plan.Energy == strongEnergy })
 	}
 	if b.Opening == nil {

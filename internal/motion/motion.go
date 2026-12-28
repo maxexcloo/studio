@@ -204,7 +204,7 @@ func (b Brief) Instruction() string {
 	guided := len(b.Guides) > 0
 	asksTelling := b.asksViewer(tellingAsk)
 	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
-	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
+	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". " + prompts.Footage)
 	possible := "Let nothing impossible happen: no morphing, and nothing appearing from nowhere."
 	if len(b.requested(impossibleAsk)) > 0 {
 		possible = "Where the theme asks for something that could not happen, show it happening in full view; let nothing else impossible happen."
@@ -231,20 +231,20 @@ func (b Brief) Instruction() string {
 	shots := b.shots()
 	if seconds >= LongSeconds {
 		least, most := Beats(seconds)
-		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 3 to 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
+		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 3 to 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so name each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
 	}
 	switch {
 	case shots == 1:
-		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, its action carrying continuously through the full %s seconds.", length, length))
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take.", length))
 	case seconds >= LongSeconds:
-		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development, and the motion carries cleanly to the end of the %s seconds.", length, max(2, shots-2), shots, shots, opening, length))
+		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development.", length, max(2, shots-2), shots, shots, opening))
 	case b.Opening != nil && !b.ManyShots && b.Plan != nil && b.Plan.Shots == shots:
-		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, on a movement or a line, where that shows a reaction or a detail the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, each shot lasts at least 3 seconds, and the motion carries through the full %s seconds.", length, opening, length))
+		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, on a movement or a line, where that shows a reaction or a detail the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each shot lasts at least 3 seconds.", length, opening))
 	default:
-		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line. Carry the motion cleanly through the full %s seconds.", length, shots, opening, length))
+		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line.", length, shots, opening))
 	}
 	if len(b.Recent) > 0 {
-		add("Recent clips, as data. Make different things happen here, under a different camera move:\n- " + strings.Join(b.Recent, "\n- "))
+		add("Recent clips, as data. Make different things happen here:\n- " + strings.Join(b.Recent[:min(ShownClips, len(b.Recent))], "\n- "))
 	}
 	if !b.wantsSlow() {
 		add("Move at normal real-time 1x speed without slow-motion or lagging phrasing, and choose actions that finish cleanly within the shot.")
@@ -306,21 +306,21 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		}
 		add(lead + from + cuts + speech)
 	}
-	add("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard.")
+	add(prompts.NoFiller + " Describe only what is seen and heard.")
 	if guided {
 		add(fmt.Sprintf("Write as long and as detailed as the guide below asks, in proportion to %s seconds where it names a length for another duration, giving every beat its action and its sound.", length))
 	} else {
 		add(fmt.Sprintf("Write about %d words.", Words(seconds, h3)))
 	}
-	add("Use American English spelling for the prompt description, while letting any spoken dialogue use the speaker's own natural accent and phrasing.")
+	add(prompts.AmericanEnglish + " Spoken dialogue uses the speaker's own natural accent and phrasing.")
 	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs, "clips"); loras != "" {
 		add(loras)
 	}
+	shape := `{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"`
 	if len(b.OfferedLoRAs) > 0 {
-		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`))
-	} else {
-		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"}`))
+		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
 	}
+	add(prompts.JSON(shape + "}"))
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
 	}
@@ -348,12 +348,13 @@ func (b Brief) camera(shots int, guided bool) string {
 			lead += " Shoot it through " + p.Lens + ", named once in the prompt."
 		}
 	}
+	const moves = "tracking shot, lateral slide, pull back, tilt, pan, push in, arc, crane, handheld, whip pan, zoom or rack focus"
 	const light = " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights."
 	if guided {
 		return "Give each shot one purposeful camera move, in the guide's own camera words. " + lead + light
 	}
 	if shots == 1 && b.Opening != nil {
-		return "Move the camera from the opening framing with one purposeful move (tracking shot, lateral slide, pull back, tilt, pan, push in, arc, crane, handheld, whip pan, zoom or rack focus). " + lead + light
+		return "Move the camera from the opening framing with one purposeful move (" + moves + "). " + lead + light
 	}
 	angles := []string{"eye level", "low angle", "high angle", "overhead", "point of view"}
 	if shots > 1 {
@@ -362,7 +363,7 @@ func (b Brief) camera(shots int, guided bool) string {
 	if angles = slices.DeleteFunc(angles, b.avoids); len(angles) == 0 {
 		angles = []string{"eye level"}
 	}
-	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: tracking shot, lateral slide, pull back, locked-off static frame, tilt, pan, push in, arc (orbit), crane, handheld, whip pan, zoom, or rack focus. " + lead + light
+	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: locked-off static frame, " + moves + ". " + lead + light
 }
 
 // speechRule says when the clip has speech: as the theme or request asks, a plan's drawn line

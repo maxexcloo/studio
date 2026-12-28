@@ -316,7 +316,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		parts = []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft}
 	}
 	if c.Negative {
-		parts = append(parts, "Also write a negative prompt: "+negativeTraits+", never naming anything the "+c.Kind+" shows.")
+		parts = append(parts, "Also write a negative prompt: "+prompts.NegativeTraits+", never naming anything the "+c.Kind+" shows.")
 		fields += `, "negative": "<negative prompt>"`
 	}
 	if len(candidates) > 0 {

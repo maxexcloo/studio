@@ -27,10 +27,12 @@ type MoreInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 }
 
+// shownEarlier is how many earlier prompts the writer sees; its reply is checked against them all.
+const shownEarlier = 8
+
 var moreInstruction = prompts.Lines(
-	`Write %d strongly varied reimaginings inspired by the person's visual generation prompt. Keep the core subject, visual appeal, medium and format, while changing multiple elements each time — setting or location, pose or action, camera framing or angle, wardrobe or props, lighting and mood — so every result feels like a fresh shoot rather than a minor edit of the source. Avoid repeating phrasing, poses, settings or compositions from the source or from each other. Never repeat an earlier prompt. Keep each about as long as the source.`,
-	`First plan: in "plan", name %d distinct directions in a few words each (each with a different setting, action/pose, framing and lighting). Then write one prompt for each direction in "prompts", in order.`,
-	prompts.Craft, prompts.JSON(`{"plan": ["<short direction>"], "prompts": ["<prompt>"]}`),
+	`Write %d strongly varied reimaginings inspired by the person's visual generation prompt. Keep the core subject, visual appeal, medium and format, while changing multiple elements each time — setting or location, pose or action, camera framing or angle, wardrobe or props, lighting and mood — so every result feels like a fresh shoot rather than a minor edit of the source. Keep each about as long as the source.`,
+	"%s", prompts.Craft, prompts.JSON(`{"plan": ["<short direction>"], "prompts": ["<prompt>"]}`),
 )
 
 // More queues new results like an item or its set from written prompt variations.
@@ -77,14 +79,14 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
-	instruction := fmt.Sprintf(moreInstruction, input.Count, input.Count) + steering +
+	instruction := fmt.Sprintf(moreInstruction, input.Count, prompts.Plan(input.Count)) + steering +
 		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + prompts.Numbered(cues)
 	if origin != "" {
 		instruction += itemContextLead + origin
 	}
 	if len(earlier) > 0 {
-		data, _ := json.Marshal(earlier)
-		instruction += "\nEarlier prompts already made, as data: " + string(data)
+		data, _ := json.Marshal(earlier[:min(shownEarlier, len(earlier))])
+		instruction += "\nEarlier prompts already made, never to repeat, as data: " + string(data)
 	}
 	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {

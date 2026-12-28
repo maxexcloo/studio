@@ -21,10 +21,15 @@ import (
 // toolPage is the most models or media a tool lists at once.
 const toolPage = 20
 
+// The actions of Civitai's tools.
+var readActions = []string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "saved", "hidden", "sync"}
+var saveActions = []string{"like", "unlike", "create_list", "rename_list", "delete_list", "save", "unsave", "sync", "import", "hide", "unhide"}
+var installActions = []string{"install", "check_updates", "run", "runs", "cancel_run"}
+
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"civitai": {Title: "Civitai", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["models","model","media","metadata","comments","base_models","liked","saved","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made, with its models and LoRAs; comments on a model or media; base_models names the base_model filters; liked lists a page of the liked models, images and videos, newest first, with the collections on the first page; saved the creators followed and the models and searches saved; hidden what the user hid; sync the link to the user's Civitai account."},
+"action":{`+plugin.Enum(readActions...)+`,"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made, with its models and LoRAs; comments on a model or media; base_models names the base_model filters; liked lists a page of the liked models, images and videos, newest first, with the collections on the first page; saved the creators followed and the models and searches saved; hidden what the user hid; sync the link to the user's Civitai account."},
 "id":{"type":"integer","description":"model, metadata and comments: the model or media."},
 "query":{"type":"string","description":"models: words to search for."},
 "kind":{"type":"string","description":"models: model, lora, locon, dora, embedding, controlnet, upscaler, vae or workflow; media: image or video; comments: model or media."},
@@ -39,7 +44,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "page":{"type":"integer","description":"models and media: the page, where no cursor is given."}`, `"action"`),
 			Description: "Browse Civitai: search models and read one, list images and videos with their prompts and how one was made, read comments, and list what the user likes, their collections, and the creators, models and searches they saved."},
 		"civitai_save": {Title: "Like & Import From Civitai", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["like","unlike","create_list","rename_list","delete_list","save","unsave","sync","import","hide","unhide"],"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); save keeps a creator (Follow), a model or a search to come back to under models, images and videos alike, or renames a saved search, and unsave drops it; sync the user's Civitai account now; import an image or video into the gallery with its prompt, by id, or several by ids, such as a model version's media."},
+"action":{`+plugin.Enum(saveActions...)+`,"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); save keeps a creator (Follow), a model or a search to come back to under models, images and videos alike, or renames a saved search, and unsave drops it; sync the user's Civitai account now; import an image or video into the gallery with its prompt, by id, or several by ids, such as a model version's media."},
 "kind":{"enum":["model","media","creator","search"],"description":"like and unlike: what the ids are, model or media; hide and unhide: media, model or creator, as id or username names it; save and unsave: creator, model or search."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":200,"description":"like and unlike: the models or media; import: the images and videos."},
 "note":{"type":"string","description":"like: replaces the items' note."},
@@ -57,7 +62,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "version":{"type":"integer","minimum":1,"description":"A Civitai model version ID to inspect up to six of its top example media."}`, ""),
 			Description: "Look at up to six Civitai images or video previews (by media ids, or a model or version's top examples) alongside their prompts, models and LoRAs."},
 		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, Asks: asksInstall, Call: s.installTool, InputSchema: plugin.Schema(`
-"action":{"enum":["install","check_updates","run","runs","cancel_run"],"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs; run installs the LoRAs a prompt needs and generates once they land; runs lists those waiting; cancel_run drops one."},
+"action":{`+plugin.Enum(installActions...)+`,"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs; run installs the LoRAs a prompt needs and generates once they land; runs lists those waiting; cancel_run drops one."},
 "version":{"type":"integer","description":"install: the model version, from civitai's model action."},
 "replaces":{"type":"string","description":"install: the Library LoRA this version updates."},
 "kind":{"enum":["image","video"],"description":"run: what to make, an image by default."},
@@ -235,7 +240,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "sync":
 		return s.sync(ctx, a, plugin.None{})
 	}
-	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "saved", "hidden", "sync"})
+	return nil, plugin.Choose(readActions)
 }
 
 // liked is a page of what the account likes, the first beside its collections.
@@ -333,8 +338,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return s.importMedia(ctx, a, mediaRef{args.ID})
 	}
-	return nil, plugin.Choose([]string{"like", "unlike", "create_list", "rename_list", "delete_list", "save", "unsave", "hide", "unhide",
-		"sync", "import"})
+	return nil, plugin.Choose(saveActions)
 }
 
 // imported is what became of one image or video a tool imports among several.
@@ -382,9 +386,8 @@ func (s *service) installTool(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	actions := []string{"install", "check_updates", "run", "runs", "cancel_run"}
-	if !slices.Contains(actions, args.Action) {
-		return nil, plugin.Choose(actions)
+	if !slices.Contains(installActions, args.Action) {
+		return nil, plugin.Choose(installActions)
 	}
 	switch args.Action {
 	case "check_updates":

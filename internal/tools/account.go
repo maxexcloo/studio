@@ -98,17 +98,16 @@ func (s services) accountTools() map[string]plugin.Tool {
 				featureKeys = append(featureKeys, f.Key)
 			}
 		}
-		featuresEnum, _ := json.Marshal(featureKeys)
 		workFields := "imageModel, videoModel, editModel, imageCount, videoSeconds"
 		if s.enabled("chat") {
 			workFields = "imageModel, videoModel, textModel, editModel, imageCount, videoSeconds"
 		}
 		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
-"action":{"enum":["list","work","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
+"action":{`+plugin.Enum(accountActions...)+`,"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
-"features":{"type":"object","propertyNames":{"enum":`+string(featuresEnum)+`},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
+"features":{"type":"object","propertyNames":{`+plugin.Enum(featureKeys...)+`},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
 "group_id":{"type":"string","description":"set_default and set_user: the group."},
 "account":{"type":"integer","description":"work, set_user and set_work: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."},

@@ -174,7 +174,7 @@ func tasteSide(cloud bool) string {
 	return `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
 "refs":{"type":"array","description":"Picked refs by kind (roles: character/concept/edit/enhancer/pose/speed/style; shapes: square/landscape/portrait; resolutions: up-to-1k/1k-1.5k/1.5k-2k/over-2k; traits: ` + traits + `).","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
-"kind":{"type":"string","enum":["words","models","families","loras","roles","shapes","resolutions","traits","tags"]},"id":{"type":"string"},
+"kind":{"type":"string",` + plugin.Enum(refKinds...) + `},"id":{"type":"string"},
 "always":{"type":"boolean","description":"Liked words and tags only: every prompt includes it."},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 }
@@ -189,9 +189,8 @@ func tasteEditSchema(chat, dream, cloud bool) string {
 		areas = append(areas, "dream")
 	}
 	areas = append(areas, "suggestions", "writing")
-	areasJSON, _ := json.Marshal(areas)
 	return `"likes":` + side + `,"dislikes":` + side + `,
-"areas":{"type":"array","items":{"type":"string","enum":` + string(areasJSON) + `},"description":"Where taste applies."},
+"areas":{"type":"array","items":{"type":"string",` + plugin.Enum(areas...) + `},"description":"Where taste applies."},
 ` + noteSchema(dream)
 }
 
