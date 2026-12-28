@@ -12,7 +12,7 @@ import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
 // What went wrong, as Studio's single sign-on callback reports it in `sign-in`; any outcome, a
-// plain sign-out too, stops the automatic redirect.
+// sign-out or a session that ended in an open tab too, stops the automatic redirect.
 const BANNERS: Record<string, string> = {
   failed: "Single sign-on didn't finish. Try again.",
   refused: "Account disabled or deleted. Ask an administrator.",
@@ -96,7 +96,7 @@ function Form() {
     const to = next();
     if (to) sessionStorage.setItem(DESTINATION, to);
   };
-  // Single sign-on goes straight to it, unless a sign-in just ended or failed.
+  // Single sign-on goes straight to it, unless a sign-in or session just ended or failed.
   onSettled(() => {
     if (info.data && !local() && !search["sign-in"]) {
       remember();

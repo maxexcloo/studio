@@ -18,8 +18,8 @@ import {
 } from "../data/core";
 import { adopt } from "../lib/account";
 import { appPath } from "../lib/link";
-import { disablePush } from "../pwa/push";
-import { optimistic, queryClient, shared } from "./client";
+import { unsubscribePush } from "../pwa/push";
+import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
 
@@ -34,7 +34,8 @@ const returnToDestination = () => {
 export const isSignedOut = (e: unknown) => e instanceof StudioError && e.status === 401;
 const PROXY_SIGN_IN = "studio-proxy-sign-in";
 /**
- * An account without a session goes to sign-in, which brings it back to the page it left. A proxy's
+ * An account without a session goes to sign-in, which brings it back to the page it left and, where
+ * the session ended while Studio was open, waits for a press before any single sign-on. A proxy's
  * own sign-in shows on any page Studio's service worker leaves to the network, at most once in 10 s so
  * a proxy that keeps asking never loops.
  */
@@ -49,8 +50,9 @@ export const toSignIn = (proxy = false) => {
   if (here.startsWith(`/${SIGN_IN}`)) return;
   // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
   const outcome = new URLSearchParams(location.search).get(SIGN_IN);
+  const ended = queryClient.getQueryData(keys.me) ? `${SIGN_IN}=ended&` : "";
   location.replace(
-    `/${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
+    `/${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `${ended}next=${encodeURIComponent(here)}`}`,
   );
 };
 /** The signed-in account; reading it adopts the account's saved state or sends a signed-out tab to sign-in. */
@@ -252,10 +254,17 @@ export const useRenameMe = () =>
       queryClient.setQueryData<Me>(keys.me, (me) => (me ? { ...me, name: account.name } : me));
     },
   }));
-/** Ends this session, then shows sign-in; the shell's Sign Out calls it. */
+/**
+ * Ends this session, and this browser's notifications with it, then shows sign-in; the shell's Sign
+ * Out calls it. One that fails says so and changes nothing.
+ */
 export const signOut = async () => {
-  await disablePush().catch(() => {});
-  await api.request("POST /api/auth/logout");
+  try {
+    await api.request("POST /api/auth/logout");
+  } catch (e) {
+    return reportError(e);
+  }
+  await unsubscribePush().catch(noop);
   location.assign(`/${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>
