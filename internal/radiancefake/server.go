@@ -103,6 +103,17 @@ func Cold(load, keepalive time.Duration) http.Handler {
 	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})}, &Fleet{}, nil)
 }
 
+// Counted is h with a count of the chat replies it was asked for.
+func Counted(h http.Handler) (http.Handler, *atomic.Int32) {
+	asked := &atomic.Int32{}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			asked.Add(1)
+		}
+		h.ServeHTTP(w, r)
+	}), asked
+}
+
 func serve(chatLoad *loader, fleet *Fleet, samples fs.FS) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}, samples: samples}
 	adapters := &adapterCatalogue{names: map[string]string{Adapter: imageBase, OtherAdapter: coldBase}}

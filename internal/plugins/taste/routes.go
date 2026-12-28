@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -246,19 +247,25 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		}
 		// A local model answers without reasoning first and in a JSON object where its card offers
 		// them; one the catalogue can't list now answers as it is. The cloud answers for one that
-		// isn't loaded.
+		// isn't loaded, unless it is out.
 		models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
-		spare, limit := a.Access.Features["cloudModels"] && !s.Assistant.CloudOut(ctx), radiance.LoadLimit
-		if spare {
-			limit = radiance.LocalWait
+		m := radiance.ModelNamed(models, in.Model)
+		local := func(limit time.Duration, leave bool) (string, error) {
+			reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
+				return s.Radiance.Chat(ctx, m.ID, messages, nil, nil)
+			})
+			return reply.Content, err
 		}
-		reply, err := radiance.Begin(radiance.FitTo(ctx, models, in.Model), limit, spare, func(ctx context.Context) (radiance.ChatMessage, error) {
-			return s.Radiance.Chat(ctx, in.Model, messages, nil, nil)
-		})
-		if spare && err != nil && ctx.Err() == nil && !radiance.Declined("", err) {
-			return s.assistantReply(ctx, models, messages)
+		if a.Access.Features["cloudModels"] && !s.Assistant.CloudOut(ctx) {
+			reply, err := local(radiance.LocalWait, true)
+			if err == nil || ctx.Err() != nil || radiance.Declined("", err) {
+				return reply, err
+			}
+			if reply, err = s.assistantReply(ctx, models, messages); err == nil || !s.Assistant.CloudOut(ctx) {
+				return reply, err
+			}
 		}
-		return reply.Content, err
+		return local(radiance.LoadLimit, false)
 	}
 	var kept []promptIdea
 	_, err = radiance.Write(ctx, messages, ask, func(parsed *struct{ Ideas []promptIdea }) string {

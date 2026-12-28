@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -227,18 +229,26 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	}
 }
 
-// A Radiance model that has to load gives way to the cloud where Studio chose it, but one someone
-// named to write with, and one while the cloud is out, is waited for.
+// A Radiance model that has to load gives way to the cloud unasked where Studio chose it, even one
+// that failed to load, but one someone named to write with, a chat's own, and any without a cloud
+// or while it is out, is waited for.
 func TestAWriterThatHasToLoad(t *testing.T) {
 	t.Parallel()
+	own, chats := "own", "chat"
 	for name, c := range map[string]struct {
-		text, model string
-		out         bool
-		want        []string
+		// by is who chose the model: the account's text model, a chat's or, empty, the call.
+		by, state string
+		out, none bool
+		want      []string
+		asked     bool
 	}{
-		"Studio's own": {radiancefake.ChatModel, radiancefake.ChatModel, false, []string{"cloud/writer"}},
-		"named":        {"", radiancefake.ChatModel, false, nil},
-		"cloud out":    {radiancefake.ChatModel, radiancefake.ChatModel, true, []string{"cloud/writer"}},
+		"Studio's own": {by: own, want: []string{"cloud/writer"}},
+		"failed":       {by: own, state: "failed", want: []string{"cloud/writer"}},
+		"loading":      {by: own, state: "loading", want: []string{"cloud/writer"}},
+		"named":        {asked: true},
+		"a chat's":     {by: chats, asked: true},
+		"no cloud":     {by: own, none: true, asked: true},
+		"cloud out":    {by: own, out: true, want: []string{"cloud/writer"}, asked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -248,19 +258,61 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 				}
 				return nil
 			})
-			upstream := httptest.NewServer(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
+			if c.none {
+				s.Cloud, s.Assistant = &plugin.Cloud{}, &radiance.Assistant{}
+			}
+			fake, requests := radiancefake.Counted(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if c.state == "" || r.URL.Path != "/v1/models" {
+					fake.ServeHTTP(w, r)
+					return
+				}
+				list := httptest.NewRecorder()
+				fake.ServeHTTP(list, r)
+				_, _ = io.WriteString(w, strings.ReplaceAll(list.Body.String(), `"state":"cold"`, `"state":"`+c.state+`"`))
+			}))
 			t.Cleanup(upstream.Close)
 			s.Radiance = radiance.New(upstream.URL, "")
-			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{TextModel: &c.text}); err != nil {
+			var text string
+			if c.by == own {
+				text = radiancefake.ChatModel
+			}
+			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{TextModel: &text}); err != nil {
 				t.Fatal(err)
 			}
-			draft, err := s.assist(t.Context(), a, assistantInput{Action: "rewrite", Model: c.model, Prompt: "a harbour"})
-			if err != nil || draft.Text == "" {
-				t.Fatalf("draft %+v: %v", draft, err)
+			if c.by == chats {
+				ctx, model := s.choreModel(t.Context(), a, radiancefake.ChatModel)
+				if reply, err := s.write(ctx, a, model, "Sum it up.", "a harbour"); err != nil || reply == "" {
+					t.Fatalf("reply %q: %v", reply, err)
+				}
+			} else {
+				draft, err := s.assist(t.Context(), a, assistantInput{Action: "rewrite", Model: radiancefake.ChatModel, Prompt: "a harbour"})
+				if err != nil || draft.Text == "" {
+					t.Fatalf("draft %+v: %v", draft, err)
+				}
 			}
 			if got := asked(); !slices.Equal(got, c.want) {
 				t.Errorf("the cloud was asked %v, want %v", got, c.want)
 			}
+			if got := requests.Load(); (got > 0) != c.asked {
+				t.Errorf("Radiance was asked %d times", got)
+			}
 		})
+	}
+}
+
+// Work Studio picks a cold Radiance model for with only its ID, such as a summary, leaves it too.
+func TestASummaryLeavesAColdModelUnasked(t *testing.T) {
+	t.Parallel()
+	s, a, asked := uncensoredChat(t, false, false, nil)
+	fake, requests := radiancefake.Counted(radiancefake.Cold(time.Hour, 10*time.Millisecond))
+	upstream := httptest.NewServer(fake)
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "")
+	if _, err := s.write(t.Context(), a, radiancefake.ChatModel, "Sum it up.", "a harbour"); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); !slices.Equal(got, []string{"cloud/writer"}) || requests.Load() != 0 {
+		t.Errorf("the cloud was asked %v and Radiance %d times", got, requests.Load())
 	}
 }

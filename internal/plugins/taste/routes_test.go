@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -119,5 +121,47 @@ func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
 	}
 	if !strings.Contains(calls[1][len(calls[1])-1].Content, `"clown"`) {
 		t.Errorf("retry should name the violated Never phrase: %s", calls[1][len(calls[1])-1].Content)
+	}
+}
+
+// Prompt ideas leave a Radiance model that has to load to the cloud, unasked, and turn to Radiance
+// only without a cloud or once it is out, found out before or during the call.
+func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
+	t.Parallel()
+	const ideas = `{"ideas":[{"label":"Gum Tree","brief":"Warm","prompt":"A gum tree in warm light"}]}`
+	for name, c := range map[string]struct {
+		model string
+		out   bool
+		cloud int32
+		asked bool
+	}{
+		"cloud":    {"cloud/text", false, 1, false},
+		"no cloud": {"", false, 0, true},
+		"out":      {"cloud/text", true, 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a := tasteStore(t)
+			a.Access = store.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+			cold, asked := radiancefake.Counted(radiancefake.Cold(50*time.Millisecond, 10*time.Millisecond))
+			upstream := httptest.NewServer(cold)
+			t.Cleanup(upstream.Close)
+			s.Radiance = radiance.New(upstream.URL, "")
+			var clouds atomic.Int32
+			s.Assistant = &radiance.Assistant{Model: c.model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+				clouds.Add(1)
+				if c.out {
+					return "", &radiance.HTTPError{Status: 503}
+				}
+				return ideas, nil
+			}}
+			// The fake's own reply holds no ideas, so only the cloud's is usable.
+			if _, err := s.prompts(t.Context(), a, promptsForm{Model: radiancefake.ChatModel}); (err == nil) == c.asked {
+				t.Errorf("answered with %v", err)
+			}
+			if clouds.Load() != c.cloud || (asked.Load() > 0) != c.asked {
+				t.Errorf("the cloud was asked %d times and Radiance %d", clouds.Load(), asked.Load())
+			}
+		})
 	}
 }

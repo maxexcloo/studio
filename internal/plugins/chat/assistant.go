@@ -468,10 +468,14 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	return draft, err
 }
 
-// assistantModel is the text model the assistant writes with, unless it failed to load.
+// assistantModel is the text model the assistant writes with, unless it failed to load and the cloud
+// can't write instead (spare).
 func (s *service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
 	writer, err := s.model(ctx, a, id)
-	if err == nil && writer.State == "failed" {
+	if err != nil || writer.State != "failed" {
+		return writer, err
+	}
+	if other, _ := s.spare(s.named(ctx, a, id), a, writer); other.ID == "" {
 		err = fmt.Errorf("%w: %s failed to load", errModel, s.modelName(ctx, writer.ID))
 	}
 	return writer, err
@@ -538,7 +542,7 @@ func menuText(text string, limit int) string {
 }
 
 func (s *service) write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
-	return s.reply(ctx, a, radiance.Model{ID: model}, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
+	return s.reply(ctx, a, s.card(ctx, a, model), []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
 }
 
 type keptKey struct{}
@@ -639,7 +643,7 @@ func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 	case radiance.InBackground(ctx):
 		limit = 0
 	}
-	reply, err := radiance.Begin(radiance.Fit(ctx, m), limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
+	reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
 		return s.chat(ctx, m.ID, messages, nil, nil)
 	})
 	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
@@ -648,14 +652,20 @@ func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 	return reply.Content, err
 }
 
+// card is the chat model id, or only its ID where the account isn't granted it: a fallback model
+// still writes, unfitted.
+func (s *service) card(ctx context.Context, a store.Account, id string) radiance.Model {
+	m, err := s.model(ctx, a, id)
+	if err != nil {
+		return radiance.Model{ID: id}
+	}
+	return m
+}
+
 // writeAs has the chat model id answer a writer's messages in a JSON object, read into T and
 // checked by check (radiance.Write).
 func writeAs[T any](ctx context.Context, s *service, a store.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
-	// A fallback model the account isn't granted still writes, unfitted.
-	m, err := s.model(ctx, a, id)
-	if err != nil {
-		m = radiance.Model{ID: id}
-	}
+	m := s.card(ctx, a, id)
 	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.reply(ctx, a, m, messages)
 	}, check)
