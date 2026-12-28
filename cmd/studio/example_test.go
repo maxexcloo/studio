@@ -1,6 +1,11 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"flag"
 	"maps"
 	"os"
@@ -104,6 +109,15 @@ func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
 	for _, match := range regexp.MustCompile(`-env: (\w+)`).FindAllStringSubmatch(example, -1) {
 		t.Setenv(match[1], strings.Repeat("k", 32))
 	}
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUDIO_PUSH_APNS_KEY", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
 	example = regexp.MustCompile(`(?m)^# ?`).ReplaceAllString(example, "")
 	_, example, _ = strings.Cut(example, "\nplugins:\n")
 	example = "models:\n  embedding: embedding-model\nplugins:\n" + example

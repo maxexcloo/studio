@@ -1,6 +1,7 @@
 /** Words a key spells differently from its label. */
 const WORDS: Record<string, string> = {
   api: "API",
+  apns: "APNs",
   by: "by",
   dir: "Directory",
   dirs: "Directories",

@@ -242,6 +242,17 @@ Reads Reddit through a [Redlib](https://github.com/redlib-org/redlib) instance w
 | `plugins.reddit.redlib-link-url`    | `reddit.com` | Yes | Optional base URL used when opening external post links.          |
 | `plugins.reddit.blocked-subreddits` | —            | Yes | Subreddits hidden from listings, suggestions and imports for all. |
 
+### Push (`plugins.push`)
+
+Browsers need no settings. The Apple keys below notify the native iPhone, iPad and Mac app, and must belong to the team that signs it; without them the app offers no notifications. Set the key's ID and team before the key itself, as Studio won't start with a key that lacks either.
+
+| Setting                     | Default                | App | Purpose                                                                    |
+| --------------------------- | ---------------------- | --- | -------------------------------------------------------------------------- |
+| `plugins.push.enabled`      | `true`                 | Yes | Enable notifications.                                                      |
+| `plugins.push.apns-key-env` | `STUDIO_PUSH_APNS_KEY` | No  | Optional environment variable holding the contents of the Apple `.p8` key. |
+| `plugins.push.apns-key-id`  | —                      | Yes | The key's ID; required with the key.                                       |
+| `plugins.push.apns-team-id` | —                      | Yes | The Apple team's ID; required with the key.                                |
+
 ### Shares (`plugins.shares`)
 
 | Setting                          | Default                     | App | Purpose                                                                                                 |
@@ -271,6 +282,7 @@ While an enabled plugin's required key variable is unset, Studio starts with tha
 | `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | `plugins.cloud.chat.metrics-token-env`        | Bifrost gateway metrics token                                  |
 | `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | `plugins.cloud.grok-usage.management-key-env` | Cloud gateway management API key                               |
 | `STUDIO_MCP_SIGNING_KEY`                 | `plugins.mcp.signing-key-env`                 | At least 32 random bytes (`openssl rand -hex 32`)              |
+| `STUDIO_PUSH_APNS_KEY`                   | `plugins.push.apns-key-env`                   | Contents of an Apple push key (`.p8`)                          |
 | `STUDIO_SHARES_SIGNING_KEY`              | `plugins.shares.signing-key-env`              | At least 32 random bytes (`openssl rand -hex 32`)              |
 | `STUDIO_ADMIN_PASSWORD`                  | —                                             | Password for `studio create-admin` (otherwise read from stdin) |
 | `STUDIO_POLL_INTERVAL`                   | —                                             | Optional Go duration for Radiance job polling (default `1s`)   |

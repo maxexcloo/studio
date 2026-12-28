@@ -31,9 +31,8 @@ var ErrInput error = plugin.InputError("Provide a device ID, label and valid bro
 
 func (in SubscribeRequest) Record() (Subscription, error) {
 	s := in.Subscription
-	label := strings.TrimSpace(in.Label)
-	if !ValidDeviceID(in.DeviceID) || label == "" || utf8.RuneCountInString(label) > 80 ||
-		len(s.Endpoint) > 4096 || !validEndpoint(s.Endpoint) {
+	label, ok := deviceLabel(in.DeviceID, in.Label)
+	if !ok || len(s.Endpoint) > 4096 || !validEndpoint(s.Endpoint) {
 		return Subscription{}, ErrInput
 	}
 	auth, err := decodeKey(s.Keys.Auth)
@@ -49,6 +48,12 @@ func (in SubscribeRequest) Record() (Subscription, error) {
 	}
 	return Subscription{ID: in.DeviceID, Label: label, Endpoint: s.Endpoint,
 		Auth: base64.RawURLEncoding.EncodeToString(auth), P256DH: base64.RawURLEncoding.EncodeToString(key)}, nil
+}
+
+// deviceLabel is a device's name as Settings lists it, and whether it and the device's ID are valid.
+func deviceLabel(id, label string) (string, bool) {
+	label = strings.TrimSpace(label)
+	return label, ValidDeviceID(id) && label != "" && utf8.RuneCountInString(label) <= 80
 }
 
 func ValidDeviceID(id string) bool {
