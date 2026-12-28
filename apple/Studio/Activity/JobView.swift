@@ -122,7 +122,7 @@ private struct Recovery: View {
 
   var body: some View {
     if job.retryable {
-      if job.outOfMemory, job.requestSummary?.size != nil {
+      if job.errorCode == "memory", job.requestSummary?.size != nil {
         Button("Retry Smaller", systemImage: "arrow.down.right.and.arrow.up.left") { session.queue.retrySmaller(job.id) }
           .labelStyle(.titleAndIcon)
       }

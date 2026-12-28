@@ -25,7 +25,7 @@ struct QueueRun: Identifiable, Equatable {
   let total: Int
   /// Its jobs' IDs in the order they came, finished ones too.
   let order: [Int]
-  /// Runs one request on different models.
+  /// Asked for one request on different models; a job that switched after a failure compares nothing.
   let comparison: Bool
   /// Its jobs were asked for different things, so its heading can't name what it makes.
   let varied: Bool
@@ -103,7 +103,7 @@ struct QueueSection: Identifiable, Equatable {
             let total = max(shown.count, here + (state?.done[String(group)] ?? 0))
             return QueueRun(
               id: "\(part.rawValue) \(group)", group: group, jobs: runs[group] ?? [], done: total - here, total: total,
-              order: shown.keys.sorted(), comparison: Set(shown.values.map(\.model)).count > 1,
+              order: shown.keys.sorted(), comparison: Set(shown.values.filter { $0.fallback?.isEmpty != false }.map(\.model)).count > 1,
               varied: Set(shown.values.map(\.shortTitle)).count > 1, held: state?.heldGroups.contains(group) == true,
               heldModels: part == .waiting ? state?.heldModels.filter { $0.group == group } ?? [] : [])
           })
@@ -189,53 +189,10 @@ nonisolated extension StoreJob: Failing {}
 nonisolated extension CompareVariant: Failing {}
 
 nonisolated extension Failing {
-  /// Whether it failed for want of memory, which a smaller size may fit.
-  var outOfMemory: Bool { has(#"out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b"#) }
-
-  private func has(_ pattern: String) -> Bool {
-    error?.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-  }
-
-  /// Why it failed, without the provider's own words.
+  /// Why it failed, in the words Studio gives.
   var reason: String {
-    let what = kind == "video" ? "video" : kind == "audio" ? "clip" : "image"
-    guard error?.isEmpty == false else { return "Couldn't make this \(what)." }
-    if has("moderat|policy|safety|nsfw|inappropriate|violat|content.*(block|filter|reject)|blocked by") { return "Blocked by content moderation." }
-    if has("quota|billing|credit|rate limit|too many requests|daily limit|usage limit|429|402") { return "Usage limit reached. Try again later." }
-    // Radiance names what it refuses first ("loras: …", "size: …").
-    if has("no local adapter named") { return "A LoRA in this request isn't installed." }
-    if has(#"adapters' modules|\blora\b.*\b(fit|match|compatib|rank|shape)"#) { return "A LoRA in this request is made for another model." }
-    if has("not supported on this machine") { return "This model can't run on this machine. Try another model." }
-    if has("not a size this model makes") { return "This model doesn't make that size. Try another size." }
-    for (name, words) in ["num_inference_steps": "step count", "guidance_scale": "guidance", "scheduler": "scheduler", "num_images": "count"]
-    where has(#"\b\#(name)\s*:"#) {
-      return "This model doesn't take that \(words)."
-    }
-    if has(#"no model\b.*served|unknown model|model\b.*not found|model\b.*not available"#) {
-      return "That model isn't available right now. Try another model."
-    }
-    if outOfMemory { return "Not enough memory right now. Try again shortly, or a smaller size." }
-    if has("too long to load|timed out|timeout|deadline|expired|reported nothing") {
-      return "Timed out before this \(what) finished. Try again or switch models."
-    }
-    if has("restarting|shutting down|stopping the model") { return "The model is restarting. Try again shortly." }
-    if has("is busy|overloaded") { return "The generator is busy right now. Try again shortly." }
-    if has("stopped waiting") { return "Stopped waiting to start this \(what). Try again." }
-    if has("status cancell?ed|cloud video cancell?ed|was cancelled|was stopped|canceled") { return "Stopped before this \(what) finished." }
-    if has("502|503|504|gateway|unavailable|offline|unreachable|could not reach|connection|not serving|failed to load|could not be loaded") {
-      return "Generator is temporarily unavailable. Try again shortly."
-    }
-    if has("access the media file|process the media file") { return "Couldn't read or process the source file for this \(what)." }
-    if has(#"\blora\b"#), has("fit|match|compatib|rank|shape|unsupported|invalid") { return "A LoRA doesn't fit this model." }
-    if has(
-      "invalid|unsupported|check its settings|too long|too large|too small|aspect|duration|dimensions|resolution|reference|prompt.*empty|missing.*prompt|bad request"
-    ) {
-      return "Prompt, size, reference or length isn't supported for this \(what)."
-    }
-    if has(#"status failed|status error|cloud video (failed|error)|internal error|\b500\b|returned an error|could not complete"#) {
-      return "The service failed to finish this \(what). Try again or switch models."
-    }
-    return "Couldn't make this \(what)."
+    if let error, !error.isEmpty { return error }
+    return "Couldn't make this \(kind == "video" ? "video" : kind == "audio" ? "clip" : "image")."
   }
 }
 
