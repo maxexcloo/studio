@@ -134,7 +134,7 @@ struct ClipControls: View {
   let motion: StackMotion
 
   var body: some View {
-    VStack(alignment: .trailing, spacing: 10) {
+    VStack(alignment: .trailing, spacing: 8) {
       GlassEffectContainer(spacing: 8) {
         HStack(spacing: 8) {
           Button(ClipSound.shared.muted ? "Unmute" : "Mute", systemImage: ClipSound.shared.muted ? "speaker.slash.fill" : "speaker.wave.2.fill") {

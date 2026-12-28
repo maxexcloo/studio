@@ -42,9 +42,9 @@ private struct ReviewScreen: View {
     VStack(spacing: 0) {
       cards
       if let top {
-        ItemBar(item: top, actions: [.edit, .animate, .recreate, .upscale, .collect, .share]).padding(.horizontal, 12).padding(.top, 10)
+        ItemBar(item: top, actions: [.edit, .animate, .recreate, .upscale, .collect, .share]).padding(.horizontal, 16).padding(.top, 8)
       }
-      verdicts.padding(.vertical, 10)
+      verdicts.padding(.vertical, 8)
     }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { stage = $0 }
     .navigationTitle(deck.query.view == .all ? "Review" : "Review \(deck.query.view.title)")
@@ -102,7 +102,7 @@ private struct ReviewScreen: View {
     .overlay { if top == nil { empty } }
     .overlay(alignment: .bottom) { if let clip = top.flatMap({ clips[$0.id] }) { ClipControls(clip: clip, motion: motion) } }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 16)
     .frame(maxWidth: 1100)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("review")
@@ -129,17 +129,14 @@ private struct ReviewScreen: View {
   }
 
   private var verdicts: some View {
-    GlassEffectContainer(spacing: 10) {
-      HStack(spacing: 10) {
-        Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-          .buttonStyle(BarButton())
-          .disabled(!deck.canUndo)
-          .help("Undo (Z)")
-          .padding(.trailing, 14)
-        verdict("Dislike", "hand.thumbsdown", .dislike, .red, "Dislike (D)")
-        verdict("Like", "hand.thumbsup", .like, .green, "Like (F)")
-        verdict("Skip", "arrow.right", .accept, .orange, "Skip (A)")
-      }
+    BarRow {
+      Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+        .buttonStyle(BarButton())
+        .disabled(!deck.canUndo)
+        .help("Undo (Z)")
+      verdict("Dislike", "hand.thumbsdown", .dislike, .red, "Dislike (D)")
+      verdict("Like", "hand.thumbsup", .like, .green, "Like (F)")
+      verdict("Skip", "arrow.right", .accept, .orange, "Skip (A)")
     }
     .accessibilityElement(children: .contain)
   }

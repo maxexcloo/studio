@@ -20,28 +20,25 @@ struct DeckBar: View {
   private var idle: Bool { entry == nil || (held && original == nil) }
 
   var body: some View {
-    VStack(spacing: 14) {
+    VStack(spacing: 4) {
       DeckTools(entry: entry, item: item, original: original != nil, held: held, judge: judge, create: create)
       // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
-      GlassEffectContainer(spacing: 10) {
-        HStack(spacing: 10) {
-          Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-            .buttonStyle(BarButton())
-            .disabled(!session.dream.deck.canUndo)
-            .help("Undo (Z)")
-            .padding(.trailing, 14)
-          dislike
-          Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
-            original == nil ? judge(.like, nil) : rate(.star)
-          }
-          .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
-          .disabled(idle)
-          .help("Like (F)")
-          Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
-            .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
-            .disabled(idle || original != nil)
-            .help("Accept (A)")
+      BarRow {
+        Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+          .buttonStyle(BarButton())
+          .disabled(!session.dream.deck.canUndo)
+          .help("Undo (Z)")
+        dislike
+        Button("Like", systemImage: likes ? "hand.thumbsup.fill" : "hand.thumbsup") {
+          original == nil ? judge(.like, nil) : rate(.star)
         }
+        .buttonStyle(BarButton(light: .like, motion: motion, color: .green, on: likes))
+        .disabled(idle)
+        .help("Like (F)")
+        Button("Accept", systemImage: "checkmark") { judge(.accept, nil) }
+          .buttonStyle(BarButton(light: .accept, motion: motion, color: .orange))
+          .disabled(idle || original != nil)
+          .help("Accept (A)")
       }
       #if os(iOS)
         // With Create beside a narrow deck, Activity floats over the corner.
@@ -93,7 +90,6 @@ private struct DeckTools: View {
 
   var body: some View {
     SlidingRow { row }
-    .frame(minHeight: 34)
     .opacity(item == nil ? 0 : 1)
     .disabled(item == nil)
     .accessibilityHidden(item == nil)
@@ -121,12 +117,9 @@ private struct DeckTools: View {
       }
       Button("Report…", systemImage: "flag") { if let item { router.sheet = .report(item.id) } }
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .font(.subheadline)
-    .tint(.primary)
+    .buttonStyle(PillButton())
     .fixedSize()
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 16)
   }
 }
 
@@ -140,6 +133,8 @@ private struct SlidingRow<Row: View>: View {
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       .fixedSize(horizontal: false, vertical: true)
+      // Past this, large words would leave the card no room.
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
       .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
   }
 }
@@ -167,6 +162,23 @@ struct PillButton: ButtonStyle {
   }
 }
 
+/// The verdicts, as wide as each other, across a phone and clear of Create in an iPad's corner.
+struct BarRow<Buttons: View>: View {
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var widest: Double { sizeClass == .compact ? 376 : 296 }
+  #else
+    private let widest = 296.0
+  #endif
+  @ViewBuilder let buttons: Buttons
+
+  var body: some View {
+    GlassEffectContainer(spacing: 8) { HStack(spacing: 8) { buttons } }
+      .frame(maxWidth: widest)
+      .padding(.horizontal, 16)
+  }
+}
+
 /// A glass button, its name under its symbol, which lights as a card is pulled toward its verdict.
 struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
@@ -180,7 +192,7 @@ struct BarButton: ButtonStyle {
       .labelStyle(Stacked())
       .foregroundStyle(on ? AnyShapeStyle(color) : AnyShapeStyle(.primary))
       .opacity(enabled ? 1 : 0.35)
-      .frame(width: 72, height: 58)
+      .frame(maxWidth: .infinity).frame(height: 56)
       .background { if let light, let motion { PullLight(motion: motion, verdict: light, color: color) } }
       .contentShape(.capsule)
       .glassEffect(.regular.interactive(enabled), in: .capsule)
@@ -189,9 +201,9 @@ struct BarButton: ButtonStyle {
 
   private struct Stacked: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-      VStack(spacing: 3) {
+      VStack(spacing: 4) {
         configuration.icon.font(.title3.weight(.medium)).frame(height: 24)
-        configuration.title.font(.caption2.weight(.medium)).lineLimit(1)
+        configuration.title.font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
       }
     }
   }
@@ -304,24 +316,24 @@ struct AvoidBanner: View {
 
   var body: some View {
     if dream.tastes, let ask = suggested {
-      let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+      let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
       row {
         Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.").font(.subheadline)
-          .lineLimit(type.isAccessibilitySize ? nil : 2)
+          .lineLimit(type.isAccessibilitySize ? nil : 3)
           .frame(maxWidth: .infinity, alignment: .leading)
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           Button("Dismiss") { withAnimation(calm ? nil : .default) { dream.dismiss(ask) } }
           Button("Confirm") {
             withAnimation(calm ? nil : .default) { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
           }
-          .buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
+        .buttonStyle(PillButton())
         .fixedSize()
       }
-      .controlSize(.small)
-      .padding(.horizontal, 20)
-      .padding(.top, 8)
+      .padding(.horizontal, 16)
+      .padding(.bottom, 8)
       .frame(maxWidth: 1100)
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
   }
 

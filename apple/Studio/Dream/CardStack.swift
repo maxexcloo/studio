@@ -250,8 +250,8 @@ private struct Stamp: View {
       Text(text)
         .font(.largeTitle.weight(.heavy))
         .foregroundStyle(.white)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
         .background(color.gradient, in: .capsule)
         .opacity(min(1, (distance - 20) / 70))
     }
