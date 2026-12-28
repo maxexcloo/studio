@@ -70,6 +70,8 @@ export type HostState = {
   places: string[];
   stack: string[];
   title: string;
+  /** A line under the title, such as a comparison's counts. */
+  subtitle?: string;
   /** The menu its title opens, such as Settings' sections. */
   titleMenu?: string;
   items: HostItem[];
@@ -80,6 +82,8 @@ export type HostState = {
   cover: "" | "sheet" | "viewer";
   /** Whether the tab bar shows. */
   tabs: boolean;
+  /** How much of the page's foot a message box or a bar takes, which a notice stands over. */
+  foot?: number;
 };
 /** What the web sends, by name, and what the app answers. */
 export type HostMessages = {
@@ -92,5 +96,7 @@ export type HostMessages = {
   /** A finger on something with a menu. */
   touch: [{ rect: HostRect; radius: number }, void];
   ask: [{ title: string; message: string; action: string; danger: boolean }, boolean];
-  notice: [{ id: string; message: string; kind: string; action?: string; seconds?: number }, void];
+  notice: [{ id: string; message: string; kind: string; action?: string }, void];
+  /** Whether the server is answering. */
+  connection: [{ status: "live" | "reconnecting" | "offline" }, void];
 };

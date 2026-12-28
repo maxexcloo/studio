@@ -5,6 +5,7 @@ import { leave } from "../../lib/back";
 import type { HostItem, HostState } from "../../lib/host";
 import { cover, hostChanged, iconIn, onHostChanged, tell } from "../../lib/host-bars";
 import { desktop, wide } from "../../lib/viewport";
+import { connection } from "../../queries/events";
 import { useMe } from "../../queries/settings";
 import { theme } from "../../theme/presets";
 import { heldRows, loadSymbols, menus, symbolIn } from "../../ui/host-menu";
@@ -80,6 +81,15 @@ const bars = (kind: string, within: ParentNode = document) =>
     (el) => !el.closest(".boxed, .popover") && shows(el),
   );
 
+/** How much of the page's foot a message box or a bar takes, which a notice stands over. */
+const foot = () => {
+  const over = all("[data-popup-anchor], [role=toolbar]")
+    .filter((el) => shows(el) && !el.closest("[inert]"))
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.bottom > innerHeight - 160 && r.top > innerHeight / 2);
+  return Math.round(Math.max(0, ...over.map((r) => innerHeight - r.top)));
+};
+
 /**
  * Says where Studio is to Studio Web, the native app around it, and answers it: the tabs, the bar's
  * title and controls and what covers them all come from the controls already on the page.
@@ -95,11 +105,15 @@ export function HostShell() {
   let last = "";
   let was = "";
 
-  const place = () => (browsing() ? "browse" : kindAt(`/${page()}`) ? "gallery" : page());
+  const tabs = () => ["gallery", ...pages().filter((p) => !kindAt(`/${p}`))];
+  // A phone's tabs have room for five with Create, so there Browse may open over the page instead.
+  const browseTab = () => desktop() || tabs().length < 4;
+  const place = () =>
+    browsing() && browseTab() ? "browse" : kindAt(`/${page()}`) ? "gallery" : page();
   const stack = () => {
     const [, name, id] = pagePlace().split("/");
     const out: string[] = [];
-    if (browsing()) return out;
+    if (browsing()) return browseTab() ? out : ["browse"];
     if (!wide() && (name === "chat" || name === "iterate") && id) out.push(`${name}/${id}`);
     const [layer] = LAYERS.exec(location.pathname) ?? [];
     if (layer) {
@@ -116,12 +130,15 @@ export function HostShell() {
     const levels = stack();
     const items: HostItem[] = [];
     let title = "",
+      subtitle: string | undefined,
       titleMenu: string | undefined,
       search: HostState["search"];
     for (const bar of bars("top", scope)) {
       const named = bar.querySelector<HTMLElement>("[data-host=title]");
       if (named) {
         title ||= words(named);
+        const beneath = named.nextElementSibling;
+        if (beneath?.matches("p")) subtitle ??= words(beneath) || undefined;
         titleMenu ??= named.querySelector<HTMLElement>("[data-host-menu]")?.dataset.hostMenu;
       }
       for (const el of all(CONTROLS, bar)) {
@@ -138,13 +155,13 @@ export function HostShell() {
     let segments: HostState["segments"];
     if (shell) {
       for (const el of all("[data-activity], [aria-label=Account]", shell)) items.push(read(el));
-      const tabs = all("[data-host=segments] :is(a, button)", shell).filter(
-        (el) => here === "browse" || kindAt(`/${el.dataset.page}`),
+      const kinds = all("[data-host=segments] :is(a, button)", shell).filter(
+        (el) => browsing() || kindAt(`/${el.dataset.page}`),
       );
-      if (!levels.length && (here === "browse" || here === "gallery") && tabs.length > 1)
+      if ((browsing() || (!levels.length && here === "gallery")) && kinds.length > 1)
         segments = {
-          value: tabs.filter((el) => el.ariaCurrent).map(idOf)[0] ?? "",
-          options: tabs.map((el) => ({ id: idOf(el), label: el.ariaLabel!, symbol: symbolIn(el) })),
+          value: kinds.filter((el) => el.ariaCurrent).map(idOf)[0] ?? "",
+          options: kinds.map((el) => ({ id: idOf(el), label: el.ariaLabel!, symbol: symbolIn(el) })),
         };
     }
     const viewer =
@@ -153,13 +170,10 @@ export function HostShell() {
     const dream = document.querySelector("[data-page=dream] [data-count]")?.textContent;
     const state: HostState = {
       place: here,
-      places: [
-        "gallery",
-        ...pages().filter((p) => !kindAt(`/${p}`)),
-        ...(browse().length ? ["browse"] : []),
-      ],
+      places: [...tabs(), ...(browse().length && browseTab() ? ["browse"] : [])],
       stack: levels,
       title,
+      subtitle,
       titleMenu,
       items,
       search,
@@ -167,6 +181,7 @@ export function HostShell() {
       badges: dream ? { dream: Number.parseInt(dream, 10) } : {},
       cover: viewer ? "viewer" : cover(),
       tabs: !levels.length,
+      foot: foot() || undefined,
     };
     const text = JSON.stringify(state);
     if (text === last) return;
@@ -204,6 +219,8 @@ export function HostShell() {
     requestAnimationFrame(() => requestAnimationFrame(() => void tell("ready", {})));
   });
 
+  createEffect(connection, (status) => void tell("connection", { status }));
+
   let shown: string | undefined;
   createEffect(notice, (n) => {
     if (!n) {
@@ -212,6 +229,7 @@ export function HostShell() {
     }
     shown = String(n.id);
     void tell("notice", { id: shown, message: n.message, kind: n.kind, action: n.action?.label });
+    hostChanged();
     if (!Number.isFinite(n.duration)) return;
     const timer = setTimeout(() => toast.dismiss(n.id), n.duration);
     return () => clearTimeout(timer);
@@ -287,6 +305,7 @@ export function HostShell() {
     },
     open: go,
     back: () => {
+      if (browsing()) return void setBrowsing(undefined);
       const back = top().querySelector<HTMLElement>("[data-host=back]");
       const button = back?.matches("button") ? back : back?.querySelector("button");
       if (button) button.click();

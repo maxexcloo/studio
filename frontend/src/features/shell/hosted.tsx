@@ -10,7 +10,7 @@ import { tell } from "../../lib/host-bars";
 import { desktop } from "../../lib/viewport";
 import { type ConfirmProps, WebConfirm } from "../../ui/confirm";
 import type { ContextMenuProps } from "../../ui/context-menu";
-import { openHostMenu, takeHeld, touchHeld, useHostMenu } from "../../ui/host-menu";
+import { loadSymbols, openHostMenu, takeHeld, touchHeld, useHostMenu } from "../../ui/host-menu";
 import { Icon } from "../../ui/icon";
 import { ItemButtons, type MenuProps } from "../../ui/menu";
 import { loneAction } from "../../ui/menu-items";
@@ -18,6 +18,9 @@ import { named, type SelectProps, TRIGGER } from "../../ui/select";
 
 export { drew, hostBar, useHostCover } from "../../lib/host-bars";
 export { HostShell } from "./host-shell";
+
+// Asked for with this, so the first bars needn't wait for them after.
+void loadSymbols();
 
 /** Whether the app slides screens in and away itself. */
 export const slides = () => !desktop();

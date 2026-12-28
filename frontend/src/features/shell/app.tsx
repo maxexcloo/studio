@@ -286,8 +286,8 @@ function Shell(props: { children: JSX.Element }) {
         <ShortcutsSheet />
         <InstallSheet />
         <Browser />
-        {host && <host.HostShell />}
       </Loading>
+      {host && <host.HostShell />}
     </>
   );
 }
