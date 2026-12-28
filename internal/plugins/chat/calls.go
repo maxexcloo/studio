@@ -138,6 +138,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 				DryRun bool `json:"dry_run"`
 			}
 			_ = json.Unmarshal(given, &own)
+			args = sharing(args, own.Scenes, asked)
 			var earlier []radiance.ChatCall
 			for _, m := range records {
 				earlier = append(earlier, m.Calls...)

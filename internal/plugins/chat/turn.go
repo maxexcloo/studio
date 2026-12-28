@@ -1374,6 +1374,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						s.preloadGenerateModel(ctx, a, args)
 					}
 					before, request := askedBefore(records[:prior], reply.Calls[:i])
+					args = sharing(args, own.Scenes, request)
 					cut := queuedBeforeCut(records)
 					check := promptCheck{before: before, request: request, repeat: own.Repeat}
 					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(generatePrompts(string(args))) > 1 && check.flawed(c, string(args))) {
@@ -1475,7 +1476,8 @@ func askedBefore(records []Message, calls []radiance.ChatCall) (before []string,
 	calls = slices.Clone(calls)
 	for _, m := range records {
 		calls = append(calls, m.Calls...)
-		if m.Role == "user" && m.Content != "" {
+		// Pictures a tool returned, which have no ID, come with words that aren't the person's.
+		if m.Role == "user" && m.ID != 0 && m.Content != "" {
 			request = m.Content
 		}
 	}

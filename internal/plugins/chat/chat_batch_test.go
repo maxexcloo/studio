@@ -435,13 +435,25 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 	}
 }
 
-// A scene's writer is offered no place or activity where the request names its own, and a few to
-// choose from where it doesn't.
-func TestChatDrawsOnlyWhatARequestLeavesOpen(t *testing.T) {
+// What the plan and each writer are sent for a request: drawn places and activities only where they suit
+// it, always as hints, and otherwise word to name what does.
+func TestChatOffersOnlyChoicesThatSuitARequest(t *testing.T) {
 	t.Parallel()
-	const spot, moment = "place: one particular spot in the place asked for; ", "; activity: one particular moment of the activity asked for; "
-	for request, own := range map[string]struct{ place, activity bool }{
-		"People at work": {activity: true}, "Portraits on a beach": {place: true}, "Portraits of sailors": {},
+	const hint = "is only a hint: use it only where what is asked for would really happen"
+	const spot, where, moment = "one particular spot in the place asked for", "a particular one where what is asked for really happens", "one particular moment of what is asked for"
+	for request, test := range map[string]struct {
+		scenes int
+		// place and activity are what a writer is told where none is offered.
+		place, activity string
+	}{
+		"Six different people at work":              {6, where, moment},
+		"Someone cooking":                           {4, where, moment},
+		"Friends playing sport":                     {4, where, moment},
+		"Portraits on a beach":                      {4, spot, ""},
+		"Dogs":                                      {6, where, moment},
+		"A football match":                          {1, where, moment},
+		"A portrait of a person":                    {4, "", ""},
+		"A person, as a black and white photograph": {1, "", ""},
 	} {
 		t.Run(request, func(t *testing.T) {
 			t.Parallel()
@@ -452,7 +464,7 @@ func TestChatDrawsOnlyWhatARequestLeavesOpen(t *testing.T) {
 						st.text("Queued.")
 						return
 					}
-					st.call("one", generateArgs(map[string]any{"prompt": request, "scenes": 3}))
+					st.call("one", generateArgs(map[string]any{"prompt": request, "scenes": test.scenes}))
 					st.end()
 				},
 			}
@@ -460,15 +472,70 @@ func TestChatDrawsOnlyWhatARequestLeavesOpen(t *testing.T) {
 			settled(t, f, ask(t, f))
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if len(s.drawn) != 3 {
-				t.Fatalf("the scenes drawn: %q", s.drawn)
+			if len(s.drawn) != test.scenes || len(s.planned) != min(1, test.scenes-1) {
+				t.Fatalf("planned %d times, drew %q", len(s.planned), s.drawn)
 			}
-			for _, line := range s.drawn {
-				place, rest, _ := strings.Cut(line, "; activity: ")
+			for _, system := range s.planned {
+				if !strings.Contains(system, hint) || !strings.Contains(system, "Set each where that really happens.") ||
+					strings.Contains(system, "place: ") != (test.place == "") || strings.Contains(system, "activity: ") != (test.activity == "") {
+					t.Errorf("the plan was asked with %s", system)
+				}
+			}
+			for i, line := range s.drawn {
+				if !strings.Contains(s.written[i][0].Content, hint) {
+					t.Errorf("a writer was instructed %s", s.written[i][0].Content)
+				}
+				place, rest, _ := strings.Cut(strings.TrimPrefix(line, "place: "), "; activity: ")
 				activity, _, _ := strings.Cut(rest, "; lighting: ")
-				if strings.HasPrefix(line, spot) != own.place || strings.Contains(line, moment) != own.activity ||
-					strings.Contains(place, ", or ") == own.place || strings.Contains(activity, ", or ") == own.activity {
-					t.Errorf("the writer was told %q", line)
+				for _, part := range []struct{ got, own string }{{place, test.place}, {activity, test.activity}} {
+					if part.own != "" && part.got != part.own || part.own == "" && strings.Count(part.got, ", or ") != 2 {
+						t.Errorf("the writer was told %q", line)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A call for scenes that leaves its prompt out or empty is written from the person's own latest message,
+// not from the words beside a tool's results; one that gives its prompt keeps it.
+func TestChatTakesThePersonsWordsWhereScenesHaveNoPrompt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		call map[string]any
+		want string
+	}{
+		"empty": {map[string]any{"prompt": "", "scenes": 2}, "Dogs at the lake"},
+		"blank": {map[string]any{"prompt": " ", "prompts": []string{""}, "scenes": 1}, "Dogs at the lake"},
+		"none":  {map[string]any{"scenes": 1}, "Dogs at the lake"},
+		"given": {map[string]any{"prompt": "Cats", "scenes": 1}, "Cats"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{
+				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				reply: func(round int, _ []said, st *stream) {
+					if round != 1 {
+						st.text("Done.")
+						return
+					}
+					st.call("one", generateArgs(test.call))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			path := ask(t, f)
+			settled(t, f, path)
+			apitest.Request(t, f, "POST", path+"/messages", `{"content":"Dogs at the lake"}`, nil, 202).Body.Close()
+			settled(t, f, path)
+			if got := jobsOf(t, f); len(got) != test.call["scenes"] {
+				t.Fatalf("queued %+v", got)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			for _, sent := range s.written {
+				if !strings.HasPrefix(sent[1].Content, "What the person asks for, all of which the prompt keeps: "+test.want+"\n") {
+					t.Errorf("a writer was asked %q", sent[1].Content)
 				}
 			}
 		})
@@ -541,7 +608,7 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
 			}
 			for _, system := range s.planned {
-				if !strings.Contains(system, "\n1. place: ") || strings.Contains(system, "activity: ") || !strings.Contains(system, "; lighting: ") || !strings.Contains(system, "Glassblower at Noon") {
+				if !strings.Contains(system, "\n1. lighting: ") || !strings.Contains(system, "Glassblower at Noon") {
 					t.Errorf("the plan was asked with %s", system)
 				}
 			}

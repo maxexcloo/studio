@@ -95,19 +95,27 @@ func varietyAxes(variety string) []prompts.Axis {
 // scenes draws a place and activity for each of n pictures, apart from the account's latest work
 // and what Taste avoids.
 func (s *service) scenes(ctx context.Context, account int64, rng *rand.Rand, n int) ([]prompts.Scene, error) {
+	recent, avoid, err := s.keptApart(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	return prompts.Scenes(rng, n, recent, avoid), nil
+}
+
+// keptApart are the prompts of the account's latest work, and whether Taste avoids a choice, which
+// drawn places and activities keep apart from.
+func (s *service) keptApart(ctx context.Context, account int64) (recent []string, avoid func(string) bool, err error) {
 	var steering taste.Steering
-	var recent []string
-	var err error
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		if steering, err = s.Taste.Steering(ctx, account, "writing"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		recent, err = store.RecentPrompts(ctx, tx, account)
 		return err
 	})
-	return steering.Scenes(rng, n, recent), err
+	return recent, steering.Avoids(), err
 }
 
 // openScenes has a reply leave open scenes to Studio's writers, a call each with a drawn place,
