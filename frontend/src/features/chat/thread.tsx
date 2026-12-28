@@ -4,6 +4,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
+import { goingTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults, useShowVersion } from "../../queries/chat";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
@@ -58,6 +59,7 @@ export function Thread(props: { id: string }) {
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
     lastHeight = 0,
+    lastLeft = 0,
     changed = -Infinity;
   const toEnd = () => {
     if (!live()) return;
@@ -65,6 +67,7 @@ export function Thread(props: { id: string }) {
     s.scrollTop = s.scrollHeight;
     lastTop = s.scrollTop;
     lastHeight = s.clientHeight;
+    lastLeft = 0;
   };
   const markAway = () => {
     const s = scroller();
@@ -97,13 +100,22 @@ export function Thread(props: { id: string }) {
     // The very top of a short page is a jump to it, though its end is near too.
     if (left < 80 && (top || left < 1)) atEnd = true;
     // A card swapping its parts can shrink a short thread for a moment, which clamps it to its top;
-    // back at its size, it has no resize to follow, so the end is kept here.
-    else if (atEnd && !top && lastTop < s.clientHeight && performance.now() - changed < 100)
+    // back at its size, it has no resize to follow, so the end is kept here. A tap to the top, or a
+    // drag there, which passes through the places between, is the reader's own.
+    else if (
+      atEnd &&
+      !top &&
+      lastLeft < 1 &&
+      !goingTop(s) &&
+      lastTop < s.clientHeight &&
+      performance.now() - changed < 100
+    )
       return toEnd();
     // A box shrinking after a send grows the pane, which clamps its scroll up.
     else if (top < lastTop && s.clientHeight <= lastHeight) atEnd = false;
     lastTop = top;
     lastHeight = s.clientHeight;
+    lastLeft = left;
     markAway();
     seenUnread();
   };
