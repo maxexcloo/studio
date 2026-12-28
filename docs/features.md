@@ -49,7 +49,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 
 ## Find Ideas
 
-- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
+- **Suggestions:** the Animate, Edit and Recreate menus offer changes and motions tailored to the picture you are viewing, Animate's as six small scenes paced to its **Length**. **Refresh** asks for new ideas, and **Guide…** steers them in a direction you choose.
 - **Templates:** ready-made changes and motions (lighting, film looks, camera moves, poses) that administrators can edit or extend in Administration › Templates.
 - **Prompt Ideas:** with an empty prompt, AI Tools suggests prompts informed by your Taste profile.
 - **More Like This:** writes fresh variations of an item's prompt and runs them.

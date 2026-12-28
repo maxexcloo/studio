@@ -25,7 +25,7 @@ var jobSettings = map[string]jobSetting{
 	"dream-review": {tokens: 400},
 	"inspect":      {tokens: 400},
 	"motion":       {temperature: new(0.8), tokens: 3000},
-	"next-steps":   {temperature: new(0.9), tokens: 1500},
+	"next-steps":   {temperature: new(0.9), tokens: 2000},
 	"quality":      {tokens: 650},
 	"run-name":     {tokens: 300},
 	"storyboard":   {tokens: 500, each: 350, least: 2000},

@@ -40,7 +40,8 @@ func (s *service) tools() map[string]plugin.Tool {
 		"moodboard": {Title: "Moodboard", Call: s.moodboardTool, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
 			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
-		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
+		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, instead of a prompt; asking again brings others."}`, ""), Call: s.assistantTool("suggest")},
 		"chat_presets": {Title: "Chat Presets", Mutates: true, Asks: asksForEveryone, Call: s.presetsTool, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save","delete"],"description":"list presets, with one's whole instructions when named; save a new preset or changes to one, keeping what is left out; or delete one."},
 "name":{"type":"string","description":"The preset."},
@@ -139,6 +140,7 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 			References      []int64   `json:"references"`
 			Context         string    `json:"context"`
 			AddOns          *[]string `json:"add_ons"`
+			Animate         int64     `json:"animate"`
 		}
 		if err := plugin.Arguments(body, &args); err != nil {
 			return nil, err
@@ -146,6 +148,9 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 		model, err := s.writer(ctx, a, args.Model)
 		if err != nil {
 			return refused(nil, err)
+		}
+		if args.Animate > 0 {
+			return refused(s.assist(ctx, a, assistantInput{Action: "next-steps", Model: model, MediaID: args.Animate, Mode: actionAnimate}))
 		}
 		do := action
 		if do == "rewrite" && args.Issue != "" {
