@@ -24,7 +24,8 @@ import (
 
 func TestStudioStartsWithoutPluginsMissingTheirKeys(t *testing.T) {
 	t.Setenv("CIVITAI_API_TOKEN", "")
-	dir, server := t.TempDir(), loopbackServer(t)
+	dir := t.TempDir()
+	server, listener := loopbackServer(t)
 	path := filepath.Join(dir, "studio.yaml")
 	if err := os.WriteFile(path, fmt.Appendf(nil, `
 server: { host: 127.0.0.1, port: %d, public-url: "%s" }
@@ -63,7 +64,7 @@ plugins:
 
 	ctx, stop := context.WithCancel(t.Context())
 	exited := make(chan error, 1)
-	go func() { exited <- serve(ctx, cfg, store.Open, settings) }()
+	go func() { exited <- serve(ctx, cfg, store.Open, settings, listener) }()
 	defer func() {
 		stop()
 		if err := <-exited; err != nil {

@@ -386,9 +386,10 @@ test.describe("On iOS", () => {
     await expect(page).toHaveURL(/\/audio$/);
     await expect.poll(() => scrollY(page)).toBe(300);
     // It takes the window and its place in one frame, so it never flashes at another.
-    expect(
-      await page.evaluate(() => [...(window as never as { places: Set<number> }).places]),
-    ).toEqual([300]);
+    // Its first frame may be yet to come; a place noted never leaves the list.
+    await expect
+      .poll(() => page.evaluate(() => [...(window as never as { places: Set<number> }).places]))
+      .toEqual([300]);
   });
 });
 

@@ -10,9 +10,7 @@ import (
 )
 
 func TestUpstreamAnswersAnUnreachableRadiance424(t *testing.T) {
-	dead := httptest.NewServer(nil)
-	dead.Close()
-	_, err := radiance.New(dead.URL, "").Models(t.Context())
+	_, err := radiance.New("http://127.0.0.1:1", "").Models(t.Context())
 	w := httptest.NewRecorder()
 	Upstream(w, err)
 	if w.Code != http.StatusFailedDependency {

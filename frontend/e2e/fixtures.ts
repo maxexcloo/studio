@@ -42,6 +42,8 @@ export const test = base.extend<{ seeded: Seeded }>({
     });
     page.on("crash", () => errors.push("The page crashed"));
     await use(page);
+    // A request a spec was still answering as it ended is no failure.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     expect(errors, "uncaught page errors").toEqual([]);
   },
   seeded: async ({}, use) => use(JSON.parse(process.env.STUDIO_FIXTURES!) as Seeded),

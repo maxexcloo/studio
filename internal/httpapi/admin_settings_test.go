@@ -158,8 +158,8 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 		w.Write([]byte(`{"data":[]}`))
 	}))
 	defer radiance.Close()
-	dead := httptest.NewServer(nil)
-	dead.Close()
+	// Nothing listens on port 1, where a closed server's port may be another test's by now.
+	const dead = "http://127.0.0.1:1"
 	dir := t.TempDir()
 	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
@@ -177,7 +177,7 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	defer server.Close()
 	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
 
-	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead.URL+`"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead+`"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+radiance.URL+`"}`, nil, 200).Body.Close()
 }
 

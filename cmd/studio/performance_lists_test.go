@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -179,15 +180,17 @@ func TestStudioListLatency(t *testing.T) {
 	fake := httptest.NewServer(radiancefake.New())
 	defer fake.Close()
 	cfg := config.Config{
-		Server: loopbackServer(t), DataDir: dir, Auth: config.Auth{Mode: "single-user"},
+		DataDir: dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance:   config.Radiance{URL: fake.URL, APIKey: "fixture"},
 		Background: config.Background{MaxPerMinute: 12},
 		Plugins:    map[string]config.Plugin{"compare": {Enabled: true}},
 	}
 	run := func() func() {
+		var listener net.Listener
+		cfg.Server, listener = loopbackServer(t)
 		ctx, stop := context.WithCancel(t.Context())
 		exited := make(chan error, 1)
-		go func() { exited <- serve(ctx, cfg, store.Open, nil) }()
+		go func() { exited <- serve(ctx, cfg, store.Open, nil, listener) }()
 		startup, done := context.WithTimeout(ctx, 10*time.Second)
 		defer done()
 		if err := ready(startup, cfg.Server.Address()); err != nil {

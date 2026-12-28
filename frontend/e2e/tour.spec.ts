@@ -8,6 +8,7 @@ import {
   action,
   chooseView,
   openFilters,
+  pick,
   pluginsOff,
   queuedJob,
   searchGallery,
@@ -452,7 +453,9 @@ const SCREENS: Screen[] = [
     `character-${step.toLowerCase()}`,
     async (c) => {
       await viewer(c.page, `/images/${c.seeded.media[0]}`);
-      await viewerAction(c.page, "New Character…");
+      // Nobody is saved in the tour, so the row is New Character… itself.
+      await viewerAction(c.page, "More");
+      await pick(c.page, "New Character…");
       const wizard = dialog(c.page, "New Character");
       if (step !== "Start") {
         await button(wizard, "Next").click();
