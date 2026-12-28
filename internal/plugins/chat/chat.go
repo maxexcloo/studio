@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -671,12 +671,30 @@ const sampledTaste = 12
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
-	return s.tasteSeeded(ctx, account, area, seeded())
+	return s.tasteOf(ctx, account, area, func(steering taste.Steering) taste.Steering {
+		return steering.Sampled(seeded(), sampledTaste)
+	})
 }
 
-// tasteSeeded samples Taste with rng so callers like Chat turns can keep a stable system prompt
-// prefix across turns for KV and cloud prompt caching.
-func (s *service) tasteSeeded(ctx context.Context, account int64, area string, rng *rand.Rand) (string, error) {
+// chatTaste is a chat's steering without the words and tags the person likes, which stays the same
+// from reply to reply so the prompt it leads is cached, and those drawn for this reply.
+func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, err error) {
+	steering, err = s.tasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
+		rest, words := all.Apart()
+		if drawn := prompts.Sample(seeded(), words, sampledTaste); len(drawn) > 0 {
+			names := make([]string, len(drawn))
+			for i, r := range drawn {
+				names[i] = r.ID
+			}
+			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
+		}
+		return rest
+	})
+	return steering, liked, err
+}
+
+// tasteOf is taste with only what keep leaves of the steering.
+func (s *service) tasteOf(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering) (string, error) {
 	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
 		return "", nil
 	}
@@ -684,7 +702,7 @@ func (s *service) tasteSeeded(ctx context.Context, account int64, area string, r
 	if err != nil {
 		return "", err
 	}
-	lines := steering.Sampled(rng, sampledTaste).Lines()
+	lines := keep(steering).Lines()
 	if area == "chats" && steering.On && s.Taste.Notes != nil {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			notes, err := s.Taste.Notes(ctx, tx, account, 5)

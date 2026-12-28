@@ -742,7 +742,7 @@ func (s *service) instruction() string {
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
-		"For multiple distinct results, use scenes (open variations), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. Write a request's described prompts in one generate call, or several of up to 20 sharing the same title and total, giving the other arguments first, then total, then prompts, as each image starts once its prompt is written. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
+		"For new results, even one, use scenes (scenes left open), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. Write a request's described prompts in one generate call, or several of up to 20 sharing the same title and total, giving the other arguments first, then total, then prompts, as each image starts once its prompt is written. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
 		tasteFirst +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given) without repeating earlier prompts unless asked for the same prompt word for word. " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
@@ -782,7 +782,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	for _, m := range records {
 		ctx = plugin.WithZone(ctx, m.TimeZone)
 	}
-	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
+	steering, liked, err := s.chatTaste(ctx, account)
 	if err != nil {
 		return nil, err
 	}
@@ -840,10 +840,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// what changes between turns follows the person's latest message instead (live).
 	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
 	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
-	live := today + choices + work
+	live := today + liked + choices + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content, live = own+noTools+steering, today
+		system.Content, live = own+noTools+steering, today+liked
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
@@ -1371,12 +1371,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 					before, request := askedBefore(records[:prior], reply.Calls[:i])
 					cut := queuedBeforeCut(records)
-					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0) {
-						// Each prompt queues as it is written; what a call cut short queued never does again.
+					check := promptCheck{before: before, request: request, repeat: own.Repeat}
+					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(generatePrompts(string(args))) > 1 && check.flawed(c, string(args))) {
+						// Each prompt queues as it is ready, whether written or reworded; what a call cut short
+						// queued never does again.
 						each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, request: request,
 							before: before, cut: cut, repeat: own.Repeat})
 					} else {
-						args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, promptCheck{before: before, request: request, repeat: own.Repeat})
+						args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, check)
 					}
 					if ctx.Err() != nil && each == nil {
 						return nil, ctx.Err()
@@ -1428,6 +1430,22 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	return nil, errToolRounds
 }
 
+// usualModel is the model an account's videos, or else its images, run on where a call names none.
+func (s *service) usualModel(ctx context.Context, a store.Account, kind string) (string, error) {
+	work, _, err := s.Store.Work(ctx)
+	if err != nil {
+		return "", err
+	}
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return "", err
+	}
+	if kind == "video" {
+		return work.For(prefs).VideoModel, nil
+	}
+	return work.For(prefs).ImageModel, nil
+}
+
 // preloadGenerateModel asks Radiance (non-evicting, async) to start loading the target local media
 // model while Chat finishes writing scenes, checking prompts and naming the run.
 func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kind string, models []string) {
@@ -1435,19 +1453,9 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kin
 	if len(models) > 0 {
 		target = strings.TrimSpace(models[0])
 	} else if kind == "" || kind == "image" || kind == "video" {
-		work, _, err := s.Store.Work(ctx)
-		if err != nil {
+		var err error
+		if target, err = s.usualModel(ctx, a, kind); err != nil {
 			return
-		}
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
-			return
-		}
-		defaults := work.For(prefs)
-		if kind == "video" {
-			target = defaults.VideoModel
-		} else {
-			target = defaults.ImageModel
 		}
 	}
 	if target == "" || radiance.CloudModel(target) {
@@ -1510,10 +1518,9 @@ func (p promptCheck) repeats(args string) []int {
 }
 
 // skeletal are the positions of prompts that open or end like most earlier ones, unless the person
-// asked for the same again, for those words, or for close variations. A fresh thread's prompts
-// have none before them, so they queue without waiting on it.
+// asked for the same again, for those words, or for close variations.
 func (p promptCheck) skeletal(c Conversation, args string) map[int][]string {
-	if len(p.before)+p.from == 0 || p.repeat || c.Variety == "low" {
+	if p.repeat || c.Variety == "low" {
 		return nil
 	}
 	out := skeleton(p.before, args, p.request+"\n"+c.Instructions)

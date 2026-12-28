@@ -136,16 +136,23 @@ func (s Steering) TraitLean(id string) float64 {
 // Sampled is the steering with at most n of its liked words and tags, drawn at random, so writers
 // rotate through everything they like rather than always leaning on the same few.
 func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
-	var words, rest []Ref
+	rest, words := s.Apart()
+	rest.Likes.Refs = append(rest.Likes.Refs, prompts.Sample(rng, words, n)...)
+	return rest
+}
+
+// Apart is the steering without its liked words and tags, and those.
+func (s Steering) Apart() (rest Steering, words []Ref) {
+	var others []Ref
 	for _, r := range s.Likes.Refs {
 		if r.Kind == "words" || r.Kind == "tags" {
 			words = append(words, r)
 		} else {
-			rest = append(rest, r)
+			others = append(others, r)
 		}
 	}
-	s.Likes.Refs = append(rest, prompts.Sample(rng, words, n)...)
-	return s
+	s.Likes.Refs = others
+	return s, words
 }
 
 // Avoided are the words and tags drawn choices leave out: those never to include and, while the

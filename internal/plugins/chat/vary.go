@@ -2,9 +2,7 @@ package chat
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/binary"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -91,13 +89,6 @@ func seeded() *rand.Rand {
 	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 }
 
-// seededFor returns a deterministic RNG for key so a conversation's system prompt stays stable
-// across turns for prefix caching while still varying across conversations.
-func seededFor(key string) *rand.Rand {
-	sum := sha256.Sum256([]byte(key))
-	return rand.New(rand.NewPCG(binary.LittleEndian.Uint64(sum[:8]), binary.LittleEndian.Uint64(sum[8:16])))
-}
-
 // variety tells the writer how far a batch's prompts should differ, as the chat's Variety asks.
 var variety = map[string]string{
 	"low":  " Keep the prompts of one batch close to one another: the same subject, composition and setting, varying only small details such as pose, expression or lighting, unless the person asks otherwise.",
@@ -134,25 +125,19 @@ func (s *service) scenes(ctx context.Context, account int64, rng *rand.Rand, n i
 	return steering.Scenes(rng, n, recent), err
 }
 
-// varied is the chat's Variety for its writer and, unless it is low, what changes with each reply:
-// choices drawn in code for its prompts, rotating craft examples and the subjects the person made
-// lately elsewhere, so batches don't settle on the writer's favourites. They come apart, as the
-// system prompt stays the same across turns for prefix caching.
+// openScenes has a reply leave open scenes to Studio's writers, a call each with a drawn place,
+// activity and look, as a chat's model left to itself writes the same few.
+const openScenes = "\nWhere the person leaves a new picture's scene open, even for one picture, call generate with scenes, as many as they ask for; write prompts yourself only for scenes they describe.\n"
+
+// varied is the chat's Variety for its writer and, unless it is low, what follows each message: who
+// writes open scenes, rotating craft examples and the subjects the person made lately elsewhere, so
+// prompts don't settle on the writer's favourites. They come apart, as the system prompt stays the
+// same across turns for prefix caching.
 func (s *service) varied(ctx context.Context, account int64, c Conversation) (text, choices string, err error) {
 	if c.Variety == "low" {
 		return variety["low"], "", nil
 	}
-	rng := seeded()
-	n := 8
-	if c.Variety == "high" {
-		n = 12
-	}
-	scenes, err := s.scenes(ctx, account, rng, n)
-	if err != nil {
-		return "", "", err
-	}
-	choices = "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, set in that line's place with that line's activity; past the last line, use places and activities no other prompt has. A place or activity they asked for or set earlier always wins over a drawn one, and skip any other choice that clashes with it.\n" +
-		strings.Join(prompts.SceneCues(rng, scenes, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
+	choices = openScenes + prompts.Examples(seeded(), 2)
 	var titles []string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''

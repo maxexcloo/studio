@@ -25,7 +25,7 @@ const promptWriters = 12
 // errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
 var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
 
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture of a series, from what every picture of the series shares (the user message). Keep everything it asks for and never add anything it rules out. Set the picture in the drawn place, with the drawn activity, unless what the series shares gives its own, which always wins; use the other drawn choices where it leaves them open, and skip any that clashes with it.`,
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from what the person wants in it (the user message). Keep everything it asks for and never add anything it rules out. Set it in the drawn place, with the drawn activity, unless the message gives its own, which always wins; use the other drawn choices where it leaves them open, and skip any that clashes with it.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
@@ -107,6 +107,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) ([][]radiance.ChatMessage, error) {
 	var args struct {
 		Prompt     string
+		Kind       string
 		Models     []string
 		Characters []string
 	}
@@ -126,16 +127,8 @@ func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversat
 	model := ""
 	if len(args.Models) > 0 {
 		model = args.Models[0]
-	} else {
-		work, _, err := s.Store.Work(ctx)
-		if err != nil {
-			return nil, err
-		}
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		model = work.For(prefs).ImageModel
+	} else if model, err = s.usualModel(ctx, a, args.Kind); err != nil {
+		return nil, err
 	}
 	guide := ""
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
@@ -201,10 +194,12 @@ func ends(prompt string) (opening, closing string) {
 
 // skeleton are the 0-based positions of a generate call's prompts that open or end like most of
 // the call's and the thread's latest prompts, with the words they share, leaving out words the
-// person's own request or standing instructions give.
+// person's own request or standing instructions give. A thread's first prompts have only each other
+// to go by, so two alike are enough there, and the first keeps its words.
 func skeleton(before []string, arguments, own string) map[int][]string {
 	pool := append(before[max(0, len(before)-avoided):len(before):len(before)], generatePrompts(arguments)...)
-	if len(pool) < 4 {
+	first := len(before) == 0
+	if len(pool) < 4 && (!first || len(pool) < 2) {
 		return nil
 	}
 	counts := map[string]int{}
@@ -216,6 +211,9 @@ func skeleton(before []string, arguments, own string) map[int][]string {
 	asked := " " + strings.Join(strings.FieldsFunc(strings.ToLower(own), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
 	out := map[int][]string{}
 	for i, prompt := range generatePrompts(arguments) {
+		if first && i == 0 {
+			continue
+		}
 		opening, closing := ends(prompt)
 		for _, clause := range []string{"^" + opening, "$" + closing} {
 			if len(clause) > 1 && 2*counts[clause] > len(pool) && !strings.Contains(asked, " "+clause[1:]+" ") {

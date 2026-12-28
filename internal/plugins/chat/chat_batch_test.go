@@ -46,10 +46,14 @@ type script struct {
 	reply func(round int, messages []said, stream *stream)
 	// scene writes the n-th scene asked for, from 0; end closes when the writer's request does.
 	scene func(n int, end <-chan struct{}) string
+	// reword rewords a prompt that opens or ends like others.
+	reword func(prompt string, end <-chan struct{}) string
 
 	mu             sync.Mutex
 	rounds, scenes int
 	names          int
+	// drawn are the choices each scene was given.
+	drawn []string
 }
 
 // stream is a scripted reply on its way.
@@ -101,10 +105,16 @@ func (s *script) serve(t *testing.T) string {
 			return
 		}
 		switch system := body.Messages[0].Content; {
-		case strings.Contains(system, "one picture of a series"):
+		case strings.Contains(system, "no longer opens or ends with the words"):
+			reply, _ := json.Marshal(map[string]string{"prompt": s.reword(body.Messages[1].Content, r.Context().Done())})
+			apitest.ChatReply(w, string(reply))
+		case strings.Contains(system, "for one picture or clip"):
 			s.mu.Lock()
 			n := s.scenes
 			s.scenes++
+			_, drawn, _ := strings.Cut(system, "Drawn choices for this picture: ")
+			drawn, _, _ = strings.Cut(drawn, "\n")
+			s.drawn = append(s.drawn, drawn)
 			s.mu.Unlock()
 			reply, _ := json.Marshal(map[string]string{"prompt": s.scene(n, r.Context().Done())})
 			apitest.ChatReply(w, string(reply))
@@ -281,6 +291,105 @@ func TestChatQueuesEachSceneAsItIsWritten(t *testing.T) {
 	oneRun(t, jobsOf(t, f), "Named Run")
 	if s.names != 1 {
 		t.Fatalf("the run was named %d times", s.names)
+	}
+}
+
+// An open picture, alone or in a batch, is written by itself with a scene drawn for it; described ones
+// queue as the chat's model wrote them, which is given no drawn scene.
+func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		call   map[string]any
+		scenes int
+		queued []string
+	}{
+		"open picture":       {map[string]any{"prompt": "Someone at work", "scenes": 1}, 1, pictures[:1]},
+		"open batch":         {map[string]any{"prompt": "People at work", "scenes": 4}, 4, pictures[:4]},
+		"described picture":  {map[string]any{"prompt": pictures[5]}, 0, pictures[5:]},
+		"described pictures": {map[string]any{"prompts": pictures[3:]}, 0, pictures[3:]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			asked := make(chan string, 1)
+			s := &script{
+				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				reply: func(round int, messages []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					asked <- messages[0].Content + messages[len(messages)-1].Content
+					st.call("one", generateArgs(test.call))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			settled(t, f, ask(t, f))
+			if got := <-asked; !strings.Contains(got, "even for one picture, call generate with scenes") || strings.Contains(got, "; activity: ") {
+				t.Errorf("the chat's model was sent %s", got)
+			}
+			queued := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))
+			if want := slices.Sorted(slices.Values(test.queued)); !slices.Equal(queued, want) {
+				t.Errorf("queued %q, want %q", queued, want)
+			}
+			drawn := slices.Compact(slices.Sorted(slices.Values(s.drawn)))
+			if len(s.drawn) != test.scenes || len(drawn) != test.scenes ||
+				slices.ContainsFunc(drawn, func(line string) bool {
+					return !strings.HasPrefix(line, "place: ") || !strings.Contains(line, "; activity: ")
+				}) {
+				t.Errorf("the scenes drawn: %q", s.drawn)
+			}
+		})
+	}
+}
+
+// A first batch's prompts that open alike are reworded but for the first, while those that pass
+// queue at once, whether the call queues as it streams or once it is whole.
+func TestChatRewordsAFirstBatchThatOpensAlike(t *testing.T) {
+	t.Parallel()
+	const alike = "A quiet candid portrait of a"
+	given := []string{
+		alike + " welder lifting her mask beside a half-built boat.",
+		alike + " postman sheltering from hail under a chapel porch.",
+		pictures[5],
+	}
+	reworded := "Under a chapel porch, a postman shelters from hail with his satchel held close."
+	for name, before := range map[string]string{"streaming": opening("", 3), "whole": `{"prompts":[`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			release := make(chan struct{})
+			s := &script{
+				reword: func(prompt string, end <-chan struct{}) string {
+					if prompt != given[1] {
+						t.Errorf("reworded %q", prompt)
+					}
+					select {
+					case <-release:
+					case <-end:
+					}
+					return reworded
+				},
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", before, quoted(given[0])+",", quoted(given[1])+",", quoted(given[2])+"]}")
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			path := ask(t, f)
+			until(t, "the pictures that pass to queue", func() bool { return len(jobsOf(t, f)) == 2 })
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, []string{given[0], given[2]}) {
+				t.Errorf("queued first %q", got)
+			}
+			close(release)
+			settled(t, f, path)
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, []string{given[0], given[2], reworded}) {
+				t.Errorf("queued %q", got)
+			}
+		})
 	}
 }
 
