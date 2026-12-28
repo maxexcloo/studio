@@ -16,13 +16,12 @@ import (
 // discovered on demand via findTool.
 const fewTools = 20
 
-// coreTools are the everyday Studio tools always offered eagerly in Chat when the full catalogue
+// coreTools are the Studio tools most turns may need, always offered eagerly in Chat when the full catalogue
 // exceeds fewTools; all other allowed tools stay callable and discoverable via findTool.
 var coreTools = map[string]bool{
 	"generate": true, "edit": true, "animate": true, "reuse": true, "more_like_this": true,
-	"upscale": true, "models": true, "loras": true, "suggest_loras": true, "characters": true,
-	"search": true, "result": true, "review": true, "gallery": true,
-	"queue": true, "control_queue": true, "taste": true, "edit_taste": true,
+	"upscale": true, "models": true, "loras": true, "suggest_loras": true,
+	"search": true, "result": true, "review": true, "queue": true, "taste": true,
 }
 
 // findTool searches additional Studio tools and the person's connected tools, which a step offers

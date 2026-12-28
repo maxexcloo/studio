@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -54,6 +55,53 @@ func TestRefusedRequestsRetryUncensored(t *testing.T) {
 	}
 	if got, _ := cloud.Converse(allowed, "cloud/writer", messages, nil, func(string) {}); got.Content == `{"text":"written"}` {
 		t.Error("a streamed reply should not retry")
+	}
+}
+
+// A model that refuses a reasoning effort answers without one, and isn't asked with it again.
+func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
+	var efforts []string
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"data":[{"id":"cloud/plain"},{"id":"cloud/streams"},{"id":"cloud/thinker"}]}`)
+			return
+		}
+		var body struct {
+			Model  string
+			Effort string `json:"reasoning_effort"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		efforts = append(efforts, body.Effort)
+		if body.Effort != "" && body.Model == "cloud/plain" {
+			http.Error(w, `{"error":{"message":"Unsupported parameter"}}`, http.StatusBadRequest)
+			return
+		}
+		if body.Effort != "" && body.Model == "cloud/streams" {
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"reasoning_effort is not supported\"}}\n\n")
+			return
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+	cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if models, err := cloud.Models(t.Context()); err != nil || len(models) != 3 || !models[0].Capabilities.Reasoning {
+		t.Fatalf("a cloud chat model should offer Thinking: %+v %v", models, err)
+	}
+	for model, want := range map[string][]string{"cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
+		efforts = nil
+		for range 2 {
+			got, err := cloud.Converse(radiance.WithReasoningEffort(t.Context(), "low"), model, []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, func(string) {})
+			if err != nil || got.Content != "Hello" {
+				t.Errorf("%s: %q %v", model, got.Content, err)
+			}
+		}
+		if !slices.Equal(efforts, want) {
+			t.Errorf("%s was asked with efforts %q, want %q", model, efforts, want)
+		}
 	}
 }
 

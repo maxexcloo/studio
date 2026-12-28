@@ -690,6 +690,15 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // liveNote sets what Studio adds after the person's latest message apart from their words.
 const liveNote = "\n\nFrom Studio, not the person:"
 
+// thinkingEffort is the reasoning effort a reply asks for: the person's choice, else low on a cloud
+// model, which would otherwise think longest, and a local model's own default.
+func thinkingEffort(c Conversation) string {
+	if c.Thinking == "" && radiance.CloudModel(c.Model) {
+		return "low"
+	}
+	return strings.Replace(c.Thinking, "off", "none", 1)
+}
+
 // lastRound tells a model that calls tools that the last round offers none, so it answers rather
 // than saying it has no tool.
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
@@ -757,7 +766,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if steering != "" {
 		steering += "\nWhat the person asks for in this chat wins over their taste."
 	}
-	models, err := s.generationModels(ctx, account)
+	models, err := s.generationModels(ctx, account, aboutVideo(c, records))
 	if err != nil {
 		return nil, err
 	}
@@ -927,6 +936,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 			}
 		}
+		trimmed := trim(records, func(name string) bool { return s.Tools[name].Mutates || outside[name].Mutates })
 		// Each round sends what fits the model's context, from the newest messages back.
 		prompt := func(start int) []radiance.ChatMessage {
 			history := []radiance.ChatMessage{system}
@@ -949,7 +959,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 				unanswered = nil
 			}
-			for _, m := range records[start:] {
+			for i, m := range records[start:] {
 				if m.Role == "tool" {
 					unanswered = slices.DeleteFunc(unanswered, func(id string) bool { return id == m.ToolCallID })
 				} else {
@@ -963,7 +973,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if m.Role == "user" && m.ID != 0 {
 					latest = len(history)
 				}
-				history = append(history, m.ChatMessage)
+				history = append(history, trimmed[start+i])
 				for _, call := range m.Calls {
 					unanswered = append(unanswered, call.ID)
 				}
@@ -1042,9 +1052,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
 			replying := ctx
-			if c.Thinking != "" && model.Capabilities.Reasoning {
-				replying = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+			if effort := thinkingEffort(c); effort != "" && model.Capabilities.Reasoning {
+				replying = radiance.WithReasoningEffort(ctx, effort)
 			}
+			// Prompts take most of a step to write, so the thread shows them coming.
+			replying = radiance.WithCalling(replying, func(call radiance.ChatCall) {
+				begun.Store(true)
+				if call.Function.Name == "generate" {
+					s.wait(account, c.ID, writingPrompts(promptsSoFar(call.Function.Arguments), 0))
+				}
+			})
 			replying = radiance.WithoutCap(radiance.WithThinking(replying, func(text string) {
 				reasoned = true
 				piece()
@@ -1247,14 +1264,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 					// A batch of open scenes is written one prompt at a time; when that fails, the model hears
 					// so and writes them itself.
-					if args, unwritten = s.writeScenes(ctx, a, c, args, own.Scenes); unwritten == nil {
-						args = s.checked(ctx, a, c, args, before, request, own.Repeat)
-						if ctx.Err() != nil {
-							return nil, ctx.Err()
-						}
-					} else if ctx.Err() != nil {
+					args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, before, request, own.Repeat)
+					if ctx.Err() != nil {
 						return nil, ctx.Err()
-					} else {
+					}
+					if unwritten != nil {
 						slog.Warn("Chat could not write a batch's scenes", "conversation", c.ID, "error", unwritten)
 					}
 				}
@@ -1263,7 +1277,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result = map[string]string{"error": errScenes.Error()}
 				} else if unwritten != nil {
 					result = map[string]string{"error": unwritten.Error()}
-				} else if result, err = s.callTool(ctx, a, c, asked, name, tool, args); err != nil {
+				} else if result, err = s.runTool(ctx, a, c, asked, name, tool, args); err != nil {
 					return nil, err
 				}
 			}
@@ -1332,14 +1346,25 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kin
 	})
 }
 
+// drafted are a generate call's arguments with its scenes written and its prompts checked, ready to
+// queue; the conversation shows the prompts being written meanwhile.
+func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, scenes int, before []string, request string, repeat bool) (json.RawMessage, error) {
+	defer s.wait(a.ID, c.ID, "")
+	args, err := s.writeScenes(ctx, a, c, args, scenes)
+	if err != nil {
+		return args, err
+	}
+	return s.checked(ctx, a, c, args, before, request, repeat), nil
+}
+
 // checked are a generate call's arguments with prompts that repeat the thread's earlier ones
-// rewritten as new scenes, prompts sharing most of the thread's opening or ending reworded, prompts
-// that refer back written out and an unnamed run named, each step unless the person asked for the
-// same again or it fails, when the prompts queue as they were.
+// rewritten as new scenes, prompts sharing most of the thread's opening or ending reworded and
+// prompts that refer back written out, each step unless the person asked for the same again or it
+// fails, when the prompts queue as they were.
 func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, before []string, request string, repeat bool) json.RawMessage {
-	writerModel := s.choreModel(ctx, a, c.Model)
+	writerModel := s.writerModel(ctx, a, c.Model)
 	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
-		if fresh, err := s.rewritePrompts(ctx, a, writerModel, rewriteInstruction, args, same, before); err == nil {
+		if fresh, err := s.rewritePrompts(ctx, a, c, writerModel, rewriteInstruction, args, same, before); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args
@@ -1352,7 +1377,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// fresh thread so a first batch queues immediately without blocking on extra rewrite calls.
 	if len(before) > 0 && !repeat && c.Variety != "low" {
 		if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); len(skeletal) > 0 {
-			if fresh, err := s.rewriteSkeleton(ctx, a, writerModel, args, skeletal); err == nil {
+			if fresh, err := s.rewriteSkeleton(ctx, a, c, writerModel, args, skeletal); err == nil {
 				args = fresh
 			} else if ctx.Err() != nil {
 				return args
@@ -1364,19 +1389,13 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// A prompt that leans on another, such as "the same woman", is written out in full, as
 	// the model sees each alone; the call's own prompts are among what it may refer to.
 	if leaning := refersBack(string(args)); len(leaning) > 0 {
-		if whole, err := s.rewritePrompts(ctx, a, writerModel, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
+		if whole, err := s.rewritePrompts(ctx, a, c, writerModel, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args
 		} else {
 			slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
 		}
-	}
-	// A run the model left unnamed gets its title and notes from the request.
-	if named, err := s.nameRun(ctx, a, writerModel, request, args); err == nil {
-		args = named
-	} else if ctx.Err() == nil {
-		slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
 	}
 	return args
 }

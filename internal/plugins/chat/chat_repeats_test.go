@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -93,11 +94,19 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	// Asking for the same again in the next turn queues it again, even with the same arguments.
 	turn(true)
 	turn(true)
-	// A call that names no run has Studio name it, and the same name in a later turn joins it.
-	if sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 2 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
-		return s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked." && s.Members == 4
-	}) {
-		t.Fatalf("the unnamed run's title and notes: %+v %v", sets, err)
+	// Each turn's call that names no run has Studio name it once it has queued.
+	named := 0
+	for deadline := time.Now().Add(20 * time.Second); named != 2; time.Sleep(10 * time.Millisecond) {
+		sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5)
+		if err != nil || time.Now().After(deadline) {
+			t.Fatalf("the unnamed runs' titles and notes: %+v %v", sets, err)
+		}
+		named = 0
+		for _, s := range sets {
+			if s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked." && s.Members == 2 {
+				named++
+			}
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()

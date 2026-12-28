@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -86,7 +89,8 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 				}
 				m.ID = radiance.CloudID(m.ID)
 			}
-			m.Capabilities.Tools = true
+			// The gateway passes tools and a reasoning effort on, whatever it lists for an alias.
+			m.Capabilities.Tools, m.Capabilities.Reasoning = true, true
 			chat = append(chat, m)
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
@@ -143,14 +147,37 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		}
 		return ""
 	}
+	// refused holds the efforts a model wouldn't take, by its name and the effort.
+	var refused sync.Map
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		run := func(target string) (radiance.ChatMessage, error) {
+		send := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
 			if delta != nil {
 				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, delta)
 			}
 			return retryTransient(ctx, func() (radiance.ChatMessage, error) {
 				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, nil)
 			})
+		}
+		run := func(target string) (radiance.ChatMessage, error) {
+			effort := radiance.ReasoningEffort(ctx)
+			if effort == "" {
+				return send(ctx, target)
+			}
+			unset := radiance.WithReasoningEffort(ctx, "")
+			key := target + " " + effort
+			if _, known := refused.Load(key); known {
+				return send(unset, target)
+			}
+			reply, err := send(ctx, target)
+			if !mayRefuseEffort(err) {
+				return reply, err
+			}
+			// The model answers at its own effort instead.
+			if reply, err = send(unset, target); err == nil {
+				slog.Info("A cloud model refuses a reasoning effort", "model", target, "effort", effort)
+				refused.Store(key, true)
+			}
+			return reply, err
 		}
 		reply, err := run(model)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
@@ -187,6 +214,19 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		shared.Traffic = metrics.read
 	}
 	return shared, listed.health, nil
+}
+
+// effortWords match a refusal that names the reasoning effort.
+var effortWords = regexp.MustCompile(`(?i)reasoning|thinking|effort`)
+
+// mayRefuseEffort reports whether a chat request failed in a way its reasoning effort could have
+// caused, before any of the reply came.
+func mayRefuseEffort(err error) bool {
+	if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		return (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) && !radiance.ContentError(e.Status, e.Message)
+	}
+	e, ok := errors.AsType[*radiance.StreamError](err)
+	return ok && effortWords.MatchString(e.Message)
 }
 
 func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {

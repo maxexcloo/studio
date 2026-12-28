@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -156,6 +157,47 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 // loadingLine says the model named name loads.
 func loadingLine(name string) string {
 	return "Loading " + name
+}
+
+// writingPrompts says a generate call's prompts are being written, with how many are done, of total
+// where that is known.
+func writingPrompts(done, total int) string {
+	switch {
+	case total > 1:
+		return fmt.Sprintf("Writing prompts · %d of %d", done, total)
+	case done > 0 && total == 0:
+		return fmt.Sprintf("Writing prompts · %d done", done)
+	}
+	return "Writing prompts"
+}
+
+// promptsSoFar counts the finished entries of "prompts" in a generate call's arguments, which may
+// still be streaming.
+func promptsSoFar(arguments string) int {
+	decoder := json.NewDecoder(strings.NewReader(arguments))
+	depth, count, inside := 0, 0, false
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return count
+		}
+		switch token := token.(type) {
+		case json.Delim:
+			if token == '{' || token == '[' {
+				depth++
+				continue
+			}
+			if depth--; inside {
+				return count
+			}
+		case string:
+			if inside {
+				count++
+			} else if depth == 1 && token == "prompts" {
+				inside = true
+			}
+		}
+	}
 }
 
 // named is a reason Radiance's fleet gives, with a loading model named name, as the picker names

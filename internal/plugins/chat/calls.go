@@ -123,15 +123,13 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 			for _, m := range records {
 				earlier = append(earlier, m.Calls...)
 			}
-			if args, err = s.writeScenes(work, a, c, args, own.Scenes); err == nil {
-				args = s.checked(work, a, c, args, earlierPrompts(earlier), "", true)
-			} else if work.Err() == nil {
+			if args, err = s.drafted(work, a, c, args, own.Scenes, earlierPrompts(earlier), "", true); err != nil && work.Err() == nil {
 				slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
 				result, err = map[string]string{"error": err.Error()}, nil
 			}
 		}
 		if err == nil && result == nil {
-			result, err = s.callTool(work, a, c, asked, name, tool, args)
+			result, err = s.runTool(work, a, c, asked, name, tool, args)
 		}
 		if err == nil {
 			err = s.save(work, a.ID, c, &saved, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})

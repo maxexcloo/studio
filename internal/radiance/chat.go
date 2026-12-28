@@ -190,6 +190,14 @@ func WithThinking(ctx context.Context, thinking func(text string)) context.Conte
 
 type thinkingKey struct{}
 
+// WithCalling has chat calls made with ctx pass each tool call to calling as its arguments stream,
+// so far as they have come.
+func WithCalling(ctx context.Context, calling func(ChatCall)) context.Context {
+	return context.WithValue(ctx, callingKey{}, calling)
+}
+
+type callingKey struct{}
+
 // WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
 // none, low, medium or high.
 func WithReasoningEffort(ctx context.Context, effort string) context.Context {
@@ -328,6 +336,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	}
 	loading := Loading(ctx)
 	thinking, _ := ctx.Value(thinkingKey{}).(func(string))
+	calling, _ := ctx.Value(callingKey{}).(func(ChatCall))
 	target := c
 	if c.text != nil {
 		target = c.text
@@ -446,6 +455,9 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 			}
 			call.Function.Name += c.Function.Name
 			call.Function.Arguments += c.Function.Arguments
+			if calling != nil {
+				calling(*call)
+			}
 		}
 		if choice.Finish != "" {
 			finish = choice.Finish

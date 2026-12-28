@@ -46,9 +46,19 @@ export function offeredPresets(presets: Preset[] | null | undefined, offered: Ch
   });
 }
 
+/** How hard a chat thinks: its choice, or Low on a cloud model where nobody chose; "" is a local model's own default. */
+export const thinkingOf = (model: string, thinking: string) =>
+  thinking || (model.startsWith("cloud/") ? "low" : "");
+
 /** Everything of a setup as one text; instructions are trimmed, as a saved chat's are, and servers have no order. */
 const compared = (s: Setup) =>
-  JSON.stringify([s.model, s.thinking, s.instructions.trim(), s.variety, s.servers.toSorted()]);
+  JSON.stringify([
+    s.model,
+    thinkingOf(s.model, s.thinking),
+    s.instructions.trim(),
+    s.variety,
+    s.servers.toSorted(),
+  ]);
 
 /** The first preset, A–Z, that a chat's setup still matches. */
 export const activePreset = (presets: StoreChatPreset[] | null | undefined, setup: Setup) =>

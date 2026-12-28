@@ -8,7 +8,7 @@ import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
-import { offeredPresets, type Preset } from "./presets";
+import { offeredPresets, type Preset, thinkingOf } from "./presets";
 
 /** A chat's saved presets, the one it matches and what picking one does. */
 type Presets = {
@@ -121,7 +121,7 @@ export function ChatModelChip(props: {
             <span class="text-sm">Thinking</span>
             <Segmented
               label="Thinking"
-              value={props.thinking as Thinking}
+              value={thinkingOf(props.model, props.thinking) as Thinking}
               onChange={props.onThinking}
               options={THINKING}
             />

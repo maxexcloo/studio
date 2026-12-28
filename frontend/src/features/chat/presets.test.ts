@@ -46,6 +46,12 @@ it("matches a chat to a preset until any part of its setup changes", () => {
     expect(activePreset([preset], { ...setup, ...change })).toBeUndefined();
 });
 
+it("reads a cloud model's unset thinking as Low", () => {
+  const preset = { name: "Helper", model: "cloud/one" };
+  expect(activePreset([preset], { ...setupOf(preset), thinking: "low" })).toBe(preset);
+  expect(activePreset([preset], { ...setupOf(preset), thinking: "high" })).toBeUndefined();
+});
+
 it("lists everyone's presets with the account's own, whose names win", () => {
   const own = [{ name: "helper", model: "one" }];
   const everyones = [

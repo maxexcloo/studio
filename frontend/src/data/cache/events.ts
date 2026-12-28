@@ -159,8 +159,10 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       break;
     }
     case "set.updated": {
-      // A set's title and notes show on its card and on each of its items.
+      // A set's title and notes show on its card, on each of its items and on its work's heading.
       const { id, title, notes } = event.payload;
+      for (const queryKey of [keys.queueJobs, keys.failedJobs, settingsKeys.jobs])
+        refreshSoon(client, queryKey);
       invalidate(client, { queryKey: keys.sets });
       const titled = (item: StoreMedia) =>
         item.setId === id ? { ...item, setTitle: title, setNotes: notes } : item;
