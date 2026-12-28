@@ -1,4 +1,4 @@
-// Command studiocontract generates the browser's and native app's wire types from the types of Studio's routes and events.
+// Command studiocontract generates the browser's wire types from the types of Studio's routes and events.
 package main
 
 //go:generate go run . -root ../..
@@ -32,7 +32,7 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "Studio source directory")
-	check := flag.Bool("check", false, "verify the generated files")
+	check := flag.Bool("check", false, "verify the generated file")
 	flag.Parse()
 	if err := generate(*root, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -49,13 +49,10 @@ func generate(root string, check bool) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(
-		output(filepath.Join(root, "frontend", "src", "api", "types.gen.ts"), browser, check),
-		output(filepath.Join(root, "apple", "StudioKit", "Sources", "StudioKit", "Contract.gen.swift"), swift(routes), check),
-	)
+	return output(filepath.Join(root, "frontend", "src", "api", "types.gen.ts"), browser, check)
 }
 
-// output writes a generated file, or checks that it is up to date.
+// output writes the generated file, or checks that it is up to date.
 func output(path string, content []byte, check bool) error {
 	if !check {
 		return os.WriteFile(path, content, 0o644)
@@ -201,7 +198,7 @@ func (w *wire) address(in reflect.Type, query, headers map[string]string) bool {
 	return body
 }
 
-// limits are what the browser and app share of Studio's bounds and defaults, by their TypeScript names.
+// limits are what the browser shares of Studio's bounds and defaults, by their TypeScript names.
 var limits = []struct {
 	name  string
 	value any
