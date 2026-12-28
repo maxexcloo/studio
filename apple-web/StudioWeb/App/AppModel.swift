@@ -39,7 +39,7 @@ final class AppModel {
     #endif
     let kept = (try? await SessionStore().all()) ?? []
     if let saved = kept.first(where: { $0.server.url.absoluteString == address }) ?? kept.first {
-      open(StudioAccount(saved))
+      open(saved)
     } else {
       phase = .signedOut(notice: nil)
     }
@@ -59,7 +59,7 @@ final class AppModel {
     }
     address = server.url.absoluteString
     UserDefaults.standard.set(address, forKey: "server")
-    open(StudioAccount(saved))
+    open(saved)
   }
 
   /// Opens a link to a part of Studio: the server's own address, or `studio-web://` and its path.
@@ -68,14 +68,15 @@ final class AppModel {
     page.follow(url)
   }
 
-  private func open(_ account: StudioAccount) {
-    let page = StudioPage(account: account)
+  private func open(_ session: StudioSession) {
+    let page = StudioPage(session: session)
     page.ended = { [weak self, weak page] in
       guard let self, let page, self.page === page else { return }
       phase = .signedOut(notice: nil)
       Task {
         await page.forget()
-        try? await account.signOut(from: SessionStore(), device: "")
+        try? await SessionStore().remove(session)
+        _ = try? await page.client.send(API.postAuthLogout())
       }
     }
     phase = .signedIn(page)

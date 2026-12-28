@@ -8,27 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* StudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* StudioKit */; };
-		A10000000000000000000030 /* StudioWebWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* StudioWebWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000032 /* StudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000033 /* StudioKit */; };
-		A10000000000000000000040 /* StudioWebShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000041 /* StudioWebShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000042 /* StudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000043 /* StudioKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		A10000000000000000000034 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = A10000000000000000000010 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = A10000000000000000000035;
-			remoteInfo = StudioWebWidgets;
-		};
-		A10000000000000000000044 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = A10000000000000000000010 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = A10000000000000000000045;
-			remoteInfo = StudioWebShare;
-		};
 		A10000000000000000000020 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A10000000000000000000010 /* Project object */;
@@ -38,36 +20,14 @@
 		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXCopyFilesBuildPhase section */
-		A10000000000000000000051 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				A10000000000000000000030 /* StudioWebWidgets.appex in Embed Foundation Extensions */,
-				A10000000000000000000040 /* StudioWebShare.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
 		A10000000000000000000003 /* StudioWeb.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StudioWeb.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000029 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = App.xcconfig; path = Config/App.xcconfig; sourceTree = "<group>"; };
-		A10000000000000000000031 /* StudioWebWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StudioWebWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000036 /* Widgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Widgets.xcconfig; path = Config/Widgets.xcconfig; sourceTree = "<group>"; };
-		A10000000000000000000041 /* StudioWebShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StudioWebShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000046 /* Share.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Share.xcconfig; path = Config/Share.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000021 /* StudioWebUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StudioWebUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000004 /* StudioWeb */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWeb; sourceTree = "<group>"; };
-		A10000000000000000000050 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
-		A10000000000000000000037 /* StudioWebWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebWidgets; sourceTree = "<group>"; };
-		A10000000000000000000047 /* StudioWebShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebShare; sourceTree = "<group>"; };
 		A10000000000000000000022 /* StudioWebUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = StudioWebUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -80,22 +40,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A10000000000000000000038 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A10000000000000000000032 /* StudioKit in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A10000000000000000000048 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A10000000000000000000042 /* StudioKit in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -104,10 +48,7 @@
 			children = (
 				A10000000000000000000029 /* App.xcconfig */,
 				A10000000000000000000004 /* StudioWeb */,
-				A10000000000000000000050 /* Shared */,
-				A10000000000000000000037 /* StudioWebWidgets */,
-				A10000000000000000000047 /* StudioWebShare */,
-						A10000000000000000000022 /* StudioWebUITests */,
+				A10000000000000000000022 /* StudioWebUITests */,
 				A10000000000000000000007 /* Products */,
 			);
 			indentWidth = 2;
@@ -119,9 +60,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000003 /* StudioWeb.app */,
-				A10000000000000000000031 /* StudioWebWidgets.appex */,
-				A10000000000000000000041 /* StudioWebShare.appex */,
-						A10000000000000000000021 /* StudioWebUITests.xctest */,
+				A10000000000000000000021 /* StudioWebUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -136,16 +75,12 @@
 				A10000000000000000000013 /* Sources */,
 				A10000000000000000000005 /* Frameworks */,
 				A10000000000000000000014 /* Resources */,
-				A10000000000000000000051 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				A1000000000000000000003B /* PBXTargetDependency */,
-				A1000000000000000000004B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				A10000000000000000000050 /* Shared */,
 				A10000000000000000000004 /* StudioWeb */,
 			);
 			name = StudioWeb;
@@ -155,51 +90,6 @@
 			productName = StudioWeb;
 			productReference = A10000000000000000000003 /* StudioWeb.app */;
 			productType = "com.apple.product-type.application";
-		};
-		A10000000000000000000035 /* StudioWebWidgets */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000000039 /* Build configuration list for PBXNativeTarget "StudioWebWidgets" */;
-			buildPhases = (
-				A1000000000000000000003A /* Sources */,
-				A10000000000000000000038 /* Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				A10000000000000000000050 /* Shared */,
-				A10000000000000000000037 /* StudioWebWidgets */,
-			);
-			name = StudioWebWidgets;
-			packageProductDependencies = (
-				A10000000000000000000033 /* StudioKit */,
-			);
-			productName = StudioWebWidgets;
-			productReference = A10000000000000000000031 /* StudioWebWidgets.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
-		A10000000000000000000045 /* StudioWebShare */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000000049 /* Build configuration list for PBXNativeTarget "StudioWebShare" */;
-			buildPhases = (
-				A1000000000000000000004A /* Sources */,
-				A10000000000000000000048 /* Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				A10000000000000000000047 /* StudioWebShare */,
-			);
-			name = StudioWebShare;
-			packageProductDependencies = (
-				A10000000000000000000043 /* StudioKit */,
-			);
-			productName = StudioWebShare;
-			productReference = A10000000000000000000041 /* StudioWebShare.appex */;
-			productType = "com.apple.product-type.app-extension";
 		};
 		A10000000000000000000023 /* StudioWebUITests */ = {
 			isa = PBXNativeTarget;
@@ -253,8 +143,6 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000011 /* StudioWeb */,
-				A10000000000000000000035 /* StudioWebWidgets */,
-				A10000000000000000000045 /* StudioWebShare */,
 				A10000000000000000000023 /* StudioWebUITests */,
 			);
 		};
@@ -278,20 +166,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A1000000000000000000003A /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A1000000000000000000004A /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A10000000000000000000025 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -302,16 +176,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		A1000000000000000000003B /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = A10000000000000000000035 /* StudioWebWidgets */;
-			targetProxy = A10000000000000000000034 /* PBXContainerItemProxy */;
-		};
-		A1000000000000000000004B /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = A10000000000000000000045 /* StudioWebShare */;
-			targetProxy = A10000000000000000000044 /* PBXContainerItemProxy */;
-		};
 		A10000000000000000000026 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A10000000000000000000011 /* StudioWeb */;
@@ -355,38 +219,6 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 			};
 			baseConfigurationReference = A10000000000000000000029 /* App.xcconfig */;
-			name = Release;
-		};
-		A1000000000000000000003C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000036 /* Widgets.xcconfig */;
-			buildSettings = {
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-			};
-			name = Debug;
-		};
-		A1000000000000000000003D /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000036 /* Widgets.xcconfig */;
-			buildSettings = {
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-			};
-			name = Release;
-		};
-		A1000000000000000000004C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000046 /* Share.xcconfig */;
-			buildSettings = {
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-			};
-			name = Debug;
-		};
-		A1000000000000000000004D /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000046 /* Share.xcconfig */;
-			buildSettings = {
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-			};
 			name = Release;
 		};
 		A10000000000000000000027 /* Debug */ = {
@@ -442,24 +274,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A10000000000000000000039 /* Build configuration list for PBXNativeTarget "StudioWebWidgets" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				A1000000000000000000003C /* Debug */,
-				A1000000000000000000003D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		A10000000000000000000049 /* Build configuration list for PBXNativeTarget "StudioWebShare" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				A1000000000000000000004C /* Debug */,
-				A1000000000000000000004D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		A10000000000000000000024 /* Build configuration list for PBXNativeTarget "StudioWebUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -480,14 +294,6 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000002 /* StudioKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = StudioKit;
-		};
-		A10000000000000000000033 /* StudioKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = StudioKit;
-		};
-		A10000000000000000000043 /* StudioKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = StudioKit;
 		};

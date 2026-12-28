@@ -25,10 +25,9 @@ ENABLE_HARDENED_RUNTIME = YES
 ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES
 ENABLE_USER_SELECTED_FILES = readwrite
 
-// Apple allows these only to a signed app, so without a team they are for the simulator alone:
-// Scripts/testflight.sh sets SIGNED to YES.
+// Apple allows a Keychain group only to a signed app, so without a team it is for the simulator alone:
+// building for a device or to keep a Mac signed in sets SIGNED to YES.
 SIGNED_ENTITLEMENTS_YES = Config/App.entitlements
-SIGNED_ENTITLEMENTS_YES[sdk=macosx*] = Config/Mac.entitlements
 CODE_SIGN_ENTITLEMENTS = $(SIGNED_ENTITLEMENTS_$(SIGNED))
 CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/App.entitlements
 
@@ -37,16 +36,10 @@ INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Studio Web
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.graphics-design
 INFOPLIST_KEY_NSCameraUsageDescription = Studio takes a picture to use as a reference.
-INFOPLIST_KEY_NSFaceIDUsageDescription = Studio unlocks with Face ID when you turn its lock on.
-INFOPLIST_KEY_NSSupportsLiveActivities = YES
 INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = Studio saves the pictures and videos you download.
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Studio connects to your server when it is on this network.
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*] = YES
 INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*] = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-// Widgets and Share each need an app ID of their own, which a free team has few of: EXTENSIONS=YES embeds them.
-EXTENSIONS = NO
-EXTENSIONS_LEFT_OUT_NO = *.appex
-EXCLUDED_SOURCE_FILE_NAMES = $(EXTENSIONS_LEFT_OUT_$(EXTENSIONS))
 ALWAYS_SEARCH_USER_PATHS = NO

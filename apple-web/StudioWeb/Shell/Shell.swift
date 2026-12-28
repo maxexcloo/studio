@@ -22,7 +22,7 @@ struct Unreachable: View {
     ContentUnavailableView {
       Label(offline ? "You're Offline" : "Can't Reach Studio", systemImage: offline ? "wifi.slash" : "bolt.horizontal.circle")
     } description: {
-      Text(offline ? "Studio opens again once you're back online." : "\(page.account.session.server.name) isn't answering. It may be restarting.")
+      Text(offline ? "Studio opens again once you're back online." : "\(page.client.server.name) isn't answering. It may be restarting.")
     } actions: {
       Button("Try Again") { page.load() }.buttonStyle(.glassProminent)
     }

@@ -1,13 +1,14 @@
 #if DEBUG && os(iOS) && targetEnvironment(simulator)
   import UIKit
 
-  /// Runs what a script on the Mac leaves in `/tmp/studio-web-app/do.js` in the page, as nothing can tap a simulator
-  /// from a terminal: `xcrun simctl spawn booted notifyutil -p com.excloo.studio.web.probe`. Its answer goes to `done.txt`.
+  /// Runs what a script on the Mac leaves in `do.js`, in the folder `-probe` names, in the page, as nothing can tap a
+  /// simulator from a terminal: `xcrun simctl spawn booted notifyutil -p com.excloo.studio.web.probe`. Its answer goes to `done.txt`.
   /// A first line of `tab chat`, `back` or `press Label` is the app's own instead.
   enum Probe {
-    private static let folder = URL(filePath: "/tmp/studio-web-app")
+    private static let folder = UserDefaults.standard.string(forKey: "probe").map { URL(filePath: $0) }
 
     static func listen(_ shell: TabsController) {
+      guard folder != nil else { return }
       Self.shell = shell
       let name = "com.excloo.studio.web.probe" as CFString
       CFNotificationCenterAddObserver(
@@ -17,7 +18,7 @@
     private static weak var shell: TabsController?
 
     private static func run() async {
-      guard let shell, let text = try? String(contentsOf: folder.appending(path: "do.js"), encoding: .utf8) else { return }
+      guard let shell, let folder, let text = try? String(contentsOf: folder.appending(path: "do.js"), encoding: .utf8) else { return }
       let words = text.split(separator: " ", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       var answer = "ok"
       switch words.first {

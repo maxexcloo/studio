@@ -7,8 +7,8 @@ ios) to='generic/platform=iOS Simulator' ;;
 mac) to='platform=macOS' ;;
 esac
 log=$(mktemp)
-if taskpolicy -c utility xcodebuild -jobs 4 -project StudioWeb.xcodeproj -scheme StudioWeb -configuration "${2:-Debug}" -destination "$to" \
-	-derivedDataPath "${DERIVED:-/tmp/studio-web-app/derived}" -quiet build ARCHS=arm64 >"$log" 2>&1; then
+if taskpolicy -c utility xcodebuild -jobs 6 -project StudioWeb.xcodeproj -scheme StudioWeb -configuration "${2:-Debug}" -destination "$to" \
+	-derivedDataPath "${DERIVED:-/tmp/studio-web-derived}" -quiet build ARCHS=arm64 >"$log" 2>&1; then
 	grep -E 'warning:' "$log" | sort -u || true
 	echo Built
 else

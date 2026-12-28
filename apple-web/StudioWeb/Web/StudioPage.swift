@@ -23,7 +23,7 @@ final class StudioPage: NSObject {
     case failed(offline: Bool)
   }
 
-  let account: StudioAccount
+  let client: StudioClient
   private(set) var phase = Phase.opening
   private(set) var look = Look.kept
   private(set) var state = StudioPage.last
@@ -48,9 +48,9 @@ final class StudioPage: NSObject {
   /// The page as it last was, shown until the page itself has drawn.
   nonisolated static let picture = URL.cachesDirectory.appending(path: "page.jpg")
 
-  init(account: StudioAccount) {
-    self.account = account
-    store = Self.store(for: account.session.description)
+  init(session: StudioSession) {
+    client = StudioClient(session)
+    store = Self.store(for: session.description)
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: store)
     configuration.applicationNameForUserAgent = "StudioWeb/1.0"
@@ -85,7 +85,7 @@ final class StudioPage: NSObject {
 
   func start() {
     Task {
-      if let cookie = account.client.cookie {
+      if let cookie = client.cookie {
         await view.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
       }
       load()
@@ -98,7 +98,7 @@ final class StudioPage: NSObject {
     phase = .opening
     overdue?.cancel()
     overdue = nil
-    let address = account.session.server.url
+    let address = client.server.url
     let request = URLRequest(url: address.appending(path: place))
     guard kept, let shell = Document(at: Self.document) else {
       view.load(request)
@@ -133,7 +133,7 @@ final class StudioPage: NSObject {
   private static let document = URL.cachesDirectory.appending(path: "document.plist")
 
   private func refreshDocument() {
-    let address = account.session.server.url
+    let address = client.server.url
     Task {
       guard let (body, response) = try? await URLSession.shared.data(for: URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData)),
         let answer = response as? HTTPURLResponse, answer.statusCode == 200, answer.mimeType == "text/html"
@@ -170,7 +170,7 @@ final class StudioPage: NSObject {
 
   /// Why the server can't be reached, where it can't.
   func unreachable() async -> URLError? {
-    let ping = URLRequest(url: account.session.server.url.appending(path: "api/ping"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+    let ping = URLRequest(url: client.server.url.appending(path: "api/ping"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
     do {
       let answer = try await URLSession.shared.data(for: ping).1 as? HTTPURLResponse
       return answer?.statusCode == 200 ? nil : URLError(.badServerResponse)
@@ -204,7 +204,7 @@ final class StudioPage: NSObject {
   func open(_ path: String) {
     guard phase == .shown else { return pending = path }
     guard plain else { return call("open", path) }
-    if let url = URL(string: path, relativeTo: account.session.server.url) { view.load(URLRequest(url: url)) }
+    if let url = URL(string: path, relativeTo: client.server.url) { view.load(URLRequest(url: url)) }
   }
   func back() { call("back") }
   func act() { call("act") }
@@ -255,7 +255,7 @@ final class StudioPage: NSObject {
   func follow(_ url: URL) {
     if url.scheme == "studio-web" {
       open("/" + [url.host(), url.path().split(separator: "/").joined(separator: "/")].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: "/"))
-    } else if account.client.server.owns(url) {
+    } else if client.server.owns(url) {
       open(url.path() + (url.query().map { "?\($0)" } ?? ""))
     }
   }
@@ -357,11 +357,11 @@ extension StudioPage: WKNavigationDelegate {
       openOutside(url)
       return .cancel
     }
-    guard account.client.server.owns(url) else {
+    guard client.server.owns(url) else {
       // A frame may show another site, though not another service on Studio's host: cookies ignore ports,
       // so it would be sent the session. A link or redirect to either opens outside.
       if let target = action.targetFrame, !target.isMainFrame {
-        return url.host() == account.client.server.url.host() ? .cancel : .allow
+        return url.host() == client.server.url.host() ? .cancel : .allow
       }
       openOutside(url)
       return .cancel
@@ -406,7 +406,7 @@ extension StudioPage: WKNavigationDelegate {
   }
 
   private func fetch(_ url: URL, named name: String?) {
-    guard url.scheme == "blob" || account.client.server.owns(url) else { return openOutside(url) }
+    guard url.scheme == "blob" || client.server.owns(url) else { return openOutside(url) }
     Task { await download(url, named: name) }
   }
 
@@ -434,7 +434,7 @@ extension StudioPage: WKNavigationDelegate {
         try data.write(to: file)
         shell?.save(file)
       } else {
-        let saved = try await account.client.download(from: url)
+        let saved = try await client.download(from: url)
         suggested = suggested ?? saved.name
         let file = folder.appending(path: suggested ?? "Studio Download")
         try FileManager.default.moveItem(at: saved.file, to: file)
