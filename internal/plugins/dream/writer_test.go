@@ -34,7 +34,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	for range recentIdeas {
 		w.recent = append(w.recent, long)
 	}
-	messages := w.messages(strings.Repeat("g", 10))
+	messages := w.messages(store.Account{}, strings.Repeat("g", 10))
 	system, user := messages[0].Content, messages[1].Content
 	for _, want := range []string{"image model image-model", "American English", "gggggggggg"} {
 		if !strings.Contains(system, want) {
@@ -51,11 +51,11 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
-	if w.project = nil; !strings.Contains(w.messages("")[1].Content, "Choose a subject unlike any recent idea's") {
+	if w.project = nil; !strings.Contains(w.messages(store.Account{}, "")[1].Content, "Choose a subject unlike any recent idea's") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
 	w.basis = long
-	built := w.messages("")
+	built := w.messages(store.Account{}, "")
 	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Choose a subject unlike") ||
 		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
 		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
@@ -64,15 +64,15 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	// providers' prefix caches hold it.
 	other := w
 	other.basis, other.direction, other.look = "", 3, look{Medium: "ink"}
-	if built[0].Content != other.messages("")[0].Content {
+	if built[0].Content != other.messages(store.Account{}, "")[0].Content {
 		t.Error("ideas for one model should share the instruction")
 	}
 	other.model = "other-model"
-	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.messages("")[0].Content, shared) || len(shared) < 1000 {
+	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.messages(store.Account{}, "")[0].Content, shared) || len(shared) < 1000 {
 		t.Error("ideas for different models should share the instruction up to the model")
 	}
 	w.basis, w.kind = "", "video"
-	if video := w.messages("guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
+	if video := w.messages(store.Account{}, "guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
 		strings.HasSuffix(video, "\nguide") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
@@ -148,9 +148,6 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	}
 	if !strings.Contains((*sent)[0], `"reasoning_effort":"none"`) || !strings.Contains((*sent)[0], `"response_format":{"type":"json_object"}`) {
 		t.Errorf("the writer should answer without reasoning, in the JSON object its model offers: %s", (*sent)[0])
-	}
-	if !strings.Contains((*sent)[0], "any more sexual or explicit") {
-		t.Errorf("an account without uncensored models keeps ideas no more explicit than their taste")
 	}
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
@@ -402,7 +399,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := w.messages("")[1].Content
+	user := w.messages(store.Account{}, "")[1].Content
 	if !strings.Contains(user, "- More rainy streets\n- No text in images") || strings.Contains(user, "Loves trams") {
 		t.Errorf("the brief should carry the latest 2 notes: %s", user)
 	}
@@ -627,7 +624,7 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 func TestTasteIdeasMakeUpNewPeople(t *testing.T) {
 	t.Parallel()
 	w := writing{template: "A new idea from a liked prompt.", kind: "image", model: "m", basis: "A potter", saved: []string{"a tall man with a beard"}}
-	messages := w.messages("")
+	messages := w.messages(store.Account{}, "")
 	asked := messages[0].Content + messages[1].Content
 	for _, want := range []string{"make up someone new", "a tall man with a beard"} {
 		if !strings.Contains(asked, want) {
@@ -1097,6 +1094,46 @@ func TestWriteIdeaPrefersTheUncensoredWriter(t *testing.T) {
 		idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
 		if s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"}) != nil || len(*sent) != 0 || !slices.Equal(used, []string{c.want}) {
 			t.Errorf("access %v, on %v: asked %v and %d local, want %s", c.access, c.on, used, len(*sent), c.want)
+		}
+	}
+}
+
+// Every prompt Dream has written follows the content access of the account it is for.
+func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
+	t.Parallel()
+	change := writing{kind: "image", model: "m", mode: "edit", change: "Make it night.", source: "A pier."}
+	for name, write := range map[string]func(*service, store.Account){
+		"idea": func(s *service, a store.Account) {
+			s.writeIdea(t.Context(), a, &card{}, writing{template: "A new idea.", kind: "image", model: "m"})
+		},
+		"change": func(s *service, a store.Account) { s.writeChange(t.Context(), a, &card{}, change) },
+		"wording": func(s *service, a store.Account) {
+			c := withInputs(card{}, inputs{Sides: []side{{Label: newWording}}})
+			s.writeWording(t.Context(), a, &c, change)
+		},
+		"series": func(s *service, a store.Account) {
+			c := withInputs(card{}, inputs{Prompts: []string{"A pier."}})
+			s.writeSeries(t.Context(), a, &c, writing{kind: "image", model: "m", source: "A pier.", shots: []string{"Move it to a park."}})
+		},
+		"clip": func(s *service, a store.Account) {
+			c := card{Kind: "video", Source: "explore", Prompt: "Waves at a pier.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+			s.writeClip(t.Context(), a, &c, map[string]queue.Capabilities{}, 5, "off")
+		},
+		"character": func(s *service, a store.Account) {
+			listed, _ := s.Radiance.Catalogue(t.Context(), s.Store, a)
+			s.writeCharacter(t.Context(), a, "A tall sailor", pictureMaker{radianceModels: &radianceModels{listed: listed}})
+		},
+	} {
+		for _, allowed := range []bool{false, true} {
+			s, a, sent := fakeChat(t, "resident", "no")
+			if err := library.Migrate(t.Context(), s.Store); err != nil {
+				t.Fatal(err)
+			}
+			a.Access.Features["uncensoredModels"] = allowed
+			write(s, a)
+			if len(*sent) == 0 || !strings.Contains((*sent)[0], prompts.Content(allowed)) || strings.Contains((*sent)[0], prompts.Content(!allowed)) {
+				t.Errorf("%s with uncensored models %t doesn't follow its account: %v", name, allowed, *sent)
+			}
 		}
 	}
 }

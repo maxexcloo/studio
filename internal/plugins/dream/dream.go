@@ -59,7 +59,6 @@ type service struct {
 	hours radiance.Window
 	scheduler
 	proposals *scheduler
-	reviews   *scheduler
 	quality   *scheduler
 	// batching holds the accounts whose proposal batch is running, so Suggest Now and the worker
 	// never run one at once.
@@ -115,8 +114,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	proposals, reviews, quality := newScheduler(), newScheduler(), newScheduler()
-	s := &service{Services: deps, settings: cfg, hours: radiance.Window{From: from, To: to, Location: deps.Switches.Location}, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality}
+	proposals, quality := newScheduler(), newScheduler()
+	s := &service{Services: deps, settings: cfg, hours: radiance.Window{From: from, To: to, Location: deps.Switches.Location}, scheduler: newScheduler(), proposals: &proposals, quality: &quality}
 	if deps.Enabled("compare") {
 		s.picks = func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
 			return deps.Compare.Picks(ctx, tx, account, limit)
@@ -128,8 +127,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		tasks = append(tasks, func(ctx context.Context) { s.proposals.run(ctx, s.proposalStartup, s.proposalStep) })
 	}
 	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
-		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) },
-			func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
+		tasks = append(tasks, func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
 	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin}
 	if deps.Models.Vision != "" && deps.Switches.DreamReviews {

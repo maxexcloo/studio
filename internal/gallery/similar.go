@@ -246,7 +246,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 
 // tasks is how each part of Upkeep that is on stands.
 func (s *Service) tasks(ctx context.Context, counts store.DescriptionStatus) ([]Task, error) {
-	ran, err := s.db.LastSampled(ctx, "caption", "embed", "quality", "dream-review", "gallery-title", "dream-proposal")
+	ran, err := s.db.LastSampled(ctx, "caption", "embed", "quality", "gallery-title", "dream-proposal")
 	if err != nil {
 		return nil, err
 	}
@@ -293,11 +293,7 @@ func (s *Service) tasks(ctx context.Context, counts store.DescriptionStatus) ([]
 		if err != nil {
 			return nil, err
 		}
-		last := ran["quality"]
-		if ran["dream-review"].After(last) {
-			last = ran["dream-review"]
-		}
-		scheduled(radiance.DreamReviews, s.reviewer, waiting, last)
+		scheduled(radiance.DreamReviews, s.reviewer, waiting, ran["quality"])
 	}
 	if s.embedding != "" {
 		scheduled(radiance.Embeddings, s.embedding, counts.Vectors, ran["embed"])

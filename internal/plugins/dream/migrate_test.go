@@ -6,14 +6,16 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// Make Images or Videos off reads as a daily limit of 0, and Never Pause as a pause of 0.
-func TestMergedChoicesCarryOver(t *testing.T) {
-	t.Parallel()
+// migratedBefore is a store with Dream's migrations before the named one, and the rest of them.
+func migratedBefore(t *testing.T, before string) (*store.Store, store.Account, fs.FS) {
+	t.Helper()
 	ctx := t.Context()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -28,13 +30,21 @@ func TestMergedChoicesCarryOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub, _ := fs.Sub(schema, "migrations")
-	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, sub, "146")); err != nil {
+	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, sub, before)); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db, a, sub
+}
+
+// Make Images or Videos off reads as a daily limit of 0, and Never Pause as a pause of 0.
+func TestMergedChoicesCarryOver(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a, sub := migratedBefore(t, "146")
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"images":true,"videos":false,"neverPause":true,"pauseAfterUnseenImages":300,"mixNew":70}')`, a.ID); err != nil {
 			return err
@@ -63,5 +73,60 @@ func TestMergedChoicesCarryOver(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An image set aside by the old brief review stays so, one still waiting is checked, and the dropped
+// columns take no rows with them.
+func TestOneReviewCarriesOver(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a, sub := migratedBefore(t, "152")
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO taste_ratings(id,account_id,created_at) VALUES (1,1,0);
+			INSERT INTO dream_projects(id,account_id,name,description,styles,avoid,enabled) VALUES (1,1,'Pier','a pier','','',1)`); err != nil {
+			return err
+		}
+		// 1 was set aside by the review, 2 waits for its next try, 3 is scored and 4 never reviewed.
+		for i, query := range []string{
+			"INSERT INTO dream_members(card_id,media_id,choice,rating_id,ai_attempts,ai_due) VALUES (1,1,'like',1,3,9)",
+			"INSERT INTO dream_members(card_id,media_id,ai_attempts,ai_due) VALUES (2,2,1,9)",
+			"INSERT INTO dream_members(card_id,media_id,ai_score,ai_note,ai_attempts,ai_reviewed_at) VALUES (3,3,8,'fine',1,9)",
+			"SELECT 1",
+		} {
+			for _, q := range []string{
+				`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at) VALUES (?1,1,'image','m','{}','done',0,0)`,
+				`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id) VALUES (?1,1,'image','p'||?1,1,1,0,'image/png','a pier','m',0,?1)`,
+				`INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,project_id,kept) VALUES (?1,1,'single','image','ready','a pier','r',0,1,1)`,
+				`INSERT INTO dream_jobs(card_id,job_id) VALUES (?1,?1)`,
+				`INSERT INTO dream_quality(media_id,attempts,scored_at) VALUES (?1,2,5)`,
+			} {
+				if _, err := tx.ExecContext(ctx, q, i+1); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, query); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
+		t.Fatal(err)
+	}
+	var waiting, state string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(group_concat(id),'') FROM (SELECT x.id"+unchecked+" AND c.account_id=?2 ORDER BY 1)", time.Now().UnixMilli(), a.ID).Scan(&waiting); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM dream_cards)||' '||(SELECT group_concat(media_id||choice||coalesce(ai_score,'')||ai_note) FROM dream_members)||' '||
+			(SELECT group_concat(attempts) FROM dream_quality)`).Scan(&state)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if waiting != "2,4" || state != "4 1like,2,38fine 3,1,0,0" {
+		t.Errorf("waiting for a check: %s; kept: %s", waiting, state)
 	}
 }

@@ -193,8 +193,6 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		for _, c := range changes {
 			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: c.ID, Status: c.Status})
 			if c.Status == "ready" && s.Models.Vision != "" {
-				// qualityStep also scores project-brief adherence and gallery captions in one vision
-				// call, signalling s.reviews only if brief_score was omitted.
 				s.quality.signal(account)
 			}
 		}
@@ -847,13 +845,6 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	if err != nil {
 		return err
 	}
-	if pending.Provider == store.ProviderRadiance && s.settings.IdleMinutes > 0 && kind == "image" {
-		if due, err := s.switchDue(ctx, jobs, listed, s.settings); err != nil {
-			return err
-		} else if now.Before(due) {
-			return s.wait(ctx, id, state.Version, due, "Waiting to Change Models While Studio Is Busy")
-		}
-	}
 	resident := map[string]bool{}
 	for _, model := range listed {
 		resident[model.ID] = model.State == "resident"
@@ -1316,42 +1307,6 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 		}
 	}
 	return out, err
-}
-
-// switchDue is when Dream may change the Radiance image model: once the queue has been idle for the
-// switch delay since the last work on another model. Models already resident in Radiance need no
-// switch delay.
-func (s *service) switchDue(ctx context.Context, jobs []store.Job, listed []radiance.Model, rules settings) (time.Time, error) {
-	if len(listed) > 0 {
-		resident := map[string]bool{}
-		for _, m := range listed {
-			if m.State == "resident" {
-				resident[m.ID] = true
-			}
-		}
-		if len(jobs) > 0 && !slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] }) {
-			return time.Time{}, nil
-		}
-	}
-	var loaded string
-	var busy bool
-	var idleSince int64
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
-		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
-			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
-			EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`))),
-			coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0)`).Scan(&loaded, &busy, &idleSince)
-		return err
-	})
-	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {
-		return time.Time{}, err
-	}
-	since := time.UnixMilli(max(idleSince, s.Queue.Attended()))
-	if busy {
-		since = time.Now()
-	}
-	return since.Add(time.Duration(rules.IdleMinutes) * time.Minute), nil
 }
 
 func trimPrompt(prompt string) string {

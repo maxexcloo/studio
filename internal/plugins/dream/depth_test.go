@@ -150,8 +150,8 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
+	proposals := newScheduler()
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, name := range []string{"Tide", "Dunes"} {
 			var project int64
@@ -415,13 +415,13 @@ func TestSuggestNow(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var published []proposalChange
-	proposals, reviews := newScheduler(), newScheduler()
+	proposals := newScheduler()
 	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(_ int64, event string, value any) error {
 		if p, ok := value.(proposalChange); ok && event == proposalChanged.Name() {
 			published = append(published, p)
 		}
 		return nil
-	}, Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
+	}, Enabled: func(string) bool { return false }, proposals: &proposals}
 	suggest := func() (int, string, []proposal) {
 		w := httptest.NewRecorder()
 		plugin.Handle(s.suggest).Serve(w, httptest.NewRequestWithContext(ctx, "POST", "/inbox/suggest", nil), a)
@@ -591,42 +591,17 @@ func dreamStore(t *testing.T) (*store.Store, store.Account) {
 	return db, a
 }
 
-func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
+func TestProposalsReArm(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
-	var card, media int64
-	err := db.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
-			VALUES (?,'image','x',1,1,0,'image/png','reef','m',0) RETURNING id`, a.ID).Scan(&media); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
-			VALUES (?,'single','image','ready','reef','x',0) RETURNING id`, a.ID).Scan(&card); err != nil {
-			return err
-		}
+	proposals := newScheduler()
+	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs VALUES (?,0,?)`, a.ID, time.Now().Add(time.Hour).UnixMilli())
 		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range reviewAttempts {
-		if err := s.reviewFailed(ctx, a.ID, card, media); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var attempts int
-	var due int64
-	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT ai_attempts,ai_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
 	}); err != nil {
 		t.Fatal(err)
-	}
-	if attempts != reviewAttempts || time.Until(time.UnixMilli(due)) < 4*time.Minute {
-		t.Fatalf("a failing review should back off and be set aside: %d attempts, due in %v", attempts, time.Until(time.UnixMilli(due)))
 	}
 	if err := s.proposalStartup(ctx); err != nil {
 		t.Fatal(err)

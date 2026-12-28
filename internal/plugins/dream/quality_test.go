@@ -225,7 +225,8 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		t.Fatal(err)
 	}
 	var visionCalls atomic.Int32
-	var asked atomic.Value
+	var asked, reply atomic.Value
+	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"note":"none","brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/admin/fleet":
@@ -237,8 +238,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 			body, _ := io.ReadAll(r.Body)
 			asked.Store(string(body))
 			w.Header().Set("Content-Type", "text/event-stream")
-			reply := `{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"note":"none","brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`
-			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":"+strconv.Quote(reply)+"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":"+strconv.Quote(reply.Load().(string))+"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 		default:
 			http.NotFound(w, r)
 		}
@@ -279,14 +279,14 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	q, p, r := newScheduler(), newScheduler(), newScheduler()
+	q, p := newScheduler(), newScheduler()
 	s := &service{
 		Services: plugin.Services{
 			Store: db, Media: files, Radiance: client, Background: bg, Gallery: gal,
 			Models: config.Models{Vision: "vis"}, Switches: config.Background{Captions: true, DreamReviews: true},
 			Publish: func(int64, string, any) error { return nil },
 		},
-		quality: &q, proposals: &p, reviews: &r,
+		quality: &q, proposals: &p,
 	}
 	if err := s.qualityStep(ctx, a.ID); err != nil {
 		t.Fatal(err)
@@ -320,5 +320,67 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}
 	if again := asked.Load().(string); !strings.Contains(first, `\"caption\"`) || strings.Contains(again, `\"caption\"`) || visionCalls.Load() != 2 {
 		t.Fatalf("a captioned picture was captioned again in %d calls: %s", visionCalls.Load(), again)
+	}
+	// A restart asks for nothing more.
+	if err := s.qualityStartup(ctx); err != nil || len(q.waiting) != 1 {
+		t.Fatalf("only the check just made should wake its account: %v %v", q.waiting, err)
+	}
+	if err := s.qualityStep(ctx, a.ID); err != nil || visionCalls.Load() != 2 {
+		t.Fatalf("a scored picture was sent %d times: %v", visionCalls.Load(), err)
+	}
+	// A reply without a brief score still marks and captions the picture, and only the score is asked
+	// for again, three requests at most.
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality; UPDATE dream_members SET ai_score=NULL; UPDATE media SET caption='',described=''")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scored := reply.Load().(string)
+	reply.Store(strings.Replace(scored, `"brief_score":8,`, "", 1))
+	for try := range reviewAttempts + 1 {
+		if err := s.qualityStep(ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		var attempts, sharpness int
+		var delayed, unscored bool
+		var caption string
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx, `SELECT q.attempts,q.sharpness,q.due>q.scored_at,x.caption,(SELECT ai_score IS NULL FROM dream_members)
+				FROM dream_quality q JOIN media x ON x.id=q.media_id WHERE q.scored_at IS NOT NULL`).Scan(&attempts, &sharpness, &delayed, &caption, &unscored); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "UPDATE dream_quality SET due=0")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		want := min(try+1, reviewAttempts)
+		if attempts != want || int(visionCalls.Load()) != 2+want || delayed != (try < reviewAttempts) || sharpness != 8 || caption == "" || !unscored {
+			t.Fatalf("after try %d without a brief score: %d attempts in %d calls, delayed %t, sharpness %d, caption %q, unscored %t",
+				try+1, attempts, visionCalls.Load(), delayed, sharpness, caption, unscored)
+		}
+	}
+	// Nor does a restart ask again.
+	restarted := newScheduler()
+	s.quality = &restarted
+	if err := s.qualityStartup(ctx); err != nil || len(restarted.waiting) != 0 {
+		t.Fatalf("a restart queued a picture out of tries: %v %v", restarted.waiting, err)
+	}
+	reply.Store(scored)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_quality SET attempts=0")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.unreviewed(ctx); err != nil || n != 1 {
+		t.Fatalf("%d pictures wait for a brief score: %v", n, err)
+	}
+	if err := s.qualityStep(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.unreviewed(ctx); err != nil || n != 0 {
+		t.Fatalf("%d pictures wait once scored: %v", n, err)
 	}
 }

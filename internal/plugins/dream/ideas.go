@@ -428,6 +428,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if current.Paused || current.Version != state.Version {
 			return errConflict
 		}
+		// Undo may have taken back the clip while its remake or continuation was written.
+		if c.Source == "remaster" || c.Source == "extend" {
+			var hidden bool
+			if err := tx.QueryRowContext(ctx, "SELECT hidden FROM media WHERE id=?", c.SourceID).Scan(&hidden); err != nil || hidden {
+				return cmp.Or(err, errConflict)
+			}
+		}
 		if dropSteers {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM dream_steers WHERE account_id=?`, a.ID); err != nil {
 				return err
@@ -1352,6 +1359,16 @@ func (b builder) remaster() (card, error) {
 	if b.kind != "video" || !due && !b.settings.DraftFirst {
 		return card{}, nil
 	}
+	c, model, err := b.remake(due, 0)
+	if c.Prompt != "" {
+		*b.draft = writing{source: model, excluded: b.steering.Phrases()}
+	}
+	return c, err
+}
+
+// remake is the remaster of a liked clip and the model that made the clip: of any when due, else of
+// one that Draft First remakes at once, or only of the clip named.
+func (b builder) remake(due bool, clipID int64) (card, string, error) {
 	since := int64(math.MaxInt64)
 	if b.settings.DraftFirst {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
@@ -1364,14 +1381,14 @@ func (b builder) remaster() (card, error) {
 		EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND dm.choice='like' AND c.decided_at>=?2) AS recent
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
-		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
+		AND (?3=0 OR m.id=?3) AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
 		AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL)
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
-		ORDER BY recent DESC,m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since)
+		ORDER BY recent DESC,m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since, clipID)
 	if err != nil {
-		return card{}, err
+		return card{}, "", err
 	}
 	type clip struct {
 		id            int64
@@ -1393,7 +1410,7 @@ func (b builder) remaster() (card, error) {
 		return c, err
 	})
 	if err != nil {
-		return card{}, err
+		return card{}, "", err
 	}
 	for _, clip := range clips {
 		if excluded(clip.prompt, b.steering.Phrases()) || !due && !(clip.recent && b.shapes[clip.model].distilled) {
@@ -1401,7 +1418,7 @@ func (b builder) remaster() (card, error) {
 		}
 		p, err := b.project(clip.projectID)
 		if err != nil {
-			return card{}, err
+			return card{}, "", err
 		}
 		source, known := b.shapes[clip.model]
 		needsEnd := slices.Contains(clip.roles, "end")
@@ -1425,10 +1442,9 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		*b.draft = writing{source: clip.model, excluded: b.steering.Phrases()}
-		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles, Muted: clip.muted}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles, Muted: clip.muted}), clip.model, nil
 	}
-	return card{}, nil
+	return card{}, "", nil
 }
 
 // continuation continues a clip kept or liked in Dream this past week until it reaches Target
@@ -1445,6 +1461,8 @@ func (b builder) continuation() (card, error) {
 // liked in Dream this past week that are shorter than target seconds, an extension holding the clip
 // it continues; with autoLength, only such clips that aren't continuations themselves.
 func (b builder) extend(target int) (card, error) {
+	// A liked draft is remade instead, and that remake continued once liked.
+	drafts := target != 0 && b.settings.DraftFirst
 	var since int64
 	if target != 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
@@ -1458,7 +1476,8 @@ func (b builder) extend(target int) (card, error) {
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
 		AND (?3=0 OR m.action!='extend') AND (?4<=0 OR m.duration<?4)
-		ORDER BY m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since, target == autoLength, target)
+		AND (NOT ?5 OR NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='remaster' AND c.status NOT IN ('failed','withdrawn')))
+		ORDER BY m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since, target == autoLength, target, drafts)
 	if err != nil {
 		return card{}, err
 	}
@@ -1479,9 +1498,12 @@ func (b builder) extend(target int) (card, error) {
 		if b.provider == store.ProviderRadiance && !b.cards[clip.model].StartFrame {
 			continue
 		}
-		// A liked draft is remade instead, and that remake continued once liked.
-		if target != 0 && b.settings.DraftFirst && b.fuller(clip.model, b.models) {
-			continue
+		if drafts {
+			if remade, _, err := b.remake(false, clip.id); err != nil {
+				return card{}, err
+			} else if remade.Prompt != "" {
+				continue
+			}
 		}
 		p, err := b.project(clip.projectID)
 		if err != nil {
