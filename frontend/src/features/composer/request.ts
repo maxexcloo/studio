@@ -58,6 +58,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     guidance: d.guidance,
     seed: d.seed ? Number(d.seed) : undefined,
     sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
+    scheduler: d.scheduler && p.caps.schedulers?.includes(d.scheduler) ? d.scheduler : undefined,
     rebalance:
       d.rebalance !== undefined && p.caps.rebalance?.includes(d.rebalance)
         ? d.rebalance
@@ -84,6 +85,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     upscaleAfter: !video && d.upscale ? true : undefined,
     upscaleModel: !video && d.upscale ? d.upscaleModel : undefined,
     upscaleSize: !video && d.upscale ? d.upscaleSize : undefined,
+    upscaleStrength: !video && d.upscale ? d.upscaleStrength : undefined,
     enhance: d.enhance,
     enhanceAddOns: d.enhanceAddOns,
   });

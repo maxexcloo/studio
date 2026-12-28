@@ -157,7 +157,7 @@ export function SeedChip() {
   );
 }
 
-/** Settings: guidance, steps, sampler, seed and transparency, with the model's defaults as placeholders. Cloud models pick only a quality and, for a video with sound, Sound. */
+/** Settings: guidance, steps, sampler, scheduler, seed and transparency, with the model's defaults as placeholders. Cloud models pick only a quality and, for a video with sound, Sound. */
 export function SettingsChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: "image" };
@@ -170,6 +170,7 @@ export function SettingsChip() {
     draft().steps !== undefined ||
     draft().guidance !== undefined ||
     !!draft().sampler ||
+    !!draft().scheduler ||
     draft().rebalance !== undefined ||
     draft().strength !== undefined ||
     draft().feather !== undefined;
@@ -198,6 +199,7 @@ export function SettingsChip() {
                   steps: undefined,
                   guidance: undefined,
                   sampler: undefined,
+                  scheduler: undefined,
                   rebalance: undefined,
                   strength: undefined,
                   feather: undefined,
@@ -207,6 +209,7 @@ export function SettingsChip() {
                   upscale: false,
                   upscaleModel: undefined,
                   upscaleSize: undefined,
+                  upscaleStrength: undefined,
                   quality: quality(),
                   sound: undefined,
                 },
@@ -280,6 +283,19 @@ export function SettingsChip() {
                     label: samplerName(value),
                   }))}
                   onChange={(v) => updateDraft({ sampler: unlessDefault(v, caps().samplers![0]) })}
+                />
+              </Show>
+              <Show when={(caps().schedulers?.length ?? 0) > 1}>
+                <Select
+                  label="Scheduler"
+                  value={draft().scheduler ?? caps().schedulers![0]}
+                  options={caps().schedulers!.map((value) => ({
+                    value,
+                    label: samplerName(value),
+                  }))}
+                  onChange={(v) =>
+                    updateDraft({ scheduler: unlessDefault(v, caps().schedulers![0]) })
+                  }
                 />
               </Show>
               <Show when={caps().rebalance}>

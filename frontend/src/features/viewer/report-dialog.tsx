@@ -15,7 +15,8 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { askedFor, shortened, stepped } from "../composer/prompt-steps";
-import { useItemJobs, withChange } from "../gallery/item-jobs";
+import { useItemJobs } from "../gallery/item-jobs";
+import { withChange } from "../gallery/rerun";
 
 const PICTURE = {
   Anatomy: "correct anatomy and proportions",

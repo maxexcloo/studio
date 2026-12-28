@@ -28,7 +28,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "label":{"type":"string","description":"A short name for the variant."},
 "kind":{"enum":["image","video"],"description":"What the variant makes."},
 ` + provider + `"model":{"type":"string","description":"The model ID."},
-"settings":{"type":"object","description":"The variant's settings by Studio's names, such as steps, guidance, negative, seed, size, seconds, count, sampler, loras as [{name, strength}] and its own prompt."}}}`
+"settings":{"type":"object","description":"The variant's settings by Studio's names, such as steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, loras as [{name, strength}] and its own prompt."}}}`
 	id := `"id":{"type":"integer","description":"The comparison."}`
 	returnsLink := ""
 	if s.Enabled("shares") {

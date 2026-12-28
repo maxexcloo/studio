@@ -389,16 +389,18 @@ func (s *Store) ShowUpscale(ctx context.Context, account, id int64, upscale *int
 }
 
 // Upscale is one of an item's upscaled copies: the upscaler that made it, by its Radiance ID and
-// its Library name when it has one, the long side or scale it asked for, its size and when it was made.
+// its Library name when it has one, the long side or scale and any strength it asked for, its size
+// and when it was made.
 type Upscale struct {
-	ID        int64  `json:"id"`
-	Model     string `json:"model"`
-	ModelName string `json:"modelName"`
-	Target    int    `json:"target,omitempty"`
-	Scale     int    `json:"scale,omitempty"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	CreatedAt int64  `json:"createdAt"`
+	ID        int64    `json:"id"`
+	Model     string   `json:"model"`
+	ModelName string   `json:"modelName"`
+	Target    int      `json:"target,omitempty"`
+	Scale     int      `json:"scale,omitempty"`
+	Strength  *float64 `json:"strength,omitempty"`
+	Width     int      `json:"width"`
+	Height    int      `json:"height"`
+	CreatedAt int64    `json:"createdAt"`
 }
 
 // Upscales lists an item's upscaled copies, newest first, or fails with sql.ErrNoRows when the
@@ -409,7 +411,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	}
 	rows, err := s.read.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
 			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''),
-			coalesce(j.request ->> '$.target', 0), coalesce(j.request ->> '$.scale', 0), c.width, c.height, c.created_at
+			coalesce(j.request ->> '$.target', 0), coalesce(j.request ->> '$.scale', 0), j.request ->> '$.strength', c.width, c.height, c.created_at
 		FROM media c LEFT JOIN jobs j ON j.id = c.job_id
 		WHERE c.account_id = ? AND c.parent_id = ? AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL
 		ORDER BY c.id DESC`, account, id)
@@ -418,7 +420,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (Upscale, error) {
 		var u Upscale
-		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Target, &u.Scale, &u.Width, &u.Height, &u.CreatedAt)
+		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Target, &u.Scale, &u.Strength, &u.Width, &u.Height, &u.CreatedAt)
 	})
 }
 

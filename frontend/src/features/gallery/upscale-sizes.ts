@@ -20,6 +20,10 @@ export const sizeOf = (key: string | undefined): Size =>
         ? { target: Number(key) }
         : { scale: 4 };
 
+/** An upscale's strengths the menu offers, a remembered one of another value included, highest first. */
+export const strengths = (own: number) =>
+  [...new Set([1, 0.9, 0.8, 0.7, 0.6, 0.5, own])].sort((a, b) => b - a);
+
 /** What an image's upscale makes, as Studio works it out: the target long side at the image's aspect, else the image times its scale. */
 export function resultSize(m: Dimensions, s: { scale: number } | { target: number }): Dimensions {
   const w = Math.max(1, m.width),

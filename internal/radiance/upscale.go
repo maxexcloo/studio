@@ -18,13 +18,14 @@ import (
 const maxImageResponse = 128 << 20
 
 // UpscaleImage restores a PNG at scale (one of the card's upscale_scales) and resizes it to
-// outscale times the source. Radiance answers once the image is done, waiting while it is busy.
-func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, scale int, outscale float64) ([]byte, error) {
+// outscale times the source, blending the source back in below a strength of 1; nil sends none.
+// Radiance answers once the image is done, waiting while it is busy.
+func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, scale int, outscale float64, strength *float64) ([]byte, error) {
 	// A cold model loads first, and a large restoration takes minutes, without keepalives.
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 30*time.Minute)
 	defer cancel()
 	body, contentType, err := upscaleForm("image", "image.png", "image/png", bytes.NewReader(png),
-		append(priorityField(ctx), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
+		append(upscaleFields(ctx, strength), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
 			[2]string{"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}, [2]string{"output_format", "png"})...)
 	if err != nil {
 		return nil, err
@@ -48,12 +49,13 @@ func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, sca
 	return base64.StdEncoding.DecodeString(out.Data[0].Base64)
 }
 
-// StartVideoUpscale queues a clip's upscale at scale, which then runs as any video job does.
-func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Reader, mime string, scale int) (Video, error) {
+// StartVideoUpscale queues a clip's upscale at scale and strength, as UpscaleImage takes it, which
+// then runs as any video job does.
+func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Reader, mime string, scale int, strength *float64) (Video, error) {
 	ctx = context.WithValue(ctx, patientKey{}, true)
 	var v Video
 	body, contentType, err := upscaleForm("input_reference", "clip", mime, clip,
-		append(priorityField(ctx), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})...)
+		append(upscaleFields(ctx, strength), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})...)
 	if err != nil {
 		return v, err
 	}
@@ -61,12 +63,17 @@ func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Re
 	return v, decodeBody(response, err, &v)
 }
 
-// priorityField is the form's priority, sent only for background work.
-func priorityField(ctx context.Context) [][2]string {
+// upscaleFields are the form's priority, sent only for background work, and its strength, sent only
+// where one was chosen.
+func upscaleFields(ctx context.Context, strength *float64) [][2]string {
+	var fields [][2]string
 	if p := priority(ctx); p != 0 {
-		return [][2]string{{"priority", strconv.Itoa(p)}}
+		fields = append(fields, [2]string{"priority", strconv.Itoa(p)})
 	}
-	return nil
+	if strength != nil {
+		fields = append(fields, [2]string{"strength", strconv.FormatFloat(*strength, 'f', -1, 64)})
+	}
+	return fields
 }
 
 // upscaleForm is a multipart form of one file part and text fields.

@@ -128,6 +128,7 @@ type Capabilities struct {
 	VideoFPSDen        int      `json:"video_fps_den"`
 	VideoMaxText       int      `json:"video_max_text"`
 	VideoSamplers      []string `json:"video_samplers"`
+	VideoSchedulers    []string `json:"video_schedulers"`
 	VideoAudioShift    *float64 `json:"video_audio_shift"`
 	// Chat is a model that answers as text, never one that only transcribes (UnmarshalJSON).
 	Chat bool `json:"chat"`
@@ -147,13 +148,15 @@ type Capabilities struct {
 	// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
 	// UpscaleScales. VideoUpscale, nil while the card doesn't say, is one that also upscales
 	// clips of up to UpscaleMaxFrames frames on /v1/videos, making each side at most
-	// UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
+	// UpscaleMaxClipSide and a multiple of UpscaleClipMultiple. UpscaleStrength is one that blends
+	// the resized source back in below a strength of 1.
 	ImageUpscale        bool  `json:"image_upscale"`
 	VideoUpscale        *bool `json:"video_upscale"`
 	UpscaleScales       []int `json:"upscale_scales"`
 	UpscaleMaxFrames    int   `json:"upscale_max_frames"`
 	UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
 	UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
+	UpscaleStrength     bool  `json:"upscale_strength"`
 	// Mask is a model that masks a picture's subject on /v1/images/mask.
 	Mask bool `json:"image_mask"`
 	// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.

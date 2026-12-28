@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 
 import type { QueueUpscaleEngine } from "../../api/types.gen";
-import { imageSizes, resultSize, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
+import {
+  imageSizes,
+  resultSize,
+  sizeKey,
+  sizeOf,
+  strengths,
+  videoFit,
+  videoFits,
+} from "./upscale-sizes";
 
 const engine = (maxVideoSide: number, videoMultiple: number): QueueUpscaleEngine => ({
   id: "seedvr2",
@@ -11,6 +19,12 @@ const engine = (maxVideoSide: number, videoMultiple: number): QueueUpscaleEngine
   videos: true,
   maxVideoSide,
   videoMultiple,
+  strength: true,
+});
+
+test("the strengths offered hold a remembered one between them", () => {
+  expect(strengths(1)).toEqual([1, 0.9, 0.8, 0.7, 0.6, 0.5]);
+  expect(strengths(0.65)).toEqual([1, 0.9, 0.8, 0.7, 0.65, 0.6, 0.5]);
 });
 
 test("a clip is offered only the whole scales whose result fits its upscaler", () => {

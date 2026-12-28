@@ -58,7 +58,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4}]}" {
+	if fmt.Sprint(options.Engines) != "[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0 false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4 true}]" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	// The account's chosen upscaler comes first, so it is the default everywhere.
@@ -77,6 +77,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"quality":"fast"}}`, model, source), "request"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":3}}`, model, source), "request.scale"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048,"scale":2}}`, model, source), "request.scale"},
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"strength":0.5}}`, model, source), "request.strength"},
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"strength":1.5}}`, radiancefake.VideoRestorationModel, source), "request.strength"},
 		{`{"kind":"upscale","model":"` + model + `","parentId":999,"request":{}}`, "parentId"},
 	} {
 		got := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
@@ -296,4 +298,65 @@ func TestUpscaleTakesAWaitingDreamResult(t *testing.T) {
 	doneResult(t, events)
 	apitest.Exec(t, f, "UPDATE media SET action = 'upscale' WHERE id = ?", source)
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400).Body.Close()
+}
+
+// An upscale's strength reaches Radiance for an image and a clip, is left out where none was
+// chosen, and falls back to the account's own only where Studio chooses the upscale.
+func TestUpscaleSendsItsStrength(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var sent []string
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.URL.Path == "/v1/images/edits" || r.URL.Path == "/v1/videos") && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			if err := r.ParseMultipartForm(64 << 20); err == nil {
+				mu.Lock()
+				sent = append(sent, r.URL.Path+" "+r.FormValue("model")+" "+strings.Join(r.MultipartForm.Value["strength"], ","))
+				mu.Unlock()
+			}
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	source := madeImage(t, f, events)
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	clip := doneResult(t, events)
+	model := radiancefake.VideoRestorationModel
+	run := func(parent int64, request string) {
+		t.Helper()
+		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":%s}`, model, parent, request), nil, 202).Body.Close()
+		doneResult(t, events)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleStrength":2}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleStrength":0.8}`, nil, 200).Body.Close()
+	run(source, `{"strength":0.65}`)
+	run(source, `{"strength":0}`)
+	run(source, `{}`)
+	run(clip, `{"strength":0.65}`)
+	listed := apitest.ReadJSON[[]store.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
+	if len(listed) != 3 || listed[0].Strength != nil || listed[1].Strength == nil || *listed[1].Strength != 0 || listed[2].Strength == nil || *listed[2].Strength != .65 {
+		t.Fatalf("listed strengths: %+v", listed)
+	}
+
+	// After a draft: the job's own strength, then the account's, and none on a model that takes none.
+	after := func(extra string) {
+		t.Helper()
+		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","upscaleAfter":true`+extra+`}}`, nil, 202).Body.Close()
+		doneResult(t, events)
+		doneResult(t, events)
+	}
+	after(`,"upscaleModel":"` + model + `","upscaleStrength":0.5`)
+	after(`,"upscaleModel":"` + model + `"`)
+	after(`,"upscaleModel":"` + radiancefake.RestorationModel + `","upscaleStrength":0.5`)
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","upscaleAfter":true,"upscaleStrength":2}}`, nil, 400).Body.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+	image := "/v1/images/edits " + model + " "
+	if want := []string{image + "0.65", image + "0", image, "/v1/videos " + model + " 0.65", image + "0.5", image + "0.8",
+		"/v1/images/edits " + radiancefake.RestorationModel + " "}; !slices.Equal(sent, want) {
+		t.Fatalf("sent %q, want %q", sent, want)
+	}
 }

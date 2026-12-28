@@ -269,6 +269,7 @@ export function useGenerate() {
       loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,
       upscaleModel: upscale.engine(),
       upscaleSize: upscale.size(),
+      upscaleStrength: upscale.strength(),
       // Sent as written, the guide's negative prompt still follows Follow Guides.
       ...(asWritten() && {
         enhance: OFF,

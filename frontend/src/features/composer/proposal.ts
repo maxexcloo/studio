@@ -120,6 +120,7 @@ export function applyPatch(
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
   if (typeof patch.seed === "number") set.seed = String(patch.seed);
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
+  if (typeof patch.scheduler === "string") set.scheduler = patch.scheduler;
   if (typeof patch.prompt === "string") {
     // One written with the prompt is a step of its Prompt History.
     const { negative, ...settings } = set;

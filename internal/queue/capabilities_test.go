@@ -11,14 +11,16 @@ import (
 
 func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
 	t.Parallel()
-	video := queue.Capabilities{Kind: "video", Samplers: []string{"euler"}}
+	video := queue.Capabilities{Kind: "video", Samplers: []string{"euler"}, Schedulers: []string{"normal", "beta_57"}}
 	for reply, want := range map[string]string{
 		`{"seed":7,"sampler":"euler","prompt":"a gum tree"}`: `map[prompt:"a gum tree" sampler:"euler" seed:7] []`,
-		`{"seed":2.5}`:    `map[] [seed]`,
-		`{"seed":"7"}`:    `map[] [seed]`,
-		`{"seed":null}`:   `map[] [seed]`,
-		`{"seed":1e3}`:    `map[] [seed]`,
-		`{"prompt":null}`: `map[] [prompt]`,
+		`{"scheduler":"beta_57"}`:                            `map[scheduler:"beta_57"] []`,
+		`{"scheduler":"karras"}`:                             `map[] [scheduler]`,
+		`{"seed":2.5}`:                                       `map[] [seed]`,
+		`{"seed":"7"}`:                                       `map[] [seed]`,
+		`{"seed":null}`:                                      `map[] [seed]`,
+		`{"seed":1e3}`:                                       `map[] [seed]`,
+		`{"prompt":null}`:                                    `map[] [prompt]`,
 		`{"sampler":"ddim","n":2,"size":"512x512","num_inference_steps":20,"seconds":8}`: `map[] [n num_inference_steps sampler seconds size]`,
 	} {
 		var settings map[string]json.RawMessage
@@ -119,15 +121,15 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 		t.Errorf("without request_defaults: %d steps, guidance %g", c.DefaultSteps, c.Guidance)
 	}
 
-	// A video model's request_defaults sampler leads its samplers list so Studio treats it as default.
+	// A video model's request_defaults sampler and scheduler lead their lists so Studio treats them as defaults.
 	var v radiance.Model
-	videoCard := `{"id":"h3","request_defaults":{"num_inference_steps":28,"sampler":"res_multistep"},
-		"capabilities":{"video_generation":true,"video_default_steps":50,"video_samplers":["euler","res_multistep"]}}`
+	videoCard := `{"id":"h3","request_defaults":{"num_inference_steps":28,"sampler":"res_multistep","scheduler":"beta"},
+		"capabilities":{"video_generation":true,"video_default_steps":50,"video_samplers":["euler","res_multistep"],"video_schedulers":["normal","simple","beta"]}}`
 	if err := json.Unmarshal([]byte(videoCard), &v); err != nil {
 		t.Fatal(err)
 	}
-	if vc := queue.ModelCapabilities(v); vc.DefaultSteps != 28 || fmt.Sprint(vc.Samplers) != "[res_multistep euler]" {
-		t.Errorf("video defaults: steps=%d samplers=%v", vc.DefaultSteps, vc.Samplers)
+	if vc := queue.ModelCapabilities(v); vc.DefaultSteps != 28 || fmt.Sprint(vc.Samplers, vc.Schedulers) != "[res_multistep euler] [beta normal simple]" {
+		t.Errorf("video defaults: steps=%d samplers=%v schedulers=%v", vc.DefaultSteps, vc.Samplers, vc.Schedulers)
 	}
 }
 

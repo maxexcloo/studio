@@ -128,6 +128,24 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("upscale", fmt.Sprintf(`{"id":%d,"scale":3}`, made.ID)); !reply.IsError {
 		t.Fatal("upscale accepted a scale the model does not offer")
 	}
+	if reply := call("upscale", fmt.Sprintf(`{"id":%d,"strength":0.65}`, made.ID)); !reply.IsError {
+		t.Fatal("upscale accepted a strength on a model that takes none")
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":"`+radiancefake.VideoRestorationModel+`","upscaleStrength":0.8}`, nil, 200).Body.Close()
+	for given, want := range map[string]string{"": "0.8", `,"strength":0.65`: "0.65"} {
+		ok("upscale", fmt.Sprintf(`{"id":%d%s}`, made.ID, given), &upscaled)
+		if got := string(apitest.RequestOf(t, f, upscaled.Jobs[0].ID)["strength"]); got != want {
+			t.Fatalf("upscale with %q queued strength %q, want %s", given, got, want)
+		}
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":null,"upscaleStrength":null}`, nil, 200).Body.Close()
+	// A video keeps only a scheduler its model's card lists.
+	for scheduler, want := range map[string]string{"beta_57": `"beta_57"`, "karras": ""} {
+		ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"scheduler":%q}`, radiancefake.VideoModel, scheduler), &framed)
+		if got := string(apitest.RequestOf(t, f, framed.Jobs[0].ID)["scheduler"]); got != want {
+			t.Fatalf("scheduler %s queued %q", scheduler, got)
+		}
+	}
 
 	var uploaded struct{ Media store.Media }
 	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, apitest.PNG), &uploaded)

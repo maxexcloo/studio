@@ -51,6 +51,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"ALTER TABLE jobs DROP COLUMN error_code",
 		"ALTER TABLE jobs DROP COLUMN upscale_model",
 		"ALTER TABLE jobs DROP COLUMN upscale_size",
+		"ALTER TABLE jobs DROP COLUMN upscale_strength",
 		"ALTER TABLE jobs DROP COLUMN result_title",
 		"ALTER TABLE jobs DROP COLUMN lane",
 		"ALTER TABLE jobs DROP COLUMN speed",

@@ -172,6 +172,7 @@ export function Recipes(props: { onDone: () => void; onApplied?: () => void }) {
       upscaleAfter: _after,
       upscaleModel: _upscaler,
       upscaleSize: _to,
+      upscaleStrength: _at,
       ...settings
     } = request(draft(), p, 1, draft().seconds);
     return { kind: composer.kind, model: p.id, settings };
