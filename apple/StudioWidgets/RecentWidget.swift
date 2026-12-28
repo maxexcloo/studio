@@ -108,10 +108,10 @@ private struct RecentWidgetView: View {
   var body: some View {
     let grid = RecentGrid(family)
     Group {
-      if entry.pictures.isEmpty {
+      if entry.pictures.isEmpty, !entry.reason.isEmpty {
         VStack(spacing: 6) {
           Image(systemName: "photo.on.rectangle.angled").font(.title2)
-          Text(entry.reason.isEmpty ? "Gallery" : entry.reason).font(.footnote).multilineTextAlignment(.center)
+          Text(entry.reason).font(.footnote).multilineTextAlignment(.center)
         }
         .foregroundStyle(.secondary)
         .padding()
@@ -122,7 +122,12 @@ private struct RecentWidgetView: View {
             HStack(spacing: 2) {
               ForEach(0..<grid.columns, id: \.self) { column in
                 let index = row * grid.columns + column
-                if entry.pictures.indices.contains(index) { tile(entry.pictures[index]) } else { Color.clear }
+                if entry.pictures.indices.contains(index) {
+                  tile(entry.pictures[index])
+                } else {
+                  // Before the first answer, where the pictures will be.
+                  Rectangle().fill(entry.pictures.isEmpty ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
+                }
               }
             }
           }
