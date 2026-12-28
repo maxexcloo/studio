@@ -472,9 +472,7 @@ test("Dream's Hours say about how much it makes in them @shared", async ({ page 
   );
   await open(page, "/administration/dream");
   await expect(
-    page.getByText(
-      "About 120 images and 12 videos a day. Upkeep goes first where their hours meet.",
-    ),
+    page.getByText("About 120 images and 12 videos a day.", { exact: true }),
   ).toBeVisible();
 });
 
