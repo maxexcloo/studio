@@ -625,14 +625,6 @@ export interface StudioRoutes {
     response: Array<StoreCharacter> | null;
     transport: "json";
   };
-  "GET /api/characters/cards": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: PromptsCharacterCards;
-    transport: "json";
-  };
   "GET /api/diagnostics": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2015,6 +2007,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: HttpapiCharacterFieldsInput;
     response: StoreCharacter;
+    transport: "json";
+  };
+  "POST /api/characters/pictures": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiPictureFormInput;
+    response: StoreJob;
     transport: "json";
   };
   "POST /api/estimate": {
@@ -3735,15 +3735,15 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
+export type DreamCard = { "axis"?: string; "character"?: StoreCharacter; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceGroup"?: string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
 export type DreamCardJob = { "family"?: string; "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "modelName"?: string; "progress": number; "status": string; };
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; "total": number; };
 
-export type DreamCast = { "characters"?: Array<number>; "taste"?: boolean; };
+export type DreamCast = { "characters"?: Array<number>; };
 
-export type DreamCastInput = { "characters"?: Array<number> | null; "taste"?: boolean; };
+export type DreamCastInput = { "characters"?: Array<number> | null; };
 
 export type DreamChatAttachmentInput = { "projectId": number; };
 
@@ -3765,7 +3765,7 @@ export type DreamDismissed = { "dismissed": number; "ids": Array<number> | null;
 
 export type DreamEstimate = { "accounts": number; "images": number; "known": boolean; "upkeep": boolean; "videos": number; };
 
-export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
+export type DreamFeedbackInput = { "action": string; "characterId"?: number; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
 export type DreamInboxReasonInput = { "reason"?: string; };
 
@@ -3795,7 +3795,7 @@ export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden":
 
 export type DreamPausedState = { "paused": boolean; };
 
-export type DreamPersonal = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "characters": boolean; "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "noModel": boolean; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3958,6 +3958,8 @@ export type HttpapiPauseFormInput = { "paused": boolean; };
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
 
 export type HttpapiPersonalFeaturesInput = { "uncensoredModels": boolean; };
+
+export type HttpapiPictureFormInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "model": string; "name": string; "provider"?: StoreProvider; "role": string; "run"?: string; "scene"?: number; "source"?: number; "turnaround"?: number; };
 
 export type HttpapiPong = { "status": string; };
 
@@ -4153,7 +4155,7 @@ export type PluginChatTurn = { "conversationId": string; "error": string; "statu
 
 export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
 
-export type PluginDreamSettings = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type PluginDreamSettings = { "characters": boolean; "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type PluginDreamState = { "defaults"?: PluginDreamSettings; "effective"?: PluginDreamSettings; "error": string; "paused"?: boolean; "resumesAt": number; "settings"?: PluginDreamSettings; "status": string; };
 
@@ -4170,10 +4172,6 @@ export type PluginSettingChangeInput = { "value": JSONValue; };
 export type PluginTasteChange = { "action": string; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
-
-export type PromptsCard = { "aspect": string; "prompt": string; "role": string; };
-
-export type PromptsCharacterCards = { "cards": Array<PromptsCard> | null; "guide"?: string; "keep": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -4487,13 +4485,13 @@ export type TasteNoteEditInput = { "text": string; };
 
 export type TasteNoteFormInput = { "text": string; };
 
-export type TasteOwnerEditInput = { "areas"?: Array<string> | null; "cast"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
+export type TasteOwnerEditInput = { "areas"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
 export type TastePattern = { "key": string; "kind": string; "phrase": string; };
 
-export type TastePreferenceEditInput = { "areas"?: Array<string> | null; "cast"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
-export type TastePreferences = { "areas": Array<string> | null; "cast"?: Array<string>; "dislikes": TasteSide; "likes": TasteSide; };
+export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; "suggestions": Array<TasteSuggestion> | null; };
 

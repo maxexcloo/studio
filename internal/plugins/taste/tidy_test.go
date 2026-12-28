@@ -206,3 +206,20 @@ func TestGoneModelsAndLoRAsGoByTheirLibraryNames(t *testing.T) {
 		t.Fatalf("suggestions = %q, want %q", titles, want)
 	}
 }
+
+// An old cast waits in the profile for Dream's migration, whatever is edited while Dream is off.
+func TestAnOldCastOutlivesEdits(t *testing.T) {
+	t.Parallel()
+	s, a := tasteStore(t)
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO taste_profiles VALUES (?,'{"cast":["an old diver"],"areas":["dream"]}')`, a.ID)
+		return err
+	})
+	setPreferences(t, s, a.ID, preferenceEdit{Areas: &[]string{"writing"}})
+	var cast, areas string
+	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT value->'$.cast',value->'$.areas' FROM taste_profiles WHERE account_id=?", a.ID).Scan(&cast, &areas)
+	}); err != nil || cast != `["an old diver"]` || areas != `["writing"]` {
+		t.Fatalf("cast %s, areas %s: %v", cast, areas, err)
+	}
+}

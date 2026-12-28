@@ -148,17 +148,22 @@ export function RecordRow(props: {
   expanded?: boolean;
   /** The detail line wraps and shows whole rather than cutting off. */
   wrapMeta?: boolean;
+  /** A single line with no thumbnail, such as one of many waiting. */
+  compact?: boolean;
   /** The name stays on one line, cutting off, rather than taking two. */
   oneLine?: boolean;
 }) {
   return (
-    <div class="flex min-h-row items-center gap-3 py-2">
+    <div class={["flex items-center gap-3", props.compact ? "min-h-10" : "min-h-row py-2"]}>
       <Dynamic
         component={props.href ? "a" : "button"}
         type={props.href ? undefined : "button"}
         href={props.href}
         draggable={props.href ? "false" : undefined}
-        class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:status-focused disabled:cursor-default"
+        class={[
+          "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:status-focused disabled:cursor-default",
+          props.compact ? "min-h-10" : "min-h-11",
+        ]}
         onClick={(e: MouseEvent) => follow(e, props.onOpen!, !props.href)}
         disabled={props.href ? undefined : !props.onOpen}
         aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}

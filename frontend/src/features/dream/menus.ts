@@ -92,7 +92,7 @@ export function useCardAsks() {
           },
         ]
       : []),
-    ...(media.kind === "image"
+    ...(media.kind === "image" && !card.character
       ? [
           {
             label: "4 Variations",
@@ -103,12 +103,16 @@ export function useCardAsks() {
         ]
       : []),
     // Dream's own, which steers its next ideas rather than making anything now.
-    {
-      label: "Steer Dream Toward This",
-      icon: Sparkles,
-      divider: media.kind !== "image",
-      run: () => more.mutate({ card, mediaId: media.id }),
-    },
+    ...(card.character
+      ? []
+      : [
+          {
+            label: "Steer Dream Toward This",
+            icon: Sparkles,
+            divider: media.kind !== "image",
+            run: () => more.mutate({ card, mediaId: media.id }),
+          },
+        ]),
   ];
 }
 

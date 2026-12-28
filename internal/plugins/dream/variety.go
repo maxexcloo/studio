@@ -68,7 +68,7 @@ var lists = map[string][]option[string]{
 }
 
 // look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
-// setting, mood, subject, twist and person; each is "" where the idea keeps a basis's or brief's look
+// setting, mood, subject and twist; each is "" where the idea keeps a basis's or brief's look
 // or draws none.
 type look struct {
 	Medium  string `json:"medium,omitempty"`
@@ -83,8 +83,6 @@ type look struct {
 	Mood       string `json:"mood,omitempty"`
 	Subject    string `json:"subject,omitempty"`
 	Twist      string `json:"twist,omitempty"`
-	// Person is the member of Taste's cast an idea casts, drawn or newly cast.
-	Person string `json:"person,omitempty"`
 }
 
 // varietyHistory is how many of Dream's latest ideas a new one balances against, judgedIdeas how

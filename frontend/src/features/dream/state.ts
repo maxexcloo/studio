@@ -45,7 +45,7 @@ export const fits = (card: DreamCard) => {
   return (
     card.status === "ready" &&
     (!prefs.kind || card.kind === prefs.kind) &&
-    (!prefs.format || card.format === prefs.format) &&
+    (!prefs.format || (card.format === prefs.format && !card.character)) &&
     (!prefs.source || card.sourceGroup === prefs.source) &&
     (!prefs.family || !!card.jobs?.some((j) => j.family === prefs.family)) &&
     (!prefs.model || !!card.jobs?.some((j) => j.model === prefs.model)) &&

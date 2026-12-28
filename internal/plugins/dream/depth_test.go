@@ -509,10 +509,10 @@ func TestSuggestNow(t *testing.T) {
 	}
 }
 
-// newDreamStore is a store with Dream's tables and the Taste table they point to.
+// newDreamStore is a store with Dream's tables and the Taste tables they build on.
 var newDreamStore = templateStore(func(ctx context.Context, db *store.Store) error {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
+		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY); CREATE TABLE taste_profiles(account_id INTEGER PRIMARY KEY,value TEXT)")
 		return err
 	}); err != nil {
 		return err

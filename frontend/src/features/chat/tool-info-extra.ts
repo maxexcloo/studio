@@ -186,7 +186,6 @@ export function tasteInfo(
   const suggestions = list(value.suggestions)
     .map((s) => (isRecord(s) ? str(s.title) : ""))
     .filter(Boolean);
-  const cast = strings(prefs.cast);
   const badgeParts = [
     likes.count ? count(likes.count, "Like") : "",
     dislikes.count ? count(dislikes.count, "Avoid") : "",
@@ -201,7 +200,6 @@ export function tasteInfo(
       ["Likes", likes.text],
       ["Avoids", dislikes.text],
       ["Applies To", areas.join(", ")],
-      ["Cast", cast.slice(0, 6).join("; ")],
       ["Notes", notes.slice(0, 6).join(" · ")],
       ["Learnt", asks.slice(0, 6).join(", ")],
       ["Suggestions", suggestions.slice(0, 6).join(" · ")],

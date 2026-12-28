@@ -3,10 +3,8 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +25,12 @@ func migrationSets(t *testing.T) map[string]string {
 		sets[filepath.Base(filepath.Dir(dir))] = dir
 	}
 	return sets
+}
+
+// scopes lists the sets as Studio applies them: Library first, and Taste before Dream, which needs it.
+func scopes(sets map[string]string) []string {
+	first := []string{"library", "taste"}
+	return append(first, slices.DeleteFunc(slices.Sorted(maps.Keys(sets)), func(scope string) bool { return slices.Contains(first, scope) })...)
 }
 
 func TestMigrationNamesIncrease(t *testing.T) {
@@ -83,7 +87,7 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 	}
 	compare("")
 	sets := migrationSets(t)
-	for _, scope := range slices.Sorted(maps.Keys(sets)) {
+	for _, scope := range scopes(sets) {
 		if err := fresh.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
 			t.Fatal(err)
 		}
@@ -221,12 +225,9 @@ func TestDeletesSearchReferencesByIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	dirs, err := fs.Glob(os.DirFS("../plugins"), "*/migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range dirs {
-		if err := db.MigratePlugin(ctx, path.Dir(dir), os.DirFS(filepath.Join("../plugins", dir))); err != nil {
+	sets := migrationSets(t)
+	for _, scope := range scopes(sets) {
+		if err := db.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
 			t.Fatal(err)
 		}
 	}

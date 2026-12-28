@@ -24,7 +24,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		localTasteField = `"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},` + "\n"
 		projectSwitches = "favoured and taste switches"
 	}
-	card := `"card":{"type":"integer","description":"The card to judge or undo."}`
+	card := `"card":{"type":"integer","description":"The card to judge or undo. Keep or like a character card to save who it holds to Characters; either teaches the user's taste."}`
 	// judge is judge_dream's arguments; an administrator's copy adds account.
 	judge := `
 "action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
@@ -61,8 +61,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "cast":{"type":"object","additionalProperties":false,"description":"Who the project's people are; leave out for anyone.","properties":{
-"characters":{"type":"array","items":{"type":"integer"},"description":"Saved characters to keep, by ID from characters."},
-"taste":{"type":"boolean","description":"Cast people from the user's Taste cast."}}},
+"characters":{"type":"array","items":{"type":"integer"},"description":"Saved characters to keep, by ID from characters."}}},
 ` + localTasteField + `"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
@@ -88,12 +87,12 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 	siteEnum, _ := json.Marshal(sites)
 	sources := []string{"ideas", "likes"}
-	sourceDesc := "cards: only those from new ideas, from liked results or projects."
+	sourceDesc := "cards: only those from new ideas, from liked results, projects or characters."
 	if s.Enabled("compare") {
 		sources = append(sources, "comparisons")
-		sourceDesc = "cards: only those from new ideas, from liked results, comparisons or projects."
+		sourceDesc = "cards: only those from new ideas, from liked results, comparisons, projects or characters."
 	}
-	sources = append(sources, "projects")
+	sources = append(sources, "projects", "characters")
 	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "morning_picks", "inbox", "discards", "estimate"), InputSchema: plugin.Schema(`

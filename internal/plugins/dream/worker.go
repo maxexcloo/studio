@@ -146,6 +146,7 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 // reconcile settles each generating card whose jobs have ended: ready with a result, a comparison
 // only with every side's, else failed. A comparison whose side ran on another model than it asked
 // for, as the cloud's refusal moves it, is withdrawn: its sides would no longer differ as planned.
+// A character is ready with all its pictures alone (characterStep makes them in turn).
 func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err := s.rerun(ctx, account); err != nil {
 		return err
@@ -167,7 +168,10 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was stopped')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')
-		  WHERE c.account_id=? AND c.status='generating' AND NOT EXISTS (
+		  WHERE c.account_id=? AND c.status='generating'
+		    AND (c.source!='character' OR (SELECT count(DISTINCT d.label) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		        WHERE d.card_id=c.id AND d.active=1 AND j.status='done')=c.members)
+		    AND NOT EXISTS (
 		        SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		        WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('queued','running','cancelling'))
 		  RETURNING id,status,project_id IS NOT NULL`, account)
@@ -355,7 +359,8 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='generating'),0),
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='generating' AND (source!='character' OR EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		        WHERE d.card_id=dream_cards.id AND d.active=1 AND j.status IN ('queued','running','cancelling')))),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
 		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
@@ -379,7 +384,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		// A clip written without a picture goes after those that animate one they like.
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
 		    FROM (SELECT *,row_number() OVER (PARTITION BY kind,provider,source='love' ORDER BY plain,id) AS place
-		        FROM (SELECT *,kind='video' AND source IN ('explore','taste') AS plain FROM dream_cards WHERE account_id=? AND status='pending'))
+		        FROM (SELECT *,kind='video' AND source IN ('explore','taste') AS plain FROM dream_cards WHERE account_id=? AND status='pending' AND source!='character'))
 		    WHERE place<=20 ORDER BY source='love' DESC,plain,id`, account)
 		if err != nil {
 			return err
@@ -502,6 +507,9 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// What Dream has started finishes; only new work waits for its hours.
 	if opens := s.hours.Next(time.Now()); !opens.IsZero() {
 		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
+	}
+	if stepped, err := s.characterStep(ctx, a, v, time.Now()); err != nil || stepped {
+		return err
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.

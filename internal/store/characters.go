@@ -32,6 +32,11 @@ type Character struct {
 	Turnaround  int64 `json:"turnaround,omitempty"`
 }
 
+// Picture is the place of a role's picture, or nil for an unknown role.
+func (c *Character) Picture(role string) *int64 {
+	return map[string]*int64{"face": &c.Face, "body": &c.Body, "scene": &c.Scene, "angle": &c.Angle, "expressions": &c.Expressions, "turnaround": &c.Turnaround}[role]
+}
+
 func present(ids ...int64) []int64 {
 	return slices.DeleteFunc(ids, func(id int64) bool { return id == 0 })
 }
@@ -112,52 +117,55 @@ func (s *Store) CharacterNamed(ctx context.Context, account int64, name string) 
 }
 
 // SaveCharacter adds the character, or changes the account's one of its ID.
-func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (Character, error) {
-	var saved Character
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		var taken bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM characters WHERE account_id=? AND name=? AND id<>?)", account, c.Name, c.ID).Scan(&taken); err != nil {
-			return err
-		}
-		if taken {
-			return ErrCharacterName
-		}
-		pictures := present(c.Face, c.Body, c.Scene, c.Angle, c.Expressions, c.Turnaround)
-		if len(pictures) > 0 {
-			var mine int
-			query := "SELECT count(*) FROM media WHERE account_id=? AND kind='image' AND deleted_at IS NULL AND id IN (?" + strings.Repeat(",?", len(pictures)-1) + ")"
-			args, unique := []any{account}, map[int64]bool{}
-			for _, id := range pictures {
-				args, unique[id] = append(args, id), true
-			}
-			if err := tx.QueryRowContext(ctx, query, args...).Scan(&mine); err != nil {
-				return err
-			}
-			if mine != len(unique) {
-				return ErrCharacterPicture
-			}
-		}
-		picture := func(id int64) any {
-			if id == 0 {
-				return nil
-			}
-			return id
-		}
-		var err error
-		if c.ID == 0 {
-			err = tx.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene,angle,expressions,turnaround) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
-				account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround)).Scan(&c.ID)
-		} else {
-			err = tx.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=?,angle=?,expressions=?,turnaround=? WHERE account_id=? AND id=? RETURNING id",
-				c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround), account, c.ID).Scan(&c.ID)
-		}
-		if err != nil {
-			return err
-		}
-		saved, err = scanCharacter(tx.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE id=?", c.ID))
+func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (saved Character, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		saved, err = PutCharacter(ctx, tx, account, c)
 		return err
 	})
 	return saved, err
+}
+
+// PutCharacter is SaveCharacter within tx.
+func PutCharacter(ctx context.Context, tx *sql.Tx, account int64, c Character) (saved Character, err error) {
+	var taken bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM characters WHERE account_id=? AND name=? AND id<>?)", account, c.Name, c.ID).Scan(&taken); err != nil {
+		return saved, err
+	}
+	if taken {
+		return saved, ErrCharacterName
+	}
+	pictures := present(c.Face, c.Body, c.Scene, c.Angle, c.Expressions, c.Turnaround)
+	if len(pictures) > 0 {
+		var mine int
+		query := "SELECT count(*) FROM media WHERE account_id=? AND kind='image' AND deleted_at IS NULL AND id IN (?" + strings.Repeat(",?", len(pictures)-1) + ")"
+		args, unique := []any{account}, map[int64]bool{}
+		for _, id := range pictures {
+			args, unique[id] = append(args, id), true
+		}
+		if err := tx.QueryRowContext(ctx, query, args...).Scan(&mine); err != nil {
+			return saved, err
+		}
+		if mine != len(unique) {
+			return saved, ErrCharacterPicture
+		}
+	}
+	picture := func(id int64) any {
+		if id == 0 {
+			return nil
+		}
+		return id
+	}
+	if c.ID == 0 {
+		err = tx.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene,angle,expressions,turnaround) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
+			account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround)).Scan(&c.ID)
+	} else {
+		err = tx.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=?,angle=?,expressions=?,turnaround=? WHERE account_id=? AND id=? RETURNING id",
+			c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), picture(c.Turnaround), account, c.ID).Scan(&c.ID)
+	}
+	if err != nil {
+		return saved, err
+	}
+	return scanCharacter(tx.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE id=?", c.ID))
 }
 
 func (s *Store) DeleteCharacter(ctx context.Context, account, id int64) error {

@@ -142,6 +142,17 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 			t.Fatalf("after the catalogue changed: %q, want %q", read.Model, want)
 		}
 	}
+	// A text server that is down leaves its models out of the list, so nothing maps until it answers.
+	missing := add("harbour-q8")
+	down := httptest.NewServer(http.NotFoundHandler())
+	defer down.Close()
+	l.Radiance.WithTextServer(down.URL, "")
+	if l.tidy(ctx) {
+		t.Fatal("tidied without the text server's models")
+	}
+	if read, _ := db.Media(ctx, account.ID, missing.ID); read.Model != "harbour-q8" {
+		t.Fatalf("without the text server's models: %q", read.Model)
+	}
 	var loras int
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT count(*) FROM media_loras WHERE name='film-grain'").Scan(&loras)

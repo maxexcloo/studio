@@ -27,7 +27,7 @@ const job = (id: number, groupId: number, status: string, more: Partial<StoreJob
     ...more,
   }) as StoreJob;
 
-test("runs separate running, waiting and failed sections, with failed newest first", () => {
+test("runs keep their running and waiting jobs together, failures apart and newest first", () => {
   const ids = (jobs: StoreJob[]) => runs(jobs).map((run) => run.map((j) => j.id));
   expect(
     ids([
@@ -40,7 +40,7 @@ test("runs separate running, waiting and failed sections, with failed newest fir
       job(7, 20, "failed"),
       job(8, 50, "queued"),
     ]),
-  ).toEqual([[6], [2], [4], [8], [5], [3], [7], [1]]);
+  ).toEqual([[6, 8], [2], [4], [5], [3], [7], [1]]);
 });
 
 test("waitSeconds counts down waiting jobs behind active and earlier queued work per provider", () => {
@@ -56,6 +56,31 @@ test("waitSeconds counts down waiting jobs behind active and earlier queued work
   expect(waits.get(2)).toBe(20);
   expect(waits.get(3)).toBe(50);
   expect(waits.get(4)).toBe(0);
+});
+
+test("nothing waiting behind work stuck for a card says when it starts, unless another job runs beside it", () => {
+  const local = { model: "img", provider: "radiance" } as const;
+  const stuck = job(1, 1, "running", { ...local, waiting: "Waiting for a Graphics Card" });
+  const waiting = [job(2, 2, "queued", local), job(3, 3, "queued", { provider: "cloud" })];
+  expect([...waitSeconds([stuck, ...waiting], {}, 0).keys()]).toEqual([3]);
+  const beside = job(4, 4, "running", { ...local, startedAt: 1 });
+  expect([...waitSeconds([stuck, beside, ...waiting], {}, 0).keys()]).toEqual([2, 3]);
+});
+
+test("a run's titles drop the opening words its neighbours share", () => {
+  const titles = [
+    "A candid 35mm film photograph of a baker, flour in the air",
+    "A 35mm film photograph of a tailor at work",
+    "A 35mm film photograph of a cooper",
+    "Rain on a tin roof",
+  ];
+  const [run] = entries(titles.map((title, i) => job(501 + i, 500, "queued", { title })));
+  expect(run!.jobs.map((j) => runJobTitle(run!, j, "Model"))).toEqual([
+    "A candid 35mm film photograph of a baker",
+    "Tailor at work",
+    "Cooper",
+    "Rain on a tin roof",
+  ]);
 });
 
 test("a run says what it is and its jobs what tells them apart", () => {
@@ -185,12 +210,7 @@ test("movableIds lists waiting rows as their buckets show them", () => {
     job(4, 40, "queued", { kind: "image", line: 3 }),
     job(5, 50, "queued", { origin: "dream", line: 4 }),
   ];
-  expect(movableIds(entries(jobs))).toEqual([
-    "Waiting 20",
-    "Waiting 40",
-    "Waiting 30",
-    "Waiting 50",
-  ]);
+  expect(movableIds(entries(jobs))).toEqual(["Active 20", "Active 40", "Active 30", "Active 50"]);
 });
 
 test("groupSections counts every job, laying out only those asked for", () => {
@@ -198,6 +218,20 @@ test("groupSections counts every job, laying out only those asked for", () => {
   const [failed] = groupSections(entries(jobs), Infinity, 1);
   expect([failed!.jobs, failed!.buckets[0]!.jobs]).toEqual([3, 3]);
   expect(failed!.buckets[0]!.blocks).toHaveLength(1);
+});
+
+test("a run under Running counts its waiting jobs in Waiting, which move with its kind", () => {
+  const [running, waiting] = groupSections(
+    entries([
+      job(601, 600, "running"),
+      job(602, 600, "queued", { line: 1 }),
+      job(603, 603, "queued", { line: 2 }),
+    ]),
+    Infinity,
+  );
+  expect([running!.jobs, waiting!.jobs]).toEqual([1, 2]);
+  expect(running!.buckets[0]!.blocks[0]!.entry.jobs).toHaveLength(2);
+  expect(waiting!.buckets.map((b) => [b.jobs, b.waitingIds])).toEqual([[2, [602, 603]]]);
 });
 
 test("groupSections separates Images, Videos, Upscales, Audio and Dream within each status section", () => {

@@ -228,15 +228,19 @@ func (c catalogue) fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// errNoCatalogue is Radiance not answering, without which every model would look orphaned.
+// errNoCatalogue is Radiance or a separate text server not answering, without which its models
+// would look orphaned.
 var errNoCatalogue = errors.New("radiance's models are unavailable")
 
 // catalogue reads Library's records and Radiance's cards.
 func (l library) catalogue(ctx context.Context) (catalogue, error) {
 	c := catalogue{known: map[string]map[string]bool{}, aliases: map[string]map[string]string{}, runs: map[string]string{}}
-	raw, err := l.Radiance.Models(ctx)
+	raw, partial, err := l.Radiance.ListModels(ctx)
 	if err != nil {
 		return c, fmt.Errorf("%w: %w", errNoCatalogue, err)
+	}
+	if partial {
+		return c, errNoCatalogue
 	}
 	var cards struct{ Data []radiance.Model }
 	if err := json.Unmarshal(raw, &cards); err != nil {
@@ -516,7 +520,7 @@ func (l library) normaliseOnStart(ctx context.Context) {
 var normalising sync.Mutex
 
 // tidy maps orphaned references when the catalogue changed since they last were, then names what
-// media hold; it reports false while Radiance doesn't answer.
+// media hold; it reports false while the catalogue is unavailable.
 func (l library) tidy(ctx context.Context) bool {
 	defer l.refreshNames(ctx)
 	normalising.Lock()
@@ -574,7 +578,7 @@ func (l library) normaliseNow(ctx context.Context, a store.Account, apply bool) 
 	}
 	c, err := l.catalogue(ctx)
 	if errors.Is(err, errNoCatalogue) {
-		return normalisation{}, plugin.Refuse(http.StatusFailedDependency, "Radiance isn't answering")
+		return normalisation{}, plugin.Refuse(http.StatusFailedDependency, "Radiance or its text server isn't answering")
 	}
 	if err != nil {
 		return normalisation{}, plugin.Missing(err, notFound)

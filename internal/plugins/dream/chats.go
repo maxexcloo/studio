@@ -128,7 +128,7 @@ func (s *service) brief(ctx context.Context, account int64, chat string) (string
 		p, err = scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_chats d
 			JOIN dream_projects p ON p.id=d.project_id AND NOT p.archived WHERE d.account_id=? AND d.chat_id=?`, account, chat))
 		if err == nil {
-			p.Brief.cast, err = s.castLines(ctx, tx, account, p.Cast)
+			p.Brief.cast, err = castLines(ctx, tx, account, p.Cast)
 		}
 		return err
 	})

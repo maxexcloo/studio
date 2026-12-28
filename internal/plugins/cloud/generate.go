@@ -224,6 +224,12 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			return response.RequestID, err
 		})
 		if err != nil {
+			_, refused := errors.AsType[*remote.Error](err)
+			_, lost := errors.AsType[*url.Error](err)
+			if !refused && !lost {
+				// The provider took the video, but its ID couldn't be read or saved.
+				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
+			}
 			return p.rerun(ctx, j, r, err)
 		}
 	}
@@ -245,7 +251,10 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		err := p.client.JSON(pollCtx, "GET", "/v1/videos/"+url.PathEscape(id), nil, &response)
 		if err != nil {
 			if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status < 500 && upstream.Status != 429 {
-				return p.rerun(ctx, j, r, err)
+				if refusal(err) == queue.FallbackRefused {
+					return p.rerunReason(ctx, j, r, queue.FallbackRefused, err)
+				}
+				return queue.Permanent{Err: userError(err)}
 			}
 		} else {
 			switch response.Status {
@@ -270,11 +279,15 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				case radiance.RefusesContent(detail):
 					return p.rerunReason(ctx, j, r, queue.FallbackRefused, failure)
 				}
-				// Any other failure is the queue's to retry, then to move to a local model.
+				if response.Status != "failed" && response.Status != "error" {
+					// One that expired or was cancelled may have been made and charged for.
+					return queue.Permanent{Err: failure}
+				}
+				// A video the provider says failed is the queue's to retry, then to move to a local model.
 				return failure
 			case "pending", "queued", "running", "in_progress", "processing":
 				if err := r.Progress(response.Progress); err != nil {
-					return err
+					return queue.Permanent{Err: err}
 				}
 			default:
 				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider sent a video status Studio doesn't know",

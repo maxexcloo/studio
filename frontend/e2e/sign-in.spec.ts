@@ -42,6 +42,53 @@ test("A signed-out account is kept behind Sign In @shared", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Welcome Back", exact: true })).toBeVisible();
 });
 
+test("A session that ends in an open tab waits at Sign In, and Studio opened afresh goes to single sign-on @shared", async ({
+  context,
+  page,
+}) => {
+  let left = 0;
+  await page.route("**/api/auth/login", (route) => {
+    left++;
+    return route.fulfill({ contentType: "text/html", body: "<h1>Provider</h1>" });
+  });
+  await page.route("**/api/sign-in", (route) =>
+    route.fulfill({ json: { mode: "oidc", setUp: false } }),
+  );
+  const stream = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
+  await open(page, "/videos");
+  await expect(page.getByRole("navigation", { name: "Pages", exact: true })).toBeVisible();
+  await stream;
+  for (const path of ["**/api/me", "**/api/events?*"])
+    await page.route(path, (route) =>
+      route.fulfill({ status: 401, json: { title: "Sign in to Studio" } }),
+    );
+  // The event stream opens again and finds the session gone.
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await expect(page).toHaveURL(/\/sign-in\?sign-in=ended&next=%2Fvideos$/);
+  await expect(page.getByRole("link", { name: "Sign In", exact: true })).toBeVisible();
+  expect(left).toBe(0);
+  // The page leaves for the provider before it has loaded.
+  await page.goto("/videos", { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "Provider", exact: true })).toBeVisible();
+});
+
+test("A Sign Out that fails says so and leaves the page as it was @shared", async ({ page }) => {
+  // Single-user mode has no Sign Out.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
+  await page.route("**/api/auth/logout", (route) =>
+    route.fulfill({ status: 500, json: { error: "Studio couldn't sign out." } }),
+  );
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
+  await expect(page.getByText("Studio couldn't sign out.")).toBeVisible();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
 test("Offline, Studio says so at once rather than loading @shared", async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(Navigator.prototype, "onLine", { get: () => false }),

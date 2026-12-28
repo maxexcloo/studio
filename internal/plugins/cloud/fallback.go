@@ -49,7 +49,7 @@ func refusal(err error) string {
 	switch {
 	case upstream.Status == 402 || upstream.Status == 429 || radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
 		return "quota"
-	case upstream.Status >= 400 && upstream.Status < 500 && upstream.Status != 401 && radiance.RefusesContent(upstream.Detail):
+	case upstream.Status >= 400 && upstream.Status < 500 && upstream.Status != 401 && upstream.Status != 404 && radiance.RefusesContent(upstream.Detail):
 		return queue.FallbackRefused
 	}
 	return ""

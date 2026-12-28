@@ -12,11 +12,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// cast is who a project's people are: saved characters, by ID, and the account's Taste cast. A
-// deleted character's ID stays, naming no one, so the project's history reads as it was.
+// cast is who a project's people are: saved characters, by ID. A deleted character's ID stays, naming no
+// one, so the project's history reads as it was.
 type cast struct {
 	Characters []int64 `json:"characters,omitempty"`
-	Taste      bool    `json:"taste,omitempty"`
 }
 
 var errCharacter = plugin.ToolError{Message: "Choose the project's characters from your own"}
@@ -36,32 +35,22 @@ func (c cast) owned(ctx context.Context, tx *sql.Tx, account int64, before cast)
 	return nil
 }
 
-// people are a cast's characters and Taste's sketches as they stand now.
-func (s *service) people(ctx context.Context, tx *sql.Tx, account int64, c cast) ([]store.Character, []string, error) {
+// castLines are a cast, as it stands now, as a model reads it after the brief.
+func castLines(ctx context.Context, tx *sql.Tx, account int64, c cast) ([]string, error) {
 	characters, err := store.CharactersByID(ctx, tx, account, c.Characters)
-	if err != nil || !c.Taste {
-		return characters, nil, err
-	}
-	sketches, err := s.Taste.Cast(ctx, tx, account)
-	return characters, sketches, err
-}
-
-// castLines are a cast as a model reads it after the brief.
-func (s *service) castLines(ctx context.Context, tx *sql.Tx, account int64, c cast) ([]string, error) {
-	characters, sketches, err := s.people(ctx, tx, account, c)
-	if err != nil || len(characters)+len(sketches) == 0 {
+	if err != nil || len(characters) == 0 {
 		return nil, err
 	}
-	return append([]string{"Anyone shown is one of these people, though not all need appear:"}, append(describe(characters), sketches...)...), nil
+	return append([]string{"Anyone shown is one of these people, though not all need appear:"}, describe(characters)...), nil
 }
 
 // optionLines are castLines of a project's stored options.
-func (s *service) optionLines(ctx context.Context, tx *sql.Tx, account int64, raw []byte) ([]string, error) {
+func optionLines(ctx context.Context, tx *sql.Tx, account int64, raw []byte) ([]string, error) {
 	var o options
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return nil, err
 	}
-	return s.castLines(ctx, tx, account, o.Cast)
+	return castLines(ctx, tx, account, o.Cast)
 }
 
 // describe names each character with their appearance.

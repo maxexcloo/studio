@@ -17,7 +17,7 @@ import { arranged, reslotted, sameKeys, saveView, view } from "./view";
 
 /** A header's grip, over those of the rows beneath, which their `⋯` follows; a touch screen's taller one takes the header's own padding. */
 const HeaderGrip = (props: { drag: Drag }) => (
-  <div class="-my-2 flex shrink-0 items-center mr-12 max-md:mr-[--spacing(11)]">
+  <div class="-my-2 flex shrink-0 items-center mr-10">
     <Grip drag={props.drag} />
   </div>
 );
