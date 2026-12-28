@@ -59,7 +59,12 @@ extension Session {
     }
   }
 
-  func collect(_ ids: [Int], in collection: String) async {
+  func uncollect(_ ids: [Int], from collection: String) async {
+    await perform { _ = try await send(API.deleteGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids))) }
+  }
+
+  @discardableResult
+  func collect(_ ids: [Int], in collection: String) async -> Bool {
     await perform {
       // Studio takes a hundred at a time.
       for start in stride(from: 0, to: ids.count, by: 100) {
@@ -168,7 +173,7 @@ struct ItemMenuRows {
       rating.insert(.button("Accept", "checkmark") { session.dream.accept([item.id]) }, at: 0)
     }
     if session.has(plugin: "dream"), item.kind != "audio" {
-      organising.insert(.button("Add to Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.firstIndex { $0.title == "Similar" } ?? 0)
+      organising.insert(.button("Add to Dream Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.firstIndex { $0.title == "Similar" } ?? 0)
     }
     self.organising = organising
     var sharing = [

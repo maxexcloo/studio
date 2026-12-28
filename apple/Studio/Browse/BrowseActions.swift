@@ -8,6 +8,7 @@ enum BrowseSheet: Identifiable {
   case hidden(Site)
   case feed(FeedStart)
   case feeds
+  case project(ProjectForm.Start, for: [Find])
   case userComments(String)
 
   var id: String {
@@ -17,6 +18,7 @@ enum BrowseSheet: Identifiable {
     case .hidden(let site): "hidden \(site)"
     case .feed(let start): "feed \(start.id ?? "new")"
     case .feeds: "feeds"
+    case .project: "project"
     case .userComments(let name): "comments \(name)"
     }
   }
@@ -174,10 +176,14 @@ extension BrowseStore {
     }
   }
 
+  /// A new project whose brief the finds' prompts write.
   func newProject(_ finds: [Find]) {
-    naming = NameRequest(title: "New Project", action: "Create", initial: String((finds.first?.title ?? "").prefix(100)), taken: projects.map(\.name)) {
-      await self.add(finds, toNew: $0)
-    }
+    let (session, title) = (session, String((finds.first?.title ?? "").prefix(100)))
+    let prompts = finds.compactMap(\.prompt).filter { !$0.isEmpty }
+    sheet = .project(
+      session.catalogue.writes && !prompts.isEmpty
+        ? .drafted(.plain()) { .plain("", DreamBriefInput(description: try await session.brief(like: prompts))) }
+        : .drafted(.plain(title, DreamBriefInput(description: title))), for: finds)
   }
 
   /// A find's page on its own site.

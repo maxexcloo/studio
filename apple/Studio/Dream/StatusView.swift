@@ -109,10 +109,9 @@ struct StatusView: View {
 
   /// What waits for an answer.
   @ViewBuilder private var waiting: some View {
-    if dream.waitingAnswers > 0 {
+    if dream.picks > 0 || dream.avoiding != nil {
       Section("Waiting") {
         if dream.picks > 0 { row("Morning Picks", "sunrise", dream.picks, morning) }
-        if dream.suggestions > 0 { row("Suggestions", "lightbulb", dream.suggestions) { leave(.dreamSuggestions(project: nil)) } }
         if let ask = dream.avoiding {
           Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.")
           Button("Avoid") { withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } } }
@@ -124,9 +123,8 @@ struct StatusView: View {
 
   private var places: some View {
     Section {
-      if dream.suggestions == 0 { row("Suggestions", "lightbulb") { leave(.dreamSuggestions(project: nil)) } }
-      row("Projects", "folder") { leave(.dreamProjects) }
-      if dream.tastes { row("Taste", "sparkles") { leave(.taste) } }
+      row("Projects", "folder", dream.inbox.value?.count ?? 0) { leave(.dreamProjects) }
+      if dream.tastes { row("Taste", "sparkles", dream.taste.value?.suggestions.count ?? 0) { leave(.taste) } }
       row("Discards", "archivebox") { leave(.dreamDiscards) }
       row("Dream Settings", "gear") { leave(.dreamSettings) }
     }

@@ -71,7 +71,7 @@ enum Route: Hashable {
   /// The unrated items of a gallery, run or chat as a deck.
   case review(GalleryQuery)
   case dream, dreamProject(Int), taste
-  case dreamDiscards, dreamProjects, dreamSuggestions(project: Int?), dreamSettings, promptRules
+  case dreamDiscards, dreamProjects, dreamSettings
   case chats, chat(String), newChat(ChatStart)
   case browse, civitai, reddit(path: String), find(FindRoute)
   case library, libraryList(LibraryList), libraryItem(kind: String, id: String)
@@ -88,7 +88,7 @@ enum Route: Hashable {
     switch self {
     case .dream, .dreamProject: "dream"
     case .dreamDiscards, .dreamProjects, .dreamSettings: "dream"
-    case .taste, .promptRules: "taste"
+    case .taste: "taste"
     case .chats, .chat, .newChat: "chat"
     case .civitai: "civitai"
     case .reddit: "reddit"
@@ -99,8 +99,6 @@ enum Route: Hashable {
     case .settingsPage(let page): page.plugin
     case .gallery(let query), .review(let query): query.view.plugin
     case .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .character, .settings, .notifications, .web: nil
-    // Taste's tidy-ups show there too, with or without Dream.
-    case .dreamSuggestions: nil
     }
   }
 
@@ -108,7 +106,7 @@ enum Route: Hashable {
   var place: Place {
     switch self {
     case .dream, .dreamProject, .taste: .dream
-    case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: .dream
+    case .dreamDiscards, .dreamProjects, .dreamSettings: .dream
     case .chats, .chat, .newChat: .chat
     case .browse, .civitai, .reddit, .find: .browse
     case .library, .libraryList, .libraryItem, .characters, .character, .shares: .library

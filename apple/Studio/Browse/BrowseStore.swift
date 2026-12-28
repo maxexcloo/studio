@@ -262,15 +262,6 @@ final class BrowseStore {
     }
   }
 
-  func add(_ finds: [Find], toNew name: String) async {
-    let title = finds.first?.title ?? name
-    await session.perform {
-      let input = DreamProjectInputInput(
-        brief: DreamBriefInput(description: title.isEmpty ? name : title), constraints: DreamConstraintsInput(), enabled: true, name: name)
-      await add(finds, to: try await session.send(API.postDreamProjects(body: input)))
-    }
-  }
-
   private func source(_ find: Find, installs: Bool) async throws -> DreamSourceInputInput {
     switch find {
     case .media(let item):

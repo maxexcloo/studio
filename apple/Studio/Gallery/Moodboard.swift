@@ -36,10 +36,7 @@ struct Moodboard: View {
           Section("New Prompt") { TextField("New Prompt", text: $prompt, axis: .vertical).labelsHidden().lineLimit(4...14) }
           if session.has(plugin: "dream") {
             Button("Dream From This…", systemImage: "moon.stars") {
-              dreaming = .drafted(
-                DreamProjectInputInput(
-                  brief: DreamBriefInput(description: found.brief, loras: found.loras.map(\.name), styles: found.look),
-                  constraints: DreamConstraintsInput(), enabled: true, name: found.name))
+              dreaming = .drafted(.plain(found.name, DreamBriefInput(description: found.brief, loras: found.loras.map(\.name), styles: found.look)))
             }
           }
         } else if let failure {
@@ -88,7 +85,7 @@ struct Moodboard: View {
   }
 
   private func made(_ found: ChatMoodboard) -> String {
-    let loras = found.loras.map { "\(session.catalogue.loras[$0.name]?.name ?? $0.name) \($0.strength.formatted())" }
+    let loras = found.loras.map { strengthFirst(session.catalogue.loras[$0.name]?.name ?? $0.name, $0.strength) }
     return ([session.catalogue.model(found.model)?.name ?? ""] + loras).filter { !$0.isEmpty }.joined(separator: " · ")
   }
 

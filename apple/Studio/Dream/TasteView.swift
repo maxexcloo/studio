@@ -25,31 +25,26 @@ struct TasteView: View {
   var body: some View {
     RemoteView(remote: dream.taste) { taste in
       Form {
-        if !taste.suggestions.isEmpty {
+        ForEach(taste.suggestions, id: \.id) { suggestion in
           Section {
-            NavigationLink(value: Route.dreamSuggestions(project: nil)) {
-              LabeledContent {
-                EmptyView()
-              } label: {
+            TidyUp(suggestion: suggestion, dream: dream)
+          } header: {
+            if suggestion.id == taste.suggestions.first?.id {
+              HStack {
                 Text("Suggestions")
-                Text("\(counted(taste.suggestions.count, "change")) to your lists to review.")
+                Spacer()
+                Button("Clear", action: dream.clearTidyUps).buttonStyle(.borderless).font(.subheadline).accessibilityLabel("Clear Suggestions")
               }
             }
           }
         }
+        RuleSection(list: .always, hint: "What everything Studio writes always includes.", dream: dream) {
+          ask = TextAsk(title: "Add Word to Always", label: "Word or Phrase", action: "Add") { dream.add(TasteRef(kind: "words", id: $0), to: .always) }
+        }
+        RuleSection(list: .never, hint: "What it never uses.", dream: dream) { adding = .never }
         areas(taste.preferences)
         TasteSideSection(list: .likes, side: taste.preferences.likes, dream: dream) { adding = .likes }
         TasteSideSection(list: .dislikes, side: taste.preferences.dislikes, dream: dream) { adding = .dislikes }
-        Section {
-          NavigationLink(value: Route.promptRules) {
-            LabeledContent {
-              EmptyView()
-            } label: {
-              Text("Prompt Rules")
-              Text("What everything Studio writes always includes and never uses.")
-            }
-          }
-        }
         if dreams { cast(taste.preferences.cast) }
         if dreams, let rates = dream.rates.value {
           rated("Dream LoRAs", "loras", rates.loras)
@@ -272,12 +267,12 @@ struct TasteView: View {
   private var danger: some View {
     Section("Danger Zone") {
       Button(role: .destructive) { clearing = true } label: {
-        DangerLabel(title: "Clear Taste Profile…", hint: "Clears likes, dislikes, notes and all learnt.")
+        DangerLabel(title: "Clear Taste Profile…", hint: "Clears rules, likes, dislikes, notes and all learnt.")
       }
       .confirmationDialog("Clear Taste Profile", isPresented: $clearing, titleVisibility: .visible) {
         Button("Clear", role: .destructive) { forget { _ = try await $0.send(API.deleteTasteProfile()) } }
       } message: {
-        Text("Clears your likes, dislikes, notes and everything learnt. Your ratings stay.")
+        Text("Clears your Always and Never rules, likes, dislikes, notes and everything learnt. Your ratings stay.")
       }
       Button(role: .destructive) { resetting = true } label: {
         DangerLabel(title: "Reset Learnt Taste…", hint: "Forgets what Studio learnt and starts fresh.")

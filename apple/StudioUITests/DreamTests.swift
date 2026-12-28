@@ -106,11 +106,6 @@ final class DreamTests: XCTestCase {
       self.pause()
       self.back()
     }
-    page("Suggestions") {
-      self.app.swipeUp()
-      self.pause()
-      self.keep("suggestions-more")
-    }
   }
 
   func testTastePages() {
@@ -267,27 +262,9 @@ final class DreamTests: XCTestCase {
     XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
-  /// A note keeps with its card, and taking a card to Create accepts it.
-  func testNotesAndMaking() {
+  /// Taking a card to Create accepts it.
+  func testMaking() {
     open()
-    app.buttons["Details"].firstMatch.tap()
-    pause()
-    let note = field("Card Notes")
-    for _ in 0..<3 where !(note.exists && note.isHittable) { app.swipeUp(); pause() }
-    note.tap()
-    note.typeText("Softer light")
-    pause()
-    pause()
-    keep("note")
-    // On iPad the details stand beside the deck, and the same button closes them.
-    if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["Details"].firstMatch.tap() } else { dismiss() }
-    pause()
-    app.buttons["Details"].firstMatch.tap()
-    pause()
-    for _ in 0..<3 where !(note.exists && note.isHittable) { app.swipeUp(); pause() }
-    XCTAssertEqual(note.value as? String, "Softer light")
-    if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["Details"].firstMatch.tap() } else { dismiss() }
-    XCTAssertFalse(app.alerts.firstMatch.exists)
     let first = title
     app.buttons["Make"].firstMatch.tap()
     app.buttons["Animate"].firstMatch.tap()
@@ -307,24 +284,32 @@ final class DreamTests: XCTestCase {
     pause()
     // Within a tile on either device: three columns, or four.
     for x in [0.2, 0.7] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)).tap() }
-    let add = app.buttons["Add to Project"].firstMatch
+    let add = app.buttons["Add to Dream Project"].firstMatch
     XCTAssert(add.waitForExistence(timeout: 5))
     for _ in 0..<3 where add.frame.maxX > app.frame.maxX { slide(at: add.frame.midY) }
     keep("selection-project")
     add.tap()
     app.buttons["New Project…"].firstMatch.tap()
-    let name = app.alerts.textFields.firstMatch
-    XCTAssert(name.waitForExistence(timeout: 5))
-    pause()
-    keep("project-naming")
-    app.alerts.buttons["Create"].tap()
+    let form = app.navigationBars["New Project"]
+    XCTAssert(form.waitForExistence(timeout: 5))
+    let brief = field("What Should Dream Explore?")
+    XCTAssert(brief.waitForExistence(timeout: 5))
+    pause(2)
+    // The fixture's text model writes no brief of its own.
+    if (brief.value as? String)?.contains("harbours at first light") != false {
+      brief.tap()
+      brief.typeText("Still water at dusk.")
+    }
+    keep("project-starting")
+    form.buttons.element(boundBy: 1).tap()
     XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Added to '")).firstMatch.waitForExistence(timeout: 5))
   }
 
   /// Declining can say why.
   func testDecliningWithAReason() {
     open()
-    pill("Suggestions")
+    pill("Projects")
+    app.staticTexts["Coastal Light"].firstMatch.tap()
     let light = app.staticTexts["Softer Light for Coastal Light"].firstMatch
     XCTAssert(light.waitForExistence(timeout: 5))
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decline With Reason'")).firstMatch.tap()
@@ -340,7 +325,7 @@ final class DreamTests: XCTestCase {
 
   func testDecidingSuggestions() {
     open()
-    pill("Suggestions")
+    pill("Projects")
     let night = app.staticTexts["Night Trains"].firstMatch
     XCTAssert(night.waitForExistence(timeout: 5))
     app.swipeUp()
@@ -351,19 +336,17 @@ final class DreamTests: XCTestCase {
     app.buttons["Undo"].firstMatch.tap()
     XCTAssert(night.waitForExistence(timeout: 5))
 
-    app.swipeUp()
-    app.swipeUp()
-    pause()
+    back()
+
+    pill("Taste")
     let tidy = app.staticTexts["Never Use Lens Flare"].firstMatch
-    XCTAssert(tidy.exists)
+    XCTAssert(tidy.waitForExistence(timeout: 5))
     let accept = { self.app.buttons.matching(identifier: "Accept").allElementsBoundByIndex.first { $0.frame.minY > tidy.frame.minY } }
     for _ in 0..<3 where accept()?.isHittable != true { app.swipeUp(); pause() }
     accept()?.tap()
     XCTAssert(tidy.waitForNonExistence(timeout: 5))
     keep("tidied")
     app.buttons["Undo"].firstMatch.tap()
-    pause(2)
-    app.swipeUp()
     XCTAssert(tidy.waitForExistence(timeout: 5))
     back()
   }
@@ -385,9 +368,9 @@ final class DreamTests: XCTestCase {
     tag.tap()
     XCTAssert(tag.waitForNonExistence(timeout: 5))
 
-    app.swipeUp()
-    pause()
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Prompt Rules'")).firstMatch.tap()
+    let always = app.buttons["Add to Always"].firstMatch
+    for _ in 0..<4 where !(always.exists && always.isHittable) { app.swipeUp(); pause() }
+    always.tap()
     pause()
     app.buttons["Add Word…"].firstMatch.tap()
     pause()
@@ -519,7 +502,7 @@ final class DreamTests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 1.2)
     pause()
     keep(name.lowercased().replacing("_", with: "-"))
-    XCTAssertFalse(app.buttons["Add to Project…"].firstMatch.exists)
+    XCTAssertFalse(app.buttons["Add to Dream Project…"].firstMatch.exists)
   }
 
   /// Keys judge, and what the buttons ask of Studio is taken.
@@ -541,20 +524,19 @@ final class DreamTests: XCTestCase {
     XCTAssert(app.buttons["Dream Will Make More Like This"].firstMatch.waitForExistence(timeout: 5))
     keep("steered")
 
-    pill("Suggestions")
-    let accepts = app.buttons.matching(identifier: "Accept")
-    XCTAssert(accepts.firstMatch.waitForExistence(timeout: 5))
-    accepts.firstMatch.tap()
+    pill("Projects")
+    let night = app.staticTexts["Night Trains"].firstMatch
+    XCTAssert(night.waitForExistence(timeout: 5))
+    app.buttons["Start"].firstMatch.tap()
     pause(2)
     XCTAssertFalse(app.staticTexts["Softer Light for Coastal Light"].exists)
-    keep("suggestion-accepted")
-    back()
+    keep("suggestion-started")
 
-    pill("Projects")
     app.buttons["New Project"].firstMatch.tap()
     pause()
     let name = "Quiet Streets \(Int(Date.now.timeIntervalSince1970) % 10000)"
-    for (field, text) in [("Name", name), ("Brief", "Empty streets after rain.")] {
+    if !field("Name").exists { app.switches["More Options"].firstMatch.tap(); pause() }
+    for (field, text) in [("What Should Dream Explore?", "Empty streets after rain."), ("Name", name)] {
       let box = self.field(field)
       box.tap()
       box.typeText(text)
@@ -582,7 +564,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Gallery"].firstMatch.tap()
     pause(2)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).press(forDuration: 1.2)
-    let add = app.buttons["Add to Project…"].firstMatch
+    let add = app.buttons["Add to Dream Project…"].firstMatch
     XCTAssert(add.waitForExistence(timeout: 5))
     keep("item-menu")
     add.tap()

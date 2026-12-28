@@ -146,38 +146,18 @@ private struct TasteTags: View {
 
 extension TasteRef { fileprivate var key: String { "\(kind) \(id)" } }
 
-/// Always and Never: rules for every prompt Studio writes, whether or not Taste is used there.
-struct PromptRules: View {
-  @Environment(Session.self) private var session
-  @State private var adding: TasteList?
-  @State private var ask: TextAsk?
+/// Always or Never: rules for every prompt Studio writes, whether or not Taste is used there.
+struct RuleSection: View {
+  let list: TasteList
+  let hint: String
+  let dream: Dream
+  let add: () -> Void
 
   var body: some View {
-    let dream = session.dream
-    RemoteView(remote: dream.taste) { _ in
-      Form {
-        section(.always, "What everything Studio writes always includes.") {
-          ask = TextAsk(title: "Add Word to Always", label: "Word or Phrase", action: "Add") {
-            dream.add(TasteRef(kind: "words", id: $0), to: .always)
-          }
-        }
-        section(.never, "What it never uses.") { adding = .never }
-      }
-      .formStyle(.grouped)
-    }
-    .navigationTitle("Prompt Rules")
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
-    .follows(dream.familyNames)
-    .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
-    .asks($ask)
-  }
-
-  private func section(_ list: TasteList, _ hint: String, add: @escaping () -> Void) -> some View {
     Section {
-      TasteTags(list: list, dream: session.dream)
+      TasteTags(list: list, dream: dream)
       Button(list == .always ? "Add Word…" : "Add…", systemImage: "plus", action: add)
+        .accessibilityLabel("Add to \(list.title)")
     } header: {
       Text(list.title)
     } footer: {

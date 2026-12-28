@@ -43,9 +43,8 @@ extension Route {
       case "models" where first == "library": self = .libraryList(.models)
       case "notifications": self = .notifications
       case "projects": self = value("project").flatMap(Int.init).map(Route.dreamProject) ?? .dreamProjects
-      case "prompt-rules": self = .promptRules
-      case "suggestions": self = .dreamSuggestions(project: value("for").flatMap(Int.init))
-      case "taste": self = .taste
+      case "suggestions": self = value("for").flatMap(Int.init).map(Route.dreamProject) ?? .dreamProjects
+      case "prompt-rules", "taste": self = .taste
       case let page?:
         if let page = SettingsPage(rawValue: page) {
           self = .settingsPage(page)

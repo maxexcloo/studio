@@ -260,7 +260,7 @@ private struct CallLinks: View {
     case .chatSettings: .settingsPage(.chat)
     case .taste: .taste
     case .dream: .dream
-    case .suggestions: .dreamSuggestions(project: nil)
+    case .projects: .dreamProjects
     }
   }
 }
@@ -454,7 +454,7 @@ private struct InputsView: View {
 extension CallInputs.LoRA {
   func words(_ catalogue: Catalogue) -> String {
     let title = catalogue.loras[name]?.name ?? name
-    return strength.map { "\(title) \(CallWords.number($0))" } ?? title
+    return strength.map { strengthFirst(title, $0) } ?? title
   }
 }
 

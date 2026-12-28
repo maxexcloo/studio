@@ -6,8 +6,8 @@ import SwiftUI
 struct ProjectForm: View {
   enum Start: Identifiable {
     case new
-    /// A new project begun from a moodboard.
-    case drafted(DreamProjectInputInput)
+    /// A new project begun from a moodboard, pictures or a chat, whose brief can be written as the form opens.
+    case drafted(DreamProjectInputInput, write: (() async throws -> DreamProjectInputInput)? = nil)
     case project(DreamProject)
     case suggestion(DreamProposal)
 
@@ -28,7 +28,12 @@ struct ProjectForm: View {
   let dream: Dream
   /// Takes a suggestion's draft as edited.
   var accept: (DreamProjectInputInput) -> Void = { _ in }
+  /// Hears of a new project once it is made.
+  var created: (DreamProject) -> Void = { _ in }
 
+  /// Holds everything but a new project's brief until it is opened.
+  @State private var more = false
+  @State private var writing = false
   @State private var building = false
   @State private var form: DreamProjectInputInput
   /// As it opened, so a tap outside the form can't lose what was written since.
@@ -36,12 +41,14 @@ struct ProjectForm: View {
   @State private var recipes: [LibraryRecipe] = []
   @State private var failure: String?
 
-  init(start: Start, dream: Dream, accept: @escaping (DreamProjectInputInput) -> Void = { _ in }) {
-    (self.start, self.dream, self.accept) = (start, dream, accept)
+  init(
+    start: Start, dream: Dream, accept: @escaping (DreamProjectInputInput) -> Void = { _ in }, created: @escaping (DreamProject) -> Void = { _ in }
+  ) {
+    (self.start, self.dream, self.accept, self.created) = (start, dream, accept, created)
     var form: DreamProjectInputInput =
       switch start {
-      case .new: DreamProjectInputInput(brief: DreamBriefInput(description: ""), constraints: DreamConstraintsInput(), enabled: true, name: "")
-      case .drafted(let draft): draft
+      case .new: .plain()
+      case .drafted(let draft, _): draft
       case .project(let project): remade(project)
       case .suggestion(let proposal): remade(proposal.draft)
       }
@@ -49,6 +56,28 @@ struct ProjectForm: View {
     form.animationTheme = form.animationTheme.map { dream.template($0)?.id ?? $0 }
     _form = State(initialValue: form)
     _began = State(initialValue: form)
+    var bare = DreamProjectInputInput.plain(form.name, DreamBriefInput(description: form.brief.description))
+    (bare.enabled, bare.localTaste, bare.tryOff, bare.version) = (form.enabled, form.localTaste, form.tryOff, form.version)
+    _more = State(initialValue: Self.options(form) != Self.options(bare))
+  }
+
+  private var blank: Bool {
+    switch start {
+    case .new, .drafted: true
+    case .project, .suggestion: false
+    }
+  }
+
+  /// Studio names a new project, so its name is asked for only where it can't or the name it wrote was refused.
+  private var named: Bool { !blank || !session.catalogue.writes || failure != nil }
+
+  /// What stands under More Options, to tell whether any of it is set.
+  private static func options(_ form: DreamProjectInputInput) -> [String] {
+    let (brief, limits, cast) = (form.brief, form.constraints, form.cast)
+    let sizes = (limits.resolutions?.image ?? []) + (limits.resolutions?.video ?? [])
+    let lists = [brief.loras, limits.aspects, limits.recipes, limits.models, limits.loras, sizes, cast?.characters?.map(String.init), limits.ranges.map { Array($0.keys) }]
+    return [brief.styles ?? "", brief.avoid ?? "", form.animationTheme ?? "", "\(form.favoured == true)", "\(cast?.taste == true)",
+      "\(limits.noLoras == true)", limits.transparent.map(String.init) ?? ""] + lists.flatMap { $0 ?? [] }
   }
 
   private var title: String {
@@ -71,17 +100,23 @@ struct ProjectForm: View {
     NavigationStack {
       Form {
         if let failure { Section { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
-        Section("Name") { TextField("Name", text: $form.name, prompt: Text("Coastal Light")).labelsHidden().accessibilityLabel("Name") }
-        written("Brief", "brief", "What Dream should explore", $form.brief.description)
-        written("Styles", "style", "soft haze, muted film tones", $form.brief.styles.text)
-        written("Avoid", "avoid", "people, text", $form.brief.avoid.text)
-        Section { template }
-        cast
-        ProjectLimits(form: $form, dream: dream, recipes: recipes)
-        Section {
-          Toggle(isOn: $form.favoured.on) {
-            Text("Higher Priority")
-            Text("Gives the project twice its share of Dream's turns.")
+        if !blank { name }
+        written(blank ? "What Should Dream Explore?" : "Brief", "brief", "Quiet harbours at first light", $form.brief.description)
+        if writing { Section { ProgressView("Writing the Brief…") } }
+        if blank, named { name }
+        Section { Toggle("More Options", isOn: $more.animation()) }
+        if more {
+          if !named { name }
+          written("Styles", "style", "soft haze, muted film tones", $form.brief.styles.text)
+          written("Avoid", "avoid", "people, text", $form.brief.avoid.text)
+          Section { template }
+          cast
+          ProjectLimits(form: $form, dream: dream, recipes: recipes)
+          Section {
+            Toggle(isOn: $form.favoured.on) {
+              Text("Higher Priority")
+              Text("Gives the project twice its share of Dream's turns.")
+            }
           }
         }
       }
@@ -96,7 +131,7 @@ struct ProjectForm: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton(action) { await submit() }
-            .disabled(form.name.trimmed.isEmpty || form.brief.description.trimmed.isEmpty)
+            .disabled((named && form.name.trimmed.isEmpty) || form.brief.description.trimmed.isEmpty)
         }
       }
     }
@@ -104,10 +139,28 @@ struct ProjectForm: View {
     .interactiveDismissDisabled(form != began)
     .follows(dream.characters)
     .follows(dream.familyNames)
+    .task {
+      guard case .drafted(_, let write?) = start, form.brief.description.isEmpty else { return }
+      writing = true
+      defer { writing = false }
+      await session.perform {
+        let written = try await write()
+        // What was typed meanwhile stays.
+        guard form.brief.description.trimmed.isEmpty else { return }
+        form.brief = written.brief
+        if form.name.isEmpty { form.name = written.name }
+      }
+    }
     .task { recipes = (try? await session.send(API.getLibraryRecipes()).items) ?? [] }
     #if os(macOS)
       .frame(width: 520, height: 680)
     #endif
+  }
+
+  private var name: some View {
+    Section("Name") {
+      TextField("Name", text: $form.name, prompt: Text(named ? "Coastal Light" : "Written for You")).labelsHidden().accessibilityLabel("Name")
+    }
   }
 
   private func written(_ title: String, _ action: String, _ prompt: String, _ text: Binding<String>) -> some View {
@@ -175,15 +228,17 @@ struct ProjectForm: View {
 
   private func submit() async {
     var body = form
-    body.name = form.name.trimmed
     body.animationTheme = form.animationTheme.flatMap { $0.isEmpty ? nil : $0 }
     do {
+      if blank, form.name.trimmed.isEmpty { form.name = try await session.write("name", from: form.brief.description, most: 100) }
       failure = nil
+      body.name = form.name.trimmed
       switch start {
       case .suggestion: accept(body)
       case .project(let project): _ = try await session.send(API.putDreamProjects(id: project.id, body: remade(body)))
       case .new, .drafted:
         let made = try await session.send(API.postDreamProjects(body: body))
+        created(made)
         if let near = made.close {
           let router = router
           dream.notice = Dream.Notice(
@@ -195,6 +250,27 @@ struct ProjectForm: View {
     } catch {
       failure = error.localizedDescription
     }
+  }
+}
+
+extension Session {
+  /// One text of a project written by Studio's text model from what it is given.
+  func write(_ action: String, from prompt: String, most: Int = .max) async throws -> String {
+    let said = try await send(API.postChatAssistant(body: ChatAssistantInputInput(action: action, model: "", prompt: String(prompt.prefix(8000)))))
+    return String((said.text ?? "").trimmed.prefix(most))
+  }
+
+  /// A brief for more like what these prompts made.
+  func brief(like prompts: [String]) async throws -> String {
+    let list = prompts.filter { !$0.isEmpty }.prefix(10).map { "- \($0.prefix(1000))" }.joined(separator: "\n")
+    return try await write("brief", from: "More pictures like these:\n\(list)")
+  }
+}
+
+extension DreamProjectInputInput {
+  /// A draft holding only a name and brief.
+  static func plain(_ name: String = "", _ brief: DreamBriefInput = DreamBriefInput(description: "")) -> Self {
+    Self(brief: brief, constraints: DreamConstraintsInput(), enabled: true, name: name)
   }
 }
 

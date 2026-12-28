@@ -125,7 +125,7 @@ struct FindRows {
       rows.append(.button("Add to Character…", "person.crop.square") { [browse, find, index] in browse.sheet = .character(find, index: index) })
     }
     if session.has(plugin: "dream"), !(pictures.isEmpty && find.site == .reddit) {
-      rows.append(MenuRow(title: "Add to Project", symbol: "folder.badge.plus", does: .open(projects)))
+      rows.append(MenuRow(title: "Add to Dream Project", symbol: "folder.badge.plus", does: .open(projects)))
     }
     return rows + imports
   }
@@ -229,7 +229,7 @@ struct FindKeeping: View {
       .help("Add to Collection")
     if session.has(plugin: "dream"), !(find.pictures.isEmpty && find.site == .reddit) {
       Menu("Project", systemImage: "moon.stars") { MenuGroups(groups: FindRows(session: session, finds: [find]).projects) }
-        .help("Add to Project")
+        .help("Add to Dream Project")
     }
   }
 }

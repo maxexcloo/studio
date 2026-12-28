@@ -145,9 +145,12 @@ final class BrowseTests: XCTestCase {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
       pause()
     }
-    menu(1, "Add to Project", "New Project…")
-    answer(name, "Create")
+    menu(1, "Add to Dream Project", "New Project…")
+    let form = app.navigationBars["New Project"]
+    XCTAssert(form.waitForExistence(timeout: 5))
     pause(2)
+    app.buttons["Cancel"].firstMatch.tap()
+    pause()
     keep("project")
     menu(1, "Add to Character…", nil)
     pause(2)

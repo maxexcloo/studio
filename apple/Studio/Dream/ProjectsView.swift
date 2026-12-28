@@ -11,6 +11,7 @@ struct ProjectsView: View {
   @AppStorage("dream.projects.sort") private var sort = Sort.name
   @State private var search = ""
   @State private var enabled: Bool?
+  @State private var suggesting = false
   @State private var editing: ProjectForm.Start?
   @State private var deleting: DreamProject?
 
@@ -20,20 +21,24 @@ struct ProjectsView: View {
     RemoteView(remote: dream.projects) { all in
       let shown = arranged(all)
       Form {
-        if let waiting = dream.inbox.value?.count, waiting > 0 {
+        ForEach(suggested, id: \.id) { proposal in
           Section {
-            NavigationLink(value: Route.dreamSuggestions(project: nil)) {
-              Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
-            }
+            ProposalView(proposal: proposal, dream: dream)
+          } header: {
+            if proposal.id == suggested.first?.id { Text("Suggested") }
           }
         }
         ForEach(shown, id: \.id) { project in
-          Section { ProjectRows(project: project) { editing = .project(project) } delete: { deleting = project } }
+          Section {
+            ProjectRows(project: project) { editing = .project(project) } delete: { deleting = project }
+          } header: {
+            if !suggested.isEmpty, project.id == shown.first?.id { Text("Your Projects") }
+          }
         }
       }
       .formStyle(.grouped)
       .overlay {
-        if shown.isEmpty {
+        if shown.isEmpty, suggested.isEmpty {
           if all.isEmpty {
             ContentUnavailableView {
               Label("No Projects", systemImage: "folder")
@@ -45,7 +50,10 @@ struct ProjectsView: View {
           }
         }
       }
-      .refreshable { await dream.projects.reload() }
+      .refreshable {
+        await dream.projects.reload()
+        await dream.inbox.reload()
+      }
     }
     .navigationTitle("Projects")
     .searchable(text: $search, prompt: "Search Projects")
@@ -77,8 +85,31 @@ struct ProjectsView: View {
         }
       }
       .badge(enabled == nil ? 0 : 1)
+      Menu("Suggestions", systemImage: "sparkles") {
+        Button("Suggest Now", systemImage: "sparkles") {
+          suggesting = true
+          Task {
+            await dream.suggest()
+            suggesting = false
+          }
+        }
+        .disabled(suggesting)
+        if dream.inbox.value?.isEmpty == false {
+          Button {
+            dream.clearSuggestions()
+          } label: {
+            Label("Clear Suggestions", systemImage: "xmark")
+            Text("Changes to projects too.")
+          }
+        }
+      }
       Button("New Project", systemImage: "plus") { editing = .new }
     }
+  }
+
+  private var suggested: [DreamProposal] {
+    let find = search.trimmingCharacters(in: .whitespaces)
+    return enabled != nil ? [] : dream.suggestedProjects.filter { find.isEmpty || "\($0.title) \($0.why ?? "")".localizedStandardContains(find) }
   }
 
   private func arranged(_ all: [DreamProject]) -> [DreamProject] {
@@ -244,8 +275,11 @@ private struct ProjectRows: View {
   private var badges: [(text: String, prominent: Bool)] {
     var out: [(String, Bool)] = []
     if !project.enabled { out.append(("Disabled", false)) }
+    if project.noModel { out.append((ProjectWords.noModel, true)) }
     if project.favoured { out.append(("Higher Priority", false)) }
     if project.unseen > 0 { out.append(("\(project.unseen) New", true)) }
+    let changes = session.dream.suggestedChanges(to: project.id).count
+    if changes > 0 { out.append((counted(changes, "Suggestion"), true)) }
     return out + session.dream.limits(project.constraints).map { ($0, false) }
   }
 }
@@ -298,20 +332,19 @@ struct ProjectView: View {
 
   private func page(_ project: DreamProject) -> some View {
     Form {
+      ForEach(dream.suggestedChanges(to: id), id: \.id) { proposal in
+        Section {
+          ProposalView(proposal: proposal, dream: dream)
+        } header: {
+          if proposal.id == dream.suggestedChanges(to: id).first?.id { Text("Suggestions") }
+        }
+      }
       Section { ProjectStats(stats: project.stats(discarded: true)) }
       Section("Settings") {
         toggle(project, "Enabled", nil, \.enabled)
         toggle(project, "Add & Try by Itself", "Installs what's added and tries it first.", \.tries)
         if dream.tastes { toggle(project, "Contribute to Taste", "Future ratings shape your account's Taste too.", \.teaches) }
         toggle(project, "Higher Priority", "Doubles its share of project turns.", \.favoured)
-      }
-      let waiting = (dream.inbox.value ?? []).count { $0.projectId == id }
-      if waiting > 0 {
-        Section {
-          NavigationLink(value: Route.dreamSuggestions(project: id)) {
-            Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
-          }
-        }
       }
       if !chats.isEmpty {
         Section("Chats") {
@@ -328,7 +361,7 @@ struct ProjectView: View {
       }
       brief(project)
       tags("Cast", dream.cast(project.cast))
-      tags("Generation Limits", dream.limits(project.constraints))
+      tags("Generation Limits", (project.noModel ? [ProjectWords.noModel] : []) + dream.limits(project.constraints))
       if !sources.isEmpty {
         Section("Sources") { Preview(items: sources, id: \.id) { SourceRow(source: $0, remove: remove) } }
       }

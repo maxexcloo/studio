@@ -64,12 +64,7 @@ struct SettingsView: View {
     rows.append(("Share Links", "link", .shares))
     if session.notifications.offered { rows.append(("Notifications", "bell.badge", .notifications)) }
     rows.append(("Dream", "moon.stars", .dreamSettings))
-    rows.append(("Prompt Rules", "checklist", .promptRules))
     rows.append(("Taste", "heart.text.square", .taste))
-    // Where Dream runs, its own screens lead there.
-    if session.has(plugin: "taste"), !session.has(plugin: "dream") {
-      rows.append(("Suggestions", "lightbulb", .dreamSuggestions(project: nil)))
-    }
     rows.sort { $0.title < $1.title }
     rows.append((SettingsPage.stats.title, SettingsPage.stats.symbol, .settingsPage(.stats)))
     return rows.filter { session.offers($0.route) }

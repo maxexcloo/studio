@@ -155,12 +155,15 @@ private struct NoticeBar: View {
 }
 
 private struct BrowseSheetView: View {
+  @Environment(Session.self) private var session
   let sheet: BrowseSheet
 
   var body: some View {
     switch sheet {
     case .character(let find, let index): FindCharacterPicker(find: find, index: index)
     case .clone(let item): CloneView(item: item)
+    case .project(let start, let finds):
+      ProjectForm(start: start, dream: session.dream, created: { made in Task { await session.browse.add(finds, to: made) } })
     case .hidden(let site): HiddenView(site: site)
     case .feed(let start): FeedEditor(start: start)
     case .feeds: FeedsView()

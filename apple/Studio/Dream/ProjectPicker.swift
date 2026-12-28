@@ -1,7 +1,7 @@
 import StudioKit
 import SwiftUI
 
-/// Adds items to a Dream project as its sources, or to a new one.
+/// Adds items to a Dream project as its sources, or to a new one whose brief they write.
 struct ProjectPicker: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
@@ -10,8 +10,7 @@ struct ProjectPicker: View {
   @State private var items: [StoreMedia] = []
   /// What each project has taken, so trying again after a failure adds only the rest.
   @State private var added: [Int: Set<Int>] = [:]
-  @State private var naming = false
-  @State private var name = ""
+  @State private var starting: ProjectForm.Start?
 
   private var dream: Dream { session.dream }
 
@@ -19,7 +18,7 @@ struct ProjectPicker: View {
     NavigationStack {
       RemoteView(remote: dream.projects) { projects in
         List {
-          Button("New Project…", systemImage: "plus") { naming = true }
+          Button("New Project…", systemImage: "plus") { starting = start }
           ForEach(projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.id) { project in
             AsyncButton {
               await add(to: project)
@@ -32,17 +31,15 @@ struct ProjectPicker: View {
         .disabled(items.isEmpty)
         .drawerGround()
       }
-      .navigationTitle("Add to Project")
+      .navigationTitle("Add to Dream Project")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
       }
-      .alert("New Project", isPresented: $naming) {
-        TextField("Name", text: $name)
-        Button("Cancel", role: .cancel) {}
-        Button("Create") { Task { await create() } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+      .sheet(item: $starting) { start in
+        ProjectForm(start: start, dream: dream, created: { made in Task { await add(to: made) } }).environment(session)
       }
     }
     .drawer()
@@ -59,19 +56,22 @@ struct ProjectPicker: View {
         }
         items = found
       }
-      name = String((items.first?.title ?? "").prefix(100))
     }
   }
 
-  private func create() async {
-    let name = name.trimmingCharacters(in: .whitespaces)
-    let about = items.first.flatMap { $0.title.isEmpty ? nil : $0.title } ?? name
-    var made: DreamProject?
-    await session.perform {
-      made = try await session.send(
-        API.postDreamProjects(body: DreamProjectInputInput(brief: DreamBriefInput(description: about, loras: []), constraints: DreamConstraintsInput(), enabled: true, name: name)))
+  private var start: ProjectForm.Start {
+    let title = String((items.first?.title ?? "").prefix(100))
+    guard session.catalogue.writes else { return .drafted(.plain(title, DreamBriefInput(description: title))) }
+    let (session, items) = (session, items)
+    return .drafted(.plain()) {
+      let pictures = items.filter { $0.kind == "image" }.map(\.id)
+      // Enough pictures are read for the look they share, else their prompts say it.
+      if pictures.count >= 3 {
+        let found = try await session.send(API.postChatAssistantMoodboard(body: ChatMoodboardRequestInput(ids: Array(pictures.prefix(10)))))
+        return .plain(found.name, DreamBriefInput(description: found.brief, loras: found.loras.map(\.name), styles: found.look))
+      }
+      return .plain("", DreamBriefInput(description: try await session.brief(like: items.map(\.prompt))))
     }
-    if let made { await add(to: made) }
   }
 
   private func add(to project: DreamProject) async {

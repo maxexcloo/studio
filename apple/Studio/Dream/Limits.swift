@@ -3,6 +3,7 @@ import StudioKit
 
 /// How a project's limits and changes read.
 enum ProjectWords {
+  static let noModel = "No Allowed Model Available"
   static let aspects = [("landscape", "Landscape"), ("portrait", "Portrait"), ("square", "Square")]
   static let ranges = [("cfg", "CFG"), ("count", "Count"), ("seconds", "Seconds"), ("steps", "Steps")]
   static func size(_ size: String) -> String { size.replacing("x", with: " × ") }

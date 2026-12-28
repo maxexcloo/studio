@@ -28,10 +28,8 @@ struct DreamRoutes: View {
     case .dreamDiscards: DiscardsView()
     case .dreamProjects: ProjectsView()
     case .dreamProject(let id): ProjectView(id: id).id(id)
-    case .dreamSuggestions(let project): SuggestionsView(project: project).id(project)
     case .dreamSettings: DreamSettings()
     case .taste: TasteView()
-    case .promptRules: PromptRules()
     default: EmptyView()
     }
   }
