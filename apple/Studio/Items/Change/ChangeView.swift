@@ -160,7 +160,7 @@ private struct ChangeForm: View {
       .disabled(ideas?.writing == true)
     } header: {
       HStack(spacing: 18) {
-        Text("Suggestions").textCase(nil)
+        Text("Suggestions")
         Spacer()
         Button(changing.guide.isEmpty ? "Guide" : "Guided", systemImage: changing.guide.isEmpty ? "signpost.right" : "signpost.right.fill") {
           guide = changing.guide
@@ -169,7 +169,6 @@ private struct ChangeForm: View {
         Button("Refresh", systemImage: "arrow.clockwise") { Task { await changing.refresh() } }
           .disabled(changing.ideas[changing.mode]?.writing == true)
       }
-      .font(.subheadline)
       .buttonStyle(.borderless)
     }
   }
@@ -184,7 +183,7 @@ private struct ChangeForm: View {
               ChoiceRow(title: template.name, detail: template.description) { run(.template(template)) }
             }
           } else {
-            Menu {
+            Menu(group.group) {
               ForEach(group.list, id: \.id) { template in
                 Button {
                   run(.template(template))
@@ -193,20 +192,12 @@ private struct ChangeForm: View {
                   if !template.description.isEmpty { Text(template.description) }
                 }
               }
-            } label: {
-              HStack {
-                Text(group.group).foregroundStyle(Color.primary)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary)
-              }
-              .contentShape(.rect)
             }
             .menuOrder(.fixed)
-            .buttonStyle(.plain)
           }
         }
       } header: {
-        Text("Templates").textCase(nil)
+        Text("Templates")
       }
     }
   }
@@ -242,10 +233,7 @@ private struct ChangeForm: View {
   }
 
   private func row(_ title: String, _ symbol: String, _ act: @escaping () -> Void) -> some View {
-    Button(action: act) {
-      Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-    }
-    .buttonStyle(.plain)
+    Button(title, systemImage: symbol, action: act)
   }
 
   /// Create on the same item, with what was written here.
@@ -302,15 +290,12 @@ private struct SaveRecipeButton: View {
   @State private var name = ""
 
   var body: some View {
-    Button {
+    Button("Save as Recipe…", systemImage: "bookmark") {
       let catalogue = session.catalogue
       let names = [catalogue.model(item.model)?.name ?? item.model] + item.settings.loras.map { catalogue.loras[$0.name]?.name ?? $0.name }
       name = String(names.joined(separator: " + ").prefix(60))
       naming = true
-    } label: {
-      Label("Save as Recipe…", systemImage: "bookmark").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
     }
-    .buttonStyle(.plain)
     .alert("Save as Recipe", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
@@ -350,7 +335,7 @@ private struct RunSection: View {
           }
         }
       } header: {
-        Text("Recreate With AI").textCase(nil)
+        Text("Recreate With AI")
       } footer: {
         Text("Studio has no prompt for this, so the assistant writes one from what it shows.")
       }
@@ -362,7 +347,7 @@ private struct RunSection: View {
           split("More Like This", "sparkles", detail: "\(variations) variations of its prompt", runs: true) { changing.more(on: $0) }
         }
         if !recipes.isEmpty {
-          Menu {
+          Menu("Run With Recipe", systemImage: "bookmark") {
             ForEach(recipes, id: \.name) { recipe in
               Button {
                 changing.run(with: recipe)
@@ -373,16 +358,8 @@ private struct RunSection: View {
               }
               .disabled(recipe.gone != nil && recipe.closest == nil)
             }
-          } label: {
-            HStack {
-              Label("Run With Recipe", systemImage: "bookmark").foregroundStyle(Color.primary)
-              Spacer()
-              Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary)
-            }
-            .contentShape(.rect)
           }
           .menuOrder(.fixed)
-          .buttonStyle(.plain)
         }
         if changing.kind == "image" {
           Stepper(value: $changing.count, in: 1...100) { LabeledContent("Count", value: changing.count.formatted()) }
@@ -541,7 +518,7 @@ private struct ClipSection: View {
       }
       button("Save Frame as Image", "photo", "Its last frame") { changing.saveFrame(at: nil) }
     } header: {
-      Text("New Versions").textCase(nil)
+      Text("New Versions")
     }
   }
 
@@ -599,7 +576,7 @@ private struct ChangeSettings: View {
           isOn: Binding { catalogue.preferences?.reviewFirst ?? true } set: { catalogue.save(StorePreferencesInput(reviewFirst: $0)) })
       }
     } header: {
-      Text("Settings").textCase(nil)
+      Text("Settings")
     }
   }
 
@@ -628,21 +605,34 @@ private struct ChangeSettings: View {
 
   private var modifiers: some View {
     let on = changing.modifiers
-    return Menu {
-      ForEach(changing.modifierTemplates, id: \.id) { template in
-        Toggle(template.name, isOn: Binding { on.contains(template.id) } set: { _ in changing.toggle(modifier: template.id) })
-          .disabled(!on.contains(template.id) && on.count >= Changing.mostModifiers)
-      }
-      #if os(iOS)
-        .menuActionDismissBehavior(.disabled)
-      #endif
+    return NavigationLink {
+      Modifiers(changing: changing)
     } label: {
       LabeledContent("Modifiers") {
         Text(on.isEmpty ? "None" : changing.modifierTemplates.filter { on.contains($0.id) }.map(\.name).formatted(.list(type: .and)))
       }
-      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+  }
+}
+
+/// The ways of moving a video keeps to.
+private struct Modifiers: View {
+  let changing: Changing
+
+  var body: some View {
+    let on = changing.modifiers
+    Form {
+      ForEach(changing.modifierTemplates, id: \.id) { template in
+        Toggle(template.name, isOn: Binding { on.contains(template.id) } set: { _ in changing.toggle(modifier: template.id) })
+          .disabled(!on.contains(template.id) && on.count >= Changing.mostModifiers)
+      }
+    }
+    .formStyle(.grouped)
+    .drawerGround()
+    .navigationTitle("Modifiers")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
   }
 }
 
@@ -667,6 +657,7 @@ private struct ProposalView: View {
       }
     }
     .formStyle(.grouped)
+    .drawerGround()
     .overlay { if changing.proposing { ProgressView("Writing a prompt…") } }
     .navigationTitle(changing.proposals.count > 1 ? "Review Prompts (\(changing.proposals.count))" : "Review Prompt")
     .toolbar {

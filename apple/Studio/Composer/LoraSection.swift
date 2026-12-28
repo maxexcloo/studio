@@ -31,7 +31,6 @@ struct LoraSection: View {
         }
       }
       .buttonStyle(.borderless)
-      .font(.subheadline)
     } footer: {
       if composer.loraCrowd {
         Text("Too many LoRAs for this model at full strength. Each may look weaker.")

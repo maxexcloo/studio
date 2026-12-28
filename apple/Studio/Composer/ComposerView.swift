@@ -63,12 +63,8 @@ struct ComposerView: View {
             .help("Clear the Draft")
         }
       }
-      .navigationDestination(item: $sheet) { sheet in
-        destination(sheet)
-          #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-          #endif
-      }
+      .navigationDestination(item: $sheet, destination: page)
+      .navigationDestination(for: ComposerSheet.self, destination: page)
       .alert("Change Prompt", isPresented: $changing) {
         TextField("Make it a winter scene at dusk", text: $change, axis: .vertical)
         Button("Cancel", role: .cancel) {}
@@ -116,7 +112,9 @@ struct ComposerView: View {
     #endif
   }
 
-  private func destination(_ sheet: ComposerSheet) -> some View { ComposerDestination(composer: composer, sheet: sheet) }
+  private func page(_ sheet: ComposerSheet) -> some View {
+    ComposerDestination(composer: composer, sheet: sheet).onAppear { writing = false }
+  }
 }
 
 /// The composer's own pages, for it and for an Iterate step's settings.
@@ -125,6 +123,13 @@ private struct ComposerDestination: View {
   let sheet: ComposerSheet
 
   var body: some View {
+    page
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+  }
+
+  @ViewBuilder private var page: some View {
     switch sheet {
     case .model: ModelPicker(composer: composer)
     case .recent(let negative): RecentPrompts(composer: composer, negative: negative)
@@ -165,12 +170,8 @@ struct StepSettings: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-      .navigationDestination(item: $sheet) { sheet in
-        ComposerDestination(composer: composer, sheet: sheet)
-          #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-          #endif
-      }
+      .navigationDestination(item: $sheet) { ComposerDestination(composer: composer, sheet: $0) }
+      .navigationDestination(for: ComposerSheet.self) { ComposerDestination(composer: composer, sheet: $0) }
     }
     #if os(macOS)
       .frame(minWidth: 460, minHeight: 520)
@@ -429,7 +430,7 @@ private struct ReferenceSection: View {
         Text("References")
         Spacer()
         if composer.slots.contains(where: { composer.draft.reference($0) != nil }) {
-          Button("Clear") { composer.clearReferences() }.accessibilityLabel("Clear References").buttonStyle(.borderless).font(.subheadline)
+          Button("Clear") { composer.clearReferences() }.accessibilityLabel("Clear References").buttonStyle(.borderless)
         }
       }
     } footer: {
@@ -580,18 +581,13 @@ private struct ModelSection: View {
 
   var body: some View {
     Section {
-      Button { sheet = .model } label: {
+      NavigationLink(value: ComposerSheet.model) {
         LabeledContent {
-          HStack(spacing: 6) {
-            Text(composer.model?.name ?? "None").foregroundStyle(.secondary)
-            Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary)
-          }
+          Text(composer.model?.name ?? "None")
         } label: {
-          Label("Model", systemImage: composer.model?.cloud == true ? "cloud" : "cpu").foregroundStyle(.primary)
+          Label("Model", systemImage: composer.model?.cloud == true ? "cloud" : "cpu")
         }
-        .contentShape(.rect)
       }
-      .buttonStyle(.plain)
       .accessibilityIdentifier("model")
       if composer.kind == .image, session.has(plugin: "compare") {
         Button("Compare…", systemImage: "rectangle.split.2x1") { session.router.sheet = .comparison(.draft(composer.draft)) }
@@ -714,26 +710,20 @@ private struct SizePicker: View {
 
   private func shape(_ title: String, symbol: String = "aspectratio", ratio: Double? = nil, on: Bool, _ choose: @escaping () -> Void) -> some View {
     Button(action: choose) {
-      VStack(spacing: 6) {
-        ZStack {
-          if let ratio {
-            RoundedRectangle(cornerRadius: 3)
-              .strokeBorder(lineWidth: 1.5)
-              .frame(width: 24 * min(1, ratio), height: 24 / max(1, ratio))
-          } else {
-            Image(systemName: symbol).font(.title3)
-          }
+      Label {
+        Text(title)
+      } icon: {
+        if let ratio {
+          RoundedRectangle(cornerRadius: 2)
+            .strokeBorder(lineWidth: 1.5)
+            .frame(width: 16 * min(1, ratio), height: 16 / max(1, ratio))
+        } else {
+          Image(systemName: symbol)
         }
-        .frame(width: 26, height: 26)
-        Text(title).font(.caption2)
       }
-      .padding(.horizontal, 4)
-      .frame(minWidth: 50, minHeight: 56)
-      .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-      .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
-      .contentShape(.rect)
+      .labelStyle(.titleAndIcon)
     }
-    .buttonStyle(.plain)
+    .chip(on: on)
     // Named as it is drawn, with the spoken forms for Voice Control.
     .accessibilityLabel(title)
     .accessibilityInputLabels([title, title == "Auto" ? "Automatic" : title.replacing(":", with: " by ")])
@@ -828,7 +818,6 @@ private struct SettingsSection: View {
               composer.replace(with: next, why: "Settings put back")
             }
             .buttonStyle(.borderless)
-            .font(.subheadline)
           }
         }
       }
@@ -980,17 +969,17 @@ private struct GenerateBar: View {
       Button(action: generate) {
         HStack {
           if composer.sending { ProgressView().controlSize(.small) } else { Image(systemName: "sparkles") }
-          Text(composer.action).fontWeight(.semibold)
+          Text(composer.action)
         }
         .frame(maxWidth: .infinity)
       }
       .prominent()
-      .controlSize(.extraLarge)
+      .controlSize(.large)
       .disabled(composer.blocker != nil || composer.sending)
       .keyboardShortcut(.return, modifiers: .command)
       .accessibilityIdentifier("generate")
     }
-    .padding(.horizontal, 20)
+    .padding(.horizontal, 16)
     .padding(.vertical, 8)
     // It stands over the draft, which needs the room at the largest sizes.
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -1043,8 +1032,8 @@ private struct ReviewRow: View {
               if review.changes.isEmpty, review.loras.isEmpty { Text("Reviewing prompt…").foregroundStyle(.secondary) }
             }
           }
-          .buttonStyle(.bordered)
-          .font(.subheadline)
+          .chip()
+          .controlSize(.small)
         }
         .scrollIndicators(.hidden)
         Button("Dismiss Suggestions", systemImage: "xmark") { composer.endReview() }.labelStyle(.iconOnly).buttonStyle(.borderless)
