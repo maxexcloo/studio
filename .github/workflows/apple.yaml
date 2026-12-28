@@ -80,11 +80,9 @@ jobs:
           path: ${{ runner.temp }}
       - name: Start Studio
         run: |
+          command -v ffmpeg > /dev/null || brew install --quiet ffmpeg
           script=fixture.sh
-          if [ "$SUITE" = BrowseTests ]; then
-            command -v ffmpeg > /dev/null || brew install --quiet ffmpeg
-            script=fixture-browse.sh
-          fi
+          if [ "$SUITE" = BrowseTests ]; then script=fixture-browse.sh; fi
           "apple/Scripts/$script" > "$RUNNER_TEMP/fixture.log" 2>&1 &
           timeout=600
           until grep -q 'Studio is at' "$RUNNER_TEMP/fixture.log"; do
@@ -98,8 +96,9 @@ jobs:
       - name: Test
         run: |
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/products.tar.gz"
+          # The folding iPhone lays its bars out differently, and the tests follow an ordinary one.
           id=$(xcrun simctl list devices available --json |
-            jq -r --arg device "$DEVICE" '[.devices | to_entries | sort_by(.key) | reverse[] | .value[] | select(.name | startswith($device))][0].udid')
+            jq -r --arg device "$DEVICE" '[.devices | to_entries | sort_by(.key) | reverse[] | .value[] | select(.name | startswith($device) and (endswith("Duo") | not))][0].udid')
           xcrun simctl bootstatus "$id" -b
           if [ "$SUITE" = BrowseTests ]; then
             xcrun simctl keychain "$id" add-root-cert /tmp/browse-fixture/cert.pem
