@@ -493,7 +493,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
 	// a static still-image prompt via Unwritten.
 	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
-	if s.writeClip(ctx, a, &c, cards, 5, "off") {
+	if s.writeClip(ctx, a, &c, cards, 5, "off") == nil {
 		t.Fatalf("a failed animate writeClip should return false rather than queuing a static prompt: %q", c.Prompt)
 	}
 	if strings.Contains(c.Prompt, "Continuing directly from <Picture 1>") {
@@ -503,7 +503,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	// On an extend card (whose source prompt is already motion), a second rejected cut reports
 	// false so propose drops it, while keeping the Unwritten continuation led by the picture.
 	c = card{Kind: "video", Source: "extend", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
-	if s.writeClip(ctx, a, &c, cards, 8, "sometimes") {
+	if s.writeClip(ctx, a, &c, cards, 8, "sometimes") == nil {
 		t.Fatal("a rejected extend writeClip should return false")
 	}
 	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
@@ -806,7 +806,7 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 			Inputs: json.RawMessage(`{"model":"h3"}`),
 			clip:   clipWriting{theme: "Cut once.", offered: []lora{{Name: "ink_wash", Weight: 0.7}}},
 		}
-		if !s.writeClip(ctx, a, &c, cards, 8, "off") {
+		if s.writeClip(ctx, a, &c, cards, 8, "off") != nil {
 			t.Fatalf("%s: writeClip should succeed", tc.name)
 		}
 		var in inputs
@@ -838,7 +838,7 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	}
 	longCard := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 241, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
 	c := card{Kind: "video", Source: "animate", Prompt: "a lantern sways", Inputs: json.RawMessage(`{"model":"h3","params":{"seconds":"30"}}`)}
-	if s.writeClip(ctx, a, &c, longCard, 8, "off") {
+	if s.writeClip(ctx, a, &c, longCard, 8, "off") == nil {
 		t.Fatal("writeClip should report false when the writer fails")
 	}
 	var in inputs
@@ -904,7 +904,7 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	}
 	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`)}
-	if s.writeClip(ctx, a, &c, cards, 8, "off") {
+	if s.writeClip(ctx, a, &c, cards, 8, "off") == nil {
 		t.Fatal("extend writeClip must return false when the writer only repeats the source prompt")
 	}
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "repeats the previous clip") {
@@ -971,7 +971,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	}
 	c2 := card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c2)
-	if !s2.writeClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") || len(*sent2) != 1 {
+	if s2.writeClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
 		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
 	}
 

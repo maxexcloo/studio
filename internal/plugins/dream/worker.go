@@ -532,8 +532,11 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		return err
 	}
 	var loves []card
+	until, _ := s.unwritten.Load(id)
+	rest, _ := until.(time.Time)
+	resting := now.Before(rest)
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
-		held := c.Source == "love" && v.loved[c.Kind]
+		held := c.Source == "love" && (v.loved[c.Kind] || resting)
 		if held {
 			loves = append(loves, c)
 		}
@@ -793,13 +796,29 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	if pending.Provider != provider {
 		models = cloudModels
 	}
-	if pending.Source == "love" && pending.Kind == "image" {
-		if err := s.writeLovePrompts(ctx, a, &pending, models, lean.steering); err != nil {
-			return err
+	if pending.Source == "love" {
+		if pending.Kind == "image" {
+			err = s.writeLovePrompts(ctx, a, &pending, models, lean.steering)
+		} else {
+			err = s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering)
 		}
-	} else if pending.Source == "love" {
-		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering); err != nil {
-			return err
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.Is(err, radiance.ErrRefused):
+			return s.failCard(ctx, id, pending.ID, "The text model declined to write new takes of this idea")
+		case errors.Is(err, radiance.ErrUnusable):
+			return s.failCard(ctx, id, pending.ID, "The text model couldn't write usable new takes of this idea")
+		case errors.Is(err, sql.ErrNoRows):
+			return s.failCard(ctx, id, pending.ID, errSource.Error())
+		case err != nil:
+			// Others go ahead of it until the writer is asked again, unless there were none.
+			s.unwritten.Store(id, now.Add(writerRetry))
+			if slices.ContainsFunc(loves, func(c card) bool { return c.ID == pending.ID }) {
+				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(unwritten(err)))
+			}
+			s.signal(id)
+			return nil
 		}
 	}
 	jobs, err := s.makeJobs(ctx, a, pending, models, families, cards, state.work.VideoSeconds, *lean)

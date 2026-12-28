@@ -870,7 +870,7 @@ func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, 
 }
 
 // writeLovePrompts writes a pending love card's members anew (rerun), each for its chosen model,
-// before makeJobs runs.
+// before makeJobs runs, or says why the writer couldn't.
 func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, steering taste.Steering) error {
 	if s.Assistant == nil || s.Radiance == nil || c.Kind != "image" || len(selected) == 0 {
 		return nil
@@ -884,7 +884,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return nil
+		return err
 	}
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	var scenes []prompts.Scene
@@ -901,29 +901,24 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	written := make([]string, c.Members)
 	sides := make([]side, c.Members)
 	start := rand.IntN(len(selected))
-	changed := false
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
 		sides[i] = side{Model: target}
-		written[i] = c.Prompt
 		change, _ := rerun(rng, scenes[i], p)
-		if adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change); err == nil {
-			written[i] = adapted
-			changed = true
+		if written[i], err = s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change); err != nil {
+			return err
 		}
 	}
-	if changed {
-		in.Sides = sides
-		in.Prompts = written
-		*c = withInputs(*c, in)
-		return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
-	}
-	return nil
+	in.Sides = sides
+	in.Prompts = written
+	*c = withInputs(*c, in)
+	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 }
 
 // writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
 // model, LoRAs and size (on another model only its pictures carry over), and has the motion writer
-// write the second take anew from the opening picture, so the takes differ by more than their seed.
+// write the second take anew from the opening picture, so the takes differ by more than their seed,
+// or says why it couldn't.
 func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, steering taste.Steering) error {
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
@@ -960,10 +955,13 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
 	}
-	s.writeClip(ctx, a, &take, cards, seconds, longClips)
+	// A clip on another model than the liked one's has none to write for until its jobs choose it, so
+	// both takes keep the liked clip's prompt.
+	if err := s.writeClip(ctx, a, &take, cards, seconds, longClips); err != nil && in.Model != "" && s.Assistant != nil && s.Radiance != nil {
+		return err
+	}
 	var written inputs
 	_ = json.Unmarshal(take.Inputs, &written)
-	// Without a writer both takes keep the liked clip's prompt.
 	if written.Motion != nil {
 		in.Motion = written.Motion
 		in.Prompts = []string{c.Prompt, take.Prompt}
@@ -1005,11 +1003,11 @@ type clipWriting struct {
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
-// writes for its model, as Chat's Animate does. It reports whether a new motion prompt was written;
-// on failure any long rolling-window seconds override is reset to single-window default, and an H3
-// clip opening on a picture falls back to motion.Unwritten except on animate cards (which callers
-// skip rather than queuing a static still-image prompt).
-func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) bool {
+// writes for its model, as Chat's Animate does, or says why none was written: then any long
+// rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
+// picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
+// queuing a static still-image prompt).
+func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) error {
 	w := c.clip
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
@@ -1026,7 +1024,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	clipSettings(in.Params, cards[in.Model], seconds)
 	c.Inputs, _ = json.Marshal(in)
 	if !canWrite {
-		return false
+		return radiance.ErrNoModel
 	}
 	resetLong := func() {
 		if had, ok := number(in.Params["seconds"]); ok && had >= motion.LongSeconds {
@@ -1068,7 +1066,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read Radiance's models; the clip keeps its prompt", "error", err)
 		resetLong()
-		return false
+		return err
 	}
 	for _, m := range models {
 		if m.ID == in.Model {
@@ -1082,7 +1080,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
-		return false
+		return err
 	}
 	brief.Audio = capabilities[in.Model].Audio
 	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
@@ -1096,7 +1094,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
 			resetLong()
-			return false
+			return err
 		}
 		*frame = &item
 	}
@@ -1160,7 +1158,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
 		}
 		resetLong()
-		return false
+		return err
 	}
 	c.Prompt = trimPrompt(written.Prompt)
 	changed := false
@@ -1192,7 +1190,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	if changed {
 		c.Inputs, _ = json.Marshal(in)
 	}
-	return true
+	return nil
 }
 
 // itemContext pulls origin context for an item (set title/notes, item notes, Dream card/project
