@@ -25,6 +25,8 @@ private struct Drawer: ViewModifier {
         .environment(\.overGlass, detent == .medium && height == .regular && UIDevice.current.userInterfaceIdiom == .phone)
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        // Thick enough that words read over any picture.
+        .presentationBackground(.thickMaterial)
     #else
       content
     #endif
