@@ -44,7 +44,7 @@ export function RunGroup(props: {
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
   const heldModels = () =>
-    props.entry.section === "Waiting" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
+    props.entry.section !== "Failed" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
   // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
   const originThread = useOriginThread();
   const thread = () => {
@@ -56,12 +56,13 @@ export function RunGroup(props: {
   // What its jobs share sits here rather than on each: what it is on the first line, then how far
   // it is, why it waits, its model and GPU mode on the second.
   const what = () => runTitle(props.entry);
-  const reasons = createMemo(() => [
-    ...new Set(
-      props.entry.jobs.filter((j) => j.status === "queued").map((j) => waitReason(j, models.data)),
-    ),
-  ]);
-  const said = () => (reasons().length === 1 ? reasons()[0] : undefined);
+  // The reason most of its waiting jobs give; one that waits for something else says so itself.
+  const said = createMemo(() => {
+    const reasons = props.entry.jobs
+      .filter((j) => j.status === "queued")
+      .map((j) => waitReason(j, models.data));
+    return reasons.find((r) => reasons.filter((o) => o === r).length * 2 > reasons.length);
+  });
   // Its own running job is no news as a reason for the rest to wait.
   const reason = () => {
     const own = props.entry.jobs.some(

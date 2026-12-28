@@ -198,7 +198,7 @@ export type SectionGroup = {
  * separates generation types (Images, Videos, Audio, Upscales) and Dream (always last).
  * Non-Dream buckets follow the queue order of their earliest job so whatever runs next shows first.
  * Counts cover every row, by what each job is doing: a run in Running may hold waiting jobs too,
- * which move with Waiting's heading of their kind. Only the first `listed` rows, and `limit` jobs, are laid out.
+ * which count and move with Waiting's heading of their kind. Only the first `listed` rows, and `limit` jobs, are laid out.
  */
 export function groupSections(rows: Entry[], limit: number, listed = rows.length): SectionGroup[] {
   const out: SectionGroup[] = [];
@@ -232,8 +232,13 @@ export function groupSections(rows: Entry[], limit: number, listed = rows.length
     else if (waiting.length)
       underRunning.set(e.bucket, [...(underRunning.get(e.bucket) ?? []), ...waiting]);
   }
-  for (const b of out.find((s) => s.section === "Waiting")?.buckets ?? [])
-    b.waitingIds.unshift(...(underRunning.get(b.bucket) ?? []));
+  const waitingBox = out.find((s) => s.section === "Waiting");
+  if (waitingBox) waitingBox.jobs += [...underRunning.values()].flat().length;
+  for (const b of waitingBox?.buckets ?? []) {
+    const ids = underRunning.get(b.bucket) ?? [];
+    b.jobs += ids.length;
+    b.waitingIds.unshift(...ids);
+  }
   return out;
 }
 
@@ -340,7 +345,8 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
-  const who = e.dream ? job.originDetail : origin(job);
+  const who =
+    e.dream || (e.comparison && job.origin === "compare") ? job.originDetail : origin(job);
   return [who, job.setTitle || (!e.varied && job.title && jobTitle(job)), what]
     .filter(Boolean)
     .join(" · ");
@@ -390,8 +396,8 @@ const clauses = (title = "") =>
 const OPENING = 12;
 /**
  * What tells a run's titles apart: each without its leading words that at least half the others
- * open with too, in any order ("A candid 35mm film photograph of a baker" beside "A 35mm film
- * photograph of a tailor" reads "Baker"). Three words or more go, and something must be left.
+ * open with too, in any order ("A 35mm film photograph of a baker" beside "A film photograph on
+ * 35mm of a tailor" reads "Baker"). Three words or more go, and something must be left.
  */
 function toldApart(jobs: StoreJob[]) {
   const words = (job: StoreJob) => (job.title ?? "").split(/\s+/).filter(Boolean);

@@ -94,3 +94,42 @@ test("Headers fold on a press and move, and both are remembered @shared", async 
   await page.mouse.up();
   await expect(headings()).toHaveText([/^Waiting/, /^Failed/, /^Dream/, /^Images/]);
 });
+
+test("A run part done sits once under Running, says its reason once, and its waiting jobs move there @shared", async ({
+  page,
+}) => {
+  const job = (id: number, line = 0) => ({
+    createdAt: id,
+    groupId: 100,
+    id,
+    kind: "image",
+    line,
+    model: "fixture-image",
+    origin: "composer",
+    progress: 0,
+    prompt: `Job ${id}`,
+    title: `Job ${id}`,
+    provider: "radiance",
+    results: null,
+    retryable: true,
+    status: line ? "queued" : "running",
+    updatedAt: id,
+    waiting: line ? "Waiting for Fixture Image to finish" : "",
+  });
+  await page.route(/\/api\/events(\?|$)/, () => {});
+  await page.route("**/api/jobs?*", (route) =>
+    route.fulfill({ json: { items: [job(10), job(11, 1), job(12, 2)] } }),
+  );
+  const moves: unknown[] = [];
+  await page.route("**/api/queue/position", (route) => {
+    moves.push(route.request().postDataJSON());
+    return route.fulfill({ json: [] });
+  });
+  const queue = await openActivity(page);
+  await expect(queue.getByRole("heading", { level: 3 })).toHaveText(["Running"]);
+  await expect(queue.getByText(/ of 3 Done/).first()).toBeVisible();
+  await expect(queue.getByText(/Waiting for Fixture Image/)).toHaveCount(0);
+  await queue.getByRole("button", { name: "More for Job 12", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
+  await expect.poll(() => moves).toEqual([{ ids: [12], position: 0 }]);
+});
