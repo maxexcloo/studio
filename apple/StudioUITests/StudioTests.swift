@@ -786,7 +786,8 @@ final class StudioTests: XCTestCase {
     for _ in 0..<4 { strip.swipeRight() }
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All'")).firstMatch.tap()
 
-    for name in ["Differences", "Compact Days", "Whole Pictures"] {
+    // Only Grid's squares can show their pictures whole.
+    for name in ["Grid", "Differences", "Compact Days", "Whole Pictures"] {
       app.buttons["Sort & Size"].firstMatch.tap()
       let row = app.descendants(matching: .any)[name].firstMatch
       XCTAssert(row.waitForExistence(timeout: 5))
@@ -796,7 +797,7 @@ final class StudioTests: XCTestCase {
     }
     pause(2)
     keep("tiles-noted")
-    for name in ["Differences", "Compact Days", "Whole Pictures"] {
+    for name in ["Differences", "Compact Days", "Whole Pictures", "Default"] {
       app.buttons["Sort & Size"].firstMatch.tap()
       app.descendants(matching: .any)[name].firstMatch.tap()
       pause()

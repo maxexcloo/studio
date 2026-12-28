@@ -6,8 +6,8 @@ struct DiscardsView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.zoomSpace) private var space
-  @AppStorage("grid.columns") private var chosen = 0
   @AppStorage("grid.whole") private var whole = false
+  private var sizing = GridSizing()
   @AppStorage("dream.discards.kind") private var kind = ""
 
   private struct Discard: Identifiable, Equatable {
@@ -26,7 +26,7 @@ struct DiscardsView: View {
   private var shown: [Discard] { discards.items.filter { dream.discarded.contains($0.id) } }
 
   var body: some View {
-    let columns = GridOptions.columns(chosen, width: width)
+    let columns = sizing.columns(in: width, as: .grid)
     let side = max(1, (width - 2 * Double(columns - 1)) / Double(columns))
     let shown = shown
     ScrollView {

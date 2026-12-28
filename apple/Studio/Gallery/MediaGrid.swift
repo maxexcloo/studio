@@ -7,9 +7,8 @@ struct MediaGrid: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.zoomSpace) private var zoom
-  @AppStorage("grid.columns") private var chosen = 0
   @AppStorage("grid.whole") private var whole = false
-  @AppStorage("grid.feed") private var feed = false
+  private var sizing = GridSizing()
 
   let list: MediaList
   @Binding var selection: Set<Int>?
@@ -18,6 +17,13 @@ struct MediaGrid: View {
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
 
+  init(list: MediaList, selection: Binding<Set<Int>?>, delete: @escaping ([Int]) -> Void) {
+    self.list = list
+    _selection = selection
+    self.delete = delete
+  }
+
+  private var feed: Bool { sizing.arrangement == .feed }
   private var actions: Bool { session.catalogue.preferences?.tileActions != .never }
   private var captions: Bool { session.catalogue.preferences?.tileCaptions != .never }
   private var differences: Bool { session.catalogue.preferences?.tileDifferences == .always }
@@ -28,13 +34,12 @@ struct MediaGrid: View {
       ZStack(alignment: .topLeading) {
         CollectionGrid(
           sections: sections, shape: GridShape(list: ObjectIdentifier(list), order: list.order, compact: compact),
-          list: list, session: session, columns: feed ? 1 : GridOptions.columns(chosen, width: space.size.width),
+          list: list, session: session, arrangement: sizing.arrangement,
+          columns: sizing.columns(in: space.size.width),
           insets: space.safeAreaInsets,
           look: look, feed: feed ? Feed(row: rows) : nil,
-          selection: $selection, resize: { if !feed { chosen = $0 } }, place: { place = $0 },
+          selection: $selection, resize: { sizing.chosen = $0 }, place: { place = $0 },
           open: { router.open(list.query.whole(of: $0) ?? .item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
-          // A feed sizes its rows itself, so it is a grid of its own.
-          .id(feed)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
@@ -59,7 +64,7 @@ struct MediaGrid: View {
 
   private var look: TileLook {
     let badges = session.catalogue.preferences?.tileBadges != .never
-    return TileLook(notes: list.notes, badges: badges, whole: whole && !feed, unviewed: badges, thumbs: actions && !feed)
+    return TileLook(notes: list.notes, badges: badges, whole: whole && sizing.arrangement == .grid, corner: sizing.arrangement == .masonry ? 8 : 0, unviewed: badges, thumbs: actions && !feed)
   }
 
   private var rows: ((StoreMedia) -> AnyView)? { actions ? { row($0) } : nil }
@@ -89,24 +94,10 @@ struct MediaGrid: View {
 
 /// The gallery as one column of whole pictures, each with a row of actions under it.
 struct Feed {
-  static let widest = 640.0
-  static let gap = 20.0
-
   /// The row, unless View's Actions are off.
   let row: ((StoreMedia) -> AnyView)?
 
   var foot: Double { row == nil ? 0 : 64 }
-
-  /// What its rows' heights follow besides their width.
-  struct Shape: Equatable {
-    let room, foot: Double
-  }
-
-  /// How tall an item is in a column `width` wide, no taller than fits on screen at once.
-  func height(of item: StoreMedia, width: Double, within room: Double) -> Double {
-    let picture = item.kind == "audio" ? 120 : min(width / item.ratio, max(320, room - foot))
-    return picture.rounded() + foot
-  }
 }
 
 /// What the grid's sections were made of: the same shape holds the same items in the same places.
@@ -132,7 +123,6 @@ nonisolated struct GridSection {
   let heading: Heading?
   let items: [StoreMedia]
 
-  static let gap = 2.0
   static let height = 44.0
 }
 
@@ -187,33 +177,36 @@ extension StoreMedia {
   }
 }
 
-/// How large the grid's tiles are, kept on this device.
+/// How the gallery lays out its tiles and what they show.
 struct GridOptions: View {
-  @AppStorage("grid.columns") private var chosen = 0
   @AppStorage("grid.whole") private var whole = false
-  @AppStorage("grid.feed") private var feed = false
+  private var sizing = GridSizing()
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(Session.self) private var session
   /// The gallery's own list, whose days, runs and upscales have choices too.
-  var query: Binding<GalleryQuery>?
+  private let query: Binding<GalleryQuery>?
+
+  init(query: Binding<GalleryQuery>? = nil) { self.query = query }
+
+  /// Lists of other things are always squares.
+  private var arrangement: TileArrangement { query == nil ? .grid : sizing.arrangement }
 
   var body: some View {
     let preferences = session.catalogue.preferences
     if query != nil {
-      Picker("Layout", selection: $feed) {
-        Label("Grid", systemImage: "square.grid.3x3").tag(false)
-        Label("Feed", systemImage: "rectangle.grid.1x2").tag(true)
+      Picker("Layout", selection: sizing.$arrangement) {
+        ForEach(TileArrangement.allCases) { Label($0.title, systemImage: $0.symbol) }
       }
       .pickerStyle(.inline)
     }
-    if !feeds {
+    if arrangement != .feed {
       ControlGroup {
-        Button("Larger Tiles", systemImage: "plus.magnifyingglass") { step(-1) }
-        Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { step(1) }
+        Button("Larger Tiles", systemImage: "plus.magnifyingglass") { sizing.step(-1, as: arrangement, compact: sizeClass == .compact) }
+        Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { sizing.step(1, as: arrangement, compact: sizeClass == .compact) }
       }
     }
     Section {
-      if !feeds { Toggle("Whole Pictures", isOn: $whole) }
+      if arrangement == .grid { Toggle("Whole Pictures", isOn: $whole) }
       if query != nil {
         Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
         if shows { Toggle("Actions", isOn: Binding { preferences?.tileActions != .never } set: { save(StorePreferencesInput(tileActions: $0 ? .always : .never)) }) }
@@ -231,29 +224,54 @@ struct GridOptions: View {
     }
   }
 
-  /// Only the gallery's own list has Feed.
-  private var feeds: Bool { feed && query != nil }
-
   /// Whether tiles have actions to show: in Feed, and under the pointer on the Mac.
   private var shows: Bool {
     #if os(macOS)
       true
     #else
-      feed
+      arrangement == .feed
     #endif
   }
 
   private func save(_ change: StorePreferencesInput) { session.catalogue.save(change) }
+}
 
-  private func step(_ by: Int) {
-    let now = chosen == 0 ? (sizeClass == .compact ? 3 : 6) : chosen
-    chosen = Self.clamp(now + by)
+/// How the gallery's tiles are laid out and how many go across, kept on this device. Default and Grid each keep their own.
+struct GridSizing: DynamicProperty {
+  @AppStorage("grid.arrangement") var arrangement = TileArrangement.masonry
+  @AppStorage("grid.columns") private var squares = 0
+  @AppStorage("grid.masonry") private var masonry = 0
+
+  /// The columns chosen, or none for as many as suit the width.
+  var chosen: Int {
+    get { kept(arrangement) }
+    nonmutating set { choose(newValue, as: arrangement) }
+  }
+
+  private func kept(_ arrangement: TileArrangement) -> Int { arrangement == .masonry ? masonry : squares }
+
+  private func choose(_ columns: Int, as arrangement: TileArrangement) {
+    switch arrangement {
+    case .masonry: masonry = columns
+    case .grid: squares = columns
+    case .feed: break
+    }
+  }
+
+  func columns(in width: Double, as given: TileArrangement? = nil) -> Int {
+    let arrangement = given ?? arrangement
+    guard arrangement != .feed else { return 1 }
+    let chosen = kept(arrangement)
+    if chosen > 0 { return chosen }
+    return Self.clamp(arrangement == .masonry ? max(2, Int(width / 230)) : max(3, Int(width / 180)))
+  }
+
+  func step(_ by: Int, as given: TileArrangement? = nil, compact: Bool) {
+    let arrangement = given ?? arrangement
+    let usual = arrangement == .masonry ? (compact ? 2 : 4) : (compact ? 3 : 6)
+    let now = kept(arrangement)
+    choose(Self.clamp((now == 0 ? usual : now) + by), as: arrangement)
   }
 
   static func clamp(_ columns: Int) -> Int { min(max(columns, 1), 12) }
-
-  /// The columns chosen, or as many as leave each tile a comfortable size.
-  static func columns(_ chosen: Int, width: Double) -> Int {
-    chosen > 0 ? chosen : clamp(max(3, Int(width / 180)))
-  }
 }
