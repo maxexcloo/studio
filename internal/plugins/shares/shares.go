@@ -221,6 +221,10 @@ func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plug
 	return plugin.None{}, plugin.Missing(err, notFound)
 }
 
+// unsignedNote says why sharing a chat again answers without its link.
+const unsignedNote = "The chat's link now shows its latest messages, but Studio can't show its address again: " +
+	"without the signing key it was made with, a link shows only once. For a new address, revoke this link's id with shared_links, then share the chat again."
+
 func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID   int64  `json:"id"`
@@ -230,7 +234,14 @@ func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMe
 		return nil, err
 	}
 	if args.Chat != "" {
-		return s.shareChat(ctx, a, chatRef{args.Chat})
+		link, err := s.shareChat(ctx, a, chatRef{args.Chat})
+		if err != nil || link.URL != "" {
+			return link, err
+		}
+		return struct {
+			chatLink
+			Note string `json:"note"`
+		}{link, unsignedNote}, nil
 	}
 	return s.create(ctx, a, itemRef{args.ID})
 }

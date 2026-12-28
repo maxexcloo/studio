@@ -15,12 +15,11 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-func testRedditService(t *testing.T, blocked map[string]bool) (*service, store.Account) {
+func testRedditService(t *testing.T, blocked ...string) (*service, store.Account) {
 	t.Helper()
 	thread, err := os.ReadFile("testdata/post.rss")
 	if err != nil {
@@ -62,30 +61,21 @@ func testRedditService(t *testing.T, blocked map[string]bool) (*service, store.A
 	if err := db.MigratePlugin(t.Context(), "reddit", migrations); err != nil {
 		t.Fatal(err)
 	}
-	client, err := remote.New(redlib.URL, "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	account, err := db.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if blocked == nil {
-		blocked = map[string]bool{}
-	}
-	s := &service{
-		Services: plugin.Services{Store: db, Media: files, Context: context.Background(), Publish: events.New().Publish, Enabled: func(string) bool { return false }},
-		client:   client,
-		files:    redlib.Client(),
-		redgifs:  newRedgifs(),
-		blocked:  blocked,
+	s, err := newService(plugin.Services{Store: db, Media: files, Context: context.Background(), Publish: events.New().Publish,
+		Enabled: func(string) bool { return false }}, settings{Redlib: redlib.URL, Blocked: blocked})
+	if err != nil {
+		t.Fatal(err)
 	}
 	return s, account
 }
 
 func TestRedditLookSinglePostAndMultiplePosts(t *testing.T) {
 	t.Parallel()
-	s, account := testRedditService(t, map[string]bool{"blockedsub": true})
+	s, account := testRedditService(t, "blockedsub")
 
 	tool := s.tools()["reddit_look"]
 	if !tool.ReturnsImages || tool.MCPOnly || tool.Mutates || tool.Admin {
@@ -139,7 +129,7 @@ func TestRedditLookSinglePostAndMultiplePosts(t *testing.T) {
 
 func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 	t.Parallel()
-	s, account := testRedditService(t, nil)
+	s, account := testRedditService(t)
 
 	// Explicit index preserves single-item import and return shape.
 	one, err := s.saveTool(t.Context(), account, json.RawMessage(`{"action":"import","id":"1ybrmel","subreddit":"pics","index":1}`))

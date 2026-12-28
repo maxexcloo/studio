@@ -13,7 +13,7 @@ import { withMade, type Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import { mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
-import { shownUrl } from "./civitai-options";
+import { reactions, shownUrl } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 
@@ -57,14 +57,8 @@ export function CivitaiViewer(props: {
       : props.start;
   });
   const items = createMemo((): ExternalItem[] => {
-    const shown = list();
-    const asSet = inSet() && shown.length > 1;
-    return shown.map((m, i) => {
-      const reactions =
-        (m.stats?.likeCount ?? 0) +
-        (m.stats?.heartCount ?? 0) +
-        (m.stats?.laughCount ?? 0) +
-        (m.stats?.cryCount ?? 0);
+    return list().map((m) => {
+      const likes = reactions(m.stats);
       const comments = m.stats?.commentCount ?? 0;
       return {
         key: String(m.id),
@@ -79,10 +73,10 @@ export function CivitaiViewer(props: {
             <Show when={m.baseModel}>
               <span class="min-w-0 truncate">{m.baseModel}</span>
             </Show>
-            <Show when={reactions > 0}>
+            <Show when={likes > 0}>
               <span class="inline-flex shrink-0 items-center gap-0.5" title="Likes">
                 <Icon of={ThumbsUp} class="size-3" />
-                {compact(reactions)}
+                {compact(likes)}
               </span>
             </Show>
             <Show when={comments > 0}>
@@ -93,11 +87,6 @@ export function CivitaiViewer(props: {
             </Show>
             <Show when={m.createdAt}>
               <span class="shrink-0">{ago(Date.parse(m.createdAt!))}</span>
-            </Show>
-            <Show when={asSet}>
-              <span class="shrink-0">
-                {i + 1} / {shown.length}
-              </span>
             </Show>
           </>
         ),

@@ -1,28 +1,15 @@
-import {
-  ArrowBigUp,
-  Check,
-  Download,
-  EyeOff,
-  Images,
-  Link as LinkIcon,
-  MessageSquare,
-  Play,
-  Type,
-  WandSparkles,
-} from "lucide";
+import { ArrowBigUp, EyeOff, Images, Link as LinkIcon, MessageSquare, Play, Type } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
-import { BarDivider } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu, MoreButton } from "../../ui/menu";
+import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
 import { lengthOf } from "../browse/clip-length";
+import { FeedActions } from "../browse/feed-actions";
 import { InlineGallery } from "../browse/inline-gallery";
 import { hideItem } from "../browse/offer";
 import { Posted } from "../browse/posted";
@@ -318,15 +305,6 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
   const saved = () => props.reddit.saved().has(props.post.id);
   // What keeps its own press over the card's link, but for while selecting.
   const above = () => ({ "relative z-2": !props.selecting });
-  const [busy, setBusy] = createSignal(false);
-  const take = async () => {
-    setBusy(true);
-    try {
-      await props.reddit.importAll(props.post);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <article
       data-post={props.post.id}
@@ -432,55 +410,24 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         />
         <span class="ml-auto" />
         <Show when={!props.selecting}>
-          <Show when={media().length}>
-            <Button
-              variant="ghost"
-              label={allImported(props.post) ? "Imported" : "Import"}
-              disabled={allImported(props.post)}
-              pending={busy()}
-              onClick={() => void take()}
-            >
-              <Icon of={allImported(props.post) ? Check : Download} />
-            </Button>
-          </Show>
-          <Show when={props.post.metadata?.prompt}>
-            <Button
-              variant="ghost"
-              label="Use Prompt"
-              onClick={() =>
-                props.reddit.usePrompt(
-                  props.post.metadata!,
-                  media()[0]?.kind === "video" ? "video" : "image",
-                  { post: props.post, index: 0 },
-                )
-              }
-            >
-              <Icon of={WandSparkles} />
-            </Button>
-          </Show>
-          <Show when={media().length || props.post.metadata?.prompt}>
-            <BarDivider />
-          </Show>
-          <Button
-            variant="ghost"
-            label={saved() ? "Undo Like" : "Like"}
-            aria-pressed={saved() ? "true" : "false"}
-            data-mark
-            onClick={() => props.reddit.toggleLike([props.post])}
-          >
-            <Icon of={LIKE} class={{ "fill-star text-star": saved() }} />
-          </Button>
-          <Button
-            variant="ghost"
-            label="Dislike"
-            onClick={() => hideItem(props.reddit.offer(props.post, at()))}
-          >
-            <Icon of={DISLIKE} />
-          </Button>
-          <Menu
+          <FeedActions
             label="Post"
-            items={() => props.reddit.menu(props.post, at())}
-            trigger={(p) => <MoreButton {...p} />}
+            onImport={media().length ? () => props.reddit.importAll(props.post) : undefined}
+            imported={allImported(props.post)}
+            onPrompt={
+              props.post.metadata?.prompt
+                ? () =>
+                    props.reddit.usePrompt(
+                      props.post.metadata!,
+                      media()[0]?.kind === "video" ? "video" : "image",
+                      { post: props.post, index: 0 },
+                    )
+                : undefined
+            }
+            liked={saved()}
+            onLike={() => props.reddit.toggleLike([props.post])}
+            onDislike={() => hideItem(props.reddit.offer(props.post, at()))}
+            menu={() => props.reddit.menu(props.post, at())}
           />
         </Show>
       </div>

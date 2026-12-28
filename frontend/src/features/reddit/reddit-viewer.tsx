@@ -9,6 +9,7 @@ import { useGrowingList } from "../browse/growing-list";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
+import { stillPath } from "./redlib";
 
 /** Posts in the viewer, stepping through each one's images and videos in turn. */
 export function PostsViewer(props: {
@@ -29,6 +30,7 @@ export function PostsViewer(props: {
   const items = createMemo((): ExternalItem[] =>
     shown().map(({ post, media, index }) => ({
       key: `${post.id}:${index}`,
+      set: post.id,
       kind: media.kind === "video" ? "video" : "image",
       url: media.file,
       stream: media.stream,
@@ -50,7 +52,8 @@ export function PostsViewer(props: {
             {compact(post.comments)}
           </span>
           <span class="shrink-0">{ago(post.created * 1000)}</span>
-          <Show when={(post.media?.length ?? 0) > 1}>
+          {/* Alone, the viewer's own count says it. */}
+          <Show when={(post.media?.length ?? 0) > 1 && posts().length > 1}>
             <span class="shrink-0">
               {index + 1} / {post.media!.length}
             </span>
@@ -71,8 +74,7 @@ export function PostsViewer(props: {
       return (shown()[at()] ?? shown()[0])?.post;
     },
     get image() {
-      const media = shown()[at()]?.media;
-      return media?.kind === "image" && !/\.gif(?:\?|$)/i.test(media.path) ? media.path : undefined;
+      return stillPath(shown()[at()]?.media);
     },
   });
   return (
@@ -100,7 +102,7 @@ export function PostsViewer(props: {
           <PostDetails
             post={at().post}
             reddit={props.reddit}
-            image={at().media.kind === "image" ? at().media.path : undefined}
+            image={stillPath(at().media)}
             clip={at().media.kind === "video" ? `${at().post.id}:${at().index}` : undefined}
             size={at().media}
             onLeave={props.onClose}

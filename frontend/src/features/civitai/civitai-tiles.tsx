@@ -1,18 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { Check, CircleCheck, CircleSlash, Download, Play, ThumbsUp, WandSparkles } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Check, CircleCheck, CircleSlash, Download, Play, ThumbsUp } from "lucide";
+import { Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { compact, duration } from "../../lib/format";
 import { scaled } from "../../theme/presets";
-import { BarDivider } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
+import { FeedActions } from "../browse/feed-actions";
 import { InlineGallery } from "../browse/inline-gallery";
 import { BrowseThumbs, ImportedMark, PromptMark } from "../browse/tile-thumbs";
 import { flush, reactions, shown, shownUrl, typeName } from "./civitai-options";
@@ -304,8 +303,6 @@ export function FeedCard(
 ) {
   const model = () => ("model" in props.of ? props.of.model : undefined);
   const item = () => ("item" in props.of ? props.of.item : undefined);
-  // This card's own import, as Reddit's cards show theirs.
-  const [importing, setImporting] = createSignal(false);
   const tileKey = () => (model() ? `model:${model()!.id}` : `media:${item()!.id}`);
   const label = () => model()?.name ?? mediaName(item()!);
   const about = () =>
@@ -429,46 +426,18 @@ export function FeedCard(
         </span>
         <span class="ml-auto" />
         <Show when={!props.selecting}>
-          <Show when={item()}>
-            <Button
-              variant="ghost"
-              label={item()!.mediaId ? "Imported" : "Import"}
-              disabled={props.busy || !!item()!.mediaId}
-              pending={importing()}
-              onClick={() => {
-                setImporting(true);
-                void props.onImport().finally(() => setImporting(false));
-              }}
-            >
-              <Icon of={item()!.mediaId ? Check : Download} />
-            </Button>
-          </Show>
-          <Show when={props.onInstall}>
-            <Button variant="ghost" label="Install" onClick={() => props.onInstall!()}>
-              <Icon of={Download} />
-            </Button>
-          </Show>
-          <Show when={prompt()}>
-            <Button variant="ghost" label="Use Prompt" onClick={() => props.onPrompt()}>
-              <Icon of={WandSparkles} />
-            </Button>
-          </Show>
-          <Show when={prompt() || item() || props.onInstall}>
-            <BarDivider />
-          </Show>
-          <Button
-            variant="ghost"
-            label={props.saved ? "Undo Like" : "Like"}
-            aria-pressed={props.saved ? "true" : "false"}
-            data-mark
-            onClick={() => props.onLike()}
-          >
-            <Icon of={LIKE} class={{ "fill-star text-star": props.saved }} />
-          </Button>
-          <Button variant="ghost" label="Dislike" onClick={() => props.onDislike()}>
-            <Icon of={DISLIKE} />
-          </Button>
-          <Menu label={label()} items={props.menu} trigger={(p) => <MoreButton {...p} />} />
+          <FeedActions
+            label={label()}
+            onImport={item() && props.onImport}
+            imported={!!item()?.mediaId}
+            busy={props.busy}
+            onInstall={props.onInstall}
+            onPrompt={prompt() ? props.onPrompt : undefined}
+            liked={props.saved}
+            onLike={props.onLike}
+            onDislike={props.onDislike}
+            menu={props.menu}
+          />
         </Show>
       </div>
       <Show when={props.selected}>

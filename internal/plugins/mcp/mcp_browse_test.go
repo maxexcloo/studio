@@ -91,6 +91,10 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 		}
 	}
 	call("civitai_save", fmt.Sprintf(`{"action":"like","kind":"model","ids":[42],"note":"Try at 0.6","add":%d}`, list.ID), &saved)
+	if len(saved.Items) != 0 {
+		t.Fatalf("liking listed every like: %+v", saved)
+	}
+	call("civitai", `{"action":"liked"}`, &saved)
 	if len(saved.Items) != 1 || saved.Items[0].ID != 42 || saved.Items[0].Note != "Try at 0.6" || len(saved.Items[0].Lists) != 1 || saved.Items[0].Lists[0] != list.ID {
 		t.Fatalf("bookmarks: %+v", saved)
 	}

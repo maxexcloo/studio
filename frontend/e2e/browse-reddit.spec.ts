@@ -384,8 +384,8 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   ).map((name) => name.trim());
   expect(shown).toEqual([
     "Animate",
+    "Edit",
     shown.includes("Import") ? "Import" : "Show in Gallery",
-    "Open on Reddit",
     "Recreate",
     "Like",
     "Dislike",

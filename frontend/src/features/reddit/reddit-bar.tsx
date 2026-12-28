@@ -75,8 +75,8 @@ export type SavedSort =
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort, named on its button: each ranked sort once for each time (`Top – This
- * Week`), so one pick sets both.
+ * Sort, named on its button (`Top – This Week`): each ranked sort heads its times, so one press
+ * sets both.
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;

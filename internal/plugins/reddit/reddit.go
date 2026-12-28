@@ -109,34 +109,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	client, err := remote.New(cfg.Redlib, "", 60*time.Second)
+	s, err := newService(deps, cfg)
 	if err != nil {
-		return plugin.Contribution{}, fmt.Errorf("redlib-url: %w", err)
+		return plugin.Contribution{}, err
 	}
-	if cfg.RedlibLink != "" {
-		link, err := url.Parse(cfg.RedlibLink)
-		if err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
-			return plugin.Contribution{}, fmt.Errorf("redlib-link-url must be an http or https URL")
-		}
-	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
-	transport.TLSHandshakeTimeout = 10 * time.Second
-	transport.ResponseHeaderTimeout = 30 * time.Second
-	transport.MaxIdleConnsPerHost = 24
-	blocked := map[string]bool{}
-	for _, name := range cfg.Blocked {
-		name = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "r/"))
-		if !subredditName.MatchString(name) {
-			return plugin.Contribution{}, fmt.Errorf("blocked-subreddits: %q is not a subreddit name", name)
-		}
-		blocked[name] = true
-	}
-	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
-		files:        &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost},
-		listingCache: map[string]cachedListing{}, metaSem: make(chan struct{}, 4), metaCache: map[string]*media.AIMetadata{}}
-	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"},
-		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",
 		Settings: []string{"plugins.reddit.redlib-url", "plugins.reddit.redlib-link-url"}, Health: s.health}},
@@ -162,6 +138,39 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Hide)},
 			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
 		}}, nil
+}
+
+// newService reads Reddit as the settings say.
+func newService(deps plugin.Services, cfg settings) (*service, error) {
+	client, err := remote.New(cfg.Redlib, "", 60*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("redlib-url: %w", err)
+	}
+	if cfg.RedlibLink != "" {
+		link, err := url.Parse(cfg.RedlibLink)
+		if err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
+			return nil, fmt.Errorf("redlib-link-url must be an http or https URL")
+		}
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	transport.MaxIdleConnsPerHost = 24
+	blocked := map[string]bool{}
+	for _, name := range cfg.Blocked {
+		name = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "r/"))
+		if !subredditName.MatchString(name) {
+			return nil, fmt.Errorf("blocked-subreddits: %q is not a subreddit name", name)
+		}
+		blocked[name] = true
+	}
+	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
+		files:        &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost},
+		listingCache: map[string]cachedListing{}, metaSem: make(chan struct{}, 4), metaCache: map[string]*media.AIMetadata{}}
+	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"},
+		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}
+	return s, nil
 }
 
 var (
@@ -212,10 +221,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in importFor
 	if !postID.MatchString(in.ID) || in.Index < 0 || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
 		return store.Media{}, plugin.ToolError{Message: "Choose one of the post's images or videos"}
 	}
-	shown, _, err := s.fetchPost(ctx, in.ID, in.Subreddit, "")
-	if err == nil && shown == nil {
-		err = media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
-	}
+	shown, err := s.available(ctx, in.ID, in.Subreddit)
 	if err == nil && in.Index >= len(shown.Media) {
 		err = media.ImportError{Status: 400, Message: "Choose one of the post's images or videos"}
 	}
@@ -329,17 +335,29 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	if !postID.MatchString(id) {
 		return nil, false, nil
 	}
+	items, err := s.importAll(ctx, a, id, subreddit)
+	return items, true, err
+}
+
+// available reads a post an import or a tool names, refusing one Reddit or Studio leaves out.
+func (s *service) available(ctx context.Context, id, subreddit string) (*post, error) {
 	shown, _, err := s.fetchPost(ctx, id, subreddit, "")
-	if err != nil {
-		return nil, true, err
+	if err == nil && shown == nil {
+		err = media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
 	}
-	if shown == nil {
-		return nil, true, media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
+	return shown, err
+}
+
+// importAll saves every image and video of a post. One that fails doesn't stop the rest; the error
+// then says how many are missing.
+func (s *service) importAll(ctx context.Context, a store.Account, id, subreddit string) ([]store.Media, error) {
+	shown, err := s.available(ctx, id, subreddit)
+	if err != nil {
+		return nil, err
 	}
 	if len(shown.Media) == 0 {
-		return nil, true, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
+		return nil, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
 	}
-	// One that fails doesn't stop the rest; the error then says how many are missing.
 	items := make([]store.Media, 0, len(shown.Media))
 	var failed error
 	for index, each := range shown.Media {
@@ -353,5 +371,5 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	if missing := len(shown.Media) - len(items); missing > 0 && len(items) > 0 {
 		failed = media.ImportError{Status: 502, Message: fmt.Sprintf("%d of the post's %d images and videos couldn't be imported", missing, len(shown.Media))}
 	}
-	return items, true, failed
+	return items, failed
 }

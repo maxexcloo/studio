@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
+import { pick } from "../../lib/pick";
 import { attached } from "../../lib/ref";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
@@ -98,17 +99,11 @@ export function Posts(props: {
     });
   });
 
-  let last = "";
+  let last: string | undefined;
   const select = (p: RedditPost, range = false) => {
-    const next = new Set(props.selected);
     const ids = props.posts.map((x) => x.id);
-    const from = ids.indexOf(last),
-      to = ids.indexOf(p.id);
-    if (range && from >= 0)
-      for (const id of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(id);
-    else if (!next.delete(p.id)) next.add(p.id);
+    props.onSelect(pick(props.selected ?? [], ids, p.id, last, range));
     last = p.id;
-    props.onSelect(next);
   };
   // The modifier keys of the press a tile's click reports.
   let keys = { range: false, toggle: false };

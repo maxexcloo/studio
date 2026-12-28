@@ -9,7 +9,7 @@ import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Posted } from "../browse/posted";
 import { open } from "./reddit-state";
-import { memberPath } from "./redlib";
+import { isGif, memberPath } from "./redlib";
 
 /** Flags beside a post's title: NSFW, Spoiler, its flair and, given `comfy`, ComfyUI metadata. */
 export const Flags = (props: { post: RedditPost; comfy?: boolean }) => (
@@ -36,7 +36,7 @@ const holds = (p: RedditPost) => {
   const media = p.media ?? [];
   if (media.length > 1) return `Gallery of ${media.length}`;
   if (media[0]?.kind === "video") return "Video";
-  if (media[0] && /\.gif(?:\?|$)/i.test(media[0].path)) return "GIF";
+  if (media[0] && isGif(media[0])) return "GIF";
 };
 
 /** The separator between a meta line's parts, kept in its text. */

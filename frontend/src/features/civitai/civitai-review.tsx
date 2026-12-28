@@ -9,7 +9,7 @@ import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";
 import { withMade, type Handoff } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
-import { civitaiPromptOf, mediaOffer } from "./civitai-menu";
+import { civitaiPromptOf, hideOf, mediaEntry, mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { shownUrl } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
@@ -90,17 +90,8 @@ export function CivitaiReview(props: {
           .change({ items: [{ kind: "media", id: c.item.id }], remove: true })
           .catch(() => {});
       }}
-      onDislike={(c) => {
-        const item = enrich(c.item);
-        void hideQuiet("civitai", {
-          kind: "media",
-          key: String(item.id),
-          name: mediaName(item),
-          thumbnail: item.thumbnail,
-          prompt: civitaiPromptOf(item),
-        });
-      }}
-      onUndislike={(c) => unhide("civitai", { kind: "media", key: String(c.item.id) })}
+      onDislike={(c) => void hideQuiet("civitai", hideOf(props.hides, mediaEntry(enrich(c.item))))}
+      onUndislike={(c) => unhide("civitai", hideOf(props.hides, mediaEntry(c.item)))}
       offer={(c) => {
         const item = enrich(c.item);
         return mediaOffer(

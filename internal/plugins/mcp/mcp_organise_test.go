@@ -167,6 +167,12 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if link.URL == "" || shared.URL == "" {
 		t.Fatalf("share made %+v and %+v", link, shared)
 	}
+	// Unsigned links show once, so sharing the chat again says why it has none.
+	var again struct{ ID, URL, Note string }
+	call("share", fmt.Sprintf(`{"chat":%q}`, talk), &again)
+	if again.ID != shared.ID || again.URL != "" || !strings.Contains(again.Note, "signing key") {
+		t.Fatalf("sharing the chat again answered %+v", again)
+	}
 	type listed struct {
 		ID, Kind, ChatID string
 		EndsAt           int64

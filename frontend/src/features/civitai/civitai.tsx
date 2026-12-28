@@ -89,7 +89,6 @@ import { CivitaiViewer } from "./civitai-viewer";
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
 ];
-/** A listing page this full of matches is worth following with another unasked. */
 export default function Civitai() {
   onSettled(() => {
     // Opened from Library for one kind of model.
