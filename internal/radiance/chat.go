@@ -321,7 +321,7 @@ func (e *StreamError) Error() string {
 const leaving = "this model is stopping or leaving its cards"
 
 // MadeWayReason is what a person sees of a reply MadeWay reports.
-const MadeWayReason = "Another model needed this one's memory — try again"
+const MadeWayReason = "Another model took over — try again"
 
 // MadeWay reports whether err is Radiance ending a reply to give its model's memory to another
 // model. The model comes back for the next request.
