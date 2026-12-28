@@ -15,6 +15,7 @@ struct ActivityView: View {
     NavigationStack(path: $path) {
       List {
         notices
+        if session.composer.ran { Section { LastRun(composer: session.composer) } }
         if !session.uploads.isEmpty {
           Section("Uploads") { ForEach(session.uploads) { UploadRow(upload: $0) } }
         }
@@ -123,6 +124,29 @@ struct ActivityView: View {
       } else {
         ProgressView()
       }
+    }
+  }
+}
+
+/// What Create last ran, to run once more without opening it.
+private struct LastRun: View {
+  let composer: Composer
+
+  var body: some View {
+    let title = PlainPrompt.title(composer.draft.prompt)
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title.isEmpty ? composer.kind.title : title).font(.subheadline).lineLimit(2)
+        if let failure = composer.failure {
+          Text(failure).font(.caption).foregroundStyle(.red)
+        } else if let detail = composer.blocker ?? composer.model?.name {
+          Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+      Button("Run Again", systemImage: "arrow.clockwise") { Task { await composer.generate(reviewing: false) } }
+        .buttonStyle(.bordered)
+        .disabled(composer.sending || composer.blocker != nil)
     }
   }
 }
