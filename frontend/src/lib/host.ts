@@ -19,7 +19,7 @@ export type HostItem = {
   symbol?: string;
   /** The menu it opens, which the app asks for as it opens its own. */
   menu?: string;
-  role?: "account" | "activity" | "back" | "primary" | "title";
+  role?: "account" | "activity" | "primary";
   on?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -62,8 +62,6 @@ export type HostState = {
   /** The menu its title opens, such as Settings' sections. */
   titleMenu?: string;
   items: HostItem[];
-  /** What a bar at the foot of the screen holds, such as a selection's actions. */
-  foot: HostItem[];
   search?: HostSearch;
   segments?: HostSegments;
   badges: Record<string, number>;
@@ -79,8 +77,9 @@ export type HostMessages = {
   signedOut: [Record<string, never>, void];
   ready: [Record<string, never>, void];
   painted: [Record<string, never>, void];
-  haptic: [{ kind: "impact" | "selection" | "success" }, void];
-  menu: [{ id: string; rect: HostRect; rows: HostRow[]; hold?: boolean }, void];
+  menu: [{ id: string; rect: HostRect; rows: HostRow[] }, void];
+  /** A finger on something with a menu. */
+  touch: [{ rect: HostRect; radius: number }, void];
   ask: [{ title: string; message: string; action: string; danger: boolean }, boolean];
   notice: [{ id: string; message: string; kind: string; action?: string; seconds?: number }, void];
 };
@@ -98,9 +97,6 @@ export const tell = <K extends keyof HostMessages>(
   handler
     ? (handler.postMessage({ type, body }) as Promise<HostMessages[K][1]>)
     : Promise.resolve(undefined as HostMessages[K][1]);
-
-export const haptic = (kind: HostMessages["haptic"][0]["kind"]) =>
-  void (hosted && tell("haptic", { kind }));
 
 const drawings = new WeakMap<Element, IconNode>();
 /** Notes which icon a drawing's first shape came from, so the app can show its symbol. */
@@ -127,10 +123,10 @@ export const onHostChanged = (run: () => void) => (listener = run);
 const observer = hosted ? new MutationObserver(() => hostChanged()) : undefined;
 
 /**
- * Marks a bar whose controls the app draws in its place: `top` in the navigation bar, `foot` at the
- * foot of the screen, `pages` as the title's segments, `account` for the shell's own.
+ * Marks a bar whose controls the app draws in its place: `top` in the navigation bar,
+ * `account` for the shell's own.
  */
-export const hostBar = (kind: "account" | "foot" | "pages" | "top" | undefined) =>
+export const hostBar = (kind: "account" | "top" | undefined) =>
   hosted && kind
     ? attached((el: HTMLElement) => {
         el.dataset.hostBar = kind;

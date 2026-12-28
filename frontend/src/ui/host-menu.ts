@@ -9,7 +9,7 @@ import {
   runWithOwner,
 } from "solid-js";
 
-import { haptic, type HostRow, iconIn, tell } from "../lib/host";
+import { type HostRow, iconIn, tell } from "../lib/host";
 import type { MenuItem } from "./menu";
 import { redLast } from "./menu-items";
 
@@ -109,13 +109,34 @@ export function useHostMenu(items: Read, onOpen?: () => void): string {
   return id;
 }
 
-/** Opens a menu in the app at an element, or a point held down. */
+/** Opens a menu in the app at an element, or where a right click was. */
 export async function openHostMenu(id: string, at: Element | { x: number; y: number }) {
-  const hold = !(at instanceof Element);
-  const box = hold ? new DOMRect(at.x, at.y, 1, 1) : at.getBoundingClientRect();
-  if (hold) haptic("impact");
+  const { x, y, width, height } =
+    at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 1, 1);
   const rows = await menus.get(id)?.read();
-  if (!rows?.length) return;
-  const { x, y, width, height } = box;
-  void tell("menu", { id, rect: { x, y, width, height }, rows, hold });
+  if (rows?.length) void tell("menu", { id, rect: { x, y, width, height }, rows });
+}
+
+/** What the finger is on, and the menu of the area that took its hold. */
+let held: { target: Element; x: number; y: number; menu?: string } | undefined;
+export const takeHeld = (id: string) => held && (held.menu = id);
+/** Tells the app what a finger just touched, which it lifts should the finger stay. */
+export function touchHeld(e: PointerEvent) {
+  const target = e.target as Element;
+  held = { target, x: e.clientX, y: e.clientY };
+  const lifted = target.closest("[data-id], a, button, li, article") ?? target;
+  const { x, y, width, height } = lifted.getBoundingClientRect();
+  const radius = Number.parseFloat(getComputedStyle(lifted).borderTopLeftRadius) || 0;
+  void tell("touch", { rect: { x, y, width, height }, radius });
+}
+/** The rows for what is held, or none where it declines a menu. */
+export async function heldRows() {
+  if (!held) return { id: "", rows: [] };
+  const { target, x, y } = held;
+  held.menu = undefined;
+  const at = { bubbles: true, cancelable: true, clientX: x, clientY: y };
+  target.dispatchEvent(new MouseEvent("contextmenu", at));
+  flush();
+  const id = held.menu ?? "";
+  return { id, rows: (await menus.get(id)?.read()) ?? [] };
 }

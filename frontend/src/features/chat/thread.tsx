@@ -212,6 +212,7 @@ export function Thread(props: { id: string }) {
         back={
           <Button
             variant="ghost"
+            data-host="back"
             class="-ml-3 shrink-0 lg:hidden"
             onClick={() => {
               setHandover(undefined);

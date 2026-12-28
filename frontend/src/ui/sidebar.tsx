@@ -64,9 +64,7 @@ export const DetailHeader = (props: {
     class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-background md:frosted"
   >
     <Page width={props.width} class="flex h-12 items-center gap-1">
-      <span data-host="back" class="contents">
-        {props.back}
-      </span>
+      {props.back}
       <h2 data-host="title" class="min-w-0 flex-1 truncate text-base font-medium">
         {props.title}
       </h2>

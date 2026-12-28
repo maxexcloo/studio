@@ -5,7 +5,7 @@ import { createSignal } from "solid-js";
 import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
 import { hosted } from "../lib/viewport";
-import { useHostMenu, openHostMenu } from "./host-menu";
+import { openHostMenu, takeHeld, touchHeld, useHostMenu } from "./host-menu";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";
 import { closeFocus } from "./overlay";
 import { scrollList } from "./scroll-list";
@@ -19,52 +19,22 @@ export const ContextMenu = hosted ? HostedContextMenu : WebContextMenu;
 
 type ContextMenuProps = { items: () => MenuItem[]; children: JSX.Element; class?: string };
 
-/** The area alone, whose menu the app opens where it was held or right-clicked. */
+/**
+ * The area alone. A finger down says what it is on, and the app's own hold lifts that and asks for its
+ * menu (`heldRows`); a right click opens the menu where it was pressed.
+ */
 function HostedContextMenu(props: ContextMenuProps) {
   const id = useHostMenu(() => props.items());
-  let hold = 0,
-    held = false,
-    sx = 0,
-    sy = 0;
-  const stop = () => clearTimeout(hold);
-  const menu = (e: MouseEvent) => {
-    if (e.defaultPrevented) return;
-    e.preventDefault();
-    held = !e.isTrusted;
-    void openHostMenu(id, { x: e.clientX, y: e.clientY });
-  };
   return (
     <div
       class={props.class}
-      ref={(el) =>
-        el.addEventListener(
-          "click",
-          (e) => {
-            if (!held) return;
-            held = false;
-            e.stopPropagation();
-            e.preventDefault();
-          },
-          { capture: true },
-        )
-      }
-      onContextMenu={menu}
-      onPointerDown={(e) => {
-        held = false;
-        stop();
-        if (e.pointerType === "mouse" || !e.isPrimary) return;
-        sx = e.clientX;
-        sy = e.clientY;
-        const el = e.target as HTMLElement;
-        const at = { bubbles: true, cancelable: true, clientX: sx, clientY: sy };
-        hold = window.setTimeout(
-          () => el.dispatchEvent(new MouseEvent("contextmenu", at)),
-          HOLD_MS,
-        );
+      onContextMenu={(e) => {
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        if (e.isTrusted) void openHostMenu(id, { x: e.clientX, y: e.clientY });
+        else takeHeld(id);
       }}
-      onPointerMove={(e) => Math.hypot(e.clientX - sx, e.clientY - sy) >= 8 && stop()}
-      onPointerUp={stop}
-      onPointerCancel={stop}
+      onPointerDown={(e) => e.pointerType !== "mouse" && e.isPrimary && touchHeld(e)}
     >
       {props.children}
     </div>

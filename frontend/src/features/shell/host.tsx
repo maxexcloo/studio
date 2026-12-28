@@ -13,8 +13,8 @@ import {
 } from "../../lib/host";
 import { desktop, wide } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
-import { loadSymbols, menus, symbolIn } from "../../ui/host-menu";
 import { theme } from "../../theme/presets";
+import { heldRows, loadSymbols, menus, symbolIn } from "../../ui/host-menu";
 import { closeDialogs } from "../../ui/overlay";
 import { notice, toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
@@ -169,7 +169,6 @@ export function HostShell() {
       title,
       titleMenu,
       items,
-      foot: [],
       search,
       segments,
       badges: dream ? { dream: Number.parseInt(dream, 10) } : {},
@@ -273,6 +272,7 @@ export function HostShell() {
     menu: (id: string) => menus.get(id)?.read(),
     rows: (id: string, row: number) => menus.get(id)?.rows(row),
     pick: (id: string, row: number) => menus.get(id)?.pick(row),
+    hold: heldRows,
     act: () => {
       const n = notice();
       n?.action?.onClick();

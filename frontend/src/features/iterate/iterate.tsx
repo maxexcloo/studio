@@ -327,6 +327,7 @@ export default function Iterate() {
           back={
             <Button
               variant="ghost"
+              data-host="back"
               class="-ml-3 shrink-0 lg:hidden"
               onClick={() =>
                 leave(() => navigate("/iterate", { replace: true, scroll: false }), "fromIterates")
