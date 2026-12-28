@@ -3292,6 +3292,7 @@ export interface StudioEventMap {
   "gallery.collection.deleted": StoreRemoved;
   "gallery.collection.saved": StoreCollection;
   "gallery.purged": StoreIDs;
+  "gallery.readable": Record<string, never>;
   "gallery.unviewed": StoreIDs;
   "gallery.view.deleted": StoreRemoved;
   "gallery.view.saved": StoreView;
@@ -3382,6 +3383,7 @@ export const STUDIO_EVENT_NAMES = [
   "gallery.collection.deleted",
   "gallery.collection.saved",
   "gallery.purged",
+  "gallery.readable",
   "gallery.unviewed",
   "gallery.view.deleted",
   "gallery.view.saved",

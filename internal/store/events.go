@@ -46,6 +46,7 @@ var (
 	CollectionDeleted  = events.Of[Removed]("gallery.collection.deleted")
 	CollectionSaved    = events.Of[Collection]("gallery.collection.saved")
 	GalleryPurged      = events.Of[IDs]("gallery.purged")
+	GalleryReadable    = events.Of[struct{}]("gallery.readable")
 	GalleryUnviewed    = events.Of[IDs]("gallery.unviewed")
 	GalleryViewed      = events.Of[IDs]("gallery.viewed")
 	GroupChanged       = events.Of[AccessChange]("group.changed")

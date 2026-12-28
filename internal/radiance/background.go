@@ -337,22 +337,49 @@ func (b *Background) Now(ctx context.Context, model string, call func(context.Co
 	if b.cloud != nil && CloudModel(model) {
 		return b.cloud.Now(ctx, model, call)
 	}
-	b.mu.Lock()
-	backing := b.embeds.until.After(b.now())
-	b.mu.Unlock()
-	if backing {
-		return ErrHeld
-	}
-	if b.load != nil {
-		if wait, _, _ := b.check(ctx, Embedding, model); wait > 0 {
-			return cmp.Or(ctx.Err(), ErrHeld)
-		}
+	if b.holds(ctx, model) {
+		return cmp.Or(ctx.Err(), ErrHeld)
 	}
 	err := call(WithBackground(ctx))
 	if ctx.Err() == nil && Busy(err) {
 		return ErrHeld
 	}
 	return err
+}
+
+// holds reports whether Now can't go for model.
+func (b *Background) holds(ctx context.Context, model string) bool {
+	b.mu.Lock()
+	backing := b.embeds.until.After(b.now())
+	b.mu.Unlock()
+	if backing || b.load == nil {
+		return backing
+	}
+	wait, _, _ := b.check(ctx, Embedding, model)
+	return wait > 0
+}
+
+// Room waits until Now could go for model, without asking anything of it, or until ctx ends.
+func (b *Background) Room(ctx context.Context, model string) error {
+	if b.cloud != nil && CloudModel(model) {
+		return b.cloud.Room(ctx, model)
+	}
+	for {
+		wake := b.wakeChan()
+		if !b.holds(ctx, model) {
+			return ctx.Err()
+		}
+		timer := time.NewTimer(b.poll)
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-timer.C:
+		}
+		timer.Stop()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
 }
 
 func (b *Background) join(ctx context.Context, work Work) *waiter {

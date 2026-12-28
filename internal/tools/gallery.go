@@ -330,7 +330,7 @@ func (s services) addDescribed(ctx context.Context, a store.Account, filter stor
 		return nil
 	}
 	if pending {
-		result["note"] = "Only the words were matched, as Studio can't search by meaning just now; try again shortly."
+		result["note"] = "Studio can't search by meaning just now, as its search model is busy or has no room, so only the words were matched. Items that look like the query may be missing: say so rather than that there are none, and try again later."
 	}
 	if len(ids) == 0 {
 		return nil
