@@ -128,6 +128,12 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) == `"fixture:cut a gum tree"` {
 		t.Fatal("a failed rewrite should not send the prompt as typed")
 	}
+	// A text model that made way for another is asked once more, then the job says it was busy.
+	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:leave a gum tree","enhance":"improve:tidy"}}`, nil, 202))
+	if failed := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "is busy or not answering") {
+		t.Fatalf("a rewrite cut short for another model should say so: %+v", failed)
+	}
 
 	if _, done, prompt := sent("fixture:system", ""); done.Enhance != store.DefaultEnhance || !strings.Contains(prompt, "Resolve ambiguities") {
 		t.Fatalf("an account that never chose should get the default level and add-ons: %q %q", done.Enhance, prompt)

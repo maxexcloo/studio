@@ -78,7 +78,7 @@ func answer(err error) (int, string) {
 	case hasType[failure](err):
 		failed, _ := errors.AsType[failure](err)
 		return failed.status, failed.message
-	case hasType[*radiance.HTTPError](err):
+	case hasType[*radiance.HTTPError](err), radiance.MadeWay(err):
 		return answer(UpstreamError(err))
 	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), hasType[ConflictError](err):
 		status = http.StatusConflict
@@ -117,6 +117,9 @@ func Upstream(w http.ResponseWriter, err error) { Respond(w, UpstreamError(err),
 func UpstreamError(err error) error {
 	if err == nil {
 		return nil
+	}
+	if radiance.MadeWay(err) {
+		return Refuse(http.StatusServiceUnavailable, radiance.MadeWayReason)
 	}
 	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		status := http.StatusBadGateway

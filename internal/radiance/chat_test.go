@@ -150,3 +150,61 @@ func TestVisionReplyPlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
 		t.Fatalf("expected response_format json_object, got %+v", body["response_format"])
 	}
 }
+
+// A whole reply Radiance ends for another model is asked for once more, unless it is background
+// work, which waits its turn again; a full queue, with the same code, is not taken for one.
+func TestChatAsksAgainOnceAfterItsModelMadeWay(t *testing.T) {
+	const left, full = "this model is stopping or leaving its cards; send the request again", "the admission queue is full; retry after 1 s"
+	event := func(message string) string {
+		return fmt.Sprintf(`{"error":{"message":%q,"type":"rate_limit_error","code":"server_overloaded"}}`, message)
+	}
+	for name, test := range map[string]struct {
+		message    string
+		cuts       int
+		refused    bool
+		background bool
+		calls      int
+		madeWay    bool
+	}{
+		"once":       {left, 1, false, false, 2, false},
+		"refused":    {left, 1, true, false, 2, false},
+		"twice":      {left, 9, false, false, 2, true},
+		"background": {left, 9, false, true, 1, true},
+		"full":       {full, 9, false, false, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				switch {
+				case calls > test.cuts:
+					fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Ready.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+				case test.refused:
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprint(w, event(test.message))
+				default:
+					fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Re\"},\"finish_reason\":null}]}\n\ndata: %s\n\ndata: [DONE]\n\n", event(test.message))
+				}
+			}))
+			defer server.Close()
+			ctx := t.Context()
+			if test.background {
+				ctx = WithBackground(ctx)
+			}
+			ask := map[string]func() (string, error){
+				"Chat": func() (string, error) {
+					reply, err := New(server.URL, "").Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil)
+					return reply.Content, err
+				},
+				"Vision": func() (string, error) { return New(server.URL, "").Vision(ctx, "m", "Describe this.", nil) },
+			}
+			for kind, ask := range ask {
+				calls = 0
+				reply, err := ask()
+				if calls != test.calls || MadeWay(err) != test.madeWay || Busy(err) != test.madeWay || err == nil && reply != "Ready." {
+					t.Errorf("%s: %q, %v after %d calls", kind, reply, err, calls)
+				}
+			}
+		})
+	}
+}

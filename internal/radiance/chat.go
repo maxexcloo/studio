@@ -79,7 +79,17 @@ func Wire(messages []ChatMessage) []any {
 	return wire
 }
 
+// Chat answers messages with model, streaming the reply's text to delta. A reply nobody reads as it
+// comes (a nil delta) is asked for again once when its model made way for another.
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+	reply, err := c.chat(ctx, model, messages, tools, delta)
+	if delta == nil && resends(ctx, model, err) {
+		return c.chat(ctx, model, messages, tools, nil)
+	}
+	return reply, err
+}
+
+func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	noteWriterModel(ctx, model)
 	asked, done := model, func() {}
 	if c.text == nil {
@@ -303,6 +313,34 @@ func (e *StreamError) Error() string {
 		return cmp.Or(loadFailures[e.Code], e.Message)
 	}
 	return e.Message
+}
+
+// leaving opens Radiance's words for a reply it ends because its model stops or leaves the graphics
+// card, once it has let the reply run for its drain time. Its code, server_overloaded, also names a
+// full queue, so only the words tell the two apart.
+const leaving = "this model is stopping or leaving its cards"
+
+// MadeWayReason is what a person sees of a reply MadeWay reports.
+const MadeWayReason = "Another model took over — try again"
+
+// MadeWay reports whether err is Radiance ending a reply to give its model's memory to another
+// model. The model comes back for the next request.
+func MadeWay(err error) bool {
+	if e, ok := errors.AsType[*StreamError](err); ok {
+		return e.Upstream == "" && strings.HasPrefix(e.Message, leaving)
+	}
+	e, ok := errors.AsType[*HTTPError](err)
+	return ok && e.Upstream == "" && strings.HasPrefix(e.Message, leaving)
+}
+
+// resends reports whether to ask for a whole reply again at once because its model made way for
+// another. Background work waits its turn again instead (Busy).
+func resends(ctx context.Context, model string, err error) bool {
+	if !MadeWay(err) || InBackground(ctx) || ctx.Err() != nil {
+		return false
+	}
+	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "model", model)
+	return true
 }
 
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)

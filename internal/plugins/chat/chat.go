@@ -508,6 +508,8 @@ func failed(err error) string {
 	ended, _ := errors.AsType[*radiance.StreamError](err)
 	held, isHeld := errors.AsType[queue.HeldError](err)
 	switch {
+	case radiance.MadeWay(err):
+		return radiance.MadeWayReason
 	case ended != nil && ended.Upstream == "" && radiance.LoadFailure(ended.Code) != "":
 		return ended.Error()
 	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):

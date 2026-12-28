@@ -238,6 +238,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			parts, ended = nil, true
 		}
 	}
+	// "fixture:leave <text>" streams the text, then ends the reply as Radiance does when its model makes
+	// way for another.
+	left, leaves := strings.CutPrefix(content, "fixture:leave ")
+	if leaves {
+		parts = []string{left}
+	}
 	// "fixture:think <text>" streams the text as reasoning, as Radiance spells it both ways, then
 	// holds the reply open before any answer.
 	thought, think := strings.CutPrefix(content, "fixture:think ")
@@ -375,6 +381,14 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			return
 		}
 		if ended {
+			return
+		}
+		if leaves {
+			if chunk(map[string]any{}, "error") == nil && event(w, "", map[string]any{"error": map[string]any{
+				"message": "this model is stopping or leaving its cards; send the request again",
+				"type":    "rate_limit_error", "param": nil, "code": "server_overloaded"}}) == nil {
+				done(w)
+			}
 			return
 		}
 	}

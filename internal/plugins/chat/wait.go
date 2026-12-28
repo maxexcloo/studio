@@ -25,17 +25,13 @@ var holdPoll, holdLimit = queue.HoldPoll, queue.HoldLimit
 const waitingForModel = "Waiting for the model"
 
 // localReply answers with a Radiance model as the queue runs a job: until the first token it says
-// on the conversation why Radiance holds the reply (loading the model unless it is open, waiting for
-// memory), sends it again after a refusal for memory's Retry-After, and fails with the reason once it
+// on the conversation why Radiance holds the reply (opening, until Radiance gives a reason: loading
+// the model unless it is open), sends it again after a refusal for memory's Retry-After, and fails with the reason once it
 // has waited holdLimit since start. begun reports whether the model has sent anything yet.
-func (s *service) localReply(ctx context.Context, account int64, c Conversation, open bool, start time.Time,
+func (s *service) localReply(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
 	defer s.wait(account, c.ID, "")
 	name := s.modelName(ctx, c.Model)
-	loading := ""
-	if !open {
-		loading = loadingLine(name)
-	}
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
 	ctx = radiance.WithLoading(ctx, func(model string) {
@@ -46,7 +42,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 	})
 	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
-		s.wait(account, c.ID, loading)
+		s.wait(account, c.ID, opening)
 		attempt, stop := context.WithCancelCause(ctx)
 		done := make(chan struct{})
 		var watch sync.WaitGroup
@@ -122,19 +118,15 @@ func (s *service) held(id string) queue.HeldError {
 }
 
 // inputTokens counts a prompt's tokens on a Radiance model. Radiance answers only once the model
-// is open, so for one that isn't the conversation shows it loading first; a refusal for memory is
+// is open, so for one that isn't the conversation shows opening first; a refusal for memory is
 // waited out as for the reply, and the count ends with the reason once the reply has waited
 // holdLimit since start.
-func (s *service) inputTokens(ctx context.Context, account int64, c Conversation, open bool, start time.Time,
+func (s *service) inputTokens(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
-	shown := ""
-	if !open {
-		shown = loadingLine(s.modelName(ctx, c.Model))
-	}
 	counting, cancel := context.WithDeadline(ctx, start.Add(holdLimit))
 	defer cancel()
 	for {
-		s.wait(account, c.ID, shown)
+		s.wait(account, c.ID, opening)
 		tokens, err := s.Radiance.InputTokens(counting, c.Model, messages, tools)
 		if err == nil {
 			return tokens, nil
@@ -152,6 +144,17 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 		}
 		return 0, err
 	}
+}
+
+// pausedLine is a reply cut short because its model made way for another, until that model is back.
+const pausedLine = "Paused for another model"
+
+// retryLine says a reply that failed with err is tried again.
+func (s *service) retryLine(ctx context.Context, c Conversation, err error) string {
+	if radiance.MadeWay(err) {
+		return pausedLine
+	}
+	return "Retrying " + s.displayModelName(ctx, c.Model) + "…"
 }
 
 // loadingLine says the model named name loads.
