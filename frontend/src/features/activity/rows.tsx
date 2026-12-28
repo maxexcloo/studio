@@ -241,7 +241,6 @@ export function JobRow(props: {
       queued() && !props.run && (held() || stuck()) && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       job().fallback,
-      job().enhanceSkipped && "Enhance failed, so the prompt ran as written",
       usual(),
       ...asker(),
     ]),

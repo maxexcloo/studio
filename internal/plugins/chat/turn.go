@@ -1526,7 +1526,7 @@ func (p promptCheck) flawed(c Conversation, args string) bool {
 // prompts that refer back written out, each step unless it fails, when the prompts queue as they
 // were.
 func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
-	writerModel := s.writerModel(ctx, a, c.Model)
+	ctx, writerModel := s.writerModel(ctx, a, c.Model)
 	list := generatePrompts(string(args))
 	before := append(slices.Clone(check.before), list[:min(check.from, len(list))]...)
 	if same := check.repeats(c, string(args)); len(same) > 0 {

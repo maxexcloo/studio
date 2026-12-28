@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // cloudRest is how long the assistant stays on Radiance after its cloud model is out: long enough
@@ -126,6 +127,17 @@ func (a *Assistant) usual(ctx context.Context) (model string, away bool) {
 	return a.Model, false
 }
 
+// why is why usual names the model it does.
+func why(ctx context.Context, away bool) store.ModelReason {
+	switch {
+	case steady(ctx):
+		return store.ReasonDream
+	case away:
+		return store.ReasonAway
+	}
+	return store.ReasonDefault
+}
+
 // SetAway sets the away model, assistant.away-model, as an administrator saves it.
 func (a *Assistant) SetAway(model string) {
 	a.awayMu.Lock()
@@ -203,13 +215,13 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 		}
 	}
 	model, away := a.usual(ctx)
-	return a.ask(ctx, model, away, messages)
+	return a.ask(ctx, model, away, why(ctx, away), messages)
 }
 
 // askPreferred answers with the account's uncensored cloud model; ok is false when it fails, for
 // the usual model to answer; a refusal is final.
 func (a *Assistant) askPreferred(ctx context.Context, model string, messages []ChatMessage) (string, bool, error) {
-	reply, ok, err := a.ask(ctx, model, false, messages)
+	reply, ok, err := a.ask(ctx, model, false, store.ReasonUncensored, messages)
 	if Declined("", err) {
 		return "", false, err
 	}
@@ -243,14 +255,14 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 		}
 		return "", false, err
 	}
-	reads := func(m Model) bool { return m.Capabilities.ImageInput }
+	reads, chosen := func(m Model) bool { return m.Capabilities.ImageInput }, why(ctx, away)
 	if i := slices.IndexFunc(listed, func(m Model) bool { return m.ID == model }); i < 0 || !reads(listed[i]) {
 		if i = slices.IndexFunc(listed, reads); away || i < 0 {
 			return "", false, nil
 		}
-		model = listed[i].ID
+		model, chosen = listed[i].ID, store.ReasonVision
 	}
-	return a.ask(ctx, model, away, messages)
+	return a.ask(ctx, model, away, chosen, messages)
 }
 
 // ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
@@ -265,7 +277,7 @@ func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
 	return ok
 }
 
-func (a *Assistant) ask(ctx context.Context, model string, away bool, messages []ChatMessage) (reply string, ok bool, err error) {
+func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen store.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
@@ -273,7 +285,7 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 		return "", false, nil
 	}
 	noteWriterModel(ctx, model)
-	reply, err = a.cloudChat(ctx, model, messages)
+	reply, err = a.cloudChat(Because(ctx, model, chosen), model, messages)
 	rest, out := cloudOut(err)
 	if err != nil && ctx.Err() != nil {
 		// The caller's own time ran out, which says nothing about the cloud model.
@@ -327,11 +339,13 @@ func (a *Assistant) CloudOut(ctx context.Context) bool {
 // loads a Radiance away model.
 func (a *Assistant) Local(ctx context.Context, models []Model, preferred string, waiting bool) (string, bool) {
 	if own, ok := a.localPreferred(ctx, models, waiting); ok {
+		chose(ctx, own.ID, store.ReasonUncensored)
 		return own.ID, true
 	}
 	model, away := a.usual(ctx)
 	if a.loads(ctx, away) && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
 		a.took(model, away)
+		chose(ctx, model, why(ctx, away))
 		return model, true
 	}
 	if !waiting && a.here(ctx) {
@@ -340,10 +354,19 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 	if !CloudModel(model) {
 		preferred = cmp.Or(model, preferred)
 	}
-	if model, ok := ResidentChat(models, preferred); ok {
-		return model, true
+	if open, ok := ResidentChat(models, preferred); ok {
+		switch open {
+		case model:
+			chose(ctx, open, why(ctx, away))
+		case preferred:
+			chose(ctx, open, store.ReasonNamed)
+		default:
+			chose(ctx, open, store.ReasonOpen)
+		}
+		return open, true
 	}
 	if cold := a.cold(); waiting && cold != "" && slices.ContainsFunc(models, func(m Model) bool { return m.ID == cold && m.Capabilities.Chat }) {
+		chose(ctx, cold, store.ReasonAway)
 		return cold, true
 	}
 	return "", false
@@ -364,6 +387,7 @@ func (a *Assistant) cold() string {
 // waits on loads the call's model or a Radiance away model.
 func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting bool) (string, bool) {
 	if own, ok := a.localPreferred(ctx, models, waiting); ok && own.Capabilities.ImageInput {
+		chose(ctx, own.ID, store.ReasonUncensored)
 		return own.ID, true
 	}
 	want, away := a.usual(ctx)
@@ -374,6 +398,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	}
 	if a.loads(ctx, away) && reads(want) {
 		a.took(want, away)
+		chose(ctx, want, why(ctx, away))
 		return want, true
 	}
 	if !waiting && a.here(ctx) {
@@ -383,21 +408,26 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	for _, m := range models {
 		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
 			if m.ID == want {
+				chose(ctx, want, why(ctx, away))
 				return m.ID, true
 			}
 			first = cmp.Or(first, m.ID)
 		}
 	}
 	if first != "" {
+		chose(ctx, first, store.ReasonVision)
 		return first, true
 	}
 	if !waiting {
 		return "", false
 	}
-	for _, id := range []string{want, a.cold()} {
-		if reads(id) {
-			return id, true
-		}
+	if reads(want) {
+		chose(ctx, want, why(ctx, away))
+		return want, true
+	}
+	if cold := a.cold(); reads(cold) {
+		chose(ctx, cold, store.ReasonAway)
+		return cold, true
 	}
 	return "", false
 }

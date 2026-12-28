@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -40,6 +42,48 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	var left int
 	if err := db.read.QueryRowContext(t.Context(), "SELECT count(*) FROM model_samples").Scan(&left); err != nil || left != 22 {
 		t.Fatalf("pruning left %d samples, %v", left, err)
+	}
+}
+
+// Requests from before a call's model and retries were kept stay, and count towards neither; a job once marked
+// for a skipped Enhance keeps all else.
+func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UnixMilli()
+	path := databaseBefore(t, "156",
+		`INSERT INTO accounts(id,subject,name) VALUES (1,'local','Studio')`,
+		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,enhance_skipped) VALUES
+			(1,1,'image','m','{"prompt":"a pier"}','failed',1,2,1),(2,1,'image','m','{"prompt":"a reef"}','done',3,4,0)`,
+		fmt.Sprintf(`INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at) VALUES ('talker','radiance','title',5,1,%d)`, now))
+	db, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var jobs string
+	if err := db.read.QueryRowContext(t.Context(), "SELECT group_concat(id||status||request||created_at||updated_at) FROM jobs").Scan(&jobs); err != nil ||
+		jobs != `1failed{"prompt":"a pier"}12,2done{"prompt":"a reef"}34` {
+		t.Errorf("jobs kept %s: %v", jobs, err)
+	}
+	if job, err := db.Job(t.Context(), 1, 1); err != nil || job.Status != "failed" {
+		t.Errorf("job 1 reads %+v: %v", job, err)
+	}
+	for _, s := range []ModelSample{
+		{Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(2)},
+		{Reason: ReasonOpen}, {Reason: ReasonOpen}, {Reason: ReasonAway, Retries: new(0)},
+	} {
+		s.Model, s.Provider, s.Kind, s.Succeeded = "talker", ProviderRadiance, "title", true
+		db.AddSample(s)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	db.KeepSamples(ctx)
+	got, err := db.Performance(t.Context(), 30)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v: %v", got, err)
+	}
+	if p := got[0]; p.Samples != 7 || p.RetryRate != 0.25 || !slices.Equal(p.Reasons, []ModelReason{ReasonDefault, ReasonOpen, ReasonAway}) {
+		t.Errorf("want 7 samples, a quarter of 4 calls retried and the usual reason first, got %+v", p)
 	}
 }
 

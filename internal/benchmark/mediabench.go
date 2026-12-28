@@ -168,7 +168,7 @@ func (r *Runner) score(ctx context.Context, video bool, runs []benchRun, outputs
 			example = append(example, `"`+c.key+`":7.5`)
 		}
 		instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-		scores, err := radiance.Write(radiance.WithJob(ctx, "benchmark"),
+		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), r.Vision, store.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				reply, err := r.radiance.Chat(radiance.WithReasoningEffort(ctx, "none"), r.Vision, messages, nil, nil)

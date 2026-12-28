@@ -72,7 +72,7 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 	model := c.Model
 	a, aerr := s.Store.EnabledAccount(ctx, account)
 	if aerr == nil {
-		model = s.choreModel(ctx, a, c.Model)
+		ctx, model = s.choreModel(ctx, a, c.Model)
 	}
 	reply, err := s.write(ctx, a, model, summaryInstruction, written)
 	reply = strings.TrimSpace(reply)

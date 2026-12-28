@@ -991,15 +991,15 @@ func TestChoreModelRouting(t *testing.T) {
 		return []radiance.Model{talker, writer}, nil
 	}
 
-	if got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
+	if _, got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
 		t.Fatalf("local conversation model: got %q, want qwen-local", got)
 	}
-	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
+	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
 		t.Fatalf("idle resident local model: got %q, want qwen-local", got)
 	}
 	fleetBusy = true
 	s.Radiance = radiance.New(srv.URL, "")
-	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
+	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
 		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
 	}
 }

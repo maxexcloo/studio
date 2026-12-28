@@ -3,6 +3,7 @@ import type {
   PluginTraffic,
   StoreBenchmark,
   StoreModelPerformance,
+  StoreModelReason,
 } from "../../../api/types.gen.ts";
 import { bytes, dateTime, elapsed, whole } from "../../../lib/format.ts";
 import type { Stat } from "../../../ui/stat-table.tsx";
@@ -30,7 +31,8 @@ const shown = (
 };
 const seconds = (label: string, ms: number | undefined) =>
   shown(label, ms === undefined ? undefined : ms / 1000, "s");
-const failed = (share: number) => shown("Failed", share * 100, "%", tenth);
+const share = (label: string, of: number | undefined) =>
+  shown(label, of === undefined ? undefined : of * 100, "%", tenth);
 const tenth = (n: number) => n.toFixed(1);
 
 /** The text jobs Studio records a model's requests under, beside the queue's kinds. */
@@ -51,6 +53,7 @@ export const JOBS: Record<string, string> = {
   "gallery-title": "Gallery Title",
   guide: "Guide",
   inspect: "Inspect",
+  "library-fill": "LoRA Details",
   loras: "LoRAs",
   more: "More Like This",
   motion: "Motion",
@@ -65,8 +68,22 @@ export const JOBS: Record<string, string> = {
   suggest: "Suggest",
   summary: "Summary",
   "taste-ideas": "Taste Ideas",
+  "taste-tidy": "Taste Tidy",
   title: "Chat Title",
   vary: "Vary",
+};
+
+/** Why a text call's model was chosen, as Administration reads it. */
+const REASONS: Record<StoreModelReason, string> = {
+  away: "Away Model",
+  default: "Default",
+  dream: "Dream's Model",
+  idle: "Idle",
+  named: "Named",
+  open: "Already Open",
+  refused: "After a Refusal",
+  uncensored: "Uncensored Writing",
+  vision: "Reads Images",
 };
 
 /** What Studio measured of one model's requests; Slow is the time 95% of them finished within. */
@@ -79,7 +96,9 @@ export const averages = (m: StoreModelPerformance): Stat[] => [
   shown("Decode", m.decodeTps, "tok/s"),
   shown("Prefill", m.prefillTps, "tok/s"),
   seconds("Load", m.loadMs),
-  failed(m.errorRate),
+  share("Failed", m.errorRate),
+  share("Second Try", m.retryRate),
+  ["Chosen As", m.reasons?.map((r) => REASONS[r]).join(", ")],
   shown("Input", m.promptTokens, "tokens", compact.format),
   shown("Cached", m.cachedTokens, "tokens", compact.format),
 ];
@@ -89,7 +108,7 @@ export const traffic = (t: PluginTraffic): Stat[] => [
   seconds("Average", t.latencyMs),
   seconds("First Token", t.ttftMs),
   shown("Decode", t.decodeTps, "tok/s"),
-  failed(t.errorRate),
+  share("Failed", t.errorRate),
   shown("Input", t.inputTokens, "tokens", compact.format),
   shown("Cached", t.cachedTokens, "tokens", compact.format),
   shown("Output", t.outputTokens, "tokens", compact.format),

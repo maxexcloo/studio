@@ -88,6 +88,8 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 // before the instruction so Radiance's content-hashed multimodal prefix cache can hit when the
 // same image is inspected with different prompts.
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
+	ctx, done := c.asking(ctx, model)
+	defer done()
 	reply, err := c.visionReply(ctx, model, instruction, images)
 	if resends(ctx, model, err) {
 		return c.visionReply(ctx, model, instruction, images)

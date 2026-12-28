@@ -150,6 +150,8 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	// refused holds the efforts a model wouldn't take, by its name and the effort.
 	var refused sync.Map
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+		ctx, done := radiance.Asking(ctx, model)
+		defer done()
 		send := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
 			if delta != nil {
 				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, delta)
@@ -184,7 +186,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		if delta == nil && radiance.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				radiance.NoteWriter(ctx, other)
+				radiance.NoteRefused(ctx, other)
 				return run(other)
 			}
 		}
@@ -192,13 +194,15 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	}
 	asked := ask(client, listed, db)
 	chat := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		ctx, done := radiance.Asking(ctx, model)
+		defer done()
 		reply, err := asked(ctx, model, messages)
 		failed, ok := errors.AsType[*remote.Error](err)
 		if radiance.Declined(reply, err) || ok && radiance.ContentError(failed.Status, failed.Message) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
+				radiance.NoteRefused(ctx, other)
 				reply, err = asked(ctx, other, messages)
-				radiance.NoteWriter(ctx, other)
 				failed, ok = errors.AsType[*remote.Error](err)
 			}
 		}
@@ -265,10 +269,8 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 			}
 			start := time.Now()
 			err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-			if ctx.Err() == nil {
-				db.AddSample(store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
-					PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
-			}
+			radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+				PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 			if err != nil {
 				return "", err
 			}

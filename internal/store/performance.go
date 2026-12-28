@@ -1,9 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -28,7 +30,40 @@ type ModelSample struct {
 	// PrefillTPS and DecodeTPS are the tokens read and written a second.
 	PrefillTPS, DecodeTPS float64
 	Succeeded             bool
-	At                    time.Time
+	// Reason is why a text request's model was chosen, and Retries, on a text call's first request
+	// alone, how many more the call took.
+	Reason  ModelReason
+	Retries *int
+	At      time.Time
+}
+
+// ModelReason is why a text call's model was chosen.
+type ModelReason string
+
+const (
+	// ReasonNamed is the model the person, chat or setting that asked names.
+	ReasonNamed ModelReason = "named"
+	// ReasonDefault is the assistant's model, assistant.model.
+	ReasonDefault ModelReason = "default"
+	// ReasonAway is assistant.away-model.
+	ReasonAway ModelReason = "away"
+	// ReasonDream is the one model Dream writes with whether or not anyone is here.
+	ReasonDream ModelReason = "dream"
+	// ReasonIdle is a Radiance model open with nothing to do, for Chat's chores.
+	ReasonIdle ModelReason = "idle"
+	// ReasonOpen is a model open on Radiance while the one wanted couldn't answer.
+	ReasonOpen ModelReason = "open"
+	// ReasonRefused is the uncensored version of a model that refused.
+	ReasonRefused ModelReason = "refused"
+	// ReasonUncensored is the uncensored model of an account that asked for one.
+	ReasonUncensored ModelReason = "uncensored"
+	// ReasonVision is a model chosen as it reads images.
+	ReasonVision ModelReason = "vision"
+)
+
+// Choices lists every ModelReason.
+func (ModelReason) Choices() []ModelReason {
+	return []ModelReason{ReasonNamed, ReasonDefault, ReasonAway, ReasonDream, ReasonIdle, ReasonOpen, ReasonRefused, ReasonUncensored, ReasonVision}
 }
 
 // Samples older than sampleDays, and all but the newest maxSamples, are pruned.
@@ -43,7 +78,9 @@ func (s *Store) AddSample(sample ModelSample) {
 	if s == nil {
 		return
 	}
-	sample.At = time.Now()
+	if sample.At.IsZero() {
+		sample.At = time.Now()
+	}
 	select {
 	case s.samples <- sample:
 	default:
@@ -80,10 +117,10 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		for _, m := range batch {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO model_samples
-				(model,provider,kind,duration_ms,ttft_ms,first_answer_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
-				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
+				(model,provider,kind,duration_ms,ttft_ms,first_answer_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at,reason,retries)
+				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?,?,?)`,
 				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), ms(m.FirstAnswer), m.PromptTokens, m.OutputTokens, m.CachedTokens,
-				m.PrefillTPS, m.DecodeTPS, ms(m.Load), m.Succeeded, m.At.UnixMilli()); err != nil {
+				m.PrefillTPS, m.DecodeTPS, ms(m.Load), m.Succeeded, m.At.UnixMilli(), m.Reason, m.Retries); err != nil {
 				return err
 			}
 		}
@@ -115,23 +152,28 @@ type ModelPerformance struct {
 	Kind      string   `json:"kind"`
 	Samples   int      `json:"samples"`
 	// ErrorRate is the share of samples that failed, from 0 to 1.
-	ErrorRate     float64  `json:"errorRate"`
-	MedianMs      *float64 `json:"medianMs,omitempty"`
-	P95Ms         *float64 `json:"p95Ms,omitempty"`
-	TTFTMs        *float64 `json:"ttftMs,omitempty"`
-	FirstAnswerMs *float64 `json:"firstAnswerMs,omitempty"`
-	LoadMs        *float64 `json:"loadMs,omitempty"`
-	PrefillTPS    *float64 `json:"prefillTps,omitempty"`
-	DecodeTPS     *float64 `json:"decodeTps,omitempty"`
-	PromptTokens  int64    `json:"promptTokens"`
-	OutputTokens  int64    `json:"outputTokens"`
-	CachedTokens  int64    `json:"cachedTokens"`
+	ErrorRate float64 `json:"errorRate"`
+	// RetryRate is the share of text calls starting with this model that took another request, of
+	// it or of another model, from 0 to 1.
+	RetryRate float64 `json:"retryRate,omitempty"`
+	// Reasons are why text calls came to this model, the most usual first.
+	Reasons       []ModelReason `json:"reasons,omitempty"`
+	MedianMs      *float64      `json:"medianMs,omitempty"`
+	P95Ms         *float64      `json:"p95Ms,omitempty"`
+	TTFTMs        *float64      `json:"ttftMs,omitempty"`
+	FirstAnswerMs *float64      `json:"firstAnswerMs,omitempty"`
+	LoadMs        *float64      `json:"loadMs,omitempty"`
+	PrefillTPS    *float64      `json:"prefillTps,omitempty"`
+	DecodeTPS     *float64      `json:"decodeTps,omitempty"`
+	PromptTokens  int64         `json:"promptTokens"`
+	OutputTokens  int64         `json:"outputTokens"`
+	CachedTokens  int64         `json:"cachedTokens"`
 }
 
 // Performance averages the last days' samples by model and kind.
 func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
-		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0) FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
+		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0),reason,retries FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +182,8 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	type key struct{ model, kind string }
 	type group struct {
 		ModelPerformance
-		failed                                                 int
+		failed, calls, retried                                 int
+		reasons                                                map[ModelReason]int
 		durations, ttfts, firstAnswers, loads, prefill, decode []float64
 	}
 	groups := map[key]*group{}
@@ -151,15 +194,26 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		var duration float64
 		var ttft, firstAnswer, load, prefill, decode sql.NullFloat64
 		var prompt, output, cached int64
-		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &firstAnswer, &load, &prefill, &decode, &prompt, &output, &cached); err != nil {
+		var reason ModelReason
+		var retries *int
+		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &firstAnswer, &load, &prefill, &decode, &prompt, &output, &cached, &reason, &retries); err != nil {
 			return nil, err
 		}
 		g := groups[k]
 		if g == nil {
-			g = &group{ModelPerformance: ModelPerformance{Model: k.model, Provider: provider, Kind: k.kind}}
+			g = &group{ModelPerformance: ModelPerformance{Model: k.model, Provider: provider, Kind: k.kind}, reasons: map[ModelReason]int{}}
 			groups[k] = g
 		}
 		g.Samples++
+		if reason != "" {
+			g.reasons[reason]++
+		}
+		if retries != nil {
+			g.calls++
+			if *retries > 0 {
+				g.retried++
+			}
+		}
 		if !succeeded {
 			g.failed++
 			continue
@@ -184,6 +238,12 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	for _, g := range groups {
 		p := g.ModelPerformance
 		p.ErrorRate = float64(g.failed) / float64(p.Samples)
+		if g.calls > 0 {
+			p.RetryRate = float64(g.retried) / float64(g.calls)
+		}
+		p.Reasons = slices.SortedFunc(maps.Keys(g.reasons), func(a, b ModelReason) int {
+			return cmp.Or(g.reasons[b]-g.reasons[a], strings.Compare(string(a), string(b)))
+		})
 		p.MedianMs, p.P95Ms = Percentile(g.durations, 50), Percentile(g.durations, 95)
 		p.TTFTMs, p.FirstAnswerMs, p.LoadMs, p.PrefillTPS, p.DecodeTPS = Mean(g.ttfts), Mean(g.firstAnswers), Mean(g.loads), Mean(g.prefill), Mean(g.decode)
 		out = append(out, p)

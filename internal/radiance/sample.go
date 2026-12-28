@@ -48,14 +48,20 @@ func (t *timing) answer() {
 // gateway flushes a reply it held.
 const burst = 100 * time.Millisecond
 
-// sample records how a request to model ran. A request its caller stopped isn't recorded, nor is
-// one Radiance couldn't take yet or ended for another model, which callers send again.
+// sample records how a request to model ran (Record). One Radiance couldn't take yet isn't, nor one
+// it ended for another model, which callers send again.
 func (c *Client) sample(ctx context.Context, model, kind string, t timing, err error) {
-	if c.Samples == nil || ctx.Err() != nil {
+	if c.Samples == nil {
 		return
 	}
-	if _, again := Again(err); (again || MadeWay(err)) && c.upstream == "" {
-		return
+	if c.upstream == "" {
+		if MadeWay(err) {
+			miss(ctx)
+			return
+		}
+		if _, again := Again(err); again {
+			return
+		}
 	}
 	s := store.ModelSample{Model: model, Provider: store.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),
 		PromptTokens: t.prompt, OutputTokens: t.output, CachedTokens: t.cached, PrefillTPS: t.server.PrefillTPS, DecodeTPS: t.server.DecodeTPS, Succeeded: err == nil}
@@ -84,5 +90,5 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 			}
 		}
 	}
-	c.Samples.AddSample(s)
+	Record(ctx, c.Samples, s)
 }

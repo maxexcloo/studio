@@ -168,8 +168,8 @@ func TestWritersNamesTheModelThatAnswered(t *testing.T) {
 	say := func(ctx context.Context, model string, replies ...string) {
 		t.Helper()
 		if _, err := Write(ctx, nil, func(ctx context.Context, _ []ChatMessage) (string, error) {
-			NoteWriter(ctx, "asked")
-			NoteWriter(ctx, model)
+			noteWriterModel(ctx, "asked")
+			noteWriterModel(ctx, model)
 			reply := replies[0]
 			replies = replies[1:]
 			return reply, nil

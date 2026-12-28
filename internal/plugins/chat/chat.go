@@ -276,32 +276,34 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 
 // writerModel is the model that writes a chat's prompts: the account's uncensored writer
 // (UncensoredWriter) where it asked for one, else a local conversation model itself, else the cloud
-// assistant model, else the conversation's. A cloud chat's prompts never move to a local model.
-func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) string {
+// assistant model, else the conversation's. A cloud chat's prompts never move to a local model. The
+// ctx returned says why it was chosen.
+func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
 	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
-		return own
+		return radiance.Because(ctx, own, store.ReasonUncensored), own
 	}
 	if radiance.CloudModel(conversationModel) && s.Assistant != nil {
 		if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) && !s.Assistant.CloudOut(ctx) {
 			if _, err := s.model(ctx, a, model); err == nil {
-				return model
+				return radiance.Because(ctx, model, store.ReasonDefault), model
 			}
 		}
 	}
-	return conversationModel
+	return ctx, conversationModel
 }
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
 // instead of spending a frontier conversation model's tokens:
 // takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
 // keeps a local conversation model (already resident), else prefers a free idle resident Radiance
-// chat model, else the configured assistant model, falling back to conversationModel.
-func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) string {
+// chat model, else the configured assistant model, falling back to conversationModel. The ctx
+// returned says why it was chosen.
+func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
 	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
-		return own
+		return radiance.Because(ctx, own, store.ReasonUncensored), own
 	}
 	if !radiance.CloudModel(conversationModel) {
-		return conversationModel
+		return ctx, conversationModel
 	}
 	if s.Radiance != nil {
 		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
@@ -311,21 +313,25 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
 					})
 					if !busy {
-						return resident
+						return radiance.Because(ctx, resident, store.ReasonIdle), resident
 					}
 				}
 			}
 		}
 	}
 	if s.Assistant != nil {
-		model, _ := s.Assistant.For(radiance.WithBackground(ctx))
+		model, away := s.Assistant.For(radiance.WithBackground(ctx))
 		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.model(ctx, a, model); err == nil {
-				return model
+				why := store.ReasonDefault
+				if away {
+					why = store.ReasonAway
+				}
+				return radiance.Because(ctx, model, why), model
 			}
 		}
 	}
-	return conversationModel
+	return ctx, conversationModel
 }
 
 // chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.

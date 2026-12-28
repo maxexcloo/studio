@@ -72,7 +72,7 @@ func (m marks) valid() bool {
 	return !slices.ContainsFunc(append(m.list(), m.Placement), func(v float64) bool { return v < 1 || v > 10 })
 }
 
-const qualityReply = `"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"`
+const qualityReply = `"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10`
 
 // qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
 // call when requested—also scores project-brief adherence and writes the gallery title, caption
@@ -163,7 +163,7 @@ func (s *service) qualityStartup(ctx context.Context) error {
 // project-brief review and gallery captioning in the same pass when needed. Images older than
 // reviewFresh are caught up at most reviewBackfill a day.
 func (s *service) qualityStep(ctx context.Context, account int64) error {
-	ctx = radiance.WithJob(ctx, "quality")
+	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), s.Models.Vision, store.ReasonVision)
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
@@ -249,7 +249,6 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	var reply struct {
 		marks
 		Artifacts      float64
-		Note           string
 		PlacementFault string   `json:"placement_fault"`
 		BriefScore     int      `json:"brief_score"`
 		BriefNote      string   `json:"brief_note"`
@@ -277,7 +276,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	} else {
 		briefNote := radiance.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			if err := saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now); err != nil {
+			if err := saveMarks(ctx, tx, mediaID, reply.marks, reply.PlacementFault, now); err != nil {
 				return err
 			}
 			if reviewed {
@@ -314,17 +313,17 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	return err
 }
 
-func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note, fault string, at time.Time) error {
-	note, fault = cleanNone(note), cleanNone(fault)
+func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, fault string, at time.Time) error {
+	fault = cleanNone(fault)
 	if m.Placement > placementPoor {
 		fault = ""
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,artefacts,anatomy,placement,lettering,sharpness,composition,adherence,note,placement_fault,scored_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET artefacts=excluded.artefacts,anatomy=excluded.anatomy,
+	_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,artefacts,anatomy,placement,lettering,sharpness,composition,adherence,placement_fault,scored_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET artefacts=excluded.artefacts,anatomy=excluded.anatomy,
 		placement=excluded.placement,lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,
-		adherence=excluded.adherence,note=excluded.note,placement_fault=excluded.placement_fault,scored_at=excluded.scored_at`,
+		adherence=excluded.adherence,placement_fault=excluded.placement_fault,scored_at=excluded.scored_at`,
 		media, m.Artefacts, m.Anatomy, m.Placement, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
-		radiance.Truncate(note, 300), radiance.Truncate(fault, 300), at.UnixMilli())
+		radiance.Truncate(fault, 300), at.UnixMilli())
 	return err
 }
 
