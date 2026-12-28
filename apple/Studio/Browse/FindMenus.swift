@@ -13,18 +13,27 @@ struct FindRows {
   private var picture: FindPicture? { pictures.indices.contains(index) ? pictures[index] : nil }
   private var isModel: Bool { if case .model = find { true } else { false } }
 
-  /// A find's whole menu, in one order on both sites: opening, making from it, rating, keeping it, then where it is from.
+  /// A find's whole menu, in one order on both sites: rating and importing it, making from it, keeping it, whose
+  /// it is, then where it is from.
   func whole(select: (() -> Void)? = nil) -> [MenuGroup] {
     [
-      MenuGroup(rows: (select.map { [.button(.select, nil, $0)] } ?? []) + making),
-      MenuGroup(rows: ofModel),
-      MenuGroup(rows: [
-        MenuRow(title: "Like", symbol: "hand.thumbsup", does: .open(likes)),
-        MenuRow(title: "Dislike", symbol: "hand.thumbsdown", does: .open([MenuGroup(rows: dislikes)])),
-      ]),
-      MenuGroup(rows: keeping),
-      MenuGroup(rows: source),
-    ].filter { !$0.rows.isEmpty }
+      select.map { [.button(.select, nil, $0)] } ?? [],
+      rating + imports,
+      making,
+      ofModel,
+      keeping,
+      follows + dislikesOthers,
+      source,
+    ].filter { !$0.isEmpty }.map { MenuGroup(rows: $0) }
+  }
+
+  private var rating: [MenuRow] {
+    let (browse, finds) = (browse, finds)
+    let (liked, hidden) = (finds.allSatisfy(browse.liked), finds.allSatisfy(browse.hidden))
+    return [
+      .button(.like, liked ? "Undo Like" : nil) { browse.toggleLike(finds) },
+      .button(.dislike, hidden ? "Undo Dislike" : nil) { browse.toggleHidden(finds) },
+    ]
   }
 
   // MARK: Making
@@ -33,12 +42,16 @@ struct FindRows {
     var rows: [MenuRow] = []
     if case .model(let model) = find { rows += installing(model) }
     guard let picture else { return rows }
-    if !picture.video, !isModel { rows.append(make("Animate…", "film", browse.animate)) }
-    if !isModel { rows.append(make("Edit…", "paintbrush", browse.edit)) }
-    rows.append(make("Recreate…", "arrow.clockwise", browse.recreate))
+    if !isModel { rows.append(make(.edit, browse.edit)) }
+    if !picture.video, !isModel { rows.append(make(.animate, browse.animate)) }
+    rows.append(make(.recreate, browse.recreate))
     if !picture.video, !isModel { rows.append(make("Use as Reference…", "photo.badge.plus", browse.reference)) }
     if find.prompt != nil { rows.append(make("Use Prompt", "text.quote", browse.usePrompt)) }
     return rows
+  }
+
+  private func make(_ action: StudioAction, _ run: @escaping (Find, Int) async -> Void) -> MenuRow {
+    .button(action) { [find, index] in Task { await run(find, index) } }
   }
 
   private func make(_ title: String, _ symbol: String, _ run: @escaping (Find, Int) async -> Void) -> MenuRow {
@@ -73,14 +86,12 @@ struct FindRows {
 
   // MARK: Rating
 
-  /// Liked, each collection, a new one, then who and where to follow.
+  /// Liked, each collection and a new one.
   var likes: [MenuGroup] {
     let lists: [MenuRow] = browse.collections(finds).map { .choice($0.name, on: $0.on, $0.toggle) }
-    let main = MenuGroup(
+    return [MenuGroup(
       rows: [.choice("Liked", on: finds.allSatisfy(browse.liked)) { [browse, finds] in browse.toggleLike(finds) }] + lists
-        + [.button("New Collection…", "plus") { [browse, finds] in browse.newCollection(finds, site: finds[0].site) }])
-    let follows = finds.count == 1 ? follows : []
-    return follows.isEmpty ? [main] : [main, MenuGroup(rows: follows)]
+        + [.button("New Collection…", "plus") { [browse, finds] in browse.newCollection(finds, site: finds[0].site) }])]
   }
 
   var follows: [MenuRow] {
@@ -97,17 +108,14 @@ struct FindRows {
     .button("\(following ? "Unfollow" : "Follow") \(name)", following ? "person.badge.minus" : "person.badge.plus", toggle)
   }
 
-  /// Hiding a find, then who made it or its subreddit.
-  var dislikes: [MenuRow] { hiding(find.hideables) }
-
-  /// Hiding who made it or its subreddit, where another button hides the find itself.
+  /// Hiding who made it or its subreddit; Dislike hides the find itself.
   var dislikesOthers: [MenuRow] { hiding(find.hideables.filter { $0.role != .item }) }
 
   private func hiding(_ things: [Hideable]) -> [MenuRow] {
     let hides = browse.hides(find.site)
     return things.map { thing in
       let hidden = hides.hides(thing)
-      return .button("\(hidden ? "Show" : "Hide") \(thing.role == .item ? "This" : thing.name)", hidden ? "eye" : "eye.slash") {
+      return .button("\(hidden ? "Show" : "Hide") \(thing.name)", hidden ? "eye" : "eye.slash") {
         hides.toggle([thing])
       }
     }
@@ -115,22 +123,23 @@ struct FindRows {
 
   // MARK: Keeping
 
-  /// Its subreddit in a feed, itself in a project, on a character or in the gallery.
+  /// Itself in a collection, a project or on a character, and its subreddit in a feed.
   var keeping: [MenuRow] {
-    var rows: [MenuRow] = []
-    if let subreddit = find.subreddit {
-      rows.append(MenuRow(title: "Add Subreddit to Feed", symbol: "text.badge.plus", does: .open(Self.feeds(subreddit, session))))
+    var rows = [MenuRow(title: "Add to Collection", symbol: StudioAction.collect.symbol, does: .open(likes))]
+    if session.has(plugin: "dream"), !(pictures.isEmpty && find.site == .reddit) {
+      rows.append(MenuRow(title: "Add to Dream Project", symbol: StudioAction.project.symbol, does: .open(projects)))
     }
     if picture?.video == false, !isModel {
       rows.append(.button("Add to Character…", "person.crop.square") { [browse, find, index] in browse.sheet = .character(find, index: index) })
     }
-    if session.has(plugin: "dream"), !(pictures.isEmpty && find.site == .reddit) {
-      rows.append(MenuRow(title: "Add to Dream Project", symbol: "folder.badge.plus", does: .open(projects)))
+    if let subreddit = find.subreddit {
+      rows.append(MenuRow(title: "Add Subreddit to Feed", symbol: "text.badge.plus", does: .open(Self.feeds(subreddit, session))))
     }
-    return rows + imports
+    return rows
   }
 
-  private var imports: [MenuRow] {
+  /// Into the gallery, or to it there.
+  var imports: [MenuRow] {
     guard !pictures.isEmpty else { return [] }
     let (browse, find, index) = (browse, find, index)
     var rows: [MenuRow] = []

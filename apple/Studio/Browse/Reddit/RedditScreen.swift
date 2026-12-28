@@ -58,6 +58,7 @@ struct RedditScreen: View {
     .searchSuggestions { if !query.liked { suggestions } }
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
+      .onChange(of: searching) { if searching, search.isEmpty { (acted, search) = (searched, searched) } }
     #endif
     .onSubmit(of: .search) { submit(search, everywhere: everywhere) }
     .task(id: search) { await typed() }
@@ -93,6 +94,10 @@ struct RedditScreen: View {
   private func typed() async {
     guard search != acted else { return }
     acted = search
+    #if os(iOS)
+      // Cancel empties the field as it closes, which isn't asking for everything.
+      if search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(100))) != nil, searching else { return found = [] } }
+    #endif
     let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
     if query.liked {
       guard words != query.search, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
@@ -146,7 +151,8 @@ struct RedditScreen: View {
     }
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row
+  /// over the tiles, and in the field once it opens again.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -501,7 +507,6 @@ extension RedditSubredditInfo {
 
 private struct RedditFilters: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     @Bindable var reddit = session.browse.reddit
@@ -510,19 +515,20 @@ private struct RedditFilters: View {
         veil("NSFW", $reddit.choices.nsfw)
         veil("Spoilers", $reddit.choices.spoilers)
         Toggle("Hide Imported", isOn: $reddit.choices.hidesImported)
+        if reddit.choices.filters > 0 {
+          Section {
+            Button("Reset Filters") {
+              let usual = RedditChoices()
+              (reddit.choices.nsfw, reddit.choices.spoilers, reddit.choices.hidesImported) = (usual.nsfw, usual.spoilers, usual.hidesImported)
+            }
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle("Filters")
       .inlineTitle()
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Use Default") {
-            let usual = RedditChoices()
-            (reddit.choices.nsfw, reddit.choices.spoilers, reddit.choices.hidesImported) = (usual.nsfw, usual.spoilers, usual.hidesImported)
-          }
-          .disabled(reddit.choices.filters == 0)
-        }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
     }
     .sheetSize()
@@ -536,7 +542,6 @@ private struct RedditFilters: View {
 }
 
 private struct AboutPlace: View {
-  @Environment(\.dismiss) private var dismiss
   let info: RedditSubredditInfo
   let title: String
 
@@ -559,7 +564,7 @@ private struct AboutPlace: View {
       .formStyle(.grouped)
       .navigationTitle("About")
       .inlineTitle()
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
     }
     .sheetSize()
   }

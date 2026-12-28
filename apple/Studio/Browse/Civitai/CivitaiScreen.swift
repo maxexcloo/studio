@@ -50,13 +50,19 @@ struct CivitaiScreen: View {
     .toolbar { toolbar(list) }
     .searchable(text: $search, isPresented: $searching, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     .findable()
+    .searchSuggestions { suggestions }
     #if os(iOS)
       .searchToolbarBehavior(.minimize)
+      .onChange(of: searching) { if searching, search.isEmpty { (acted, search) = (query.search, query.search) } }
     #endif
     .onSubmit(of: .search) { submit() }
     .task(id: search) {
       guard search != acted else { return }
       acted = search
+      #if os(iOS)
+        // Cancel empties the field as it closes, which isn't asking for everything.
+        if search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(100))) != nil, searching else { return } }
+      #endif
       let wanted = search.trimmingCharacters(in: .whitespacesAndNewlines)
       guard wanted != query.search, !wanted.hasPrefix("http") else { return }
       // Civitai's own search waits for typing to rest; what Studio has read is searched at once.
@@ -94,7 +100,34 @@ struct CivitaiScreen: View {
     session.open(link, from: query)
   }
 
-  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row over the tiles.
+  /// The searches saved and creators followed that the words name, and the words in each kind.
+  @ViewBuilder private var suggestions: some View {
+    let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    if CivitaiLink(words) != nil {
+      Button(action: submit) { Label("Open Link", systemImage: "link") }
+    } else {
+      if !words.isEmpty, words != query.search {
+        ForEach(CivitaiQuery.Tab.allCases) { tab in
+          Button { seek(CivitaiQuery().only(tab) { $0.search = words }) } label: { Label("“\(words)” in \(tab.title)", systemImage: tab.symbol) }
+        }
+        Button { seek(CivitaiQuery().only(.models) { $0.tag = words.lowercased() }) } label: { Label("Models Tagged “\(words)”", systemImage: "tag") }
+      }
+      ForEach(civitai.searches.filter { words.isEmpty || $0.name.localizedStandardContains(words) }.prefix(4), id: \.id) { saved in
+        if let query = CivitaiQuery(path: saved.path) { Button { seek(query) } label: { Label(saved.name, systemImage: "bookmark") } }
+      }
+      ForEach(civitai.follows.filter { words.isEmpty || $0.localizedStandardContains(words) }.prefix(4), id: \.self) { name in
+        Button { seek(query.only(query.tab) { $0.creator = name }) } label: { Label(name, systemImage: "person") }
+      }
+    }
+  }
+
+  private func seek(_ next: CivitaiQuery) {
+    go(next)
+    closeSearch()
+  }
+
+  /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows in the row
+  /// over the tiles, and in the field once it opens again.
   private func closeSearch() {
     #if os(iOS)
       (acted, search) = ("", "")
@@ -357,7 +390,6 @@ struct CivitaiScreen: View {
 /// Every filter of a Civitai listing, A–Z.
 private struct CivitaiFilters: View {
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   @Binding var query: CivitaiQuery
 
   @State private var creator = ""
@@ -390,25 +422,21 @@ private struct CivitaiFilters: View {
           Section("Tag") { TextField("Any", text: $tag).onSubmit(apply).plainEntry().accessibilityLabel("Tag") }
           several("Type", CivitaiTerms.types.map(\.key), { CivitaiTerms.types[$0] ?? $0 }, $query.types)
         }
+        if query.filters > 0 || !query.creator.isEmpty {
+          Section {
+            Button("Reset Filters") {
+              (creator, tag) = ("", "")
+              query.creator = ""
+              query.clearFilters()
+            }
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle("Filters")
       .inlineTitle()
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Use Default") {
-            (creator, tag) = ("", "")
-            query.creator = ""
-            query.clearFilters()
-          }
-          .disabled(query.filters == 0 && query.creator.isEmpty)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Done") {
-            apply()
-            dismiss()
-          }
-        }
+        CloseButton()
       }
       .onAppear { (creator, tag) = (query.creator, query.tag) }
       .onDisappear(perform: apply)

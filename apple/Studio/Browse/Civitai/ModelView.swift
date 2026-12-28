@@ -4,7 +4,6 @@ import SwiftUI
 /// A model as it stands here: its samples, what it is and does, and the version to install.
 struct ModelView: View {
   @Environment(Session.self) private var session
-  @Environment(\.horizontalSizeClass) private var sizeClass
   let id: Int
 
   @State private var asked: Int?
@@ -45,22 +44,7 @@ struct ModelView: View {
     }
     .navigationTitle(model?.name ?? "Model")
     .inlineTitle()
-    .toolbar {
-      if let model {
-        ToolbarItemGroup(placement: .primaryAction) {
-          let find = Find.model(model)
-          let liked = browse.liked(find)
-          Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
-            .accessibilityAddTraits(liked ? .isSelected : [])
-            .tint(liked ? .green : nil)
-          Button(.dislike) { browse.toggleHidden([find]) }
-          Button(.recreate, "Recreate…") { Task { await browse.recreate(find) } }
-          if sizeClass != .compact { FindKeeping(find: find) }
-          Menu(.more) { FindMenu(find: find) }
-        }
-      }
-    }
-    .menuBar { model.map { FindRows(session: session, finds: [.model($0)]).whole() } ?? [] }
+    .acts(on: model.map(Find.model))
     .task(id: civitai.reads) { await load() }
     .task { browse.start(.civitai) }
   }
