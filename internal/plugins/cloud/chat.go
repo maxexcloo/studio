@@ -169,8 +169,12 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		if radiance.Declined(reply, err) || ok && radiance.ContentError(failed.Status, failed.Message) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				return asked(ctx, other, messages)
+				reply, err = asked(ctx, other, messages)
+				failed, ok = errors.AsType[*remote.Error](err)
 			}
+		}
+		if ok && radiance.ContentError(failed.Status, failed.Message) {
+			err = fmt.Errorf("%w: %w", radiance.ErrRefused, err)
 		}
 		return reply, err
 	}

@@ -735,3 +735,20 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance, completed.EnhanceAddOns = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns
 	return completed, err
 }
+
+// recentPrompts is how many of an account's latest jobs a new scene is drawn apart from.
+const recentPrompts = 200
+
+// RecentPrompts are the prompts of an account's latest pictures and clips, wherever they were asked
+// for, newest first.
+func RecentPrompts(ctx context.Context, tx *sql.Tx, account int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT prompt FROM jobs WHERE account_id=? AND kind IN ('image','video') AND prompt!=''
+		ORDER BY id DESC LIMIT ?`, account, recentPrompts)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (string, error) {
+		var prompt string
+		return prompt, rows.Scan(&prompt)
+	})
+}

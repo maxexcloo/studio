@@ -44,7 +44,7 @@ func (s *service) writeShots(ctx context.Context, a store.Account, brief plugin.
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), prompts.Craft, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "storyboard")
-	ctx = radiance.WithMaxTokens(ctx, rewriteTokens(brief.Count))
+	ctx = radiance.WithPrompts(ctx, brief.Count)
 	return writeAs(ctx, s, a, model, written(a, instruction, brief.Brief), func(list *plugin.ShotList) string {
 		if len(list.Shots) != brief.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), brief.Count)

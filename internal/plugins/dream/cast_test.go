@@ -115,7 +115,7 @@ func TestProjectIdeasShowItsCharacters(t *testing.T) {
 		// Sharing a character's looks with an earlier idea repeats nothing.
 		recent: []string{"A tall sailor with a grey braid mends a net on the quay."}}
 	c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
-	if !s.writeIdea(t.Context(), a, &c, w) {
+	if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 		t.Fatal("the idea should be written")
 	}
 	for _, want := range []string{"Mara: a tall sailor with a grey braid", "Ines: a potter", "anyone beside the saved characters, cast them as an old diver"} {
@@ -146,6 +146,21 @@ func TestProjectWriterReadsTheTasteCast(t *testing.T) {
 			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: rand.New(rand.NewPCG(1, 2))}.history(&w)
 		}); err != nil || w.look.Person != want {
 			t.Errorf("with the Taste cast %v the idea casts %q, want %q: %v", taste, w.look.Person, want, err)
+		}
+	}
+}
+
+func TestProjectIdeasKeepAPlaceTheBriefNames(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	for description, own := range map[string]bool{"Divers mending gear in an old harbor": true, "Divers mending gear": false} {
+		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Brief: brief{Description: description}}}
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: seeded()}.history(&w)
+		}); err != nil || (w.look.Setting == "") != own || w.look.Action == "" {
+			t.Errorf("%q drew %q: %v", description, w.look.Setting, err)
 		}
 	}
 }

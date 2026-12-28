@@ -47,7 +47,7 @@ type settings struct {
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`
 	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Idle time before Dream starts." default:"10" app:"true"`
 	QualitySteering bool   `yaml:"quality-steering" doc:"Uses Dream's checks to draw poor models less." default:"true" app:"true"`
-	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts." example:"cloud/text-model" app:"true"`
+	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts where no local text model is set." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -150,7 +150,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/visit", Handler: plugin.Handle(guard(s.visit))},
 			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},
 			{Method: "POST", Path: "/reset-limit", Handler: plugin.Handle(guard(s.resetLimit))},
-			{Method: "PUT", Path: "/cards/{id}/notes", Handler: plugin.Handle(guard(s.notes))},
 			{Method: "GET", Path: "/projects", Handler: plugin.Handle(guard(s.projects))},
 			{Method: "POST", Path: "/projects", Handler: plugin.HandleStatus(http.StatusCreated, guard(s.createProject))},
 			{Method: "GET", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.project))},

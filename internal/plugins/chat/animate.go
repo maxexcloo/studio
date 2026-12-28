@@ -387,7 +387,7 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	if len(images) > 0 {
 		messages[1].Images = images
 	}
-	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, func(w *motion.Written) string {
+	written, err := writeAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
 		if problem := b.Check(w); problem != "" {
 			return problem
 		}

@@ -9,7 +9,7 @@ import (
 // A reply's drawn lines never share a value on an axis long enough to give each its own, and no
 // axis lists a value twice.
 func TestCuesGiveEachPromptItsOwnChoices(t *testing.T) {
-	axes := []Axis{Settings, Actions, Lighting, Compositions, Moods, Media, Palettes, Subjects}
+	axes := []Axis{Lighting, Compositions, Moods, Media, Palettes, Subjects}
 	for _, axis := range axes {
 		seen := map[string]bool{}
 		for _, v := range axis.Values {
@@ -19,7 +19,7 @@ func TestCuesGiveEachPromptItsOwnChoices(t *testing.T) {
 			seen[v] = true
 		}
 	}
-	lines := Cues(rand.New(rand.NewPCG(1, 2)), 12, Settings, Actions, Lighting, Compositions)
+	lines := Cues(rand.New(rand.NewPCG(1, 2)), 12, Lighting, Compositions)
 	seen := map[string]bool{}
 	for _, line := range lines {
 		_, choices, _ := strings.Cut(line, ". ")

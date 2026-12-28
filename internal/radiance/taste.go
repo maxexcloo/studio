@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,13 +86,13 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 
 // Vision reads images with a vision chat model, with room for a short JSON reply.
 func (c *Client) Vision(ctx context.Context, model, instruction string, images []string) (string, error) {
-	return c.VisionReply(ctx, model, instruction, images, 400)
+	return c.VisionReply(ctx, model, instruction, images)
 }
 
-// VisionReply reads images with a vision chat model, replying in at most tokens. Images come
+// VisionReply reads images with a vision chat model, replying within its job's cap. Images come
 // before the instruction so Radiance's content-hashed multimodal prefix cache can hit when the
 // same image is inspected with different prompts.
-func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error) {
+func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
 		var err error
@@ -107,7 +108,7 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 	content = append(content, map[string]any{"type": "text", "text": instruction})
 	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
-		"model": asked, "max_completion_tokens": tokens, "stream": true, "stream_options": map[string]bool{"include_usage": true},
+		"model": asked, "max_completion_tokens": cmp.Or(MaxTokens(ctx), 400), "stream": true, "stream_options": map[string]bool{"include_usage": true},
 		"reasoning_effort": "none", "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
 	}
