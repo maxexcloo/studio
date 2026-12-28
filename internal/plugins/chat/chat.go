@@ -678,9 +678,21 @@ const sampledTaste = 12
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
-	return s.tasteOf(ctx, account, area, func(steering taste.Steering) taste.Steering {
-		return steering.Sampled(seeded(), sampledTaste)
+	steering, _, err := s.writing(ctx, account, area)
+	return steering, err
+}
+
+// writing is taste for a writer of prompts, with the check every prompt Studio writes passes: why it
+// must be written again for naming what Taste never includes, or "". Never doesn't cover the words
+// in own, which are what the person typed or the prompt being changed.
+func (s *service) writing(ctx context.Context, account int64, area string, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	var never []string
+	steering, err = s.tasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
+		all = all.Allowing(own...)
+		never = all.Phrases()
+		return all.Sampled(seeded(), sampledTaste)
 	})
+	return steering, func(prompt string) string { return taste.Unwanted(prompt, never) }, err
 }
 
 // chatTaste is a chat's steering without the words and tags the person likes, which stays the same

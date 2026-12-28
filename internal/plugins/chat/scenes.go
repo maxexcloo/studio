@@ -38,6 +38,10 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 // can't be written keeps those not begun from being asked for.
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
+	_, unwanted, err := s.writing(ctx, a.ID, "chats")
+	if err != nil {
+		return err
+	}
 	var g errgroup.Group
 	g.SetLimit(promptWriters)
 	var failed atomic.Bool
@@ -47,11 +51,17 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 				return context.Cause(ctx)
 			}
 			ctx, writers := radiance.WithWriters(ctx)
+			told := false
 			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
 				}
-				return ""
+				// A second try goes on to generate, which tells the chat's model why it refuses it.
+				if told {
+					return ""
+				}
+				told = true
+				return unwanted(reply.Prompt)
 			})
 			if err != nil {
 				failed.Store(true)
@@ -162,8 +172,7 @@ func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversat
 	messages := make([][]radiance.ChatMessage, scenes)
 	for i, cue := range cues {
 		// A chat at low Variety keeps its scenes close, so draws nothing.
-		_, drawn, _ := strings.Cut(cue, ". ")
-		drawn = "Drawn choices for this picture: " + drawn
+		drawn := "Drawn choices for this picture: " + cue
 		if c.Variety == "low" {
 			drawn = strings.TrimSpace(variety["low"])
 		}

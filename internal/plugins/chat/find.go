@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -35,25 +37,32 @@ var findDefinition = radiance.ChatTool{Type: "function", Function: radiance.Tool
 	Description: "Find additional Studio tools and the person's connected tools (names with two underscores) by what they do. Those found are offered to you from your next step.",
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","description":"A few words on what the tool should do, such as \"civitai\", \"dream project\", \"settings\", or \"turn on a light\"."}},"required":["query"]}`)}}
 
-// findTools offers the searchable tools whose names and descriptions share the most words with the
-// query, best first, marking them found.
+// findTools offers the searchable tools whose names and descriptions have the most words that are or
+// start with the query's, best first, marking them found. Words of one or two letters, "and" and
+// "the" say nothing of a tool.
 func findTools(tools map[string]plugin.Tool, raw string, found *[]string) any {
 	var args struct{ Query string }
 	_ = json.Unmarshal([]byte(raw), &args)
-	words := strings.Fields(strings.ToLower(args.Query))
+	split := func(text string) []string {
+		return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	}
+	words := split(args.Query)
 	if len(words) == 0 {
 		return map[string]string{"error": "Say what the tool should do"}
 	}
+	words = slices.DeleteFunc(words, func(word string) bool {
+		return utf8.RuneCountInString(word) < 3 || word == "and" || word == "the"
+	})
 	type match struct {
 		name  string
 		score int
 	}
 	var matches []match
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
-		text := strings.ToLower(strings.NewReplacer("_", " ", ".", " ").Replace(name) + " " + tools[name].Description)
+		text := split(name + " " + tools[name].Description)
 		score := 0
 		for _, word := range words {
-			if strings.Contains(text, word) {
+			if slices.ContainsFunc(text, func(have string) bool { return strings.HasPrefix(have, word) }) {
 				score++
 			}
 		}

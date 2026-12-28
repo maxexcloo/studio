@@ -63,7 +63,8 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if err != nil {
 		return nil, err
 	}
-	steering, err := s.taste(ctx, a.ID, "writing")
+	origin := s.ItemContext(ctx, a.ID, item)
+	steering, unwanted, err := s.writing(ctx, a.ID, "writing", item.Prompt, origin)
 	if err != nil {
 		return nil, err
 	}
@@ -74,8 +75,8 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	}
 	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
 	instruction := fmt.Sprintf(moreInstruction, input.Count, input.Count) + steering +
-		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + strings.Join(cues, "\n")
-	if origin := s.ItemContext(ctx, a.ID, item); origin != "" {
+		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + prompts.Numbered(cues)
+	if origin != "" {
 		instruction += itemContextLead + origin
 	}
 	if len(earlier) > 0 {
@@ -90,12 +91,19 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	// The second reply adds to what the first got right, and two that fall short run what they have.
 	var offered, variations []string
 	_, err = writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
-		offered = append(offered, reply.Prompts...)
+		why := ""
+		for _, prompt := range reply.Prompts {
+			if ruled := unwanted(prompt); ruled != "" {
+				why = ruled
+				continue
+			}
+			offered = append(offered, prompt)
+		}
 		var problem string
 		if variations, problem = freshVariations(item.Prompt, earlier, offered, input.Count); len(variations) == input.Count {
 			return ""
 		}
-		return problem
+		return cmp.Or(why, problem)
 	})
 	if errors.Is(err, radiance.ErrUnusable) {
 		if len(variations) == 0 {

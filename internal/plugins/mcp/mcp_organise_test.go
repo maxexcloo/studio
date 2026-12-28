@@ -199,6 +199,9 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if !notifications.JobDone || notifications.JobFailed != failed {
 		t.Fatalf("notifications should change only what it names: %+v", notifications)
 	}
+	if reply := call("notifications", `{"changes":{"jobsDone":true}}`, nil); !reply.IsError || !strings.Contains(reply.Content[0].Text, "jobsDone") {
+		t.Fatalf("a misspelt setting should be refused: %+v", reply)
+	}
 
 	clips := make([]int64, 2)
 	for i := range clips {

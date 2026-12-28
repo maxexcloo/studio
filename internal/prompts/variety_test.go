@@ -22,8 +22,7 @@ func TestCuesGiveEachPromptItsOwnChoices(t *testing.T) {
 	lines := Cues(rand.New(rand.NewPCG(1, 2)), 12, Lighting, Compositions)
 	seen := map[string]bool{}
 	for _, line := range lines {
-		_, choices, _ := strings.Cut(line, ". ")
-		for choice := range strings.SplitSeq(choices, "; ") {
+		for choice := range strings.SplitSeq(line, "; ") {
 			if seen[choice] {
 				t.Errorf("%q drawn for two prompts of one reply", choice)
 			}

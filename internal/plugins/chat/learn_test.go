@@ -11,9 +11,11 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // What the person keeps asking a generating chat to leave out becomes a rule its next reply is
@@ -168,13 +170,16 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A manual prompt violating a Never word is refused with the taste rule.
-	if _, err := s.Animate(ctx, a, AnimateInput{
-		IDs:             []int64{mediaID},
-		GenerationModel: radiancefake.VideoModel,
-		Prompt:          "A sailor in a wide hat walks down a pier.",
-	}, false); plugin.Rule(err) != "taste" || !strings.Contains(err.Error(), `"hats"`) {
-		t.Fatalf("manual prompt with Never word should be refused: %v", err)
+	// A prompt a chat writes with a Never word is refused; one the person typed runs.
+	hatted := AnimateInput{IDs: []int64{mediaID}, GenerationModel: radiancefake.VideoModel, Prompt: "A sailor in a wide hat walks down a pier."}
+	chat := queue.WithOrigin(ctx, store.Origin{Kind: "chat"}, "")
+	if _, err := s.Animate(chat, a, hatted, false); plugin.Rule(err) != "taste" || !strings.Contains(err.Error(), `"hats"`) {
+		t.Fatalf("a chat's prompt with a Never word should be refused: %v", err)
+	}
+	for name, ctx := range map[string]context.Context{"typed": ctx, "run from its card": tools.WithTyped(chat)} {
+		if res, err := s.Animate(ctx, a, hatted, false); err != nil || len(res.Prompts) != 1 || res.Prompts[0].Prompt != hatted.Prompt {
+			t.Fatalf("a prompt %s should run as it is: %+v %v", name, res, err)
+		}
 	}
 
 	// An H3 manual prompt that omits Always and has non_diegetic_music: N/A is allowed.

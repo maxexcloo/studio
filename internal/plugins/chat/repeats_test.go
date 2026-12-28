@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -69,14 +70,39 @@ func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
 		}
 	}
 	earlier := []radiance.ChatCall{generate(series...)}
-	if got := repeats(earlierPrompts(earlier), generate(reworded[0], "A night ferry crosses a calm bay under a full moon."+style, reworded[3]).Function.Arguments); !slices.Equal(got, []int{0, 2}) {
+	if got := repeats("", earlierPrompts(earlier), generate(reworded[0], "A night ferry crosses a calm bay under a full moon."+style, reworded[3]).Function.Arguments); !slices.Equal(got, []int{0, 2}) {
 		t.Errorf("rewordings of earlier prompts should be caught: %v", got)
 	}
-	if got := repeats(nil, generate(series[0], series[1], reworded[1]).Function.Arguments); !slices.Equal(got, []int{2}) {
+	if got := repeats("", nil, generate(series[0], series[1], reworded[1]).Function.Arguments); !slices.Equal(got, []int{2}) {
 		t.Errorf("a rewording within one call should be caught: %v", got)
 	}
-	if got := repeats(earlierPrompts(earlier), generate("A night ferry crosses a calm bay under a full moon."+style).Function.Arguments); len(got) > 0 {
+	if got := repeats("", earlierPrompts(earlier), generate("A night ferry crosses a calm bay under a full moon."+style).Function.Arguments); len(got) > 0 {
 		t.Errorf("a new scene should pass: %v", got)
+	}
+	// At low Variety prompts stay close, so only the same words are a repeat.
+	if got := repeats("low", earlierPrompts(earlier), generate(reworded[0], " "+strings.ToUpper(series[1]), reworded[3], reworded[3]).Function.Arguments); !slices.Equal(got, []int{1, 3}) {
+		t.Errorf("only exact repeats should be caught at low Variety: %v", got)
+	}
+}
+
+// A chat at low Variety runs prompts close to earlier ones as written, and changes a detail of one
+// given again word for word rather than its scene.
+func TestLowVarietyRewritesOnlyExactRepeats(t *testing.T) {
+	t.Parallel()
+	const fresh = "A lighthouse keeper in a wool sweater pauses on the spiral stairs."
+	s, a, asked := replying(t, `{"prompts":["`+fresh+`"]}`)
+	c := Conversation{ID: "c", Model: "cloud/talker", Variety: "low"}
+	check := promptCheck{before: series[:3]}
+	args := json.RawMessage(generate(reworded[0], reworded[1]).Function.Arguments)
+	if check.flawed(c, string(args)) {
+		t.Fatal("close prompts were flawed at low Variety")
+	}
+	args = json.RawMessage(generate(series[0], reworded[1]).Function.Arguments)
+	if got := generatePrompts(string(s.checked(t.Context(), a, c, args, check))); !slices.Equal(got, []string{fresh, reworded[1]}) {
+		t.Fatalf("queued %q", got)
+	}
+	if len(*asked) != 1 || !strings.Contains((*asked)[0][0].Content, "keep everything else as written") {
+		t.Fatalf("asked %+v", *asked)
 	}
 }
 

@@ -581,9 +581,7 @@ func (s services) cast(ctx context.Context, a store.Account, names []string) ([]
 	out := make([]store.Character, len(names))
 	for i, name := range names {
 		var err error
-		if out[i], err = s.Store.CharacterNamed(ctx, a.ID, name); errors.Is(err, sql.ErrNoRows) {
-			return nil, invalid("no character is named " + name + "; characters lists them")
-		} else if err != nil {
+		if out[i], err = s.character(ctx, a, name); err != nil {
 			return nil, err
 		}
 	}
@@ -696,10 +694,24 @@ func (s services) mask(ctx context.Context, a store.Account, args generateArgs) 
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()), nil
 }
 
+type typedKey struct{}
+
+// WithTyped marks a call under ctx as the person's own run of it, whose prompts Taste's Always and
+// Never words don't cover.
+func WithTyped(ctx context.Context) context.Context {
+	return context.WithValue(ctx, typedKey{}, true)
+}
+
+// Typed reports whether a person gave a call its prompts, in Studio's own screens or by running a
+// chat's call themselves, rather than an assistant.
+func Typed(ctx context.Context) bool {
+	return ctx.Value(typedKey{}) != nil || queue.From(ctx).Kind == ""
+}
+
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
 // part added or swapped in) lacking what it always includes, so a chat rewrites them.
 func (s services) wanted(ctx context.Context, a store.Account, whole bool, prompts ...string) error {
-	if s.Taste == nil || s.Taste.Broken == nil {
+	if s.Taste == nil || s.Taste.Broken == nil || Typed(ctx) {
 		return nil
 	}
 	// One refusal names every word broken in every prompt, with prompt numbers for batches so one
@@ -2091,16 +2103,11 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 
 // character is the account's character of a name.
 func (s services) character(ctx context.Context, a store.Account, name string) (store.Character, error) {
-	characters, err := s.Store.Characters(ctx, a.ID)
-	if err != nil {
-		return store.Character{}, err
+	c, err := s.Store.CharacterNamed(ctx, a.ID, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = invalid("no character is named " + name + "; characters lists them")
 	}
-	for _, c := range characters {
-		if strings.EqualFold(c.Name, strings.TrimSpace(name)) {
-			return c, nil
-		}
-	}
-	return store.Character{}, invalid("no character is named " + name + "; characters lists them")
+	return c, err
 }
 
 func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

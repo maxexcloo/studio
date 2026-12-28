@@ -237,7 +237,9 @@ func (b *batch) add(prompt string) {
 	switch {
 	case i >= maxPrompts:
 		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", maxPrompts)
-	case slices.ContainsFunc(b.cut, func(other string) bool { return overlap(prompt, other, nil) >= samePrompt }):
+	case slices.ContainsFunc(b.cut, func(other string) bool {
+		return verbatim(prompt, other) || b.c.Variety != "low" && overlap(prompt, other, nil) >= samePrompt
+	}):
 		b.rejected[i] = "already queued by the call that was cut short"
 	}
 	_, rejected := b.rejected[i]

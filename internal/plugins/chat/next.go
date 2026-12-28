@@ -20,9 +20,12 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 	"Make each fit the whole chat: its direction, characters and what the person has settled on. Never suggest what the chat already did or made, something the person already asked for, or anything they said no to or turned down.",
 	prompts.Data("the supplied text"), prompts.JSON(`{"next": ["<message>", …]}`))
 
-// offerNext offers the person short next messages under a chat's newest reply. A failure leaves
-// none.
+// offerNext offers the person short next messages under a chat's newest reply, unless a later turn,
+// such as a queued message's, has begun. A failure leaves none.
 func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation, reply string) {
+	if now, err := s.lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
+		return
+	}
 	records, err := s.records(ctx, a.ID, c.ID, 0, true)
 	if err != nil {
 		slog.Warn("Read a chat to suggest next messages", "conversation", c.ID, "error", err)

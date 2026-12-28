@@ -247,8 +247,8 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	messages := []radiance.ChatMessage{
 		{Role: "system", Content: ideasInstruction(kind, len(references), in.Offered) +
 			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
-			strings.Join(prompts.SceneCues(rng, scenes,
-				filterAxis(prompts.Lighting, avoidCues), filterAxis(prompts.Compositions, avoidCues)), "\n")},
+			prompts.Numbered(prompts.SceneCues(rng, scenes,
+				filterAxis(prompts.Lighting, avoidCues), filterAxis(prompts.Compositions, avoidCues)))},
 		{Role: "user", Content: string(data)},
 	}
 	if reads {

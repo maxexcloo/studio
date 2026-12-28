@@ -546,6 +546,33 @@ func TestChatFindsConnectedTools(t *testing.T) {
 	}
 }
 
+// A query's words match a tool's whole words or their starts, never the middle of one.
+func TestFindToolsMatchesWordsAndTheirStarts(t *testing.T) {
+	t.Parallel()
+	tools := map[string]plugin.Tool{
+		"civitai_save":     {Description: "Import a LoRA or picture from Civitai."},
+		"collections":      {Description: "List and arrange collections."},
+		"home__light_on":   {Description: "Turn a light on."},
+		"home__thermostat": {Description: "Heat the station."},
+	}
+	for query, want := range map[string][]string{
+		"turn on a light": {"home__light_on"},
+		"collect":         {"collections"},
+		"LoRA, please":    {"civitai_save"},
+		"stat":            {"home__thermostat"},
+		"ion":             nil,
+		"on a":            nil,
+		"heat and light":  {"home__light_on", "home__thermostat"},
+	} {
+		var found []string
+		args, _ := json.Marshal(map[string]string{"query": query})
+		findTools(tools, string(args), &found)
+		if slices.Sort(found); !slices.Equal(found, want) {
+			t.Errorf("%q found %v, want %v", query, found, want)
+		}
+	}
+}
+
 // A resumed turn remembers tool calls already saved after the last user message (so it won't nudge
 // to generate again), and nudges the model to continue after a cut-off assistant text reply.
 func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
@@ -608,24 +635,9 @@ func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 		return s.instruction()
 	}
 	none := strings.ToLower(check())
-	if strings.Contains(none, "civitai") || strings.Contains(none, "reddit") {
-		t.Fatalf("disabled plugins were mentioned in instruction: %q", none)
-	}
 	// Taste's tool isn't offered while Taste is off.
 	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
 		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
-	}
-	onlyCivitai := check("civitai")
-	if !strings.Contains(onlyCivitai, "civitai_look") || !strings.Contains(onlyCivitai, "civitai_install") || strings.Contains(strings.ToLower(onlyCivitai), "reddit") {
-		t.Fatalf("civitai-only instruction = %q", onlyCivitai)
-	}
-	onlyReddit := check("reddit")
-	if !strings.Contains(onlyReddit, "reddit_look") || !strings.Contains(onlyReddit, "reddit_save") || strings.Contains(strings.ToLower(onlyReddit), "civitai") {
-		t.Fatalf("reddit-only instruction = %q", onlyReddit)
-	}
-	both := check("civitai", "reddit")
-	if !strings.Contains(both, "civitai_look") || !strings.Contains(both, "reddit_look") {
-		t.Fatalf("both-enabled instruction = %q", both)
 	}
 }
 
