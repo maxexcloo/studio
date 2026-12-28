@@ -102,6 +102,7 @@ final class Queue {
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var refreshing: Task<Void, Never>?
   @ObservationIgnored private var arranging = false
+  @ObservationIgnored private var moving: Task<Void, Never>?
 
   init(session: Session) { self.session = session }
 
@@ -392,7 +393,10 @@ final class Queue {
     next.insert(contentsOf: ids, at: place)
     for (at, id) in next.enumerated() { jobs[id]?.job.line = at + 1 }
     arrange()
-    Task {
+    let earlier = moving
+    moving = Task {
+      // Each place counts from the line the last move left.
+      await earlier?.value
       let moved = await session.perform {
         for job in try await session.send(API.patchQueuePosition(body: HttpapiMoveFormInput(ids: ids, position: place))) { take(job) }
         arrange()

@@ -131,6 +131,8 @@ extension Session {
   /// Sends one again that failed.
   func retry(_ file: Upload) {
     Task {
+      // A second press before the first has begun sends nothing more.
+      guard uploads.first(where: { $0.id == file.id })?.sending == false else { return }
       let open = file.file.startAccessingSecurityScopedResource()
       defer { if open { file.file.stopAccessingSecurityScopedResource() } }
       if let media = try? await upload(file) { brought = media }

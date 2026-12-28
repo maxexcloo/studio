@@ -130,9 +130,10 @@ struct StacksView: View {
   }
 
   private func delete(_ name: String) {
-    let before = saved
-    store(before.filter { $0.name != name })
-    session.say("Stack deleted") { store(before) }
+    guard let before = saved.first(where: { $0.name == name }) else { return }
+    store(saved.filter { $0.name != name })
+    // Beside any saved since.
+    session.say("Stack deleted") { store(saved.filter { $0.name != name } + [before]) }
   }
 
   private func store(_ stacks: [StoreLoRAStack]) {

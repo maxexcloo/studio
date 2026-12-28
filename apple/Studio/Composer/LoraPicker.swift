@@ -265,15 +265,20 @@ struct LoraPicker: View {
   }
 
   private func update(_ name: String) {
-    let before = saved
+    let before = saved.first { $0.name == name }
     keep(on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, as: name)
-    session.say("Stack updated") { store(before) }
+    session.say("Stack updated") { restore(before) }
   }
 
   private func remove(_ name: String) {
-    let before = saved
-    store(before.filter { $0.name != name })
-    session.say("Stack deleted") { store(before) }
+    let before = saved.first { $0.name == name }
+    store(saved.filter { $0.name != name })
+    session.say("Stack deleted") { restore(before) }
+  }
+
+  /// Puts one back beside any saved since.
+  private func restore(_ stack: StoreLoRAStack?) {
+    if let stack { store(saved.filter { $0.name != stack.name } + [stack]) }
   }
 
   private func store(_ stacks: [StoreLoRAStack]) {
