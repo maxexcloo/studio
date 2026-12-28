@@ -31,7 +31,6 @@ import (
 var reach = map[string]string{
 	"POST /api/sign-in":         "no: signing in is the person's own, with their password",
 	"POST /api/sign-in/set-up":  "no: setting up the first account happens in person",
-	"POST /api/auth/token":      "no: signing in is the person's own, in the native app",
 	"POST /api/auth/logout":     "no: signing out is the session's own",
 	"PUT /api/me/password":      "no: a password is changed in person",
 	"PUT /api/me/username":      "no: a sign-in name is changed in person",
