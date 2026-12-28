@@ -88,6 +88,11 @@ extension Session {
       router.sheet = .activity
     } else if let route = route(to: link) {
       router.follow(route)
+      // A failed job's notification names it beside its gallery.
+      if let job = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "job" })?.value.flatMap(Int.init) {
+        queue.opening = job
+        router.sheet = .activity
+      }
     } else {
       problem = "That link doesn't open anything in this Studio."
     }

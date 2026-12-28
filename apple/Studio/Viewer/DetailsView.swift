@@ -167,20 +167,18 @@ struct DetailsView<Leading: View>: View {
       }
       from
       if let run = item.setId {
-        LabeledContent("Run") {
-          Button(item.origin == "chat" ? "Results From This Run" : "Show Run") { show(.run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")) }
+        LeadRow(name: "Run", title: item.origin == "chat" ? "Results From This Run" : "Show Run") {
+          show(.run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run"))
         }
         if let title = item.setTitle, !title.isEmpty { Text(title).font(.footnote) }
         if let notes = item.setNotes, !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(.secondary) }
         Button("Run Title & Notes…", systemImage: "square.and.pencil") { router.sheet = .runNotes(item.id) }
       }
       if session.has(plugin: "chat"), item.origin == "chat", let chat = item.originRef {
-        LabeledContent("Chat") {
-          Button("Results From This Chat") { show(.source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat")) }
-        }
+        LeadRow(name: "Chat", title: "Results From This Chat") { show(.source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat")) }
       }
       if session.has(plugin: "compare"), let comparison = item.comparisonId {
-        LabeledContent("Comparison") { Button("Open Comparison") { router.open(.comparison(comparison)) } }
+        LeadRow(name: "Comparison", title: "Open Comparison") { router.open(.comparison(comparison)) }
       }
       if !made.sources.isEmpty {
         VStack(alignment: .leading) {
@@ -200,17 +198,19 @@ struct DetailsView<Leading: View>: View {
   @ViewBuilder private var from: some View {
     let ref = item.originRef ?? ""
     let name = item.originName
-    LabeledContent("From") {
-      if ref.hasPrefix(Trail.prefix) {
-        Button(name) { router.open(.trail(String(ref.dropFirst(Trail.prefix.count)))) }
-      } else if item.origin == "chat", !ref.isEmpty, session.has(plugin: "chat") {
-        Button(name) { router.open(.chat(ref)) }
-      } else if item.origin == "dream", let project = Int(ref), session.has(plugin: "dream") {
-        Button(name) { router.open(.dreamProject(project)) }
-      } else if let page = URL(string: ref), ["http", "https"].contains(page.scheme) {
-        SourceLink(name, to: page)
-      } else {
-        Text([name, item.originDetail ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+    if ref.hasPrefix(Trail.prefix) {
+      LeadRow(name: "From", title: name) { router.open(.trail(String(ref.dropFirst(Trail.prefix.count)))) }
+    } else if item.origin == "chat", !ref.isEmpty, session.has(plugin: "chat") {
+      LeadRow(name: "From", title: name) { router.open(.chat(ref)) }
+    } else if item.origin == "dream", let project = Int(ref), session.has(plugin: "dream") {
+      LeadRow(name: "From", title: name) { router.open(.dreamProject(project)) }
+    } else {
+      LabeledContent("From") {
+        if let page = URL(string: ref), ["http", "https"].contains(page.scheme) {
+          SourceLink(name, to: page)
+        } else {
+          Text([name, item.originDetail ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+        }
       }
     }
   }
@@ -235,6 +235,20 @@ extension DetailsView where Leading == EmptyView {
   init(item: StoreMedia) { self.init(item: item) {} }
 }
 
+
+/// A named fact that opens what it names from anywhere in its row.
+private struct LeadRow: View {
+  let name: String
+  let title: String
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      LabeledContent(name) { Text(title).foregroundStyle(.tint) }.contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
 
 /// The prompt sent to the model, folded away until asked for.
 private struct SentPrompt: View {

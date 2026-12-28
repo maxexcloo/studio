@@ -32,6 +32,9 @@ SIGNED_ENTITLEMENTS_YES[sdk=macosx*] = Config/Mac.entitlements
 CODE_SIGN_ENTITLEMENTS = $(SIGNED_ENTITLEMENTS_$(SIGNED))
 CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/App.entitlements
 
+// Any build Xcode signs for this Mac's own devices is a development one to Apple, whatever its configuration.
+PUSH_ENVIRONMENT = sandbox
+
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Studio

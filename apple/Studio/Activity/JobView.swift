@@ -248,16 +248,22 @@ struct JobView: View {
   @State private var last: QueuedJob?
 
   var body: some View {
+    // Read for its changes alone, as the queue may still be on its way.
+    let _ = session.queue.sections
     let entry = session.queue[id] ?? last
     List {
       if let entry { content(entry, here: session.queue[id] != nil) }
     }
-    .overlay { if entry == nil { ContentUnavailableView("No Longer Here", systemImage: "checkmark.circle") } }
+    .overlay {
+      if entry == nil {
+        if session.queue.loaded { ContentUnavailableView("No Longer Here", systemImage: "checkmark.circle") } else { ProgressView() }
+      }
+    }
     .navigationTitle(entry?.title ?? "")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
-    .onAppear { last = session.queue[id] ?? last }
+    .onChange(of: session.queue[id]?.id, initial: true) { last = session.queue[id] ?? last }
   }
 
   @ViewBuilder private func content(_ entry: QueuedJob, here: Bool) -> some View {

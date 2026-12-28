@@ -47,13 +47,8 @@ final class Notifications {
     #endif
   }
 
-  private static var environment: String {
-    #if DEBUG
-      "sandbox"
-    #else
-      "production"
-    #endif
-  }
+  /// Which of Apple's servers this build's token belongs to: `PUSH_ENVIRONMENT` in App.xcconfig, or production from TestFlight.
+  private static let environment = Bundle.main.object(forInfoDictionaryKey: "PushEnvironment") as? String ?? "production"
 
   func refresh() async {
     guard session.has(plugin: "push") else { return offered = false }

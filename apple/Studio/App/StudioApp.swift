@@ -27,11 +27,19 @@ struct StudioApp: App {
           delegate.app = app
           await app.start()
         }
+        #if os(macOS)
+          // As a browser's tab does, hidden or covered windows leave Studio to send notifications.
+          .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)) { _ in
+            app.paused = !NSApp.occlusionState.contains(.visible)
+          }
+        #endif
     }
     #if os(macOS)
       .defaultSize(width: 1280, height: 860)
     #endif
-    .onChange(of: phase, initial: true) { app.paused = phase == .background }
+    #if os(iOS)
+      .onChange(of: phase, initial: true) { app.paused = phase == .background }
+    #endif
     .commands { StudioCommands(app: app) }
     #if os(macOS)
       .commands {

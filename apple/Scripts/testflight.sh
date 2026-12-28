@@ -34,5 +34,5 @@ signed() {
 		-authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
 }
 signed archive -project Studio.xcodeproj -scheme Studio -destination "$to" -archivePath "$work/Studio.xcarchive" \
-	-derivedDataPath "$work/derived" SIGNED=YES CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" "CURRENT_PROJECT_VERSION=$BUILD"
+	-derivedDataPath "$work/derived" SIGNED=YES CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" "CURRENT_PROJECT_VERSION=$BUILD" PUSH_ENVIRONMENT=production
 signed -exportArchive -archivePath "$work/Studio.xcarchive" -exportOptionsPlist "$work/export.plist"

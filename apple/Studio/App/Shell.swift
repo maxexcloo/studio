@@ -510,15 +510,6 @@ private struct SheetView: View {
 #endif
 
 extension View {
-  /// A solid ground for a sheet whose words can't be read over the pictures behind it.
-  func readableSheet() -> some View {
-    #if os(iOS)
-      presentationBackground(Color(.systemGroupedBackground))
-    #else
-      self
-    #endif
-  }
-
   /// Choices about the screen behind them: a popover under the toolbar on the Mac and iPad, and a sheet on iPhone.
   /// It hangs from the screen's corner, as the button that opens it can be in the menu of what didn't fit.
   func choices<Choices: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Choices) -> some View {
