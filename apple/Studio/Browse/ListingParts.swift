@@ -172,7 +172,7 @@ struct ListingHeader<Kinds: View, Tools: View>: View {
   }
 
   private var buttons: some View {
-    HStack(spacing: 8) { tools }.buttonStyle(.bordered).menuStyle(.button).buttonBorderShape(.capsule).fixedSize()
+    HStack(spacing: 8) { tools }.chip().menuStyle(.button).fixedSize()
   }
 }
 
@@ -184,9 +184,8 @@ struct PlaceActions<Content: View>: View {
     ScrollView(.horizontal) {
       HStack(spacing: 8) { content }
         .labelStyle(.titleAndIcon)
-        .buttonStyle(.bordered)
+        .chip()
         .menuStyle(.button)
-        .buttonBorderShape(.capsule)
         .controlSize(.small)
         .padding(.horizontal, 12)
     }
@@ -239,8 +238,7 @@ struct FilterChip: View {
         Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary)
       }
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
+    .chip()
     .controlSize(.small)
     .accessibilityLabel("Remove \(label)")
   }

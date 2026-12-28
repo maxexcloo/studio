@@ -185,7 +185,7 @@ struct SentView: View {
       FlowLayout(spacing: 6, trailing: true) {
         ForEach(message.files, id: \.id) { sent in
           AsyncButton { await open(sent) } label: { Label(sent.name, systemImage: "doc.text").lineLimit(1) }
-            .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.footnote)
+            .chip().font(.footnote)
         }
       }
       .quickLookPreview($file)

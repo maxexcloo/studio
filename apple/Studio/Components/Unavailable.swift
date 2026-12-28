@@ -57,20 +57,26 @@ func copy(_ text: String) {
 }
 
 extension View {
-  /// A screen's main button, in the account's accent.
-  func prominent(glass: Bool = true) -> some View { modifier(Prominent(glass: glass)) }
+  /// A screen's main button, in the tint.
+  @ViewBuilder func prominent(glass: Bool = true) -> some View {
+    if glass { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
+  }
+
+  /// The system's bordered capsule, for a button that filters, switches or leads on: its words in the label's own colour, or on
+  /// the tint while it is the one chosen.
+  func chip(on: Bool = false) -> some View { modifier(ChipStyle(on: on)) }
 }
 
-private struct Prominent: ViewModifier {
-  let glass: Bool
+private struct ChipStyle: ViewModifier {
+  let on: Bool
   @AppStorage("appearance.accent") private var accent = "studio"
 
-  func body(content: Content) -> some View {
-    let fill = StoreAccent(rawValue: accent).fill
-    if glass {
-      content.buttonStyle(.glassProminent).tint(fill)
+  @ViewBuilder func body(content: Content) -> some View {
+    if on {
+      // Beside others, whose tint is the label's colour.
+      content.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(StoreAccent(rawValue: accent).tint)
     } else {
-      content.buttonStyle(.borderedProminent).tint(fill)
+      content.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
     }
   }
 }

@@ -94,6 +94,7 @@
         cell.like.set(liked == true ? "hand.thumbsup.fill" : "hand.thumbsup", liked == true ? "Undo Like" : "Like") {
           session.library.rate(row.id, true)
         }
+        cell.like.contentTintColor = liked == true ? .systemGreen : .secondaryLabelColor
         cell.use.isHidden = !row.makes
         cell.use.set("sparkles", "Use in Composer") { [table] in
           if let start = session.library.draft(row) { table.router.sheet = .composer(start) }
@@ -229,7 +230,7 @@
       line.stringValue = row.line
       marks.stringValue = row.marks
       marks.textColor = row.alert == nil ? .secondaryLabelColor : .systemOrange
-      for button in [like, use, test] where button.contentTintColor !== tint { button.contentTintColor = tint }
+      for button in [use, test] where button.contentTintColor !== tint { button.contentTintColor = tint }
       pictured = row.group == .loras
       cover.isHidden = !pictured
       picture(row.cover, images)

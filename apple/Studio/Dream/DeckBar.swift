@@ -149,7 +149,7 @@ struct BarButton: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
   var light: Verdict?
   var motion: StackMotion?
-  var color = Color.accentColor
+  var color = Color.primary
   var on = false
 
   func makeBody(configuration: Configuration) -> some View {
@@ -296,7 +296,7 @@ struct DeckStrip: View {
     Button(action: open) {
       HStack(spacing: 6) {
         Label(title, systemImage: symbol)
-        if count > 0 { Text(count, format: .number).foregroundStyle(.tint).fontWeight(.semibold).monospacedDigit().tint(.accentColor) }
+        if count > 0 { Text(count, format: .number).foregroundStyle(.secondary).fontWeight(.semibold).monospacedDigit() }
       }
     }
     .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)

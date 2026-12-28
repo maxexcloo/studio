@@ -68,7 +68,7 @@ private struct Flash: ViewModifier {
   let place: Int
 
   func body(content: Content) -> some View {
-    content.background(.tint.opacity(scroll.flash == place ? 0.15 : 0), in: .rect(cornerRadius: 12))
+    content.background(scroll.flash == place ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12))
   }
 }
 

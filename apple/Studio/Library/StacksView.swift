@@ -113,7 +113,7 @@ struct StacksView: View {
         .buttonStyle(.light)
         .foregroundStyle(stack.liked > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.red))
     }
-    .swipeActions { change(stack).tint(stack.liked > 0 ? StoreAccent(rawValue: accent).fill : .red) }
+    .swipeActions { change(stack).tint(stack.liked > 0 ? StoreAccent(rawValue: accent).color : .red) }
     .contextMenu {
       Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(library.draft(stack.loras)) }
       change(stack)

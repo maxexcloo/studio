@@ -75,7 +75,7 @@ final class FindCardView: NativeView, FindShowing {
     private func dress(_ button: UIButton, _ symbol: String, _ name: String, on: Bool = false) {
       let font = TileText.font(.subheadline, false)
       button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(font: font)), for: .normal)
-      button.tintColor = on ? .systemGreen : nil
+      button.tintColor = on ? .systemGreen : .secondaryLabel
       button.accessibilityLabel = name
       button.accessibilityTraits = on ? [.button, .selected] : .button
     }
@@ -90,7 +90,7 @@ final class FindCardView: NativeView, FindShowing {
     private func dress(_ button: NSButton, _ symbol: String, _ name: String, on: Bool = false) {
       button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
       button.symbolConfiguration = .init(textStyle: .body)
-      button.contentTintColor = on ? .systemGreen : .controlAccentColor
+      button.contentTintColor = on ? .systemGreen : .secondaryLabelColor
       button.setAccessibilityLabel(name)
       button.setAccessibilitySelected(on)
       button.toolTip = name

@@ -395,7 +395,7 @@ private struct Stamp: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(verdict.tint.opacity(0.85), in: .capsule)
+        .background(verdict.tint, in: .capsule)
         .padding(20)
     }
   }

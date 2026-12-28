@@ -187,7 +187,6 @@ private struct ReadMarks: View {
 private struct ChatListItem: View, Equatable {
   @Environment(ChatStore.self) private var store
   @Environment(\.chatsBeside) private var beside
-  @Environment(\.colorSchemeContrast) private var contrast
   let entry: ChatList.Entry
   let selected: Bool?
   let press: () -> Void
@@ -200,7 +199,7 @@ private struct ChatListItem: View, Equatable {
     let chat = entry.chat
     Button(action: press) { ChatListRow(chat: chat, unread: entry.unread, selected: selected) }
       .buttonStyle(.plain)
-      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(contrast == .increased ? 0.35 : 0.15)) : nil)
+      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.fill) : nil)
       .onAppear { store.list.reached(chat.id) }
       .contextMenu {
         if selected == nil {

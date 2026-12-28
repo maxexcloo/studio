@@ -74,7 +74,7 @@ private struct ChatSettingsForm: View {
       LabeledContent(title) {
         HStack {
           Text(text?.split(separator: "\n").first.map(String.init) ?? "None").lineLimit(1)
-          Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+          Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
         }
       }
       .contentShape(.rect)

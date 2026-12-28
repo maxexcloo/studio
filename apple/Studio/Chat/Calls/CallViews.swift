@@ -241,7 +241,7 @@ private struct CallLinks: View {
     if !offered.isEmpty {
       FlowLayout(spacing: 8) {
         ForEach(offered, id: \.0.id) { link, route in
-          Button(link.label) { router.open(route) }.buttonStyle(.bordered).buttonBorderShape(.capsule).lineLimit(1)
+          Button(link.label) { router.open(route) }.chip().lineLimit(1)
         }
       }
       .controlSize(.small)

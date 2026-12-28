@@ -39,7 +39,6 @@ struct TrailList: View {
 
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @Environment(\.colorSchemeContrast) private var contrast
   @AppStorage("iterate.sort") private var order = Order.active
   @AppStorage("iterate.pinned") private var pinned = false
   @AppStorage("iterate.videos") private var videos = false
@@ -114,7 +113,7 @@ struct TrailList: View {
         .hovers()
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: beside ? 12 : 16, bottom: 6, trailing: 12))
-        .listRowBackground(beside && selection == nil && trail.id == open ? AnyView(Rectangle().fill(.tint.opacity(contrast == .increased ? 0.35 : 0.14))) : nil)
+        .listRowBackground(beside && selection == nil && trail.id == open ? AnyView(Rectangle().fill(.fill)) : nil)
         .accessibilityAddTraits(beside && trail.id == open ? .isSelected : [])
         .swipeActions(edge: .leading) {
           if selection == nil, trail.first != nil { pin(trail).tint(.orange) }

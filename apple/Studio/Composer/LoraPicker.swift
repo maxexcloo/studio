@@ -186,10 +186,10 @@ struct LoraPicker: View {
       .accessibilityAddTraits(chosen ? .isSelected : [])
       if rates, replacing == nil {
         Button("Like \(lora.name)", systemImage: rating == true ? "hand.thumbsup.fill" : "hand.thumbsup") { session.library.rate(lora.id, true) }
-          .foregroundStyle(rating == true ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          .foregroundStyle(rating == true ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
           .accessibilityAddTraits(rating == true ? .isSelected : [])
         Button("Dislike \(lora.name)", systemImage: rating == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") { session.library.rate(lora.id, false) }
-          .foregroundStyle(rating == false ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          .foregroundStyle(rating == false ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
           .accessibilityAddTraits(rating == false ? .isSelected : [])
       }
     }

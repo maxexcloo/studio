@@ -276,8 +276,7 @@ private struct PromptSection: View {
             .help("Pin the Prompt in Recent")
         }
       }
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
+      .chip()
       .controlSize(.small)
     }
     .scrollIndicators(.hidden)
@@ -631,7 +630,6 @@ private struct ModelSection: View {
 
 /// Shapes drawn as they are, and how large.
 private struct SizePicker: View {
-  @Environment(\.colorSchemeContrast) private var contrast
   @Bindable var composer: Composer
   let model: MediaModel
   /// Asked for sides of its own, which are then typed.
@@ -731,8 +729,8 @@ private struct SizePicker: View {
       }
       .padding(.horizontal, 4)
       .frame(minWidth: 50, minHeight: 56)
-      .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-      .background(on ? AnyShapeStyle(.tint.opacity(contrast == .increased ? 0.35 : 0.15)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+      .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+      .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

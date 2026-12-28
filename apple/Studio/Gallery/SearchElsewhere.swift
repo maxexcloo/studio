@@ -32,8 +32,7 @@ struct SearchElsewhere: View {
           .padding(.vertical, 6)
         }
         .scrollIndicators(.hidden)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
+        .chip()
         .font(.subheadline)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)

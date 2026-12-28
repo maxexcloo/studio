@@ -64,12 +64,12 @@ struct TasteTag: View {
 
     func body(content: Content) -> some View {
       content
-        .font(tall ? .subheadline : .caption.weight(.medium))
+        .font(tall ? .subheadline : .caption.weight(prominent ? .semibold : .medium))
         .lineLimit(type.isAccessibilitySize ? 4 : 1)
-        .foregroundStyle(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        .foregroundStyle(prominent || tall ? .primary : .secondary)
         .padding(.horizontal, tall ? 12 : 8)
         .padding(.vertical, tall ? 7 : 3)
-        .background(prominent ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: type.isAccessibilitySize ? 16 : 100))
+        .background(.quaternary, in: .rect(cornerRadius: type.isAccessibilitySize ? 16 : 100))
     }
   }
 }
