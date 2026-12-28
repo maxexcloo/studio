@@ -261,30 +261,37 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		err = radiance.ReplyJSON(text, &reply)
 	}
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
-	if err != nil || !reply.valid() || projectImage && (reply.BriefScore < 1 || reply.BriefScore > 10) {
+	// A reply with marks but no brief score keeps its marks and is asked again for the score.
+	marked := err == nil && reply.valid()
+	reviewed := marked && projectImage && reply.BriefScore >= 1 && reply.BriefScore <= 10
+	tryAgain := func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,1,?2)
+			ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+1,due=?2+60000*(1<<attempts)`, mediaID, now.Add(time.Minute).UnixMilli())
+		return err
+	}
+	if !marked {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,1,?2)
-				ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+1,due=?2+60000*(1<<attempts)`, mediaID, now.Add(time.Minute).UnixMilli())
-			return err
-		})
+		err = s.Store.Write(ctx, tryAgain)
 	} else {
 		briefNote := radiance.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			if err := saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now); err != nil {
 				return err
 			}
-			if projectImage {
+			if reviewed {
 				_, err = tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note) VALUES (?,?,?,?)
 					ON CONFLICT(card_id,media_id) DO UPDATE SET ai_score=excluded.ai_score,ai_note=excluded.ai_note`,
 					cardID, mediaID, reply.BriefScore, briefNote)
 				return err
 			}
+			if projectImage {
+				return tryAgain(tx)
+			}
 			return nil
 		})
-		if err == nil && projectImage {
+		if err == nil && reviewed {
 			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: cardID, Reviewed: mediaID, AIScore: reply.BriefScore})
 			if reply.BriefScore <= missScore && s.proposals != nil {
 				s.proposals.signal(account)

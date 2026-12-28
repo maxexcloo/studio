@@ -328,9 +328,10 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	if err := s.qualityStep(ctx, a.ID); err != nil || visionCalls.Load() != 2 {
 		t.Fatalf("a scored picture was sent %d times: %v", visionCalls.Load(), err)
 	}
-	// One marked without a brief score gets one, retried as any unusable reply until it is set aside.
+	// A reply without a brief score still marks and captions the picture, and only the score is asked
+	// for again, three requests at most.
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE dream_members SET ai_score=NULL")
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality; UPDATE dream_members SET ai_score=NULL; UPDATE media SET caption='',described=''")
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -341,15 +342,30 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		if err := s.qualityStep(ctx, a.ID); err != nil {
 			t.Fatal(err)
 		}
-		var attempts int
+		var attempts, sharpness int
+		var delayed, unscored bool
+		var caption string
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "UPDATE dream_quality SET due=0 RETURNING attempts").Scan(&attempts)
+			if err := tx.QueryRowContext(ctx, `SELECT q.attempts,q.sharpness,q.due>q.scored_at,x.caption,(SELECT ai_score IS NULL FROM dream_members)
+				FROM dream_quality q JOIN media x ON x.id=q.media_id WHERE q.scored_at IS NOT NULL`).Scan(&attempts, &sharpness, &delayed, &caption, &unscored); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "UPDATE dream_quality SET due=0")
+			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if want := min(try+1, reviewAttempts); attempts != want || int(visionCalls.Load()) != 2+want {
-			t.Fatalf("after try %d without a brief score: %d attempts in %d calls", try+1, attempts, visionCalls.Load())
+		want := min(try+1, reviewAttempts)
+		if attempts != want || int(visionCalls.Load()) != 2+want || delayed != (try < reviewAttempts) || sharpness != 8 || caption == "" || !unscored {
+			t.Fatalf("after try %d without a brief score: %d attempts in %d calls, delayed %t, sharpness %d, caption %q, unscored %t",
+				try+1, attempts, visionCalls.Load(), delayed, sharpness, caption, unscored)
 		}
+	}
+	// Nor does a restart ask again.
+	restarted := newScheduler()
+	s.quality = &restarted
+	if err := s.qualityStartup(ctx); err != nil || len(restarted.waiting) != 0 {
+		t.Fatalf("a restart queued a picture out of tries: %v %v", restarted.waiting, err)
 	}
 	reply.Store(scored)
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
