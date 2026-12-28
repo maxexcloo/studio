@@ -70,7 +70,7 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, account store.Account)
 		return
 	}
 	png, err := a.Radiance.SubjectMask(r.Context(), a.DB, account, picture, item.MIME)
-	if errors.Is(err, radiance.ErrNoMaskModel) {
+	if errors.Is(err, radiance.ErrNoMaskModel) || errors.Is(err, radiance.ErrMaskModelGone) {
 		plugin.Problem(w, http.StatusNotFound, err.Error())
 		return
 	}

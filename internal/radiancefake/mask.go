@@ -9,19 +9,26 @@ import (
 	"net/http"
 )
 
-// MaskModel masks a picture's subject, like u2netp.
-const MaskModel = "fixture-u2netp"
+// MaskModel masks a picture's subject, like u2netp, and FineMaskModel, listed after it, like BEN2.
+const (
+	MaskModel     = "fixture-u2netp"
+	FineMaskModel = "fixture-ben2"
+)
 
-var maskCard = card{ID: MaskModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_mask": true}}
+var maskCards = []card{
+	{ID: MaskModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_mask": true}},
+	{ID: FineMaskModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_mask": true}},
+}
 
 // mask answers /v1/images/mask as Radiance does, with a grey mask the picture's size that marks
-// its middle half as the subject.
+// its middle as the subject: half of each side from MaskModel, three quarters from FineMaskModel.
 func mask(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		problem(w, http.StatusBadRequest, "expected a multipart form")
 		return
 	}
-	if r.FormValue("model") != MaskModel {
+	margin := map[string]int{MaskModel: 4, FineMaskModel: 8}[r.FormValue("model")]
+	if margin == 0 {
 		problem(w, http.StatusNotFound, "no such mask model")
 		return
 	}
@@ -41,8 +48,8 @@ func mask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := image.NewGray(image.Rect(0, 0, source.Width, source.Height))
-	for y := source.Height / 4; y < source.Height*3/4; y++ {
-		for x := source.Width / 4; x < source.Width*3/4; x++ {
+	for y := source.Height / margin; y < source.Height-source.Height/margin; y++ {
+		for x := source.Width / margin; x < source.Width-source.Width/margin; x++ {
 			out.SetGray(x, y, color.Gray{Y: 255})
 		}
 	}

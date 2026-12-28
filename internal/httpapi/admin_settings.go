@@ -167,22 +167,25 @@ func (a API) listSettings(ctx context.Context, account store.Account, stored map
 	if a.Agent != nil {
 		folders, _ = a.Agent.Folders(ctx)
 	}
-	// Unset, the While You're Here model is a text model open on Radiance; with none open, or
-	// Radiance slow to say, it is left to the work at hand.
-	resident := sync.OnceValue(func() string {
+	// Radiance's models, none while it is slow to say.
+	models := sync.OnceValue(func() []radiance.Model {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		models, _ := a.Radiance.Catalogue(ctx, a.DB, account)
-		id, _ := radiance.ResidentChat(models, "")
-		return id
+		return models
 	})
 	// What a setting comes to: its own value, else what Studio picks while it has none.
 	comes := func(key string) string {
 		if text, _ := values[key].Value.(string); text != "" {
 			return text
 		}
-		if key == "assistant.model" {
-			return resident()
+		switch key {
+		case "assistant.model":
+			// A text model open on Radiance; with none open it is left to the work at hand.
+			id, _ := radiance.ResidentChat(models(), "")
+			return id
+		case "models.mask":
+			return radiance.DefaultMaskModel(models())
 		}
 		return ""
 	}

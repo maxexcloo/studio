@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,12 +13,19 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue"
+	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -172,6 +180,75 @@ func TestMaskModelMasksAPicturesSubject(t *testing.T) {
 	}
 	if y, _, _, _ := mask.At(32, 24).RGBA(); y == 0 {
 		t.Fatal("the subject is not masked")
+	}
+}
+
+func TestTheChosenMaskModelMasks(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	client, everyone := radianceapi.New(upstream.URL, ""), store.Account{Access: store.Access{AllModels: true}}
+	var picture bytes.Buffer
+	if err := pngcodec.Encode(&picture, image.NewGray(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	// FineMaskModel masks nearer the picture's edge than MaskModel, the first listed.
+	for _, c := range []struct {
+		model string
+		edge  bool
+	}{{"", false}, {radiancefake.FineMaskModel, true}, {radiancefake.MaskModel, false}, {"", false}} {
+		client.SetMaskModel(c.model)
+		reply, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mask, err := pngcodec.Decode(bytes.NewReader(reply))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if y, _, _, _ := mask.At(10, 32).RGBA(); (y != 0) != c.edge {
+			t.Errorf("with %q chosen, the other model made the mask", c.model)
+		}
+	}
+	for _, model := range []string{"uninstalled", radiancefake.ImageModel} {
+		client.SetMaskModel(model)
+		if _, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png"); !errors.Is(err, radianceapi.ErrMaskModelGone) {
+			t.Errorf("%s isn't a mask model here, and another stood in: %v", model, err)
+		}
+	}
+
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Radiance: client, Settings: &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil),
+		Apply: func(c config.Config) { client.SetMaskModel(c.Models.Mask) }}}
+	server := httptest.NewServer(api.Handler())
+	defer server.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
+	setting := func(method, path, body string) appSetting {
+		t.Helper()
+		got := apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, method, path, body, nil, 200))
+		return got[slices.IndexFunc(got, func(s appSetting) bool { return s.Key == "models.mask" })]
+	}
+	if s := setting("GET", "/api/admin/settings", ""); s.Options != "models:mask" || s.Effective != radiancefake.MaskModel {
+		t.Fatalf("unset, the setting should show the model used: %+v", s)
+	}
+	if s := setting("PUT", "/api/admin/settings/models.mask", `{"value":"`+radiancefake.FineMaskModel+`"}`); s.Value != radiancefake.FineMaskModel || s.Restart {
+		t.Fatalf("a chosen mask model should apply at once: %+v", s)
+	}
+	if _, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png"); err != nil {
+		t.Fatal(err)
 	}
 }
 

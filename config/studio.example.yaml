@@ -96,6 +96,8 @@
 #   vision: vision-chat
 #   # Finds Similar items, searches the gallery by meaning and teaches Taste. (app)
 #   embedding: embedding-model
+#   # Selects a picture's subject for Paint Mask. (app)
+#   mask: mask-model
 
 # # How Studio treats generations that fail.
 # generation:

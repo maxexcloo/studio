@@ -68,6 +68,8 @@ type Client struct {
 	FleetTTL time.Duration
 
 	mu sync.Mutex
+	// maskModel is the mask model chosen, models.mask; empty while none is.
+	maskModel string
 	// basis is LoRAFits' latest read of Radiance's build and cards.
 	basis fitBasis
 	// modelsCache keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.

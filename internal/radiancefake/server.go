@@ -200,7 +200,7 @@ var models = []card{
 var opened = time.Now().Unix()
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
-	cards := slices.Concat(models, restorationCards, audioCards, []card{maskCard})
+	cards := slices.Concat(models, restorationCards, audioCards, maskCards)
 	for i := range cards {
 		if cards[i].ID == ChatModel && chatLoad != nil {
 			cards[i].State = chatLoad.current()

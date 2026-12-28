@@ -117,6 +117,7 @@ type Agent struct {
 type Models struct {
 	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions, describes imports and reviews Dream." example:"vision-chat" app:"true"`
 	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Finds Similar items, searches the gallery by meaning and teaches Taste." example:"embedding-model" app:"true"`
+	Mask      string `yaml:"mask" options:"models:mask" unset:"First Listed" doc:"Selects a picture's subject for Paint Mask." example:"mask-model" app:"true" live:"true"`
 }
 
 type Generation struct {
