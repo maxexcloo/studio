@@ -57,7 +57,7 @@ func (s *service) remake(ctx context.Context, account, id int64, model, fault st
 		if fault = strings.TrimSpace(fault); fault != "" && !strings.EqualFold(fault, "none") {
 			change += " The last picture went wrong here: " + fault
 		}
-		if prompt, _, err = s.changedWithLoRAs(ctx, a, writing{kind: "image", model: model, mode: "remake", change: change, source: c.prompt,
+		if prompt, err = s.changed(ctx, a, writing{kind: "image", model: model, mode: "remake", change: change, source: c.prompt,
 			excluded: lean.steering.Phrases()}); err != nil {
 			return nil
 		}

@@ -318,7 +318,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 						}
 					} else if c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
+						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, draft.loras); err != nil {
 							return err
 						}
 					}
@@ -367,7 +367,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				} else if c.Prompt != "" {
 					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
-						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
+						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, draft.loras); err != nil {
 							return err
 						}
 					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {

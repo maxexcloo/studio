@@ -618,17 +618,13 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	case "revisit":
 		carried = "The model makes a new image from your prompt, so what the change replaces need not stay."
 	}
-	shape := `{"prompt": "<the prompt>"}`
-	if len(w.offered) > 0 {
-		shape = `{"prompt": "<the prompt>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
-	}
 	system := prompts.Lines(
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"), prompts.Content(w.explicit),
-		prompts.AmericanEnglish, prompts.JSON(shape), guide,
+		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
-	var loaded, offered []string
+	var loaded []string
 	for _, id := range w.loras {
 		if info := w.about[id]; info != "" {
 			loaded = append(loaded, id+" ("+info+")")
@@ -636,46 +632,25 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 			loaded = append(loaded, id)
 		}
 	}
-	for _, l := range w.offered {
-		if info := w.about[l.Name]; info != "" {
-			offered = append(offered, l.Name+" ("+info+")")
-		} else {
-			offered = append(offered, l.Name)
-		}
-	}
-	var extra []string
-	if block := prompts.LoRASelection(loaded, offered, "changes"); block != "" {
-		extra = append(extra, block)
-	}
-	userParts := append([]string{"Change: " + radiance.Line(w.change, 2000), "Prompt: " + w.source, prompts.Never(w.excluded)}, extra...)
-	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompts.Lines(userParts...)}}
+	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(loaded, nil, "changes"))
+	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
 // writeChange replaces a change card's template with its source prompt as the writer changes it; a
 // card it can't write isn't made.
 func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w writing) error {
-	prompt, stack, err := s.changedWithLoRAs(ctx, a, w)
-	if err != nil {
-		return err
+	prompt, err := s.changed(ctx, a, w)
+	if err == nil {
+		c.Prompt = prompt
 	}
-	c.Prompt = prompt
-	if len(stack) > 0 {
-		var in inputs
-		_ = json.Unmarshal(c.Inputs, &in)
-		if in.Params == nil {
-			in.Params = map[string]any{}
-		}
-		in.Params["loras"] = stack
-		*c = withInputs(*c, in)
-	}
-	return nil
+	return err
 }
 
 // writeWording gives a wording comparison's New Wording side its base's prompt as the writer
 // rewords it.
 func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w writing) error {
 	var in inputs
-	prompt, _, err := s.changedWithLoRAs(ctx, a, w)
+	prompt, err := s.changed(ctx, a, w)
 	if err = cmp.Or(err, json.Unmarshal(c.Inputs, &in)); err != nil {
 		return err
 	}
@@ -699,7 +674,7 @@ func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w w
 	}
 	for i, shot := range w.shots {
 		w.change = shot
-		prompt, _, err := s.changedWithLoRAs(ctx, a, w)
+		prompt, err := s.changed(ctx, a, w)
 		if err != nil {
 			return err
 		}
@@ -709,30 +684,26 @@ func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w w
 	return nil
 }
 
-// changedWithLoRAs applies w's change and, when w.offered is non-empty, returns any non-conflicting
-// offered LoRAs the writer chose.
-func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora, error) {
+// changed is w's source prompt as the writer applies its change.
+func (s *service) changed(ctx context.Context, a store.Account, w writing) (string, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return "", nil, radiance.ErrNoModel
+		return "", radiance.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		slog.Warn("Dream's writer could not read Radiance's models", "error", err)
-		return "", nil, err
+		return "", err
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
-	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
+	if ids := w.loras; len(ids) > 0 {
 		w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, ids, w.about)
 	}
-	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct {
-		Prompt string
-		LoRAs  []string
-	}) string {
+	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -750,16 +721,9 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's writer failed", "error", err)
 		}
-		return "", nil, err
+		return "", err
 	}
-	var stack []lora
-	for _, name := range written.LoRAs {
-		i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(name) })
-		if i >= 0 && len(stack) < 2 && w.known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
-			stack = append(stack, w.offered[i])
-		}
-	}
-	return trimPrompt(written.Prompt), stack, nil
+	return trimPrompt(written.Prompt), nil
 }
 
 // adaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
