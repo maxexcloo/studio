@@ -66,6 +66,8 @@ type stream struct {
 	w    http.ResponseWriter
 	r    *http.Request
 	done bool
+	// whole leaves sending the pieces in one go to the reply, rather than sending each as it comes.
+	whole bool
 }
 
 func (s *stream) chunk(delta map[string]any, finish string) {
@@ -75,7 +77,38 @@ func (s *stream) chunk(delta map[string]any, finish string) {
 	}
 	data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": reason}}})
 	fmt.Fprintf(s.w, "data: %s\n\n", data)
-	s.w.(http.Flusher).Flush()
+	if !s.whole {
+		s.w.(http.Flusher).Flush()
+	}
+}
+
+// held waits for the test to let the reply go on, and reports whether its request is still open.
+func (s *stream) held(until <-chan struct{}) bool {
+	select {
+	case <-until:
+		return true
+	case <-s.r.Context().Done():
+		return false
+	}
+}
+
+// tell gives the test something its model heard, unless nobody waits for it and the request ends.
+func tell[T any](s *stream, heard chan<- T, what T) {
+	select {
+	case heard <- what:
+	case <-s.r.Context().Done():
+	}
+}
+
+// hears waits for what the model heard as long as until does.
+func hears[T any](t *testing.T, heard <-chan T) (what T) {
+	t.Helper()
+	select {
+	case what = <-heard:
+	case <-time.After(time.Minute):
+		t.Fatal("waited for the model to be asked again")
+	}
+	return what
 }
 
 // text says something and ends the reply.
@@ -517,7 +550,7 @@ func TestChatStopsABatchPartway(t *testing.T) {
 				},
 				reply: func(round int, messages []said, st *stream) {
 					if round > 0 {
-						heard <- lastResult(messages)
+						tell(st, heard, lastResult(messages))
 						st.text("One is queued.")
 						return
 					}
@@ -529,7 +562,7 @@ func TestChatStopsABatchPartway(t *testing.T) {
 			path := ask(t, f)
 			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
 			end(t, f, path)
-			got := <-heard
+			got := hears(t, heard)
 			settled(t, f, path)
 			if jobs := jobsOf(t, f); len(jobs) != 1 || !strings.Contains(got, jobs[0].Prompt) || !strings.Contains(got, "1 of its 4 prompts queued") {
 				t.Fatalf("the model heard %s with %+v queued", got, jobs)
@@ -559,11 +592,11 @@ func TestChatNeverQueuesAPromptTwiceAfterARestart(t *testing.T) {
 				st.call("one", generateArgs(map[string]any{"prompt": "People at work", "scenes": 3}))
 				st.end()
 			case 1:
-				heard <- lastResult(messages)
+				tell(st, heard, lastResult(messages))
 				st.call("two", generateArgs(map[string]any{"prompts": pictures[:3], "repeat": true}))
 				st.end()
 			default:
-				heard <- lastResult(messages)
+				tell(st, heard, lastResult(messages))
 				st.text("Queued.")
 			}
 		},
@@ -574,10 +607,10 @@ func TestChatNeverQueuesAPromptTwiceAfterARestart(t *testing.T) {
 	until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
 	f.Stop()
 	f = batchStudio(t, dir, url)
-	if got := <-heard; !strings.Contains(got, "1 of its 3 prompts queued") || !strings.Contains(got, pictures[0]) {
+	if got := hears(t, heard); !strings.Contains(got, "1 of its 3 prompts queued") || !strings.Contains(got, pictures[0]) {
 		t.Fatalf("the resumed model heard %s", got)
 	}
-	if got := <-heard; !strings.Contains(got, "already queued") {
+	if got := hears(t, heard); !strings.Contains(got, "already queued") {
 		t.Fatalf("a prompt given again was answered %s", got)
 	}
 	if got := settled(t, f, path); got.Conversation.Status != "idle" {
@@ -613,9 +646,7 @@ func TestChatQueuesPromptsAsTheyStream(t *testing.T) {
 		}
 		st.chunk(map[string]any{"content": "Here goes."}, "")
 		st.call("one", opening(`"count":1,`, 3), quoted(pictures[0]), ","+quoted(pictures[1])[:12])
-		select {
-		case <-next:
-		case <-st.r.Context().Done():
+		if !st.held(next) {
 			return
 		}
 		st.more(quoted(pictures[1])[12:] + "," + quoted(pictures[2]) + "]}")
@@ -663,12 +694,14 @@ func TestChatQueuesNothingEarlyWithoutItsSettings(t *testing.T) {
 			next, heard := make(chan struct{}), make(chan string, 1)
 			s := &script{reply: func(round int, messages []said, st *stream) {
 				if round > 0 {
-					heard <- lastResult(messages)
+					tell(st, heard, lastResult(messages))
 					st.text("Done.")
 					return
 				}
 				st.call("one", test.before, quoted(pictures[0])+",")
-				<-next
+				if !st.held(next) {
+					return
+				}
 				st.more(quoted(pictures[1]) + test.after)
 				st.end()
 			}}
@@ -680,7 +713,7 @@ func TestChatQueuesNothingEarlyWithoutItsSettings(t *testing.T) {
 				t.Errorf("queued early: %+v", jobs)
 			}
 			close(next)
-			if got := <-heard; !strings.Contains(got, test.heard) {
+			if got := hears(t, heard); !strings.Contains(got, test.heard) {
 				t.Errorf("the model heard %s", got)
 			}
 			settled(t, f, path)
@@ -706,12 +739,14 @@ func TestChatHearsOfSettingsAfterItsPrompts(t *testing.T) {
 			next, heard := make(chan struct{}), make(chan string, 1)
 			s := &script{reply: func(round int, messages []said, st *stream) {
 				if round > 0 {
-					heard <- lastResult(messages)
+					tell(st, heard, lastResult(messages))
 					st.text("Done.")
 					return
 				}
 				st.call("one", opening("", 2), quoted(pictures[0])+",", quoted(pictures[1]))
-				<-next
+				if !st.held(next) {
+					return
+				}
 				st.more(test.after)
 				st.end()
 			}}
@@ -719,7 +754,7 @@ func TestChatHearsOfSettingsAfterItsPrompts(t *testing.T) {
 			path := ask(t, f)
 			until(t, "both pictures to queue", func() bool { return len(jobsOf(t, f)) == 2 })
 			close(next)
-			if got := <-heard; !strings.Contains(got, test.heard) {
+			if got := hears(t, heard); !strings.Contains(got, test.heard) {
 				t.Errorf("the model heard %s", got)
 			}
 			settled(t, f, path)
@@ -738,13 +773,13 @@ func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 	}
 	for name, test := range map[string]struct {
 		// act cuts the first reply short in place of its connection dropping.
-		act func(f *apitest.Fixture, dir, url string)
+		act func(t *testing.T, f *apitest.Fixture, dir, url string)
 		// leaves ends it as Radiance does for a model that makes way for another.
 		leaves bool
 	}{
 		"dropped":  {},
 		"made way": {leaves: true},
-		"restarted": {act: func(f *apitest.Fixture, dir, url string) {
+		"restarted": {act: func(t *testing.T, f *apitest.Fixture, dir, url string) {
 			f.Stop()
 			*f = batchStudio(t, dir, url)
 		}},
@@ -756,18 +791,14 @@ func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 				switch round {
 				case 0:
 					st.call("one", opening("", 3), quoted(pictures[0])+",", quoted(pictures[1])[:9])
-					select {
-					case <-cut:
-						if test.leaves {
-							st.leave()
-						}
-					case <-st.r.Context().Done():
+					if st.held(cut) && test.leaves {
+						st.leave()
 					}
 				case 1:
-					heard <- lastResult(messages)
+					tell(st, heard, lastResult(messages))
 					again("two", st)
 				default:
-					heard <- lastResult(messages)
+					tell(st, heard, lastResult(messages))
 					st.text("Queued.")
 				}
 			}}
@@ -776,14 +807,14 @@ func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 			path := ask(t, f)
 			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
 			if test.act != nil {
-				test.act(&f, dir, url)
+				test.act(t, &f, dir, url)
 			} else {
 				close(cut)
 			}
-			if got := <-heard; !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
+			if got := hears(t, heard); !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
 				t.Fatalf("the model heard %s", got)
 			}
-			if got := <-heard; !strings.Contains(got, "already queued") {
+			if got := hears(t, heard); !strings.Contains(got, "already queued") {
 				t.Fatalf("a prompt given again was answered %s", got)
 			}
 			if got := settled(t, f, path); got.Conversation.Status != "idle" {
@@ -808,7 +839,7 @@ func TestChatStopsAStreamedBatchPartway(t *testing.T) {
 			heard := make(chan []said, 4)
 			s := &script{reply: func(round int, messages []said, st *stream) {
 				if round > 0 {
-					heard <- messages
+					tell(st, heard, messages)
 					st.text("One is queued.")
 					return
 				}
@@ -824,7 +855,7 @@ func TestChatStopsAStreamedBatchPartway(t *testing.T) {
 				send = `{"content":"What is queued?"}`
 			}
 			apitest.Request(t, f, "POST", path+"/messages", send, nil, 202).Body.Close()
-			got := <-heard
+			got := hears(t, heard)
 			settled(t, f, path)
 			if result := lastResult(got); !strings.Contains(result, "1 of its prompts queued") || strings.Contains(result, "sent a message") != (name == "steer") {
 				t.Errorf("the model heard %s", result)
@@ -848,26 +879,44 @@ func (c cloudChat) Configure(plugin.Services, map[string]any) (plugin.Contributi
 }
 
 // A gateway that sends a request again after some of its reply has streamed, as one does without a
-// setting the model refuses, gets no second batch from the same words.
+// setting the model refuses, gets no second batch from the same words, however much of the new reply arrives at once.
 func TestChatQueuesNothingFromAReplySentAgain(t *testing.T) {
 	t.Parallel()
-	for name, id := range map[string]string{"same call": "one", "another call": "other"} {
+	for name, test := range map[string]struct {
+		id string
+		// piece sends the call's arguments with its ID, in one piece.
+		piece bool
+	}{
+		"same call":              {id: "one"},
+		"same call in one piece": {id: "one", piece: true},
+		"another call":           {id: "other"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			queued, heard := make(chan struct{}), make(chan string, 1)
-			whole := func(id string, st *stream) {
-				st.call(id, opening("", 3), quoted(pictures[3])+",", quoted(pictures[4])+",", quoted(pictures[5])+"]}")
-				st.end()
-			}
 			s := &script{reply: func(round int, messages []said, st *stream) {
 				switch round {
 				case 0:
 					st.call("one", opening("", 3), quoted(pictures[0])+",")
-					<-queued
+					st.held(queued)
 				case 1:
-					whole(id, st)
+					st.whole = true
+					pieces := []string{opening("", 3), quoted(pictures[3]) + ",", quoted(pictures[4]) + ",", quoted(pictures[5]) + "]}"}
+					if test.piece {
+						st.chunk(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": test.id, "type": "function",
+							"function": map[string]string{"name": "generate", "arguments": strings.Join(pieces, "")}}}}, "")
+					} else {
+						st.call(test.id, pieces...)
+					}
+					// Studio ends the reply on seeing it start again, so it has as long to queue more of it here.
+					st.w.(http.Flusher).Flush()
+					select {
+					case <-st.r.Context().Done():
+					case <-time.After(300 * time.Millisecond):
+					}
+					st.end()
 				default:
-					heard <- lastResult(messages)
+					tell(st, heard, lastResult(messages))
 					st.text("One is queued.")
 				}
 			}}
@@ -895,7 +944,7 @@ func TestChatQueuesNothingFromAReplySentAgain(t *testing.T) {
 			apitest.Request(t, f, "POST", path+"/messages", `{"content":"Pictures of people at work"}`, nil, 202).Body.Close()
 			until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
 			close(queued)
-			if got := <-heard; !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
+			if got := hears(t, heard); !strings.Contains(got, "1 of its prompts queued") || !strings.Contains(got, pictures[0]) {
 				t.Errorf("the model heard %s", got)
 			}
 			settled(t, f, path)
