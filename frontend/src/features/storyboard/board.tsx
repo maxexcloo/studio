@@ -9,9 +9,10 @@ import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
 import { hasPlugin, patchCached, useMe } from "../../queries/settings";
-import { useMakeStills, useOrderShots, useWriteShots } from "../../queries/storyboard";
+import { useOrderShots, useWriteShots } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
@@ -24,26 +25,33 @@ import { useOpenViewer } from "../viewer/link";
 import { StoryboardForm, type StoryboardDraft } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem, useShotItems } from "./menu";
+import { Next } from "./next";
 import { ShotForm } from "./shot-form";
 import { Still } from "./still";
-import { approvedOf, making, nextStep, unseen } from "./stills";
+import { approvedOf, filmed, filming, making, nextStep, unseen } from "./stills";
 import { WriteShots } from "./write";
 
 const names = (people: { name: string }[] | null) => (people ?? []).map((c) => c.name).join(", ");
 
-/** Where a shot's still stands, for its row. */
-const standing = (s: StoryboardShot) =>
-  making(s)
-    ? "Making"
-    : s.approved
-      ? "Approved"
-      : s.job?.status === "failed"
-        ? "Failed"
-        : s.stale && "Out of Date";
+/** The work that failed on a shot's still, or on its clip once it has gone on to one. */
+const failure = (s: StoryboardShot) => {
+  const job = filmed(s) ? s.clipJob : s.job;
+  return job?.status === "failed" ? job : undefined;
+};
+/** The clip a shot shows: none while its still is being chosen again. */
+const shownClip = (s: StoryboardShot) => (s.approved ? s.clip : undefined);
+/** Where a shot's still stands, then its clip once it has gone on to one, for its row. */
+const standing = (s: StoryboardShot) => {
+  if (making(s) || filming(s)) return "Making";
+  if (failure(s)) return "Failed";
+  if (filmed(s)) return s.clipStale ? "Clip Out of Date" : s.clip && "Clip Ready";
+  return s.approved ? "Approved" : s.stale && "Out of Date";
+};
 
 /**
  * One storyboard: its brief and its shots in playing order, to write, edit and rearrange, then a
- * still of each to make and approve. One filled button is what it needs next.
+ * still of each to make and approve and the video made from them. One filled button is what it needs
+ * next.
  */
 export function Board(props: { storyboard: StoryboardStoryboard; back: () => void }) {
   const me = useMe();
@@ -53,7 +61,6 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const deleteItem = useDeleteItem();
   const write = useWriteShots();
   const move = useOrderShots();
-  const make = useMakeStills();
   const b = () => props.storyboard;
   const shots = () => b().shots ?? [];
   const seconds = () => shots().reduce((sum, s) => sum + s.seconds, 0);
@@ -64,7 +71,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const writing = () => write.isPending || b().writing;
   const writes = () => hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant;
 
-  const step = () => nextStep(shots());
+  const step = () => nextStep(b());
   const pictured = () => shots().some((s) => s.still || s.job);
   const summary = () => {
     return [lengthOf(shots().length, seconds()), pictured() && approvedOf(shots())]
@@ -96,13 +103,20 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   };
 
   const review = () => navigate(`/storyboard/${b().id}/review`);
-  const stills = () => shots().flatMap((s) => s.still?.id ?? []);
+  /** Opens a shot's clip once it has one, else its still, among the other shots'. */
+  const look = (s: StoryboardShot) => {
+    const clip = shownClip(s);
+    openViewer(
+      clip ? { id: clip.id, kind: "video" } : { id: s.still!.id, kind: "image" },
+      shots().flatMap((each) => (clip ? shownClip(each) : each.still)?.id ?? []),
+    );
+  };
   const items = (): MenuItem[] => [
     {
       label: "Edit",
       icon: <Icon of={Pencil} />,
       onSelect: () => {
-        const { id, title, brief, characters, aspect, imageModel } = b();
+        const { id, title, brief, characters, aspect, imageModel, videoModel } = b();
         setDraft({
           id,
           title,
@@ -110,6 +124,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
           characters: (characters ?? []).map((c) => c.id),
           aspect,
           imageModel,
+          videoModel,
           stills: pictured(),
         });
       },
@@ -175,7 +190,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
                   <Icon of={Plus} />
                   New Shot
                 </Button>
-                <Show when={!writing() && step() === "make" && shots().some(unseen)}>
+                <Show when={!writing() && step() === "stills" && shots().some(unseen)}>
                   <Button variant="secondary" title="Approve or redo each still" onClick={review}>
                     Review
                   </Button>
@@ -187,20 +202,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
                 when={!shots().length && writes()}
                 fallback={
                   <Show when={!writing()}>
-                    <Show when={step() === "make" || step() === "wait"}>
-                      <Button
-                        title="Make a still for each shot without one"
-                        pending={make.isPending || step() === "wait"}
-                        onClick={() => void make.mutate({ id: b().id }).catch(noop)}
-                      >
-                        Make Stills
-                      </Button>
-                    </Show>
-                    <Show when={step() === "review"}>
-                      <Button title="Approve or redo each still" onClick={review}>
-                        Review
-                      </Button>
-                    </Show>
+                    <Next storyboard={b()} onReview={review} />
                   </Show>
                 }
               >
@@ -218,6 +220,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
               </Show>
             }
           />
+          <Show when={b().videoError}>{(e) => <ErrorMessage>{e()}</ErrorMessage>}</Show>
           <Show when={!writing()} fallback={<LoadingState label="Writing Shots" />}>
             <Show when={rows().length} fallback={<Empty>No Shots</Empty>}>
               <div
@@ -241,7 +244,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
                         onDown: () => swap(i(), i() + 1),
                       }}
                       onEdit={() => setEditing({ shot: s() })}
-                      onStill={() => openViewer({ id: s().still!.id, kind: "image" }, stills())}
+                      onLook={() => look(s())}
                     />
                   )}
                 </For>
@@ -264,7 +267,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   );
 }
 
-/** A shot: its still, which opens in the viewer, then its words, which open its form. */
+/** A shot: its still, which opens it or its clip in the viewer, then its words, which open its form. */
 function Row(props: {
   storyboard: StoryboardStoryboard;
   shot: StoryboardShot;
@@ -274,13 +277,12 @@ function Row(props: {
   drag: Drag;
   move: MoveActions;
   onEdit: () => void;
-  onStill: () => void;
+  onLook: () => void;
 }) {
   const shotItems = useShotItems();
   const s = () => props.shot;
   const still = "relative my-2 w-16 shrink-0 overflow-hidden rounded-sm bg-shade md:w-24";
   const shape = () => ({ "aspect-ratio": Math.max(1, ratio(props.storyboard.aspect)) });
-  const failed = () => s().job?.status === "failed" && s().job!.error;
   return (
     <div role="listitem" data-order={props.number - 1} class="flex items-center gap-3">
       <span class="w-4 shrink-0 text-sm text-muted tabular-nums">{props.number}</span>
@@ -295,9 +297,9 @@ function Row(props: {
         >
           <button
             type="button"
-            aria-label={`Open Still ${props.number}`}
-            title="Open Still"
-            onClick={() => props.onStill()}
+            aria-label={`Open ${shownClip(s()) ? "Clip" : "Still"} ${props.number}`}
+            title={shownClip(s()) ? "Open Clip" : "Open Still"}
+            onClick={() => props.onLook()}
             class={[still, "cursor-pointer outline-none focus-visible:status-focused"]}
             style={shape()}
           >
@@ -310,7 +312,7 @@ function Row(props: {
           name={s().prompt}
           flags={[standing(s())]}
           meta={
-            failed() ||
+            failure(s())?.error ||
             [duration(s().seconds), s().camera, names(s().characters)].filter(Boolean).join(" · ")
           }
           onOpen={props.onEdit}

@@ -23,6 +23,7 @@ export type StoryboardDraft = {
   characters?: number[];
   aspect?: string;
   imageModel?: string;
+  videoModel?: string;
   /** Whether it has stills, which a new aspect puts out of date. */
   stills?: boolean;
 };
@@ -32,9 +33,10 @@ const blank = {
   characters: [] as number[],
   aspect: "16:9",
   imageModel: "",
+  videoModel: "",
 };
 
-/** New Storyboard and Edit Storyboard: its title, the story its shots tell and who it is about and how its stills look. */
+/** New Storyboard and Edit Storyboard: its title, the story its shots tell and who it is about and how it looks. */
 export function StoryboardForm(props: {
   /** Opens the form; undefined closes it. */
   from?: StoryboardDraft;
@@ -51,9 +53,9 @@ export function StoryboardForm(props: {
     props.onClose();
   };
   const submit = () => {
-    const { title, brief, characters, aspect, imageModel } = form();
+    const { title, brief, characters, aspect, imageModel, videoModel } = form();
     void save
-      .mutate({ id: id(), input: { title, brief, characters, aspect, imageModel } })
+      .mutate({ id: id(), input: { title, brief, characters, aspect, imageModel, videoModel } })
       .then((b) => {
         close();
         props.onSaved?.(b);
@@ -114,6 +116,15 @@ export function StoryboardForm(props: {
             value={form().imageModel || undefined}
             unset="Automatic"
             onChange={(id) => set({ imageModel: id ?? "" })}
+          />
+        </Labelled>
+        <Labelled label="Video Model">
+          <ModelSelect
+            label="Video Model"
+            models={models.list("video")}
+            value={form().videoModel || undefined}
+            unset="Automatic"
+            onChange={(id) => set({ videoModel: id ?? "" })}
           />
         </Labelled>
         <Show when={save.error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>

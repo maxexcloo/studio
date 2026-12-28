@@ -92,6 +92,17 @@ export const useMakeStills = () =>
       }),
     onSuccess: keep,
   }));
+/** Makes a new clip for each of `shots`, or for every shot lacking one, then joins them all in order. */
+export const useMakeVideo = () =>
+  useMutation(() => ({
+    scope,
+    mutationFn: ({ id, shots }: { id: number; shots?: number[] }) =>
+      api.request("POST /api/plugins/storyboard/storyboards/{id}/video", {
+        params: param(id),
+        body: { shots },
+      }),
+    onSuccess: keep,
+  }));
 /** Approves stills as shots' own, or withdraws that. */
 export const useApproveStills = () =>
   useMutation(() => ({

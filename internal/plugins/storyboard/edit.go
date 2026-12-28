@@ -37,6 +37,8 @@ func (s *service) save(ctx context.Context, a store.Account, id int64, apply fun
 	if err != nil {
 		return storyboard{}, plugin.Missing(err, notFound)
 	}
+	// A shot moved or deleted may leave every clip made, with the video waiting only to be joined.
+	s.wake()
 	s.changed(a.ID, id)
 	return s.detail(ctx, a, named{id})
 }
@@ -50,6 +52,8 @@ type createForm struct {
 	Aspect string `json:"aspect,omitempty"`
 	// ImageModel makes its stills, empty for the account's default.
 	ImageModel string `json:"imageModel,omitempty"`
+	// VideoModel makes its clips, empty for the account's default.
+	VideoModel string `json:"videoModel,omitempty"`
 }
 
 func (s *service) create(ctx context.Context, a store.Account, in createForm) (storyboard, error) {
@@ -61,14 +65,14 @@ func (s *service) create(ctx context.Context, a store.Account, in createForm) (s
 		return storyboard{}, err
 	}
 	aspect := cmp.Or(in.Aspect, aspects[0])
-	if err := pictured(aspect, in.ImageModel); err != nil {
+	if err := pictured(aspect, in.ImageModel, in.VideoModel); err != nil {
 		return storyboard{}, err
 	}
 	var id int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
-		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboards(account_id,title,brief,aspect,image_model,created_at,updated_at) VALUES (?,?,?,?,?,?,?) RETURNING id",
-			a.ID, title, brief, aspect, in.ImageModel, now, now).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO storyboards(account_id,title,brief,aspect,image_model,video_model,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+			a.ID, title, brief, aspect, in.ImageModel, in.VideoModel, now, now).Scan(&id); err != nil {
 			return err
 		}
 		if err := setCast(ctx, tx, a.ID, id, in.Characters); err != nil {
@@ -90,6 +94,7 @@ type editForm struct {
 	Characters *[]int64 `json:"characters,omitempty"`
 	Aspect     *string  `json:"aspect,omitempty"`
 	ImageModel *string  `json:"imageModel,omitempty"`
+	VideoModel *string  `json:"videoModel,omitempty"`
 }
 
 func (s *service) edit(ctx context.Context, a store.Account, in editForm) (storyboard, error) {
@@ -115,9 +120,9 @@ func (s *service) edit(ctx context.Context, a store.Account, in editForm) (story
 				return err
 			}
 		}
-		if in.Aspect != nil || in.ImageModel != nil {
-			var aspect, model string
-			if err := tx.QueryRowContext(ctx, "SELECT aspect,image_model FROM storyboards WHERE id=?", in.ID).Scan(&aspect, &model); err != nil {
+		if in.Aspect != nil || in.ImageModel != nil || in.VideoModel != nil {
+			var aspect, image, video string
+			if err := tx.QueryRowContext(ctx, "SELECT aspect,image_model,video_model FROM storyboards WHERE id=?", in.ID).Scan(&aspect, &image, &video); err != nil {
 				return err
 			}
 			was := aspect
@@ -125,17 +130,20 @@ func (s *service) edit(ctx context.Context, a store.Account, in editForm) (story
 				aspect = *in.Aspect
 			}
 			if in.ImageModel != nil {
-				model = *in.ImageModel
+				image = *in.ImageModel
 			}
-			if err := pictured(aspect, model); err != nil {
+			if in.VideoModel != nil {
+				video = *in.VideoModel
+			}
+			if err := pictured(aspect, image, video); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE storyboards SET aspect=?,image_model=? WHERE id=?", aspect, model, in.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE storyboards SET aspect=?,image_model=?,video_model=? WHERE id=?", aspect, image, video, in.ID); err != nil {
 				return err
 			}
-			// No still is the new shape.
+			// No still or clip is the new shape.
 			if aspect != was {
-				if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL WHERE storyboard_id=?", in.ID); err != nil {
+				if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL,clip_stale=1 WHERE storyboard_id=?", in.ID); err != nil {
 					return err
 				}
 			}
@@ -148,11 +156,16 @@ func (s *service) edit(ctx context.Context, a store.Account, in editForm) (story
 }
 
 // pictured refuses a shape no video has, or a model name too long to be one.
-func pictured(aspect, model string) error {
+func pictured(aspect string, models ...string) error {
 	if !slices.Contains(aspects, aspect) {
 		return plugin.InputError("Choose an aspect of " + strings.Join(aspects, ", "))
 	}
-	return within("model", model, 256)
+	for _, model := range models {
+		if err := within("model", model, 256); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *service) remove(ctx context.Context, a store.Account, in named) (plugin.None, error) {
@@ -203,7 +216,7 @@ type shotForm struct {
 }
 
 // editShot changes what it is given of one shot, leaving the rest of it and every other shot. A
-// change to what its still shows takes back the still's approval.
+// change to what its still shows takes back the still's approval, and any but a move needs a new clip.
 func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (storyboard, error) {
 	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error {
 		var next shotInput
@@ -252,10 +265,12 @@ func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (s
 			}
 			redrawn = redrawn || !slices.Equal(before, after)
 		}
-		if !redrawn {
-			return nil
+		var err error
+		if redrawn {
+			_, err = tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL,clip_stale=1 WHERE id=?", in.Shot)
+		} else if next.Seconds != was.Seconds {
+			_, err = tx.ExecContext(ctx, "UPDATE storyboard_shots SET clip_stale=1 WHERE id=?", in.Shot)
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET stale=1,approved=NULL WHERE id=?", in.Shot)
 		return err
 	})
 }

@@ -1,4 +1,4 @@
-import { Check, RefreshCw, Trash2, Undo2 } from "lucide";
+import { Check, Clapperboard, RefreshCw, Trash2, Undo2 } from "lucide";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
@@ -7,13 +7,14 @@ import {
   useDeleteShot,
   useDeleteStoryboard,
   useMakeStills,
+  useMakeVideo,
 } from "../../queries/storyboard";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { type MoveActions, moveItems } from "../../ui/reorder";
-import { making } from "./stills";
+import { filmed, filming, making } from "./stills";
 
 /** What a storyboard is called: its title, else the start of its brief. */
 export const nameOf = (b: { title: string; brief: string }) =>
@@ -31,7 +32,7 @@ export function useDeleteItem() {
       confirmAction({
         title: "Delete Storyboard",
         action: "Delete",
-        body: `${nameOf(b)} and its shots are deleted for good. Stills stay in the gallery.`,
+        body: `${nameOf(b)} and its shots are deleted for good. Stills and videos stay in the gallery.`,
         danger: true,
         run: () => void remove.mutate(b.id).then(done, noop),
       }),
@@ -45,16 +46,17 @@ export function useDropShot() {
     confirmAction({
       title: "Delete Shot",
       action: "Delete",
-      body: "The shot is deleted for good; the others stay as they are, and any still stays in the gallery.",
+      body: "The shot is deleted for good; the others stay as they are, and any still or clip stays in the gallery.",
       danger: true,
       run: () => void remove.mutate({ id: storyboard, shot }).then(done, noop),
     });
 }
 
-/** A shot's menu: its still, its moves where the row has no room for their arrows, then Delete. */
+/** A shot's menu: its still and its clip, its moves where the row has no room for their arrows, then Delete. */
 export function useShotItems() {
   const approve = useApproveStills(),
     make = useMakeStills(),
+    film = useMakeVideo(),
     drop = useDropShot();
   return (b: StoryboardStoryboard, s: StoryboardShot, move?: MoveActions): MenuItem[] => {
     const judge = (withdraw: boolean) =>
@@ -75,9 +77,20 @@ export function useShotItems() {
       {
         label: s.still ? "Redo Still" : "Make Still",
         icon: <Icon of={RefreshCw} />,
-        disabled: making(s),
+        disabled: making(s) || filming(s),
         onSelect: () => void make.mutate({ id: b.id, shots: [s.id] }).catch(noop),
       },
+      // Studio makes no clip until every still is approved.
+      ...(filmed(s)
+        ? [
+            {
+              label: s.clip ? "Redo Clip" : "Make Clip",
+              icon: <Icon of={Clapperboard} />,
+              disabled: filming(s) || !b.shots?.every((each) => each.approved),
+              onSelect: () => void film.mutate({ id: b.id, shots: [s.id] }).catch(noop),
+            },
+          ]
+        : []),
       ...group(moveItems(move)),
       {
         label: "Delete",

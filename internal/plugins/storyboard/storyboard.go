@@ -1,9 +1,10 @@
 // Package storyboard keeps shot lists: a storyboard's shots in playing order, each with its prompt,
 // length, camera and characters, written by Chat's text model or by hand, and the still that stands
-// for it once made and approved.
+// for it once made and approved, then a clip from each still and the video they join into.
 package storyboard
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 //go:embed migrations/*.sql
@@ -20,7 +22,7 @@ var migrations embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Plans a video as an ordered list of shots."
+	return "Plans a video shot by shot, then makes it from stills you approve."
 }
 
 type service struct {
@@ -28,6 +30,7 @@ type service struct {
 	mu sync.Mutex
 	// writing holds the storyboards whose shots are being written.
 	writing map[int64]bool
+	woken   chan struct{}
 }
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
@@ -38,7 +41,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, writing: map[int64]bool{}}
+	s := &service{Services: deps, writing: map[int64]bool{}, woken: make(chan struct{}, 1)}
 	return plugin.Contribution{
 		Migrations: files,
 		Routes: []plugin.Route{
@@ -51,11 +54,14 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "PUT", Path: "/storyboards/{id}/order", Handler: plugin.Handle(s.order)},
 			{Method: "POST", Path: "/storyboards/{id}/stills", Handler: plugin.Handle(s.makeStills)},
 			{Method: "PUT", Path: "/storyboards/{id}/approval", Handler: plugin.Handle(s.approve)},
+			{Method: "POST", Path: "/storyboards/{id}/video", Handler: plugin.Handle(s.makeVideo)},
 			{Method: "POST", Path: "/storyboards/{id}/shots", Handler: plugin.HandleStatus(http.StatusCreated, s.addShots)},
 			{Method: "PATCH", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.editShot)},
 			{Method: "DELETE", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.removeShot)},
 		},
-		Tools: s.tools(),
+		Tools:   s.tools(),
+		Observe: map[string]func(int64, any){store.JobDone.Name(): s.jobDone},
+		Tasks:   []func(context.Context){s.joiner},
 	}, nil
 }
 

@@ -25,8 +25,8 @@ type picture struct {
 	Height int   `json:"height"`
 }
 
-// stillJob is the work on a shot's next still, until it is done.
-type stillJob struct {
+// shotJob is the work on a shot's next still or clip, until it is done.
+type shotJob struct {
 	ID int64 `json:"id"`
 	// First is the job this one runs again, or its own ID.
 	First  int64  `json:"first"`
@@ -34,20 +34,36 @@ type stillJob struct {
 	Error  string `json:"error,omitempty"`
 }
 
-func (j *stillJob) open() bool {
+func (j *shotJob) open() bool {
 	return j != nil && slices.Contains([]string{"queued", "running", "cancelling"}, j.Status)
+}
+
+// undone is the work unless it is done, when what it made says so.
+func (j *shotJob) undone() *shotJob {
+	if j != nil && j.Status == "done" {
+		return nil
+	}
+	return j
 }
 
 // lacking reports whether a shot has no still that matches it, nor one being made.
 func (t shot) lacking() bool { return !t.Job.open() && (t.Still == nil || t.Stale) }
 
-// madeStill and keptStill select from storyboard_shots t what its still_job made and the still it
-// had before that.
-const (
-	madeStill = `(SELECT m.id FROM jobs j JOIN media m ON m.job_id=j.id
-		WHERE (j.id=t.still_job OR j.retry_of=t.still_job) AND m.deleted_at IS NULL ORDER BY m.id DESC LIMIT 1)`
-	keptStill = `(SELECT id FROM media WHERE id=t.still AND deleted_at IS NULL)`
-)
+// lastMade and kept select from storyboard_shots t what a still's or clip's job made, and the one
+// there was before that; lastJob selects the latest attempt.
+func lastMade(what string) string {
+	return `(SELECT m.id FROM jobs j JOIN media m ON m.job_id=j.id
+		WHERE (j.id=t.` + what + `_job OR j.retry_of=t.` + what + `_job) AND m.deleted_at IS NULL ORDER BY m.id DESC LIMIT 1)`
+}
+
+func kept(what string) string {
+	return `(SELECT id FROM media WHERE id=t.` + what + ` AND deleted_at IS NULL)`
+}
+
+func lastJob(what string) string {
+	return `(SELECT json_object('id',id,'first',t.` + what + `_job,'status',iif(retry_at>0,'queued',status),'error',iif(retry_at>0,'',error))
+		 FROM jobs WHERE id=t.` + what + `_job OR retry_of=t.` + what + `_job ORDER BY id DESC LIMIT 1)`
+}
 
 type stillsForm struct {
 	named
@@ -58,22 +74,9 @@ type stillsForm struct {
 // makeStills queues one picture for each shot, with its characters, taking back only those shots'
 // approval. A shot keeps the still it has until the new one is made.
 func (s *service) makeStills(ctx context.Context, a store.Account, in stillsForm) (storyboard, error) {
-	var board storyboard
-	var cast []store.Character
-	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		if board, err = read(ctx, tx, a.ID, in.ID); err != nil {
-			return err
-		}
-		var ids []int64
-		for _, t := range board.Shots {
-			for _, c := range t.Characters {
-				ids = append(ids, c.ID)
-			}
-		}
-		cast, err = store.CharactersByID(ctx, tx, a.ID, ids)
-		return err
-	}); err != nil {
-		return storyboard{}, plugin.Missing(err, notFound)
+	board, cast, err := s.withCast(ctx, a, in.ID)
+	if err != nil {
+		return storyboard{}, err
 	}
 	var shots []shot
 	for _, t := range board.Shots {
@@ -92,25 +95,67 @@ func (s *service) makeStills(ctx context.Context, a store.Account, in stillsForm
 	case slices.ContainsFunc(in.Shots, func(id int64) bool { return !slices.ContainsFunc(shots, func(t shot) bool { return t.ID == id }) }):
 		return storyboard{}, plugin.Missing(sql.ErrNoRows, notFound)
 	}
-	stills := make([]tools.Still, len(shots))
+	wanted := make([]tools.Shot, len(shots))
 	for i, t := range shots {
-		stills[i].Prompt, stills[i].History = words(t.Prompt, t.Camera), t.history
-		for _, c := range cast {
-			if slices.ContainsFunc(t.Characters, func(p person) bool { return p.ID == c.ID }) {
-				stills[i].Characters = append(stills[i].Characters, c)
-			}
-		}
+		wanted[i] = t.wanted(cast)
 	}
-	jobs, err := tools.Stills(ctx, s.Services, a, board.ImageModel, board.Aspect, stills)
+	jobs, err := tools.Shots(ctx, s.Services, a, board.ImageModel, board.Aspect, wanted)
 	if err != nil {
 		return storyboard{}, err
 	}
-	// A chat's stills join its reply's; any others gather in one set and lead back to the storyboard.
+	return s.queue(ctx, a, board, jobs, func(tx *sql.Tx, i int, job int64) (*shotJob, error) {
+		_, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET still=?,still_job=?,stale=0,approved=NULL WHERE id=?",
+			shots[i].Still.id(), job, shots[i].ID)
+		return shots[i].Job, err
+	})
+}
+
+// id is the picture's ID, or nil for none.
+func (p *picture) id() *int64 {
+	if p == nil {
+		return nil
+	}
+	return &p.ID
+}
+
+// wanted is what a shot asks of a model, with the characters of cast that are in it.
+func (t shot) wanted(cast []store.Character) tools.Shot {
+	out := tools.Shot{Prompt: words(t.Prompt, t.Camera), History: t.history, Seconds: t.Seconds}
+	for _, c := range cast {
+		if slices.ContainsFunc(t.Characters, func(p person) bool { return p.ID == c.ID }) {
+			out.Characters = append(out.Characters, c)
+		}
+	}
+	return out
+}
+
+// withCast reads a storyboard and the characters in its shots.
+func (s *service) withCast(ctx context.Context, a store.Account, id int64) (board storyboard, cast []store.Character, err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		if board, err = read(ctx, tx, a.ID, id); err != nil {
+			return err
+		}
+		var ids []int64
+		for _, t := range board.Shots {
+			for _, c := range t.Characters {
+				ids = append(ids, c.ID)
+			}
+		}
+		cast, err = store.CharactersByID(ctx, tx, a.ID, ids)
+		return err
+	})
+	return board, cast, plugin.Missing(err, notFound)
+}
+
+// queue admits jobs for a storyboard's shots unless it has changed since board was read. link ties
+// the job at each place to its shot and answers the attempt it replaces.
+func (s *service) queue(ctx context.Context, a store.Account, board storyboard, jobs []store.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
+	// A chat's results join its reply's; any others gather in one set and lead back to the storyboard.
 	from, run := queue.From(ctx), queue.Run(ctx)
 	origin, ref := cmp.Or(from.Kind, store.OriginComposer), from.Ref
 	var set *int64
 	if origin != "chat" {
-		ref, run = fmt.Sprintf("storyboard:%d", in.ID), ""
+		ref, run = refOf(board.ID), ""
 		id, err := s.Store.NamedSet(ctx, a.ID, origin, ref)
 		if err != nil {
 			return storyboard{}, err
@@ -124,30 +169,21 @@ func (s *service) makeStills(ctx context.Context, a store.Account, in stillsForm
 			jobs[i].SetTitle = board.Title
 		}
 	}
-	err = s.Queue.AdmitRecorded(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
-		now := time.Now().UnixMilli()
-		result, err := tx.ExecContext(ctx, "UPDATE storyboards SET updated_at=max(?,updated_at+1) WHERE account_id=? AND id=? AND updated_at=?",
-			now, a.ID, in.ID, board.UpdatedAt)
-		if err != nil {
+	err := s.Queue.AdmitRecorded(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		if err := touch(ctx, tx, a, board); err != nil {
 			return err
 		}
-		if n, err := result.RowsAffected(); err != nil || n != 1 {
-			return cmp.Or(err, errChanged)
-		}
 		for i, job := range jobs {
-			var kept *int64
-			if shots[i].Still != nil {
-				kept = &shots[i].Still.ID
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE storyboard_shots SET still=?,still_job=?,stale=0,approved=NULL WHERE id=?",
-				kept, job.ID, shots[i].ID); err != nil {
+			old, err := link(tx, i, job.ID)
+			if err != nil {
 				return err
 			}
+			if old == nil {
+				continue
+			}
 			// The attempt it replaces leaves the queue's failed list, as a retry's does.
-			if old := shots[i].Job; old != nil {
-				if _, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", now, old.ID); err != nil {
-					return err
-				}
+			if _, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", time.Now().UnixMilli(), old.ID); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -155,8 +191,23 @@ func (s *service) makeStills(ctx context.Context, a store.Account, in stillsForm
 	if err != nil {
 		return storyboard{}, err
 	}
-	s.changed(a.ID, in.ID)
-	return s.detail(ctx, a, in.named)
+	s.changed(a.ID, board.ID)
+	return s.detail(ctx, a, named{board.ID})
+}
+
+func refOf(id int64) string { return fmt.Sprintf("storyboard:%d", id) }
+
+// touch marks a storyboard changed, refusing when it already has been since board was read.
+func touch(ctx context.Context, tx *sql.Tx, a store.Account, board storyboard) error {
+	result, err := tx.ExecContext(ctx, "UPDATE storyboards SET updated_at=max(?,updated_at+1) WHERE account_id=? AND id=? AND updated_at=?",
+		time.Now().UnixMilli(), a.ID, board.ID, board.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return cmp.Or(err, errChanged)
+	}
+	return nil
 }
 
 type approvalForm struct {

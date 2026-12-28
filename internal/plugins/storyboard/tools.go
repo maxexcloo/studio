@@ -15,9 +15,9 @@ import (
 )
 
 func (s *service) tools() map[string]plugin.Tool {
-	actions := []string{"list", "get", "create", "edit", "add_shots", "edit_shot", "order", "make_stills", "approve"}
+	actions := []string{"list", "get", "create", "edit", "add_shots", "edit_shot", "order", "make_stills", "approve", "make_video"}
 	count := ""
-	about := "list storyboards; get one; create one, with its shots or without; edit its title, brief, characters, aspect or image model; add_shots after its last; edit_shot, which leaves the rest as they are; order its shots; make_stills queues one picture for each shot without a still that matches it; approve stills the person has seen and chosen"
+	about := "list storyboards; get one; create one, with its shots or without; edit its title, brief, characters, aspect or models; add_shots after its last; edit_shot, which leaves the rest as they are; order its shots; make_stills queues one picture for each shot without a still that matches it; approve stills the person has seen and chosen; make_video, once every still is approved, makes a clip from each and joins them in order"
 	if s.Enabled("chat") {
 		actions = append(actions, "write")
 		about += "; or have Studio's text model write its shots from its brief while it has none"
@@ -41,12 +41,13 @@ func (s *service) tools() map[string]plugin.Tool {
 "shot":{"type":"integer","description":"edit_shot: the shot's ID."},
 `+fields+`,
 "order":{"type":"array","items":{"type":"integer"},"description":"order: every shot's ID, in the new playing order."},
-"aspect":{"enum":`+string(shapes)+`,"description":"create and edit: the shape its stills share; 16:9 when omitted. Changing it puts every still out of date."},
+"aspect":{"enum":`+string(shapes)+`,"description":"create and edit: the shape its stills and clips share; 16:9 when omitted. Changing it puts every one out of date."},
 "image_model":{"type":"string","description":"create and edit: the image model that makes its stills, only when asked; empty for the account's default."},
-"remake":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"make_stills: make new stills for only these shots, by ID, leaving the others."},
+"video_model":{"type":"string","description":"create and edit: the video model that makes its clips, likewise."},
+"remake":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"make_stills and make_video: make new stills or clips for only these shots, by ID, leaving the others."},
 "stills":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"approve: the IDs of the stills, never before the person has said they are right."},
 "withdraw":{"type":"boolean","description":"approve: take the stills' approval back."}`+count, `"action"`),
-			Description: "Plan a video as a storyboard: an ordered list of shots, each with a prompt, length, camera and characters, then a still to approve."},
+			Description: "Plan a video as a storyboard: an ordered list of shots, each with a prompt, length, camera and characters, then a still of each to approve, then the video."},
 		"delete_storyboard": {Title: "Delete Storyboard", Mutates: true, Destructive: true, Call: s.deleteTool, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"The storyboard."},
 "shots":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"Delete only these shots, by ID, and keep the storyboard."}`, `"id"`),
@@ -58,7 +59,7 @@ func (s *service) tools() map[string]plugin.Tool {
 type opened struct {
 	storyboard
 	App string `json:"app"`
-	// Jobs are the stills being made, which Chat shows as they arrive.
+	// Jobs are the stills or clips being made, which Chat shows as they arrive.
 	Jobs []openedJob `json:"jobs,omitempty"`
 }
 
@@ -73,6 +74,23 @@ func open(b storyboard, err error) (any, error) {
 		return nil, err
 	}
 	return opened{storyboard: b, App: fmt.Sprintf("/storyboard/%d", b.ID)}, nil
+}
+
+// queued is a storyboard with the work under way on its shots.
+func queued(b storyboard, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := opened{storyboard: b, App: fmt.Sprintf("/storyboard/%d", b.ID)}
+	for _, t := range b.Shots {
+		if t.Job.open() {
+			out.Jobs = append(out.Jobs, openedJob{t.Job.ID, "image", t.Job.Status})
+		}
+		if t.ClipJob.open() {
+			out.Jobs = append(out.Jobs, openedJob{t.ClipJob.ID, "video", t.ClipJob.Status})
+		}
+	}
+	return out, nil
 }
 
 type toolShot struct {
@@ -99,6 +117,7 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 			Count      int        `json:"count"`
 			Aspect     *string    `json:"aspect"`
 			ImageModel *string    `json:"image_model"`
+			VideoModel *string    `json:"video_model"`
 			Remake     []int64    `json:"remake"`
 			Stills     []int64    `json:"stills"`
 			Withdraw   bool       `json:"withdraw"`
@@ -125,12 +144,15 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 			}
 			shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: t.Seconds, Characters: ids}
 		}
-		if args.ImageModel != nil {
-			model, err := tools.Model(ctx, s.Services, a, "image", *args.ImageModel)
+		for kind, model := range map[string]*string{"image": args.ImageModel, "video": args.VideoModel} {
+			if model == nil {
+				continue
+			}
+			id, err := tools.Model(ctx, s.Services, a, kind, *model)
 			if err != nil {
 				return nil, err
 			}
-			args.ImageModel = &model
+			*model = id
 		}
 		board := named{args.ID}
 		switch args.Action {
@@ -156,9 +178,12 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 			if args.ImageModel != nil {
 				form.ImageModel = *args.ImageModel
 			}
+			if args.VideoModel != nil {
+				form.VideoModel = *args.VideoModel
+			}
 			return open(s.create(ctx, a, form))
 		case "edit":
-			return open(s.edit(ctx, a, editForm{board, args.Title, args.Brief, cast, args.Aspect, args.ImageModel}))
+			return open(s.edit(ctx, a, editForm{board, args.Title, args.Brief, cast, args.Aspect, args.ImageModel, args.VideoModel}))
 		case "add_shots":
 			return open(s.addShots(ctx, a, shotsForm{board, shots}))
 		case "edit_shot":
@@ -166,17 +191,9 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 		case "order":
 			return open(s.order(ctx, a, orderForm{board, args.Order}))
 		case "make_stills":
-			b, err := s.makeStills(ctx, a, stillsForm{board, args.Remake})
-			if err != nil {
-				return nil, err
-			}
-			out := opened{storyboard: b, App: fmt.Sprintf("/storyboard/%d", b.ID)}
-			for _, t := range b.Shots {
-				if t.Job.open() {
-					out.Jobs = append(out.Jobs, openedJob{t.Job.ID, "image", t.Job.Status})
-				}
-			}
-			return out, nil
+			return queued(s.makeStills(ctx, a, stillsForm{board, args.Remake}))
+		case "make_video":
+			return queued(s.makeVideo(ctx, a, videoForm{board, args.Remake}))
 		case "approve":
 			return open(s.approve(ctx, a, approvalForm{board, args.Stills, args.Withdraw}))
 		}
