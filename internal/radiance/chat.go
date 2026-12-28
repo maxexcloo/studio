@@ -82,11 +82,22 @@ func Wire(messages []ChatMessage) []any {
 // Chat answers messages with model, streaming the reply's text to delta. A reply nobody reads as it
 // comes (a nil delta) is asked for again once when its model made way for another.
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+	ctx, done := c.asking(ctx, model)
+	defer done()
 	reply, err := c.chat(ctx, model, messages, tools, delta)
 	if delta == nil && resends(ctx, model, err) {
 		return c.chat(ctx, model, messages, tools, nil)
 	}
 	return reply, err
+}
+
+// asking starts or joins ctx's call. The gateway is asked by a model's own name there, so whoever
+// asks it says why (Asking).
+func (c *Client) asking(ctx context.Context, model string) (context.Context, func()) {
+	if c.upstream != "" {
+		return WithCall(ctx)
+	}
+	return Asking(ctx, model)
 }
 
 func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {

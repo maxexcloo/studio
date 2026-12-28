@@ -130,3 +130,30 @@ func TestOneReviewCarriesOver(t *testing.T) {
 		t.Errorf("waiting for a check: %s; kept: %s", waiting, state)
 	}
 }
+
+// Dropping the notes nothing reads keeps every card, its links and its images' marks.
+func TestUnreadNotesGo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a, sub := migratedBefore(t, "157")
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (1,?1,'image','p',1,1,0,'image/png','a pier','m',0);
+			INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,notes) VALUES (1,?1,'single','image','ready','a pier','r',0,'old');
+			INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,parent_card) VALUES (2,?1,'single','image','ready','a reef','r',0,1);
+			INSERT INTO dream_members(card_id,media_id,ai_score,ai_note) VALUES (1,1,8,'fine');
+			INSERT INTO dream_quality(media_id,artefacts,note,placement_fault,scored_at) VALUES (1,7,'hazy','floating',5)`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT (SELECT group_concat(id||prompt||coalesce(parent_card,'')) FROM dream_cards)||' '||
+			(SELECT ai_score||ai_note FROM dream_members)||' '||(SELECT artefacts||placement_fault||scored_at FROM dream_quality)`).Scan(&state)
+	}); err != nil || state != "1a pier,2a reef1 8fine 7floating5" {
+		t.Errorf("kept %q: %v", state, err)
+	}
+}

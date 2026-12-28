@@ -1213,7 +1213,7 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
 	named := s.namedWriter(ctx, a)
 	if named != "" && (store.NamedUncensored(named) || s.Assistant.Preferred(ctx).ID == "") {
-		reply, err := s.askNamed(ctx, named, messages)
+		reply, err := s.askNamed(radiance.Because(ctx, named, store.ReasonDream), named, messages)
 		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
 			return reply, err
 		}

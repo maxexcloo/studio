@@ -92,12 +92,10 @@ type Job struct {
 	// is unsaid, which takes its parent's, and empty is none.
 	Characters []int64 `json:"-"`
 	// History is the steps the prompt took, read where the whole request is.
-	History PromptHistory `json:"-"`
-	// EnhanceSkipped marks a job from before a failed Enhance failed its job: its prompt ran as written.
-	EnhanceSkipped bool   `json:"enhanceSkipped,omitempty"`
-	ParentID       *int64 `json:"parentId,omitempty"`
-	Status         string `json:"status"`
-	Progress       int    `json:"progress"`
+	History  PromptHistory `json:"-"`
+	ParentID *int64        `json:"parentId,omitempty"`
+	Status   string        `json:"status"`
+	Progress int           `json:"progress"`
 	// Phase is what Radiance is doing with a running video: "sampling", "decoding" or "encoding";
 	// never stored.
 	Phase string `json:"phase,omitempty"`
@@ -263,7 +261,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
+	temporary, retry_at, retry_attempts, waiting, error_detail, coalesce(started_at, 0), coalesce(retry_of, 0),
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code, characters`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title, draft, prompt_history"
 
@@ -282,7 +280,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history)
 	if err != nil {
 		return j, err
 	}

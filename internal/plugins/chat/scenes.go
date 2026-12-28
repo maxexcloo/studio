@@ -133,7 +133,8 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 // where there are several, and shows on the conversation how many are. Without its idea, a picture is
 // written from the choices drawn for it.
 func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, wrote func(i int, prompt, model string)) error {
-	progressed, model := s.progress(a, c, scenes), s.writerModel(ctx, a, c.Model)
+	progressed := s.progress(a, c, scenes)
+	ctx, model := s.writerModel(ctx, a, c.Model)
 	ideas := make([]string, scenes)
 	if len(brief.open) > 1 {
 		if named, err := s.ideas(ctx, a, model, brief); err == nil {

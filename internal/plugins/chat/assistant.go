@@ -543,6 +543,8 @@ func (s *service) write(ctx context.Context, a store.Account, model, instruction
 // reply answers a writer's messages with m, or with the default text model when m is the account's
 // uncensored writer and is out.
 func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	ctx, done := radiance.WithCall(ctx)
+	defer done()
 	reply, err := s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
 	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
 		return "", radiance.ErrRefused
@@ -558,6 +560,7 @@ func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, 
 	if m, uerr = s.model(ctx, a, usual); uerr != nil {
 		return "", uerr
 	}
+	ctx = radiance.Because(ctx, m.ID, store.ReasonDefault)
 	reply, err = s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
 	return reply.Content, err
 }
@@ -983,7 +986,8 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
-	ctx = radiance.WithJob(s.PreferUncensored(ctx, a), "next-steps")
+	ctx, done := radiance.WithCall(radiance.WithJob(s.PreferUncensored(ctx, a), "next-steps"))
+	defer done()
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
 	steering, unwanted, err := s.writing(ctx, a.ID, "suggestions", item.Prompt, combinedContext)
 	if err != nil {

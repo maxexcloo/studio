@@ -39,6 +39,17 @@ test("unmeasured values are left out", () => {
       }),
     ),
   ).toEqual(["Runs 3", "Median 0.90", "Decode 41.3", "Failed 33.3"]);
+  expect(
+    read(
+      averages({
+        ...sample,
+        errorRate: 0,
+        provider: "radiance",
+        reasons: ["default", "open"],
+        retryRate: 0.125,
+      }),
+    ),
+  ).toEqual(["Runs 3", "Second Try 12.5", "Chosen As Default, Already Open"]);
 });
 
 test("quality tasks read best first", () => {

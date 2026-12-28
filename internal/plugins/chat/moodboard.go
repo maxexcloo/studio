@@ -57,7 +57,8 @@ func (s *service) moodboard(ctx context.Context, a store.Account, in moodboardRe
 		}
 		items = append(items, item)
 	}
-	ctx = radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard")
+	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard"))
+	defer done()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return moodboard{}, err

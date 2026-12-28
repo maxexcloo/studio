@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -116,7 +118,7 @@ func TestUncensoredWriting(t *testing.T) {
 			if got := asked()[1:]; !slices.Equal(got, []string{c.want, c.want}) {
 				t.Errorf("a title and next steps asked %v, want %s", got, c.want)
 			}
-			if chore := s.choreModel(ctx, a, "cloud/talker"); (chore == "cloud/writer-uncensored") != (c.access && c.on) {
+			if _, chore := s.choreModel(ctx, a, "cloud/talker"); (chore == "cloud/writer-uncensored") != (c.access && c.on) {
 				t.Errorf("chores use %q", chore)
 			}
 			out, err := s.models(ctx, a, struct{}{})
@@ -181,5 +183,45 @@ func TestUncensoredWritingOnRadiance(t *testing.T) {
 	}
 	if got := s.UncensoredWriter(t.Context(), a).ID; got != radiancefake.ChatModel {
 		t.Fatalf("the marked model is loaded, yet %q writes", got)
+	}
+}
+
+// A batch's plan is a call of its own job, tried again apart from the prompts written from it, and
+// both keep why their model was chosen.
+func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
+	t.Parallel()
+	s, a, _ := uncensoredChat(t, true, true, nil)
+	var planned atomic.Int32
+	s.Cloud.Converse = func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		ctx, done := radiance.Asking(ctx, model)
+		defer done()
+		radiance.Record(ctx, s.Store, store.ModelSample{Model: model, Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: true})
+		text := `{"prompt":"a baker at dawn"}`
+		if radiance.Job(ctx) == "chat-plan" {
+			if text = `{"ideas":["a baker","a potter"]}`; planned.Add(1) == 1 {
+				text = "no answer"
+			}
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: text}, nil
+	}
+	brief := sceneBrief{request: "people at work", unwanted: func(string) string { return "" }, open: make([]prompts.Open, 2)}
+	if err := s.eachScene(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string, string) {}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	s.Store.KeepSamples(ctx)
+	got, err := s.Store.Performance(t.Context(), 30)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("want the plan and the prompts, got %+v: %v", got, err)
+	}
+	for i, want := range []struct {
+		kind    string
+		retried float64
+	}{{"chat-plan", 1}, {"chat-prompts", 0}} {
+		if p := got[i]; p.Kind != want.kind || p.Model != "cloud/writer-uncensored" || p.Samples != 2 || p.RetryRate != want.retried ||
+			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonUncensored}) {
+			t.Errorf("want %+v, got %+v", want, p)
+		}
 	}
 }

@@ -59,7 +59,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	delete(quality.waiting, a.ID)
 	var items []checked
 	if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
-		if err = saveMarks(ctx, tx, media, marks{4, 4, 3, 10, 2, 6, 4}, " hazy face ", " legs through the bench ", time.Now()); err != nil {
+		if err = saveMarks(ctx, tx, media, marks{4, 4, 3, 10, 2, 6, 4}, " legs through the bench ", time.Now()); err != nil {
 			return err
 		}
 		items, err = readChecked(ctx, tx, a.ID)
@@ -194,7 +194,7 @@ func TestSaveMarksNormalizesNoneFaults(t *testing.T) {
 			VALUES (?,'image','x',1024,1024,0,'image/png','a bench','soft',?) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&media); err != nil {
 			return err
 		}
-		return saveMarks(ctx, tx, media, marks{7, 7, 4, 10, 7, 7, 7}, "None", "N/A", time.Now())
+		return saveMarks(ctx, tx, media, marks{7, 7, 4, 10, 7, 7, 7}, "N/A", time.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}
 	var visionCalls atomic.Int32
 	var asked, reply atomic.Value
-	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"note":"none","brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`)
+	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/admin/fleet":

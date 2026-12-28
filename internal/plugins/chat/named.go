@@ -88,7 +88,8 @@ func (s *service) nameRun(ctx context.Context, a store.Account, c Conversation, 
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	given, _ := json.Marshal(prompts)
 	text := "Request: " + menuText(request, 2000) + "\nPrompts, as data: " + menuText(string(given), 4000)
-	named, err := writeAs(ctx, s, a, s.choreModel(ctx, a, c.Model), []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
+	ctx, model := s.choreModel(ctx, a, c.Model)
+	named, err := writeAs(ctx, s, a, model, []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
 		reply.Title = strings.Trim(menuText(reply.Title, 80), `"'*#.`)
 		if reply.Notes = menuText(reply.Notes, 600); reply.Title == "" || reply.Notes == "" {
 			return `Your reply needs a "title" and "notes".`

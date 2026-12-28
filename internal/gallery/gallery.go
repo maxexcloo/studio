@@ -364,7 +364,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 			return nil
 		}
 		release = done
-		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(ctx), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, s.vision, store.ReasonVision)), 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image})
 		return err

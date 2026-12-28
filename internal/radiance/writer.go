@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
@@ -95,8 +97,15 @@ func noteWriterModel(ctx context.Context, id string) {
 	}
 }
 
-// NoteWriter says that model id, not the one asked, answered a writer's call made with ctx.
-func NoteWriter(ctx context.Context, id string) { noteWriterModel(ctx, id) }
+// NoteRefused says that model id, the uncensored version of the one asked, takes on a request it refused.
+func NoteRefused(ctx context.Context, id string) {
+	noteWriterModel(ctx, id)
+	if c := callOf(ctx); c != nil {
+		c.mu.Lock()
+		c.now = store.ReasonRefused
+		c.mu.Unlock()
+	}
+}
 
 // Write asks a writer for an answer in a JSON object, read into T, and returns it once check
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
@@ -104,6 +113,8 @@ func NoteWriter(ctx context.Context, id string) { noteWriterModel(ctx, id) }
 // unusable reply is asked again once, told why; a second one is ErrUnusable, unless either is still
 // Usable. A refusal is ErrRefused at once.
 func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.Context, []ChatMessage) (string, error), check func(*T) string) (T, error) {
+	ctx, done := WithCall(ctx)
+	defer done()
 	trace := &writeTrace{}
 	ctx = context.WithValue(ctx, writingKey{}, trace)
 	messages = slices.Clone(messages)

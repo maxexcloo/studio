@@ -69,7 +69,8 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 // falling back to the cloud assistant model if local fails; otherwise, or when the account prefers
 // an uncensored cloud model, use the cloud first, falling back to a local model when cloud is out.
 func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conversation, messages []radiance.ChatMessage, check func(*T) string) error {
-	ctx = radiance.WithBackground(ctx)
+	ctx, done := radiance.WithCall(radiance.WithBackground(ctx))
+	defer done()
 	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check)
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {

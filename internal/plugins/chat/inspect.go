@@ -53,7 +53,8 @@ func (s *service) Inspect(ctx context.Context, a store.Account, id int64) (inspe
 // inspectImage reads the image as chat's image reads do: a cloud model that reads images
 // (AskVision), else a Radiance one (LocalVision).
 func (s *service) inspectImage(ctx context.Context, a store.Account, prompt, image string) inspection {
-	ctx = radiance.WithJob(ctx, "inspect")
+	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "inspect"))
+	defer done()
 	input := []rune(prompt)
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
 	instruction := prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
