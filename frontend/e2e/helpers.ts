@@ -209,8 +209,8 @@ export async function touchDrag(
   [x0, y0]: [number, number],
   [x1, y1]: [number, number],
   hold = false,
+  steps = 12,
 ) {
-  const steps = 12;
   const at = (i: number) => ({
     x: x0 + ((x1 - x0) * i) / steps,
     y: y0 + ((y1 - y0) * i) / steps,
