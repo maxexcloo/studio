@@ -130,6 +130,16 @@ func WithTotal(ctx context.Context, images int) context.Context {
 	return ctx
 }
 
+// Total is how many images the request under ctx makes in all once it queues some more: those it has
+// queued with them, or more where WithTotal said so.
+func Total(ctx context.Context, more int) int {
+	r, ok := ctx.Value(requestKey{}).(*request)
+	if !ok {
+		return more
+	}
+	return int(max(r.made.Load()+int64(more), r.total.Load()))
+}
+
 // requestImages adds a batch to the request under ctx and returns how many images the request makes
 // so far, or in all where that is known, with an undo for a batch that is refused. A comparison
 // counts alone, with those of its jobs held for later (WithBatch), so that its sides stay one size.

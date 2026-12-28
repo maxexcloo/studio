@@ -114,16 +114,25 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 		given := args
 		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
 		var result any
+		ran := int64(0)
 		// A call its words refuse goes as it is to the tool, which says so.
 		if err == nil && name == "generate" && !safety.Refused(asked, string(args)) {
 			// The person asked for this run, so a prompt they ran before stays as it is.
-			var own struct{ Scenes int }
+			var own struct {
+				Scenes int
+				DryRun bool `json:"dry_run"`
+			}
 			_ = json.Unmarshal(given, &own)
 			var earlier []radiance.ChatCall
 			for _, m := range records {
 				earlier = append(earlier, m.Calls...)
 			}
-			if args, err = s.drafted(work, a, c, args, own.Scenes, earlierPrompts(earlier), "", true); err != nil && work.Err() == nil {
+			if own.Scenes > 0 && !own.DryRun {
+				b := s.newBatch(queue.WithRequest(work), a, c, batchCall{id: again.ID, tool: tool, args: args, asked: asked,
+					before: earlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return ranByPerson(result, changed) }})
+				result, err = b.run(own.Scenes)
+				ran = b.result.ID
+			} else if args, err = s.drafted(work, a, c, args, own.Scenes, promptCheck{before: earlierPrompts(earlier), repeat: true}); err != nil && work.Err() == nil {
 				slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
 				result, err = map[string]string{"error": err.Error()}, nil
 			}
@@ -132,7 +141,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 			result, err = s.runTool(work, a, c, asked, name, tool, args)
 		}
 		if err == nil {
-			err = s.save(work, a.ID, c, &saved, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
+			err = s.save(work, a.ID, c, &saved, Message{ID: ran, ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
 		}
 		s.mu.Lock()
 		delete(s.running, c.ID)

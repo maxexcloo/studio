@@ -113,9 +113,8 @@ func repeats(before []string, arguments string) []int {
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as instruction says, given the thread's latest prompts: rewriteInstruction makes
 // repeating ones new scenes, and standaloneInstruction makes ones that refer back complete.
-func (s *service) rewritePrompts(ctx context.Context, a store.Account, c Conversation, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
-	s.wait(a.ID, c.ID, writingPrompts(0, len(positions)))
 	prompts := generatePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {

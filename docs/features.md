@@ -85,6 +85,7 @@ The viewer's **Details** panel shows an item's full version family from original
 Chat connects a text model to Studio's tools so it can write prompts, generate, edit, animate and upscale media, inspect results (including Civitai and Reddit images and video previews), install Civitai LoRAs into Library, search your gallery, run comparisons, rate items and organise collections. Results appear inline with the full set of item actions.
 
 - **Attachments:** drop in gallery items, uploaded images, PDFs and text files (as supported by the chosen model).
+- **Batches:** each picture of a batch starts as soon as its prompt is written, and all of them are one run. Stopping or steering the reply keeps what has queued and starts nothing more.
 - **Thinking:** choose how hard a reasoning model thinks in the model picker. A chat on a cloud model starts at Low; more thinking takes longer.
 - **Plans & Questions:** multi-step requests display their plan as steps finish, and Chat can ask structured questions with clickable options.
 - **Tool Calls:** inspect what each tool call ran, edit its arguments or open it in the composer to run again.

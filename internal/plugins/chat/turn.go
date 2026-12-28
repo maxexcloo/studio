@@ -94,6 +94,9 @@ func (s *service) start(ctx context.Context, a store.Account, in newMessage) (Co
 			return c, err
 		}
 		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, queued})
+		if in.Steer {
+			s.steerBatch(c.ID)
+		}
 		return sent(c)
 	}
 	return Conversation{}, err
@@ -116,6 +119,7 @@ func (s *service) steer(ctx context.Context, a store.Account, in messagePath) (C
 		})
 		if err == nil {
 			messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
+			s.steerBatch(c.ID)
 			return c, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -488,6 +492,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	if c.Status == "running" {
 		return c, errRunning
 	}
+	last := c.Turn
 	chosen, err := s.model(ctx, a, cmp.Or(model, c.Model))
 	if err != nil {
 		return c, err
@@ -522,6 +527,14 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		}
 		if records, err = appendMessages(ctx, tx, c, items...); err != nil {
 			return err
+		}
+		// A turn that carries on from its saved messages stays the one it was, so what it queues
+		// joins the same run.
+		if after == nil && len(items) == 0 && last != "" {
+			c.Turn = last
+			if _, err = tx.ExecContext(ctx, "UPDATE chat_conversations SET turn=? WHERE id=?", last, c.ID); err != nil {
+				return err
+			}
 		}
 		var empty bool
 		if err = tx.QueryRowContext(ctx, "SELECT head=0 FROM chat_conversations WHERE id=?", c.ID).Scan(&empty); err != nil {
@@ -1206,6 +1219,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
+			// A batch saves its result as its prompts queue, which the whole one then replaces.
+			saved := int64(0)
 			if unclear(call.Function.Arguments) {
 				result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
 			} else if name == findTool {
@@ -1246,6 +1261,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					DryRun bool `json:"dry_run"`
 				}
 				var unwritten error
+				var each *batch
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
 					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
 						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
@@ -1262,10 +1278,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 							break
 						}
 					}
-					// A batch of open scenes is written one prompt at a time; when that fails, the model hears
-					// so and writes them itself.
-					args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, before, request, own.Repeat)
-					if ctx.Err() != nil {
+					cut := queuedBeforeCut(records)
+					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0) {
+						// Each prompt queues as it is written; what a call cut short queued never does again.
+						each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, request: request,
+							before: before, cut: cut, repeat: own.Repeat})
+					} else {
+						args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, promptCheck{before: before, request: request, repeat: own.Repeat})
+					}
+					if ctx.Err() != nil && each == nil {
 						return nil, ctx.Err()
 					}
 					if unwritten != nil {
@@ -1273,7 +1294,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 				}
 				// The reply is saved with its calls.
-				if errors.Is(unwritten, errScenes) {
+				if each != nil {
+					if result, err = each.run(own.Scenes); err != nil {
+						return nil, err
+					}
+					saved = each.result.ID
+				} else if errors.Is(unwritten, errScenes) {
 					result = map[string]string{"error": errScenes.Error()}
 				} else if unwritten != nil {
 					result = map[string]string{"error": unwritten.Error()}
@@ -1294,7 +1320,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if err != nil {
 				return nil, err
 			}
-			if err = s.save(ctx, account, c, &records, Message{Role: "tool", ToolCallID: call.ID, Content: string(raw)}); err != nil {
+			if err = s.save(ctx, account, c, &records, Message{ID: saved, Role: "tool", ToolCallID: call.ID, Content: string(raw)}); err != nil {
 				return nil, err
 			}
 		}
@@ -1347,24 +1373,69 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kin
 }
 
 // drafted are a generate call's arguments with its scenes written and its prompts checked, ready to
-// queue; the conversation shows the prompts being written meanwhile.
-func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, scenes int, before []string, request string, repeat bool) (json.RawMessage, error) {
+// queue together; the conversation shows the prompts being written meanwhile.
+func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, scenes int, check promptCheck) (json.RawMessage, error) {
 	defer s.wait(a.ID, c.ID, "")
 	args, err := s.writeScenes(ctx, a, c, args, scenes)
 	if err != nil {
 		return args, err
 	}
-	return s.checked(ctx, a, c, args, before, request, repeat), nil
+	if check.flawed(c, string(args)) {
+		s.wait(a.ID, c.ID, writingPrompts(0, 0))
+	}
+	return s.checked(ctx, a, c, args, check), nil
+}
+
+// A promptCheck is what a generate call's prompts are checked against: the thread's earlier
+// prompts, the words the person's request gives, and whether they asked for the same again. The
+// call's prompts before from are already on their way, so they are only checked against.
+type promptCheck struct {
+	before  []string
+	request string
+	repeat  bool
+	from    int
+}
+
+// repeats are the positions of prompts that repeat an earlier one.
+func (p promptCheck) repeats(args string) []int {
+	if p.repeat {
+		return nil
+	}
+	return slices.DeleteFunc(repeats(p.before, args), func(i int) bool { return i < p.from })
+}
+
+// skeletal are the positions of prompts that open or end like most earlier ones, unless the person
+// asked for the same again, for those words, or for close variations. A fresh thread's prompts
+// have none before them, so they queue without waiting on it.
+func (p promptCheck) skeletal(c Conversation, args string) map[int][]string {
+	if len(p.before)+p.from == 0 || p.repeat || c.Variety == "low" {
+		return nil
+	}
+	out := skeleton(p.before, args, p.request+"\n"+c.Instructions)
+	maps.DeleteFunc(out, func(i int, _ []string) bool { return i < p.from })
+	return out
+}
+
+// leaning are the positions of prompts that refer to another, such as "the same woman".
+func (p promptCheck) leaning(args string) []int {
+	return slices.DeleteFunc(refersBack(args), func(i int) bool { return i < p.from })
+}
+
+// flawed reports whether checked would reword any prompt.
+func (p promptCheck) flawed(c Conversation, args string) bool {
+	return len(p.repeats(args))+len(p.skeletal(c, args))+len(p.leaning(args)) > 0
 }
 
 // checked are a generate call's arguments with prompts that repeat the thread's earlier ones
 // rewritten as new scenes, prompts sharing most of the thread's opening or ending reworded and
-// prompts that refer back written out, each step unless the person asked for the same again or it
-// fails, when the prompts queue as they were.
-func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, before []string, request string, repeat bool) json.RawMessage {
+// prompts that refer back written out, each step unless it fails, when the prompts queue as they
+// were.
+func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
 	writerModel := s.writerModel(ctx, a, c.Model)
-	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
-		if fresh, err := s.rewritePrompts(ctx, a, c, writerModel, rewriteInstruction, args, same, before); err == nil {
+	list := generatePrompts(string(args))
+	before := append(slices.Clone(check.before), list[:min(check.from, len(list))]...)
+	if same := check.repeats(string(args)); len(same) > 0 {
+		if fresh, err := s.rewritePrompts(ctx, a, writerModel, rewriteInstruction, args, same, before); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args
@@ -1372,24 +1443,19 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 			slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
 		}
 	}
-	// Prompts that open or end like most of the thread's earlier prompts are reworded, unless
-	// the person asked for the same again, for those words, or for close variations. Skip on a
-	// fresh thread so a first batch queues immediately without blocking on extra rewrite calls.
-	if len(before) > 0 && !repeat && c.Variety != "low" {
-		if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); len(skeletal) > 0 {
-			if fresh, err := s.rewriteSkeleton(ctx, a, c, writerModel, args, skeletal); err == nil {
-				args = fresh
-			} else if ctx.Err() != nil {
-				return args
-			} else {
-				slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
-			}
+	if skeletal := check.skeletal(c, string(args)); len(skeletal) > 0 {
+		if fresh, err := s.rewriteSkeleton(ctx, a, writerModel, args, skeletal); err == nil {
+			args = fresh
+		} else if ctx.Err() != nil {
+			return args
+		} else {
+			slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
 		}
 	}
-	// A prompt that leans on another, such as "the same woman", is written out in full, as
-	// the model sees each alone; the call's own prompts are among what it may refer to.
-	if leaning := refersBack(string(args)); len(leaning) > 0 {
-		if whole, err := s.rewritePrompts(ctx, a, c, writerModel, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
+	// A prompt that refers back is written out in full, as the model sees each alone; the call's
+	// own prompts are among what it may refer to.
+	if leaning := check.leaning(string(args)); len(leaning) > 0 {
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, standaloneInstruction, args, leaning, append(slices.Clone(check.before), generatePrompts(string(args))...)); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args
@@ -1400,18 +1466,18 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	return args
 }
 
-// save appends a message to the conversation and the turn's records, and shows it.
+// save saves a message to the conversation, over the one it was where it has an ID, adds it to the
+// turn's records and shows it.
 func (s *service) save(ctx context.Context, account int64, c Conversation, records *[]Message, m Message) error {
-	var saved []Message
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		saved, err = appendMessages(ctx, tx, c, m)
+		m, err = putMessage(ctx, tx, c, m)
 		return err
 	}); err != nil {
 		return err
 	}
-	messageSaved.Publish(s.Publish, account, threadMessage{c.ID, saved[0]})
-	*records = append(*records, saved[0])
+	messageSaved.Publish(s.Publish, account, threadMessage{c.ID, m})
+	*records = append(*records, m)
 	return nil
 }
 
