@@ -442,10 +442,7 @@ const SCREENS: Screen[] = [
   ...["appearance", "connections", "dream", "models", "notifications", "stats"].map(
     (id): Screen => [`settings-${id}`, settings(id)],
   ),
-  ...["projects", "suggestions", "taste"].map((id): Screen => [
-    `dream-settings-${id}`,
-    dreamSettings(id),
-  ]),
+  ...["projects", "taste"].map((id): Screen => [`dream-settings-${id}`, dreamSettings(id)]),
   ["settings-shortcuts", settings("shortcuts"), "desktop"],
   ...(["Start", "Details", "Pictures"] as const).map((step): Screen => [
     `character-${step.toLowerCase()}`,

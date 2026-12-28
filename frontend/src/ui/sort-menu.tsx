@@ -12,6 +12,8 @@ import { Menu, type MenuItem } from "./menu";
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
+  /** What it puts first, where its name alone doesn't say. */
+  description?: string;
   order?: [string, string];
 };
 
@@ -52,6 +54,7 @@ export function SortMenu<T extends string>(props: {
             {
               ...first,
               label: c.label,
+              description: c.description,
               checked: c.value === props.value,
               onSelect: () => props.onChange(c.value),
             },

@@ -771,7 +771,7 @@ export interface StudioRoutes {
   };
   "GET /api/library/export/{kind}": {
     params: { "kind": string; };
-    query: { "after"?: string; "q"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: LibraryExported;
@@ -3535,7 +3535,7 @@ export type ChatEditInputInput = { "change"?: string; "context"?: string; "count
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; };
 
-export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; };
+export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "timeZone"?: string; };
 
 export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
 
@@ -3547,11 +3547,11 @@ export type ChatInspection = { "issue"?: string; "reason"?: string; "status": st
 
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
 
-export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
+export type ChatLoraPick = { "name": string; "reason": string; "strength": number; "title"?: string; };
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
-export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
+export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
 export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
 
@@ -3563,7 +3563,7 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 
 export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
 
-export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; };
+export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 
@@ -4033,7 +4033,7 @@ export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "descrip
 
 export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryExported = { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+export type LibraryExported = { "entries": Array<LibraryEntry> | null; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; "modelDirs": Array<string> | null; };
 

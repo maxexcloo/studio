@@ -40,6 +40,10 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 				return
 			}
 			last := string(body.Messages[len(body.Messages)-1].Content)
+			// What Chat adds after the person's words isn't part of them.
+			if words, _, added := strings.Cut(last, `\n\nFrom Studio, not the person:`); added && strings.HasPrefix(words, `"`) {
+				last = words + `"`
+			}
 			if last == `"slow"` {
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"},\"finish_reason\":null}]}\n\n")

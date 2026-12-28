@@ -1,17 +1,20 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, For, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import { leave } from "../../lib/back";
+import { documentScroller } from "../../lib/document-scroll";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame, useVisited } from "../../lib/reveal";
 import { desktop, inApp, touchOnly } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { browsing } from "../browse/open";
 import { beneath, setLayerTitle } from "../shell/pages";
 import { MOVED, useMoved } from "./moved";
@@ -31,9 +34,11 @@ export function Sections(props: {
   first: string;
   /** A bar under the header. */
   notice?: JSX.Element;
+  /** Reads what the section shows again when pulled down on a touch screen. */
+  onRefresh?: () => Promise<unknown>;
   children?: JSX.Element;
 }) {
-  const bodies = new Map<string, HTMLElement>();
+  const [bodies, setBodies] = createSignal<Record<string, HTMLElement>>({});
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   useMoved();
@@ -85,6 +90,24 @@ export function Sections(props: {
       return () => setLayerTitle(undefined);
     },
   );
+  createEffect(current, (section) => {
+    const reads = section?.reads;
+    if (!reads) return;
+    const read = () => {
+      if (document.hidden) return;
+      for (const queryKey of reads) void queryClient.invalidateQueries({ queryKey });
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  });
+  const body = () => bodies()[current()?.id ?? ""];
+  const pull = usePullToRefresh(
+    () => (desktop() ? body() : documentScroller()),
+    () => props.onRefresh?.(),
+    () => !props.onRefresh || !!browsing(),
+    body,
+  );
   // A section mounts a frame after the layer, in a task of its own.
   const framed = useFirstFrame();
   const { seen, visit } = useVisited(() => current()?.id);
@@ -109,7 +132,7 @@ export function Sections(props: {
         )
       }
       onClose={() => leave(() => navigate(beneath(), { replace: true }))}
-      scroller={() => bodies.get(current()?.id ?? "")}
+      scroller={body}
       place={() => current()?.id ?? ""}
       covered={!!browsing()}
       notice={props.notice}
@@ -158,7 +181,7 @@ export function Sections(props: {
             {(s) => (
               <Show when={framed() && seen(s().id)}>
                 <div
-                  ref={(el) => bodies.set(s().id, el)}
+                  ref={(el) => setBodies((all) => ({ ...all, [s().id]: el }))}
                   class={[
                     "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
                     !s().wide && "pt-4 md:pt-0",
@@ -166,6 +189,13 @@ export function Sections(props: {
                     current()?.id === s().id ? "flex" : "hidden",
                   ]}
                 >
+                  <Show when={current()?.id === s().id}>
+                    <PullIndicator
+                      distance={pull.distance()}
+                      ready={pull.ready()}
+                      refreshing={pull.refreshing()}
+                    />
+                  </Show>
                   {/* Plays again each time its section shows. */}
                   <Show
                     when={!s().wide}

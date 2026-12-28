@@ -226,6 +226,8 @@ export const createChat = async (model: string, title: string) => {
   );
   return c;
 };
+/** The browser's time zone, in which Chat reads the person's days. */
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
@@ -239,7 +241,7 @@ export const sendMessage = (
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
-    body,
+    body: { ...body, timeZone: timeZone() },
   });
 
 export const useStop = () =>
@@ -312,6 +314,7 @@ export const useEditMessage = (onSuccess?: () => void) =>
           images: v.message.images,
           files: v.message.files?.map((f) => f.id),
           model: v.model,
+          timeZone: timeZone(),
         },
       }),
   }));

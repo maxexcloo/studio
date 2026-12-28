@@ -1,4 +1,6 @@
 import { expect, open, test, unique } from "./fixtures";
+import { pick } from "./helpers";
+import { createChat, openChat } from "./helpers-chat";
 
 test("A project's Brief is suggested from its name, and Undo takes it back @shared", async ({
   page,
@@ -10,8 +12,9 @@ test("A project's Brief is suggested from its name, and Undo takes it back @shar
   await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New Project" });
+  await sheet.getByRole("button", { name: "More Options", exact: true }).click();
   await sheet.getByRole("textbox", { name: "Name", exact: true }).fill(unique("Coastal Light"));
-  const brief = sheet.getByRole("textbox", { name: "Brief", exact: true });
+  const brief = sheet.getByRole("textbox", { name: "What Should Dream Explore?", exact: true });
   await expect(brief).toHaveValue("");
   // Each text of the brief has its own tool; the Brief's is the first.
   await sheet.getByRole("button", { name: "AI Suggest" }).first().click();
@@ -21,12 +24,56 @@ test("A project's Brief is suggested from its name, and Undo takes it back @shar
   await expect(brief).toHaveValue("");
 });
 
+test("A project is made from one sentence, which names it, and keeps its options folded @shared", async ({
+  page,
+}, info) => {
+  const name = unique("Quiet Quays");
+  await page.route("**/api/plugins/chat/assistant", (route) =>
+    route.fulfill({ json: { text: name } }),
+  );
+  await open(page, "/dream-settings/projects");
+  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New Project" });
+  await expect(form.getByRole("textbox")).toHaveCount(1);
+  await expect(form.getByText("Generation Limits", { exact: true })).toBeHidden();
+  await form.screenshot({ path: info.outputPath("project-new.png") });
+  await form.getByRole("textbox").fill("Empty quays before anyone is up");
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+});
+
+test("A chat starts a project from its menu, with its brief written from the chat @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Harbour Ideas");
+  const name = unique("Harbour Ideas");
+  await page.route("**/api/plugins/chat/assistant", (route) => {
+    const { action, prompt } = route.request().postDataJSON();
+    if (action === "brief") expect(prompt).toContain(title);
+    return route.fulfill({ json: { text: action === "name" ? name : "Harbours after rain" } });
+  });
+  await openChat(page, { id, title });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Dream Project");
+  await page.getByRole("menuitem", { name: "New Project…", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New Project", exact: true });
+  await expect(form.getByRole("textbox")).toHaveValue("Harbours after rain");
+  const attached = page.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().endsWith(`/dream/chats/${id}`),
+  );
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await attached;
+});
+
 test("A project's limits offer the three shapes, and tick models in a searchable list @shared", async ({
   page,
 }) => {
   await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New Project" });
+  await sheet.getByRole("button", { name: "More Options", exact: true }).click();
   await expect(
     sheet.getByRole("group", { name: "Aspects", exact: true }).getByRole("button"),
   ).toHaveText(["Landscape", "Portrait", "Square"]);
@@ -44,8 +91,11 @@ test("A project keeps the character and Taste cast chosen for it, and lets them 
   await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project" });
+  await form.getByRole("button", { name: "More Options", exact: true }).click();
   await form.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await form.getByRole("textbox", { name: "Brief", exact: true }).fill("A working harbour");
+  await form
+    .getByRole("textbox", { name: "What Should Dream Explore?", exact: true })
+    .fill("A working harbour");
   // The Cast's picker comes before the limits', which read Any too.
   await form.getByRole("button", { name: "Any", exact: true }).first().click();
   await page.getByRole("button", { name: character, exact: true }).click();

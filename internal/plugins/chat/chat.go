@@ -619,7 +619,7 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}
-		out.WriteString("\n" + picked.label + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
+		out.WriteString("\n" + picked.label + " run on " + radiance.NameOfModel(ctx, s.Store, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)

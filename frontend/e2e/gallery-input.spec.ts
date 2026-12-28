@@ -65,6 +65,9 @@ test("A single-choice menu closes on pick @shared", async ({ page, request }) =>
   await generate(request, { prompt: unique("A quiet pond") });
   await open(page, "/images");
   await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Liked First", exact: true })).toContainText(
+    "What you've already liked.",
+  );
   await pick(page, "Oldest First");
   await expect(page.getByRole("menu")).toBeHidden();
 });

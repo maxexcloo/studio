@@ -75,9 +75,12 @@ type Service struct {
 // instructions keeps those already written.
 const captionVersion = 1
 
+// titleField is the one rule for a written title, whether from the picture or its prompt.
+const titleField = "title: a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without style, generation settings or batch labels."
+
 // DescriptionFields are the shared JSON field rules for vision-based gallery descriptions,
 // reused by Dream's combined quality/caption pass so both write the same captions.
-const DescriptionFields = `- title: a plain title of at most six words.
+const DescriptionFields = "- " + titleField + `
 - caption: one or two plain sentences on what the image shows: subject, setting, composition, lighting and style.
 - tags: up to 15 short lowercase tags of one or two words each, for what is visible.`
 
@@ -85,7 +88,7 @@ const instruction = "Describe this image for a searchable media library. Reply w
 	DescriptionFields + "\nDescribe only what the image shows."
 
 const outlineInstruction = `You title and describe a finished picture or video for a searchable media library from the prompt it was made from (the user message). Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
-title: a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without generation settings or batch labels.
+` + titleField + `
 caption: one or two plain sentences on what it shows: subject, setting, composition, lighting and style.
 tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`

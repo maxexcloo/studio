@@ -89,6 +89,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 	made := finished(t, jobs)
 	say(id, `{"content":"fixture:tool search {\"query\":\"jetty\"}"}`)
 	say(id, fmt.Sprintf(`{"content":"fixture:reply Planted **wattles** ![fern](/api/media/%d/file).","images":[%d]}`, private, attached))
+	say(id, `{"content":"fixture:tool ask {\"question\":\"Which bed first?\",\"choices\":[\"Front\",\"Back\"]}"}`)
 	say(id, fmt.Sprintf(`{"content":"Read this","files":[%d]}`, notes))
 	say(id, `{"content":"fixture:reply Early draft"}`)
 	thread := apitest.ReadJSON[struct {
@@ -119,7 +120,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 			media = append(media, item.ID)
 		}
 	}
-	if shown.Title != "Garden <Plans>" || !slices.Contains(texts, "Planted **wattles** fern.") || !slices.Contains(texts, "Final answer") {
+	if shown.Title != "Garden <Plans>" || !slices.Contains(texts, "Planted **wattles** fern.") || !slices.Contains(texts, "Final answer") || !slices.Contains(texts, "Which bed first?") {
 		t.Fatalf("the page misses the chat's messages: %s", raw)
 	}
 	if want := []int64{made, attached}; !slices.Equal(media, want) {

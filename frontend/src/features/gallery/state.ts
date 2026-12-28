@@ -345,8 +345,8 @@ export const SORTS: SortChoice<Sort>[][] = [
     { value: "oldest", label: "Oldest First" },
   ],
   [
-    { value: "best", label: "Best First" },
-    { value: "starred", label: "Liked First" },
+    { value: "best", label: "Best First", description: "What you're likely to like." },
+    { value: "starred", label: "Liked First", description: "What you've already liked." },
     { value: "shuffle", label: "Shuffle" },
   ],
 ];

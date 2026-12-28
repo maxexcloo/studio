@@ -17,7 +17,6 @@ import {
   Keyboard,
   Layers,
   LayoutTemplate,
-  Lightbulb,
   MessageSquare,
   Palette,
   Plug,
@@ -31,6 +30,8 @@ import {
   Wrench,
 } from "lucide";
 import { type Component, lazy } from "solid-js";
+
+import { keys, settingsKeys } from "../../data/core";
 
 export type Section = {
   id: string;
@@ -54,6 +55,8 @@ export type Section = {
   plugins?: string[];
   /** Hidden on touch screens, which have no keyboard to use it with. */
   keyboard?: boolean;
+  /** What it shows that events don't keep current: read again each time it shows and the window comes back. */
+  reads?: readonly (readonly string[])[];
   view: Component;
 };
 
@@ -297,6 +300,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: ChartColumn,
     toolbar: true,
+    reads: [settingsKeys.usage],
     view: lazy(() => import("./sections/usage")),
   },
   {
@@ -305,6 +309,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: Server,
     toolbar: true,
+    reads: [settingsKeys.jobs, settingsKeys.cards, keys.services],
     view: lazy(() => import("./sections/workers")),
   },
   {
@@ -317,7 +322,7 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste and its suggestions alone. */
+/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
 export const DREAM: Section[] = [
   {
     id: "discards",
@@ -342,15 +347,6 @@ export const DREAM: Section[] = [
       () => import("../dream/projects"),
       (m) => m.Projects,
     ),
-  },
-  {
-    id: "suggestions",
-    title: "Suggestions",
-    group: "",
-    icon: Lightbulb,
-    wide: true,
-    plugins: ["dream", "taste"],
-    view: lazy(() => import("./sections/suggestions")),
   },
   {
     id: "taste",

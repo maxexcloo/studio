@@ -163,16 +163,6 @@ export default function Radiance() {
             />
           </>
         }
-        tools={
-          <Button
-            variant="ghost"
-            label="Refresh"
-            pending={history.isFetching && !history.isPending}
-            onClick={() => void history.refetch()}
-          >
-            <Icon of={RefreshCw} />
-          </Button>
-        }
         imports={
           <Show when={fleet()?.version}>
             <Menu
