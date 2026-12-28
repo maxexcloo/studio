@@ -27,9 +27,10 @@ test("A searched gallery keeps its place when it refreshes while the next page l
   await searchMedia(page, prompt);
   const tiles = page.locator(`a[data-id]${shown}`);
   await expect(tiles.first()).toBeVisible();
+  // The pane stays while the tiles in it come and go.
+  const pane = page.locator(".pane").filter({ has: tiles }).last();
   const scroll = (to?: "end") =>
-    tiles.first().evaluate((element, to) => {
-      const pane = element.closest<HTMLElement>(".pane")!;
+    pane.evaluate((pane, to) => {
       const scroller =
         getComputedStyle(pane).overflowY === "visible" ? document.scrollingElement! : pane;
       if (to) scroller.scrollTop = scroller.scrollHeight;

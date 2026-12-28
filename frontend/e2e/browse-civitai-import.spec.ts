@@ -1,4 +1,4 @@
-import { expect, isPhone, test, upload } from "./fixtures";
+import { expect, isPhone, test, unique, upload } from "./fixtures";
 import { pickNewCharacter } from "./helpers";
 import {
   browser,
@@ -113,6 +113,9 @@ test("A Civitai image starts a character once it has imported, without leaving B
   request,
 }) => {
   await civitaiPictures(page);
+  await request.post("/api/characters", {
+    data: { name: unique("Saved"), appearance: "a painter" },
+  });
   const id = await upload(request, "civitai-person.png", [60, 90, 120]);
   const imported = await (await request.get(`/api/media/${id}`)).json();
   await page.route("**/api/plugins/civitai/media/*/import", (route) =>

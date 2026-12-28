@@ -53,9 +53,11 @@ test("A fleet file Radiance hasn't loaded offers Reload until it has", async ({ 
   });
   await open(page, "/administration/radiance");
   const notice = page.getByRole("status").filter({ hasText: "Radiance needs a reload" });
-  // A phone's Administration shows its own over the shell's.
-  await expect(notice.last()).toBeVisible();
-  await notice.last().getByRole("button", { name: "Reload", exact: true }).click();
+  // A phone's Administration shows its own over the shell's, which shows first and is then covered.
+  const shownIn = isPhone(page)
+    ? page.getByRole("dialog", { name: "Radiance", exact: true }).getByRole("status")
+    : notice;
+  await shownIn.getByRole("button", { name: "Reload", exact: true }).click();
   await expect(notice).toHaveCount(0);
   // Radiance's own page holds its file and its reload.
   await page.getByRole("button", { name: "More", exact: true }).click();
