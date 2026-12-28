@@ -157,7 +157,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 			OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))),
 		((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
 			OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
-			OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND (trim(c.notes)!='' OR c.project_id IS NOT NULL))),
+			OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)),
 		m.created_at,m.viewed_at IS NULL,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1)
 		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
@@ -170,7 +170,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 			EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?7) ASC,
 			((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
 				OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
-				OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND (trim(c.notes)!='' OR c.project_id IS NOT NULL))) DESC,
+				OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)) DESC,
 			m.verdict='star' DESC,random() LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
 	if err != nil {
 		return nil, err

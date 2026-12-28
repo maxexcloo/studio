@@ -279,12 +279,11 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		t.Fatalf("Dream did not schedule project work: %+v", items)
 	}
 	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
-	apitest.Request(t, f, "PUT", card+"/notes", `{"text":"keep the glow"}`, nil, 204).Body.Close()
 	result := apitest.ReadJSON[struct {
-		Cards []struct{ Notes string }
+		Cards []struct{ ID int64 }
 	}](t, apitest.Request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" {
-		t.Fatalf("project sheet did not include notes: %+v", result)
+	if len(result.Cards) != 1 || result.Cards[0].ID != items[0].ID {
+		t.Fatalf("project sheet did not include its card: %+v", result)
 	}
 	apitest.Request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")

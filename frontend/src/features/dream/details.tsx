@@ -1,10 +1,9 @@
 import { ArrowUpRight, Flag } from "lucide";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
-import { useCardNotes } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -13,7 +12,6 @@ import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { DetailLink, Facts, Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
-import { TextArea } from "../../ui/text-field";
 import { Details as ItemDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
@@ -72,7 +70,7 @@ export function ReviewDetails(props: {
   );
 }
 
-/** Why Dream made this card and its notes (Dream reads them), then the shown result's details as the viewer shows them. */
+/** Why Dream made this card, then the shown result's details as the viewer shows them. */
 export function Details(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -84,17 +82,7 @@ export function Details(props: {
   const openViewer = useOpenViewer();
   const modelName = useModelName();
   const me = useMe();
-  const notes = useCardNotes();
   const asks = useCardAsks();
-  const [text, setText] = createSignal(() => props.card.notes ?? "");
-  let timer = 0;
-  onCleanup(() => clearTimeout(timer));
-  const type = (v: string) => {
-    setText(v);
-    const cardId = props.card.id;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => notes.mutate({ id: cardId, text: v }), 600);
-  };
   const inputs = () => props.card.inputs as { likes?: string[]; styles?: string } | null;
   /** A page the card came from, which the sheet closes for. */
   const link = (href: string, label: string) => (
@@ -209,15 +197,6 @@ export function Details(props: {
               </a>
             )}
           </Show>
-        </Section>
-        <Section title="Card Notes">
-          <TextArea
-            hideLabel
-            label="Card Notes"
-            value={text()}
-            onChange={type}
-            placeholder="Tell Dream what to change next time"
-          />
         </Section>
         <Show
           when={props.media}

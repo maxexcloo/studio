@@ -1129,9 +1129,6 @@ public enum API {
   public static func putDreamAllocation(body: DreamAllocationInput) -> StudioRequest<DreamAllocation> {
     StudioRequest("PUT", "/api/plugins/dream/allocation", body: .json(body))
   }
-  public static func putDreamCardsNotes(id: Int, body: DreamNoteFormInput) -> StudioRequest<Nothing> {
-    StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/notes", body: .json(body))
-  }
   public static func putDreamCardsVerdict(id: Int, body: DreamFeedbackInput) -> StudioRequest<Nothing> {
     StudioRequest("PUT", "/api/plugins/dream/cards/\(Wire.segment(id))/verdict", body: .json(body))
   }
@@ -2703,7 +2700,6 @@ public struct DreamCard: Codable, Equatable, Sendable {
   public var jobs: [DreamCardJob]
   public var kind: String
   public var members: Int
-  public var notes: String?
   public var parent: StoreMedia?
   public var parentCardId: Int?
   public var passReason: String?
@@ -2950,14 +2946,6 @@ public struct DreamMorning: Codable, Equatable, Sendable {
   public var cards: [DreamCard]
   public var learnt: [DreamLesson]
   public var unliked: [DreamUnlikedModel]
-}
-
-public struct DreamNoteFormInput: Codable, Equatable, Sendable {
-  public var text: String
-
-  public init(text: String) {
-    self.text = text
-  }
 }
 
 public struct DreamPastPage: Codable, Equatable, Sendable {
@@ -4773,7 +4761,6 @@ public struct PluginDreamCard: Codable, Equatable, Sendable {
   public var galleryAdded: [Int]?
   public var galleryRemoved: [Int]?
   public var id: Int
-  public var notes: String?
   public var reviewed: Int?
   public var status: String?
   public var tasteChanged: Bool?
