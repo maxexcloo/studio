@@ -40,10 +40,10 @@ import { shownUrl } from "./civitai-viewer";
 
 const scan = (f: CivitaiModelFile) =>
   f.pickleScanResult === "Danger" || f.virusScanResult === "Danger"
-    ? "Flagged by scan"
+    ? "Flagged by Scan"
     : f.pickleScanResult === "Success" && f.virusScanResult === "Success"
       ? "Scanned"
-      : "Not scanned";
+      : "Not Scanned";
 
 /** A model to open, at one of its versions if named; `seed` is what its listing already holds. */
 export type Opened = {
@@ -422,7 +422,7 @@ function ModelDetails(props: { page: Page }) {
         title="Version"
         rows={[
           ["Base Model", p().current()?.baseModel],
-          ["Licence", m().licence ?? "No restrictions listed"],
+          ["Licence", m().licence ?? "No Restrictions Listed"],
           [
             "Published",
             p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
@@ -473,7 +473,7 @@ function ModelVersion(props: { page: Page }) {
       p().current()?.baseModel,
       p().file() &&
         [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format].filter(Boolean).join(" · "),
-      p().file() && scan(p().file()!) === "Flagged by scan" ? "Flagged by scan" : "",
+      p().file() && scan(p().file()!) === "Flagged by Scan" ? "Flagged by Scan" : "",
     ]
       .filter(Boolean)
       .join(" · ");

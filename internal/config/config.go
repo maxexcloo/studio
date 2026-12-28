@@ -144,7 +144,7 @@ type Background struct {
 	Titles         bool `yaml:"titles" doc:"Titles new results from prompts until captioned." default:"true" app:"true"`
 	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar and by meaning." default:"true" app:"true"`
 	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
-	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
+	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests Dream projects." default:"true" app:"true"`
 	// Each task below keeps hours of its own, or the window's while unset.
 	CaptionsWindow     string `yaml:"captions-window" options:"hours" unset:"background.window" doc:"When captions run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
 	EmbeddingsWindow   string `yaml:"embeddings-window" options:"hours" unset:"background.window" doc:"When embeddings go before Dream; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`

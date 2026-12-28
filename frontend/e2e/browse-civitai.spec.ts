@@ -28,7 +28,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
   await expect(model.getByRole("button", { name: /^Version v/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
-  await expect(model.getByText(/Credit required/)).toBeVisible();
+  await expect(model.getByText(/Credit Required/)).toBeVisible();
 });
 
 test("A pasted Civitai link opens its model, which the address keeps over a reload @shared", async ({

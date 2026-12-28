@@ -44,10 +44,7 @@ export function Quality() {
     <Show
       when={quality.isPending || models().length}
       fallback={
-        <Empty
-          icon={ScanSearch}
-          hint="Dream's images over 30 days, each marked from 1 to 10 by the vision model, show here."
-        >
+        <Empty icon={ScanSearch} hint="Dream's images, marked 1 to 10, show here.">
           No Images Checked
         </Empty>
       }
