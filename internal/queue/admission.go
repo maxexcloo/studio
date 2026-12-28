@@ -82,18 +82,30 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	jobs := []store.Job{job}
-	err := q.admit(ctx, a, jobs, nil)
+	err := q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
+		return q.db.CreateJobBatch(ctx, jobs, q.admitJob, nil)
+	})
 	return jobs[0], err
 }
 
 // AdmitBatch commits a card's jobs and links before any provider can start.
 func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
-	return q.admit(ctx, a, jobs, link)
+	return q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
+		return q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
+	})
 }
 
-// admit prepares the jobs, then checks and saves them in one transaction.
-func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
-	refs, err := q.save(ctx, a, jobs, link)
+// AdmitRecorded admits jobs as AdmitBatch does, with record noting them in the transaction that
+// saves them. It returns an error only when none was saved.
+func (q *Queue) AdmitRecorded(ctx context.Context, a store.Account, jobs []store.Job, record func(context.Context, *sql.Tx, []store.Job) error) error {
+	return q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
+		return q.db.CreateRecordedJobs(ctx, jobs, q.admitJob, record)
+	})
+}
+
+// admit prepares the jobs, then checks and saves them in create's one transaction.
+func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) error {
+	refs, err := q.save(ctx, a, jobs, create)
 	if err != nil {
 		return err
 	}
@@ -102,7 +114,7 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 }
 
 // save admits the jobs and starts them, returning the references each was asked with.
-func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) (refs [][]store.Reference, err error) {
+func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) (refs [][]store.Reference, err error) {
 	if err := q.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -124,7 +136,7 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, lin
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	saved, err := q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
+	saved, err := create(jobs)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +229,12 @@ func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) 
 
 // Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
-	prepared, err := q.checked(ctx, a, job, 0)
+	return q.CheckBatch(ctx, a, job, 0)
+}
+
+// CheckBatch runs Check on one job of a request making a number of images, which may draft it.
+func (q *Queue) CheckBatch(ctx context.Context, a store.Account, job store.Job, images int) error {
+	prepared, err := q.checked(ctx, a, job, images)
 	if err != nil {
 		return err
 	}

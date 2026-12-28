@@ -140,7 +140,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
 	}
 	if !strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "split them into sequential generate calls") {
+		!strings.Contains(r.system, "then total, then prompts") {
 		t.Fatalf("the assistant was not told to batch generate calls and call LoRA tools only before generate: %q", r.system)
 	}
 }

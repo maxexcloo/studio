@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"golang.org/x/sync/errgroup"
@@ -31,17 +32,18 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
-// others and none takes on their sentence skeleton. The conversation shows how many are done.
-func (s *service) eachPrompt(ctx context.Context, a store.Account, c Conversation, model string, messages [][]radiance.ChatMessage) ([]string, error) {
-	ctx = radiance.WithJob(ctx, "chat-prompts")
-	out := make([]string, len(messages))
-	g, ctx := errgroup.WithContext(radiance.WithPrompts(ctx, 1))
+// others and none takes on their sentence skeleton. wrote takes each as it comes, from several calls at once. One that
+// can't be written keeps those not begun from being asked for.
+func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, wrote func(i int, prompt string)) error {
+	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
+	var g errgroup.Group
 	g.SetLimit(promptWriters)
-	var mu sync.Mutex
-	done := 0
-	s.wait(a.ID, c.ID, writingPrompts(done, len(messages)))
+	var failed atomic.Bool
 	for i := range messages {
 		g.Go(func() error {
+			if failed.Load() || ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
 			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
@@ -49,31 +51,69 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, c Conversatio
 				return ""
 			})
 			if err != nil {
+				failed.Store(true)
 				return err
 			}
-			out[i] = reply.Prompt
-			mu.Lock()
-			defer mu.Unlock()
-			done++
-			s.wait(a.ID, c.ID, writingPrompts(done, len(messages)))
+			wrote(i, reply.Prompt)
 			return nil
 		})
 	}
-	return out, g.Wait()
+	return g.Wait()
+}
+
+// progress shows on the conversation that total prompts are being written, and returns what to call
+// as each is.
+func (s *service) progress(a store.Account, c Conversation, total int) func() {
+	var mu sync.Mutex
+	done := 0
+	s.wait(a.ID, c.ID, writingPrompts(done, total))
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		done++
+		s.wait(a.ID, c.ID, writingPrompts(done, total))
+	}
 }
 
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
-// each scene, each written alone with its own drawn choices, as Dream writes its ideas.
+// each scene.
 func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
+	if scenes < 1 {
+		return arguments, nil
+	}
+	messages, err := s.scenePrompts(ctx, a, c, arguments, scenes)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]string, scenes)
+	wrote := s.progress(a, c, scenes)
+	if err := s.eachPrompt(ctx, a, s.writerModel(ctx, a, c.Model), messages, func(i int, prompt string) {
+		wrote()
+		list[i] = prompt
+	}); err != nil {
+		return nil, fmt.Errorf("%w: %w", errScenes, err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &raw); err != nil {
+		return nil, err
+	}
+	// Titles name prompts the call gave, which scenes replace.
+	delete(raw, "titles")
+	return withPrompts(raw, list)
+}
+
+// scenePrompts asks for the prompt of each scene of a generate call, each written alone with its own
+// drawn choices, as Dream writes its ideas.
+func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) ([][]radiance.ChatMessage, error) {
 	var args struct {
 		Prompt     string
 		Models     []string
 		Characters []string
 	}
-	if err := json.Unmarshal(arguments, &args); err != nil || scenes < 1 {
-		return arguments, nil
+	if err := json.Unmarshal(arguments, &args); err != nil {
+		return nil, err
 	}
-	if scenes > 100 {
+	if scenes > maxPrompts {
 		return nil, errors.New("Ask for at most 100 scenes at a time")
 	}
 	if strings.TrimSpace(args.Prompt) == "" {
@@ -136,17 +176,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		}
 		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, people, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
-	list, err := s.eachPrompt(ctx, a, c, s.writerModel(ctx, a, c.Model), messages)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errScenes, err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(arguments, &raw); err != nil {
-		return nil, err
-	}
-	// Titles name prompts the call gave, which scenes replace.
-	delete(raw, "titles")
-	return withPrompts(raw, list)
+	return messages, nil
 }
 
 // withPrompts are a generate call's arguments queueing these prompts.
@@ -198,19 +228,15 @@ func skeleton(before []string, arguments, own string) map[int][]string {
 
 // rewriteSkeleton rewrites each prompt at positions, alone, away from the words it shares with
 // most of the thread.
-func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, c Conversation, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
+func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
 	list := generatePrompts(string(arguments))
 	order := slices.Sorted(maps.Keys(positions))
 	messages := make([][]radiance.ChatMessage, len(order))
 	for i, p := range order {
 		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
-	rewritten, err := s.eachPrompt(ctx, a, c, model, messages)
-	if err != nil {
+	if err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) { list[order[i]] = prompt }); err != nil {
 		return nil, err
-	}
-	for i, p := range order {
-		list[p] = rewritten[i]
 	}
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &args); err != nil {

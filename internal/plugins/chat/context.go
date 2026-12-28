@@ -63,6 +63,29 @@ func trim(records []Message, mutates func(tool string) bool) []radiance.ChatMess
 	return out
 }
 
+// queuedBeforeCut are the prompts that generate calls cut short since the person's latest message
+// had queued by then.
+func queuedBeforeCut(records []Message) []string {
+	from := 0
+	for i, m := range records {
+		if m.Role == "user" && m.ID != 0 {
+			from = i
+		}
+	}
+	var out []string
+	for _, m := range records[from:] {
+		var result struct {
+			Unfinished string
+			Queued     []string
+		}
+		if m.Role != "tool" || !strings.Contains(m.Content, `"unfinished"`) || json.Unmarshal([]byte(m.Content), &result) != nil {
+			continue
+		}
+		out = append(out, result.Queued...)
+	}
+	return out
+}
+
 // withoutPrompts is a generation call's result with each prompt it repeats left out: one the call
 // gave as it stands, or one an earlier job shows.
 func withoutPrompts(result string, given []string) string {

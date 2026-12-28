@@ -98,14 +98,13 @@ const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt 
 const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; other arguments change it."},
 "recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."}`
 
-const generateSchema = `"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."},
-"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
+// generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
+// model writes arguments in this order, and Chat queues each prompt as it is written.
+const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
-"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
@@ -130,7 +129,10 @@ const generateSchema = `"prompt":{"type":"string","description":"One finished, s
 "strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"Edit strength from the first reference (where supported)."},
 "sampler":{"type":"string","description":"Sampler supported by the model."},
 "scheduler":{"type":"string","description":"Scheduler supported by the model."},
-"settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."}`
+"settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."},
+"prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
+"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -197,6 +199,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(prompts) == 0 || len(prompts) > maxToolJobs {
 		return nil, invalid(fmt.Sprintf("give one to %d prompts per call; queue the rest in further calls", maxToolJobs))
 	}
+	batch, _ := ctx.Value(batchKey{}).(batchCall)
+	if batch.check > 0 {
+		// The prompts come later, each checked as it queues.
+		prompts = slices.Repeat([]string{"A picture"}, batch.check)
+	}
 	mcp := queue.From(ctx).Kind == "mcp"
 	if mcp {
 		if problem := promptProblem(prompts); problem != "" {
@@ -212,7 +219,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	var rejected []rejectedPrompt
 	var refused error
-	if len(prompts) > 1 {
+	if batch.check == 0 && len(prompts) > 1 {
 		validPrompts := make([]string, 0, len(prompts))
 		validTitles := make([]string, 0, len(args.Titles))
 		for i, prompt := range prompts {
@@ -252,7 +259,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				args.Titles = validTitles
 			}
 		}
-	} else {
+	} else if batch.check == 0 {
 		// Single-prompt call: a prompt Taste refuses is refused with the LoRAs' strengths below.
 		refused = s.wanted(ctx, a, true, prompts...)
 		if refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
@@ -333,7 +340,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return cmp.Compare(slices.Index(subjects, subjects[i]), slices.Index(subjects, subjects[j]))
 	})
 	models, switched := args.Models, false
-	if len(models) == 0 {
+	if batch.Batch != nil && batch.models != nil {
+		models, switched = slices.Clone(batch.models), batch.switched
+	} else if len(models) == 0 {
 		kind := args.Kind
 		if kind == "image" && len(args.References)+len(pictures) > 0 {
 			kind = "edit"
@@ -394,10 +403,15 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if args.Mask != "subject" && args.Mask != "background" || args.Kind != "image" || len(args.References) == 0 {
 			return nil, invalid("choose a mask of subject or background, for an image with a reference")
 		}
-		if !args.DryRun && refused == nil {
+		if batch.Batch != nil && batch.mask != "" {
+			mask = batch.mask
+		} else if !args.DryRun && refused == nil && batch.check == 0 {
 			var err error
 			if mask, err = s.mask(ctx, a, args); err != nil {
 				return nil, err
+			}
+			if batch.Batch != nil {
+				batch.mask = mask
 			}
 		}
 	}
@@ -480,8 +494,30 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if refused != nil {
 		return nil, refused
 	}
-	if len(jobs) > maxToolJobs || results > maxToolResults {
-		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", len(jobs), results, maxToolJobs, maxToolResults))
+	allJobs, allResults := len(jobs), results
+	if batch.Batch != nil {
+		allJobs, allResults = allJobs+len(batch.jobs), allResults+batch.results
+	}
+	if allJobs > maxToolJobs || allResults > maxToolResults {
+		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", allJobs, allResults, maxToolJobs, maxToolResults))
+	}
+	if batch.check > 0 {
+		images := 0
+		if args.Kind == "image" {
+			images = max(queue.Total(ctx, results), args.Total)
+		}
+		for _, model := range models {
+			at := slices.IndexFunc(jobs, func(j store.Job) bool { return j.Model == model })
+			if err := s.Queue.CheckBatch(ctx, a, jobs[at], images); errors.Is(err, queue.ErrUnknownModel) {
+				return nil, unknownModels(err, entries, args.Kind, models)
+			} else if err != nil {
+				return nil, err
+			}
+		}
+		// The first prompts draft with the rest.
+		queue.WithTotal(ctx, images)
+		batch.models, batch.switched = models, switched
+		return map[string]any{}, nil
 	}
 	if args.DryRun {
 		out := map[string]any{"dryRun": true, "plan": plan}
@@ -494,18 +530,35 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return out, nil
 	}
 	key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.Run(ctx), raw)
+	if batch.Batch != nil {
+		key += "/" + strconv.Itoa(batch.copy)
+	}
 	if earlier, ok := recentGenerates.get(key); ok {
-		return earlier, nil
+		if batch.Batch == nil {
+			return earlier.result, nil
+		}
+		batch.jobs = append(batch.jobs, earlier.jobs...)
+		return s.queued(ctx, a, batch.jobs)
 	}
 	if args.Total > 0 {
 		ctx = queue.WithTotal(ctx, args.Total)
 	}
-	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); errors.Is(err, queue.ErrUnknownModel) {
+	admit := s.Queue.AdmitBatch
+	if batch.Batch != nil {
+		admit = s.Queue.AdmitRecorded
+	}
+	if err := admit(ctx, a, jobs, batch.record()); errors.Is(err, queue.ErrUnknownModel) {
 		return nil, unknownModels(err, entries, args.Kind, models)
 	} else if err != nil {
 		return nil, err
 	}
-	out, err := s.queued(ctx, a, jobs)
+	shown := jobs
+	if batch.Batch != nil {
+		// The jobs are saved, so they count even if what follows fails.
+		batch.jobs, batch.results = append(batch.jobs, jobs...), batch.results+results
+		shown = batch.jobs
+	}
+	out, err := s.queued(ctx, a, shown)
 	if err != nil {
 		return nil, err
 	}
@@ -523,7 +576,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			delete(out, "guides")
 		}
 	}
-	recentGenerates.put(key, out)
+	recentGenerates.put(key, recentCall{result: out, jobs: jobs})
 	return out, nil
 }
 
@@ -906,6 +959,7 @@ var recentGenerates = recentCalls{calls: map[string]recentCall{}}
 type recentCall struct {
 	at     time.Time
 	result map[string]any
+	jobs   []store.Job
 }
 
 type recentCalls struct {
@@ -913,7 +967,7 @@ type recentCalls struct {
 	calls map[string]recentCall
 }
 
-func (r *recentCalls) get(key string) (map[string]any, bool) {
+func (r *recentCalls) get(key string) (recentCall, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for k, call := range r.calls {
@@ -922,13 +976,14 @@ func (r *recentCalls) get(key string) (map[string]any, bool) {
 		}
 	}
 	call, ok := r.calls[key]
-	return call.result, ok
+	return call, ok
 }
 
-func (r *recentCalls) put(key string, result map[string]any) {
+func (r *recentCalls) put(key string, call recentCall) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls[key] = recentCall{time.Now(), result}
+	call.at = time.Now()
+	r.calls[key] = call
 }
 
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says

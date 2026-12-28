@@ -1,9 +1,11 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -113,9 +115,8 @@ func repeats(before []string, arguments string) []int {
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as instruction says, given the thread's latest prompts: rewriteInstruction makes
 // repeating ones new scenes, and standaloneInstruction makes ones that refer back complete.
-func (s *service) rewritePrompts(ctx context.Context, a store.Account, c Conversation, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
-	s.wait(a.ID, c.ID, writingPrompts(0, len(positions)))
 	prompts := generatePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
@@ -145,30 +146,84 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, c Convers
 	return withPrompts(args, prompts)
 }
 
-// chatSchema offers generate's repeat and scenes arguments, which only Chat reads, words count for
-// Chat's distinct prompts, as the count of copies of each, and characters for those a chat keeps.
+// chatArguments are what Chat says of generate's arguments in place of the tool's own words, in the
+// order it offers them, last of all: repeat and scenes, which only Chat reads, and those that keep
+// each prompt apart and let it queue as it is written.
+var chatArguments = []struct{ name, schema, description string }{
+	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
+	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
+	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."},
+	{"scenes", `{"type":"integer","minimum":1,"maximum":100}`, "For new pictures whose scenes the person leaves open, such as a batch, a series or more ideas: how many, with prompt holding only what every picture shares (subject, look, style and anything to keep out) and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."},
+	{"prompt", "", ""},
+	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
+	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},
+}
+
+// chatSchema is generate's schema as Chat offers it, with chatArguments after its other arguments,
+// which keep their order.
 func chatSchema(schema json.RawMessage) json.RawMessage {
-	var s map[string]any
+	var s map[string]json.RawMessage
 	if json.Unmarshal(schema, &s) != nil {
 		return schema
 	}
-	properties, ok := s["properties"].(map[string]any)
-	if !ok {
+	names, properties := ordered(s["properties"])
+	if names == nil {
 		return schema
 	}
-	properties["repeat"] = map[string]any{"type": "boolean",
-		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
-	properties["scenes"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100,
-		"description": "For new pictures whose scenes the person leaves open, such as a batch, a series or more ideas: how many, with prompt holding only what every picture shares (subject, look, style and anything to keep out) and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."}
-	if characters, ok := properties["characters"].(map[string]any); ok {
-		characters["description"] = "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."
+	for _, own := range chatArguments {
+		property, ok := properties[own.name]
+		if !ok {
+			if own.schema == "" {
+				continue
+			}
+			property = json.RawMessage(own.schema)
+		}
+		if own.description != "" {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(property, &fields) != nil {
+				return schema
+			}
+			fields["description"], _ = json.Marshal(own.description)
+			property, _ = json.Marshal(fields)
+		}
+		properties[own.name] = property
+		names = append(slices.DeleteFunc(names, func(name string) bool { return name == own.name }), own.name)
 	}
-	if count, ok := properties["count"].(map[string]any); ok {
-		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."
+	var b bytes.Buffer
+	for i, name := range names {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, _ := json.Marshal(name)
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(properties[name])
 	}
+	s["properties"] = json.RawMessage("{" + b.String() + "}")
 	out, err := json.Marshal(s)
 	if err != nil {
 		return schema
 	}
 	return out
+}
+
+// ordered reads a JSON object's values with its names in the order written, or nil for anything else.
+func ordered(object json.RawMessage) ([]string, map[string]json.RawMessage) {
+	var values map[string]json.RawMessage
+	if json.Unmarshal(object, &values) != nil {
+		return nil, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(object))
+	_, _ = decoder.Token()
+	var names []string
+	for decoder.More() {
+		token, _ := decoder.Token()
+		name, _ := token.(string)
+		var value json.RawMessage
+		if decoder.Decode(&value) != nil {
+			return nil, nil
+		}
+		names = append(names, name)
+	}
+	return names, values
 }

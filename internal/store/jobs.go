@@ -345,6 +345,19 @@ func listedOf(request json.RawMessage) listed {
 // those run them again themselves.
 func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, admit func(context.Context, *sql.Tx, int, Job) (Job, error),
 	link func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
+	return s.createJobs(ctx, jobs, admit, link, link != nil)
+}
+
+// CreateRecordedJobs saves jobs as CreateJobBatch does and has record note them in the same
+// transaction, so none is saved without its record. They stay unlinked: whoever records them
+// doesn't run them again.
+func (s *Store) CreateRecordedJobs(ctx context.Context, jobs []Job, admit func(context.Context, *sql.Tx, int, Job) (Job, error),
+	record func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
+	return s.createJobs(ctx, jobs, admit, record, false)
+}
+
+func (s *Store) createJobs(ctx context.Context, jobs []Job, admit func(context.Context, *sql.Tx, int, Job) (Job, error),
+	record func(context.Context, *sql.Tx, []Job) error, linked bool) ([]Job, error) {
 	saved := make([]Job, 0, len(jobs))
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
@@ -361,16 +374,16 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, admit func(conte
 			if i > 0 && job.GroupID == 0 && job.Run == "" {
 				job.GroupID = saved[0].GroupID
 			}
-			result, err := insertJob(ctx, tx, job, link != nil)
+			result, err := insertJob(ctx, tx, job, linked)
 			if err != nil {
 				return err
 			}
 			saved = append(saved, result)
 		}
-		if link == nil {
+		if record == nil {
 			return nil
 		}
-		return link(ctx, tx, saved)
+		return record(ctx, tx, saved)
 	})
 	return saved, err
 }

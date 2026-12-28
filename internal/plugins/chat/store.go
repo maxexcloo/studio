@@ -334,7 +334,7 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 
 // shown is a tool's result as the thread reads it: each job it queued as its ID and status and, when
 // it queued none, each item it holds as its ID and kind, which the thread reads in full only once
-// the call is opened; without Studio's note to the model, which still reads the whole result. A
+// the call is opened; without Studio's notes to the model, which still reads the whole result. A
 // long chat's job prompts and found items otherwise make most of what opening it downloads.
 func shown(tool, content string) string {
 	decoder := json.NewDecoder(strings.NewReader(content))
@@ -345,6 +345,10 @@ func shown(tool, content string) string {
 	}
 	if m, ok := value.(map[string]any); ok {
 		delete(m, "note")
+		if _, cut := m["unfinished"]; cut {
+			delete(m, "unfinished")
+			delete(m, "queued")
+		}
 	}
 	keep := []string{"id", "status"}
 	if tool == "queue" || tool == "control_queue" {
@@ -447,15 +451,7 @@ func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Mess
 func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
 	out := make([]Message, 0, len(items))
 	for _, m := range items {
-		rest := m.ChatMessage
-		rest.Content = ""
-		data, err := json.Marshal(struct {
-			radiance.ChatMessage
-			Images   []int64 `json:"images,omitempty"`
-			Files    []File  `json:"files,omitempty"`
-			Stats    *Stats  `json:"stats,omitempty"`
-			TimeZone string  `json:"timeZone,omitempty"`
-		}{rest, m.Images, m.Files, m.Stats, m.TimeZone})
+		data, err := messageValue(m)
 		if err != nil {
 			return nil, err
 		}
@@ -463,7 +459,7 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		// A sent message follows the conversation's head and becomes it; a queued one waits outside the tree.
 		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,parent)
 			VALUES (?1,?2,?3,?4,json_remove(?5,'$.role'),?6,iif(?6='',(SELECT head FROM chat_conversations WHERE id=?1),0)) RETURNING id`,
-			c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue).Scan(&m.ID)
+			c.ID, c.Turn, m.Role, m.Content, data, m.Queue).Scan(&m.ID)
 		if err == nil && m.Queue == "" {
 			err = setHead(ctx, tx, c.ID, m.ID)
 		}
@@ -477,6 +473,38 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		return out, nil
 	}
 	return out, versions(ctx, tx, c.ID, out)
+}
+
+// messageValue is a message's value column: all but its text and role, which have their own.
+func messageValue(m Message) (string, error) {
+	rest := m.ChatMessage
+	rest.Content = ""
+	data, err := json.Marshal(struct {
+		radiance.ChatMessage
+		Images   []int64 `json:"images,omitempty"`
+		Files    []File  `json:"files,omitempty"`
+		Stats    *Stats  `json:"stats,omitempty"`
+		TimeZone string  `json:"timeZone,omitempty"`
+	}{rest, m.Images, m.Files, m.Stats, m.TimeZone})
+	return string(data), err
+}
+
+// putMessage saves a message over the one with its ID, or appends it when it has none.
+func putMessage(ctx context.Context, tx *sql.Tx, c Conversation, m Message) (Message, error) {
+	if m.ID == 0 {
+		saved, err := appendMessages(ctx, tx, c, m)
+		if err != nil {
+			return m, err
+		}
+		return saved[0], nil
+	}
+	data, err := messageValue(m)
+	if err != nil {
+		return m, err
+	}
+	m.Turn = c.Turn
+	return m, tx.QueryRowContext(ctx, "UPDATE chat_messages SET content=?,value=json_remove(?,'$.role') WHERE id=? AND conversation_id=? RETURNING id",
+		m.Content, data, m.ID, c.ID).Scan(&m.ID)
 }
 
 // setHead makes the branch ending at a message the conversation's.

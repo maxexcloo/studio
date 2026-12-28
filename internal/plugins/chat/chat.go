@@ -52,6 +52,9 @@ type service struct {
 	recreating map[string]bool
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
+	// batches are the generate calls whose prompts are queueing one by one, by conversation; s.mu
+	// guards it.
+	batches map[string]*batch
 	// drafts holds the reply each running turn has streamed so far, by conversation, for threads
 	// opened mid-reply; s.mu guards it.
 	drafts map[string]*draft
