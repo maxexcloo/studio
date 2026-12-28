@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +36,9 @@ var pictures = []string{
 	"A violinist rehearses alone in an empty train depot.",
 }
 
+// testGuide matches the prompting guides a test saves.
+var testGuide = regexp.MustCompile(`Guide for [\w-]+`)
+
 // said is a message a scripted model is sent.
 type said struct {
 	Role, Content string
@@ -52,8 +57,8 @@ type script struct {
 	mu             sync.Mutex
 	rounds, scenes int
 	names          int
-	// drawn are the choices each scene was given.
-	drawn []string
+	// drawn are the choices each scene was given, and guides the test guides its writer read.
+	drawn, guides []string
 }
 
 // stream is a scripted reply on its way.
@@ -120,7 +125,7 @@ func (s *script) serve(t *testing.T) string {
 			s.scenes++
 			_, drawn, _ := strings.Cut(system, "Drawn choices for this picture: ")
 			drawn, _, _ = strings.Cut(drawn, "\n")
-			s.drawn = append(s.drawn, drawn)
+			s.drawn, s.guides = append(s.drawn, drawn), append(s.guides, strings.Join(testGuide.FindAllString(system, -1), " "))
 			s.mu.Unlock()
 			reply, _ := json.Marshal(map[string]string{"prompt": s.scene(n, r.Context().Done())})
 			apitest.ChatReply(w, string(reply))
@@ -347,6 +352,55 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 					return !strings.HasPrefix(line, "place: ") || !strings.Contains(line, "; activity: ")
 				}) {
 				t.Errorf("the scenes drawn: %q", s.drawn)
+			}
+		})
+	}
+}
+
+// A scene's writer reads the guide of the model its picture runs on, however the call chooses it.
+func TestChatWritesScenesToTheGuideOfTheModelThatRuns(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		call         map[string]any
+		model, guide string
+	}{
+		"account default": {nil, radiancefake.PoolModel, radiancefake.PoolModel},
+		"kind":            {map[string]any{"kind": "video"}, radiancefake.FramesVideoModel, "ltx2"},
+		"model by name":   {map[string]any{"models": []string{"Fixture Inpaint"}}, radiancefake.InpaintModel, radiancefake.InpaintModel},
+		"recipe":          {map[string]any{"recipe": "ink"}, radiancefake.InpaintModel, radiancefake.InpaintModel},
+		"tier":            {map[string]any{"tier": "quality"}, radiancefake.ImageModel, "sdxl"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			call := map[string]any{"prompt": "Someone at work", "scenes": 1}
+			maps.Copy(call, test.call)
+			s := &script{
+				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", generateArgs(call))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			for _, kin := range []string{"sdxl", "ltx2", radiancefake.InpaintModel, radiancefake.PoolModel} {
+				apitest.Exec(t, f, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'guides',?1,?1,'',json_object('instruction','Guide for '||?1),0,1)
+					ON CONFLICT DO UPDATE SET data=excluded.data`, kin)
+			}
+			apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"imageModel":%q,"videoModel":%q}`, radiancefake.PoolModel, radiancefake.FramesVideoModel), nil, 200).Body.Close()
+			apitest.Request(t, f, "PUT", "/api/library/recipes", fmt.Sprintf(`{"name":"Ink","kind":"image","model":%q,"settings":{}}`, radiancefake.InpaintModel), nil, 200).Body.Close()
+			settled(t, f, ask(t, f))
+			jobs := jobsOf(t, f)
+			if len(jobs) != 1 || jobs[0].Model != test.model {
+				t.Fatalf("queued %+v, want one on %s", jobs, test.model)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if want := []string{"Guide for " + test.guide}; !slices.Equal(s.guides, want) {
+				t.Errorf("the scene's writer read %q, want %q", s.guides, want)
 			}
 		})
 	}

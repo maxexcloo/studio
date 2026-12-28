@@ -266,37 +266,12 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, refused
 		}
 	}
-	var recipe store.Recipe
-	if args.Recipe != "" {
-		if len(args.Models) > 0 || args.Tier != "" {
-			return nil, invalid("a recipe names its own model; leave out models and tier")
-		}
-		var err error
-		if recipe, err = library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest); err != nil {
-			return nil, err
-		}
-		if args.Kind != "" && args.Kind != recipe.Kind {
-			return nil, invalid("the recipe " + recipe.Name + " makes " + recipe.Kind + ", not " + args.Kind)
-		}
-		args.Kind, args.Models = recipe.Kind, []string{recipe.Model}
-		if args.Settings, err = overRecipe(recipe.Settings, args.Settings, args.Aspect+args.Resolution+args.Size != ""); err != nil {
-			return nil, err
-		}
+	if err := s.settle(ctx, a, &args); err != nil {
+		return nil, err
 	}
-	if args.Kind == "" {
-		args.Kind = "image"
-	}
-	if len(args.Characters) > queue.MaxReferences {
-		return nil, invalid(fmt.Sprintf("name at most %d characters", queue.MaxReferences))
-	}
-	characters := make([]store.Character, len(args.Characters))
-	for i, name := range args.Characters {
-		var err error
-		if characters[i], err = s.Store.CharacterNamed(ctx, a.ID, name); errors.Is(err, sql.ErrNoRows) {
-			return nil, invalid("no character is named " + name + "; characters lists them")
-		} else if err != nil {
-			return nil, err
-		}
+	characters, err := s.cast(ctx, a, args.Characters)
+	if err != nil {
+		return nil, err
 	}
 	asked := slices.Clone(prompts)
 	for i := range prompts {
@@ -344,23 +319,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if batch.Batch != nil && batch.models != nil {
 		models, switched = slices.Clone(batch.models), batch.switched
 	} else if len(models) == 0 {
-		kind := args.Kind
-		if kind == "image" && len(args.References)+len(pictures) > 0 {
-			kind = "edit"
-		}
-		model, moved, err := s.pickModel(ctx, a, kind, args.Tier)
-		// Without a model that takes their pictures, characters keep to their appearance in words.
-		if err != nil && kind == "edit" && len(args.References) == 0 {
-			kind = "image"
-			model, moved, err = s.pickModel(ctx, a, kind, args.Tier)
-		}
+		model, moved, err := s.unnamedModel(ctx, a, args, len(pictures) > 0)
 		if err != nil {
 			return nil, err
-		}
-		if len(args.LoRAs) > 0 {
-			if model, err = s.loraModel(ctx, a, kind, args.Tier, model, args.LoRAs); err != nil {
-				return nil, err
-			}
 		}
 		models, switched = []string{model}, moved
 	}
@@ -587,6 +548,87 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	recentGenerates.put(key, recentCall{result: out, jobs: jobs})
 	return out, nil
+}
+
+// settle applies a generate call's recipe, its model, kind and settings under those the call names,
+// and the kind of a call that names none.
+func (s services) settle(ctx context.Context, a store.Account, args *generateArgs) error {
+	if args.Recipe != "" {
+		if len(args.Models) > 0 || args.Tier != "" {
+			return invalid("a recipe names its own model; leave out models and tier")
+		}
+		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest)
+		if err != nil {
+			return err
+		}
+		if args.Kind != "" && args.Kind != recipe.Kind {
+			return invalid("the recipe " + recipe.Name + " makes " + recipe.Kind + ", not " + args.Kind)
+		}
+		args.Kind, args.Models = recipe.Kind, []string{recipe.Model}
+		if args.Settings, err = overRecipe(recipe.Settings, args.Settings, args.Aspect+args.Resolution+args.Size != ""); err != nil {
+			return err
+		}
+	}
+	args.Kind = cmp.Or(args.Kind, "image")
+	return nil
+}
+
+// cast are the saved characters a call names.
+func (s services) cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
+	if len(names) > queue.MaxReferences {
+		return nil, invalid(fmt.Sprintf("name at most %d characters", queue.MaxReferences))
+	}
+	out := make([]store.Character, len(names))
+	for i, name := range names {
+		var err error
+		if out[i], err = s.Store.CharacterNamed(ctx, a.ID, name); errors.Is(err, sql.ErrNoRows) {
+			return nil, invalid("no character is named " + name + "; characters lists them")
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// unnamedModel is the model of a settled generate call that names none, pictured where its
+// characters have pictures, and whether it switched from a default Radiance no longer serves.
+func (s services) unnamedModel(ctx context.Context, a store.Account, args generateArgs, pictured bool) (string, bool, error) {
+	kind := args.Kind
+	if kind == "image" && (len(args.References) > 0 || pictured) {
+		kind = "edit"
+	}
+	model, moved, err := s.pickModel(ctx, a, kind, args.Tier)
+	// Without a model that takes their pictures, characters keep to their appearance in words.
+	if err != nil && kind == "edit" && len(args.References) == 0 {
+		kind = "image"
+		model, moved, err = s.pickModel(ctx, a, kind, args.Tier)
+	}
+	if err == nil && len(args.LoRAs) > 0 {
+		model, err = s.loraModel(ctx, a, kind, args.Tier, model, args.LoRAs)
+	}
+	return model, moved, err
+}
+
+// GenerateModel is the ID of the model a generate call with these arguments runs on, the first
+// where it names several, for what Chat readies before the call: its scenes' guide and its model.
+func GenerateModel(ctx context.Context, s plugin.Services, a store.Account, raw json.RawMessage) (string, error) {
+	var args generateArgs
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return "", err
+	}
+	core := services{s}
+	if err := core.settle(ctx, a, &args); err != nil {
+		return "", err
+	}
+	if len(args.Models) > 0 {
+		return Model(ctx, s, a, args.Kind, args.Models[0])
+	}
+	characters, err := core.cast(ctx, a, args.Characters)
+	if err != nil {
+		return "", err
+	}
+	model, _, err := core.unnamedModel(ctx, a, args, len(store.CharacterReferences(characters)) > 0)
+	return model, err
 }
 
 // overRecipe is a recipe's settings with the ones a call names over them; a shape it names replaces

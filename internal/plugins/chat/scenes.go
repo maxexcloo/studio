@@ -14,9 +14,11 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // promptWriters is how many of a call's prompts are written at once, each by its own writer call.
@@ -109,8 +111,6 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) ([][]radiance.ChatMessage, error) {
 	var args struct {
 		Prompt     string
-		Kind       string
-		Models     []string
 		Characters []string
 	}
 	if err := json.Unmarshal(arguments, &args); err != nil {
@@ -126,11 +126,9 @@ func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversat
 	if err != nil {
 		return nil, err
 	}
-	model := ""
-	if len(args.Models) > 0 {
-		model = args.Models[0]
-	} else if model, err = s.usualModel(ctx, a, args.Kind); err != nil {
-		return nil, err
+	model, err := tools.GenerateModel(ctx, s.Services, a, arguments)
+	if err != nil {
+		return nil, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
 	guide := ""
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {

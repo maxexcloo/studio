@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type newMessage struct {
@@ -1369,9 +1370,6 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				var own struct {
 					Repeat bool
 					Scenes int
-					Kind   string
-					Models []string
-					Recipe string
 					DryRun bool `json:"dry_run"`
 				}
 				var unwritten error
@@ -1379,8 +1377,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				ctx, wrote := withWritings(ctx, c.Model)
 				written = wrote
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
-					if !own.DryRun && own.Recipe == "" && s.Queue != nil {
-						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
+					if !own.DryRun {
+						s.preloadGenerateModel(ctx, a, args)
 					}
 					before, request := askedBefore(records[:prior], reply.Calls[:i])
 					cut := queuedBeforeCut(records)
@@ -1443,35 +1441,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	return nil, errToolRounds
 }
 
-// usualModel is the model an account's videos, or else its images, run on where a call names none.
-func (s *service) usualModel(ctx context.Context, a store.Account, kind string) (string, error) {
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return "", err
+// preloadGenerateModel asks Radiance (non-evicting, async) to start loading the local media model a
+// generate call runs on while Chat finishes writing scenes, checking prompts and naming the run.
+func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, args json.RawMessage) {
+	if s.Queue == nil {
+		return
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
-	if err != nil {
-		return "", err
-	}
-	if kind == "video" {
-		return work.For(prefs).VideoModel, nil
-	}
-	return work.For(prefs).ImageModel, nil
-}
-
-// preloadGenerateModel asks Radiance (non-evicting, async) to start loading the target local media
-// model while Chat finishes writing scenes, checking prompts and naming the run.
-func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kind string, models []string) {
-	target := ""
-	if len(models) > 0 {
-		target = strings.TrimSpace(models[0])
-	} else if kind == "" || kind == "image" || kind == "video" {
-		var err error
-		if target, err = s.usualModel(ctx, a, kind); err != nil {
-			return
-		}
-	}
-	if target == "" || radiance.CloudModel(target) {
+	model, err := tools.GenerateModel(ctx, s.Services, a, args)
+	if err != nil || model == "" || radiance.CloudModel(model) {
 		return
 	}
 	base := s.Context
@@ -1481,7 +1458,7 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kin
 	s.wg.Go(func() {
 		pctx, cancel := context.WithTimeout(base, 5*time.Second)
 		defer cancel()
-		s.Queue.Preload(pctx, target)
+		s.Queue.Preload(pctx, model)
 	})
 }
 
