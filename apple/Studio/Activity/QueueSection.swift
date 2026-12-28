@@ -31,13 +31,43 @@ struct QueueRun: Identifiable, Equatable {
   let varied: Bool
   let held: Bool
   let heldModels: [StoreHeldModel]
+  /// Its jobs' titles without the opening words most of them share, for those that open so.
+  var told: [Int: String] = [:]
 
   static func == (a: Self, b: Self) -> Bool {
     a.id == b.id && a.jobs.map(\.id) == b.jobs.map(\.id) && a.done == b.done && a.total == b.total && a.comparison == b.comparison
-      && a.varied == b.varied && a.held == b.held && a.heldModels == b.heldModels
+      && a.varied == b.varied && a.held == b.held && a.heldModels == b.heldModels && a.told == b.told
   }
 
   var first: StoreJob { jobs[0].job }
+  /// Its jobs still in Studio's line.
+  var waiting: [QueuedJob] { jobs.filter(\.queued) }
+
+  /// Why most of its waiting jobs wait, which its heading says once. Its own running job is no news.
+  func reason(loading: (StoreJob) -> Bool, named: (String) -> String) -> String {
+    let reasons = waiting.map { $0.job.reasonToWait(loading: loading($0.job)) }
+    guard let most = reasons.first(where: { one in !one.isEmpty && reasons.count { $0 == one } * 2 > reasons.count }) else { return "" }
+    return jobs.contains { $0.live && !named($0.job.model).isEmpty && most.contains(named($0.job.model)) } ? "" : most
+  }
+
+  private static let opening = 12
+
+  /// What tells a run's titles apart: each without its leading words that at least half the others open with too, in any
+  /// order. Three words or more go, and something must be left.
+  static func apart(_ jobs: some Collection<StoreJob>) -> [Int: String] {
+    guard jobs.count > 1 else { return [:] }
+    func plain(_ word: String) -> String { word.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.:;")) }
+    let words = Dictionary(uniqueKeysWithValues: jobs.map { ($0.id, ($0.title ?? "").split(whereSeparator: \.isWhitespace).map(String.init)) })
+    var opens: [String: Int] = [:]
+    for all in words.values { for word in Set(all.prefix(opening).map(plain)) { opens[word, default: 0] += 1 } }
+    var told: [Int: String] = [:]
+    for (id, all) in words {
+      let lead = all.prefix(opening).prefix { ((opens[plain($0)] ?? 0) - 1) * 2 >= jobs.count - 1 }.count
+      let rest = all.dropFirst(lead).joined(separator: " ").split { ",.".contains($0) }.first?.trimmingCharacters(in: .whitespaces) ?? ""
+      if lead >= 3, !rest.isEmpty { told[id] = rest.prefix(1).uppercased() + rest.dropFirst() }
+    }
+    return told
+  }
 
   /// Who asked, what it makes and how many.
   var title: String {
@@ -54,7 +84,7 @@ struct QueueRun: Identifiable, Equatable {
   /// What tells one of its jobs from the others.
   func title(of entry: QueuedJob, model: String) -> String {
     if comparison, !model.isEmpty { return model }
-    if varied || !entry.job.asker.isEmpty, entry.job.title?.isEmpty == false { return entry.title }
+    if varied || !entry.job.asker.isEmpty, entry.job.title?.isEmpty == false { return told[entry.id] ?? entry.title }
     let place = total - order.count + (order.firstIndex(of: entry.id) ?? 0) + 1
     return "\(entry.job.kind == "video" ? "Video" : entry.job.kind == "audio" ? "Clip" : "Image") \(place)"
   }
@@ -71,12 +101,16 @@ struct QueueSection: Identifiable, Equatable {
 
   var id: String { part.rawValue + kind.rawValue }
 
-  /// Running work oldest first, waiting work in Studio's line, then failures newest first. Dream's comes last in each.
+  /// Running work oldest first with what waits in the same runs, waiting work in Studio's line, then failures newest
+  /// first. Dream's comes last in each.
   static func all(_ jobs: some Collection<QueuedJob>, seen: [Int: [Int: StoreJob]], state: StoreQueueState?) -> [Self] {
     let counts = Dictionary(grouping: jobs, by: \.job.groupId).mapValues(\.count)
+    let live = jobs.filter(\.live).sorted { $0.id < $1.id }
+    let waiting = jobs.filter(\.queued).sorted { $0.job.precedes($1.job) }
+    let under = Set(live.map(\.job.groupId))
     let parts: [(Part, [QueuedJob])] = [
-      (.running, jobs.filter(\.live).sorted { $0.id < $1.id }),
-      (.waiting, jobs.filter(\.queued).sorted { $0.job.precedes($1.job) }),
+      (.running, live + waiting.filter { under.contains($0.job.groupId) }),
+      (.waiting, waiting.filter { !under.contains($0.job.groupId) }),
       (.failed, jobs.filter(\.failed).sorted { $0.job.updatedAt > $1.job.updatedAt }),
     ]
     return parts.flatMap { part, jobs in
@@ -105,7 +139,7 @@ struct QueueSection: Identifiable, Equatable {
               id: "\(part.rawValue) \(group)", group: group, jobs: runs[group] ?? [], done: total - here, total: total,
               order: shown.keys.sorted(), comparison: Set(shown.values.filter { $0.fallback?.isEmpty != false }.map(\.model)).count > 1,
               varied: Set(shown.values.map(\.shortTitle)).count > 1, held: state?.heldGroups.contains(group) == true,
-              heldModels: part == .waiting ? state?.heldModels.filter { $0.group == group } ?? [] : [])
+              heldModels: part == .failed ? [] : state?.heldModels.filter { $0.group == group } ?? [], told: QueueRun.apart(shown.values))
           })
       }
     }
@@ -127,6 +161,16 @@ nonisolated extension StoreJob {
   /// A failure older than a day stops being called out, though the queue keeps it.
   var stale: Bool { status == "failed" && Date.now.timeIntervalSince(Date(milliseconds: updatedAt)) > 86_400 }
 
+  /// Why it waits: Studio's reason, or its model loading.
+  func reasonToWait(loading: Bool) -> String {
+    guard status == "queued" else { return "" }
+    if let waiting, !waiting.isEmpty { return waiting }
+    return loading ? "Loading Model" : ""
+  }
+
+  /// Whether it waits for something no estimate covers.
+  var stuck: Bool { ["Waiting for a Graphics Card", "Waiting for Memory", "Waiting for Storage"].contains(waiting) }
+
   /// Whether it comes first in Studio's line; one just sent has no place yet, which puts it last.
   func precedes(_ other: Self) -> Bool {
     let (a, b) = (line.flatMap { $0 > 0 ? $0 : nil } ?? .max, other.line.flatMap { $0 > 0 ? $0 : nil } ?? .max)
@@ -141,7 +185,7 @@ nonisolated extension StoreJob {
   }
 
   static let origins = [
-    "chat": "Chat", "civitai": "Civitai", "compare": "Compare", "composer": "Composer", "dream": "Dream", "import": "Import",
+    "chat": "Chat", "civitai": "Civitai", "compare": "Compare", "composer": "Create", "dream": "Dream", "import": "Import",
     "iterate": "Iterate", "mcp": "MCP", "reddit": "Reddit", "share": "Share", "upload": "Upload",
   ]
 
