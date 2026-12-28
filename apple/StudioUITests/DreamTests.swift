@@ -65,7 +65,7 @@ final class DreamTests: XCTestCase {
     pause()
     keep("card-details-more")
     dismiss()
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     pause()
     keep("filters")
     app.buttons["Done"].firstMatch.tap()
@@ -150,8 +150,10 @@ final class DreamTests: XCTestCase {
     XCTAssert(shows(first))
 
     // Newest first, an edit comes before a comparison, after the card Undo brought back.
-    app.buttons["Sort"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
+    pause()
     app.buttons["Newest First"].firstMatch.tap()
+    app.buttons["Done"].firstMatch.tap()
     pause(2)
     let current = app.buttons["Current"].firstMatch
     if !current.exists { app.buttons["Accept"].firstMatch.tap(); pause(2) }
@@ -186,8 +188,10 @@ final class DreamTests: XCTestCase {
     app.buttons["Undo"].firstMatch.tap()
     pause()
     XCTAssertEqual(title, one)
-    app.buttons["Sort"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
+    pause()
     app.buttons["Mixed"].firstMatch.tap()
+    app.buttons["Done"].firstMatch.tap()
     pause()
   }
 
@@ -433,7 +437,7 @@ final class DreamTests: XCTestCase {
   /// A filter narrows the deck, and what another device changes shows here.
   func testFiltersAndOtherDevices() async throws {
     open()
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     pause()
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Format'")).firstMatch.tap()
     pause()
@@ -451,7 +455,7 @@ final class DreamTests: XCTestCase {
     XCTAssertFalse(variations.exists)
     deck.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
     pause()
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     pause()
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Format'")).firstMatch.tap()
     pause()
@@ -472,7 +476,7 @@ final class DreamTests: XCTestCase {
     pause(2)
     XCTAssertFalse(app.alerts.firstMatch.exists)
     keep("variations")
-    app.buttons["Filters"].firstMatch.tap()
+    app.buttons["Sort & Filter"].firstMatch.tap()
     pause()
     app.buttons["Reset"].firstMatch.tap()
     app.buttons["Done"].firstMatch.tap()

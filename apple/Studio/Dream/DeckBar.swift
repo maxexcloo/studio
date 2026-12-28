@@ -245,34 +245,24 @@ struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
   let dream: Dream
   let wide: Bool
-  /// With no card there is no bar beneath, so Status takes the place of an order for nothing.
+  /// With no card there is no bar beneath, so Status stands here, leading to settings too.
   let empty: Bool
   @Binding var over: DeckScreen.Over?
 
   var body: some ToolbarContent {
     ToolbarItem(placement: .navigation) {
-      Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
+      if empty {
+        StatusButton(dream: dream) { over = .status }
+      } else {
+        Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
+      }
     }
     ToolbarItem(placement: kindPlacement) {
       KindPicker(kinds: [.image, .video], kind: kind).accessibilityIdentifier("dream-kind")
     }
     ToolbarItemGroup(placement: .primaryAction) {
-      if empty {
-        StatusButton(dream: dream) { over = .status }
-      } else {
-        Menu("Sort", systemImage: "arrow.up.arrow.down") {
-          Picker("Sort", selection: sort) {
-            Text("Mixed").tag(DeckView.Sort.mixed)
-            Text("Newest First").tag(DeckView.Sort.newest)
-            Text("Oldest First").tag(DeckView.Sort.oldest)
-          }
-          .pickerStyle(.inline)
-          if dream.deck.view.sort == .mixed {
-            Button("Shuffle", systemImage: "shuffle") { dream.deck.view.seed = DeckView.newSeed() }
-          }
-        }
-      }
-      Button("Filters", systemImage: "line.3.horizontal.decrease") { over = .filters }
+      // One button, as an iPad's bar has room for no more beside its tabs.
+      Button("Sort & Filter", systemImage: "line.3.horizontal.decrease") { over = .filters }
         .badge(dream.deck.view.filtered)
     }
   }
@@ -289,18 +279,9 @@ struct DeckToolbar: ToolbarContent {
   private var kind: Binding<GalleryQuery.Kind> {
     Binding { GalleryQuery.Kind(rawValue: dream.deck.view.kind) ?? .image } set: { dream.deck.view.kind = $0.rawValue }
   }
-
-  private var sort: Binding<DeckView.Sort> {
-    Binding { dream.deck.view.sort } set: { sort in
-      var view = dream.deck.view
-      view.sort = sort
-      if sort == .mixed { view.seed = DeckView.newSeed() }
-      dream.deck.view = view
-    }
-  }
 }
 
-/// The deck's filters: only what its ready cards differ by.
+/// The deck's order and its filters: only what its ready cards differ by.
 struct DeckFilters: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
@@ -317,27 +298,39 @@ struct DeckFilters: View {
     @Bindable var deck = deck
     NavigationStack {
       Form {
+        Picker("Sort", selection: sort) {
+          Text("Mixed").tag(DeckView.Sort.mixed)
+          Text("Newest First").tag(DeckView.Sort.newest)
+          Text("Oldest First").tag(DeckView.Sort.oldest)
+        }
+        .pickerStyle(.inline)
+        if deck.view.sort == .mixed {
+          Button("Shuffle", systemImage: "shuffle") { deck.view.seed = DeckView.newSeed() }
+        }
         if let facets = deck.facets {
-          choose("Aspect Ratio", \.aspect, named(facets.aspects))
-          choose("Family", \.family, facets.families.map { ($0, facets.familyNames[$0] ?? "") })
-          choose("Format", \.format, named(facets.formats))
-          choose("Length", \.length, Self.lengths.filter { facets.lengths.contains($0.0) || deck.view.length == $0.0 }, sorted: false)
-          choose("LoRA", \.lora, facets.loras.map { ($0, session.catalogue.loras[$0]?.name ?? "") }, least: 1)
-          choose("Made From", \.source, named(facets.sources))
-          choose("Model", \.model, facets.models.map { ($0, session.dream.model($0, facets.modelNames[$0])) })
-          choose("Project", \.project, facets.projects.map { (String($0), session.dream.project($0)?.name ?? "") }, least: 1)
-          if (facets.setAside ?? 0) > 0 || deck.view.setAside {
-            Picker("Status", selection: $deck.view.setAside) {
-              Text("Ready").tag(false)
-              Text("Set Aside").tag(true)
+          Section("Filters") {
+            choose("Aspect Ratio", \.aspect, named(facets.aspects))
+            choose("Family", \.family, facets.families.map { ($0, facets.familyNames[$0] ?? "") })
+            choose("Format", \.format, named(facets.formats))
+            choose("Length", \.length, Self.lengths.filter { facets.lengths.contains($0.0) || deck.view.length == $0.0 }, sorted: false)
+            choose("LoRA", \.lora, facets.loras.map { ($0, session.catalogue.loras[$0]?.name ?? "") }, least: 1)
+            choose("Made From", \.source, named(facets.sources))
+            choose("Model", \.model, facets.models.map { ($0, session.dream.model($0, facets.modelNames[$0])) })
+            choose("Project", \.project, facets.projects.map { (String($0), session.dream.project($0)?.name ?? "") }, least: 1)
+            if (facets.setAside ?? 0) > 0 || deck.view.setAside {
+              Picker("Status", selection: $deck.view.setAside) {
+                Text("Ready").tag(false)
+                Text("Set Aside").tag(true)
+              }
             }
           }
+        } else {
+          Section { ProgressView().frame(maxWidth: .infinity) }
         }
       }
       .formStyle(.grouped)
       .drawerGround()
-      .overlay { if deck.facets == nil { ProgressView() } }
-      .navigationTitle("Filters")
+      .navigationTitle("Sort & Filter")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -350,6 +343,15 @@ struct DeckFilters: View {
     #if os(macOS)
       .frame(width: 420, height: 460)
     #endif
+  }
+
+  private var sort: Binding<DeckView.Sort> {
+    Binding { deck.view.sort } set: { sort in
+      var view = deck.view
+      view.sort = sort
+      if sort == .mixed { view.seed = DeckView.newSeed() }
+      deck.view = view
+    }
   }
 
   private func named(_ values: [String]) -> [(String, String)] { values.map { ($0, Self.names[$0] ?? $0) } }

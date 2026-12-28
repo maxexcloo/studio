@@ -128,6 +128,7 @@ struct StatusView: View {
       row("Projects", "folder") { leave(.dreamProjects) }
       if dream.tastes { row("Taste", "sparkles") { leave(.taste) } }
       row("Discards", "archivebox") { leave(.dreamDiscards) }
+      row("Dream Settings", "gear") { leave(.dreamSettings) }
     }
   }
 
