@@ -75,7 +75,7 @@ func run() error {
 		return nil
 	}
 	if !*check && len(args) >= 1 && args[0] == "update" {
-		return runUpdate(ctx, exePath, args[1:])
+		return updater.Command(ctx, "studio", "Studio", version, exePath, args[1:])
 	}
 	for {
 		file, err := config.Read(*path)

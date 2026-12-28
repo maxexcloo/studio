@@ -51,7 +51,8 @@ type Entry struct {
 	Customised *bool `json:"customised,omitempty"`
 	// SavedAt is when this version was saved, in Unix milliseconds, where a read includes it.
 	SavedAt int64 `json:"savedAt,omitempty"`
-	// Reviewed is who marked the record reviewed and when; nil until an administrator does.
+	// Reviewed is who marked the record reviewed and when; nil until an administrator does. Sent with a
+	// new record, as an import or Undo Delete does, only its Changed is kept.
 	Reviewed *Review `json:"reviewed,omitempty"`
 	// Review, sent with a save, marks the record reviewed by whoever saves it.
 	Review bool `json:"review,omitempty"`
@@ -149,7 +150,8 @@ func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (En
 }
 
 // save writes a record's next version, saved by account `by`, or by Studio itself when it is 0. A
-// new record starts Not Reviewed unless e.Review marks it; a saved one keeps its review.
+// new record starts Not Reviewed unless e.Review marks it, or Changed where e.Reviewed says so; a saved
+// one keeps its review.
 func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 	var result Entry
 	var err error
@@ -171,8 +173,15 @@ func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 		WHERE owner_id=? AND kind=? AND id=? AND version=?`, by, result.Owner, result.Kind, result.ID, result.Version); err != nil {
 		return result, err
 	}
-	if e.Review {
+	changed := e.Version == 0 && e.Reviewed != nil && e.Reviewed.Changed
+	if e.Review || changed {
 		if err := review(ctx, tx, result, by); err != nil {
+			return result, err
+		}
+	}
+	if changed && !e.Review {
+		if _, err := tx.ExecContext(ctx, "UPDATE library_items SET reviewed_version=0 WHERE owner_id=? AND kind=? AND id=?",
+			result.Owner, result.Kind, result.ID); err != nil {
 			return result, err
 		}
 	}

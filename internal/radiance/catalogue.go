@@ -421,14 +421,12 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 		pool, member := poolOf[model.ID]
 		model.Member, model.Card = member, card
-		switch capabilities, stored := present(fields["capabilities"]), known[model.ID]; {
-		// Radiance forgets a model's capabilities when it restarts until the model opens again,
-		// listing none or only its kind ({"chat":true}), so its card takes those it last listed.
-		case stored != nil && (capabilities == nil || model.State != "resident" && fewer(capabilities, stored)):
-			if !model.Recall(stored) {
+		switch capabilities, recalled := recallCaps(model.State, fields["capabilities"], known[model.ID]); {
+		case recalled:
+			if !model.Recall(capabilities) {
 				continue
 			}
-		case capabilities != nil && !bytes.Equal(capabilities, stored):
+		case capabilities != nil && !bytes.Equal(capabilities, known[model.ID]):
 			seen[model.ID] = capabilities
 		}
 		if account.AllowsModel(model.ID) && !restricted.Has(model.ID) && !restricted.Has(pool) {
@@ -816,7 +814,7 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 	}
 	basis = fitBasis{read: time.Now(), stamps: map[string]string{}, open: map[string]bool{}}
 	for _, card := range cards.Data {
-		if caps := recallCaps(card.State, card.Capabilities, listed[card.ID]); caps != nil {
+		if caps, _ := recallCaps(card.State, card.Capabilities, listed[card.ID]); caps != nil {
 			card.Capabilities = caps
 		}
 		var adapters struct {
@@ -861,13 +859,14 @@ func (c *Client) ranksExceed(ctx context.Context, model string, names []string) 
 	return sum > card.Capabilities.MaxLoRARank
 }
 
-// recallCaps chooses stored capabilities when a non-resident card states none or fewer fields.
-func recallCaps(state string, live, stored json.RawMessage) json.RawMessage {
-	caps := present(live)
+// recallCaps is a card's capabilities, or those Radiance last listed where recalled: it forgets a
+// model's when it restarts until the model opens again, listing none or only its kind ({"chat":true}).
+func recallCaps(state string, live, stored json.RawMessage) (caps json.RawMessage, recalled bool) {
+	caps = present(live)
 	if stored != nil && (caps == nil || state != "resident" && fewer(caps, stored)) {
-		return stored
+		return stored, true
 	}
-	return caps
+	return caps, false
 }
 
 // card is a model's card as Radiance lists it, empty where it isn't listed.
@@ -889,7 +888,7 @@ func (c *Client) card(ctx context.Context, model string) (Model, error) {
 		m.Card = entry
 		if c.Fits != nil {
 			if listed, err := c.Fits.ModelCapabilities(ctx); err == nil {
-				if caps := recallCaps(m.State, fields["capabilities"], listed[m.ID]); caps != nil {
+				if caps, recalled := recallCaps(m.State, fields["capabilities"], listed[m.ID]); recalled {
 					m.Recall(caps)
 				}
 			}

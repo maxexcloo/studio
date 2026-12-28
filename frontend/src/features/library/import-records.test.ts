@@ -2,11 +2,21 @@ import { expect, test, vi } from "vitest";
 
 import type { LibraryEntry } from "../../api/types.gen";
 
-vi.mock("../../api/client", () => ({ api: {} }));
+const request = vi.fn(async (_route: string, _input: { body?: LibraryEntry }) => ({}));
+vi.mock("../../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
 vi.mock("../../data/cache/library", () => ({ libraryKeys: {} }));
-vi.mock("../../queries/client", () => ({ queryClient: {} }));
+vi.mock("../../queries/client", () => ({
+  queryClient: { invalidateQueries: vi.fn() },
+  shared: (use: unknown) => use,
+}));
+vi.mock("../../queries/models", () => ({}));
+vi.mock("../../queries/settings", () => ({}));
+vi.mock("../../ui/dialogs", () => ({ confirmAction: (c: { run: () => void }) => c.run() }));
+vi.mock("../../ui/toast", () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), loading: vi.fn(), success: vi.fn() }),
+}));
 
-const { compareRecords, readRecords } = await import("./import-records");
+const { compareRecords, importRecords, readRecords } = await import("./import-records");
 
 const record = (id: string, change: Partial<LibraryEntry> = {}): LibraryEntry => ({
   id,
@@ -38,4 +48,22 @@ test("An import adds what is missing and leaves what is the same", () => {
     missing: [{ ...record("new"), version: 0 }],
     differing: [{ ...changed, version: 5 }],
   });
+});
+
+test("An import keeps a new record's review and never reviews one it changes", async () => {
+  const reviewed = { by: "Admin", at: 1 };
+  request.mockResolvedValueOnce({ entries: [record("replaced", { version: 5, reviewed })] });
+  await importRecords("loras", [
+    record("reviewed", { reviewed }),
+    record("changed", { reviewed: { ...reviewed, changed: true } }),
+    record("waiting"),
+    record("replaced", { description: "Softer", reviewed }),
+  ]);
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(5));
+  expect(request.mock.calls.slice(1).map(([, { body }]) => [body!.id, body!.review])).toEqual([
+    ["reviewed", true],
+    ["changed", false],
+    ["waiting", false],
+    ["replaced", false],
+  ]);
 });

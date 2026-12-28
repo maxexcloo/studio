@@ -144,10 +144,10 @@ func WithBackground(ctx context.Context) context.Context {
 	return context.WithValue(ctx, backgroundKey{}, true)
 }
 
-// priority is a chat call's place in Radiance's queue: background work below what people wait for.
 // InBackground reports whether ctx is background work (WithBackground) that nobody waits on.
 func InBackground(ctx context.Context) bool { return ctx.Value(backgroundKey{}) != nil }
 
+// priority is a chat call's place in Radiance's queue: background work below what people wait for.
 func priority(ctx context.Context) int {
 	if ctx.Value(backgroundKey{}) != nil {
 		return -1

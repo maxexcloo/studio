@@ -29,4 +29,6 @@ test("A project's waiting results open in the deck, narrowed to it @shared", asy
   await page.getByRole("menuitem", { name: "Show in Dream" }).click();
   await deck;
   await expect(page).toHaveURL(/\/dream$/);
+  // Both kinds are dealt, and the deck's menu says so.
+  await expect(page.getByRole("button", { name: /^All\b/ })).toBeVisible();
 });

@@ -39,7 +39,7 @@ func run() error {
 	if len(os.Args) >= 2 && os.Args[1] == "update" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return runUpdate(ctx, exePath, os.Args[2:])
+		return updater.Command(ctx, "studio-agent", "studio-agent", version, exePath, os.Args[2:])
 	}
 	flags := flag.NewFlagSet("studio-agent", flag.ContinueOnError)
 	listen := flags.String("listen", "", "address to serve on, such as :8790")

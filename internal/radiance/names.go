@@ -58,8 +58,6 @@ func isNumber(word string) bool {
 	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })
 }
 
-// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
-// Pickers list it under Cloud, so its name doesn't repeat that.
 // NameOfModel names a model from its ID alone, everywhere Studio shows one: as its Library record
 // does, else its card, else its ID or file name read as words, as one that is gone or the cloud's is.
 func NameOfModel(ctx context.Context, db *store.Store, id string) string {
@@ -97,6 +95,8 @@ func NameOfCard(ctx context.Context, db *store.Store, id string, card Model) str
 	return cmp.Or(card.Metadata.Name, ModelName(id))
 }
 
+// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
+// Pickers list it under Cloud, so its name doesn't repeat that.
 func CloudModelName(id string) string {
 	return ModelName(strings.TrimPrefix(id, "cloud/"))
 }

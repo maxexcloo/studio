@@ -105,6 +105,20 @@ func (l library) reload(ctx context.Context) error {
 	return nil
 }
 
+// reloadOrRestore has Radiance read the fleet file just written as version, putting the old text back
+// if Radiance refuses it.
+func (l library) reloadOrRestore(ctx context.Context, version string) error {
+	if err := l.Radiance.Reload(ctx); err != nil {
+		if restore := l.Agent.RestoreFleet(ctx, version); restore != nil {
+			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
+			err = errors.Join(err, restore)
+		}
+		return err
+	}
+	l.loaded.Store(version)
+	return nil
+}
+
 // fleetConfig reads the full text of Radiance's fleet file (radiance.yaml) and its version.
 func (l library) fleetConfig(ctx context.Context, a store.Account, _ plugin.None) (agent.FleetConfig, error) {
 	if err := l.MayManageFiles(a); err != nil {
@@ -132,14 +146,9 @@ func (l library) saveFleetConfig(ctx context.Context, a store.Account, change fl
 	}
 	// The request may end before Radiance answers; the file must not stay changed if it refuses.
 	ctx = context.WithoutCancel(ctx)
-	if err := l.Radiance.Reload(ctx); err != nil {
-		if restore := l.Agent.RestoreFleet(ctx, saved.Version); restore != nil {
-			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
-			err = errors.Join(err, restore)
-		}
+	if err := l.reloadOrRestore(ctx, saved.Version); err != nil {
 		return agent.FleetConfig{}, plugin.UpstreamError(err)
 	}
-	l.loaded.Store(saved.Version)
 	l.syncModels(ctx)
 	l.fleetChanged(ctx)
 	return saved, nil
@@ -238,14 +247,9 @@ func (l library) applyFleet(ctx context.Context, preview func(context.Context) (
 	}
 	// The request may end before Radiance answers; the file must not stay changed if it refuses.
 	ctx = context.WithoutCancel(ctx)
-	if err := l.Radiance.Reload(ctx); err != nil {
-		if restore := l.Agent.RestoreFleet(ctx, f.Version); restore != nil {
-			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
-			err = errors.Join(err, restore)
-		}
+	if err := l.reloadOrRestore(ctx, f.Version); err != nil {
 		return agent.Fleet{}, true, err
 	}
-	l.loaded.Store(f.Version)
 	l.pruneModels(ctx, f)
 	l.fleetChanged(ctx)
 	return f, false, nil
@@ -312,12 +316,7 @@ func (l library) addToFleet(ctx context.Context, id, name, file string) (bool, e
 			target = listing.Files[i]
 		}
 	}
-	live, _ := l.Radiance.FleetLoad(ctx)
-	var info *agent.ModelSizing
-	if sizing, err := l.Agent.Sizing(ctx, modelKind, target.ModelDir, target.Name); err == nil && sizing.WeightBytes > 0 {
-		info = &sizing
-	}
-	entry := suggestFleetEntry(target, info, f, live).Entry
+	entry := l.suggestEntry(ctx, target, f).Entry
 	entry.Name = id
 	_, _, err = l.applyFleet(ctx,
 		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },

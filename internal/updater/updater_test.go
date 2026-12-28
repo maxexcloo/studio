@@ -55,12 +55,12 @@ func TestAssetName(t *testing.T) {
 		{"windows", "amd64"}: "studio-Windows-x86_64.exe",
 	}
 	for pair, want := range cases {
-		got, ok := AssetName(pair[0], pair[1])
+		got, ok := AssetNameFor("studio", pair[0], pair[1])
 		if !ok || got != want {
 			t.Errorf("AssetName(%q, %q) = (%q, %v), want (%q, true)", pair[0], pair[1], got, ok, want)
 		}
 	}
-	if _, ok := AssetName("freebsd", "amd64"); ok {
+	if _, ok := AssetNameFor("studio", "freebsd", "amd64"); ok {
 		t.Error("expected unsupported platform to return false")
 	}
 	if got, ok := AssetNameFor("studio-agent", "linux", "arm64"); !ok || got != "studio-agent-Linux-aarch64" {
@@ -90,7 +90,7 @@ func TestCheckETagAndApply(t *testing.T) {
 	}
 	newBinary := []byte("#!/bin/sh\necho '2026.12.27.7600 (new)'\n")
 	sum := sha256.Sum256(newBinary)
-	asset, ok := AssetName(runtime.GOOS, runtime.GOARCH)
+	asset, ok := AssetNameFor("studio", runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		t.Skipf("unsupported test platform %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
@@ -181,7 +181,7 @@ func TestApplyRejectsBadChecksum(t *testing.T) {
 	if err := os.WriteFile(exe, orig, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	asset, ok := AssetName("linux", "amd64")
+	asset, ok := AssetNameFor("studio", "linux", "amd64")
 	if !ok {
 		t.Fatal("linux/amd64 missing")
 	}
@@ -262,7 +262,7 @@ func TestAutoUpdateWaitsForIdle(t *testing.T) {
 	}
 	newBinary := []byte("new-binary")
 	sum := sha256.Sum256(newBinary)
-	asset, _ := AssetName("linux", "amd64")
+	asset, _ := AssetNameFor("studio", "linux", "amd64")
 
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

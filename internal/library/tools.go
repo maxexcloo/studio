@@ -185,7 +185,7 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return l.saveFleetConfig(ctx, a, fleetConfigChange{Version: args.Version, Text: *args.Text})
 	}
-	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "checksum", "fleet", "suggest_fleet", "set_fleet", "remove_fleet", "radiance_config"})
+	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "move", "checksum", "fleet", "suggest_fleet", "set_fleet", "remove_fleet", "radiance_config"})
 }
 
 type recordArgs struct {

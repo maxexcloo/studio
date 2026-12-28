@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -246,6 +247,17 @@ func problem(w http.ResponseWriter, status int, message string) {
 	reply(w, status, map[string]string{"error": message})
 }
 
+// decode reads a JSON request, answering 400 to one too long, malformed or with an unknown field.
+func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(v) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		return false
+	}
+	return true
+}
+
 // checkName reports why a name can't be written in a directory, or nil.
 func checkName(directory, name string) error {
 	rules, ok := directories[directory]
@@ -327,6 +339,19 @@ func (s *Server) locate(w http.ResponseWriter, directory, dir, name string) (fol
 	}
 	problem(w, http.StatusConflict, "The file is in more than one folder; say which")
 	return folder{}, false
+}
+
+// settled locates a listed file no download is writing. Callers hold s.mu.
+func (s *Server) settled(w http.ResponseWriter, directory, dir, name string) (folder, bool) {
+	if err := checkListed(directory, name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return folder{}, false
+	}
+	if s.busy(directory, name) {
+		problem(w, http.StatusConflict, "The file is still downloading")
+		return folder{}, false
+	}
+	return s.locate(w, directory, dir, name)
 }
 
 // taken reports whether any of a directory's folders has the name or a download is writing it, as
@@ -440,17 +465,9 @@ func (s *Server) busy(directory, name string) bool {
 
 func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := checkListed(directory, name); err != nil {
-		problem(w, http.StatusBadRequest, err.Error())
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.busy(directory, name) {
-		problem(w, http.StatusConflict, "The file is still downloading")
-		return
-	}
-	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
+	f, ok := s.settled(w, directory, r.URL.Query().Get("modelDir"), name)
 	if !ok {
 		return
 	}
@@ -480,10 +497,7 @@ func (s *Server) source(raw string) (Source, bool) {
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	var req Request
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
+	if !decode(w, r, 64<<10, &req) {
 		return
 	}
 	req.SHA256 = strings.ToLower(req.SHA256)

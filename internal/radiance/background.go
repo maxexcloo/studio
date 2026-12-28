@@ -9,7 +9,6 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -287,9 +286,10 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		if paced {
 			// Pacing and a closed window end by themselves, or by CatchUp.
 		} else if wait, why = b.behind(w); wait == 0 && b.load != nil {
-			wait, why = b.check(ctx, work, model)
+			var stuck bool
+			wait, why, stuck = b.check(ctx, work, model)
 			b.mu.Lock()
-			w.stuck = stuck(why)
+			w.stuck = stuck
 			b.mu.Unlock()
 		}
 		if wait == 0 {
@@ -344,7 +344,7 @@ func (b *Background) Now(ctx context.Context, model string, call func(context.Co
 		return ErrHeld
 	}
 	if b.load != nil {
-		if wait, _ := b.check(ctx, Embedding, model); wait > 0 {
+		if wait, _, _ := b.check(ctx, Embedding, model); wait > 0 {
 			return cmp.Or(ctx.Err(), ErrHeld)
 		}
 	}
@@ -482,16 +482,6 @@ func (b *Background) CatchUp() {
 	b.mu.Unlock()
 	b.Wake()
 }
-
-// stuck reports whether check's reason is that the model can't run at all.
-func stuck(why string) bool {
-	return why == unread || strings.HasSuffix(why, missing) || strings.HasSuffix(why, " is failed")
-}
-
-const (
-	unread  = "Radiance's fleet can't be read"
-	missing = " is not in Radiance's fleet"
-)
 
 // CloudRefusal is why the cloud gateway refused its last background request, in words for an
 // administrator; "" once it answers one.
@@ -656,8 +646,9 @@ func (b *Background) wait(ctx context.Context, work Work) (time.Duration, string
 	return wait, ""
 }
 
-// check asks the fleet whether work for model may go now, returning how long to wait if not and why.
-func (b *Background) check(ctx context.Context, work Work, model string) (time.Duration, string) {
+// check asks the fleet whether work for model may go now, returning how long to wait if not and why,
+// and whether that is because the model can't run at all.
+func (b *Background) check(ctx context.Context, work Work, model string) (wait time.Duration, why string, stuck bool) {
 	fleet, err := b.load(ctx)
 	b.mu.Lock()
 	switch {
@@ -672,9 +663,9 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 	b.mu.Unlock()
 	switch {
 	case ctx.Err() != nil:
-		return b.poll, ""
+		return b.poll, "", false
 	case err != nil:
-		return max(b.poll, b.spacing), unread
+		return max(b.poll, b.spacing), "Radiance's fleet can't be read", true
 	}
 	var target *FleetModel
 	for i := range fleet.Models {
@@ -685,16 +676,16 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		}
 	}
 	if target == nil {
-		return b.poll, model + missing
+		return b.poll, model + " is not in Radiance's fleet", true
 	}
 	if target.State != "resident" && !b.parks(ctx, *target, work) && (work == Text || !fleet.room(*target, work)) {
-		return b.poll, target.ID + " is " + target.State
+		return b.poll, target.ID + " is " + target.State, target.State == "failed"
 	}
 	if target.Waiting > 0 {
-		return b.poll, fmt.Sprintf("%d requests wait for %s, %s", target.Waiting, target.ID, cmp.Or(target.WaitingFor, target.State))
+		return b.poll, fmt.Sprintf("%d requests wait for %s, %s", target.Waiting, target.ID, cmp.Or(target.WaitingFor, target.State)), false
 	}
 	if work == Vision && target.InFlight > 0 {
-		return b.poll, target.ID + " is running"
+		return b.poll, target.ID + " is running", false
 	}
 	for _, m := range fleet.Models {
 		if m.Adapter || m.ID == target.ID || m.TextServer != target.TextServer {
@@ -706,12 +697,12 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 			if m.WaitingFor != "" {
 				why += " for " + m.WaitingFor
 			}
-			return b.poll, why
+			return b.poll, why, false
 		case work == Vision && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
-			return b.poll, m.ID + " is running"
+			return b.poll, m.ID + " is running", false
 		}
 	}
-	return 0, ""
+	return 0, "", false
 }
 
 // parks reports whether work may load m though Radiance parks idle models for it: any task's during a

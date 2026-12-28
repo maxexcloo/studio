@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/maxexcloo/studio/internal/disk"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -142,7 +143,7 @@ func (f *Files) Room() error {
 	if err := f.Writable(); err != nil {
 		return err
 	}
-	if left, ok := free(f.root); ok && left < minRoom {
+	if left, _, _, ok := disk.Usage(f.root); ok && left < minRoom {
 		return fmt.Errorf("only %d MiB is free", left>>20)
 	}
 	return nil

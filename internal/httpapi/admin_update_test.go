@@ -80,7 +80,7 @@ func TestAdminUpdateCheckApplyAndLiveMode(t *testing.T) {
 	}
 	newBin := []byte("new-binary")
 	sum := sha256.Sum256(newBin)
-	asset, _ := updater.AssetName("linux", "amd64")
+	asset, _ := updater.AssetNameFor("studio", "linux", "amd64")
 
 	var releaseSrv *httptest.Server
 	releaseSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
