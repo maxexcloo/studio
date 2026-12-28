@@ -104,5 +104,6 @@ export const ModelFilterChips = (props: {
       options: [],
       onChange: () => props.onFilter(f, undefined),
     }))}
+    onReset={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
   />
 );

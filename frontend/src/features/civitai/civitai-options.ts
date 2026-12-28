@@ -210,8 +210,13 @@ export const installedOnly = () => view.tab === "models" && view.installed;
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
 /** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
-/** Use Default: no filters. */
-export const clearFilters = () => setView({ ...FILTERS, hideOwned: false, installed: false });
+const NO_FILTERS = { ...FILTERS, hideOwned: false, installed: false };
+export type Filter = keyof typeof NO_FILTERS;
+/** The filters a saved search's path holds. */
+export const SEARCHED: Filter[] = ["bases", "creator", "mediaTag", "ratings", "tag", "types"];
+/** Use Default: no filters, or none of those named. */
+export const clearFilters = (keys = Object.keys(NO_FILTERS) as Filter[]) =>
+  setView(Object.fromEntries(keys.map((k) => [k, NO_FILTERS[k]])) as Partial<View>);
 /** Whether the listing is one creator's or model's, or those followed, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   view.following ||

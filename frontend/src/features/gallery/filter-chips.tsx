@@ -19,7 +19,7 @@ import {
   arrived,
   choices,
   choose,
-  narrowedWithEntry,
+  clearFilters,
   setTransient,
   SIMILAR,
   transient,
@@ -116,20 +116,36 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         (v) => name(f, v.value),
       ).map((v) => ({ f, v: v.value, ids: v.ids })),
     );
-  // Review keeps its filters in Filters alone, so only what it is narrowed to shows.
+  // Review keeps its filters in Filters alone, and the View menu names a saved view, so only what
+  // either is narrowed to shows.
   const review = () => c().view === "review";
-  const any = () => narrowedWithEntry(props.kind) || (!review() && filtered());
+  const plain = () => review() || !!c().saved;
+  const led = () => arrived(props.kind) || !!t().review;
+  const narrowed = () => !!(t().ids || t().thread || t().similar || t().set);
   const filtered = () =>
-    facetChips().length ||
-    c().date ||
-    ratingOf(c()) ||
-    c().viewed ||
-    c().comparison ||
-    c().originals ||
-    c().length !== "any";
+    !plain() &&
+    !!(
+      facetChips().length ||
+      c().date ||
+      ratingOf(c()) ||
+      c().viewed ||
+      c().comparison ||
+      c().originals ||
+      c().length !== "any"
+    );
+  // Beside Back, Review's one chip leaves nothing more to reset.
+  const reset = () => {
+    const kind = props.kind;
+    clearFilters(kind, c().q);
+    setTransient(kind, {});
+  };
   return (
-    <ActiveFilters inline={props.inline} active={any()}>
-      <Show when={arrived(props.kind) || t().review}>
+    <ActiveFilters
+      inline={props.inline}
+      active={led() || narrowed() || filtered()}
+      onReset={!review() && (narrowed() || filtered()) ? reset : undefined}
+    >
+      <Show when={led()}>
         <Button
           variant="ghost"
           size="sm"
@@ -177,7 +193,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      <Show when={!review()}>
+      <Show when={!plain()}>
         {/* The single choices, then the counted values, each in the Filters panel's order. */}
         <Show when={c().comparison}>
           <FilterChip

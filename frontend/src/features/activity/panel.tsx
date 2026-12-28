@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Pause, Play, RotateCw, Square, X } from "lucide";
+import { Pause, Play, RotateCw, Square } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -13,7 +13,6 @@ import {
 
 import { settingsQueries } from "../../data/core";
 import { GPU_USES } from "../../lib/speed";
-import { desktop } from "../../lib/viewport";
 import {
   useClearFailed,
   useMove,
@@ -56,7 +55,7 @@ import {
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { SectionBox } from "./section";
-import { Transfers } from "./transfers";
+import { ClearButton, Transfers } from "./transfers";
 import { arranged, reslotted, sameKeys, saveView, view } from "./view";
 
 const ROWS_A_FRAME = 4;
@@ -297,11 +296,8 @@ export default function QueuePanel(props: { close: () => void }) {
                               <Icon of={RotateCw} />
                             </Button>
                           </Show>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            label={desktop() ? undefined : "Clear Failed"}
-                            class={desktop() ? "gap-1.5 px-1.5 text-xs" : undefined}
+                          <ClearButton
+                            label="Clear Failed"
                             onClick={() =>
                               confirmAction({
                                 title: "Clear Failed",
@@ -311,10 +307,7 @@ export default function QueuePanel(props: { close: () => void }) {
                                 run: () => clear.mutate(undefined),
                               })
                             }
-                          >
-                            <Icon of={X} class={desktop() ? "size-3.5" : undefined} />
-                            {desktop() && "Clear Failed"}
-                          </Button>
+                          />
                         </Show>
                       }
                     >

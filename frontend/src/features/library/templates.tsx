@@ -156,6 +156,11 @@ export function Templates() {
       },
     });
   };
+  const reset = () => {
+    setStatus("");
+    setReviewed("");
+    setFilter({ modifier: "", uncensored: "" });
+  };
   const facets = (): FilterFacet[] => {
     const all = items.data ?? [];
     const contentOptions = [
@@ -249,17 +254,13 @@ export function Templates() {
           <FilterPopup
             active={+!!status() + +!!modifier() + +!!uncensored() + +!!reviewed()}
             disabled={!facets().length && !status() && !modifier() && !uncensored() && !reviewed()}
-            onReset={() => {
-              setStatus("");
-              setReviewed("");
-              setFilter({ modifier: "", uncensored: "" });
-            }}
+            onReset={reset}
           >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
       />
-      <FacetChips facets={facets()} />
+      <FacetChips facets={facets()} onReset={reset} />
       <For
         each={revealed.groups()}
         keyed={(g) => g.title}

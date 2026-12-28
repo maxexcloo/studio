@@ -257,6 +257,12 @@ export function Loras() {
     ...savedFacts(l),
     ["Update Available", l.outdated ? l.latest?.name : undefined],
   ];
+  const reset = () => {
+    setStatus("");
+    setReviewed("");
+    setRating("");
+    setFilter({ family: "", role: "", uncensored: "" });
+  };
   const facets = (): FilterFacet[] => {
     const all = loras.data ?? [];
     const contentOptions = [
@@ -433,18 +439,13 @@ export function Loras() {
               !uncensored() &&
               !reviewed()
             }
-            onReset={() => {
-              setStatus("");
-              setReviewed("");
-              setRating("");
-              setFilter({ family: "", role: "", uncensored: "" });
-            }}
+            onReset={reset}
           >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
       />
-      <FacetChips facets={facets()} />
+      <FacetChips facets={facets()} onReset={reset} />
       <FillProgress />
       <Show
         when={shown().length}

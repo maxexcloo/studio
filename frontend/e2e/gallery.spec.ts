@@ -57,8 +57,11 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await expect(tile(page, starred!)).toBeVisible();
   await expect(tile(page, other!)).toBeHidden();
   await expect(viewButton(page)).toHaveText(/^Found\s*1$/);
-  await page.getByRole("button", { name: "Remove Liked", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove Liked", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reset Filters", exact: true }).click();
   await expect(tile(page, other!)).toBeVisible();
+  // The search stays.
+  await expect(viewButton(page)).toHaveText(/^Found\s*2$/);
 
   // The View menu's Liked lists the same.
   await chooseView(page, "Liked");

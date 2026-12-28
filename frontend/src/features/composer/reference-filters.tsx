@@ -127,13 +127,15 @@ export function PickerBar(props: {
   ];
   return (
     <div class="flex shrink-0 items-center gap-1 select-none">
-      <SearchField
-        class="min-w-0 flex-1"
-        label={`Search ${props.noun}`}
-        value={props.q}
-        onChange={props.onSearch}
-      />
       <Controls
+        search={
+          <SearchField
+            class="min-w-0 flex-1"
+            label={`Search ${props.noun}`}
+            value={props.q}
+            onChange={props.onSearch}
+          />
+        }
         sort={
           <SortMenu
             groups={PICKER_SORTS}

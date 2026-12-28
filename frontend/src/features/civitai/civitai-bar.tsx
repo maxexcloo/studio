@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { collate } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Chips } from "../../ui/chips";
@@ -14,6 +15,7 @@ import { BrowseSort } from "../browse/sort";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
+  type Filter,
   installedOnly,
   isMedia,
   LENGTHS,
@@ -152,7 +154,7 @@ export function Filters(props: { mine: Mine }) {
     +installedOnly() +
     (isMedia() ? +view.prompted + +!!view.mediaTag : +!!view.types.length + +!!view.tag);
   return (
-    <FilterPopup active={active()} onReset={clearFilters}>
+    <FilterPopup active={active()} onReset={() => clearFilters()}>
       <Show when={!scoped()}>
         <Section title="Base Model">
           <Bases mine={props.mine} />
@@ -253,57 +255,43 @@ export function ListingSort() {
   );
 }
 
-/** What is chosen in Search and Filters, in order, each removed at a tap; nothing when nothing is. */
-export function ActiveChips(props: { inline?: boolean }) {
-  const chips = (): { label: string; off: () => void }[] => [
-    ...(view.q ? [{ label: `Search: ${view.q}`, off: () => setView({ q: "" }) }] : []),
-    ...(view.saved
-      ? []
-      : [
-          ...(isMedia() && view.prompted
-            ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
-            : []),
-          ...(view.hideOwned
-            ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }]
-            : []),
-          ...(installedOnly()
-            ? [{ label: "Installed", off: () => setView({ installed: false }) }]
-            : []),
-          ...(scoped() ? [] : view.bases).map((b) => ({
-            label: b,
-            off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
-          })),
-          ...(view.creator
-            ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }]
-            : []),
-          ...view.ratings.map((r) => ({
-            label: RATINGS[r]!,
-            off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
-          })),
-          ...(timed() ? view.lengths : []).map((l) => ({
-            label: LENGTHS[l]!,
-            off: () => setView({ lengths: view.lengths.filter((x) => x !== l) }),
-          })),
-          ...(isMedia()
-            ? view.mediaTag
-              ? [{ label: view.mediaTag.name, off: () => setView({ mediaTag: undefined }) }]
-              : []
-            : [
-                ...(view.tag ? [{ label: view.tag, off: () => setView({ tag: "" }) }] : []),
-                ...view.types.map((t) => ({
-                  label: TYPES[t] ?? t,
-                  off: () => setView({ types: view.types.filter((x) => x !== t) }),
-                })),
-              ]),
-        ]),
-  ];
+/**
+ * What is chosen in Filters, in order, each removed at a tap; nothing when nothing is. What the
+ * menu of places `tells` already is left out.
+ */
+export function ActiveChips(props: { tells: (key: Filter) => boolean }) {
+  const chips = () => {
+    const one = (key: Filter, label: string | false | undefined) =>
+      label ? [{ key, label, off: () => clearFilters([key]) }] : [];
+    const each = (key: "bases" | "lengths" | "ratings" | "types", names: Record<string, string>) =>
+      view[key].map((v) => ({
+        key,
+        label: names[v] ?? v,
+        off: () => setView({ [key]: view[key].filter((x) => x !== v) }),
+      }));
+    if (view.saved) return [];
+    return [
+      ...one("prompted", isMedia() && view.prompted && "Has Prompt"),
+      ...one("hideOwned", view.hideOwned && "Hide Imported"),
+      ...one("installed", installedOnly() && "Installed"),
+      ...(scoped() ? [] : each("bases", {})),
+      ...one("creator", view.creator && `By ${view.creator}`),
+      ...each("ratings", RATINGS),
+      ...(timed() ? each("lengths", LENGTHS) : []),
+      ...(isMedia()
+        ? one("mediaTag", view.mediaTag?.name)
+        : [...one("tag", view.tag), ...each("types", TYPES)]),
+    ].filter((c) => !props.tells(c.key));
+  };
   return (
-    <div class={props.inline ? "min-w-0 empty:hidden" : "empty:hidden"}>
-      <ActiveFilters active={chips().length} inline={props.inline}>
-        <For each={chips()} keyed={(c) => c.label}>
-          {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}
-        </For>
-      </ActiveFilters>
-    </div>
+    <ActiveFilters
+      active={chips().length}
+      inline={desktop()}
+      onReset={() => clearFilters(chips().map((c) => c.key))}
+    >
+      <For each={chips()} keyed={(c) => c.label}>
+        {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}
+      </For>
+    </ActiveFilters>
   );
 }

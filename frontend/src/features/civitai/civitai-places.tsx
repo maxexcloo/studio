@@ -16,7 +16,15 @@ import { useHides } from "../browse/hides";
 import { hiddenPlace, titled } from "../browse/place-menu";
 import { followAction, type Following } from "./civitai-following";
 import type { Saved } from "./civitai-lists";
-import { isMedia, openPath, setView, showOnly, view } from "./civitai-options";
+import {
+  type Filter,
+  isMedia,
+  openPath,
+  SEARCHED,
+  setView,
+  showOnly,
+  view,
+} from "./civitai-options";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -52,6 +60,13 @@ export function useCivitaiPlace(props: {
       : view.following
         ? "Following"
         : (model() ?? search()?.name ?? (view.creator || "All"));
+
+  /** Whether the title already says what a filter does: a creator's own place, or all a saved search holds. */
+  const tells = (key: Filter) =>
+    !view.saved &&
+    !view.following &&
+    !model() &&
+    (search() ? SEARCHED.includes(key) : key === "creator");
 
   const nameSearch = (page: { id: string; name: string; path: string }, saved: boolean) =>
     askText({
@@ -219,5 +234,5 @@ export function useCivitaiPlace(props: {
         ]
       : []),
   ];
-  return { title, items, actions };
+  return { title, tells, items, actions };
 }

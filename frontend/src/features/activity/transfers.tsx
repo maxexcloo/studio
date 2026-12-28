@@ -6,6 +6,7 @@ import { createEffect, For, Show } from "solid-js";
 import type { LibraryTitledDownload } from "../../api/types.gen";
 import { transferring } from "../../data/cache/library-keys";
 import { about, bytes } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
@@ -27,10 +28,11 @@ const recordPath = (d: LibraryTitledDownload) =>
     ? `/administration/models?model=${encodeURIComponent(fileTitle(d.name))}`
     : `/administration/loras?lora=${encodeURIComponent(fileTitle(d.name))}`;
 
-/** A download or upload: its name and state over a progress bar and a detail line, then its aligned actions. */
+/** A download or upload: its name over a progress bar and a detail line, then its state and actions in line. */
 function TransferRow(props: {
   name: string;
-  state: string;
+  /** Left out once done, which its actions say. */
+  state?: string;
   tone?: "danger" | "warning";
   /** The share done, shown as a bar while there is one. */
   progress?: { value: number; label: string };
@@ -40,24 +42,24 @@ function TransferRow(props: {
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
       <div class="min-w-0 flex-1 space-y-1.5">
-        <div class="flex justify-between gap-2 text-base md:text-sm">
-          <span class="truncate">{props.name}</span>
-          <span
-            class={[
-              "shrink-0 tabular-nums",
-              props.tone === "danger"
-                ? "text-danger"
-                : props.tone === "warning"
-                  ? "text-warning"
-                  : "text-muted",
-            ]}
-          >
-            {props.state}
-          </span>
-        </div>
+        <p class="truncate text-base md:text-sm">{props.name}</p>
         <Show when={props.progress}>{(p) => <Progress value={p().value} label={p().label} />}</Show>
         <p class="truncate text-xs text-muted tabular-nums">{props.detail}</p>
       </div>
+      <Show when={props.state}>
+        <span
+          class={[
+            "shrink-0 text-base tabular-nums md:text-sm",
+            props.tone === "danger"
+              ? "text-danger"
+              : props.tone === "warning"
+                ? "text-warning"
+                : "text-muted",
+          ]}
+        >
+          {props.state}
+        </span>
+      </Show>
       <div class="flex shrink-0 items-center gap-1">{props.children}</div>
     </div>
   );
@@ -67,7 +69,6 @@ const STATE: Record<string, string> = {
   checking: "Checking",
   copied: "Finishing",
   cancelled: "Stopped",
-  done: "Done",
   failed: "Failed",
   queued: "Waiting",
 };
@@ -95,6 +96,7 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
   const stop = useStopDownload();
   const again = useAgain();
   const d = () => props.download;
+  const done = () => d().state === "done";
   const pct = () => Math.round((d().received / (d().total || 1)) * 100);
   // Only a stopped download keeps what it had; a stopped move starts over.
   const resumes = () => d().state === "cancelled" && !d().from;
@@ -106,7 +108,9 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
           ? "Reconnecting"
           : d().state === "downloading"
             ? `${pct()}%`
-            : (STATE[d().state] ?? d().state)
+            : done()
+              ? undefined
+              : (STATE[d().state] ?? d().state)
       }
       tone={
         d().state === "failed"
@@ -116,14 +120,16 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
             : undefined
       }
       progress={
-        d().state === "done"
+        done()
           ? undefined
           : { value: pct(), label: `${d().from ? "Moving" : "Downloading"} ${titleOf(d())}` }
       }
       detail={
         d().error ??
         [
-          `${bytes(d().received)} of ${bytes(d().total ?? 0)}`,
+          done()
+            ? bytes(d().total || d().received)
+            : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`,
           ...(d().state === "downloading" && d().rate
             ? [
                 `${bytes(d().rate!)}/s`,
@@ -138,7 +144,7 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
         when={transferring(d())}
         fallback={
           <Show
-            when={d().state === "done"}
+            when={done()}
             fallback={
               <>
                 <Show when={d().page}>
@@ -248,6 +254,34 @@ export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
   return null;
 }
 
+/** An Activity box's header button clearing its rows: in words on desktop, its icon on a phone. */
+export const ClearButton = (props: { label: string; onClick: () => void }) => (
+  <Button
+    variant="ghost"
+    size="sm"
+    label={desktop() ? undefined : props.label}
+    class={desktop() ? "gap-1.5 px-1.5 text-xs" : undefined}
+    onClick={() => props.onClick()}
+  >
+    <Icon of={X} class={desktop() ? "size-3.5" : undefined} />
+    {desktop() && props.label}
+  </Button>
+);
+
+/** Clears the finished ones alone; their files stay. */
+function ClearFinished(props: { of: LibraryTitledDownload[] }) {
+  const stop = useStopDownload();
+  const finished = () => props.of.filter((d) => d.state === "done");
+  return (
+    <Show when={finished().length}>
+      <ClearButton
+        label="Clear Finished"
+        onClick={() => finished().forEach((d) => stop.mutate(d.id))}
+      />
+    </Show>
+  );
+}
+
 /** Downloads onto Radiance's disks and moves between them (administrators) and this browser's uploads, each a group while it has any. */
 export function Transfers() {
   const downloads = useDownloads();
@@ -256,14 +290,14 @@ export function Transfers() {
   return (
     <>
       <Show when={listed(false).length}>
-        <Group title="Downloads">
+        <Group title="Downloads" action={<ClearFinished of={listed(false)} />}>
           <For each={listed(false)} keyed={(d) => d.id}>
             {(d) => <DownloadRow download={d()} />}
           </For>
         </Group>
       </Show>
       <Show when={listed(true).length}>
-        <Group title="Moves">
+        <Group title="Moves" action={<ClearFinished of={listed(true)} />}>
           <For each={listed(true)} keyed={(d) => d.id}>
             {(d) => <DownloadRow download={d()} />}
           </For>

@@ -144,8 +144,10 @@ export function LoraChoices(props: {
     <div class="contents" {...pickerKeys}>
       {props.head}
       <div class="flex items-center gap-1">
-        <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
         <Controls
+          search={
+            <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
+          }
           sort={
             <SortMenu
               groups={SORTS}

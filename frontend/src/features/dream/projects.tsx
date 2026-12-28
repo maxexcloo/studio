@@ -123,7 +123,7 @@ export function Projects() {
           </Button>
         }
       />
-      <FacetChips facets={facets()} />
+      <FacetChips facets={facets()} onReset={() => setStatus("")} />
       <Show
         when={shown().length}
         fallback={

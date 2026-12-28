@@ -140,6 +140,7 @@ export default function Performance() {
     ...(performance.data?.fleet ?? []).map((f) => f.model),
     ...(performance.data?.gateway?.models ?? []).map((t) => t.model),
   ];
+  const reset = () => setFilters(NO_FILTERS);
   const facets = (): FilterFacet[] =>
     [
       {
@@ -204,11 +205,7 @@ export default function Performance() {
           </>
         }
         filters={
-          <FilterPopup
-            active={active()}
-            disabled={!facets().length && !active()}
-            onReset={() => setFilters(NO_FILTERS)}
-          >
+          <FilterPopup active={active()} disabled={!facets().length && !active()} onReset={reset}>
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
@@ -224,7 +221,7 @@ export default function Performance() {
         }
         primary={<RunBenchmark />}
       />
-      <FacetChips facets={facets()} />
+      <FacetChips facets={facets()} onReset={reset} />
       <RunsUnderWay />
       <Show when={shows("averages")}>
         <Group
