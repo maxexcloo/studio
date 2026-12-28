@@ -330,7 +330,7 @@ struct GalleryView: View {
           Divider().frame(height: 20)
           ImportMenu()
           if router.folded { Button("Library", systemImage: Place.library.symbol) { router.open(.library) } }
-          Button(.iterate) { router.open(.iterate) }
+          Button(.iterate) { router.follow(.iterate) }
           if session.offers(.comparisons) {
             Button(.compare) { router.open(.comparisons) }
           }
