@@ -23,7 +23,8 @@ const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
 
 /**
  * Gallery Review: the gallery's unrated, unreviewed results dealt through the Dream deck. Like and
- * Dislike rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
+ * Dislike rate an item as the gallery does; Skip leaves it unrated, marked reviewed, unless a double
+ * tap marked it liked, which Skip then saves.
  */
 export function Review(props: {
   items: StoreMedia[];
@@ -47,11 +48,14 @@ export function Review(props: {
   });
   const [done, setDone] = createSignal<Done[]>([]);
   const [dropped, setDropped] = createSignal<ReadonlySet<number>>(new Set());
+  // Whether each judged card had been double-tapped, for the mark it shows if it comes back.
+  const tapped = new Map<number, boolean>();
   createEffect(
     () => props.scope,
     () => {
       setDone([]);
       setDropped(new Set<number>());
+      tapped.clear();
     },
   );
   const apply = ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
@@ -146,8 +150,10 @@ export function Review(props: {
       empty={props.empty}
       active={page() === props.page}
       canUndo={done().length > 0}
-      onJudge={(card, verdict) => {
-        judge({ id: card.id, action: ACTIONS[verdict] });
+      revive={(id) => ({ liked: !!tapped.get(id) })}
+      onJudge={(card, verdict, { liked }) => {
+        tapped.set(card.id, liked);
+        judge({ id: card.id, action: verdict === "accept" && liked ? "like" : ACTIONS[verdict] });
       }}
       onUndo={undo}
     />

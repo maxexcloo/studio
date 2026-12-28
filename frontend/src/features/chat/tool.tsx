@@ -30,13 +30,11 @@ import { Links } from "./links";
 import { Found, Results } from "./results";
 import { runContext, toolInfo } from "./tool-info";
 import { ChatMedia, ToolDetails } from "./tool-view";
-import { toolLine, toolOutcome, toolTitle } from "./tools";
+import { NON_GENERATION, toolLine, toolOutcome, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
 import { Writers, writtenBy } from "./writers";
 
 type SharedActions = ReturnType<typeof useItemActions>;
-
-const NON_GENERATION = new Set(["queue", "control_queue"]);
 
 /**
  * One tool call in a reply: a call that makes something as one card of what it made with and

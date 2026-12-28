@@ -259,7 +259,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title, draft, prompt_history"
 
 // releaseColumns leave out a job's place in line, which costs a count per queued job, for
-// what doesn't read it: releasing and estimating a wait.
+// what doesn't read it, such as releasing, or numbers the line itself, as Waiting does.
 var releaseColumns = strings.Replace(jobColumns, jobLineAt, "0", 1)
 var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result_title, draft, '[]'"
 
@@ -568,13 +568,15 @@ func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job
 		OR retry_of IN (SELECT value FROM json_each(?2))) ORDER BY id`, account, string(wanted))
 }
 
+// Unfinished lists every account's jobs that haven't settled, without their places in line.
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
+	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }
 
-// Stoppable lists the account's queued and running jobs, or every account's for 0.
+// Stoppable lists the account's queued and running jobs, or every account's for 0,
+// without their places in line.
 func (s *Store) Stoppable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
+	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
 }
 
 func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
@@ -596,16 +598,46 @@ func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
 	return n == 1, err
 }
 
+// ordered is a job's resubmitted while its provider may hold an order that costs money, whether or not
+// its ID was saved: such a job is never sent again by itself.
+const ordered = "2"
+
+// MarkOrdered records that a running job's order is about to leave, before it does. It fails for a
+// job no longer running, whose order must not leave.
+func (s *Store) MarkOrdered(ctx context.Context, id int64) error {
+	result, err := s.write.ExecContext(ctx, "UPDATE jobs SET resubmitted = "+ordered+" WHERE id = ? AND status = 'running'", id)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, sql.ErrNoRows)
+	}
+	return nil
+}
+
+// ClearOrdered records that a job's provider refused its order, so it may be sent again.
+func (s *Store) ClearOrdered(ctx context.Context, id int64) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET resubmitted = 0 WHERE id = ? AND resubmitted = "+ordered, id)
+	return err
+}
+
+// Ordered reports whether a job's order may have reached its provider (MarkOrdered).
+func (s *Store) Ordered(ctx context.Context, id int64) (bool, error) {
+	var sent bool
+	err := s.read.QueryRowContext(ctx, "SELECT resubmitted = "+ordered+" FROM jobs WHERE id = ?", id).Scan(&sent)
+	return sent, err
+}
+
 // RequeueUnsent puts the running jobs their provider gave no ID back to wait, as Studio stops:
-// nothing holds them, so the next start sends them again in their turn. Those in inParts keep when
-// they started, as ForgetStart says.
+// nothing holds them, so the next start sends them again in their turn. One already ordered stays
+// running, for the next start to stop. Those in inParts keep when they started, as ForgetStart says.
 func (s *Store) RequeueUnsent(ctx context.Context, inParts []int64) error {
 	kept, err := json.Marshal(append([]int64{}, inParts...))
 	if err != nil {
 		return err
 	}
 	_, err = s.write.ExecContext(ctx, `UPDATE jobs SET status = 'queued', progress = 0, waiting = '',
-		started_at = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN started_at END WHERE status = 'running' AND radiance_id = ''`, string(kept))
+		started_at = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN started_at END WHERE status = 'running' AND radiance_id = '' AND resubmitted <> `+ordered, string(kept))
 	return err
 }
 
@@ -663,12 +695,13 @@ func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
 }
 
 // RetargetJob moves a running job to another provider, kind, model, request, enhancement and
-// fallback, clearing its remote ID and when it started.
+// fallback, clearing its remote ID, its order and when it started.
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 	l := listedOf(j.Request)
 	return scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, enhance_add_ons = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
-			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, prompt_history = ?, radiance_id = '', started_at = NULL, updated_at = ?
+			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, prompt_history = ?, radiance_id = '', started_at = NULL,
+			resubmitted = iif(resubmitted = `+ordered+`, 0, resubmitted), updated_at = ?
 		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
 		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, addOnsColumn(j.EnhanceAddOns), j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
 		l.steps, l.count, l.loras, j.History.column(), time.Now().UnixMilli(), j.ID, j.AccountID))

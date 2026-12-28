@@ -16,6 +16,9 @@ type ToolOutcome = {
 const isMedia = (value: unknown): value is StoreMedia =>
   isRecord(value) && typeof value.id === "number" && typeof value.kind === "string";
 
+/** Tools whose results list work already queued rather than work of their own. */
+export const NON_GENERATION = new Set(["queue", "control_queue"]);
+
 /** The page of the kind a collection holds most of, Images where none leads. */
 const mostly = (kinds: unknown) => {
   const n = (kind: string) => Number(isRecord(kinds) && kinds[kind]) || 0;

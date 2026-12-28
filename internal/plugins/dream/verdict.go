@@ -541,6 +541,11 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 	}
 }
 
+// verdictStands keeps a card's member m whose item x still has the verdict the card's decision set, v
+// being the item's newest verdict record: one given since, even the same again, is the person's.
+const verdictStands = `x.verdict=iif(m.choice='like','star','hide') AND v.previous=m.previous_verdict
+	AND v.id=(SELECT max(id) FROM media_verdicts WHERE media_id=x.id)`
+
 // restoreVerdicts puts back the media verdicts a card's decision set, but for those given anew since,
 // and clears its member choices.
 func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error {
@@ -549,8 +554,7 @@ func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card
 		previous       string
 	}
 	held, err := tx.QueryContext(ctx, `SELECT x.id,v.id,m.previous_verdict FROM dream_members m JOIN media x ON x.id=m.media_id
-		JOIN media_verdicts v ON v.id=(SELECT max(id) FROM media_verdicts WHERE media_id=x.id)
-		WHERE m.card_id=? AND x.account_id=? AND x.verdict=iif(m.choice='like','star','hide') AND v.previous=m.previous_verdict`, card, account)
+		JOIN media_verdicts v ON v.media_id=x.id WHERE m.card_id=? AND x.account_id=? AND `+verdictStands, card, account)
 	if err != nil {
 		return err
 	}
@@ -730,13 +734,14 @@ func (s *service) variations(ctx context.Context, a store.Account, in variations
 	return job, nil
 }
 
-// acceptDiscard keeps a passed result after all, taking back any dislike its pass set and what that taught.
+// acceptDiscard keeps a passed result after all, taking back what its pass taught and any dislike it
+// set, but for a verdict given anew since.
 func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	var card int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
 		var rating *int64
-		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,c.rating_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,(SELECT v.previous FROM media_verdicts v WHERE v.media_id=x.id AND `+verdictStands+`),c.rating_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, in.ID, a.ID).
 			Scan(&card, &previous, &rating)
 		if err != nil {
