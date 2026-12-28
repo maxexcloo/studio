@@ -102,6 +102,7 @@ struct CompareView: View {
       .onAppear { keyed = true }
       .onChange(of: layout) { keyed = true }
       .onKeyPress(phases: .down, action: pressed)
+      .arrows(arrows)
   }
 
   @ViewBuilder private var content: some View {
@@ -295,6 +296,14 @@ struct CompareView: View {
   }
 
   // MARK: Keys
+
+  private var arrows: [KeyboardShortcut: () -> Void] {
+    [
+      KeyboardShortcut(.leftArrow, modifiers: []): { if split { control.move(to: control.divider - 0.02) } },
+      KeyboardShortcut(.rightArrow, modifiers: []): { if split { control.move(to: control.divider + 0.02) } },
+      KeyboardShortcut(.escape, modifiers: []): { dismiss() },
+    ]
+  }
 
   private func pressed(_ key: KeyPress) -> KeyPress.Result {
     guard key.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
