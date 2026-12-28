@@ -502,7 +502,9 @@ final class StudioTests: XCTestCase {
       if link.exists { break }
     }
     write(app, "details")
-    link.tap()
+    print("FEEL link", link.label, link.frame)
+    // Its row reads as one button, which only answers at the end of it.
+    link.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
     pause(2)
     keep("details-run")
     XCTAssert(app.collectionViews["gallery"].waitForExistence(timeout: 5))
