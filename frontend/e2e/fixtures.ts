@@ -100,12 +100,14 @@ async function json<T>(response: Promise<Awaited<ReturnType<APIRequestContext["g
   return (await result.json()) as T;
 }
 
+/**
+ * A colour for an upload of its own. Studio adds the same file once, so a fixed colour that another spec
+ * or an earlier try uploaded answers with that older item, far down a list, not a new arrival.
+ */
+export const randomColour = () => [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+
 /** A solid PNG, so uploads differ from the fake Radiance's results without image tooling. Identical bytes import as one item, so the colour defaults to a random one. */
-export function solidPng(
-  width: number,
-  height: number,
-  [red, green, blue] = [0, 1, 2].map(() => Math.floor(Math.random() * 256)),
-) {
+export function solidPng(width: number, height: number, [red, green, blue] = randomColour()) {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
     const frame = Buffer.alloc(body.length + 8);

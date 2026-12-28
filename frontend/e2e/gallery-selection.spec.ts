@@ -39,9 +39,8 @@ test("A file that can't be imported is named, and the rest still upload @shared"
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const choosing = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Upload Files…", exact: true }).click();
-  const colour = () => [0, 1, 2].map(() => Math.floor(Math.random() * 256));
   const picture = () => ({
-    buffer: solidPng(384, 512, colour()),
+    buffer: solidPng(384, 512),
     mimeType: "image/png",
     name: `${unique("A sent kite")}.png`,
   });

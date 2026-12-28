@@ -1,4 +1,14 @@
-import { expect, generate, isPhone, open, solidPng, test, unique, upload } from "./fixtures";
+import {
+  expect,
+  generate,
+  isPhone,
+  open,
+  randomColour,
+  solidPng,
+  test,
+  unique,
+  upload,
+} from "./fixtures";
 import {
   action,
   chooseView,
@@ -465,11 +475,11 @@ test("Imported and Uploads show external items without generations @shared", asy
   const name = `${unique("uploaded")}.png`;
   const shared = `${unique("shared")}.png`;
   const [generated] = (await generate(request, { prompt: unique("A generated gate") })).results;
-  const uploaded = await upload(request, name, [90, 120, 150]);
+  const uploaded = await upload(request, name, randomColour());
   const share = await request.post("/share", {
     maxRedirects: 0,
     multipart: {
-      file: { buffer: solidPng(4, 4, [91, 33, 170]), mimeType: "image/png", name: shared },
+      file: { buffer: solidPng(4, 4), mimeType: "image/png", name: shared },
     },
   });
   expect(share.status()).toBe(303);
