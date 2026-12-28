@@ -24,10 +24,16 @@ test("Collecting a waiting card from its viewer accepts it, and its menu leaves 
   request,
 }) => {
   const name = unique("Kept waders");
-  // Dream holds a waiting card's result back from the gallery.
-  await page.route(/\/api\/media\/\d+$/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), hidden: true } });
+  // Dream holds a waiting card's result back from the gallery, however the viewer reads it.
+  await page.route(/\/api\/media(\/\d+(\/marks)?)?(\?|$)/, async (route) => {
+    // Marking it viewed changes nothing, as its answer and event would show it as kept.
+    const url = route.request().url().replace("/marks", "");
+    const response = await route.fetch({ url, method: "GET" });
+    const body = (await response.json()) as { items?: object[] };
+    const json = body.items
+      ? { ...body, items: body.items.map((m) => ({ ...m, hidden: true })) }
+      : { ...body, hidden: true };
+    await route.fulfill({ response, json });
   });
   const sent: string[] = [];
   await page.route("**/api/plugins/dream/cards/9001/verdict", (route) => {

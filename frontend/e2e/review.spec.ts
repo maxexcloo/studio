@@ -179,6 +179,11 @@ test("Review's Details adds the shown result to a collection and stays on its ca
   await row.click();
   await expect(row).toHaveAttribute("aria-checked", "true");
   await expect(sheet.getByText(prompt)).toBeVisible();
+  // The page is out of reach until its menu and sheet close.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden({ timeout: 500 });
+  }).toPass();
   await expect(viewButton(page)).toHaveText(/\D1 Left$/);
 });
 
