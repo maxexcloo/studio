@@ -197,11 +197,13 @@ test("Recipes in the LoRA picker puts a recipe's LoRAs alone in place of the dra
   const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
   const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
-  const openRecipes = async () => {
-    // On a phone what was applied shows in place of the choices, which hold the menu.
-    if (isPhone(page) && (await adding.isVisible())) await adding.click();
-    await picker.getByRole("button", { name: "Recipes", exact: true }).click();
-  };
+  // On a phone what was applied shows in place of the choices, which hold the menu, and
+  // Undo's notice takes the header, with Add LoRAs, for its eight seconds.
+  const openRecipes = () =>
+    expect(async () => {
+      if (isPhone(page) && (await adding.isVisible())) await adding.click({ timeout: 1000 });
+      await picker.getByRole("button", { name: "Recipes", exact: true }).click({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
   await openRecipes();
   await page.getByRole("menuitem", { name: `More in ${whole}`, exact: true }).click();
   await page.getByRole("menuitem", { name: /^LoRAs Only/ }).click();
