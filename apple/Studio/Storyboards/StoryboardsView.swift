@@ -19,11 +19,16 @@ struct StoryboardsView: View {
   var body: some View {
     List(shown, id: \.id) { storyboard in
       NavigationLink(value: Route.storyboard(storyboard.id)) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(storyboardName(storyboard.title, storyboard.brief)).lineLimit(1)
-          Text("\(storyboardLength(storyboard.shots, storyboard.seconds)) · \(changed(storyboard))")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(storyboardName(storyboard.title, storyboard.brief)).lineLimit(1)
+            Text("\(storyboardLength(storyboard.shots, storyboard.seconds)) · \(changed(storyboard))")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 0)
+          Button("Delete", systemImage: "trash") { deleting = storyboard }
+            .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary).help("Delete Storyboard")
         }
       }
       .swipeActions { Button("Delete", systemImage: "trash") { deleting = storyboard }.tint(.red) }
