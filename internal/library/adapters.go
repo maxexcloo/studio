@@ -88,8 +88,8 @@ func (l library) setAdapter(ctx context.Context, a store.Account, id string, loa
 }
 
 // withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
-// files without a record as unsaved entries (version 0), keeping the page in ID order.
-func (l library) withInstalled(ctx context.Context, items []Entry, query, after string) ([]Entry, error) {
+// files without a record yet as unsaved entries (version 0), keeping the page in ID order.
+func (l library) withInstalled(ctx context.Context, a store.Account, items []Entry, query, after string) ([]Entry, error) {
 	if l.Agent == nil {
 		return items, nil
 	}
@@ -130,9 +130,13 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 		return nil, err
 	}
 	for id := range installed {
+		uncensored := sources[id] != nil && sources[id].Uncensored
+		if uncensored && !a.Access.Features["uncensoredModels"] {
+			continue
+		}
 		name := radiance.ModelName(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
-			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true), Source: sources[id]})
+			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Uncensored: uncensored, Installed: new(true), Source: sources[id]})
 		}
 	}
 	slices.SortFunc(items, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })

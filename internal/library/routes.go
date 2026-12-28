@@ -43,7 +43,7 @@ func (l library) list(ctx context.Context, a store.Account, in listQuery) (recor
 		return recordPage{}, err
 	}
 	if in.Kind == "loras" {
-		if items, err = l.withInstalled(ctx, items, in.Query, in.After); err != nil {
+		if items, err = l.withInstalled(ctx, a, items, in.Query, in.After); err != nil {
 			return recordPage{}, err
 		}
 		if l.Enabled("civitai") {

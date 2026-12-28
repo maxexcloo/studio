@@ -71,3 +71,41 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 		t.Errorf("matchBase(Wan Video 2.1 T2V) = %q, %q; want Wan 2.1, wan21", base, fam)
 	}
 }
+
+// A source's description says which strengths suit a LoRA, in words of its own.
+func TestStrengthsInADescription(t *testing.T) {
+	t.Parallel()
+	for said, want := range map[string]struct {
+		low, high, usual float64
+		ok               bool
+	}{
+		"Soft fog. Strength 0.4-1.0+":                     {0.4, 1, 0.7, true},
+		"Recommended strength: 0.4 – 0.8.":                {0.4, 0.8, 0.6, true},
+		"Slider -4 to +4 (normal -2 to +2)":               {-4, 4, 0, true},
+		"Fog weight slider (-5 thin to +5 heavy)":         {-5, 5, 0, true},
+		"Tested strength 1.0, 8 steps":                    {1, 1, 1, true},
+		"Trained on 40 pictures for 2000 steps":           {},
+		"Weights from 200 to 400 pictures":                {200, 400, 300, false},
+		"Strengthens the light in 3 to 5 pictures of fog": {},
+	} {
+		low, high, ok := strengthsIn(said)
+		if ok != want.ok || ok && (low != want.low || high != want.high || usualStrength(low, high) != want.usual) {
+			t.Errorf("%q: %v to %v, usually %v, %v", said, low, high, usualStrength(low, high), ok)
+		}
+	}
+}
+
+func TestTidyTitleKeepsWhatALoraIsFor(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]string{
+		"Harbour Fog (MLP r12)":         "Harbour Fog",
+		"Harbour Fog — SDXL Image (6K)": "Harbour Fog",
+		"[SDXL] Harbour Fog | Painter":  "Harbour Fog",
+		"Blue-Hour Harbour":             "Blue-Hour Harbour",
+		"(Fog)":                         "(Fog)",
+	} {
+		if got := tidyTitle(title); got != want {
+			t.Errorf("%q: %q, want %q", title, got, want)
+		}
+	}
+}

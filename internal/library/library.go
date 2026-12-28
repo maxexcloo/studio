@@ -96,7 +96,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
 		shared.Download = l.download
-		tasks = append(tasks, l.followRunning, l.syncModels)
+		tasks = append(tasks, l.followRunning, l.followLoras, l.syncModels)
 	}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,

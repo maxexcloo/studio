@@ -7,9 +7,13 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -74,6 +78,8 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 		marks = map[string]any{}
 	}
 	mark := func(key string, value any, found bool) {
+		named := func(k string) bool { return k == key }
+		out.Found, out.Suggested = slices.DeleteFunc(out.Found, named), slices.DeleteFunc(out.Suggested, named)
 		by := "suggested"
 		if found {
 			by = "found"
@@ -90,13 +96,29 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	if source == nil {
 		source = &Source{}
 	}
-	if title := firstOf(source.Name, header["modelspec.title"], header["ss_output_name"]); title != "" && (e.Name == "" || e.Name == radiance.ModelName(e.ID)) {
+	// A name or description a person hasn't written stays open to a better one.
+	open := func(key, value string) bool {
+		given, _ := marks[key].(map[string]any)
+		return value == "" || given["by"] == "found" && given["value"] == value
+	}
+	untidy := e.Name == radiance.ModelName(e.ID) || open("name", e.Name)
+	if title := tidyTitle(firstOf(source.Name, header["modelspec.title"], header["ss_output_name"])); title != "" && untidy && title != e.Name {
 		e.Name = title
 		mark("name", title, true)
 	}
-	if description := firstOf(source.Description, header["modelspec.description"]); description != "" && e.Description == "" {
-		e.Description = description
-		mark("description", description, true)
+	wordy := open("description", e.Description)
+	said := firstOf(source.Description, header["modelspec.description"])
+	if said != "" && e.Description == "" {
+		e.Description = said
+		mark("description", said, true)
+	}
+	if low, high, ok := strengthsIn(said); ok {
+		if low < high && empty("strengthRange") {
+			set("strengthRange", []float64{low, high}, true)
+		}
+		if empty("strength") {
+			set("strength", usualStrength(low, high), low == high)
+		}
 	}
 	if empty("triggers") {
 		words := source.TriggerWords
@@ -138,19 +160,23 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 			set("family", family, false)
 		}
 	}
-	// The text model suggests what neither the source nor the file gave, and a tidy name for one
-	// still named after its file; a failure leaves what was found.
-	untidy := e.Name == "" || e.Name == radiance.ModelName(e.ID)
-	if untidy || e.Description == "" || empty("role") || empty("triggers") || empty("tags") {
-		suggested, err := l.suggestLora(ctx, e, data, source, header)
+	// The text model suggests what neither the source nor the file gave, and a name and description
+	// that read like the reviewed records'; a failure leaves what was found.
+	if untidy || wordy || empty("role") || empty("triggers") || empty("tags") {
+		family, _ := data["family"].(string)
+		examples, err := l.reviewedLoras(ctx, e.ID, family)
+		if err != nil {
+			return Filled{}, err
+		}
+		suggested, err := l.suggestLora(ctx, e, data, source, header, examples)
 		if err != nil {
 			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
 		}
-		if suggested.Name != "" && untidy {
+		if suggested.Name != "" && untidy && suggested.Name != e.Name {
 			e.Name = suggested.Name
 			mark("name", e.Name, false)
 		}
-		if suggested.Description != "" && e.Description == "" {
+		if suggested.Description != "" && wordy && suggested.Description != e.Description {
 			e.Description = suggested.Description
 			mark("description", e.Description, false)
 		}
@@ -172,6 +198,65 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	e.Data, _ = json.Marshal(data)
 	out.Entry = e
 	return out, nil
+}
+
+// bracketed is what a source's title says in brackets, such as a file's rank or the models it is for.
+var bracketed = regexp.MustCompile(`\s*(\([^)]*\)|\[[^\]]*\])\s*`)
+
+// tidyTitle is a source's title without what it says in brackets or after a dash or bar.
+func tidyTitle(title string) string {
+	tidy := strings.TrimSpace(bracketed.ReplaceAllString(title, " "))
+	for _, mark := range []string{" — ", " | ", " || "} {
+		tidy, _, _ = strings.Cut(tidy, mark)
+	}
+	return firstOf(tidy, title)
+}
+
+// strengthRange and oneStrength find the strengths a description advises: "Strength 0.4-1.0+",
+// "Slider -4 to +4", "weight slider (-5 thin to +5 heavy)", "tested strength 1.0".
+var (
+	strengthRange = regexp.MustCompile(`(?i)\b(?:strength|slider|weight)s?\b[^\d.]{0,20}?([+-]?\d+(?:\.\d+)?)\s*(?:\([^)]*\)|[a-z]+)?\s*(?:-|–|\bto\b)\s*([+-]?\d+(?:\.\d+)?)`)
+	oneStrength   = regexp.MustCompile(`(?i)\bstrengths?\b(?:\s+(?:of|at|is))?\s*:?\s*~?(\d+(?:\.\d+)?)`)
+)
+
+// strengthsIn is the lowest and highest strength a description advises, the same where it names one.
+func strengthsIn(description string) (low, high float64, ok bool) {
+	number := func(s string) float64 {
+		n, _ := strconv.ParseFloat(s, 64)
+		return n
+	}
+	if m := strengthRange.FindStringSubmatch(description); m != nil {
+		low, high = number(m[1]), number(m[2])
+	} else if m := oneStrength.FindStringSubmatch(description); m != nil {
+		low, high = number(m[1]), number(m[1])
+	}
+	return low, high, low >= -20 && low <= high && high > 0 && high <= 20
+}
+
+// usualStrength is the strength to start at within a range: none for a slider, which pulls to
+// either side, else the middle.
+func usualStrength(low, high float64) float64 {
+	if low < 0 {
+		return 0
+	}
+	return math.Round((low+high)*50) / 100
+}
+
+// reviewedLoras are up to 12 reviewed LoRA records, those of a family first, as "name: description",
+// for a new one's to read like.
+func (l library) reviewedLoras(ctx context.Context, except, family string) ([]string, error) {
+	var out []string
+	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT name||': '||description FROM library_items
+			WHERE owner_id=0 AND kind='loras' AND reviewed_at IS NOT NULL AND description<>'' AND id<>?
+			ORDER BY coalesce(data->>'$.family','')=? DESC, id LIMIT 12`, except, family)
+		if err != nil {
+			return err
+		}
+		out, err = store.Collect(rows, func(rows *sql.Rows) (line string, err error) { return line, rows.Scan(&line) })
+		return err
+	})
+	return out, err
 }
 
 // truncateBytes trims s to at most limit UTF-8 bytes without splitting a rune.
@@ -293,15 +378,70 @@ func (l library) fill(ctx context.Context, a store.Account, in loraID) (Filled, 
 // recordNewLora saves a record for a LoRA file that arrived without one, so a run can name it at
 // once, then fills it in from its metadata and header, which can wait a long time for the text model.
 func (l library) recordNewLora(ctx context.Context, file string) {
+	listing, err := l.Agent.List(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read a new LoRA's metadata", "file", file, "error", err)
+	}
+	if saved, ok := l.recordLora(ctx, listing, file); ok {
+		l.completeLora(ctx, saved)
+	}
+}
+
+// recordLoras gives each LoRA file put beside Radiance by hand the record one brought in through
+// Studio gets: Not Reviewed, and uncensored where its source says so. All are recorded before any
+// is filled in, as that can wait for the text model. Files looks after its own downloads, and one
+// that has had a record before stays without.
+func (l library) recordLoras(ctx context.Context) error {
+	listing, err := l.Agent.List(ctx)
+	if err != nil {
+		return err
+	}
+	var recorded []Entry
+	for _, f := range listing.Files {
+		if f.Directory != "loras" || !strings.HasSuffix(f.Name, ".safetensors") || l.everRecorded(ctx, agent.Download{Directory: f.Directory, Name: f.Name}) ||
+			slices.ContainsFunc(listing.Downloads, func(d agent.Download) bool { return d.Directory == f.Directory && d.Name == f.Name }) {
+			continue
+		}
+		if saved, ok := l.recordLora(ctx, listing, f.Name); ok {
+			recorded = append(recorded, saved)
+		}
+	}
+	for _, saved := range recorded {
+		l.completeLora(ctx, saved)
+	}
+	return nil
+}
+
+// followLoras records the LoRA files put beside Radiance by hand, when Studio starts and hourly.
+func (l library) followLoras(ctx context.Context) {
+	for {
+		wait := time.Hour
+		if err := l.recordLoras(ctx); err != nil {
+			slog.Warn("Studio could not list the installed LoRAs to record new ones", "error", err)
+			wait = time.Minute
+		}
+		if !l.pause(wait) {
+			return
+		}
+	}
+}
+
+// recordLora saves a bare record for a LoRA file, unless it has one.
+func (l library) recordLora(ctx context.Context, listing agent.Listing, file string) (Entry, bool) {
 	id := strings.TrimSuffix(file, ".safetensors")
 	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
-		return
+		return Entry{}, false
 	}
-	saved, err := l.keepLora(ctx, l.bareLora(ctx, id))
+	saved, err := l.keepLora(ctx, bareLora(listing, id))
 	if err != nil {
 		slog.Warn("Studio could not record a new LoRA", "file", file, "error", err)
-		return
 	}
+	return saved, err == nil
+}
+
+// completeLora fills in a new LoRA's bare record.
+func (l library) completeLora(ctx context.Context, saved Entry) {
+	file := saved.ID
 	filled, err := l.fillLora(radiance.WithBackground(ctx), saved)
 	if err == nil {
 		// What was found is kept where Studio stopped the text model.
@@ -320,12 +460,8 @@ func (l library) recordNewLora(ctx context.Context, file string) {
 
 // bareLora is a new LoRA's record with only what its source said of it: its name, which version it
 // is and whether it is uncensored.
-func (l library) bareLora(ctx context.Context, id string) Entry {
+func bareLora(listing agent.Listing, id string) Entry {
 	e := Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
-	listing, err := l.Agent.List(ctx)
-	if err != nil {
-		slog.Warn("Studio could not read a new LoRA's metadata", "lora", id, "error", err)
-	}
 	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
 	if i < 0 {
 		return e
@@ -341,7 +477,7 @@ func (l library) bareLora(ctx context.Context, id string) Entry {
 	if source.VersionID > 0 {
 		data["versionId"] = source.VersionID
 	}
-	if name := truncateBytes(strings.TrimSpace(source.Name), MaxEntryName); name != "" {
+	if name := truncateBytes(tidyTitle(source.Name), MaxEntryName); name != "" {
 		e.Name = name
 		data["filled"] = map[string]any{"name": map[string]any{"by": "found", "value": name}}
 	}

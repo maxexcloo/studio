@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -89,4 +90,73 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 		!strings.Contains(string(filled.Entry.Data), `"family":{"by":"suggested","value":"sdxl"}`) {
 		t.Fatalf("fill: %+v %s", filled, filled.Entry.Data)
 	}
+}
+
+// A LoRA file put beside Radiance by hand gets a record of its own, Not Reviewed, that keeps what
+// its metadata says: an adult one is hidden from an account without Uncensored Models, even while
+// the record is still to come.
+func TestLoraFileWithoutARecordIsRecordedAsItsSourceSays(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	loras := t.TempDir()
+	put := func(name string) {
+		t.Helper()
+		for file, content := range map[string]string{
+			name + ".metadata.json": `{"model_name":"Harbour Fog (MLP r12)","base_model":"SDXL","studio":{"description":"Soft fog. Strength 0.4-0.8","nsfw":true}}`,
+			name + ".safetensors":   "weights",
+		} {
+			if err := os.WriteFile(filepath.Join(loras, file), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	put("fog")
+	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string][]string{"loras": {loras}, "models": {t.TempDir()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close(); upstream.Close() })
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"library": library.Plugin{}},
+		map[string]config.Plugin{}, func(s *plugin.Services) {
+			s.Agent = agent.NewClient(api.URL, "fixture-key")
+		})
+	listed := func() []library.Entry {
+		return apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200)).Items
+	}
+	var e library.Entry
+	for deadline := time.Now().Add(5 * time.Second); e.Version < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not recorded: %+v", e)
+		}
+		if items := listed(); len(items) == 1 {
+			e = items[0]
+		}
+	}
+	if e.Name != "Harbour Fog" || !e.Uncensored || e.Reviewed != nil || !strings.Contains(string(e.Data), `"strengthRange":[0.4,0.8]`) || !strings.Contains(string(e.Data), `"base":"SDXL"`) {
+		t.Fatalf("recorded: %+v %s", e, e.Data)
+	}
+
+	allow := func(on bool) {
+		t.Helper()
+		apitest.Request(t, f, "PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), nil, 200).Body.Close()
+	}
+	hidden := func() {
+		t.Helper()
+		allow(false)
+		if items := listed(); len(items) != 0 {
+			t.Errorf("an account without Uncensored Models is shown %+v", items)
+		}
+		allow(true)
+	}
+	hidden()
+	// Put there after Studio looked, which it next does in an hour.
+	apitest.Request(t, f, "DELETE", "/api/library/items/loras/fog?version=2", "", nil, 204).Body.Close()
+	put("mist")
+	if items := listed(); len(items) != 1 || items[0].ID != "mist" || items[0].Version != 0 || !items[0].Uncensored {
+		t.Errorf("the file without a record: %+v", items)
+	}
+	hidden()
 }
