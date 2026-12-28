@@ -173,13 +173,18 @@ struct TrailList: View {
       case .ready:
         if search.isEmpty, filters == 0 {
           EmptyList(
-            "No Sessions", symbol: "arrow.trianglehead.2.clockwise", about: "Describe an image, then change it step by step.",
-            action: beside ? nil : ("New Session", { go(Trail.fresh()) }))
+            "No Sessions", symbol: "arrow.trianglehead.2.clockwise", about: "Describe an image, then change it step by step.", action: start)
         } else {
           NoResults(search: search, clear: filters == 0 ? nil : clear)
         }
       }
     }
+  }
+
+  /// Beside a new session already, the list has no need to offer one.
+  private var start: (title: String, run: () -> Void)? {
+    if beside { return nil }
+    return ("New Session", { go(Trail.fresh()) })
   }
 
   /// Over the sessions rather than the open one.
@@ -280,11 +285,11 @@ struct TrailActions: View {
   }
 
   @ViewBuilder private var others: some View {
-      Button(.rename, "Rename…", perform: rename)
-      Button(.showInGallery) {
-        router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
-      }
-      Button("Copy Session Link", systemImage: "link") { session.copy("Link", link.absoluteString) }
+    Button(.rename, "Rename…", perform: rename)
+    Button(.showInGallery) {
+      router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
+    }
+    Button("Copy Session Link", systemImage: "link") { session.copy("Link", link.absoluteString) }
   }
 }
 

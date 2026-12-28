@@ -151,8 +151,7 @@ struct ChatQuestions: ViewModifier {
         if case .project(let chat) = store.asking {
           ProjectForm(
             start: .drafted(.plain(), write: session.catalogue.writes ? { .plain("", DreamBriefInput(description: try await store.brief(of: chat))) } : nil),
-            dream: session.dream
-          ) { store.attach(chat, to: $0) }
+            dream: session.dream, created: { store.attach(chat, to: $0) })
           .environment(session)
         }
       }
