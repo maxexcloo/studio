@@ -44,7 +44,7 @@ struct GalleryView: View {
   private var list: MediaList { session.list(query) }
 
   private func grid(_ list: MediaList) -> some View {
-    MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
+    MediaGrid(list: list, selection: $selection, delete: { deleting = $0 })
       .safeAreaBar(edge: .top, spacing: 0) {
         if selection == nil {
           VStack(spacing: 0) {

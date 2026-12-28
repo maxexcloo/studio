@@ -16,7 +16,7 @@
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
-    let delete: (Int) -> Void
+    let delete: ([Int]) -> Void
 
     func makeCoordinator() -> Coordinator { feed == nil ? Coordinator(self) : FeedCoordinator(self) }
     func makeUIView(context: Context) -> UICollectionView { context.coordinator.make() }
@@ -36,7 +36,7 @@
     class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
       var grid: CollectionGrid
       var refresh: RefreshAction?
-      private var view: UICollectionView!
+      private var view: KeyedCollection!
       private let layout = UICollectionViewFlowLayout()
       private var source: UICollectionViewDiffableDataSource<GridSection.Heading?, Int>!
       private var ids: [[Int]] = []
@@ -51,7 +51,12 @@
       func make() -> UICollectionView {
         layout.minimumInteritemSpacing = GridSection.gap
         layout.minimumLineSpacing = GridSection.gap
-        view = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        view = KeyedCollection(frame: .zero, collectionViewLayout: layout)
+        // A keyboard's arrows move between the tiles, and Return opens one.
+        view.allowsFocus = true
+        view.remembersLastFocusedIndexPath = true
+        view.marked = { [weak self] in self?.marked.isEmpty == false }
+        view.pressed = { [weak self] in self?.press($0) }
         view.backgroundColor = .clear
         view.contentInsetAdjustmentBehavior = .never
         view.alwaysBounceVertical = true
@@ -284,8 +289,40 @@
         top?.present(sheet, animated: true)
       }
 
+      // MARK: Keys
+
+      private var focused: IndexPath?
+
+      func collectionView(
+        _ view: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
+      ) { focused = context.nextFocusedIndexPath }
+
+      /// The items chosen, or the one the keyboard is on.
+      private var marked: [Int] {
+        grid.selection?.sorted(by: >) ?? focused.flatMap(source.itemIdentifier).map { [$0] } ?? []
+      }
+
+      private func press(_ key: KeyedCollection.Key) {
+        let ids = marked
+        let items = ids.compactMap(grid.list.item)
+        switch key {
+        case .all: grid.selection = Set(self.ids.joined())
+        case .copy: grid.session.copy(items)
+        case .paste: grid.session.importClipboard()
+        case .delete: if !ids.isEmpty { grid.delete(ids) }
+        case .escape: grid.selection = nil
+        case .like, .dislike:
+          let rating: GalleryQuery.Rating = key == .like ? .star : .hide
+          // Several wait until all are loaded, as Undo needs the ratings they had.
+          guard let first = items.first, items.count == ids.count else { return }
+          if grid.selection == nil { grid.session.rate(first, rating) } else { Task { await grid.session.rate(together: items, rating) } }
+        }
+      }
+
       func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
-        drag(path)
+        // One of the chosen brings the rest.
+        let chosen = view.isEditing ? view.indexPathsForSelectedItems ?? [] : []
+        return chosen.contains(path) ? drag(path) + chosen.filter { $0 != path }.sorted().flatMap(drag) : drag(path)
       }
 
       func collectionView(
@@ -332,6 +369,43 @@
         for id in paths.compactMap(source.itemIdentifier) { ahead.removeValue(forKey: id)?.cancel() }
       }
     }
+  }
+
+  /// The gallery's collection view, which answers a keyboard while the keys are in it.
+  final class KeyedCollection: UICollectionView {
+    enum Key { case all, copy, paste, delete, escape, like, dislike }
+
+    /// Whether there is an item for the keys to act on.
+    var marked: () -> Bool = { false }
+    var pressed: (Key) -> Void = { _ in }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override var keyCommands: [UIKeyCommand]? {
+      let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(left))
+      let acting = [
+        UIKeyCommand(input: UIKeyCommand.inputDelete, modifierFlags: [], action: #selector(removed)),
+        UIKeyCommand(input: "f", modifierFlags: [], action: #selector(liked)),
+        UIKeyCommand(input: "d", modifierFlags: [], action: #selector(disliked)),
+      ]
+      return (super.keyCommands ?? []) + (isEditing ? [escape] : []) + (marked() ? acting : [])
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+      switch action {
+      case #selector(selectAll(_:)), #selector(paste(_:)): true
+      case #selector(copy(_:)): marked()
+      default: super.canPerformAction(action, withSender: sender)
+      }
+    }
+
+    override func selectAll(_ sender: Any?) { pressed(.all) }
+    override func copy(_ sender: Any?) { pressed(.copy) }
+    override func paste(_ sender: Any?) { pressed(.paste) }
+    @objc private func left() { pressed(.escape) }
+    @objc private func removed() { pressed(.delete) }
+    @objc private func liked() { pressed(.like) }
+    @objc private func disliked() { pressed(.dislike) }
   }
 
   private final class Heading: UICollectionReusableView {

@@ -262,6 +262,28 @@ extension Session {
     return rows
   }
 
+  /// Copies the items' files, as Copy does in Photos and Finder.
+  func copy(_ items: [StoreMedia]) {
+    let files = items.map { MediaFile(item: $0, client: account.client) }
+    guard !files.isEmpty else { return }
+    let said = files.count == 1 ? "Item Copied" : "\(files.count) Items Copied"
+    #if os(iOS)
+      // Each file is fetched once it is pasted.
+      UIPasteboard.general.itemProviders = files.map(\.provider)
+      mention(said)
+    #else
+      Task {
+        await perform {
+          var urls: [URL] = []
+          for file in files { urls.append(try await file.fetch()) }
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.writeObjects(urls as [NSURL])
+          mention(said)
+        }
+      }
+    #endif
+  }
+
   private func copyImage(_ item: StoreMedia) {
     Task {
       await perform {

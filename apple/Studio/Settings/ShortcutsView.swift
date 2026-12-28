@@ -161,21 +161,21 @@ struct ShortcutsView: View {
           Shortcut(keys: "−", title: "Zoom Out"),
         ]),
     ]
-    var gallery = [
+    let gallery = [
+      Shortcut(keys: "⌘C", title: "Copy the Marked or Selected Items"),
+      Shortcut(keys: "⌫", title: "Delete the Marked or Selected Items"),
+      Shortcut(keys: "D", title: "Dislike the Marked or Selected Items"),
       Shortcut(keys: "⌥⌘F", title: "Filters"),
+      Shortcut(keys: "⌘V", title: "Import the Clipboard"),
       Shortcut(keys: "⌘+", title: "Larger Tiles"),
+      Shortcut(keys: "⎋", title: "Leave Selecting"),
+      Shortcut(keys: "F", title: "Like the Marked or Selected Items"),
+      Shortcut(keys: "↩", title: "Open the Marked Item"),
       Shortcut(keys: "⌘F", title: "Search"),
+      Shortcut(keys: "⌘A", title: "Select All"),
       Shortcut(keys: "⌘−", title: "Smaller Tiles"),
     ]
-    #if os(macOS)
-      gallery += [
-        Shortcut(keys: "⌫", title: "Delete the Marked Item"),
-        Shortcut(keys: "D", title: "Dislike the Marked Item"),
-        Shortcut(keys: "F", title: "Like the Marked Item"),
-        Shortcut(keys: "↩", title: "Open the Marked Item"),
-      ]
-    #endif
-    scopes.append(Scope(title: "Gallery", shortcuts: gallery.sorted { $0.title < $1.title }))
+    scopes.append(Scope(title: "Gallery", shortcuts: gallery))
     return scopes.sorted { $0.title < $1.title }
   }()
 }
