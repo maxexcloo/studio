@@ -276,7 +276,7 @@ func (s *service) rerun(ctx context.Context, account int64) (tried []int64, err 
 // readmit queues a failed member's job again in its place on its card, as its reruns-th rerun.
 func (s *service) readmit(ctx context.Context, a store.Account, card int64, label string, reruns int, old store.Job) error {
 	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
-		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID, SetID: old.SetID,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, History: old.History.Before(), ParentID: old.ParentID, SetID: old.SetID,
 		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}
 	return s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		state, err := s.readState(ctx, tx, a)

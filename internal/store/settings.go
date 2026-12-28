@@ -267,6 +267,8 @@ type JobInput struct {
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Speed is the job's Speed for this run, empty for radiance.gpu-use's.
 	Speed string `json:"speed,omitempty"`
+	// History is the steps a screen took to the prompt, ignored where none could have taken them.
+	History PromptHistory `json:"history,omitempty"`
 }
 
 // Job is the job the input asks of a kind on a provider (Radiance when blank), with its request
@@ -298,6 +300,9 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	}
 	if in.EnhanceAddOns != nil {
 		job.EnhanceAddOns = append([]string{}, *in.EnhanceAddOns...)
+	}
+	if in.History.Valid() {
+		job.History = in.History
 	}
 	return job
 }

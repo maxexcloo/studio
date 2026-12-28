@@ -53,7 +53,9 @@ type recreation struct {
 	// Seconds is a video's target length in seconds, clamped to the model's limits.
 	Seconds float64    `json:"seconds,omitempty"`
 	LoRAs   []loraPick `json:"loras,omitempty"`
-	Error   string     `json:"error,omitempty"`
+	// Writer is the text model that wrote the prompt.
+	Writer string `json:"writer,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 type recreateQuery struct {
@@ -192,11 +194,12 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	if err != nil {
 		return recreation{}, err
 	}
+	ctx, writers := radiance.WithWriters(ctx)
 	out, err := s.writePrompt(ctx, a, models, item, description, model, capabilities)
 	if err != nil {
 		return recreation{}, err
 	}
-	out.MediaID, out.Model = item.ID, model
+	out.MediaID, out.Model, out.Writer = item.ID, model, writers.Last()
 	saved, err := json.Marshal(out)
 	if err != nil {
 		return recreation{}, err

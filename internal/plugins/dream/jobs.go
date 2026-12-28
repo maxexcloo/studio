@@ -138,6 +138,20 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	if err != nil {
 		return nil, err
 	}
+	var source store.Media
+	var made store.PromptHistory
+	if c.SourceID != nil {
+		if source, err = s.Store.Media(ctx, a.ID, *c.SourceID); err == nil {
+			made, err = s.Store.MediaPromptHistory(ctx, a.ID, source.ID)
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	project := ""
+	if p != nil {
+		project = p.Name
+	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()
 	// A new idea's model was drawn with it; other cards without one draw theirs now.
@@ -175,6 +189,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel], fits)
 		params["prompt"] = completePrompt(lean.steering, prompt)
+		negative, _ := params["negative_prompt"].(string)
+		history := c.history(in, i, source, made, project, negative)
 		// A recreated change keeps its source's seed.
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
 			params["seed"] = memberSeed
@@ -221,6 +237,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 				return nil, err
 			}
 		}
+		steered := store.SettingsOf(job.Request, nil, nil).Negative
+		kind := store.StepDefaults
+		if finished := params["prompt"].(string); finished != prompt || len(lean.steering.Phrases()) > 0 {
+			kind = store.StepTaste
+		}
+		job.History = history.With(store.PromptStep{Step: kind, Prompt: params["prompt"].(string), Negative: steered})
 		// A comparison asks about what its sides name, so one that would run without a LoRA isn't made.
 		if c.Source == "comparison" && !carries(job.Request, named) {
 			return nil, errLoRAs

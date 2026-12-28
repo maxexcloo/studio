@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -295,6 +296,14 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		}
 	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
+	made, err := q.db.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil {
+		return false, err
+	}
+	history := made.Written()
+	if last, _ := history.Words(); last != strings.TrimSpace(prompt) {
+		history = made.LedTo(prompt, neg)
+	}
 	if q.ProviderOf("image", item.Model) == store.ProviderCloud {
 		var resolutions []string
 		if q.cloudResolutions != nil {
@@ -315,6 +324,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 			return false, nil
 		}
 		job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
+		job.History = history
 		_, err = q.Admit(ctx, a, job)
 		return err == nil, err
 	}
@@ -346,6 +356,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		return false, nil
 	}
 	job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
+	job.History = history
 	_, err = q.Admit(ctx, a, job)
 	return err == nil, err
 }

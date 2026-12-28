@@ -124,7 +124,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
-	ctx = radiance.WithPrompts(ctx, len(positions))
+	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
 	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
@@ -136,6 +136,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
+			wrote(ctx, prompts[p], prompt, store.StepReworded, writers.Last())
 			prompts[p] = prompt
 		}
 	}

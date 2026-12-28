@@ -184,6 +184,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		if delta == nil && radiance.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
+				radiance.NoteWriter(ctx, other)
 				return run(other)
 			}
 		}
@@ -197,6 +198,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
 				reply, err = asked(ctx, other, messages)
+				radiance.NoteWriter(ctx, other)
 				failed, ok = errors.AsType[*remote.Error](err)
 			}
 		}

@@ -67,6 +67,8 @@ type Media struct {
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
+	// History is the steps the prompt took, set only on a single item.
+	History PromptHistory `json:"history,omitempty"`
 	// RunTime is how long the job that made it ran, or that a legacy import recorded, in milliseconds.
 	RunTime int64 `json:"runTime,omitempty"`
 	// Stack is how many of its run's or chat's items a folded list's item stands for.

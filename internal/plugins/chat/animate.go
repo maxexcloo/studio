@@ -39,6 +39,8 @@ type AnimateInput struct {
 	Modifiers       []string `json:"modifiers,omitempty"`
 	Seconds         float64  `json:"seconds,omitempty"`
 	Prompt          string   `json:"prompt,omitempty"`
+	// Steps are those that led to a reviewed Prompt.
+	Steps store.PromptHistory `json:"steps,omitempty"`
 	// Context is the person's direction for the item, alongside any theme or instruction; Studio
 	// adds the item's own origin context itself.
 	Context string `json:"context,omitempty"`
@@ -55,6 +57,8 @@ type motionDraft struct {
 	Prompt string `json:"prompt,omitempty"`
 	// Summary names the approach Pick for Me chose.
 	Summary string `json:"summary,omitempty"`
+	// Writer is the text model that wrote the prompt.
+	Writer string `json:"writer,omitempty"`
 	// Error says why Studio couldn't write or queue this item; the others still run.
 	Error string `json:"error,omitempty"`
 }
@@ -426,6 +430,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			ctx, writers := radiance.WithWriters(ctx)
 			written, err := s.writeMotion(ctx, a, itemBrief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
@@ -440,7 +445,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 				result.Prompts[i].Error = err.Error()
 				return
 			}
-			result.Prompts[i].Prompt = written.Prompt
+			result.Prompts[i].Prompt, result.Prompts[i].Writer = written.Prompt, writers.Last()
 			if brief.picks {
 				result.Prompts[i].Summary = written.Summary
 			}
@@ -454,6 +459,10 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	}
 	if !run {
 		return result, nil
+	}
+	direction, err := s.direction(ctx, a, input)
+	if err != nil {
+		return result, err
 	}
 	for n, item := range items {
 		// The item's clips are shared among the prompts Studio could write for it.
@@ -473,6 +482,12 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			in.References = []store.Reference{{ID: item.ID}}
 			job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
 			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
+			switch {
+			case input.Prompt == "":
+				job.History = store.PromptHistory{{Step: store.StepWritten, Model: draft.Writer, Detail: direction, Prompt: draft.Prompt}}
+			case input.Steps.Valid():
+				job.History = input.Steps
+			}
 			if input.switched {
 				job = s.Queue.Switched(job, "", "")
 			}
@@ -496,6 +511,15 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		return result, err
 	}
 	return result, nil
+}
+
+// direction is what the motion writer was asked for: the person's instruction, else the theme.
+func (s *service) direction(ctx context.Context, a store.Account, input AnimateInput) (string, error) {
+	if input.Prompt != "" || input.Instruction != "" || input.Theme == "" || input.Theme == customTheme {
+		return radiance.Truncate(input.Instruction, maxChange), nil
+	}
+	theme, err := s.style(ctx, a, "animate", input.Theme)
+	return theme.Name, err
 }
 
 // clipPlans keeps the plans of each account's latest clips, newest first, so the next ones differ.

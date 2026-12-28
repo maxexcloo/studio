@@ -147,6 +147,21 @@ func (s *service) trailJob(ctx context.Context, a store.Account, input trailStep
 	return job, err
 }
 
+// steps are those that led to a step's written prompt, from the one it changed or varied.
+func (in trailStepInput) steps(prompt, writer string) store.PromptHistory {
+	negative := in.Job.Request.Negative
+	var led store.PromptHistory
+	if in.Job.Request.History.Valid() {
+		led = in.Job.Request.History
+	}
+	kind := store.StepIterate
+	if in.Vary {
+		kind = store.StepVaried
+	}
+	return led.LedTo(in.BasePrompt, negative).
+		With(store.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
+}
+
 func asText(text string) json.RawMessage {
 	raw, _ := json.Marshal(text)
 	return raw
@@ -206,6 +221,7 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 			ask.Settings = settings
 		}
 	}
+	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.assist(ctx, a, ask)
 	if err != nil {
 		return trailStepWritten{}, err
@@ -233,6 +249,7 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 		written["prompt"] = asText(prompt)
 		job, err := s.trailJob(ctx, a, input, written)
 		if err == nil {
+			job.History = input.steps(prompt, writers.Last())
 			if err = s.Media.Extend(ctx, a.ID, &job); errors.Is(err, media.ErrFrame) {
 				err = plugin.InputError(err.Error())
 			}

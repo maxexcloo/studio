@@ -295,6 +295,21 @@ func (a API) job(ctx context.Context, account store.Account, in jobID) (store.Jo
 	return annotated[0], nil
 }
 
+type jobHistory struct {
+	Steps store.PromptHistory `json:"steps"`
+}
+
+// jobHistory is the steps a job's prompt has taken, for one whose results don't show them: a failed
+// one in Activity, and a chat's run.
+func (a API) jobHistory(ctx context.Context, account store.Account, in jobID) (jobHistory, error) {
+	steps, err := a.DB.JobPromptHistory(ctx, account.ID, in.ID)
+	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB, steps)}
+	if out.Steps == nil {
+		out.Steps = store.PromptHistory{}
+	}
+	return out, itemError(err)
+}
+
 type jobSettings struct {
 	Settings store.Settings `json:"settings"`
 	Mask     string         `json:"mask,omitempty"`

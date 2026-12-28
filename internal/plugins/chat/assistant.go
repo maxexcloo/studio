@@ -241,6 +241,9 @@ type assistantDraft struct {
 	Motion []nextStep `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
+	// Writer is the text model that wrote the draft, and Guide the prompting guide a rewrite followed.
+	Writer string `json:"writer,omitempty"`
+	Guide  string `json:"guide,omitempty"`
 }
 
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
@@ -289,7 +292,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			extra = "\nStyle: " + template.Instruction
 		}
 	}
-	guides, writeNegative := true, false
+	guides, writeNegative, followed := true, false, false
 	if input.AddOns != nil {
 		guides = slices.Contains(*input.AddOns, store.AddOnGuides)
 		for _, id := range *input.AddOns {
@@ -370,6 +373,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 					return assistantDraft{}, err
 				}
 				if len(texts) > 0 {
+					followed = true
 					extra = "\n" + prompts.Guide(input.GenerationModel, texts) + extra
 				}
 			}
@@ -422,6 +426,11 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	}
 	var draft assistantDraft
+	if followed {
+		if draft.Guide, err = library.GuideName(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel)); err != nil {
+			return assistantDraft{}, err
+		}
+	}
 	_, err = writeAs(ctx, s, a, input.Model, messages, func(reply *struct {
 		Text     string
 		Negative string
@@ -1315,7 +1324,9 @@ func (s *service) guides(ctx context.Context, a store.Account, models []radiance
 }
 
 func (s *service) assistant(ctx context.Context, a store.Account, in assistantInput) (assistantDraft, error) {
+	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.assist(ctx, a, in)
+	draft.Writer = writers.Last()
 	if err == nil && in.Action == "ask-change" {
 		s.heard(ctx, a.ID, "", in.Change)
 	}

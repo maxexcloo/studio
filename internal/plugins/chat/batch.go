@@ -40,6 +40,7 @@ type batch struct {
 	// parent is the turn's context; ctx also ends when a steer cuts the batch short.
 	parent, ctx context.Context
 	cancel      context.CancelCauseFunc
+	written     *writings
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
 	// was is the title an unnamed run queues under until it is named.
@@ -104,6 +105,9 @@ type batchCall struct {
 func (s *service) newBatch(ctx context.Context, a store.Account, c Conversation, call batchCall) *batch {
 	b := &batch{service: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(menuText(call.asked, 60), c.Title),
 		ready: make(chan int, maxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
+	if b.written, _ = ctx.Value(writingsKey{}).(*writings); b.written == nil {
+		ctx, b.written = withWritings(ctx, c.Model)
+	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
 	b.shared = &tools.Batch{Record: b.record}
 	if b.tell == nil {
@@ -177,9 +181,10 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 		return b.finish(nil)
 	}
-	wrote := b.progress(b.a, b.c, scenes)
-	return b.finish(b.eachPrompt(b.ctx, b.a, b.writerModel(b.ctx, b.a, b.c.Model), messages, func(_ int, prompt string) {
-		wrote()
+	progressed := b.progress(b.a, b.c, scenes)
+	return b.finish(b.eachPrompt(b.ctx, b.a, b.writerModel(b.ctx, b.a, b.c.Model), messages, func(_ int, prompt, model string) {
+		progressed()
+		wrote(b.ctx, list[0], prompt, store.StepWritten, model)
 		b.add(prompt)
 	}))
 }
@@ -321,6 +326,7 @@ func (b *batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error 
 	}
 	m := b.result
 	m.ChatMessage = radiance.ChatMessage{Role: "tool", ToolCallID: b.id, Content: b.tell(b.unfinished(append(b.shared.Jobs(), jobs...), cutShort))}
+	m.Writers = b.written.models("generate", string(b.arguments(b.queuedAsGiven(), nil)))
 	saved, err := putMessage(ctx, tx, b.c, m)
 	if err == nil {
 		b.pending = append(pending, saved)

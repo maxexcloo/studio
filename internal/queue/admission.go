@@ -48,7 +48,10 @@ func chain(hooks []Prepare) Prepare {
 	}
 }
 
+// expanded is a job as it runs, its request rewritten by the expand hooks and its history up to what
+// is sent.
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	job.History = job.History.Before()
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
@@ -75,6 +78,9 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	}
 	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
 		return job, Permanent{errUnwrittenParts}
+	}
+	if job.History.Began() {
+		Note(&job, params, store.StepSent, job.Model, "")
 	}
 	job.Request, err = json.Marshal(params)
 	return job, err
@@ -311,13 +317,21 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			job.Run = from.run
 		}
 	}
+	if err := q.begin(ctx, a.ID, &job, params); err != nil {
+		return job, err
+	}
 	if q.prepareHook != nil {
 		_, sized := params["size"]
+		prompt, negative := words(params)
 		if err := q.prepareHook(forWork(ctx), a, &job, params); err != nil {
 			return job, err
 		}
 		if !sized {
 			q.frameEdit(ctx, a.ID, job, params)
+		}
+		// What a model's Library defaults add beneath the words asked for.
+		if with, against := words(params); job.History.Began() && (with != prompt || against != negative) {
+			job.History = job.History.With(store.PromptStep{Step: store.StepDefaults, Prompt: with, Negative: against})
 		}
 	}
 	if ctx, err := q.withKnownCard(ctx, job.Model); err != nil {

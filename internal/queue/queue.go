@@ -958,6 +958,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			} else {
 				job, err = q.expanded(ctx, job)
 			}
+			// One resumed after a restart keeps the steps it was sent with.
+			if err == nil && job.RadianceID == "" {
+				err = q.db.SavePromptHistory(ctx, job.ID, job.History)
+			}
 			if err == nil {
 				// A source that is gone or unreadable stays so.
 				if job, err = q.withReferences(ctx, job); err != nil {

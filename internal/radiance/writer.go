@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
@@ -43,12 +44,59 @@ type writeTrace struct {
 	model string
 }
 
+type writersKey struct{}
+
+// Writers are the models whose answers Write returned under a ctx, each once, in the order they
+// first answered.
+type Writers struct {
+	mu     sync.Mutex
+	models []string
+	last   string
+	outer  *Writers
+}
+
+// WithWriters gathers the models that answer the Write calls made with ctx, for a prompt to say who
+// wrote it.
+func WithWriters(ctx context.Context) (context.Context, *Writers) {
+	outer, _ := ctx.Value(writersKey{}).(*Writers)
+	w := &Writers{outer: outer}
+	return context.WithValue(ctx, writersKey{}, w), w
+}
+
+func (w *Writers) wrote(model string) {
+	for ; w != nil && model != ""; w = w.outer {
+		w.mu.Lock()
+		w.last = model
+		if !slices.Contains(w.models, model) {
+			w.models = append(w.models, model)
+		}
+		w.mu.Unlock()
+	}
+}
+
+// Last is the model that answered last, or "".
+func (w *Writers) Last() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.last
+}
+
+// All are the models that answered.
+func (w *Writers) All() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.models)
+}
+
 // noteWriterModel records the model answering a Write call so ErrUnusable can log it.
 func noteWriterModel(ctx context.Context, id string) {
 	if trace, ok := ctx.Value(writingKey{}).(*writeTrace); ok && id != "" {
 		trace.model = id
 	}
 }
+
+// NoteWriter says that model id, not the one asked, answered a writer's call made with ctx.
+func NoteWriter(ctx context.Context, id string) { noteWriterModel(ctx, id) }
 
 // Write asks a writer for an answer in a JSON object, read into T, and returns it once check
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
@@ -59,13 +107,17 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 	trace := &writeTrace{}
 	ctx = context.WithValue(ctx, writingKey{}, trace)
 	messages = slices.Clone(messages)
+	writers, _ := ctx.Value(writersKey{}).(*Writers)
 	var answer T
 	var usable *T
+	// usableFrom is the model usable came from, as the second try may be another's.
+	usableFrom := ""
 	for attempt := range 2 {
 		reply, err := ask(ctx, messages)
 		declined := Declined(WithoutThinking(reply), err)
 		if usable != nil && (declined || err != nil) && ctx.Err() == nil {
 			slog.Info("A text model's first reply is used, as its second try failed", "job", Job(ctx), "model", trace.model, "error", err)
+			writers.wrote(usableFrom)
 			return *usable, nil
 		}
 		// A cloud model's refusal has already tried its uncensored version (WithUncensored), so one
@@ -87,14 +139,16 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 			if attempt > 0 {
 				slog.Info("A text model needed a second try", "job", Job(ctx), "model", trace.model)
 			}
+			writers.wrote(trace.model)
 			return answer, nil
 		}
 		if u, ok := any(answer).(Usable); ok && u.Usable() {
 			kept := answer
-			usable = &kept
+			usable, usableFrom = &kept, trace.model
 		}
 		if attempt == 1 && usable != nil {
 			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "model", trace.model, "problem", problem)
+			writers.wrote(usableFrom)
 			return *usable, nil
 		}
 		if attempt == 1 {

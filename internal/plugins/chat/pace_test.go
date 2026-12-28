@@ -99,7 +99,7 @@ func TestAChatShowsPromptsBeingWritten(t *testing.T) {
 		}
 	})
 	wrote := s.progress(a, Conversation{ID: "c"}, 3)
-	if err := s.eachPrompt(t.Context(), a, "cloud/talker", make([][]radiance.ChatMessage, 3), func(int, string) { wrote() }); err != nil {
+	if err := s.eachPrompt(t.Context(), a, "cloud/talker", make([][]radiance.ChatMessage, 3), func(int, string, string) { wrote() }); err != nil {
 		t.Fatal(err)
 	}
 	s.wait(a.ID, "c", "")

@@ -209,5 +209,10 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 		}
 		results = append(results, plugin.MediaLinks(m))
 	}
-	return map[string]any{"job": shown[0], "results": results}, nil
+	out := map[string]any{"job": shown[0], "results": results}
+	steps, err := s.Store.JobPromptHistory(ctx, a.ID, job.ID)
+	if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
+		out["promptHistory"] = taken
+	}
+	return out, err
 }

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -15,27 +16,33 @@ import (
 type guide struct{ Instruction, Negative string }
 
 // guideFor is the prompting guide filed under the first of kin that has one (kin from
-// radiance.Kin), skipping an uncensored guide the account may not use.
-func guideFor(ctx context.Context, db *store.Store, a store.Account, kin []string) (guide, error) {
+// radiance.Kin) and its name, skipping an uncensored guide the account may not use.
+func guideFor(ctx context.Context, db *store.Store, a store.Account, kin []string) (guide, string, error) {
 	for _, key := range kin {
 		e, err := get(ctx, db, 0, "guides", key)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}
 		if err != nil {
-			return guide{}, err
+			return guide{}, "", err
 		}
 		var g guide
 		if json.Unmarshal(e.Data, &g) == nil && g.Instruction != "" {
-			return g, nil
+			return g, cmp.Or(e.Name, e.ID), nil
 		}
 	}
-	return guide{}, nil
+	return guide{}, "", nil
+}
+
+// GuideName is the name of a model's prompting guide, empty where it has none.
+func GuideName(ctx context.Context, db *store.Store, a store.Account, kin []string) (string, error) {
+	_, name, err := guideFor(ctx, db, a, kin)
+	return name, err
 }
 
 // GuideTexts are the instructions of a model's prompting guide.
 func GuideTexts(ctx context.Context, db *store.Store, a store.Account, kin []string) ([]string, error) {
-	g, err := guideFor(ctx, db, a, kin)
+	g, _, err := guideFor(ctx, db, a, kin)
 	if err != nil || g.Instruction == "" {
 		return nil, err
 	}
