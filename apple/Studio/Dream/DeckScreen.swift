@@ -75,7 +75,7 @@ struct DeckScreen: View {
       .inspector(isPresented: $details) { inspector }
     #else
       .toolbar(removing: wide ? .title : nil)
-      .animation(calm ? nil : .snappy, value: details)
+      .moves(with: details)
       .sheet(isPresented: Binding { details && !wide } set: { details = $0 }) {
         inspector.drawer().environment(session).environment(router)
       }
@@ -99,7 +99,8 @@ struct DeckScreen: View {
       .environment(router)
     }
     .modifier(DeckKeys(focused: $focused, act: act))
-    .sensoryFeedback(.impact(weight: .light), trigger: bursts)
+    .undoes("Verdict", last: top?.id, when: deck.canUndo, undo: undo)
+    .sensoryFeedback(.thrown, trigger: bursts)
     .follows(dream.state)
     .follows(dream.count)
     .follows(dream.morning)
@@ -255,7 +256,7 @@ struct DeckScreen: View {
 
   private func undo() {
     guard deck.canUndo else { return }
-    withAnimation(calm ? nil : .snappy) { deck.undo() }
+    withMotion { deck.undo() }
   }
 
   /// Like and Dislike rate the original itself while it shows.
@@ -508,7 +509,7 @@ private struct PullHaptics: View {
   let motion: StackMotion
 
   var body: some View {
-    Color.clear.sensoryFeedback(.selection, trigger: motion.ripe)
+    Color.clear.sensoryFeedback(.toggled, trigger: motion.ripe)
   }
 }
 
@@ -611,7 +612,7 @@ private struct DeckEmpty: View {
 
   /// The last verdict can still be a mistake.
   @ViewBuilder private var takeBack: some View {
-    if dream.deck.canUndo { Button("Undo", systemImage: "arrow.uturn.backward", action: undo).buttonStyle(.bordered) }
+    if dream.deck.canUndo { Button(.undo, perform: undo).buttonStyle(.bordered) }
   }
 
   private var hint: String? {

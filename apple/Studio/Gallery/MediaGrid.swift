@@ -88,7 +88,7 @@ struct MediaGrid: View {
 
   private func menu(_ item: StoreMedia) -> [MenuGroup] {
     ItemMenuRows(item: item, session: session, among: list.query, delete: { delete([item.id]) })
-      .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
+      .groups(opening: [.button(.select) { selection = (selection ?? []).union([item.id]) }])
   }
 }
 

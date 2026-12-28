@@ -128,27 +128,30 @@ struct ProjectForm: View {
         .scrollDismissesKeyboard(.interactively)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton(action) { await submit() }
             .disabled((named && form.name.trimmed.isEmpty) || form.brief.description.trimmed.isEmpty)
         }
       }
+      .cancels(unsaved: form != began)
     }
     .drawer()
-    .interactiveDismissDisabled(form != began)
     .follows(dream.characters)
     .follows(dream.familyNames)
     .task {
       guard case .drafted(_, let write?) = start, form.brief.description.isEmpty else { return }
       writing = true
       defer { writing = false }
-      await session.perform {
+      // Said here, as an alert would close the form.
+      do {
         let written = try await write()
         // What was typed meanwhile stays.
         guard form.brief.description.trimmed.isEmpty else { return }
         form.brief = written.brief
         if form.name.isEmpty { form.name = written.name }
+      } catch is CancellationError {
+      } catch {
+        failure = error.localizedDescription
       }
     }
     .task { recipes = (try? await session.send(API.getLibraryRecipes()).items) ?? [] }
@@ -241,8 +244,7 @@ struct ProjectForm: View {
         created(made)
         if let near = made.close {
           let router = router
-          dream.notice = Dream.Notice(
-            text: "Close to “\(near.name)”", action: "Open", run: near.archived ? nil : { router.open(.dreamProject(near.id)) })
+          session.say("Close to “\(near.name)”", action: "Open", run: near.archived ? nil : { router.open(.dreamProject(near.id)) })
         }
       }
       dream.projects.changed()

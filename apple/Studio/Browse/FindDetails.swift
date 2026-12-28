@@ -44,13 +44,14 @@ extension FactRows where Extra == EmptyView {
 
 /// A prompt to read and copy, and what it asks to leave out.
 struct PromptRows: View {
+  @Environment(Session.self) private var session
   let prompt: String
   var negative: String?
 
   var body: some View {
     Section("Prompt") {
       LongText(text: AttributedString(prompt))
-      Button("Copy Prompt", systemImage: "doc.on.doc") { copy(prompt) }
+      Button(.copy, "Copy Prompt") { session.copy("Prompt", prompt) }
     }
     if let negative, !negative.isEmpty { Section("Negative Prompt") { LongText(text: AttributedString(negative)) } }
   }

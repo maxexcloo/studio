@@ -81,7 +81,7 @@ struct StoryboardView: View {
 
   @ViewBuilder private var placeholder: some View {
     if gone {
-      ContentUnavailableView("Storyboard Not Found", systemImage: "rectangle.3.group")
+      NotFound(thing: "Storyboard", symbol: "rectangle.3.group")
     } else if let failure {
       LoadFailure(message: failure, retry: load)
     } else {
@@ -97,7 +97,7 @@ struct StoryboardView: View {
             Text(storyboard.brief)
               .lineLimit(whole ? nil : 4)
               .contentShape(.rect)
-              .onTapGesture { withAnimation(.snappy) { whole.toggle() } }
+              .onTapGesture { withMotion { whole.toggle() } }
           }
           if !storyboard.characters.isEmpty {
             Label(names(storyboard.characters), systemImage: "person.2").foregroundStyle(.secondary)
@@ -149,12 +149,12 @@ struct StoryboardView: View {
         if at > 0 { Button("Move Up") { move(storyboard, [at], at - 1) } }
         if at + 1 < storyboard?.shots.count ?? 0 { Button("Move Down") { move(storyboard, [at], at + 2) } }
       }
-      Button("Delete", systemImage: "trash") { dropping = shot }
+      Button(.delete, asks: true) { dropping = shot }
         .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
         .accessibilityLabel("Delete Shot \(at + 1)").help("Delete Shot")
     }
-    .swipeActions { Button("Delete", systemImage: "trash") { dropping = shot }.tint(.red) }
-    .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { dropping = shot } }
+    .swipeActions { Button(.delete, asks: true) { dropping = shot }.tint(.red) }
+    .contextMenu { Button(.delete) { dropping = shot } }
   }
 
   private func facts(_ shot: StoryboardShot) -> String {
@@ -167,10 +167,10 @@ struct StoryboardView: View {
   private func rows(_ storyboard: StoryboardStoryboard) -> [MenuGroup] {
     var making: [MenuRow] = [.button("New Shot…", "plus") { editing = .new }]
     if session.catalogue.writes, !writing, !storyboard.brief.isEmpty { making.append(.button("Write Shots…", "sparkles") { asking = true }) }
-    if session.has(plugin: "chat") { making.append(.button("Chat About This", "bubble.left") { chat(storyboard) }) }
+    if session.has(plugin: "chat") { making.append(.button(.chat, "Chat About This") { chat(storyboard) }) }
     return [
       MenuGroup(rows: making), MenuGroup(rows: [.button("Edit Storyboard…", "pencil") { editing = .storyboard }]),
-      MenuGroup(rows: [.button("Delete Storyboard…", "trash", destructive: true) { deleting = true }]),
+      MenuGroup(rows: [.button("Delete Storyboard", "trash", destructive: true) { deleting = true }]),
     ]
   }
 
@@ -184,10 +184,10 @@ struct StoryboardView: View {
     }
     ToolbarItemGroup(placement: .primaryAction) {
       if session.has(plugin: "chat") {
-        Button("Chat About This", systemImage: "bubble.left") { chat(storyboard) }.help("Chat About This")
+        Button(.chat, "Chat About This") { chat(storyboard) }.help("Chat About This")
       }
-      Button("Edit…", systemImage: "pencil") { editing = .storyboard }.help("Edit Storyboard")
-      if sizeClass != .compact { Button("Delete…", systemImage: "trash") { deleting = true }.help("Delete Storyboard") }
+      Button(.change, "Edit…") { editing = .storyboard }.help("Edit Storyboard")
+      if sizeClass != .compact { Button(.delete, asks: true) { deleting = true }.help("Delete Storyboard") }
     }
   }
 

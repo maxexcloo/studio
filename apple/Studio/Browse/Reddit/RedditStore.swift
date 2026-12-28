@@ -190,15 +190,14 @@ final class RedditStore {
   func collected(_ post: RedditPost, in list: String) -> Bool { likes[post.id]?.lists.contains(list) ?? false }
 
   /// Likes posts, or once all are liked takes them out of every collection with Undo.
-  func toggleLike(_ posts: [RedditPost]) {
+  func toggleLike(_ posts: [RedditPost], quiet: Bool = false) {
     guard posts.allSatisfy(liked) else { return like(posts.filter { !liked($0) }, in: nil) }
     let had = posts.compactMap { likes[$0.id] }
     change({ likes in for post in posts { likes[post.id] = nil } }) {
       for post in posts { _ = try await self.session.send(API.deleteRedditBookmarks(kind: "post", id: post.id)) }
     }
-    browse.notice = Notice(
-      text: posts.count == 1 ? "Removed from Liked" : "Removed \(posts.count) from Liked",
-      action: ("Undo", { for old in had { for list in old.lists { self.like([old.post], in: list) } } }))
+    if quiet { return }
+    session.say(posts.count == 1 ? "Removed from Liked" : "Removed \(posts.count) from Liked", undoes: "Unlike") { for old in had { for list in old.lists { self.like([old.post], in: list) } } }
   }
 
   /// Puts posts in a collection, or once all are in it takes them out with Undo; they stay liked.
@@ -212,9 +211,7 @@ final class RedditStore {
     }) {
       for post in posts { _ = try await self.session.send(API.deleteRedditBookmarks(kind: "post", id: post.id, list: list)) }
     }
-    browse.notice = Notice(
-      text: posts.count == 1 ? "Removed from \(list)" : "Removed \(posts.count) from \(list)",
-      action: ("Undo", { self.like(posts, in: list) }))
+    session.say(posts.count == 1 ? "Removed from \(list)" : "Removed \(posts.count) from \(list)", undoes: "Remove From Collection") { self.like(posts, in: list) }
   }
 
   func like(_ posts: [RedditPost], in list: String?) {

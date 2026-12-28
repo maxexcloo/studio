@@ -108,14 +108,14 @@ struct CloneView: View {
     do {
       if missing.isEmpty {
         _ = try await session.send(API.postJobs(body: HttpapiJobFormInput(kind: item.kind, model: model.id, provider: .radiance, request: request)))
-        session.browse.notice = Notice(text: "Added to Activity", action: ("View", { session.router.sheet = .activity }))
+        session.began("Added to Activity")
       } else {
         let loras = missing.map { CivitaiRunLoraInput(strength: $0.strength, triggers: $0.triggers, version: $0.version!) }
         civitai.waited(
           try await session.send(
             API.postCivitaiRuns(body: CivitaiRunFormInput(kind: item.kind, loras: loras, media: item.id, model: model.id, request: request))))
-        session.browse.notice = Notice(
-          text: missing.count == 1 ? "Starts once its LoRA installs" : "Starts once its \(missing.count) LoRAs install")
+        session.say(
+          missing.count == 1 ? "Starts once its LoRA installs" : "Starts once its \(missing.count) LoRAs install")
       }
       // Kept beside what it inspired.
       if item.mediaId == nil { Task { _ = try? await session.browse.take(.media(item)) } }

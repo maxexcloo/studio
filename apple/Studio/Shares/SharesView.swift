@@ -63,22 +63,22 @@ struct SharesView: View {
       .buttonStyle(.plain)
       .disabled(link.kind == "chat" ? !session.has(plugin: "chat") : link.media.isEmpty)
       .accessibilityHint("Opens what the link shows.")
-      Menu("More", systemImage: "ellipsis") { actions(link) }
+      Menu(.more) { actions(link) }
         .labelStyle(.iconOnly).menuStyle(.button).menuIndicator(.hidden).buttonStyle(.borderless)
         .frame(minWidth: 44, minHeight: 44)
     }
     .contextMenu { actions(link) }
-    .swipeActions { Button("Revoke Link…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
+    .swipeActions { Button(.revoke, asks: true) { revoking = link }.tint(.red) }
   }
 
   @ViewBuilder private func cover(_ link: SharesSharedLink) -> some View {
     let size = CGSize(width: 44, height: 44)
     if link.mediaKind != "audio", let id = link.media.first {
-      MediaImage(id: id, size: size).clipShape(.rect(cornerRadius: 8))
+      MediaImage(id: id, size: size).clipShape(.thumbnail)
     } else {
       Image(systemName: link.kind == "chat" ? "bubble.left.and.bubble.right" : link.mediaKind == "audio" ? "waveform" : "photo.on.rectangle")
         .foregroundStyle(.secondary).frame(width: size.width, height: size.height)
-        .background(.quaternary, in: .rect(cornerRadius: 8))
+        .background(.quaternary, in: .thumbnail)
     }
   }
 
@@ -91,13 +91,13 @@ struct SharesView: View {
   @ViewBuilder private func actions(_ link: SharesSharedLink) -> some View {
     if let url = link.url.flatMap(URL.init) {
       ShareLink("Share", item: url)
-      Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+      Button(.copyLink) { session.copy("Link", url.absoluteString) }
     }
     if let chat = link.chatId {
       AsyncButton { await update(chat) } label: { Label("Update Link", systemImage: "arrow.clockwise") }
         .accessibilityHint("Adds what came since.")
     }
-    Button("Revoke Link…", systemImage: "minus.circle", role: .destructive) { revoking = link }
+    Button(.revoke) { revoking = link }
   }
 
   private func open(_ link: SharesSharedLink) async {
@@ -158,13 +158,13 @@ struct ItemLinksView: View {
             RowActions {
               if let url = made[link.id] ?? link.url.flatMap(URL.init) {
                 ShareLink("Share", item: url)
-                Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+                Button(.copyLink) { session.copy("Link", url.absoluteString) }
               }
-              Button("Revoke Link…", systemImage: "minus.circle", role: .destructive) { revoking = link }
+              Button(.revoke) { revoking = link }
             }
           }
           .padding(.vertical, 4)
-          .swipeActions { Button("Revoke Link…", systemImage: "minus.circle") { revoking = link }.tint(.red) }
+          .swipeActions { Button(.revoke, asks: true) { revoking = link }.tint(.red) }
         }
         AsyncButton { await make() } label: { Label("New Link", systemImage: "plus") }
       } footer: {

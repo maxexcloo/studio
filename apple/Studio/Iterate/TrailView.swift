@@ -60,7 +60,7 @@ struct TrailView: View {
           .transition(.opacity)
       }
     }
-    .animation(.snappy, value: away)
+    .moves(with: away)
     .safeAreaBar(edge: .bottom) {
       PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true, waits: store.writing(id)) { with, count in
         let after = model?.latest ?? ""
@@ -68,6 +68,7 @@ struct TrailView: View {
         jump += 1
         Task { await store.send(to: id, after: after, on: with, count: count) }
       }
+      .onFoot()
     }
     .navigationTitle(trail?.name ?? "New Session")
     #if os(iOS)
@@ -88,7 +89,7 @@ struct TrailView: View {
     }
     .onStudioEvent { model?.receive($0) }
     .onChange(of: store.changes) { model?.arrange() }
-    .sensoryFeedback(.impact(weight: .light), trigger: sent)
+    .sensoryFeedback(.thrown, trigger: sent)
     .onAppear { store.opened(id) }
     .alert("Rename Session", isPresented: $renaming) {
       TextField("Title", text: $name)
@@ -111,12 +112,12 @@ struct TrailView: View {
     groups.append(
       MenuGroup(rows: [
         .button(trail.pinned ? "Unpin" : "Pin", trail.pinned ? "pin.slash" : "pin") { Task { await store.pin(trail) } },
-        .button("Rename…", "pencil") { name = trail.name; renaming = true },
-        .button("Show in Gallery", "photo.on.rectangle.angled") {
+        .button(.rename) { name = trail.name; renaming = true },
+        .button(.showInGallery) {
           router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
         },
       ]))
-    if !store.writing(id) { groups.append(MenuGroup(rows: [.button("Delete…", "trash", destructive: true) { deleting = true }])) }
+    if !store.writing(id) { groups.append(MenuGroup(rows: [.button(.delete) { deleting = true }])) }
     return groups
   }
 

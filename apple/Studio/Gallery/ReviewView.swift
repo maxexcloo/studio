@@ -61,6 +61,7 @@ private struct ReviewScreen: View {
       Button("Mark Viewed") { what.run(on: deck) }
     } message: { Text($0.says) }
     .modifier(DeckKeys(focused: $focused, act: act))
+    .undoes("Verdict", last: top?.id, when: deck.canUndo, undo: undo)
     .onStudioEvent { deck.receive($0) }
     .task(id: Ahead(ids: deck.items.prefix(10).map(\.id), stage: stage)) { await prepare() }
     .task(id: Playing(item: top?.id, loaded: top.map { clips[$0.id] != nil } ?? false, active: showing && phase == .active && router.sheet == nil)) { play() }
@@ -116,16 +117,15 @@ private struct ReviewScreen: View {
   }
 
   private var verdicts: some View {
-    BarRow {
-      Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-        .buttonStyle(BarButton())
+    ActionBar(spread: true) {
+      Button(.undo, perform: undo)
         .disabled(!deck.canUndo)
         .help("Undo (Z)")
       verdict("Dislike", "hand.thumbsdown", .dislike, .red, "Dislike (D)")
       verdict("Like", "hand.thumbsup", .like, .green, "Like (F)")
       verdict("Skip", "arrow.right", .accept, .orange, "Skip (A)")
     }
-    .accessibilityElement(children: .contain)
+    .padding(.horizontal, 16)
   }
 
   private func verdict(_ title: String, _ symbol: String, _ verdict: Verdict, _ color: Color, _ help: String) -> some View {
@@ -166,7 +166,7 @@ private struct ReviewScreen: View {
         .pickerStyle(.inline)
       }
       Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(deck.query.filters)
-      Button("Details", systemImage: "info.circle") { details.toggle() }.disabled(top == nil)
+      Button(.details) { details.toggle() }.disabled(top == nil)
     }
   }
 
@@ -202,7 +202,7 @@ private struct ReviewScreen: View {
     motion.fling(item, verdict, in: box, velocity: velocity, calm: calm) { deck.judge(item, verdict) }
   }
 
-  private func undo() { if deck.canUndo { withAnimation(calm ? nil : .snappy) { deck.undo() } } }
+  private func undo() { if deck.canUndo { withMotion { deck.undo() } } }
 
   private func act(_ key: DeckKeys.Key) -> Bool {
     switch key {

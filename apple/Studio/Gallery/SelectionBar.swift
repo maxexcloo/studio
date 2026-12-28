@@ -24,14 +24,14 @@ struct SelectionBar: View {
       Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { rate(liked ? .neutral : .star) }
       Button("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") { rate(disliked ? .neutral : .hide) }
       if list.query.kind != .audio {
-        Button("Edit", systemImage: "paintbrush") { router.sheet = .change(ids, .edit) }.disabled(ids.isEmpty)
+        Button(.edit) { router.sheet = .change(ids, .edit) }.disabled(ids.isEmpty)
         Button(list.query.kind == .video ? "Extend" : "Animate", systemImage: "film") { router.sheet = .change(ids, .animate) }
           .disabled(ids.isEmpty)
       }
-      Button("Recreate", systemImage: "arrow.clockwise") { router.sheet = .change(ids, .recreate) }.disabled(ids.isEmpty)
+      Button(.recreate) { router.sheet = .change(ids, .recreate) }.disabled(ids.isEmpty)
       let engines = items.first.map(session.upscalers) ?? []
       if list.query.kind != .audio, !engines.isEmpty {
-        Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
+        Menu(.upscale) {
           ForEach(engines, id: \.id) { engine in Button(engine.name) { upscale(ids, with: engine) } }
           let sizes = sizes(for: items, by: engines)
           if !sizes.isEmpty {
@@ -46,10 +46,10 @@ struct SelectionBar: View {
         .disabled(ids.isEmpty)
       }
       if list.query.kind == .image, session.offers(.comparisons) {
-        Button("Compare", systemImage: "rectangle.split.2x1") { compare(ids) }.disabled(!loaded || ids.count < 2)
+        Button(.compare) { compare(ids) }.disabled(!loaded || ids.count < 2)
       }
       if list.query.kind != .audio, session.has(plugin: "chat") {
-        Button("Chat", systemImage: "bubble.left.and.bubble.right") {
+        Button(.chat) {
           selection = nil
           router.open(.newChat(ChatStart(pictures: ids)))
         }
@@ -61,22 +61,23 @@ struct SelectionBar: View {
       if list.query.kind == .video {
         Button("Join", systemImage: "film.stack") { router.sheet = .join(ids.reversed()) }.disabled(!(2...JoinClips.most).contains(ids.count))
       }
-      Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
+      Button(.collect) { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
       if list.query.kind != .audio, session.has(plugin: "dream") {
-        Button("Project", systemImage: "moon.stars") { router.sheet = .projects(ids) }.disabled(ids.isEmpty)
+        Button(.project) { router.sheet = .projects(ids) }.disabled(ids.isEmpty)
           .accessibilityLabel("Add to Dream Project")
       }
       if let collection = list.query.view.collection {
         Button("Remove", systemImage: "folder.badge.minus") { remove(ids, from: collection) }.disabled(ids.isEmpty)
       }
-      ShareLink(items: items.map { MediaFile(item: $0, client: session.account.client) }) { SharePreview($0.name) }
-        .disabled(!loaded)
       if items.isEmpty || items.contains(where: session.canSave) {
-        Button("Save", systemImage: "square.and.arrow.down") { save(ids) }.disabled(ids.isEmpty)
+        Button(.save) { save(ids) }.disabled(ids.isEmpty)
       }
       Button("ZIP", systemImage: "doc.zipper") { zip(ids) }.disabled(ids.count < 2 || zipping)
         .accessibilityLabel("Download as ZIP").help("Download as ZIP")
-      Button("Delete", systemImage: "trash", role: .destructive) { delete(ids) }.disabled(ids.isEmpty)
+    } share: {
+      ShareLink(items: items.map { MediaFile(item: $0, client: session.account.client) }) { SharePreview($0.name) }.disabled(!loaded)
+    } delete: {
+      Button(.delete, asks: true) { delete(ids) }.disabled(ids.isEmpty)
     }
   }
 
@@ -155,7 +156,7 @@ struct SelectionBar: View {
       }
       guard removed else { return }
       let (session, list) = (session, list)
-      session.say("Removed From Collection") {
+      session.say("Removed From Collection", undoes: "Remove From Collection") {
         Task {
           await session.collect(ids, in: collection)
           await list.reload()

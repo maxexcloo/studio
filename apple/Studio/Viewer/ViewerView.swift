@@ -60,7 +60,7 @@ struct ViewerView: View {
         .padding(.top, top)
         // Beside Details, a picture keeps to the room left.
         .ignoresSafeArea(edges: details ? .vertical : .all)
-        .animation(.snappy, value: raised)
+        .moves(with: raised)
     }
       .background { Rectangle().fill(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black)).ignoresSafeArea() }
       #if os(iOS)
@@ -168,7 +168,7 @@ struct ViewerView: View {
     switch list.state {
     case .loading: ProgressView()
     case .failed(let message): LoadFailure(message: message) { await list.reload() }
-    case .ready: ContentUnavailableView("This Item Has Gone", systemImage: "photo")
+    case .ready: NotFound(thing: "Item", symbol: "photo")
     }
   }
 
@@ -178,7 +178,7 @@ struct ViewerView: View {
       if let item, chrome, !raised {
         VStack(spacing: 8) {
           thumbnails
-          ItemBar(item: item) { Button("Delete", systemImage: "trash", role: .destructive) { deleting = true } }
+          ItemBar(item: item) { deleting = true }
             .frame(maxWidth: 560)
         }
           .padding(.horizontal, 12)
@@ -200,10 +200,10 @@ struct ViewerView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
       if let item {
         ToolbarItemGroup(placement: .primaryAction) {
-          Button("Thumbnails", systemImage: "squares.below.rectangle") { withAnimation(.snappy) { strip.toggle() } }
+          Button("Thumbnails", systemImage: "squares.below.rectangle") { withMotion { strip.toggle() } }
             .accessibilityAddTraits(strip ? .isSelected : [])
-          Button("Details", systemImage: "info.circle") { details.toggle() }
-          Menu("More", systemImage: "ellipsis") { ItemMenu(item: item) { deleting = true } }
+          Button(.details) { details.toggle() }
+          Menu(.more) { ItemMenu(item: item) { deleting = true } }
         }
       }
     }
@@ -244,7 +244,7 @@ struct ViewerView: View {
       return hit(item.flatMap { $0.prompt.isEmpty ? nil : $0 }) { Changing(items: [$0], mode: .recreate, session: session).again() }
     case "p": return hit(item) { router.sheet = .composer(.recreate($0.id)) }
     case "c": return hit(item) { _ in withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() } }
-    case "t": return hit(item) { _ in withAnimation(.snappy) { strip.toggle() } }
+    case "t": return hit(item) { _ in withMotion { strip.toggle() } }
     case "i": return hit(item) { _ in details.toggle() }
     default: return .ignored
     }
@@ -288,7 +288,7 @@ struct ViewerView: View {
     return .handled
   }
 
-  private func act(_ action: ItemAction, _ run: (StoreMedia) -> Void) -> KeyPress.Result {
+  private func act(_ action: StudioAction, _ run: (StoreMedia) -> Void) -> KeyPress.Result {
     guard let item, action.suits(item, in: session) else { return .ignored }
     run(item)
     return .handled
@@ -355,13 +355,13 @@ private struct ViewerPage: View {
     private(set) var liked = false
     private(set) var disliked = false
     private(set) var video = false
-    private(set) var suited: Set<ItemAction> = []
+    private(set) var suited: Set<StudioAction> = []
 
     func show(_ item: StoreMedia?, in session: Session) {
       if item?.id != self.item?.id || item?.upscaleId != self.item?.upscaleId { versions = [] }
       self.item = item
       guard let item else { return }
-      let suited = Set(ItemAction.allCases.filter { $0.suits(item, in: session) })
+      let suited = Set(StudioAction.allCases.filter { $0.suits(item, in: session) })
       if liked != item.liked { liked = item.liked }
       if disliked != item.disliked { disliked = item.disliked }
       if video != (item.kind == "video") { video.toggle() }
@@ -377,7 +377,7 @@ private struct ViewerPage: View {
 
     func body(content: Content) -> some View {
       content.toolbar {
-        ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .iterate, .upscale], [.collect, .chat, .share, .save]], id: \.self) { actions in
+        ForEach([[StudioAction.accept, .like, .dislike], [.edit, .animate, .recreate, .iterate, .upscale], [.collect, .chat, .share, .save]], id: \.self) { actions in
           ToolbarItemGroup(placement: .primaryAction) {
             ForEach(actions) { ShownAction(action: $0, shown: shown) }
           }
@@ -385,8 +385,8 @@ private struct ViewerPage: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
           Button("Thumbnails", systemImage: "squares.below.rectangle") { strip.toggle() }.help("Thumbnails")
-          Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
-          Button("Delete", systemImage: "trash") { deleting = true }.help("Delete")
+          Button(.details) { details.toggle() }.help("Details")
+          Button(.delete, asks: true) { deleting = true }.help("Delete")
           ShownMenu(shown: shown, deleting: $deleting)
         }
       }
@@ -396,7 +396,7 @@ private struct ViewerPage: View {
   private struct ShownAction: View {
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router
-    let action: ItemAction
+    let action: StudioAction
     let shown: Shown
 
     var body: some View {
@@ -405,34 +405,35 @@ private struct ViewerPage: View {
 
     @ViewBuilder private var button: some View {
       switch action {
-      case .accept: press("Accept", "checkmark") { session.dream.accept([$0.id]) }
-      case .like: rate("Like", "hand.thumbsup", shown.liked, .green, .star)
-      case .dislike: rate("Dislike", "hand.thumbsdown", shown.disliked, .red, .hide)
-      case .edit: press("Edit", "paintbrush") { router.sheet = .change([$0.id], .edit) }
-      case .animate: press(shown.video ? "Extend" : "Animate", "film") { router.sheet = .change([$0.id], .animate) }
-      case .recreate: press("Recreate", "arrow.clockwise") { router.sheet = .change([$0.id], .recreate) }
+      case .accept: press { session.dream.accept([$0.id]) }
+      case .like: rate(shown.liked, .star)
+      case .dislike: rate(shown.disliked, .hide)
+      case .edit: press { router.sheet = .change([$0.id], .edit) }
+      case .animate: press(shown.video ? "Extend" : nil) { router.sheet = .change([$0.id], .animate) }
+      case .recreate: press { router.sheet = .change([$0.id], .recreate) }
       case .iterate:
-        press("Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: $0.id))) }.help("Continue in Iterate")
-      case .chat: press("Chat", "bubble.left") { router.open(.newChat(ChatStart(pictures: [$0.id]))) }.help("Chat About This")
-      case .save: press("Save", "square.and.arrow.down") { session.save([$0]) }.help(Session.saveTitle)
+        press { router.open(.trail(Trail.fresh(from: $0.id))) }.help("Continue in Iterate")
+      case .chat: press { router.open(.newChat(ChatStart(pictures: [$0.id]))) }.help("Chat About This")
+      case .save: press { session.save([$0]) }.help(Session.saveTitle)
       case .upscale:
         MenuButton(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right") {
           shown.item.map { session.upscaleMenu(for: $0, versions: shown.versions) } ?? []
         }
         .help("Upscale")
       case .share: ShareButton { shown.item.map { MediaFile(item: $0, client: session.account.client) } }.help("Share")
-      case .collect: press("Collect", "folder.badge.plus") { router.sheet = .collections([$0.id]) }.help("Add to Collection")
+      case .collect: press { router.sheet = .collections([$0.id]) }.help("Add to Collection")
+      default: EmptyView()
       }
     }
 
-    private func press(_ title: String, _ symbol: String, _ run: @escaping (StoreMedia) -> Void) -> some View {
-      Button(title, systemImage: symbol) { if let item = shown.item { run(item) } }.help(title)
+    private func press(_ title: String? = nil, _ run: @escaping (StoreMedia) -> Void) -> some View {
+      Button(action, title) { if let item = shown.item { run(item) } }.help(title ?? action.title)
     }
 
-    private func rate(_ title: String, _ symbol: String, _ on: Bool, _ colour: Color, _ rating: GalleryQuery.Rating) -> some View {
-      Button { if let item = shown.item { session.rate(item, rating) } } label: { RatingLabel(title: title, symbol: symbol, on: on, colour: colour) }
+    private func rate(_ on: Bool, _ rating: GalleryQuery.Rating) -> some View {
+      Button { if let item = shown.item { session.rate(item, rating) } } label: { RatingLabel(action: action, on: on) }
         .accessibilityAddTraits(on ? .isSelected : [])
-        .help(on ? "Undo \(title)" : title)
+        .help(on ? "Undo \(action.title)" : action.title)
     }
   }
 

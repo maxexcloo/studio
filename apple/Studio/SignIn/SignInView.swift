@@ -32,7 +32,7 @@ struct SignInView: View {
             .resizable()
             .scaledToFit()
             .frame(width: 72, height: 72)
-            .clipShape(.rect(cornerRadius: 16))
+            .clipShape(.card)
             .accessibilityHidden(true)
           Text(title).font(.title2.bold())
           Text(subtitle)

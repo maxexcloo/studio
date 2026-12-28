@@ -120,13 +120,13 @@ struct TrailList: View {
         }
         .swipeActions(edge: .trailing) {
           if selection == nil, !store.writing(trail.id) {
-            Button("Delete", systemImage: "trash") { deleting = [trail.id] }.tint(.red)
-            if trail.first != nil { Button("Rename…", systemImage: "pencil") { rename(trail) }.tint(.blue) }
+            Button(.delete, asks: true) { deleting = [trail.id] }.tint(.red)
+            if trail.first != nil { Button(.rename, "Rename…") { rename(trail) }.tint(.blue) }
           }
         }
         .contextMenu {
           if selection == nil {
-            Button("Select", systemImage: "checkmark.circle") { selection = [trail.id] }
+            Button(.select) { selection = [trail.id] }
             Section { TrailActions(trail: trail, rename: { rename(trail) }, delete: { deleting = [trail.id] }) }
           }
         }
@@ -242,12 +242,12 @@ struct TrailList: View {
   }
 
   private var deleteChosen: some View {
-    Button("Delete", systemImage: "trash", role: .destructive) { deleting = selection }
+    Button(.delete) { deleting = selection }
       .disabled(selection?.isEmpty ?? true || selection?.contains(where: store.writing) ?? false)
   }
 
   private var select: some View {
-    Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(store.trails.isEmpty).help("Select")
+    Button(.select) { selection = [] }.disabled(store.trails.isEmpty).help("Select")
   }
 
   private var sort: some View {
@@ -322,13 +322,13 @@ struct TrailActions: View {
     }
     .disabled(trail.first == nil)
     if part != .first {
-      Button("Delete", systemImage: "trash", role: .destructive, action: delete).disabled(session.iterate.writing(trail.id))
+      Button(.delete, perform: delete).disabled(session.iterate.writing(trail.id))
     }
   }
 
   @ViewBuilder private var others: some View {
-      Button("Rename…", systemImage: "pencil", action: rename)
-      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
+      Button(.rename, "Rename…", perform: rename)
+      Button(.showInGallery) {
         router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
       }
       Button("Copy Session Link", systemImage: "link") {
@@ -376,7 +376,7 @@ private struct TrailRow: View {
           .font(.title3)
           .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
       }
-      cover.frame(width: 84, height: 56).clipShape(.rect(cornerRadius: 8))
+      cover.frame(width: 84, height: 56).clipShape(.thumbnail)
       VStack(alignment: .leading, spacing: 2) {
         Text(trail.name).lineLimit(type.isAccessibilitySize ? 3 : 1)
         Text("\(trail.making ? "Generating…" : count(trail.steps, "Step")) · \(trail.ago)")

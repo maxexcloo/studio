@@ -73,15 +73,14 @@ struct CompareSetup: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton(comparing.runs > 0 ? "Compare · \(comparing.runs)" : "Compare", action: run)
             .disabled(!ready || problem != nil)
         }
       }
+      .cancels(unsaved: edited)
     }
     .presentationSizing(.form)
-    .interactiveDismissDisabled(edited)
     #if os(macOS)
       .frame(width: 520, height: 600)
     #endif
@@ -122,7 +121,7 @@ struct CompareSetup: View {
     .onChange(of: comparing) { remember(); refused = nil }
     .onChange(of: draft) { refused = nil }
     .onChange(of: [draft.prompt, prompts]) { edited = true }
-    .sensoryFeedback(.selection, trigger: comparing.runs)
+    .sensoryFeedback(.toggled, trigger: comparing.runs)
   }
 
   // MARK: What every run shares
@@ -462,7 +461,7 @@ private struct LoraChecks: View {
         if search.isEmpty {
           ContentUnavailableView("No LoRAs for This Model", systemImage: "slider.horizontal.3")
         } else {
-          ContentUnavailableView.search(text: search)
+          NoResults(search: search)
         }
       }
     }

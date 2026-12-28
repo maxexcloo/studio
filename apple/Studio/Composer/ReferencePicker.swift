@@ -136,9 +136,9 @@ struct ReferencePicker: View {
     let at = around.firstIndex(of: slot) ?? 0
     return HStack(spacing: 14) {
       if slot.role.kind == "audio" {
-        Image(systemName: "waveform").font(.largeTitle).frame(width: 120, height: 120).background(.quaternary, in: .rect(cornerRadius: 14))
+        Image(systemName: "waveform").font(.largeTitle).frame(width: 120, height: 120).background(.quaternary, in: .card)
       } else {
-        MediaImage(id: held.item, size: CGSize(width: 120, height: 120), fill: false).clipShape(.rect(cornerRadius: 14))
+        MediaImage(id: held.item, size: CGSize(width: 120, height: 120), fill: false).clipShape(.card)
       }
       VStack(alignment: .leading, spacing: 10) {
         if around.count > 1 {
@@ -373,7 +373,7 @@ extension Composer {
     upload { [self] in
       for one in fits {
         guard let item = try await item(one) else { continue }
-        if let place = freePlace(for: item.kind) { try await put(item, in: place) } else { session.mention("No Free Place for That") }
+        if let place = freePlace(for: item.kind) { try await put(item, in: place) } else { session.say("No Free Place for That") }
       }
     }
     return true
@@ -388,7 +388,7 @@ extension Composer {
     if case .file(_, let type) = brought, !slot.role.takes.contains(type.kind) { return false }
     upload { [self] in
       guard let item = try await item(brought) else { return }
-      if slot.role.takes.contains(item.kind) { try await put(item, in: slot) } else { session.mention("\(slot.title) Takes Another Kind") }
+      if slot.role.takes.contains(item.kind) { try await put(item, in: slot) } else { session.say("\(slot.title) Takes Another Kind") }
     }
     return true
   }

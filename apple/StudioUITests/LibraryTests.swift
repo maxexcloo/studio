@@ -210,12 +210,12 @@ final class LibraryTests: XCTestCase {
   func testDeleting() {
     open("Library")
     tap("Edit")
-    let before = app.buttons.matching(identifier: "Delete…").count
-    app.buttons.matching(identifier: "Delete…").element(boundBy: 1).tap()
+    let before = app.buttons.matching(identifier: "Delete").count
+    app.buttons.matching(identifier: "Delete").element(boundBy: 1).tap()
     pause()
     last("Delete").tap()
     pause(2)
-    XCTAssertEqual(app.buttons.matching(identifier: "Delete…").count, before - 1)
+    XCTAssertEqual(app.buttons.matching(identifier: "Delete").count, before - 1)
     app.swipeDown()
     tap("Stacks")
     XCTAssert(app.staticTexts["Painted"].firstMatch.waitForExistence(timeout: 5))
@@ -231,14 +231,14 @@ final class LibraryTests: XCTestCase {
     tap("More")
     tap("Share Links")
     tap("New Link")
-    let revoke = app.buttons["Revoke Link…"].firstMatch
+    let revoke = app.buttons["Revoke Link"].firstMatch
     XCTAssert(revoke.waitForExistence(timeout: 10))
     keep("item-links")
     tap("Copy Link")
     revoke.tap()
     tap("Revoke Link")
     pause(2)
-    XCTAssertFalse(app.buttons["Revoke Link…"].exists)
+    XCTAssertFalse(app.buttons["Revoke Link"].exists)
   }
 
   /// Rows leave and return at once where Reduce Motion is on.
@@ -435,16 +435,16 @@ final class LibraryTests: XCTestCase {
     createToken("token-new")
     pause()
     keep("tokens")
-    let tokens = app.buttons.matching(identifier: "Revoke…").count
+    let tokens = app.buttons.matching(identifier: "Revoke").count
     tap("Rotate…")
     tap("Rotate")
     XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
     tap("Done")
     pause()
-    tap("Revoke…")
+    tap("Revoke")
     tap("Revoke")
     pause(2)
-    XCTAssertEqual(app.buttons.matching(identifier: "Revoke…").count, tokens - 1)
+    XCTAssertEqual(app.buttons.matching(identifier: "Revoke").count, tokens - 1)
     back()
     app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1'")).firstMatch.tap()
     pause(2)
@@ -488,7 +488,7 @@ final class LibraryTests: XCTestCase {
     tap("Update Link")
     pause()
     chat.press(forDuration: 1)
-    tap("Revoke Link…")
+    tap("Revoke Link")
     tap("Revoke Link")
     pause()
     XCTAssertEqual(links.count, before - 1)

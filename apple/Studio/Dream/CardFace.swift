@@ -59,7 +59,7 @@ struct CardFace: View {
           .opacity(original ? 1 : 0)
       }
       if entry.media == nil {
-        ContentUnavailableView("This Result Has Gone", systemImage: "photo")
+        NotFound(thing: "Result", symbol: "photo")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

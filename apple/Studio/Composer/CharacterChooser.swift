@@ -44,7 +44,7 @@ struct CharacterChooser: View {
           Button("New Character") { making = true }.buttonStyle(.bordered)
         }
       } else if shown.isEmpty {
-        ContentUnavailableView.search(text: search)
+        NoResults(search: search)
       }
     }
     .searchable(text: $search, prompt: "Search Characters")
@@ -109,7 +109,7 @@ struct CharacterChooser: View {
               .frame(width: 104, height: 104).background(.quaternary)
           }
         }
-        .clipShape(.rect(cornerRadius: 14))
+        .clipShape(.card)
         .overlay(alignment: .bottomTrailing) { if on { tick } }
         Text(character.name).font(.subheadline).lineLimit(1)
       }

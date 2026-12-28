@@ -434,7 +434,7 @@ struct RedditScreen: View {
             if await reddit.rename(collection: name, to: $0) { show($0) }
           }
         }
-        Button("Delete Collection…", systemImage: "trash", role: .destructive) {
+        Button("Delete Collection", systemImage: "trash", role: .destructive) {
           browse.confirming = Confirmation(
             title: "Delete Collection", message: "“\(name)” is deleted; what is in it stays liked.", action: "Delete"
           ) { if await reddit.delete(collection: name) { show(nil) } }
@@ -456,7 +456,7 @@ struct RedditScreen: View {
             browse.sheet = .feed(FeedStart(id: feed.id, name: feed.name, subreddits: feed.subreddits))
           }
           Button("Rename Feed…", systemImage: "pencil") { rename(feed) }
-          Button("Copy as Multireddit", systemImage: "doc.on.doc") { copy(feed.subreddits.joined(separator: "+")) }
+          Button(.copy, "Copy as Multireddit") { session.copy("Feed", feed.subreddits.joined(separator: "+")) }
         } else if feed == nil, place.contains("+"), !reddit.places.contains(where: { $0.place == place }) {
           Button("Save as Feed…", systemImage: "text.badge.plus") {
             browse.sheet = .feed(FeedStart(subreddits: place.dropFirst(3).split(separator: "+").map(String.init)))
@@ -468,7 +468,7 @@ struct RedditScreen: View {
           let before = reddit.feedInputs
           reddit.save(before.filter { $0.id != feed.id })
           go("")
-          browse.notice = Notice(text: "Deleted \(feed.name)", action: ("Undo", { reddit.save(before) }))
+          session.say("Deleted \(feed.name)", undoes: "Delete Feed") { reddit.save(before) }
         }
       }
     }

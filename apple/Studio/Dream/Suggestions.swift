@@ -28,7 +28,7 @@ extension Dream {
     Task {
       await session.perform {
         let cleared = try await session.send(API.postDreamInboxClear(body: DreamInboxReasonInput())).ids
-        if !cleared.isEmpty { notice = Notice(text: "Cleared \(counted(cleared.count, "suggestion"))") { [self] in restore(cleared) } }
+        if !cleared.isEmpty { session.say("Cleared \(counted(cleared.count, "suggestion"))", undoes: "Clear Suggestions") { [self] in restore(cleared) } }
       }
       inbox.changed()
     }
@@ -40,7 +40,7 @@ extension Dream {
       change(inbox) { $0.removeAll { $0.id == proposal.id } } sending: { [self] session in
         _ = try await session.send(API.putDreamInboxDecision(id: proposal.id, body: body))
         projects.changed()
-        notice = Notice(text: "\(done) “\(proposal.title)”") { [self] in restore([proposal.id]) }
+        session.say("\(done) “\(proposal.title)”", undoes: body.action == "accept" ? "Accept Suggestion" : "Decline Suggestion") { [self] in restore([proposal.id]) }
       }
     }
   }
@@ -66,7 +66,7 @@ extension Dream {
       }
       taste.changed()
       guard !refused.isEmpty else { return }
-      notice = Notice(text: "Cleared \(counted(refused.count, "suggestion"))") { [self, refused] in
+      session.say("Cleared \(counted(refused.count, "suggestion"))", undoes: "Clear Suggestions") { [self, refused] in
         Task {
           await session.perform { for id in refused { _ = try await session.send(API.deleteTasteSuggestions(id: id)) } }
           taste.changed()
@@ -101,9 +101,9 @@ private struct Decision: View {
   }
 
   @ViewBuilder private var others: some View {
-    if let edit { Button(action: edit) { Label("Edit", systemImage: "pencil").tappable() }.buttonStyle(.borderless) }
+    if let edit { Button(action: edit) { Label(.change).hitArea() }.buttonStyle(.borderless) }
     if let why {
-      Button(action: why) { Label("Decline With Reason…", systemImage: "text.bubble").tappable() }.buttonStyle(.borderless)
+      Button(action: why) { Label("Decline With Reason…", systemImage: "text.bubble").hitArea() }.buttonStyle(.borderless)
         .accessibilityHint("Says why, to steer later ones.")
     }
   }
@@ -223,7 +223,7 @@ struct TidyUp: View {
     withAnimation {
       dream.change(dream.taste) { $0.suggestions.removeAll { $0.id == suggestion.id } } sending: { session in
         _ = try await session.send(API.putTasteSuggestions(id: suggestion.id, body: TasteSuggestionFormInput(action: action, phrase: phrase)))
-        dream.notice = Dream.Notice(text: "\(action == "accept" ? "Accepted" : "Declined") “\(suggestion.title)”") {
+        session.say("\(action == "accept" ? "Accepted" : "Declined") “\(suggestion.title)”", undoes: action == "accept" ? "Accept Suggestion" : "Decline Suggestion") {
           Task {
             await session.perform { _ = try await session.send(API.deleteTasteSuggestions(id: suggestion.id)) }
             dream.taste.changed()

@@ -35,7 +35,7 @@ struct ComposerView: View {
         .dropDestination(for: Brought.self) { brought, _ in _ = composer.take(brought) }
         .pasteDestination(for: Brought.self) { _ = composer.take($0) }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } } }
+        .safeAreaBar(edge: .bottom) { GenerateBar(composer: composer) { Task { await generate() } }.onFoot() }
         // A prompt being rewritten comes back into view, so it can be read before it runs.
         .onChange(of: composer.busy) { if composer.busy != nil { withAnimation { scroll.scrollTo("prompt", anchor: .center) } } }
       }
@@ -90,7 +90,8 @@ struct ComposerView: View {
     #if os(macOS)
       .frame(minWidth: 420, minHeight: 480)
       .toolbar(removing: .title)
-      .overlay(alignment: .top) { NoticeBanner() }
+      .aboveFoot()
+    .showsNotices()
     #else
       .presentationSizing(.page)
     #endif
@@ -177,7 +178,8 @@ struct StepSettings: View {
       .frame(minWidth: 460, minHeight: 520)
     #endif
     // Undo for a stack, recipe or cleared prompts would otherwise show beneath the sheet.
-    .overlay(alignment: .top) { NoticeBanner() }
+    .aboveFoot()
+    .showsNotices()
   }
 }
 
@@ -271,7 +273,7 @@ private struct PromptSection: View {
           Button("Characters", systemImage: "person.crop.rectangle.stack") { sheet = .characters }
         }
         if !composer.draft.prompt.isEmpty {
-          Button("Copy", systemImage: "doc.on.doc") { copy(composer.draft.prompt) }
+          Button(.copy) { session.copy("Prompt", composer.draft.prompt) }
           Button("Pin", systemImage: "pin") { Task { await composer.pinPrompt() } }
             .keyboardShortcut("s")
             .help("Pin the Prompt in Recent")
@@ -590,7 +592,7 @@ private struct ModelSection: View {
       }
       .accessibilityIdentifier("model")
       if composer.kind == .image, session.has(plugin: "compare") {
-        Button("Compare…", systemImage: "rectangle.split.2x1") { session.router.sheet = .comparison(.draft(composer.draft)) }
+        Button(.compare, "Compare…") { session.router.sheet = .comparison(.draft(composer.draft)) }
           .disabled(composer.draft.prompt.isEmpty)
       }
       if composer.kind != .audio, let model = composer.model { SizePicker(composer: composer, model: model) }

@@ -54,7 +54,7 @@ extension Session {
     case .hide: "Disliked"
     case .neutral: "Unrated"
     }
-    say(items.count == 1 ? "1 Item \(done)" : "\(items.count.formatted()) Items \(done)") { [self] in
+    say(items.count == 1 ? "1 Item \(done)" : "\(items.count.formatted()) Items \(done)", undoes: "Rating") { [self] in
       Task { for (rating, ids) in before { await rate(ids, rating) } }
     }
   }
@@ -107,93 +107,80 @@ nonisolated extension StoreIDs {
   }
 }
 
-/// What an item's menu holds, in one order on every screen: making from it, rating, organising, sharing,
-/// its record, and Delete.
+/// What an item's menu holds, in the order of every action: rating, making from it, organising, sharing, its record, and Delete.
 struct ItemMenuRows {
-  let making, organising, sharing, record, deleting: [MenuRow]
-  private(set) var rating: [MenuRow]
+  let rating, making, organising, sharing, record, deleting: [MenuRow]
 
-  var groups: [MenuGroup] { [making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) } }
+  var groups: [MenuGroup] { groups() }
+
+  /// The whole menu, with the screen's own rows first.
+  func groups(opening: [MenuRow] = []) -> [MenuGroup] {
+    [opening, rating, making, organising, sharing, record, deleting].map { MenuGroup(rows: $0) }
+  }
 
   /// `among` is the list it shows in, whose folded tiles stand for a whole chat.
   init(item: StoreMedia, session: Session, among: GalleryQuery? = nil, delete: @escaping () -> Void) {
     let router = session.router
+    let kind = GalleryQuery.Kind(rawValue: item.kind) ?? .image
+    let still = item.kind == "image", audio = item.kind == "audio"
     func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
+
+    rating = (StudioAction.accept.suits(item, in: session) ? [.button(.accept) { session.dream.accept([item.id]) }] : []) + [
+      Self.rate(.like, item.liked) { session.rate(item, .star) }, Self.rate(.dislike, item.disliked) { session.rate(item, .hide) },
+    ]
+
     var making: [MenuRow] = []
-    if item.kind != "audio" {
-      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { change(.animate) })
-      making.append(.button("Edit…", "paintbrush") { change(.edit) })
+    if !audio {
+      making.append(.button(.edit) { change(.edit) })
+      making.append(.button(.animate, item.kind == "video" ? "Extend…" : nil) { change(.animate) })
     }
-    if item.kind == "image", !item.prompt.isEmpty {
-      making.append(.button("Continue in Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) })
-    }
-    making.append(.button("Recreate…", "arrow.clockwise") { change(.recreate) })
-    if !item.prompt.isEmpty {
-      making.append(.button("Run Again", "shuffle") { Changing(items: [item], mode: .recreate, session: session).again() })
-    }
+    making.append(.button(.recreate) { change(.recreate) })
+    if !item.prompt.isEmpty { making.append(.button(.runAgain) { Changing(items: [item], mode: .recreate, session: session).again() }) }
+    if StudioAction.iterate.suits(item, in: session) { making.append(.button(.iterate) { router.open(.trail(Trail.fresh(from: item.id))) }) }
     if session.canUpscale(item) {
-      making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
-    }
-    if item.kind != "audio", session.offers(.chats) {
-      making.append(.button("Chat About This", "bubble.left") { router.open(.newChat(ChatStart(pictures: [item.id]))) })
+      making.append(MenuRow(title: "Upscale", symbol: StudioAction.upscale.symbol, does: .open(session.upscaleMenu(for: item))))
     }
     self.making = making
-    rating = [
-      .button(item.liked ? "Undo Like" : "Like", item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") { session.rate(item, .star) },
-      .button(item.disliked ? "Undo Dislike" : "Dislike", item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
-        session.rate(item, .hide)
-      },
-    ]
-    var organising: [MenuRow] = session.openWindow.map { open in [.button("Open in New Window", "macwindow.badge.plus") { open(item.id) }] } ?? []
-    organising += [
-      .button("Add to Collection…", "folder.badge.plus") { router.sheet = .collections([item.id]) },
-      .button("Similar", "square.on.square.dashed") {
-        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
-        query.similar = [item.id]
-        router.open(.gallery(query))
-      },
-    ]
-    if among?.view != .chats, let run = item.setId, item.kind != "audio", item.hidden != true {
+
+    var organising: [MenuRow] = []
+    if StudioAction.chat.suits(item, in: session) { organising.append(.button(.chat) { router.open(.newChat(ChatStart(pictures: [item.id]))) }) }
+    organising.append(.button(.collect) { router.sheet = .collections([item.id]) })
+    if StudioAction.project.suits(item, in: session) { organising.append(.button(.project) { router.sheet = .projects([item.id]) }) }
+    if still { organising.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) }) }
+    organising.append(.button("Similar", "square.on.square.dashed") {
+      var query = GalleryQuery(kind: kind)
+      query.similar = [item.id]
+      router.open(.gallery(query))
+    })
+    if among?.view != .chats, let run = item.setId, !audio, item.hidden != true {
       organising.append(.button("Review Run", "rectangle.stack") {
-        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
-        query.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
-        router.open(.review(query))
+        let name = item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run"
+        router.open(.review(GalleryQuery(kind: kind, view: .run(id: run, name: name))))
       })
     }
-    if item.origin == "chat", let chat = item.originRef, item.kind != "audio", item.hidden != true, session.has(plugin: "chat") {
+    if item.origin == "chat", let chat = item.originRef, !audio, item.hidden != true, session.has(plugin: "chat") {
       organising.append(.button("Review Chat", "bubble.left.and.text.bubble.right") {
-        let kind = GalleryQuery.Kind(rawValue: item.kind) ?? .image
         router.open(.review(GalleryQuery(kind: kind, view: .source(origin: "chat", ref: chat, name: item.originDetail ?? "Chat"))))
       })
     }
-    if item.kind == "image" {
-      organising.append(.button("New Character…", "person.crop.circle.badge.plus") { router.sheet = .character(CharacterStart(source: item.id)) })
-    }
-    if ItemAction.accept.suits(item, in: session) {
-      rating.insert(.button("Accept", "checkmark") { session.dream.accept([item.id]) }, at: 0)
-    }
-    if session.has(plugin: "dream"), item.kind != "audio" {
-      organising.insert(.button("Add to Dream Project…", "moon.stars") { router.sheet = .projects([item.id]) }, at: organising.firstIndex { $0.title == "Similar" } ?? 0)
-    }
+    if let open = session.openWindow { organising.append(.button(.open) { open(item.id) }) }
     self.organising = organising
+
     var sharing = [
-      MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
+      MenuRow(
+        title: StudioAction.share.menuTitle, symbol: StudioAction.share.symbol, does: .share(MediaFile(item: item, client: session.account.client)))
     ]
-    if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
+    if session.canSave(item) { sharing.append(.button(.save) { session.save([item]) }) }
     if item.kind == "video" { sharing.append(.button("Download GIF", "photo.stack") { session.saveGif(of: item) }) }
-    sharing.append(MenuRow(title: "Copy", symbol: "doc.on.doc", does: .open([MenuGroup(rows: session.copies(of: item))])))
+    sharing.append(MenuRow(title: "Copy", symbol: StudioAction.copy.symbol, does: .open([MenuGroup(rows: session.copies(of: item))])))
     if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
-    record = [
-      .button("Report…", "flag") { router.sheet = .report(item.id) },
-      .button("Title & Notes…", "pencil.line") { router.sheet = .notes(item.id) },
-    ]
-    deleting = [.button("Delete", "trash", destructive: true, delete)]
+    record = [.button("Title & Notes…", "pencil") { router.sheet = .notes(item.id) }, .button(.report) { router.sheet = .report(item.id) }]
+    deleting = [.button(.delete, nil, delete)]
   }
 
-  /// The whole menu, with the screen's own rows first.
-  func groups(opening: [MenuRow] = []) -> [MenuGroup] {
-    [opening, making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) }
+  private static func rate(_ action: StudioAction, _ on: Bool, _ run: @escaping () -> Void) -> MenuRow {
+    MenuRow(title: on ? "Undo \(action.title)" : action.title, symbol: on ? action.symbol + ".fill" : action.symbol, action: action, does: .run(run))
   }
 }
 
@@ -212,15 +199,14 @@ struct ItemMenu<Opening: View, Making: View>: View {
   var body: some View {
     let rows = ItemMenuRows(item: item, session: session, delete: delete)
     Section { opening }
+    MenuGroups(groups: [MenuGroup(rows: kept(rows.rating))])
     Section {
       MenuRows(rows: kept(rows.making))
       making
     }
-    MenuGroups(groups: rows.groups.dropFirst().map { MenuGroup(rows: kept($0.rows)) })
+    MenuGroups(groups: [rows.organising, rows.sharing, rows.record, rows.deleting].map { MenuGroup(rows: kept($0)) })
   }
-}
 
-extension ItemMenu {
   private func kept(_ rows: [MenuRow]) -> [MenuRow] { without.isEmpty ? rows : rows.filter { !without.contains($0.title) } }
 }
 
@@ -238,8 +224,7 @@ extension Session {
     func text(_ name: String, _ symbol: String, _ value: String?) {
       guard let value, !value.isEmpty else { return }
       rows.append(.button("Copy \(name)", symbol) {
-        Pasteboard.copy(value)
-        self.mention("\(name) Copied")
+        self.copy(name, value)
       })
     }
     text("Prompt", "text.quote", item.prompt)
@@ -250,17 +235,13 @@ extension Session {
       Task {
         // The item's own read adds its file size and timing, which a list's copy lacks.
         let whole = (try? await self.send(API.getMedia(id: item.id))) ?? item
-        Pasteboard.copy(ItemFacts(item: whole).text(administrator: self.administrator))
-        self.mention("Details Copied")
+        self.copy("Details", ItemFacts(item: whole).text(administrator: self.administrator))
       }
     })
     if offers(.itemLinks(item.id)) {
-      rows.append(.button("Copy Link", "link") {
+      rows.append(.button(.copyLink) {
         Task {
-          await self.perform {
-            Pasteboard.copy(try await self.send(API.postSharesMedia(id: item.id)).url)
-            self.mention("Link Copied")
-          }
+          await self.perform { self.copy("Link", try await self.send(API.postSharesMedia(id: item.id)).url) }
         }
       })
     }
@@ -275,7 +256,7 @@ extension Session {
     #if os(iOS)
       // Each file is fetched once it is pasted.
       UIPasteboard.general.itemProviders = files.map(\.provider)
-      mention(said)
+      say(said)
     #else
       Task {
         await perform {
@@ -283,7 +264,7 @@ extension Session {
           for file in files { urls.append(try await file.fetch()) }
           NSPasteboard.general.clearContents()
           NSPasteboard.general.writeObjects(urls as [NSURL])
-          mention(said)
+          say(said)
         }
       }
     #endif
@@ -303,7 +284,7 @@ extension Session {
           guard let image = NSImage(data: data) else { throw Refusal("Couldn't copy the image.") }
           NSPasteboard.general.writeObjects([image])
         #endif
-        mention("Image Copied")
+        say("Image Copied")
       }
     }
   }

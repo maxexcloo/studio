@@ -67,6 +67,7 @@ private struct ThreadView: View {
           .padding(.horizontal, 12)
           .padding(.bottom, 8)
           .frame(maxWidth: .infinity)
+          .onFoot()
       }
       // Dropped anywhere on the chat: files, and pictures from Studio itself or another app.
       .dropDestination(for: ChatDrop.self) { dropped, _ in
@@ -80,7 +81,7 @@ private struct ThreadView: View {
       .environment(\.chatThread, thread)
       .background { NameReader(thread: thread) }
       .background {
-        Button("Copy Last Reply") { thread.lastReply.map(Clipboard.copy) }.keyboardShortcut("c", modifiers: [.command, .shift]).hidden()
+        Button("Copy Last Reply") { if let reply = thread.lastReply { session.copy("Reply", reply) } }.keyboardShortcut("c", modifiers: [.command, .shift]).hidden()
       }
       .task {
         await thread.load()
@@ -255,11 +256,11 @@ private struct ThreadBar: ViewModifier {
               Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.modifier(LockedWith(thread: thread)).help("Rename")
             }
             if !thread.results.isEmpty { ChatGalleryButton(chat: chat, results: thread.results.count) }
-            if beside { Menu("Share", systemImage: "square.and.arrow.up") { ChatSharing(chat: chat) } }
+            if beside { Menu(.share) { ChatSharing(chat: chat) } }
             Menu("Chat Actions", systemImage: "ellipsis") { ThreadMenu(thread: thread, beside: beside) }
           }
           if !beside, !thread.isNew {
-            Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
+            Button(.newChat) { open?(.newChat(ChatStart())) }
               .keyboardShortcut("o", modifiers: [.command, .shift])
           }
         }
@@ -270,15 +271,15 @@ private struct ThreadBar: ViewModifier {
 
 extension ThreadBar {
   private var rows: [MenuGroup] {
-    var groups = [MenuGroup(rows: [.button("New Chat", "square.and.pencil") { open?(.newChat(ChatStart())) }])]
+    var groups = [MenuGroup(rows: [.button(.newChat) { open?(.newChat(ChatStart())) }])]
     guard let chat = thread.conversation else { return groups }
     let pinned = chat.pinned == true
     var organising: [MenuRow] = [
       .button(pinned ? "Unpin" : "Pin", pinned ? "pin.slash" : "pin") { store.change(chat, ChatConversationEditInput(pinned: !pinned)) { $0.pinned = !pinned } }
     ]
-    if !thread.locked { organising.append(.button("Rename…", "pencil") { store.asking = .rename(chat) }) }
+    if !thread.locked { organising.append(.button(.rename) { store.asking = .rename(chat) }) }
     groups.append(MenuGroup(rows: organising))
-    if !thread.locked { groups.append(MenuGroup(rows: [.button("Delete…", "trash", destructive: true) { store.asking = .delete(chat) }])) }
+    if !thread.locked { groups.append(MenuGroup(rows: [.button(.delete) { store.asking = .delete(chat) }])) }
     return groups
   }
 }

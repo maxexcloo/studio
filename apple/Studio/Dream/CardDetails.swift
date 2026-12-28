@@ -19,7 +19,7 @@ struct CardDetails: View {
         Section {
           Button("Open", systemImage: "arrow.up.right") { open(item) }
           if original == nil { asks(item) }
-          Button("Report…", systemImage: "flag") { router.sheet = .report(item.id) }
+          Button(.report, "Report…") { router.sheet = .report(item.id) }
         }
       }
     } else {
@@ -133,13 +133,13 @@ private struct Once: View {
     AsyncButton {
       if await session.perform(action) {
         finished.insert(item)
-        session.mention(says)
+        session.say(says)
       }
     } label: {
       Label(title, systemImage: done ? "checkmark" : systemImage)
     }
     .disabled(done)
-    .sensoryFeedback(.success, trigger: finished)
+    .sensoryFeedback(.finished, trigger: finished)
   }
 }
 

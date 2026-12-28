@@ -3,16 +3,6 @@ import Observation
 import StudioKit
 import SwiftUI
 
-/// What Browse says happened, with a way back or on.
-struct Notice: Identifiable, Equatable {
-  let id = UUID()
-  let text: String
-  var working = false
-  var action: (title: String, run: () -> Void)?
-
-  static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-}
-
 /// Everything Browse keeps for an account: its listings as they were left, and what it liked, hid and followed.
 @Observable
 final class BrowseStore {
@@ -20,7 +10,6 @@ final class BrowseStore {
   @ObservationIgnored private(set) lazy var civitai = CivitaiStore(browse: self)
   @ObservationIgnored private(set) lazy var reddit = RedditStore(browse: self)
 
-  var notice: Notice?
   var sheet: BrowseSheet?
   var naming: NameRequest?
   var confirming: Confirmation?
@@ -159,13 +148,13 @@ final class BrowseStore {
       try await work()
     } catch is CancellationError {
     } catch {
-      notice = Notice(text: error.localizedDescription)
+      session.say(error.localizedDescription, .failed)
     }
   }
 
   func importOne(_ find: Find, _ index: Int = 0) async {
     await working(on: find) {
-      notice = Notice(text: "Importing…", working: true)
+      session.say("Importing…", .working)
       done("1", [try await take(find, index)])
     }
   }
@@ -177,7 +166,7 @@ final class BrowseStore {
     let total = things.count
     var items: [Int: StoreMedia] = [:]
     var failed: [Int] = []
-    notice = Notice(text: "Importing \(Self.count(total, noun))…", working: true)
+    session.say("Importing \(Self.count(total, noun))…", .working)
     await withTaskGroup(of: (Int, StoreMedia?).self) { group in
       var left = things.indices.makeIterator()
       func start() {
@@ -188,14 +177,14 @@ final class BrowseStore {
       for await (index, item) in group {
         if let item { items[index] = item } else { failed.append(index) }
         let finished = items.count + failed.count
-        if finished < total { notice = Notice(text: "Imported \(finished) of \(Self.count(total, noun))…", working: true) }
+        if finished < total { session.say("Imported \(finished) of \(Self.count(total, noun))…", .working) }
         start()
       }
     }
     if failed.isEmpty {
       done("\(total)", items.sorted { $0.key < $1.key }.map(\.value), run: things.first?.find.title)
     } else {
-      notice = Notice(text: "\(Self.count(failed.count, noun)) didn't import. Try again.")
+      session.say("\(Self.count(failed.count, noun)) didn't import. Try again.", .failed)
     }
     return failed.sorted().map { things[$0] }
   }
@@ -220,11 +209,9 @@ final class BrowseStore {
     let videos = items.allSatisfy { $0.kind == "video" }
     // A model's samples may come from several posts, and so runs.
     let together = items.count > 1 && last.setId != nil && items.allSatisfy { $0.setId == last.setId }
-    notice = Notice(
-      text: "Imported \(what) to \(videos ? "Videos" : "Images")",
-      action: together
-        ? ("Show Run", { self.showRun(last, named: run ?? "Run") })
-        : ("View", { self.session.router.open(.item(ItemRoute(id: last.id, ids: items.map(\.id)))) }))
+    session.say("Imported \(what) to \(videos ? "Videos" : "Images")", .finished, action: together ? "Show Run" : "View") { [self] in
+      if together { showRun(last, named: run ?? "Run") } else { session.router.open(.item(ItemRoute(id: last.id, ids: items.map(\.id)))) }
+    }
   }
 
   func showRun(_ item: StoreMedia, named name: String) {
@@ -249,16 +236,15 @@ final class BrowseStore {
 
   /// Adds finds to a project, each picture imported and LoRA installed as it is added.
   func add(_ finds: [Find], to project: DreamProject) async {
-    notice = Notice(text: "Adding…", working: true)
+    session.say("Adding…", .working)
     do {
       for find in finds {
         let source = try await source(find, installs: !project.tryOff)
         try await _ = session.send(API.postDreamProjectsSources(id: project.id, body: source))
       }
-      notice = Notice(
-        text: "Added to \(project.name)", action: ("Open", { self.session.router.leave(for: .dreamProject(project.id)) }))
+      session.say("Added to \(project.name)", action: "Open") { [self] in session.router.leave(for: .dreamProject(project.id)) }
     } catch {
-      notice = Notice(text: error.localizedDescription)
+      session.say(error.localizedDescription, .failed)
     }
   }
 
@@ -348,8 +334,7 @@ final class HideStore {
       }
       guard saved else { return set(before) }
       if !quiet {
-        browse.notice = Notice(
-          text: "Hid \(things.count == 1 ? things[0].name : BrowseStore.count(things.count, "item"))", action: ("Undo", { self.show(things) }))
+        browse.session.say("Hid \(things.count == 1 ? things[0].name : BrowseStore.count(things.count, "item"))", undoes: "Hide") { self.show(things) }
       }
     }
   }

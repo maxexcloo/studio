@@ -31,7 +31,7 @@ struct McpSettings: View {
       Section {
         VStack(alignment: .leading, spacing: 8) {
           Text(endpoint).font(.callout.monospaced()).textSelection(.enabled)
-          RowActions { Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(endpoint) } }
+          RowActions { Button(.copy) { session.copy("Address", endpoint) } }
         }
         .padding(.vertical, 4)
       } header: {
@@ -99,7 +99,7 @@ struct McpSettings: View {
       }
     }
     Button("Rotate…", systemImage: "arrow.clockwise") { rotating = token }
-    Button("Revoke…", systemImage: "trash", role: .destructive) { revoking = token }
+    Button("Revoke", systemImage: "trash", role: .destructive) { revoking = token }
   }
 
   private func issue(_ label: String) {
@@ -123,6 +123,7 @@ struct McpSettings: View {
 
 /// A token's secret, hidden until revealed.
 private struct TokenSecret: View {
+  @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let label: String
   let token: String
@@ -139,7 +140,7 @@ private struct TokenSecret: View {
             .privacySensitive()
             .accessibilityLabel(shown ? token : "Hidden Token")
           Button(shown ? "Hide" : "Show", systemImage: shown ? "eye.slash" : "eye") { shown.toggle() }
-          Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(token) }
+          Button(.copy) { session.copy("Token", token) }
         }
       }
       .formStyle(.grouped)

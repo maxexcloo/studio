@@ -319,7 +319,7 @@ struct GalleryView: View {
               .pickerStyle(.inline)
               if let open = collections.first(where: { $0.id == query.view.collection }) {
                 Button("Rename “\(open.name)”…", systemImage: "pencil") { ask(.collection(open), suggesting: open.name) }
-                Button("Delete “\(open.name)”…", systemImage: "trash", role: .destructive) { discarding = .collection(open) }
+                Button("Delete “\(open.name)”", systemImage: "trash", role: .destructive) { discarding = .collection(open) }
               }
             } label: {
               Label(query.view.collection == nil ? "Collections" : query.view.title, systemImage: "folder")
@@ -330,9 +330,9 @@ struct GalleryView: View {
           Divider().frame(height: 20)
           ImportMenu()
           if router.folded { Button("Library", systemImage: Place.library.symbol) { router.open(.library) } }
-          Button("Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.iterate) }
+          Button(.iterate) { router.open(.iterate) }
           if session.offers(.comparisons) {
-            Button("Compare", systemImage: "rectangle.split.2x1") { router.open(.comparisons) }
+            Button(.compare) { router.open(.comparisons) }
           }
           if session.offers(.storyboards) {
             Button("Storyboards", systemImage: "rectangle.3.group") { router.open(.storyboards) }
@@ -394,7 +394,7 @@ struct GalleryView: View {
           }
           if let open {
             Button("Rename “\(open.name)”…", systemImage: "pencil") { ask(.view(open), suggesting: open.name) }
-            Button("Delete “\(open.name)”…", systemImage: "trash", role: .destructive) { discarding = .view(open) }
+            Button("Delete “\(open.name)”", systemImage: "trash", role: .destructive) { discarding = .view(open) }
           }
         }
       } label: {

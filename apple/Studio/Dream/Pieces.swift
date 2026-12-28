@@ -86,7 +86,7 @@ struct ThumbStrip: View {
       LazyHStack(spacing: 8) {
         ForEach(ids, id: \.self) { id in
           Button { router.open(.item(ItemRoute(id: id, ids: ids))) } label: {
-            MediaImage(id: id, size: CGSize(width: side, height: side)).clipShape(.rect(cornerRadius: 8))
+            MediaImage(id: id, size: CGSize(width: side, height: side)).clipShape(.thumbnail)
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Open Item")
@@ -115,58 +115,8 @@ struct Preview<Item, ID: Hashable, Row: View>: View {
 }
 
 extension View {
-  /// Room for a finger around a small symbol or word, without making its row taller.
-  @ViewBuilder func tappable() -> some View {
-    #if os(iOS)
-      frame(minWidth: 44, minHeight: 44).contentShape(.rect).padding(.vertical, -8)
-    #else
-      frame(minWidth: 28, minHeight: 24).contentShape(.rect)
-    #endif
-  }
-
-  /// Says what was just done, with its Undo, for a few seconds over the screen's foot.
-  func notices(_ dream: Dream) -> some View { modifier(Notices(dream: dream)) }
-
   /// Asks for a line or two of text.
   func asks(_ ask: Binding<TextAsk?>) -> some View { modifier(Asking(ask: ask)) }
-}
-
-private struct Notices: ViewModifier {
-  @Environment(\.dynamicTypeSize) private var type
-  @Environment(\.accessibilityReduceMotion) private var calm
-  @Environment(\.accessibilityVoiceOverEnabled) private var spoken
-  let dream: Dream
-
-  func body(content: Content) -> some View {
-    content
-      .safeAreaInset(edge: .bottom) {
-        if let notice = dream.notice {
-          HStack(spacing: 16) {
-            Text(notice.text).font(.subheadline).padding(.vertical, 12).lineLimit(type.isAccessibilitySize ? 4 : 2)
-            if let run = notice.run {
-              Button {
-                dream.notice = nil
-                run()
-              } label: {
-                Text(notice.action).tappable()
-              }
-              .font(.subheadline.bold())
-            }
-          }
-          .padding(.horizontal, 16)
-          .glassEffect(.regular.interactive(), in: .capsule)
-          .padding()
-          .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-          .task(id: notice.id) {
-            AccessibilityNotification.Announcement(notice.text).post()
-            guard (try? await Task.sleep(for: .seconds(spoken ? 30 : 7))) != nil, dream.notice?.id == notice.id else { return }
-            dream.notice = nil
-          }
-        }
-      }
-      .animation(.snappy, value: dream.notice?.id)
-      .onDisappear { dream.notice = nil }
-  }
 }
 
 /// A question answered in a line or two.

@@ -333,7 +333,7 @@ struct CivitaiScreen: View {
           await civitai.rename(list, to: $0)
         }
       }
-      Button("Delete Collection…", systemImage: "trash", role: .destructive) {
+      Button("Delete Collection", systemImage: "trash", role: .destructive) {
         browse.confirming = Confirmation(
           title: "Delete Collection", message: "“\(list.name)” is deleted; what is in it stays liked.", action: "Delete"
         ) { if await civitai.delete(list) { go(CivitaiQuery().only(query.tab) { $0.source = .liked(collection: nil) }) } }
@@ -345,7 +345,7 @@ struct CivitaiScreen: View {
           await civitai.save(search: search.path, named: $0, id: search.id)
         }
       }
-      Button("Delete Search…", systemImage: "trash", role: .destructive) {
+      Button("Delete Search", systemImage: "trash", role: .destructive) {
         browse.confirming = Confirmation(
           title: "Delete Search", message: "“\(search.name)” is deleted; the listing stays as it is.", action: "Delete"
         ) { await civitai.delete(search) }

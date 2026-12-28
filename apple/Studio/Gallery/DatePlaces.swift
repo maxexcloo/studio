@@ -53,7 +53,7 @@ struct DatePlaces: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { dismiss() } } }
+      .toolbar { CloseButton() }
       .task { await load() }
     }
     .drawer()

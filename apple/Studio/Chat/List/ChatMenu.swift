@@ -17,7 +17,7 @@ struct ChatMenu: View {
       if !store.projects.isEmpty { Section { ChatProject(chat: chat.id).pickerStyle(.menu) } }
       Section {
         PinButton(chat: chat)
-        Button("Rename…", systemImage: "pencil") { store.asking = .rename(chat) }.disabled(running)
+        Button(.rename, "Rename…") { store.asking = .rename(chat) }.disabled(running)
       }
       Section { ChatSharing(chat: chat) }
     }
@@ -25,7 +25,7 @@ struct ChatMenu: View {
       ChatGalleryButton(chat: chat, reviews: true)
       ChatGalleryButton(chat: chat)
     }
-    Section { Button("Delete", systemImage: "trash", role: .destructive) { store.asking = .delete(chat) }.disabled(running) }
+    Section { Button(.delete) { store.asking = .delete(chat) }.disabled(running) }
   }
 
 }
@@ -85,7 +85,7 @@ struct ChatSharing: View {
 
   var body: some View {
     Button("Copy Chat Link", systemImage: "link") {
-      Clipboard.copy(session.account.client.server.url.appending(path: "chat/\(chat.id)").absoluteString)
+      session.copy("Link", session.account.client.server.url.appending(path: "chat/\(chat.id)").absoluteString)
     }
     ShareLink(item: ChatExport(chat: chat, session: session, store: store), preview: SharePreview(chat.title)) {
       Label("Export as Markdown", systemImage: "square.and.arrow.up")
@@ -100,7 +100,7 @@ struct ChatSharing: View {
       Button("Share…", systemImage: "globe") { store.asking = .share(chat) }.disabled(unsaid)
     } else {
       if let url = store.publicAddress(chat.id) {
-        Button("Copy Public Link", systemImage: "globe") { Clipboard.copy(url.absoluteString) }
+        Button("Copy Public Link", systemImage: "globe") { session.copy("Link", url.absoluteString) }
       }
       Button("Update Link", systemImage: "arrow.clockwise") { Task { _ = await store.share(chat.id) } }.disabled(unsaid)
       Button("Revoke Link", systemImage: "network.slash", role: .destructive) { Task { await store.revoke(chat.id) } }
@@ -115,6 +115,7 @@ enum ChatQuestion: Equatable {
 
 /// Asks what a chat's menu needs, once for wherever the menu was.
 struct ChatQuestions: ViewModifier {
+  @Environment(Session.self) private var session
   @Bindable var store: ChatStore
   @State private var title = ""
 
@@ -133,7 +134,7 @@ struct ChatQuestions: ViewModifier {
       .alert("Share Chat", isPresented: shown { if case .share = $0 { true } else { false } }, presenting: store.asking) { question in
         if case .share(let chat) = question {
           Button("Cancel", role: .cancel) {}
-          Button("Share & Copy Link") { Task { if let url = await store.share(chat.id) { Clipboard.copy(url.absoluteString) } } }
+          Button("Share & Copy Link") { Task { if let url = await store.share(chat.id) { session.copy("Link", url.absoluteString) } } }
         }
       } message: { _ in
         Text(

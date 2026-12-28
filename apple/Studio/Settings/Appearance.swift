@@ -82,7 +82,7 @@ struct AppearanceSettings: View {
       }
     }
     .formStyle(.grouped)
-    .sensoryFeedback(.selection, trigger: appearance?.accent)
+    .sensoryFeedback(.toggled, trigger: appearance?.accent)
     .navigationTitle("Appearance")
   }
 

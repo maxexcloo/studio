@@ -52,7 +52,7 @@ struct CallFold<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { withMotion { open.toggle() } } label: {
         HStack(spacing: 7) {
           mark.frame(width: 16)
           Text(title).layoutPriority(1)
@@ -298,7 +298,7 @@ private struct MadeCard: View {
         }
         Spacer(minLength: 0)
         if made.count > 1 {
-          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { show(made) }
+          Button(.showInGallery) { show(made) }
             .labelStyle(.iconOnly).buttonStyle(MessageButton())
         }
         reruns
@@ -322,7 +322,7 @@ private struct MadeCard: View {
       ResultActions(id: target, all: all) { more }
       if detailed {
         Unfolded(text: { call.arguments.pretty }) { Text(call.arguments.pretty).font(.caption.monospaced()).textSelection(.enabled) }
-          .padding(8).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+          .padding(8).background(.quaternary.opacity(0.5), in: .thumbnail)
       }
     }
     .callCard()
@@ -336,7 +336,7 @@ private struct MadeCard: View {
   @ViewBuilder private var reruns: some View {
     if call.reruns, call.inputs != nil {
       HStack(spacing: 0) {
-        Button("Run Again", systemImage: "shuffle") { Task { await run() } }
+        Button(.runAgain) { Task { await run() } }
         Button("Edit & Run", systemImage: "slider.horizontal.2.square") { editing = true }
       }
       .labelStyle(.iconOnly).buttonStyle(MessageButton())
@@ -462,7 +462,7 @@ extension View {
   fileprivate func callCard() -> some View {
     padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.background.secondary, in: .rect(cornerRadius: 14))
+      .background(.background.secondary, in: .card)
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.separator.opacity(0.6), lineWidth: 0.5) }
   }
 }

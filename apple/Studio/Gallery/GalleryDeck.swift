@@ -150,14 +150,14 @@ final class GalleryDeck {
           API.postMediaBulk(body: HttpapiBulkFormInput(action: "viewed", except: kept.map { [$0] }, query: asked)))
         let marked = Set(results.filter { $0.error == nil }.map(\.id))
         guard !marked.isEmpty else {
-          session.mention("No Items Matched")
+          session.say("No Items Matched")
           return
         }
         let taken = items.filter { marked.contains($0.id) }
         items.removeAll { marked.contains($0.id) }
         left = left.map { max(0, $0 - marked.count) }
         if narrow { done.append(.rest(taken, ids: Array(marked))) }
-        session.mention(marked.count == 1 ? "Marked 1 Item Viewed" : "Marked \(marked.count) Items Viewed")
+        session.say(marked.count == 1 ? "Marked 1 Item Viewed" : "Marked \(marked.count) Items Viewed")
         reachEnd()
       }
       marking = false

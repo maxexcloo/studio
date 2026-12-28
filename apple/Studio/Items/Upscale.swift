@@ -156,7 +156,7 @@ struct UpscaleMenu: View {
     #if os(macOS)
       MenuButton(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right") { session.upscaleMenu(for: item, versions: versions) }
     #else
-      Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
+      Menu(.upscale) {
         MenuGroups(groups: session.upscaleMenu(for: item, versions: versions))
       }
     #endif

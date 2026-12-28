@@ -145,7 +145,7 @@ private struct FacetView: View {
     .drawerGround()
     .navigationTitle(title)
     .searchable(text: $search)
-    .overlay { if shown.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+    .overlay { if shown.isEmpty, !search.isEmpty { NoResults(search: search) } }
     .task(id: search) {
       guard let more, !search.isEmpty else { return found = nil }
       guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }

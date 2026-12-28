@@ -22,10 +22,9 @@ struct DeckBar: View {
 
   var body: some View {
     // As the hand moves: Dislike to the left, Like in the middle, Accept to the right.
-    BarRow {
-      StatusButton(dream: session.dream, open: status).buttonStyle(BarButton())
-      Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-        .buttonStyle(BarButton())
+    ActionBar(spread: true) {
+      StatusButton(dream: session.dream, open: status)
+      Button(.undo, perform: undo)
         .disabled(!session.dream.deck.canUndo)
         .help("Undo (Z)")
       dislike
@@ -42,6 +41,7 @@ struct DeckBar: View {
         .help("Accept (A)")
       make
     }
+    .padding(.horizontal, 16)
     #if os(iOS)
       // With Create beside a narrow deck, Activity floats over the corner.
       .padding(.trailing, router.creating ? 72 : 0)
@@ -63,7 +63,7 @@ struct DeckBar: View {
         }
       }
       Section {
-        Button("Report…", systemImage: "flag") { if let item { router.sheet = .report(item.id) } }
+        Button(.report, "Report…") { if let item { router.sheet = .report(item.id) } }
       }
     } label: {
       Label("Dislike", systemImage: original?.disliked == true ? "hand.thumbsdown.fill" : "hand.thumbsdown")
@@ -84,8 +84,8 @@ struct DeckBar: View {
       if let item {
         Section {
           Button(item.kind == "video" ? "Extend" : "Animate", systemImage: "film") { create(.animate(item.id)) }
-          Button("Edit", systemImage: "paintbrush") { create(.edit(item.id)) }
-          Button("Recreate", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
+          Button(.edit) { create(.edit(item.id)) }
+          Button(.recreate) { create(.recreate(item.id)) }
           if session.canUpscale(item) { ItemActionButton(action: .upscale, item: item) }
         }
         if let entry, original == nil {
@@ -101,14 +101,13 @@ struct DeckBar: View {
             }
             .disabled(held)
           }
-          Button("Report…", systemImage: "flag") { router.sheet = .report(item.id) }
+          Button(.report, "Report…") { router.sheet = .report(item.id) }
         }
       }
     }
     .menuOrder(.fixed)
     .menuIndicator(.hidden)
-    .buttonStyle(BarButton())
-    .disabled(item == nil)
+        .disabled(item == nil)
     .help("Make Something of It")
   }
 }
@@ -182,64 +181,6 @@ struct PillButton: ButtonStyle {
   }
 }
 
-/// Buttons as wide as each other in one glass bar, across a phone and clear of Create in an iPad's corner.
-struct BarRow<Buttons: View>: View {
-  #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    private var widest: Double { sizeClass == .compact ? 440 : 312 }
-  #else
-    private let widest = 360.0
-  #endif
-  @ViewBuilder let buttons: Buttons
-
-  var body: some View {
-    HStack(spacing: 0) { buttons }
-      .padding(.horizontal, 4)
-      .frame(maxWidth: widest)
-      .glassEffect(.regular.interactive(), in: .capsule)
-      .padding(.horizontal, 16)
-  }
-}
-
-/// A button of a glass bar, its name under its symbol, which lights as a card is pulled toward its verdict.
-struct BarButton: ButtonStyle {
-  @Environment(\.isEnabled) private var enabled
-  var light: Verdict?
-  var motion: StackMotion?
-  var color = Color.primary
-  var on = false
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .labelStyle(Stacked())
-      .foregroundStyle(on ? AnyShapeStyle(color) : AnyShapeStyle(.primary))
-      .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.5 : 1)
-      .frame(maxWidth: .infinity).frame(height: 56)
-      .background { if let light, let motion { PullLight(motion: motion, verdict: light, color: color).padding(.vertical, 4) } }
-      .contentShape(.rect)
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-  }
-
-  private struct Stacked: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      VStack(spacing: 4) {
-        configuration.icon.font(.title3.weight(.medium)).frame(height: 24)
-        configuration.title.font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-      }
-    }
-  }
-}
-
-private struct PullLight: View {
-  let motion: StackMotion
-  let verdict: Verdict
-  let color: Color
-
-  var body: some View {
-    Capsule().fill(color).opacity(motion.pull.map { $0.verdict == verdict ? $0.share * 0.7 : 0 } ?? 0)
-  }
-}
-
 /// Dream's kinds, order, filters and settings. Everything else it holds is under Status.
 struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
@@ -262,7 +203,7 @@ struct DeckToolbar: ToolbarContent {
     }
     ToolbarItemGroup(placement: .primaryAction) {
       // One button, as an iPad's bar has room for no more beside its tabs.
-      Button("Sort & Filter", systemImage: "line.3.horizontal.decrease") { over = .filters }
+      Button(.sortFilter) { over = .filters }
         .badge(dream.deck.view.filtered)
     }
   }

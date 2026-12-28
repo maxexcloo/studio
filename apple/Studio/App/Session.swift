@@ -37,28 +37,12 @@ final class Session {
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
-  /// What the person's last action began, shown for a moment over any screen.
-  var notice: String? {
-    didSet {
-      noticed += 1
-      (undo, leads) = (nil, true)
-      let lapsed = lapsed
-      self.lapsed = nil
-      lapsed?()
-    }
-  }
-  /// Takes back the last action, offered with its notice.
-  private(set) var undo: (() -> Void)?
-  /// What waits until the last action can no longer be taken back.
-  @ObservationIgnored private var lapsed: (() -> Void)?
-  /// Whether the notice is of something Activity shows, and so opens it.
-  private(set) var leads = true
+  /// What was last said over any screen. One that could be taken back no longer can once another takes its place.
+  private(set) var notice: Notice? { didSet { if oldValue?.id != notice?.id { oldValue?.lapsed?() } } }
   /// The item last brought in from outside Studio, which the gallery in front turns to.
   var brought: StoreMedia?
   /// The files being imported, and those that failed until they are cleared.
   var uploads: [Upload] = []
-  /// Counts notices, as the same words can come twice.
-  private(set) var noticed = 0
 
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]
@@ -139,25 +123,46 @@ final class Session {
     }
   }
 
-  /// Says what was just done, with Undo beside it. What `lapsed` does waits until Undo has gone.
-  func say(_ notice: String, undo: @escaping () -> Void, lapsed: (() -> Void)? = nil) {
-    self.notice = notice
-    self.undo = undo
-    self.lapsed = lapsed
+  /// Says what was done, with at most one way on from it.
+  func say(_ text: String, _ kind: Notice.Kind = .done, action: String = "", run: (() -> Void)? = nil) {
+    notice = Notice(text: text, kind: kind, action: run.map { (action, $0) })
   }
 
-  /// Says something Activity has no more about.
-  func mention(_ notice: String) {
-    self.notice = notice
-    leads = false
+  /// Says what was done with Undo beside it, which Edit's Undo names too.
+  func say(_ text: String, undoes: String, undo: @escaping () -> Void) {
+    notice = Notice(text: text, action: ("Undo", undo), undoes: undoes)
   }
 
-  func takeBack() {
-    let undo = undo
-    lapsed = nil
-    notice = nil
-    undo?()
+  /// Hides something at once but does the work only once Undo has gone. Should the app close first, nothing has been lost.
+  func hold(_ text: String, undoes: String, undo: @escaping () -> Void, then work: @escaping () -> Void) {
+    notice = Notice(text: text, action: ("Undo", undo), undoes: undoes, lapsed: work)
   }
+
+  /// Says work was sent to Studio, which Activity has more about.
+  func began(_ text: String) { say(text, action: "View") { [self] in router.sheet = .activity } }
+
+  /// Copies words, saying what they were.
+  func copy(_ thing: String, _ text: String) {
+    #if os(iOS)
+      UIPasteboard.general.string = text
+    #else
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+    #endif
+    say("\(thing) Copied")
+  }
+
+  /// Does what a notice offers, which leaves nothing to lapse.
+  func act(on notice: Notice) {
+    if self.notice?.id == notice.id {
+      self.notice?.lapsed = nil
+      self.notice = nil
+    }
+    notice.action?.run()
+  }
+
+  /// Takes a notice away, unless another has its place already.
+  func quiet(_ notice: Notice) { if self.notice?.id == notice.id { self.notice = nil } }
 
   /// Takes the router of the window that came to the front.
   func front(_ router: Router) { if self.router !== router { self.router = router } }
@@ -166,7 +171,7 @@ final class Session {
   @discardableResult
   func submit(_ job: HttpapiJobFormInput, saying notice: String) async -> StoreJob? {
     var queued: StoreJob?
-    if await perform({ queued = try await send(API.postJobs(body: job)) }) { self.notice = notice }
+    if await perform({ queued = try await send(API.postJobs(body: job)) }) { began(notice) }
     return queued
   }
 

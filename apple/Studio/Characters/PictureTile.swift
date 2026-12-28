@@ -95,7 +95,7 @@ struct PictureActions: View {
       .menuIndicator(.hidden)
       .accessibilityLabel("Upload \(role.title)")
       if let role, let before = maker.making?.before[role] {
-        Button("Undo", systemImage: "arrow.uturn.backward") { withAnimation { maker.making?.place(role, before) } }
+        Button(.undo) { withAnimation { maker.making?.place(role, before) } }
           .accessibilityLabel("Undo \(role.title)")
       }
       if let picture {

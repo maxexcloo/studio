@@ -315,7 +315,7 @@ final class BrowseTests: XCTestCase {
   func testSavedSearch() {
     open("Civitai")
     let name = "Saved \(Int(Date.now.timeIntervalSince1970))"
-    for _ in 0..<5 where offers("Delete Search…") { deleteSearch() }
+    for _ in 0..<5 where offers("Delete Search") { deleteSearch() }
     place("Saved Searches", "Save Search…")
     let field = app.alerts.textFields.firstMatch
     field.tap()
@@ -341,7 +341,7 @@ final class BrowseTests: XCTestCase {
   }
 
   private func deleteSearch() {
-    place("Delete Search…")
+    place("Delete Search")
     pause()
     keep("search-deleting")
     app.buttons["Delete"].firstMatch.tap()
@@ -478,7 +478,7 @@ final class BrowseTests: XCTestCase {
     closeDetails()
     back()
     pause()
-    place("Delete Collection…")
+    place("Delete Collection")
     pause()
     app.buttons["Delete"].firstMatch.tap()
     pause()
@@ -689,7 +689,7 @@ final class BrowseTests: XCTestCase {
   }
 
   private func closeDetails() {
-    app.buttons[UIDevice.current.userInterfaceIdiom == .phone ? "Done" : "Details"].firstMatch.tap()
+    app.buttons[UIDevice.current.userInterfaceIdiom == .phone ? "Close" : "Details"].firstMatch.tap()
     pause()
   }
 

@@ -18,7 +18,7 @@ struct JoinClips: View {
       List {
         ForEach(clips, id: \.id) { clip in
           HStack(spacing: 12) {
-            MediaImage(id: clip.shown.id, hash: clip.thumbhash, size: CGSize(width: 64, height: 44)).clipShape(.rect(cornerRadius: 8))
+            MediaImage(id: clip.shown.id, hash: clip.thumbhash, size: CGSize(width: 64, height: 44)).clipShape(.thumbnail)
             VStack(alignment: .leading, spacing: 2) {
               Text(clip.label).lineLimit(1)
               Text(Duration.seconds(clip.duration).formatted(.time(pattern: .minuteSecond))).font(.footnote).foregroundStyle(.secondary)
@@ -61,7 +61,7 @@ struct JoinClips: View {
     Task {
       let done = await session.perform {
         _ = try await session.send(API.postMediaJoin(body: HttpapiJoinFormInput(ids: clips.map(\.id))))
-        session.notice = "Joining \(clips.count) Clips"
+        session.began("Joining \(clips.count) Clips")
       }
       joining = false
       if done { dismiss() }

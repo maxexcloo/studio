@@ -29,9 +29,9 @@ struct PostView: View {
               Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
             .accessibilityAddTraits(liked ? .isSelected : [])
                 .tint(liked ? .green : nil)
-              Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
+              Button(.dislike) { browse.toggleHidden([find]) }
               FindKeeping(find: find)
-              Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }
+              Menu(.more) { FindMenu(find: find) }
             }
           }
       } else if let failure {

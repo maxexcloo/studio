@@ -18,7 +18,7 @@ struct ChangeView: View {
       } else {
         ProgressView()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { dismiss() } } }
+          .toolbar { CloseButton() }
       }
     }
     .task {
@@ -80,6 +80,7 @@ private struct ChangeForm: View {
         .controlSize(.large)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .onFoot()
       }
     }
     #if os(iOS)
@@ -87,7 +88,7 @@ private struct ChangeForm: View {
     #endif
     .navigationTitle(changing.alone ? changing.mode.title(for: changing.kind) : "\(changing.items.count) Items")
     .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { dismiss() } }
+      CloseButton()
       if changing.modes.count > 1 {
         ToolbarItem(placement: .principal) {
           Picker("Change", selection: $changing.mode) {
@@ -303,7 +304,7 @@ private struct SaveRecipeButton: View {
         Task {
           await session.perform {
             try await session.keepRecipe(item.settings, named: name, kind: item.kind, model: item.model)
-            session.mention("Recipe Saved")
+            session.say("Recipe Saved")
           }
         }
       }

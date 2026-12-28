@@ -224,7 +224,7 @@ final class DreamTests: XCTestCase {
     guard ProcessInfo.processInfo.environment["DELETING"] != nil else { throw XCTSkip("It uses the fixture up") }
     open()
     pill("Discards")
-    app.buttons["Delete All…"].firstMatch.tap()
+    app.buttons["Delete All"].firstMatch.tap()
     pause()
     keep("delete-discards")
     let unseen = app.switches.firstMatch
@@ -295,11 +295,13 @@ final class DreamTests: XCTestCase {
     let brief = field("What Should Dream Explore?")
     XCTAssert(brief.waitForExistence(timeout: 5))
     pause(2)
-    // The fixture's text model writes no brief of its own.
-    if (brief.value as? String)?.contains("harbours at first light") != false {
-      brief.tap()
-      brief.typeText("Still water at dusk.")
-    }
+    // The fixture's text model writes no brief, so the form says so and asks for a name too.
+    let name = field("Name")
+    XCTAssert(name.waitForExistence(timeout: 10))
+    brief.tap()
+    brief.typeText("Still water at dusk.")
+    name.tap()
+    name.typeText("Dusk \(Int(Date.now.timeIntervalSince1970) % 10000)")
     keep("project-starting")
     form.buttons.element(boundBy: 1).tap()
     XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Added to '")).firstMatch.waitForExistence(timeout: 5))
@@ -354,7 +356,9 @@ final class DreamTests: XCTestCase {
   func testEditingTaste() {
     open()
     pill("Taste")
-    app.buttons["Add to Likes"].firstMatch.tap()
+    let likes = app.buttons["Add to Likes"].firstMatch
+    for _ in 0..<4 where !(likes.exists && likes.isHittable) { app.swipeUp(); pause() }
+    likes.tap()
     pause()
     app.buttons["Add Word…"].firstMatch.tap()
     pause()
@@ -531,11 +535,14 @@ final class DreamTests: XCTestCase {
     pause(2)
     XCTAssertFalse(app.staticTexts["Softer Light for Coastal Light"].exists)
     keep("suggestion-started")
+    app.buttons["Undo"].firstMatch.tap()
+    XCTAssert(night.waitForExistence(timeout: 5))
 
     app.buttons["New Project"].firstMatch.tap()
     pause()
     let name = "Quiet Streets \(Int(Date.now.timeIntervalSince1970) % 10000)"
-    if !field("Name").exists { app.switches["More Options"].firstMatch.tap(); pause() }
+    app.switches["More Options"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    pause()
     for (field, text) in [("What Should Dream Explore?", "Empty streets after rain."), ("Name", name)] {
       let box = self.field(field)
       box.tap()

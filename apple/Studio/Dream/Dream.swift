@@ -18,14 +18,6 @@ final class Dream {
     let kind: String
   }
 
-  /// Something done that can be taken back, or followed, for a few seconds.
-  struct Notice: Identifiable {
-    let id = UUID()
-    let text: String
-    var action = "Undo"
-    var run: (() -> Void)?
-  }
-
   @ObservationIgnored let state: Remote<DreamStateView>
   @ObservationIgnored let count: Remote<Count>
   @ObservationIgnored let morning: Remote<DreamMorning>
@@ -41,7 +33,6 @@ final class Dream {
   private(set) var projectChanges = 0
   /// Results seen among the discards, until they are accepted.
   var discarded: Set<Int> = []
-  var notice: Notice?
 
   @ObservationIgnored unowned let session: Session
   /// The last change sent, which the next waits for, as each sends the whole of what it changes.

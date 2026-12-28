@@ -64,7 +64,7 @@ private struct SaidView: View {
           if message.content?.isEmpty == false { CopyButton { message.content ?? "" } }
           Group {
             Button("Retry", systemImage: "arrow.clockwise") { Task { await thread?.regenerate(message: message.id) } }
-            Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
+            Button(.change) { thread?.editing = message.id }
           }
           .labelStyle(.iconOnly).buttonStyle(MessageButton()).modifier(Locks())
           Menu("Message Menu", systemImage: "ellipsis") { SaidMenu(message: message) }
@@ -101,24 +101,25 @@ struct SaidBubble: View {
 }
 
 private struct SaidMenu: View {
+  @Environment(Session.self) private var session
   @Environment(\.chatThread) private var thread
   @Environment(ThreadSheets.self) private var sheets
   let message: ChatMessage
 
   var body: some View {
     if let text = message.content, !text.isEmpty {
-      Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(text) }
+      Button(.copy) { session.copy("Message", text) }
       #if os(iOS)
         Button("Select Text…", systemImage: "text.cursor") { sheets.selecting = .init(text: text) }
       #endif
     }
     Section {
-      Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
+      Button(.change) { thread?.editing = message.id }
       Button("Retry", systemImage: "arrow.clockwise") { Task { await thread?.regenerate(message: message.id) } }
     }
     .modifier(Locks())
     ForkButton(message: message.id)
-    Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = message }.modifier(Locks()) }
+    Section { Button(.delete) { sheets.deleting = message }.modifier(Locks()) }
   }
 }
 
@@ -159,7 +160,7 @@ private struct MessageEditor: View {
   var body: some View {
     VStack(alignment: .trailing, spacing: 8) {
       TextField("Edit Message", text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...12).focused($focused)
-        .padding(12).background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 16))
+        .padding(12).background(.quaternary.opacity(0.6), in: .card)
       HStack {
         Button("Cancel", role: .cancel) { thread.editing = nil }.keyboardShortcut(.cancelAction)
         AsyncButton("Send") { if await thread.edit(message, to: words) { thread.editing = nil } }
@@ -274,7 +275,7 @@ struct ThoughtView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { withMotion { open.toggle() } } label: {
         HStack(spacing: 5) {
           Text(seconds.map { "Thought for \($0) s" } ?? "Thinking…")
           Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
@@ -355,7 +356,7 @@ private struct ReplyFooter: View {
           let kind = made.hasVideo ? .video : made.cover.flatMap { store.work.item($0).media }.flatMap { GalleryQuery.Kind(rawValue: $0.kind) } ?? .image
           let query = GalleryQuery(kind: kind, view: .run(id: made.id, name: thread?.title ?? "Chat"))
           if kind != .audio { Button("Review Run", systemImage: "rectangle.stack") { router.open(.review(query)) } }
-          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(query)) }
+          Button(.showInGallery) { router.open(.gallery(query)) }
         }
       }
       .labelStyle(.iconOnly).buttonStyle(MessageButton())
@@ -364,7 +365,7 @@ private struct ReplyFooter: View {
           Button("Select Text…", systemImage: "text.cursor") { sheets.selecting = .init(text: thread?.words(ofTurn: reply.message.turn) ?? "") }
         #endif
         Button("Regenerate With…", systemImage: "arrow.clockwise") { sheets.regenerating = reply.message }.modifier(Locks())
-        Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = reply.message }.modifier(Locks()) }
+        Section { Button(.delete) { sheets.deleting = reply.message }.modifier(Locks()) }
         // How fast the model wrote is fleet detail, for administrators only.
         if session.administrator, let stats = reply.message.stats { Section(stats.words) {} }
       }

@@ -80,7 +80,7 @@ struct CharacterWizard: View {
       }
       if let character = start.character {
         Section {
-          Button("Delete Character…", systemImage: "trash", role: .destructive) { deleting = true }
+          Button("Delete Character", systemImage: "trash", role: .destructive) { deleting = true }
             .confirmationDialog("Delete \(character.name)", isPresented: $deleting, titleVisibility: .visible) {
               Button("Delete", role: .destructive) { Task { await delete(character) } }
             } message: {

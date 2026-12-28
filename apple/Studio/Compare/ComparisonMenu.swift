@@ -39,9 +39,9 @@ struct ComparisonOrganising: View {
   let close: () -> Void
 
   var body: some View {
-    Button("Rename…", systemImage: "pencil", action: rename).help("Rename")
+    Button(.rename, "Rename…", perform: rename).help("Rename")
     if let results = model.gallery {
-      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(results)) }.help("Show in Gallery")
+      Button(.showInGallery) { router.open(.gallery(results)) }.help("Show in Gallery")
     }
     Button("Archive", systemImage: "archivebox") { Task { if await model.archive(true) { close() } } }.help("Archive")
   }

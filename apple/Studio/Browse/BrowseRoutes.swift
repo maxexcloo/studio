@@ -58,11 +58,11 @@ struct SitePicker: View {
 }
 
 extension View {
-  /// Shows what Browse says and asks over a screen of its.
+  /// Shows what Browse asks over a screen of its.
   func browseStage() -> some View { modifier(BrowseStage()) }
 }
 
-/// Browse's sheets, questions and notices, over whichever of its screens is on top.
+/// Browse's sheets and questions, over whichever of its screens is on top.
 private struct BrowseStage: ViewModifier {
   @Environment(Session.self) private var session
   @State private var showing = false
@@ -79,10 +79,6 @@ private struct BrowseStage: ViewModifier {
     content
       .onAppear { showing = true }
       .onDisappear { showing = false }
-      .overlay(alignment: .bottom) {
-        if showing, let notice = browse.notice { NoticeBar(notice: notice).padding(.bottom, 12) }
-      }
-      .animation(.snappy, value: browse.notice)
       .sheet(item: here($browse.sheet)) { sheet in
         BrowseSheetView(sheet: sheet)
           .environment(session)
@@ -115,42 +111,6 @@ private struct BrowseStage: ViewModifier {
     let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let same = request.taken.first { $0.caseInsensitiveCompare(wanted) == .orderedSame && $0 != request.initial }
     return same.map { "“\($0)” is already there." }
-  }
-}
-
-/// What happened, with a way back or on; it goes by itself once read.
-private struct NoticeBar: View {
-  @Environment(Session.self) private var session
-  @Environment(\.accessibilityVoiceOverEnabled) private var speaks
-  @Environment(\.accessibilityReduceMotion) private var calm
-  let notice: Notice
-
-  var body: some View {
-    HStack(spacing: 10) {
-      if notice.working { ProgressView().controlSize(.small) }
-      Text(notice.text).lineLimit(2)
-      if let action = notice.action {
-        Button(action.title) {
-          session.browse.notice = nil
-          action.run()
-        }
-        .fontWeight(.semibold)
-        .buttonStyle(.borderless)
-      }
-    }
-    .font(.subheadline)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
-    .glassEffect(.regular.interactive(), in: .capsule)
-    .padding(.horizontal, 16)
-    .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-    .gesture(DragGesture(minimumDistance: 10).onEnded { if $0.translation.height > 0 { session.browse.notice = nil } })
-    .accessibilityIdentifier("notice")
-    .task(id: notice.id) {
-      AccessibilityNotification.Announcement(notice.text).post()
-      guard !notice.working, (try? await Task.sleep(for: .seconds(speaks ? 10 : notice.action == nil ? 3 : 6))) != nil else { return }
-      if session.browse.notice?.id == notice.id { session.browse.notice = nil }
-    }
   }
 }
 
@@ -187,10 +147,10 @@ struct HiddenView: View {
       List(shown, id: \.hideable) { thing in
         HStack(spacing: 12) {
           if let thumbnail = thing.thumbnail, !thumbnail.isEmpty {
-            RemoteImage(address: thumbnail, size: CGSize(width: 44, height: 44)).clipShape(.rect(cornerRadius: 8))
+            RemoteImage(address: thumbnail, size: CGSize(width: 44, height: 44)).clipShape(.thumbnail)
           } else {
             Image(systemName: thing.kind == "subreddit" ? "number" : "person").frame(width: 44, height: 44)
-              .background(.quaternary, in: .rect(cornerRadius: 8))
+              .background(.quaternary, in: .thumbnail)
           }
           Text(thing.name).lineLimit(2)
           Spacer()
@@ -203,7 +163,7 @@ struct HiddenView: View {
         if hides.items.isEmpty {
           ContentUnavailableView("Nothing Hidden", systemImage: "eye")
         } else if shown.isEmpty {
-          ContentUnavailableView.search(text: search)
+          NoResults(search: search)
         }
       }
       .searchable(text: $search, prompt: "Search Hidden")
@@ -303,7 +263,7 @@ struct FindCharacterPicker: View {
   private func save(_ name: String, _ work: (Int) async throws -> Void) async {
     do {
       try await work(session.browse.take(find, index).id)
-      session.browse.notice = Notice(text: "Added to \(name)", action: ("Open", { session.router.open(.characters) }))
+      session.say("Added to \(name)", action: "Open") { [session] in session.router.open(.characters) }
       dismiss()
     } catch {
       failure = error.localizedDescription

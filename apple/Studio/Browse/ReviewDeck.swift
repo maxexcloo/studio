@@ -48,8 +48,8 @@ struct ReviewDeck: View {
     .inlineTitle()
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Undo", systemImage: "arrow.uturn.backward", action: undo).disabled(!deck.undoable)
-        if deck.deals { Menu("More", systemImage: "ellipsis") { DeckMenu(deck: deck) } }
+        Button(.undo, perform: undo).disabled(!deck.undoable)
+        if deck.deals { Menu(.more) { DeckMenu(deck: deck) } }
       }
     }
     #if os(iOS)
@@ -63,6 +63,7 @@ struct ReviewDeck: View {
           .environment(session.router)
       }
     }
+    .undoes("Verdict", last: deck.top?.id, when: deck.undoable, undo: undo)
     .task { await list.load() }
     .onAppear { deck.fill(from: list, browse) }
     .onChange(of: list.items.count) { deck.fill(from: list, browse) }
@@ -79,12 +80,12 @@ struct ReviewDeck: View {
   /// Acts on whichever card is on top as it is pressed, so a deal leaves the bar alone.
   private var actions: some View {
     ActionBar {
-      Button("Dislike", systemImage: "hand.thumbsdown") { key(.dislike) }.tint(.red)
-      Button("Like", systemImage: "hand.thumbsup") { key(.like) }.tint(.green)
+      Button(.dislike) { key(.dislike) }.tint(.red)
+      Button(.like) { key(.like) }.tint(.green)
       Button("Skip", systemImage: "arrow.right") { key(.skip) }.tint(.orange)
-      if deck.still { Button("Animate", systemImage: "film") { top { await browse.animate($0) } } }
-      Button("Edit", systemImage: "paintbrush") { top { await browse.edit($0) } }
-      Button("Recreate", systemImage: "arrow.clockwise") { top { await browse.recreate($0) } }
+      if deck.still { Button(.animate) { top { await browse.animate($0) } } }
+      Button(.edit) { top { await browse.edit($0) } }
+      Button(.recreate) { top { await browse.recreate($0) } }
       if let find = deck.settled {
         if browse.imported(find, 0) == nil { Button("Import", systemImage: "square.and.arrow.down") { top { await browse.importOne($0) } } }
         FindKeeping(find: find)
@@ -110,12 +111,12 @@ struct ReviewDeck: View {
         guard deck.motion.leaving == nil else { return }
         let thrown = value.predictedEndTranslation
         if thrown.height < -240, abs(thrown.width) < 160 {
-          withAnimation(.snappy) { deck.motion.drag(.zero) }
+          withMotion { deck.motion.drag(.zero) }
           details = true
         } else if let top = deck.top, let verdict = DeckMotion.Verdict(thrown, past: min(space.width, 500) * 0.45) {
           judge(top, verdict)
         } else {
-          withAnimation(.snappy) { deck.motion.drag(.zero) }
+          withMotion { deck.motion.drag(.zero) }
         }
       }
   }
@@ -149,9 +150,7 @@ struct ReviewDeck: View {
     switch last.verdict {
     case .skip: break
     case .dislike: browse.hides(last.find.site).show([last.find.hideables[0]])
-    case .like:
-      browse.toggleLike([last.find])
-      browse.notice = nil
+    case .like: browse.toggleLike([last.find], quiet: true)
     }
   }
 
@@ -203,7 +202,7 @@ struct ReviewDeck: View {
     guard let last = past.popLast() else { return nil }
     ids.remove(last.find.id)
     revived.insert(last.find, at: 0)
-    withAnimation(.snappy) { fill(from: list, browse) }
+    withMotion { fill(from: list, browse) }
     return last
   }
 
@@ -291,7 +290,7 @@ private struct DeckCards: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .sensoryFeedback(.selection, trigger: deck.count)
+    .sensoryFeedback(.toggled, trigger: deck.count)
   }
 
   private func card(_ find: Find, front: Bool) -> some View {

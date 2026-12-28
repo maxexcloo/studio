@@ -16,7 +16,7 @@ struct FindRows {
   /// A find's whole menu, in one order on both sites: opening, making from it, rating, keeping it, then where it is from.
   func whole(select: (() -> Void)? = nil) -> [MenuGroup] {
     [
-      MenuGroup(rows: (select.map { [.button("Select", "checkmark.circle", $0)] } ?? []) + making),
+      MenuGroup(rows: (select.map { [.button(.select, nil, $0)] } ?? []) + making),
       MenuGroup(rows: ofModel),
       MenuGroup(rows: [
         MenuRow(title: "Like", symbol: "hand.thumbsup", does: .open(likes)),
@@ -135,7 +135,7 @@ struct FindRows {
     let (browse, find, index) = (browse, find, index)
     var rows: [MenuRow] = []
     if let id = browse.imported(find, index) {
-      rows.append(.button("Show in Gallery", "photo.on.rectangle") { [session] in session.router.open(.item(ItemRoute(id: id))) })
+      rows.append(.button(.showInGallery) { [session] in session.router.open(.item(ItemRoute(id: id))) })
     } else {
       rows.append(.button("Import", "square.and.arrow.down") { Task { await browse.importOne(find, index) } })
     }
@@ -203,7 +203,7 @@ struct FindRows {
     }
     if let page = browse.page(find) {
       rows.append(.button("Open on \(find.site.title)", "arrow.up.right.square") { openPage(page) })
-      rows.append(.button("Share…", "square.and.arrow.up") { sharePage(page) })
+      rows.append(.button(.share) { sharePage(page) })
     }
     return rows
   }
@@ -225,10 +225,10 @@ struct FindKeeping: View {
   let find: Find
 
   var body: some View {
-    Menu("Collect", systemImage: "folder.badge.plus") { MenuGroups(groups: FindRows(session: session, finds: [find]).likes) }
+    Menu(.collect) { MenuGroups(groups: FindRows(session: session, finds: [find]).likes) }
       .help("Add to Collection")
     if session.has(plugin: "dream"), !(find.pictures.isEmpty && find.site == .reddit) {
-      Menu("Project", systemImage: "moon.stars") { MenuGroups(groups: FindRows(session: session, finds: [find]).projects) }
+      Menu(.project) { MenuGroups(groups: FindRows(session: session, finds: [find]).projects) }
         .help("Add to Dream Project")
     }
   }

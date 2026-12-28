@@ -118,17 +118,17 @@ struct ChatListView: View {
       ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Select All", systemImage: "checklist") { self.selection = Set(list.chats.map(\.id)) }
-        Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+        Button(.delete) { deleting = chosen }
           .disabled(chosen.isEmpty || chosen.contains { $0.status == "running" })
       }
     } else {
       ToolbarItemGroup(placement: extras) {
         Button("Settings", systemImage: "gear") { settings = true }
-        Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.groups.isEmpty)
+        Button(.select) { selection = [] }.disabled(list.groups.isEmpty)
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Menu("View", systemImage: "line.3.horizontal.decrease") { options(list) }.badge(list.query.filters)
-        Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
+        Button(.newChat) { open?(.newChat(ChatStart())) }
           .keyboardShortcut("o", modifiers: [.command, .shift])
       }
     }
@@ -204,7 +204,7 @@ private struct ChatListItem: View, Equatable {
       .onAppear { store.list.reached(chat.id) }
       .contextMenu {
         if selected == nil {
-          Button("Select", systemImage: "checkmark.circle", action: select)
+          Button(.select, perform: select)
           ChatMenu(chat: chat)
         }
       }
@@ -213,7 +213,7 @@ private struct ChatListItem: View, Equatable {
       }
       .swipeActions(edge: .trailing, allowsFullSwipe: false) {
         if chat.status != "running" {
-          Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+          Button(.delete, perform: delete)
           Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.tint(.indigo)
         }
       }

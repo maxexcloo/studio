@@ -97,7 +97,7 @@ struct LibraryView: View {
         Text("Collections").font(.title2.bold()).accessibilityAddTraits(.isHeader)
         Spacer()
         if !library.collections.isEmpty {
-          Button(editing ? "Done" : "Edit") { withAnimation(.snappy) { editing.toggle() } }
+          Button(editing ? "Done" : "Edit") { withMotion { editing.toggle() } }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .accessibilityHint("Shows Rename and Delete under each collection.")
@@ -139,16 +139,16 @@ struct LibraryView: View {
           .task(id: collection.count) { await library.cover(collection) }
         }
       }
-      .animation(.snappy, value: library.collections.map(\.id))
+      .moves(with: library.collections.map(\.id))
     }
   }
 
   @ViewBuilder private func changes(_ collection: StoreCollection) -> some View {
-    Button("Rename…", systemImage: "pencil") {
+    Button(.rename, "Rename…") {
       name = collection.name
       renaming = collection
     }
-    Button("Delete…", systemImage: "trash", role: .destructive) { deleting = collection }
+    Button(.delete) { deleting = collection }
   }
 }
 
@@ -173,8 +173,8 @@ private struct PlaceCard: View {
       Text(place.title).font(.headline)
     }
     .padding(16)
-    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
-    .contentShape(.rect(cornerRadius: 16))
+    .background(.quaternary.opacity(0.5), in: .card)
+    .contentShape(.card)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(place.title)
     .accessibilityValue(place.count.map { $0.formatted() } ?? "")
@@ -188,7 +188,7 @@ private struct CollectionCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Cover(id: cover?.kind == "audio" ? nil : cover?.shown.id, hash: cover?.thumbhash, symbol: cover == nil ? "folder" : "waveform")
-        .clipShape(.rect(cornerRadius: 16))
+        .clipShape(.card)
       Text(collection.name).font(.headline).lineLimit(2)
       Text("^[\(collection.count) item](inflect: true)").font(.caption).foregroundStyle(.secondary)
     }

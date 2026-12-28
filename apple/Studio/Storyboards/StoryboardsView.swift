@@ -28,12 +28,12 @@ struct StoryboardsView: View {
               .foregroundStyle(.secondary)
           }
           Spacer(minLength: 0)
-          Button("Delete", systemImage: "trash") { deleting = storyboard }
+          Button(.delete, asks: true) { deleting = storyboard }
             .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary).help("Delete Storyboard")
         }
       }
-      .swipeActions { Button("Delete", systemImage: "trash") { deleting = storyboard }.tint(.red) }
-      .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = storyboard } }
+      .swipeActions { Button(.delete, asks: true) { deleting = storyboard }.tint(.red) }
+      .contextMenu { Button(.delete) { deleting = storyboard } }
     }
     .accessibilityIdentifier("storyboards")
     .overlay { placeholder }
@@ -72,7 +72,7 @@ struct StoryboardsView: View {
           Button("New Storyboard") { creating = true }
         }
       } else {
-        ContentUnavailableView.search(text: search)
+        NoResults(search: search)
       }
     }
   }

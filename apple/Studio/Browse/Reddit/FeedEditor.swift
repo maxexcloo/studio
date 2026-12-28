@@ -203,7 +203,7 @@ struct FeedsView: View {
             let (feeds, read) = RedditFeeds.adding(text, to: reddit.feedInputs)
             guard read > 0 else { return problem = "No feeds in that text." }
             reddit.save(feeds)
-            session.browse.notice = Notice(text: "Imported \(BrowseStore.count(read, "feed"))")
+            session.say("Imported \(BrowseStore.count(read, "feed"))")
             dismiss()
           }
           .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -215,7 +215,7 @@ struct FeedsView: View {
         if !own.isEmpty {
           Section("Export") {
             Text(own).monospaced().font(.footnote).textSelection(.enabled)
-            Button("Copy", systemImage: "doc.on.doc") { copy(own) }
+            Button(.copy) { session.copy("Feeds", own) }
             ShareLink(item: own)
           }
         }

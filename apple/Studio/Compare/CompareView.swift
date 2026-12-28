@@ -72,7 +72,7 @@ struct CompareView: View {
         // Its room is kept while the selected side is still being made, so the sides never shift.
         bar.frame(maxWidth: .infinity, minHeight: 60)
       }
-      .animation(.snappy, value: next)
+      .moves(with: next)
       .details(isPresented: $details) { if let item = selected?.media { DetailsView(item: item) } }
       .confirmationDialog("Delete Item", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting) { item in
         Button("Delete", role: .destructive) { Task { await session.delete([item.id]) } }
@@ -89,7 +89,7 @@ struct CompareView: View {
         Button("Cancel", role: .cancel) {}
         Button("Rename") { Task { await model.rename(to: name) } }
       }
-      .sensoryFeedback(.success, trigger: model.comparison?.winnerId) { $1 != nil }
+      .sensoryFeedback(.finished, trigger: model.comparison?.winnerId) { $1 != nil }
       .task { await model.load() }
       .onStudioEvent { model.receive($0) }
       .onChange(of: session.catalogue.loaded) { model.rename() }
@@ -108,7 +108,7 @@ struct CompareView: View {
     case .loading where model.comparison == nil: ProgressView()
     case .failed(let message): LoadFailure(message: message) { await model.load() }
     case .gone:
-      ContentUnavailableView("Comparison Not Found", systemImage: "rectangle.split.2x1")
+      NotFound(thing: "Comparison", symbol: "rectangle.split.2x1")
     default:
       if layout == .split {
         if let left, let right {
@@ -204,9 +204,9 @@ struct CompareView: View {
   private var rows: [MenuGroup] {
     guard model.comparison != nil else { return [] }
     if model.archived { return [MenuGroup(rows: [.button("Restore", "arrow.uturn.backward") { Task { await model.archive(false) } }])] }
-    var organising: [MenuRow] = [.button("Rename…", "pencil") { rename() }]
+    var organising: [MenuRow] = [.button(.rename) { rename() }]
     if let results = model.gallery {
-      organising.append(.button("Show in Gallery", "photo.on.rectangle.angled") { router.open(.gallery(results)) })
+      organising.append(.button(.showInGallery) { router.open(.gallery(results)) })
     }
     return [
       MenuGroup(rows: [
@@ -239,7 +239,7 @@ struct CompareView: View {
             if item.kind == "video" {
               Button(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash" : "speaker.wave.2") { muted.toggle() }
             }
-            Button("Details", systemImage: "info.circle") { details.toggle() }
+            Button(.details) { details.toggle() }
             Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
           }
         }
@@ -252,7 +252,7 @@ struct CompareView: View {
 
   private func itemMenu(_ item: StoreMedia) -> some View {
     ItemMenu(item: item, delete: { deleting = item }) {
-      Button("Details", systemImage: "info.circle") {
+      Button(.details) {
         tapped = model.sides.first { $0.media?.id == item.id }?.id
         details = true
       }

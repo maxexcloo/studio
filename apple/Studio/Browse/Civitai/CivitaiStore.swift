@@ -329,16 +329,15 @@ final class CivitaiStore {
   }
 
   /// Likes things, or once all are liked takes them out of every collection with Undo.
-  func toggleLike(_ finds: [Find]) {
+  func toggleLike(_ finds: [Find], quiet: Bool = false) {
     guard finds.allSatisfy(liked) else {
       let new = finds.filter { !liked($0) }
       return change(CivitaiBookmarkChangeInput(items: new.map { edit($0) }))
     }
     let had = finds.compactMap { find in likes[find.key].map { edit(find, lists: $0.lists, note: $0.note) } }
     change(CivitaiBookmarkChangeInput(items: finds.map { edit($0) }, remove: true))
-    browse.notice = Notice(
-      text: finds.count == 1 ? "Removed from Liked" : "Removed \(finds.count) from Liked",
-      action: ("Undo", { self.change(CivitaiBookmarkChangeInput(items: had)) }))
+    if quiet { return }
+    session.say(finds.count == 1 ? "Removed from Liked" : "Removed \(finds.count) from Liked", undoes: "Unlike") { self.change(CivitaiBookmarkChangeInput(items: had)) }
   }
 
   /// Puts things in a collection, or once all are in it takes them out with Undo; they stay liked.
@@ -346,9 +345,7 @@ final class CivitaiStore {
     let items = finds.map { edit($0) }
     guard finds.allSatisfy({ collected($0, in: list.id) }) else { return change(CivitaiBookmarkChangeInput(add: list.id, items: items)) }
     change(CivitaiBookmarkChangeInput(from: list.id, items: items))
-    browse.notice = Notice(
-      text: finds.count == 1 ? "Removed from \(list.name)" : "Removed \(finds.count) from \(list.name)",
-      action: ("Undo", { self.change(CivitaiBookmarkChangeInput(add: list.id, items: items)) }))
+    session.say(finds.count == 1 ? "Removed from \(list.name)" : "Removed \(finds.count) from \(list.name)", undoes: "Remove From Collection") { self.change(CivitaiBookmarkChangeInput(add: list.id, items: items)) }
   }
 
   func note(_ note: String, on find: Find) { change(CivitaiBookmarkChangeInput(items: [edit(find, note: note)])) }

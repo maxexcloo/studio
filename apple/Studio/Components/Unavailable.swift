@@ -3,12 +3,13 @@ import SwiftUI
 
 /// What stands in for a screen that couldn't load.
 struct LoadFailure: View {
+  @Environment(Session.self) private var session: Session?
   let message: String
   let retry: () async -> Void
 
   var body: some View {
     ContentUnavailableView {
-      Label("Can't Load This", systemImage: "wifi.exclamationmark")
+      Label(session?.offline == true ? "You're Offline" : "Can't Load This", systemImage: session?.offline == true ? "wifi.slash" : "exclamationmark.triangle")
     } description: {
       Text(message)
     } actions: {
@@ -44,16 +45,6 @@ extension AsyncButton where Label == Text {
   init(_ title: String, role: ButtonRole? = nil, action: @escaping () async -> Void) {
     self.init(role: role, action: action) { Text(title) }
   }
-}
-
-/// Puts text on the clipboard.
-func copy(_ text: String) {
-  #if os(iOS)
-    UIPasteboard.general.string = text
-  #else
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
-  #endif
 }
 
 extension View {

@@ -56,7 +56,7 @@ struct Moodboard: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { dismiss() } } }
+      .toolbar { CloseButton() }
       .safeAreaBar(edge: .bottom) {
         HStack(spacing: 12) {
           Button {
@@ -73,6 +73,7 @@ struct Moodboard: View {
             .disabled(found == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .controlSize(.large)
+        .onFoot()
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
       }

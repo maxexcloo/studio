@@ -32,7 +32,7 @@ struct AudioPage: View {
   var body: some View {
     VStack(spacing: 24) {
       if wave?.cover == true {
-        MediaImage(id: item.id, hash: item.thumbhash, size: CGSize(width: 176, height: 176)).clipShape(.rect(cornerRadius: 16))
+        MediaImage(id: item.id, hash: item.thumbhash, size: CGSize(width: 176, height: 176)).clipShape(.card)
           .accessibilityLabel("Artwork")
       }
       if !words.isEmpty {

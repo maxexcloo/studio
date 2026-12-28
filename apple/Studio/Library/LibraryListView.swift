@@ -35,7 +35,7 @@ struct LibraryListView: View {
       var next = await LibraryGroup.arrange(rows, by: filter, ratings: library.ratings)
       guard !Task.isCancelled else { return }
       next.revision = list.revision + 1
-      if arranged { withAnimation(.snappy) { list = next } } else { list = next }
+      if arranged { withMotion { list = next } } else { list = next }
       arranged = library.loaded
     }
     .refreshable { await library.load() }
@@ -294,7 +294,7 @@ struct LibraryRating: View {
         Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
           session.library.rate(row.id, true)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: liked)
+        .sensoryFeedback(.thrown, trigger: liked)
       }
       if dislikes {
         Button(liked == false ? "Undo Dislike" : "Dislike", systemImage: liked == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
@@ -307,6 +307,7 @@ struct LibraryRating: View {
 
 /// What can be done with a model or LoRA, the same from its row and its page.
 struct LibraryItemMenu: View {
+  @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let row: LibraryRow
 
@@ -314,13 +315,13 @@ struct LibraryItemMenu: View {
     Section {
       LibraryUses(row: row)
       if let query = row.gallery {
-        Button("Show in Gallery", systemImage: "photo.on.rectangle") { router.open(.gallery(query)) }
+        Button(.showInGallery) { router.open(.gallery(query)) }
       }
     }
     Section { LibraryRating(row: row) }
     Section {
       if !row.triggers.isEmpty {
-        Button("Copy Trigger Words", systemImage: "doc.on.doc") { Pasteboard.copy(row.triggers.joined(separator: ", ")) }
+        Button(.copy, "Copy Trigger Words") { session.copy("Trigger Words", row.triggers.joined(separator: ", ")) }
       }
       if let source = row.source {
         SourceLink("Open Source Page", symbol: "arrow.up.right.square", to: source)
@@ -355,18 +356,6 @@ extension SearchFieldPlacement {
       .navigationBarDrawer(displayMode: .always)
     #else
       .automatic
-    #endif
-  }
-}
-
-/// Copies words to the clipboard.
-enum Pasteboard {
-  static func copy(_ text: String) {
-    #if os(iOS)
-      UIPasteboard.general.string = text
-    #else
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
     #endif
   }
 }

@@ -94,13 +94,13 @@ private struct ChatSettingsForm: View {
         RowActions { changes(preset) }
       }
         .contextMenu { changes(preset) }
-        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.deletePreset(preset.name) } }
+        .swipeActions { Button(.delete) { store.deletePreset(preset.name) } }
     }
   }
 
   @ViewBuilder private func changes(_ preset: ChatPreset) -> some View {
-    Button("Edit", systemImage: "pencil") { sheet = .preset(preset.saved) }
-    Button("Delete", systemImage: "trash", role: .destructive) { store.deletePreset(preset.name) }
+    Button(.change) { sheet = .preset(preset.saved) }
+    Button(.delete) { store.deletePreset(preset.name) }
   }
 
   private func server(_ server: McpOutsideServer) -> some View {
@@ -119,7 +119,7 @@ private struct ChatSettingsForm: View {
           Toggle("Tick for New Chats", systemImage: "checkmark.square", isOn: Binding { server.default } set: { on in
             Task { await store.change(API.putMcpServersDefault(id: server.id, body: McpServerDefaultInput(default: on))) }
           })
-          Button("Edit", systemImage: "pencil") { sheet = .server(server) }
+          Button(.change) { sheet = .server(server) }
           Button("Tools…", systemImage: "wrench") { sheet = .tools(server) }
           Button("Remove…", systemImage: "trash", role: .destructive) { removing = server }
         }

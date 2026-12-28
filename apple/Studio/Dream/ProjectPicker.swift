@@ -85,7 +85,7 @@ struct ProjectPicker: View {
     }
     dream.projects.changed()
     if added {
-      session.mention("Added to \(project.name)")
+      session.say("Added to \(project.name)")
       dismiss()
     }
   }

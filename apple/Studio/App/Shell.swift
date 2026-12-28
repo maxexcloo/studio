@@ -68,7 +68,7 @@ struct Shell: View {
     .task(id: session.offline) {
       // A connection lost for a moment, as when the app returns, says nothing.
       guard session.offline, phase == .active, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-      session.mention("You're Offline")
+      session.say("You're Offline")
     }
     .onChange(of: session.me != nil && !session.has(router.place), initial: true) { _, gone in
       if gone { router.place = .gallery }
@@ -143,20 +143,6 @@ extension View {
   func opensSheets(from router: Router) -> some View { modifier(OpensSheets(router: router)) }
 }
 
-/// Lets Edit's Undo, ⌘Z and a shake take back what a notice offers to, for as long as it does.
-private struct TakesBack: ViewModifier {
-  @Environment(Session.self) private var session
-  @Environment(\.undoManager) private var manager
-
-  func body(content: Content) -> some View {
-    content.onChange(of: session.noticed) {
-      guard let manager else { return }
-      manager.removeAllActions(withTarget: session)
-      if session.undo != nil { manager.registerUndo(withTarget: session) { session in MainActor.assumeIsolated { session.takeBack() } } }
-    }
-  }
-}
-
 /// Says what went wrong in the window in front, over its sheet when one is open: said from beneath, it would close the sheet.
 private struct SaysProblems: ViewModifier {
   @Environment(Session.self) private var session
@@ -193,9 +179,8 @@ private struct OpensSheets: ViewModifier {
     }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
-        #if os(iOS)
-          .overlay(alignment: .top) { NoticeBanner() }
-        #endif
+        .aboveFoot()
+        .showsNotices()
         .modifier(SaysProblems(router: router, inSheet: true))
         .environment(session)
         .environment(router)
@@ -203,15 +188,10 @@ private struct OpensSheets: ViewModifier {
     #if os(macOS)
       .modifier(OwnWindows(router: router))
     #endif
-    #if os(iOS)
-      // Over a sheet the same words stand on the sheet, where they can be seen.
-      .overlay(alignment: .top) { if router.sheet == nil { NoticeBanner() } }
-    #else
-      .overlay(alignment: .top) { NoticeBanner() }
-    #endif
+    // Over a sheet the same words stand on the sheet, where they can be seen.
+    .showsNotices(router.sheet == nil)
     .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
-    .modifier(TakesBack())
     // Studio's own addresses, as a chat writes them, open here rather than in a browser.
     .environment(\.openURL, OpenURLAction { url in
       guard let route = session.route(within: url) else { return .systemAction }
@@ -341,60 +321,6 @@ private struct OpensSheets: ViewModifier {
   }
 #endif
 
-/// What just began, for a moment, opening Activity; or what was just done, with Undo beside it.
-struct NoticeBanner: View {
-  @Environment(Session.self) private var session
-  @Environment(\.scenePhase) private var phase
-  @Environment(\.accessibilityReduceMotion) private var calm
-  @Environment(\.accessibilityVoiceOverEnabled) private var spoken
-  @Environment(Router.self) private var router
-
-  var body: some View {
-    ZStack {
-      if let notice = session.notice {
-        Group {
-          if session.undo != nil {
-            HStack(spacing: 14) {
-              Text(notice).lineLimit(2)
-              Button("Undo") { session.takeBack() }
-                .buttonStyle(.borderless)
-                .fontWeight(.semibold)
-                .frame(minHeight: 44)
-            }
-            .padding(.horizontal, 18)
-            .glassEffect(.regular, in: .capsule)
-          } else if !session.leads {
-            Button(notice) { session.notice = nil }
-              .buttonStyle(.glass)
-              .controlSize(.large)
-              .accessibilityHint("Dismisses")
-          } else {
-            Button(notice, systemImage: "sparkles") {
-              session.notice = nil
-              router.sheet = .activity
-            }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .accessibilityHint("Opens Activity")
-          }
-        }
-        .transition(calm ? .opacity : .move(edge: .top).combined(with: .opacity))
-        .task(id: session.noticed) {
-          AccessibilityNotification.Announcement(session.undo == nil ? notice : "\(notice). Undo is at the top of the screen.").post()
-          // Undo stays up long enough for VoiceOver to reach.
-          guard (try? await Task.sleep(for: .seconds(session.undo == nil ? 2.5 : spoken ? 30 : 8))) != nil else { return }
-          session.notice = nil
-        }
-      }
-    }
-    .padding(.top, 8)
-    // What waits for Undo to pass is done before the app can be closed.
-    .onChange(of: phase) { if phase == .background, session.undo != nil { session.notice = nil } }
-    .animation(.snappy, value: session.notice)
-    .sensoryFeedback(.success, trigger: session.noticed) { _, _ in session.notice != nil }
-  }
-}
-
 private struct PlaceView: View {
   @Environment(Router.self) private var router
   let place: Place
@@ -404,8 +330,9 @@ private struct PlaceView: View {
     @Bindable var router = router
     NavigationStack(path: $router[place]) {
       RouteView(route: place.root)
+        .aboveFoot()
         .showsActivity(besideSearch: place == .gallery || place == .browse)
-        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+        .navigationDestination(for: Route.self) { RouteView(route: $0).aboveFoot() }
     }
     .environment(\.zoomSpace, space)
   }

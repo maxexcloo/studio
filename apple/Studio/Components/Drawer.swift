@@ -58,6 +58,8 @@ private struct Details<Words: View>: ViewModifier {
   @Environment(Router.self) private var router
   @Binding var shown: Bool
   @ViewBuilder let content: () -> Words
+  /// How deep the screen was as a sheet took the place of its details, which come back once that closes.
+  @State private var hidden: Int?
 
   func body(content screen: Content) -> some View {
     #if os(iOS)
@@ -69,7 +71,7 @@ private struct Details<Words: View>: ViewModifier {
               .drawerGround()
               .navigationTitle("Details")
               .navigationBarTitleDisplayMode(.inline)
-              .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { shown = false } } }
+              .toolbar { CloseButton { shown = false } }
           }
           .drawer()
           // What it is about stays bright and in use behind it.
@@ -77,7 +79,15 @@ private struct Details<Words: View>: ViewModifier {
         }
         // What details lead to would open under them, or wait for them to close.
         .onChange(of: router[router.place].count) { shown = false }
-        .onChange(of: router.sheet == nil) { shown = false }
+        .onChange(of: router.sheet == nil) { _, clear in
+          let depth = router[router.place].count
+          if !clear {
+            hidden = shown ? depth : nil
+            shown = false
+          } else if hidden == depth {
+            (shown, hidden) = (true, nil)
+          }
+        }
       } else {
         screen.inspector(isPresented: $shown) { content().contentMargins(.top, 20, for: .scrollContent) }
       }

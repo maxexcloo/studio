@@ -16,7 +16,7 @@ struct JobRow: View {
   var body: some View {
     NavigationLink(value: entry.id) {
       HStack(spacing: 12) {
-        JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
+        JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.thumbnail)
         VStack(alignment: .leading, spacing: 3) {
           Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(type.isAccessibilitySize ? 3 : 1)
           if entry.starts != nil || (entry.failed && job.retryAt != nil) {
@@ -256,7 +256,7 @@ struct JobView: View {
     }
     .overlay {
       if entry == nil {
-        if session.queue.loaded { ContentUnavailableView("No Longer Here", systemImage: "checkmark.circle") } else { ProgressView() }
+        if session.queue.loaded { NotFound(thing: "Job", symbol: "checkmark.circle") } else { ProgressView() }
       }
     }
     .navigationTitle(entry?.title ?? "")
@@ -273,7 +273,7 @@ struct JobView: View {
         LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: job.results.count > 1 ? 2 : 1), spacing: 8) {
           ForEach(job.results, id: \.id) { result in
             Button {
-              router.sheet = nil
+              router.close()
               router.open(.item(ItemRoute(id: result.id, ids: job.results.map(\.id))))
             } label: {
               GeometryReader { area in MediaImage(id: result.id, variant: .display, size: area.size) }
@@ -333,7 +333,7 @@ struct JobView: View {
     Section("Sent") {
       if let prompt = job.prompt, !prompt.isEmpty {
         Text(prompt).textSelection(.enabled)
-        Button("Copy Prompt", systemImage: "doc.on.doc") { copy(prompt) }
+        Button(.copy, "Copy Prompt") { session.copy("Prompt", prompt) }
       }
       if let negative = job.requestSummary?.negativePrompt, !negative.isEmpty { LabeledContent("Negative", value: negative) }
       ForEach(settings(job), id: \.0) { LabeledContent($0.0, value: $0.1) }
@@ -341,7 +341,7 @@ struct JobView: View {
         ScrollView(.horizontal) {
           HStack {
             ForEach(references, id: \.self) {
-              MediaImage(id: $0, size: CGSize(width: 56, height: 56)).clipShape(.rect(cornerRadius: 8)).accessibilityLabel("Reference")
+              MediaImage(id: $0, size: CGSize(width: 56, height: 56)).clipShape(.thumbnail).accessibilityLabel("Reference")
             }
           }
         }

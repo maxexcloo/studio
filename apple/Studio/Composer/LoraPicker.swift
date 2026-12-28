@@ -92,7 +92,7 @@ struct LoraPicker: View {
       } else if ids == nil {
         ProgressView()
       } else if rows.isEmpty {
-        if search.isEmpty { ContentUnavailableView("No LoRAs Fit This Model", systemImage: "square.stack.3d.up") } else { ContentUnavailableView.search(text: search) }
+        if search.isEmpty { ContentUnavailableView("No LoRAs Fit This Model", systemImage: "square.stack.3d.up") } else { NoResults(search: search) }
       }
     }
     .searchable(text: $search, prompt: "Search LoRAs")
@@ -162,7 +162,7 @@ struct LoraPicker: View {
               Image(systemName: "square.stack.3d.up").foregroundStyle(.secondary).frame(width: 52, height: 52).background(.quaternary)
             }
           }
-          .clipShape(.rect(cornerRadius: 8))
+          .clipShape(.thumbnail)
           VStack(alignment: .leading, spacing: 2) {
             Text(lora.name).lineLimit(2)
             if !lora.summary.isEmpty { Text(lora.summary).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
@@ -214,7 +214,7 @@ struct LoraPicker: View {
               .help("Delete Stack")
           }
           .labelStyle(.iconOnly)
-          .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { remove(entry.stack.name) } }
+          .swipeActions { Button(.delete) { remove(entry.stack.name) } }
         }
       }
     }
@@ -260,13 +260,13 @@ struct LoraPicker: View {
   private func update(_ name: String) {
     let before = saved.first { $0.name == name }
     keep(on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, as: name)
-    session.say("Stack updated") { restore(before) }
+    session.say("Stack Updated", undoes: "Update Stack") { restore(before) }
   }
 
   private func remove(_ name: String) {
     let before = saved.first { $0.name == name }
     store(saved.filter { $0.name != name })
-    session.say("Stack deleted") { restore(before) }
+    session.say("Stack Deleted", undoes: "Delete Stack") { restore(before) }
   }
 
   /// Puts one back beside any saved since.

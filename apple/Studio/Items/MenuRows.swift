@@ -16,6 +16,8 @@ struct MenuRow: Identifiable {
   var destructive = false
   /// Leaves the menu open, for a choice made before running something.
   var stays = false
+  /// What it does, for its key in the menu bar.
+  var action: StudioAction?
   let does: Does
 
   var id: String { title + symbol }
@@ -164,7 +166,7 @@ struct MenuRows: View {
     let file: () -> MediaFile?
 
     var body: some View {
-      Button("Share", systemImage: "square.and.arrow.up") { if let file = file() { Pressed()?.share(file, in: session) } }
+      Button(.share) { if let file = file() { Pressed()?.share(file, in: session) } }
     }
   }
 

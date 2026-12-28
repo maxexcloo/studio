@@ -107,7 +107,7 @@ struct DiscardsView: View {
     .opensViewer(discard.id, in: space)
     .contextMenu {
       Button("Accept", systemImage: "checkmark") { accept([discard.id]) }
-      Button("Select", systemImage: "checkmark.circle") { selection = [discard.id] }
+      Button(.select) { selection = [discard.id] }
     }
     .accessibilityHint(discard.reason?.title ?? "")
   }
@@ -138,7 +138,7 @@ struct DiscardsView: View {
       ToolbarItemGroup(placement: .primaryAction) {
         Menu("View", systemImage: "square.grid.2x2") { GridOptions() }
         Button("Select") { selection = [] }.disabled(shown.isEmpty)
-        Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(shown.isEmpty)
+        Button("Delete All", systemImage: "trash", role: .destructive) { deleting = true }.disabled(shown.isEmpty)
       }
     }
   }

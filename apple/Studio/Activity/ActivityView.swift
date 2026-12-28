@@ -28,7 +28,7 @@ struct ActivityView: View {
       #if os(iOS)
         .listStyle(.insetGrouped)
       #endif
-      .animation(.snappy, value: queue.sections)
+      .moves(with: queue.sections)
       .overlay { placeholder }
       .refreshable { queue.refresh() }
       .task {
@@ -540,7 +540,7 @@ private struct DownloadRow: View {
           if file.state == "done" {
             if file.from == nil {
               Button("Review", systemImage: "checkmark.seal") {
-                router.sheet = nil
+                router.close()
                 router.open(.web(file.directory == "models" ? .models : .loras))
               }
             }

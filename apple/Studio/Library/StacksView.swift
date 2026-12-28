@@ -68,7 +68,7 @@ struct StacksView: View {
         }
       }
     }
-    .animation(.snappy, value: mine)
+    .moves(with: mine)
     .onChange(of: Arranging(saved: saved, liked: library.liked, loras: library.loras), initial: true) { arrange() }
     .navigationTitle("Stacks")
     .task { await library.start() }
@@ -124,7 +124,7 @@ struct StacksView: View {
     if stack.liked > 0 {
       Button("Save Stack…", systemImage: "bookmark") { ask(stack.loras) }
     } else {
-      Button("Delete", systemImage: "trash", role: .destructive) { delete(stack.title) }
+      Button(.delete) { delete(stack.title) }
     }
   }
 
@@ -137,7 +137,7 @@ struct StacksView: View {
     guard let before = saved.first(where: { $0.name == name }) else { return }
     store(saved.filter { $0.name != name })
     // Beside any saved since.
-    session.say("Stack deleted") { store(saved.filter { $0.name != name } + [before]) }
+    session.say("Stack Deleted", undoes: "Delete Stack") { store(saved.filter { $0.name != name } + [before]) }
   }
 
   private func store(_ stacks: [StoreLoRAStack]) {

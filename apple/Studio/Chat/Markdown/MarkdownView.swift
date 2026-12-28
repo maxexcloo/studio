@@ -114,18 +114,19 @@ private struct TableRow: View, Equatable {
 
 /// Copies words, with a tick once it has.
 struct CopyButton: View {
+  @Environment(Session.self) private var session
   let text: () -> String
   @State private var copied = false
 
   var body: some View {
-    Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-      Clipboard.copy(text())
+    Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "document.on.document") {
+      session.copy("Code", text())
       copied = true
     }
     .labelStyle(.iconOnly)
     .buttonStyle(MessageButton())
     .contentTransition(.symbolEffect(.replace))
-    .sensoryFeedback(.success, trigger: copied) { $1 }
+    .sensoryFeedback(.finished, trigger: copied) { $1 }
     .task(id: copied) {
       guard copied, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
       copied = false
@@ -147,17 +148,6 @@ struct MessageButton: ButtonStyle {
       #if os(iOS)
         .hoverEffect(.highlight)
       #endif
-  }
-}
-
-enum Clipboard {
-  static func copy(_ text: String) {
-    #if os(iOS)
-      UIPasteboard.general.string = text
-    #else
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
-    #endif
   }
 }
 

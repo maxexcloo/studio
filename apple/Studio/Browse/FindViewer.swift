@@ -77,7 +77,7 @@ struct FindViewer: View {
         .frame(height: raised ? whole / 2 - top : whole)
         .padding(.top, top)
         .ignoresSafeArea(edges: details ? .vertical : .all)
-        .animation(.snappy, value: raised)
+        .moves(with: raised)
     }
     .background(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black))
     .ignoresSafeArea()
@@ -159,7 +159,7 @@ struct FindViewer: View {
         .lineLimit(4)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .glassEffect(.regular, in: .card)
         .padding(.horizontal, 20)
     }
   }
@@ -167,7 +167,7 @@ struct FindViewer: View {
   @ViewBuilder private func placeholder(_ list: FindList) -> some View {
     switch list.state {
     case .failed(let message): LoadFailure(message: message) { await list.reload() }
-    case .done: ContentUnavailableView("This Item Has Gone", systemImage: "photo")
+    case .done: NotFound(thing: "Item", symbol: "photo")
     default: ProgressView()
     }
   }
@@ -178,8 +178,8 @@ struct FindViewer: View {
     if let leaf {
       if Self.toolbars { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Details", systemImage: "info.circle") { details.toggle() }
-        Menu("More", systemImage: "ellipsis") { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
+        Button(.details) { details.toggle() }
+        Menu(.more) { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
       }
     }
   }
@@ -192,18 +192,18 @@ struct FindViewer: View {
     Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
             .accessibilityAddTraits(liked ? .isSelected : [])
       .tint(liked ? .green : nil)
-      .sensoryFeedback(.selection, trigger: liked)
-    Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
+      .sensoryFeedback(.toggled, trigger: liked)
+    Button(.dislike) { browse.toggleHidden([find]) }
     if let id = browse.imported(find, leaf.index) {
       Button("Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
     } else {
       AsyncButton { await browse.importOne(find, leaf.index) } label: { Label("Import", systemImage: "square.and.arrow.down") }
     }
     if !leaf.picture.video {
-      Button("Animate", systemImage: "film") { Task { await browse.animate(find, leaf.index) } }
+      Button(.animate) { Task { await browse.animate(find, leaf.index) } }
     }
-    Button("Edit", systemImage: "paintbrush") { Task { await browse.edit(find, leaf.index) } }
-    Button("Recreate", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
+    Button(.edit) { Task { await browse.edit(find, leaf.index) } }
+    Button(.recreate) { Task { await browse.recreate(find, leaf.index) } }
     if !leaf.picture.video {
       Button("Reference", systemImage: "photo.badge.plus") { Task { await browse.reference(find, leaf.index) } }.help("Use as Reference")
     }

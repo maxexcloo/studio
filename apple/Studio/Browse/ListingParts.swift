@@ -56,7 +56,7 @@ private struct Selecting: ViewModifier {
             .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
       }
-      .animation(.snappy, value: selection == nil)
+      .moves(with: selection == nil)
       .onChange(of: selection == nil) { session.router.immersed = selection != nil }
       .onDisappear { if selection != nil { session.router.immersed = false } }
       #if os(iOS)
@@ -93,16 +93,16 @@ private struct FindSelectionActions: View {
     let browse = session.browse
     let finds = finds
     Group {
-      Button("Like", systemImage: "hand.thumbsup") { browse.toggleLike(finds) }
-      Button("Dislike", systemImage: "hand.thumbsdown") {
+      Button(.like) { browse.toggleLike(finds) }
+      Button(.dislike) {
         browse.toggleHidden(finds)
         selection = nil
       }
       Button("Import", systemImage: "square.and.arrow.down") { Task { await importAll(finds) } }
         .disabled(finds.allSatisfy { $0.pictures.isEmpty })
-      Menu("Collect", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).likes) } }
+      Menu(.collect) { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).likes) } }
       if session.has(plugin: "dream") {
-        Menu("Project", systemImage: "moon.stars") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
+        Menu(.project) { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
       }
     }
     .disabled(finds.isEmpty)

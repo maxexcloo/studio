@@ -268,7 +268,7 @@ private struct AttachmentChip: View {
         }
         if attachment.arriving { ProgressView().controlSize(.small) }
       }
-      .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 8))
+      .frame(width: 40, height: 40).clipShape(.thumbnail)
       VStack(alignment: .leading) {
         Text(attachment.name).lineLimit(1)
         if let refusal = attachment.refusal { Text(refusal).foregroundStyle(.red).lineLimit(2) }

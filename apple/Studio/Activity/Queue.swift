@@ -207,8 +207,8 @@ final class Queue {
 
   /// Says a file that was on its way has come, or hasn't.
   private func tell(_ file: LibraryTitledDownload) {
-    if file.state == "done" { session.notice = "\(file.shownTitle) \(file.from == nil ? "is ready" : "moved")" }
-    if file.state == "failed" { session.notice = "\(file.shownTitle) didn't \(file.from == nil ? "download" : "move")" }
+    if file.state == "done" { session.say("\(file.shownTitle) \(file.from == nil ? "is ready" : "moved")", .finished) }
+    if file.state == "failed" { session.say("\(file.shownTitle) didn't \(file.from == nil ? "download" : "move")", .failed) }
   }
 
   /// Takes a job's news unless later news came first. Returns whether the list changes shape.

@@ -118,7 +118,7 @@ struct MaskEditor: View {
     .navigationTitle("Paint Mask")
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Undo", systemImage: "arrow.uturn.backward") { if let last = marks.popLast() { undone.append(last) } }
+        Button(.undo) { if let last = marks.popLast() { undone.append(last) } }
           .disabled(marks.isEmpty)
           .keyboardShortcut("z")
         Button("Redo", systemImage: "arrow.uturn.forward") { if let last = undone.popLast() { marks.append(last) } }
@@ -146,7 +146,7 @@ struct MaskEditor: View {
     undone = []
   }
 
-  private func reset() { withAnimation(calm ? nil : .snappy) { (zoom, shift) = (1, .zero) } }
+  private func reset() { withMotion { (zoom, shift) = (1, .zero) } }
 
   private func place(_ zoom: Double, _ shift: CGSize, _ size: CGSize) {
     self.zoom = min(max(zoom, 1), 8)

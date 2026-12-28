@@ -25,7 +25,7 @@ struct ResultTile: View {
     if let media = item.media {
       Button(action: open) { MediaTile(item: media, size: size).equatable() }
         .buttonStyle(.plain)
-        .clipShape(.rect(cornerRadius: 8))
+        .clipShape(.thumbnail)
         .opacity(item.gone ? 0.3 : media.disliked ? 0.5 : 1)
         .disabled(item.gone)
         .opensViewer(media.id, in: space)
@@ -53,7 +53,7 @@ struct ResultTile: View {
           .accessibilityLabel(kind.capitalized)
       }
       .buttonStyle(.plain)
-      .clipShape(.rect(cornerRadius: 8))
+      .clipShape(.thumbnail)
       .opacity(item.gone ? 0.3 : 1)
       .disabled(item.gone)
     }
@@ -153,7 +153,7 @@ struct PendingTile: View {
           ProgressView(value: Double(value.progress), total: 100).progressViewStyle(.linear)
         }
       }
-      .clipShape(.rect(cornerRadius: 8))
+      .clipShape(.thumbnail)
       .contentShape(.rect)
       .onTapGesture { show(value) }
       .contextMenu {

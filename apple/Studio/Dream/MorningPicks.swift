@@ -42,7 +42,7 @@ struct MorningPicks: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Undo", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { dream.deck.undo(among: judged) } }
+          Button(.undo) { withMotion { dream.deck.undo(among: judged) } }
             .disabled(!dream.deck.canUndo(among: judged))
         }
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -60,7 +60,7 @@ struct MorningPicks: View {
       Button { deal(card, among: picks) } label: {
         Color.clear.aspectRatio(1, contentMode: .fit)
           .overlay { GeometryReader { MediaTile(item: item, size: $0.size).equatable() } }
-          .clipShape(.rect(cornerRadius: 14))
+          .clipShape(.card)
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Show \(card.title(item)) in Dream")
@@ -90,7 +90,7 @@ struct MorningPicks: View {
 
   private func judge(_ card: DreamCard, sending request: @escaping (Session) async throws -> Void) {
     judged.insert(card.id)
-    withAnimation(.snappy) { dream.deck.judge(card, sending: request) }
+    withMotion { dream.deck.judge(card, sending: request) }
   }
 
   /// Deals a pick on top of the deck, with the rest of its kind behind it.

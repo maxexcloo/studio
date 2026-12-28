@@ -39,7 +39,7 @@ struct LibraryItemView: View {
       if !row.triggers.isEmpty {
         Section("Trigger Words") {
           Text(row.triggers.joined(separator: ", ")).textSelection(.enabled)
-          Button("Copy Trigger Words", systemImage: "doc.on.doc") { Pasteboard.copy(row.triggers.joined(separator: ", ")) }
+          Button(.copy, "Copy Trigger Words") { session.copy("Trigger Words", row.triggers.joined(separator: ", ")) }
         }
       }
       Section("Details") {
@@ -82,7 +82,7 @@ struct LibraryItemView: View {
         if row.group == .loras, row.cover != nil {
           Cover(id: row.cover)
             .frame(width: width == .compact ? 104 : 160)
-            .clipShape(.rect(cornerRadius: 14))
+            .clipShape(.card)
         }
         VStack(alignment: .leading, spacing: 6) {
           Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -142,7 +142,7 @@ private struct RecentResults: View {
               ForEach(list.items.prefix(24)) { item in
                 Button { router.open(.item(ItemRoute(id: item.id, among: query))) } label: {
                   MediaTile(item: item, size: CGSize(width: 104, height: 104)).equatable()
-                    .clipShape(.rect(cornerRadius: 8))
+                    .clipShape(.thumbnail)
                 }
                 .buttonStyle(.plain)
                 .opensViewer(item.id, in: space)
@@ -151,7 +151,7 @@ private struct RecentResults: View {
             .frame(height: 104)
           }
           .scrollIndicators(.hidden)
-          Button("Show in Gallery", systemImage: "photo.on.rectangle") { router.open(.gallery(query)) }
+          Button(.showInGallery) { router.open(.gallery(query)) }
         } header: {
           Text("Recent Results")
         }

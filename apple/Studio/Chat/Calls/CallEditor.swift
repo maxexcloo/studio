@@ -60,7 +60,7 @@ struct CallEditor: View {
           Section("References") {
             FlowLayout(spacing: 8) {
               ForEach(inputs.items, id: \.self) { id in
-                MediaImage(id: id, size: CGSize(width: 64, height: 64)).clipShape(.rect(cornerRadius: 8))
+                MediaImage(id: id, size: CGSize(width: 64, height: 64)).clipShape(.thumbnail)
                   .overlay(alignment: .topTrailing) {
                     if CallInputs.fields(call.name)?.single == false {
                       Button("Remove Reference", systemImage: "xmark.circle.fill") { inputs.items.removeAll { $0 == id } }

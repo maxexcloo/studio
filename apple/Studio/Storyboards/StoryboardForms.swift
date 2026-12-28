@@ -138,7 +138,6 @@ struct WriteShots: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button(replacing > 0 ? "Replace" : "Write", role: replacing > 0 ? .destructive : nil) {
             dismiss()
@@ -146,6 +145,7 @@ struct WriteShots: View {
           }
         }
       }
+      .cancels(unsaved: false)
     }
     .presentationDetents([.height(260), .medium])
     #if os(macOS)
@@ -178,7 +178,7 @@ private struct FormSheet<Fields: View>: View {
         content(characters)
         if let delete {
           Section {
-            Button("Delete", systemImage: "trash", role: .destructive) {
+            Button(.delete) {
               dismiss()
               delete()
             }
@@ -191,7 +191,6 @@ private struct FormSheet<Fields: View>: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           AsyncButton(action) {
             do {
@@ -205,8 +204,8 @@ private struct FormSheet<Fields: View>: View {
           .disabled(!ready)
         }
       }
+      .cancels(unsaved: edited)
     }
-    .interactiveDismissDisabled(edited)
     .task { characters = (try? await session.send(API.getCharacters())) ?? [] }
     #if os(macOS)
       .frame(width: 460, height: 480)

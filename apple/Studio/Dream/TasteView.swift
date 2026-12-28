@@ -76,13 +76,12 @@ struct TasteView: View {
     .follows(dream.familyNames)
     .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
     .sheet(isPresented: $building.presence()) {
-      CharacterWizard(start: CharacterStart(build: building)) { [dream, router] made in
-        dream.notice = Dream.Notice(text: "Created \(made.name)", action: "Open") { router.open(.character(made.id)) }
+      CharacterWizard(start: CharacterStart(build: building)) { [session, router] made in
+        session.say("Created \(made.name)", .finished, action: "Open") { router.open(.character(made.id)) }
       }
       .environment(session).environment(router)
     }
     .asks($ask)
-    .notices(dream)
   }
 
   private func areas(_ preferences: TastePreferences) -> some View {
@@ -156,7 +155,7 @@ struct TasteView: View {
             [(.likes, "hand.thumbsup"), (.dislikes, "hand.thumbsdown")] + (words ? [(.always, "checkmark")] : []) + [(.never, "nosign")]
           let buttons = ForEach(lists, id: \.0) { list, symbol in
             Button { dream.add(ref, to: list) } label: {
-              if large { Label(list.title, systemImage: symbol) } else { Image(systemName: symbol).tappable() }
+              if large { Label(list.title, systemImage: symbol) } else { Image(systemName: symbol).hitArea() }
             }
             .accessibilityLabel("Add \(name) to \(list.title)")
           }
@@ -198,7 +197,7 @@ struct TasteView: View {
             Text("Learnt from \(counted(ask.count, "request"))").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
-          Button { withAnimation { dream.dismiss(ask) } } label: { Text("Remove").tappable() }.fixedSize().buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
+          Button { withAnimation { dream.dismiss(ask) } } label: { Text("Remove").hitArea() }.fixedSize().buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
         }
       }
     }
@@ -324,11 +323,11 @@ extension View {
       }
       .buttonStyle(.plain)
       .accessibilityHint("Edits it")
-      Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash").labelStyle(.iconOnly).tappable() }.buttonStyle(.borderless)
+      Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash").labelStyle(.iconOnly).hitArea() }.buttonStyle(.borderless)
     }
     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
     .contextMenu {
-      Button("Edit", systemImage: "pencil", action: edit)
+      Button(.change, perform: edit)
       Section { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
     }
   }

@@ -23,7 +23,7 @@ struct DetailsView<Leading: View>: View {
       if !item.prompt.isEmpty {
         Section(item.kind == "audio" ? "Lyrics & Style" : "Prompt") {
           Text(item.prompt).textSelection(.enabled)
-          Button("Copy Prompt", systemImage: "doc.on.doc") { copy(item.prompt) }
+          Button(.copy, "Copy Prompt") { session.copy("Prompt", item.prompt) }
         }
       }
       if let negative = item.settings.negative, !negative.isEmpty {
@@ -252,6 +252,7 @@ private struct LeadRow: View {
 
 /// The prompt sent to the model, folded away until asked for.
 private struct SentPrompt: View {
+  @Environment(Session.self) private var session
   let sent: String
   let negative: String?
   @State private var open = false
@@ -261,7 +262,7 @@ private struct SentPrompt: View {
       DisclosureGroup("Sent Prompt", isExpanded: $open) {
         Text(sent).textSelection(.enabled)
         if let negative, !negative.isEmpty { Text("Negative: \(negative)").foregroundStyle(.secondary).textSelection(.enabled) }
-        Button("Copy Sent Prompt", systemImage: "doc.on.doc") { copy(sent) }
+        Button(.copy, "Copy Sent Prompt") { session.copy("Prompt", sent) }
       }
     }
   }
@@ -337,7 +338,7 @@ private struct Thumbs: View {
               if item.id != current { router.open(.item(ItemRoute(id: item.id, ids: items.map(\.id)))) }
             } label: {
               MediaImage(id: item.shown.id, hash: item.thumbhash, size: CGSize(width: 56, height: 56))
-                .clipShape(.rect(cornerRadius: 8))
+                .clipShape(.thumbnail)
                 .overlay { if item.id == current { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3) } }
             }
             .buttonStyle(.plain)

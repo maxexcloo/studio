@@ -140,9 +140,9 @@ extension BrowseStore {
     if case .post(let post) = find { reddit.liked(post) } else { civitai.liked(find) }
   }
 
-  func toggleLike(_ finds: [Find]) {
+  func toggleLike(_ finds: [Find], quiet: Bool = false) {
     let posts = finds.compactMap { if case .post(let post) = $0 { post } else { nil } }
-    posts.isEmpty ? civitai.toggleLike(finds) : reddit.toggleLike(posts)
+    posts.isEmpty ? civitai.toggleLike(finds, quiet: quiet) : reddit.toggleLike(posts, quiet: quiet)
   }
 
   func hides(_ site: Site) -> HideStore { site == .civitai ? civitai.hides : reddit.hides }

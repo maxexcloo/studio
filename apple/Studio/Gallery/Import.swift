@@ -100,7 +100,7 @@ extension Session {
       problem = "There are no images, videos or sounds to import."
       return
     }
-    notice = files.count == 1 ? "Importing…" : "Importing \(files.count) Files…"
+    say(files.count == 1 ? "Importing…" : "Importing \(files.count) Files…", .working)
     uploads += files
     var (sent, failed): (Int, [Upload]) = (0, [])
     var last: StoreMedia?
@@ -115,7 +115,7 @@ extension Session {
         if let kept = uploads.first(where: { $0.id == file.id }) { failed.append(kept) }
       }
     }
-    if failed.isEmpty, sent > 0 { mention(sent == 1 ? "Imported" : "Imported \(sent) Files") }
+    if failed.isEmpty, sent > 0 { say(sent == 1 ? "Imported" : "Imported \(sent) Files") }
     if let first = failed.first {
       problem = failed.count == 1 ? "\(first.name): \(first.problem ?? "")" : "\(failed.count) files couldn't be imported. They are in Activity to try again."
     }
@@ -164,10 +164,10 @@ extension Session {
       return router.open(.reddit(path: link.path()))
     }
     if has(plugin: "civitai"), let page = CivitaiLink(link.absoluteString) { return open(page) }
-    notice = "Importing…"
+    say("Importing…", .working)
     await perform {
       brought = try await send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString)))
-      mention("Imported")
+      say("Imported")
     }
   }
 
@@ -202,7 +202,7 @@ extension Session {
       }
       let link = board.string(forType: .string).flatMap(Self.link)
     #endif
-    if let link { Task { await bring(link: link) } } else { mention("The Clipboard Has No Image or Link") }
+    if let link { Task { await bring(link: link) } } else { say("The Clipboard Has No Image or Link") }
   }
 
   private static func link(_ text: String) -> URL? {

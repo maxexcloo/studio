@@ -410,7 +410,7 @@ final class Composer {
     await session.perform {
       _ = try await session.send(
         API.postPrompts(field: negative ? "negative" : "prompt", kind: kind.rawValue, body: HttpapiPromptLikeInput(prompt: text)))
-      session.mention("Prompt Pinned")
+      session.say("Prompt Pinned")
     }
   }
 
@@ -623,7 +623,7 @@ final class Composer {
       let room = max(0, Self.mostLoras - draft.loras.filter(\.enabled).count)
       let fresh = picks.filter { pick in !draft.loras.contains { $0.name == pick.name } }.prefix(room)
       guard !fresh.isEmpty else {
-        session.mention("No New LoRAs Fit This Prompt")
+        session.say("No New LoRAs Fit This Prompt")
         return
       }
       var next = draft
@@ -760,7 +760,7 @@ final class Composer {
       _ = try await session.send(API.postJobs(body: job))
       replaced = nil
       ran = true
-      session.notice = kind == .image ? (count > 1 ? "Making \(count) Images" : "Making an Image") : kind == .video ? "Making a Video" : "Making Audio"
+      session.began(kind == .image ? (count > 1 ? "Making \(count) Images" : "Making an Image") : kind == .video ? "Making a Video" : "Making Audio")
       return true
     } catch is CancellationError {
       return false

@@ -97,7 +97,7 @@ private struct ItemCommands: View {
     ForEach(groups.indices, id: \.self) { index in
       Section {
         ForEach(groups[index]) { row in
-          MenuRows(rows: [row]).keyboardShortcut(Self.key(row))
+          MenuRows(rows: [row]).keyboardShortcut(row.action?.key)
         }
       }
     }
@@ -111,26 +111,11 @@ private struct ItemCommands: View {
   private func live(_ row: MenuRow) -> MenuRow {
     guard case .run(let run) = row.does else { return row }
     let made = opened.item?.id
-    return MenuRow(title: row.title, symbol: row.symbol, checked: row.checked, destructive: row.destructive, stays: row.stays, does: .run {
+    return MenuRow(title: row.title, symbol: row.symbol, checked: row.checked, destructive: row.destructive, stays: row.stays, action: row.action, does: .run {
       guard let now = opened.current else { return }
       if now.id == made { return run() }
-      if case .run(let run)? = rows(now).joined().first(where: { $0.title == row.title })?.does { run() }
+      if case .run(let run)? = rows(now).joined().first(where: { $0.action != nil ? $0.action == row.action : $0.title == row.title })?.does { run() }
     })
-  }
-
-  private static func key(_ row: MenuRow) -> KeyboardShortcut? {
-    switch row.title {
-    case "Edit…": KeyboardShortcut("e")
-    case "Animate…", "Extend…": KeyboardShortcut("e", modifiers: [.command, .shift])
-    case "Recreate…": KeyboardShortcut("r")
-    case "Run Again": KeyboardShortcut("r", modifiers: [.command, .shift])
-    case "Like", "Undo Like": KeyboardShortcut("l")
-    case "Dislike", "Undo Dislike": KeyboardShortcut("d")
-    case "Add to Collection…": KeyboardShortcut("k")
-    case "Open in New Window": KeyboardShortcut("o", modifiers: [.command, .option])
-    case "Delete": KeyboardShortcut(.delete)
-    default: nil
-    }
   }
 }
 

@@ -67,7 +67,6 @@ struct ProjectsView: View {
     .follows(dream.characters)
     .sheet(item: $editing) { ProjectForm(start: $0, dream: dream).environment(session).environment(router) }
     .deletes($deleting, dream)
-    .notices(dream)
   }
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -159,16 +158,16 @@ private struct ProjectMenu: View {
       Text("Doubles its share of Dream.")
     }
     Section {
-      Button("Edit", systemImage: "pencil", action: edit)
+      Button(.change, perform: edit)
       if let open { Button("Open", systemImage: "arrow.up.right", action: open) }
       if project.unseen > 0 {
         Button("Show in Dream", systemImage: "moon.stars") { session.dream.show(project, in: router) }
       }
-      Button("Show in Gallery", systemImage: "photo.on.rectangle") {
+      Button(.showInGallery) {
         router.open(.gallery(.dreamProject(project)))
       }
     }
-    Section { Button("Delete", systemImage: "trash", role: .destructive, action: delete) }
+    Section { Button(.delete, perform: delete) }
   }
 }
 
@@ -243,7 +242,7 @@ private struct ProjectRows: View {
     .accessibilityLabel(project.name)
     .accessibilityValue((badges.map(\.text) + [project.brief.description]).filter { !$0.isEmpty }.joined(separator: ", "))
     .contextMenu { ProjectMenu(project: project, open: { router.open(.dreamProject(project.id)) }, edit: edit, delete: delete) }
-    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive, action: delete) }
+    .swipeActions { Button(.delete, perform: delete) }
     if !project.coverIds.isEmpty { ThumbStrip(ids: project.coverIds) }
     ProjectStats(stats: project.stats())
     Toggle("Enabled", isOn: Binding { project.enabled } set: { on in session.dream.save(project) { $0.enabled = on } })
@@ -260,7 +259,7 @@ private struct ProjectRows: View {
 
   private var actions: some View {
     HStack(spacing: 8) {
-      Button("Edit", systemImage: "pencil", action: edit)
+      Button(.change, perform: edit)
       Button("Gallery", systemImage: "photo.on.rectangle") { router.open(.gallery(.dreamProject(project))) }
         .accessibilityLabel("Show in Gallery")
       if project.unseen > 0 {
@@ -305,7 +304,7 @@ struct ProjectView: View {
       if let project = all.first(where: { $0.id == id }) {
         page(project)
       } else {
-        ContentUnavailableView("Project Not Found", systemImage: "folder")
+        NotFound(thing: "Project", symbol: "folder")
       }
     }
     .navigationTitle(dream.project(id)?.name ?? "Project")
@@ -327,7 +326,6 @@ struct ProjectView: View {
     .task(id: dream.projectChanges) { await load() }
     .sheet(item: $editing) { ProjectForm(start: $0, dream: dream).environment(session).environment(router) }
     .deletes($deleting, dream) { dismiss() }
-    .notices(dream)
   }
 
   private func page(_ project: DreamProject) -> some View {
@@ -385,7 +383,7 @@ struct ProjectView: View {
       }
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
-      Section { Button("Delete Project…", role: .destructive) { deleting = project } }
+      Section { Button("Delete Project", role: .destructive) { deleting = project } }
     }
     .formStyle(.grouped)
     .refreshable {
@@ -482,7 +480,7 @@ private struct SourceRow: View {
     HStack(spacing: 12) {
       Button(action: open) {
         HStack(spacing: 12) {
-          cover.frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
+          cover.frame(width: 48, height: 48).clipShape(.thumbnail)
           VStack(alignment: .leading, spacing: 2) {
             Text(source.title.isEmpty ? site : source.title).lineLimit(2)
             Text([site, source.note].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)

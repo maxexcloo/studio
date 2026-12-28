@@ -32,7 +32,7 @@ struct ModelPicker: View {
       }
     }
     .buttonStyle(.plain)
-    .overlay { if families.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+    .overlay { if families.isEmpty, !search.isEmpty { NoResults(search: search) } }
     .searchable(text: $search, prompt: "Search Models")
     .safeAreaInset(edge: .bottom) {
       NotReviewed(count: (session.catalogue.models[composer.kind] ?? []).count - composer.models.count, page: .models)
@@ -96,7 +96,7 @@ struct ModelPicker: View {
             Button("Delete \(recipe.name)", systemImage: "trash") { delete(recipe) }.help("Delete Recipe")
           }
           .labelStyle(.iconOnly)
-          .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe) } }
+          .swipeActions { Button(.delete) { delete(recipe) } }
         }
       }
     }
@@ -191,7 +191,7 @@ struct ModelPicker: View {
   }
 
   private func update(_ recipe: LibraryRecipe) {
-    keep(as: recipe.name) { session.say("Recipe updated") { restore(recipe) } }
+    keep(as: recipe.name) { session.say("Recipe Updated", undoes: "Update Recipe") { restore(recipe) } }
   }
 
   private func restore(_ recipe: LibraryRecipe) {
@@ -207,7 +207,7 @@ struct ModelPicker: View {
     Task {
       await session.perform {
         _ = try await session.send(API.deleteLibraryRecipes(name: recipe.name))
-        session.say("Recipe deleted") { restore(recipe) }
+        session.say("Recipe Deleted", undoes: "Delete Recipe") { restore(recipe) }
         await read()
       }
     }
@@ -322,7 +322,7 @@ struct RecentPrompts: View {
           }
           .swipeActions { Button("Forget", systemImage: "trash", role: .destructive) { forget(record) } }
           .contextMenu {
-            Button("Copy", systemImage: "doc.on.doc") { copy(record.prompt) }
+            Button(.copy) { session.copy("Prompt", record.prompt) }
             Button("Forget", systemImage: "trash", role: .destructive) { forget(record) }
           }
         }
@@ -334,7 +334,7 @@ struct RecentPrompts: View {
       } else if prompts == nil {
         ProgressView()
       } else if prompts?.isEmpty == true, earlier.isEmpty {
-        if search.isEmpty { ContentUnavailableView("No Recent Prompts", systemImage: "clock") } else { ContentUnavailableView.search(text: search) }
+        if search.isEmpty { ContentUnavailableView("No Recent Prompts", systemImage: "clock") } else { NoResults(search: search) }
       }
     }
     .searchable(text: $search, prompt: "Search Recent Prompts")
@@ -401,9 +401,9 @@ struct RecentPrompts: View {
   private func clear() {
     let (composer, place) = (composer, place)
     composer.cleared.insert(place)
-    session.say("Recent cleared") {
+    session.hold("Recent Cleared", undoes: "Clear Recent") {
       composer.cleared.remove(place)
-    } lapsed: {
+    } then: {
       Task {
         await composer.forgetRecent(place)
         composer.cleared.remove(place)

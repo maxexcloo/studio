@@ -253,10 +253,10 @@ final class Changing {
     }
     let (mode, items) = (mode, items)
     if mode == .animate {
-      session.notice = "Writing Motion…"
+      session.began("Writing Motion…")
       Task { await animate(items, body(ask)) }
     } else {
-      session.notice = mode == .edit ? "Writing Edit…" : "Writing Change…"
+      session.began(mode == .edit ? "Writing Edit…" : "Writing Change…")
       Task { for item in items { await change(item, ask, mode) } }
     }
     return true
@@ -275,7 +275,7 @@ final class Changing {
     }
     await session.perform {
       _ = try await session.send(API.postChatEdit(body: body))
-      session.notice = item.kind == "video" ? "Making a Video" : "Making an Image"
+      session.began(item.kind == "video" ? "Making a Video" : "Making an Image")
     }
   }
 
@@ -300,7 +300,7 @@ final class Changing {
       let failed = made.prompts.compactMap(\.error).filter { !$0.isEmpty }
       if let first = failed.first { session.problem = failed.count == 1 ? first : "\(failed.count) items couldn't be animated. \(first)" }
       let count = made.jobs.count
-      if count > 0 { session.notice = count == 1 ? "Making a Video" : "Making \(count) Videos" }
+      if count > 0 { session.began(count == 1 ? "Making a Video" : "Making \(count) Videos") }
     }
   }
 
@@ -451,9 +451,9 @@ final class Changing {
     }
     guard made > 0 else { return }
     switch jobs[0].kind {
-    case "video": session.notice = made == 1 ? "Making a Video" : "Making \(made) Videos"
-    case "audio": session.notice = "Making Audio"
-    default: session.notice = made == 1 ? "Making an Image" : "Making \(made) Images"
+    case "video": session.began(made == 1 ? "Making a Video" : "Making \(made) Videos")
+    case "audio": session.began("Making Audio")
+    default: session.began(made == 1 ? "Making an Image" : "Making \(made) Images")
     }
   }
 
@@ -480,7 +480,7 @@ final class Changing {
 
   /// Writes variations of each item's prompt and runs them.
   func more(on models: [MediaModel?] = [nil]) {
-    session.notice = "Writing Variations"
+    session.began("Writing Variations")
     Task {
       for model in models {
         for item in items where !item.prompt.isEmpty {
@@ -489,7 +489,7 @@ final class Changing {
             body.count = Self.variations
             body.generationModel = model?.id
             let jobs = try await session.send(API.postChatMore(body: body))
-            session.notice = jobs.count == 1 ? "Making a Variation" : "Making \(jobs.count) Variations"
+            session.began(jobs.count == 1 ? "Making a Variation" : "Making \(jobs.count) Variations")
           }
         }
       }
@@ -499,7 +499,7 @@ final class Changing {
   // MARK: Clips
 
   func remake(_ edit: String) {
-    session.notice = "Making a New Version"
+    session.began("Making a New Version")
     Task {
       for item in items {
         await session.perform { _ = try await session.send(API.postMediaVideoEdit(id: item.id, body: HttpapiVideoEditFormInput(edit: edit))) }
@@ -514,7 +514,7 @@ final class Changing {
         await session.perform {
           _ = try await session.send(
             API.postMediaFrames(id: item.id, body: HttpapiFrameFormInput(at: time ?? max(0, item.duration - 0.01))))
-          session.mention("Frame Saved as an Image")
+          session.say("Frame Saved as an Image")
         }
       }
     }

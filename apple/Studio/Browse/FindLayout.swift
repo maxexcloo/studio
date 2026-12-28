@@ -29,7 +29,7 @@ struct FindArrangementMenu: View {
 
   private func step(_ by: Int) {
     let now = chosen == 0 ? (sizeClass == .compact ? 2 : 4) : chosen
-    withAnimation(.snappy) { chosen = Self.clamp(now + by) }
+    withMotion { chosen = Self.clamp(now + by) }
   }
 
   static func clamp(_ columns: Int) -> Int { min(max(columns, 1), 10) }

@@ -53,10 +53,10 @@ struct ModelView: View {
           Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
             .accessibilityAddTraits(liked ? .isSelected : [])
             .tint(liked ? .green : nil)
-          Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
-          Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
+          Button(.dislike) { browse.toggleHidden([find]) }
+          Button(.recreate, "Recreate…") { Task { await browse.recreate(find) } }
           if sizeClass != .compact { FindKeeping(find: find) }
-          Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }
+          Menu(.more) { FindMenu(find: find) }
         }
       }
     }
@@ -120,18 +120,18 @@ struct ModelView: View {
       if let version, !version.trainedWords.isEmpty {
         Section("Trigger Words") {
           ForEach(version.trainedWords, id: \.self) { word in
-            Button { copy(word) } label: {
+            Button { session.copy("Trigger Word", word) } label: {
               HStack {
                 Text(word).multilineTextAlignment(.leading)
                 Spacer()
-                Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
+                Image(systemName: "document.on.document").foregroundStyle(.secondary)
               }
             }
             .foregroundStyle(.primary)
             .accessibilityLabel("Copy \(word)")
           }
           if version.trainedWords.count > 1 {
-            Button("Copy Trigger Words") { copy(version.trainedWords.joined(separator: ", ")) }
+            Button("Copy Trigger Words") { session.copy("Trigger Words", version.trainedWords.joined(separator: ", ")) }
           }
         }
       }

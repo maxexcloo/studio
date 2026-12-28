@@ -21,7 +21,7 @@ struct ResultActions<Rows: View>: View {
       if let item, let media = item.media, !item.gone {
         ItemActions(item: media, all: all, rows: rows)
       } else {
-        Menu("More", systemImage: "ellipsis") { rows }.labelStyle(.iconOnly).padding(.leading, -8)
+        Menu(.more) { rows }.labelStyle(.iconOnly).padding(.leading, -8)
       }
     }
     .buttonStyle(MessageButton()).menuStyle(.button).menuIndicator(.hidden)
@@ -43,7 +43,7 @@ private struct ItemActions<Rows: View>: View {
   var body: some View {
     if messageWidth >= 600 {
       FlowLayout(spacing: 0) {
-        ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }.labelStyle(.iconOnly)
+        ForEach([StudioAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }.labelStyle(.iconOnly)
         making.labelStyle(BesideLabel())
         more
       }
@@ -53,7 +53,7 @@ private struct ItemActions<Rows: View>: View {
       HStack(spacing: 0) {
         ScrollView(.horizontal) {
           HStack(spacing: 0) {
-            ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
+            ForEach([StudioAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
             making
           }
         }
@@ -63,8 +63,7 @@ private struct ItemActions<Rows: View>: View {
         .padding(.leading, -12)
         more
       }
-      .labelStyle(BarLabelStyle())
-      .buttonStyle(BarButtonStyle())
+      .buttonStyle(BarButton())
       .padding(.trailing, -8)
     }
   }
@@ -74,11 +73,11 @@ private struct ItemActions<Rows: View>: View {
       ItemActionButton(action: .edit, item: item)
       animate
     }
-    ForEach([ItemAction.recreate, .iterate, .upscale, .collect, .share, .save].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
+    ForEach([StudioAction.recreate, .iterate, .upscale, .collect, .share, .save].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
   }
 
   private var more: some View {
-    Menu("More", systemImage: "ellipsis") {
+    Menu(.more) {
       ItemMenu(item: item, delete: { sheets.deletingItem = item.id }, without: ItemMenuRows.inChat) { rows } making: { NewCharacterButton(item: item) }
     }
     .labelStyle(.iconOnly)

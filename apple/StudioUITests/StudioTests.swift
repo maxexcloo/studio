@@ -128,7 +128,10 @@ final class StudioTests: XCTestCase {
     tiles.element(boundBy: 2).tap()
     XCTAssert(app.staticTexts["2 Selected"].exists)
     // Dragging across tiles takes in each one.
-    tiles.element(boundBy: 3).press(forDuration: 0.05, thenDragTo: tiles.element(boundBy: 5))
+    let from = tiles.element(boundBy: 3).frame
+    let across = tiles.allElementsBoundByIndex.first { $0.frame.minX != from.minX && $0.frame.minY < from.midY && $0.frame.maxY > from.midY }
+    // Sideways, as a drag up or down scrolls.
+    tiles.element(boundBy: 3).press(forDuration: 0.05, thenDragTo: across!)
     let more = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' Selected' AND label != '2 Selected'")).firstMatch
     XCTAssert(more.waitForExistence(timeout: 2))
     keep("selected")
@@ -829,7 +832,7 @@ final class StudioTests: XCTestCase {
     app.buttons["saved-views"].firstMatch.tap()
     pause()
     keep("views-menu")
-    app.buttons["Delete “Uploads”…"].firstMatch.tap()
+    app.buttons["Delete “Uploads”"].firstMatch.tap()
     app.alerts.buttons["Delete"].firstMatch.tap()
     pause()
     for _ in 0..<4 { strip.swipeRight() }
@@ -1204,9 +1207,9 @@ final class StudioTests: XCTestCase {
 
   private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
-  /// Details close by Done over iPhone's screen, and by their own button beside iPad's.
+  /// Details close by Close over iPhone's screen, and by their own button beside iPad's.
   private func closeDetails() {
-    app.buttons[phone ? "Done" : "Details"].firstMatch.tap()
+    app.buttons[phone ? "Close" : "Details"].firstMatch.tap()
     pause()
   }
 

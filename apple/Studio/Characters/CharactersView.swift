@@ -80,8 +80,9 @@ struct CharactersView: View {
       if let chosen {
         ActionBar {
           uses(chosen, short: true)
-          Button("Edit", systemImage: "pencil") { edit(chosen) }
-          Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+          Button(.change) { edit(chosen) }
+        } delete: {
+          Button(.delete, asks: true) { deleting = chosen }
             .confirmationDialog(
               "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
             ) { character in
@@ -127,7 +128,7 @@ struct CharactersView: View {
       .button("Use in Composer", "sparkles") { router.sheet = .composer(.character(chosen)) },
     ]
     if session.has(plugin: "chat") { uses.append(.button("Chat About This", "bubble.left.and.bubble.right") { chat(chosen) }) }
-    groups += [MenuGroup(rows: uses), MenuGroup(rows: [.button("Delete \(chosen.name)…", "trash", destructive: true) { deleting = chosen }])]
+    groups += [MenuGroup(rows: uses), MenuGroup(rows: [.button("Delete \(chosen.name)", "trash", destructive: true) { deleting = chosen }])]
     return groups
   }
 
@@ -152,7 +153,7 @@ struct CharactersView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.snappy, value: shown)
+        .moves(with: shown)
       }
       .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     #endif
@@ -169,7 +170,7 @@ struct CharactersView: View {
     } else if characters == nil {
       ProgressView()
     } else if empty, !search.isEmpty {
-      ContentUnavailableView.search(text: search)
+      NoResults(search: search)
     } else if empty {
       ContentUnavailableView {
         Label("No Characters", systemImage: "person.crop.rectangle.stack")
@@ -184,11 +185,11 @@ struct CharactersView: View {
 
   @ViewBuilder private func menu(_ character: StoreCharacter) -> some View {
     Section {
-      Button("Edit", systemImage: "pencil") { edit(character) }
+      Button(.change) { edit(character) }
       uses(character)
     }
     Section {
-      Button("Delete…", systemImage: "trash", role: .destructive) { deleting = character }
+      Button(.delete) { deleting = character }
     }
   }
 
@@ -287,7 +288,7 @@ struct CharactersView: View {
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
-          .clipShape(.rect(cornerRadius: 16))
+          .clipShape(.card)
           .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
         Text(character.name)
           .font(.headline)

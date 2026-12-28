@@ -6,7 +6,35 @@ import Observation
 final class Router {
   var place = Place.gallery
   var paths: [Place: [Route]] = [:]
-  var sheet: Sheet? { didSet { if let sheet, elsewhere?(sheet) == true { self.sheet = nil } } }
+  /// What is open over the screen. A sheet opened from another takes its place, and gives it back once closed.
+  var sheet: Sheet? {
+    didSet {
+      if let sheet, elsewhere?(sheet) == true { return close() }
+      guard sheet != oldValue else { return }
+      if sheet == nil {
+        if let last = beneath.popLast() { restore(last) }
+      } else if let oldValue, !restoring {
+        beneath.removeAll { $0 == sheet }
+        beneath.append(oldValue)
+      }
+    }
+  }
+  /// The sheets others took the place of, the last on top.
+  @ObservationIgnored private var beneath: [Sheet] = []
+  @ObservationIgnored private var restoring = false
+
+  private func restore(_ last: Sheet) {
+    restoring = true
+    sheet = last
+    restoring = false
+  }
+
+  /// Closes every sheet, to show the screen itself.
+  func close() {
+    beneath = []
+    if sheet != nil { sheet = nil }
+  }
+
   /// Opens what has somewhere better than a sheet: a window on the Mac, a panel on iPad.
   @ObservationIgnored var elsewhere: ((Sheet) -> Bool)? {
     didSet { if let sheet { self.sheet = sheet } }
@@ -82,14 +110,14 @@ final class Router {
 
   /// Opens a route from what stands over the screen, which closes, so going back returns to that screen.
   func leave(for route: Route) {
-    sheet = nil
+    close()
     if self[place].last != route { open(route) }
   }
 
   /// Opens a route followed from outside the app, in the place it belongs to, on top of what was open there.
   func follow(_ route: Route) {
     if single { return leave(for: route) }
-    sheet = nil
+    close()
     place = sidebar ? route.row ?? route.place : folded && route.place == .library ? .gallery : route.place
     // Chat shows one chat at a time beside its list.
     var path = place == .chat ? [] : self[place]

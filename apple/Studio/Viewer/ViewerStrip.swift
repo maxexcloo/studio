@@ -67,7 +67,7 @@ struct ViewerStrip: View {
       if sources.count > 1 || comparison != nil { menu(sources, source) }
     }
     .padding(6)
-    .glassEffect(.regular, in: .rect(cornerRadius: 14))
+    .glassEffect(.regular, in: .card)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Thumbnails")
     .task(id: Reading(item: item.id, set: item.setId)) { await read() }
@@ -191,7 +191,7 @@ private struct StripRow: View, Equatable {
       }
       .scrollIndicators(.hidden)
       .defaultScrollAnchor(.center, for: .alignment)
-      .clipShape(.rect(cornerRadius: 8))
+      .clipShape(.thumbnail)
       .background { Following(marked: marked, first: ids.first, reader: reader) }
     }
     .frame(height: ViewerStrip.side)
@@ -207,7 +207,7 @@ private struct Following: View {
 
   var body: some View {
     Color.clear
-      .onChange(of: marked.id) { withAnimation(calm ? nil : .snappy) { reader.scrollTo(marked.id, anchor: .center) } }
+      .onChange(of: marked.id) { withMotion { reader.scrollTo(marked.id, anchor: .center) } }
       .onChange(of: first, initial: true) { reader.scrollTo(marked.id, anchor: .center) }
   }
 }
@@ -229,7 +229,7 @@ private struct StripThumb: View {
           MediaImage(id: item.shown.id, hash: item.thumbhash, size: CGSize(width: ViewerStrip.side, height: ViewerStrip.side))
         }
       }
-      .clipShape(.rect(cornerRadius: 8))
+      .clipShape(.thumbnail)
       .overlay {
         if current { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3) }
       }
@@ -256,7 +256,7 @@ private struct StripJob: View {
         }
       }
       .frame(width: ViewerStrip.side, height: ViewerStrip.side)
-      .background(.quaternary, in: .rect(cornerRadius: 8))
+      .background(.quaternary, in: .thumbnail)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
