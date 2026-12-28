@@ -30,7 +30,6 @@ type DreamCard struct {
 	// GalleryAdded and GalleryRemoved are the results a verdict showed or hid, given even when there are none.
 	GalleryAdded   *[]int64 `json:"galleryAdded,omitempty"`
 	GalleryRemoved *[]int64 `json:"galleryRemoved,omitempty"`
-	Notes          *string  `json:"notes,omitempty"`
 	// Reviewed is the item Studio scored, and AIScore its score.
 	Reviewed int64 `json:"reviewed,omitempty"`
 	AIScore  int   `json:"aiScore,omitempty"`

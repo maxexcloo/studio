@@ -40,7 +40,6 @@ const details = (card: DreamCard) =>
     dreamProject: card.projectId,
     personVerdict: card.verdict,
     personPassReason: card.passReason,
-    personNotes: card.notes,
     results: (card.jobs ?? []).flatMap((j) =>
       (j.media ?? []).map((m) => {
         const c = card.choices?.find((x) => x.mediaId === m.id);

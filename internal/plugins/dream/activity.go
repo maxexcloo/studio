@@ -101,25 +101,6 @@ func (s *service) visit(ctx context.Context, a store.Account, _ plugin.None) (vi
 	return out, err
 }
 
-type noteForm struct {
-	named
-	Text string `json:"text"`
-}
-
-func (s *service) notes(ctx context.Context, a store.Account, in noteForm) (plugin.None, error) {
-	if len(in.Text) > 16<<10 {
-		return plugin.None{}, plugin.ToolError{Message: "Dream notes are limited to 16 KiB"}
-	}
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET notes=? WHERE id=? AND account_id=? AND status!='withdrawn'
-			RETURNING id`, in.Text, in.ID, a.ID).Scan(&in.ID)
-	})
-	if err == nil {
-		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: in.ID, Notes: &in.Text})
-	}
-	return plugin.None{}, err
-}
-
 // likeRate is how many of a model's, LoRA's or caption tag's liked and passed results were liked.
 // Accepted results count for neither.
 type likeRate struct {
