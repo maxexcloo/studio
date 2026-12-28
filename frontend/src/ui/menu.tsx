@@ -16,6 +16,8 @@ import { closeFocus, focus, useOverlay } from "./overlay";
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
   label: string;
+  /** What an A–Z list sorts it by, where the label changes as it is used (`Pin`, then `Unpin`). */
+  slot?: string;
   /** Optional single-line concrete detail shown below the label. */
   description?: string;
   icon?: JSX.Element;

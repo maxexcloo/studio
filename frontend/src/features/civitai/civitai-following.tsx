@@ -49,6 +49,7 @@ export const followAction = (following: Following): MenuItem[] =>
         },
         {
           label: "Open on Civitai",
+          divider: true,
           icon: <Icon of={ExternalLink} />,
           href: `https://civitai.com/user/${encodeURIComponent(view.creator)}`,
           onSelect: () =>
