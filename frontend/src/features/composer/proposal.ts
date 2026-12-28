@@ -1,18 +1,19 @@
 // The prompt assistant's state: a proposal replaces the prompt in place, with a summary and Undo.
 import { createSignal, snapshot } from "solid-js";
 
-import { draft, updateDraft } from "./draft";
-import { type PromptSteps, stepped, type StepMade } from "./prompt-steps";
+import type { ChatAssistantDraft } from "../../api/types.gen";
+import { undoable } from "../../lib/undo";
+import { changeDraft, type Draft, draft } from "./draft";
+import { aspectOf } from "./profile";
+import { stepped, type StepMade } from "./prompt-steps";
 
 let nextProposal = 0;
 const [proposal, setProposal] = createSignal<{
   id: number;
-  before: string;
-  historyBefore?: PromptSteps;
   after: string;
   summary: string;
-  /** The negative prompt it replaced, when the proposal wrote one. */
-  negativeBefore?: string;
+  /** Puts back the prompt and all that changed with it. */
+  undo: () => void;
   /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
   review: boolean;
 } | null>(null);
@@ -68,6 +69,8 @@ export type ProposeOptions = {
   summary?: string;
   enhanced?: boolean;
   negative?: string;
+  /** What else changes with the prompt, such as a template's size. */
+  settings?: Partial<Draft>;
   /** What wrote it, for its Prompt History; without one the prompt starts afresh. */
   made?: StepMade;
   /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
@@ -75,8 +78,8 @@ export type ProposeOptions = {
 };
 
 /**
- * Puts new text in the prompt, and any negative prompt in its field, remembering what they
- * replaced; `enhanced` marks an Enhance preview.
+ * Puts new text in the prompt, with any negative prompt and settings that come with it, as one
+ * change to undo; `enhanced` marks an Enhance preview.
  */
 export function propose(after: string, options: ProposeOptions | string = {}) {
   const opts = typeof options === "string" ? { summary: options } : options;
@@ -90,24 +93,43 @@ export function propose(after: string, options: ProposeOptions | string = {}) {
     );
   setProposal({
     id: ++nextProposal,
-    before: from.prompt,
-    historyBefore: from.history,
     after,
-    summary: opts.summary ?? summarise(draft().prompt, after),
+    summary: opts.summary ?? summarise(from.prompt, after),
     review: opts.review ?? true,
-    ...(opts.negative && { negativeBefore: draft().negative }),
+    undo: changeDraft({
+      ...opts.settings,
+      prompt: after,
+      history,
+      ...(opts.negative && { negative: opts.negative }),
+    }),
   });
   setPreview(opts.enhanced ? after.trim() : "");
-  updateDraft({ prompt: after, history, ...(opts.negative && { negative: opts.negative }) });
+}
+/**
+ * What an asked-for change sets on the draft: the settings Studio lets a change patch, and the
+ * shape of a template made for one screen. One Undo takes it all back.
+ */
+export function applyPatch(
+  { patch = {}, size = "", aspect }: Pick<ChatAssistantDraft, "aspect" | "patch" | "size">,
+  options?: Pick<ProposeOptions, "enhanced" | "made" | "review" | "summary">,
+) {
+  const set: Partial<Draft> = {};
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  if (w && h) Object.assign(set, { size, aspect: aspectOf(w, h) });
+  else if (aspect) Object.assign(set, { size: "", aspect });
+  if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
+  if (typeof patch.seed === "number") set.seed = String(patch.seed);
+  if (typeof patch.sampler === "string") set.sampler = patch.sampler;
+  if (typeof patch.prompt === "string") {
+    // One written with the prompt is a step of its Prompt History.
+    const { negative, ...settings } = set;
+    propose(patch.prompt, { ...options, negative, settings: negative ? settings : set });
+  } else if (Object.keys(set).length) undoable("Settings changed", changeDraft(set));
 }
 export function undoProposal() {
   const p = proposal();
   if (!p) return false;
-  updateDraft({
-    prompt: p.before,
-    history: p.historyBefore,
-    ...(p.negativeBefore !== undefined && { negative: p.negativeBefore }),
-  });
+  p.undo();
   setProposal(null);
   return true;
 }

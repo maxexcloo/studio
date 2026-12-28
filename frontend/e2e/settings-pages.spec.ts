@@ -1,4 +1,4 @@
-import { expect, isPhone, open, test } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 
 /** A page of each layer, whose menu lists the rest. */
 const LAYERS = ["settings/account", "administration/about", "dream-settings/taste"];
@@ -48,3 +48,44 @@ for (const first of LAYERS)
     const [place] = Object.values(found);
     for (const [title, at] of Object.entries(found)) expect(at, title).toEqual(place);
   });
+
+test("Users creates a user and deletes it @shared", async ({ page }) => {
+  const name = unique("Robin");
+  // Accounts are for several people, which single-user mode hides; the account routes still answer.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
+  await open(page, "/administration/users");
+  await page.getByRole("button", { name: "New User", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New User", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  // Single-user mode signs accounts in by single sign-on identity, so no password shows.
+  await dialog.getByRole("textbox", { name: "Sign-In Identity", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const more = page.getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
+  });
+  await expect(more).toBeVisible();
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: /^Copy Sign-In ID/ })).toBeVisible();
+  // An administrator has everything, so only a user is given a group.
+  const group = page.getByRole("menuitem", { name: "Group", exact: true });
+  await expect(group).toBeVisible();
+  await page.getByRole("menuitem", { name: "Make Administrator", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Make Administrator", exact: true })
+    .click();
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Make User", exact: true })).toBeVisible();
+  await expect(group).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: /^Delete/ })
+    .getByRole("button", { name: /^Delete/ })
+    .click();
+  await expect(more).toHaveCount(0);
+});

@@ -29,14 +29,12 @@ const SECTIONS = [
 const title = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true, level: 2 });
 
-test("Every settings section opens at its own address, administrators included @shared", async ({
-  page,
-}) => {
-  for (const [id, name] of SECTIONS) {
+// A test each, as loading every page in one outlasts its time on a busy runner.
+for (const [id, name] of SECTIONS)
+  test(`The settings section at ${id} opens at its own address @shared`, async ({ page }) => {
     await open(page, `/${id}`);
-    await expect(title(page, name), `${id} shows its heading`).toBeVisible();
-  }
-});
+    await expect(title(page, name)).toBeVisible();
+  });
 
 test("Dream's menu opens its settings beside its records, and closing them returns to Dream @shared", async ({
   page,
@@ -414,36 +412,6 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
     .click();
   await expect(more).toHaveCount(0);
   await request.delete(`/api/admin/groups/${(await other.json()).id}`);
-});
-
-test("Users creates a user and deletes it @shared", async ({ page }) => {
-  const name = unique("Robin");
-  // Accounts are for several people, which single-user mode hides; the account routes still answer.
-  await page.route("**/api/settings/deployment", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
-  });
-  await open(page, "/administration/users");
-  await page.getByRole("button", { name: "New User", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New User", exact: true });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  // Single-user mode signs accounts in by single sign-on identity, so no password shows.
-  await dialog.getByRole("textbox", { name: "Sign-In Identity", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  const more = page.getByRole("button", {
-    name: `More for ${name}`,
-    exact: true,
-  });
-  await expect(more).toBeVisible();
-  await more.click();
-  await expect(page.getByRole("menuitem", { name: /^Copy Sign-In ID/ })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: /^Delete/ })
-    .getByRole("button", { name: /^Delete/ })
-    .click();
-  await expect(more).toHaveCount(0);
 });
 
 test("Workers shows its services, Pause Generations, unfinished work and a way to Radiance's models @shared", async ({

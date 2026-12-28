@@ -163,23 +163,32 @@ const touch = () => {
 
 /** The draft of the output being composed. */
 export const draft = () => composer[composer.kind];
-export const updateDraft = (patch: Partial<Draft>) => {
+export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
   setComposer((c) => {
+    const d = c[kind ?? c.kind];
     // A mask is painted over the first reference, so it goes when that picture does.
-    const moved = patch.references && patch.references[0] !== c[c.kind].references[0];
+    const moved = patch.references && patch.references[0] !== d.references[0];
     // A clip taken out is no longer muted.
-    const muted = patch.clips && c[c.kind].muted.filter((id) => patch.clips!.includes(id));
+    const muted = patch.clips && d.muted.filter((id) => patch.clips!.includes(id));
     const emptied = patch.prompt !== undefined && !patch.prompt.trim();
     Object.assign(
-      c[c.kind],
+      d,
       moved && { mask: "" },
       muted && { muted },
-      emptied && { characters: pickedOf(c[c.kind].characters), history: undefined },
+      emptied && { characters: pickedOf(d.characters), history: undefined },
       patch,
     );
   });
   touch();
 };
+/** Updates the draft and returns its Undo, which puts back every field of `patch` and leaves the rest. */
+export function changeDraft(patch: Partial<Draft>) {
+  const kind = composer.kind,
+    was = snapshot(draft());
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, was[k as keyof Draft]]));
+  updateDraft(patch);
+  return () => updateDraft(before, kind);
+}
 export const switchKind = (kind: Kind) =>
   setComposer((c) => {
     c.kind = kind;
@@ -347,16 +356,7 @@ export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: Media
     loras,
   });
   const patch = r.model ? whole() : { loras };
-  const kind = composer.kind,
-    before = snapshot(draft());
-  updateDraft(patch);
-  undoable(r.model ? "Recipe applied" : "LoRAs replaced", () => {
-    setComposer((c) => {
-      for (const key of Object.keys(patch))
-        Object.assign(c[kind], { [key]: before[key as keyof Draft] });
-    });
-    touch();
-  });
+  undoable(r.model ? "Recipe applied" : "LoRAs replaced", changeDraft(patch));
 }
 
 /** A fresh draft of a kind with a run's recorded settings, LoRAs and references. */

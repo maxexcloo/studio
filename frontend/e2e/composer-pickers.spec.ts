@@ -426,3 +426,45 @@ test("Enhance's add-ons tick on top of its level and go with the run @shared", a
   const body = (await sent).postDataJSON();
   expect([body.templateId, body.addOns]).toEqual(["off", ["guides", "improve:fix"]]);
 });
+
+test("Undo after a template with its own shape puts the size back with the prompt @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/chat/assistant", (route) => {
+    const { action, templateId } = route.request().postDataJSON();
+    if (action !== "ask-change") return route.fulfill({ json: {} });
+    expect(templateId).toBe("change:paparazzi");
+    return route.fulfill({
+      json: { size: "768x1360", patch: { prompt: "a gum tree by flash", seed: 7 } },
+    });
+  });
+  // With Check Prompt First on, the change waits to be read.
+  await page.route("**/api/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), reviewFirst: true } });
+  });
+  await open(page, "/create");
+  const size = chip(page, "Size & Aspect");
+  await size.click();
+  await page
+    .getByRole("dialog", { name: "Size & Aspect", exact: true })
+    .getByRole("button", { name: /^16:9/ })
+    .click();
+  const chosen = (await size.textContent())!;
+  expect(chosen).toContain("16:9");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("a gum tree");
+  await chip(page, "AI Tools").click();
+  const tools = page.getByRole("dialog", { name: "AI Tools", exact: true });
+  await tools.getByText("Social & Creative", { exact: true }).click();
+  await tools.getByRole("button", { name: /^Paparazzi/ }).click();
+  await expect(prompt).toHaveValue("a gum tree by flash");
+  await expect(size).toContainText("9:16");
+  await page
+    .getByRole("status")
+    .filter({ hasText: "+ by flash" })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(prompt).toHaveValue("a gum tree");
+  await expect(size).toHaveText(chosen);
+});
