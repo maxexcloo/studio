@@ -198,3 +198,48 @@ func TestAcceptingADiscardUnlearnsOnlyIt(t *testing.T) {
 		t.Errorf("accepting one of two rated discards left %d ratings, want 1", choices)
 	}
 }
+
+// Accepting a discard takes back the verdict its pass set, never one the person gave the result since.
+func TestAcceptingADiscardKeepsALaterVerdict(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	for name, test := range map[string]struct {
+		since []string
+		want  string
+	}{
+		"none since":               {nil, "neutral"},
+		"liked since":              {[]string{"star"}, "star"},
+		"disliked again since":     {[]string{"star", "hide"}, "hide"},
+		"taken back to no opinion": {[]string{"neutral"}, "neutral"},
+	} {
+		var id int64
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil, nil})
+			ids, err := resultIDs(ctx, tx, card, a.ID)
+			if err != nil {
+				return err
+			}
+			id = ids[0]
+			_, err = s.decide(ctx, tx, a.ID, card, feedback{Action: "dislike", Reason: "taste"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if item, err := db.Media(ctx, a.ID, id); err != nil || item.Verdict != "hide" {
+			t.Fatalf("%s: passing left the result %q: %v", name, item.Verdict, err)
+		}
+		for _, verdict := range test.since {
+			if _, err := db.Verdict(ctx, a.ID, id, &verdict); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.acceptDiscard(ctx, a, named{id}); err != nil {
+			t.Fatal(err)
+		}
+		if item, err := db.Media(ctx, a.ID, id); err != nil || item.Verdict != test.want || item.Hidden {
+			t.Errorf("%s: the accepted result is %q, hidden %v, want %q: %v", name, item.Verdict, item.Hidden, test.want, err)
+		}
+	}
+}
