@@ -244,7 +244,7 @@ Reads Reddit through a [Redlib](https://github.com/redlib-org/redlib) instance w
 
 ### Push (`plugins.push`)
 
-Browsers need no settings. The Apple keys below notify the native iPhone, iPad and Mac app, and must belong to the team that signs it; without them the app offers no notifications.
+Browsers need no settings. The Apple keys below notify the native iPhone, iPad and Mac app, and must belong to the team that signs it; without them the app offers no notifications. Set the key's ID and team before the key itself, as Studio won't start with a key that lacks either.
 
 | Setting                     | Default                | App | Purpose                                                                    |
 | --------------------------- | ---------------------- | --- | -------------------------------------------------------------------------- |
