@@ -14,6 +14,10 @@ final class AppModel {
 
   private(set) var phase = Phase.starting
   @ObservationIgnored private var starting = false
+  /// Whether every window is in the background.
+  @ObservationIgnored var paused = false {
+    didSet { session?.live(paused: paused) }
+  }
   /// The address last signed in to, which sign-in offers again.
   @ObservationIgnored private(set) var address = UserDefaults.standard.string(forKey: "server") ?? ""
 
@@ -114,6 +118,7 @@ final class AppModel {
     }
     phase = .signedIn(session)
     session.start()
+    session.live(paused: paused)
     WidgetCenter.shared.reloadAllTimelines()
   }
 }

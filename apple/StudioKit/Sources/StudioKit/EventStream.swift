@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import Synchronization
 
 /// Studio's changes as they happen, kept open across dropped connections and picked up where they left off.
@@ -18,23 +17,11 @@ public final class EventStream: Sendable {
   private let session: URLSession
   private let began = Date.now
   private let last = Mutex<String?>(nil)
-  /// The latest events given out, as each window reads the stream and one telling is enough for all.
-  private let given = Mutex<[String]>([])
 
   /// Make it before the first read of what it keeps up to date, as Studio counts changes from here.
   public init(client: StudioClient) {
     self.client = client
     session = client.waitingSession()
-  }
-
-  /// Whether an event is given out for the first time.
-  private func gives(_ id: String) -> Bool {
-    given.withLock { given in
-      guard !given.contains(id) else { return false }
-      given.append(id)
-      if given.count > 1000 { given.removeFirst(500) }
-      return true
-    }
   }
 
   deinit { session.finishTasksAndInvalidate() }
@@ -74,8 +61,6 @@ public final class EventStream: Sendable {
             if let id = message.id { stream.last.withLock { $0 = id } }
             continue
           }
-          // A reset has the ID of the last event before it, which may have been given out.
-          if message.event != "reset", let id = message.id, !stream.gives(id) { continue }
           handled = message.id
           // An event in a shape this app can't read is as good as one it doesn't know.
           return .event((try? StudioEvent(name: message.event, data: message.data)) ?? .unknown(message.event))
@@ -145,39 +130,5 @@ struct ServerSentEvents<Bytes: AsyncIteratorProtocol> where Bytes.Element == UIn
       line.removeAll(keepingCapacity: true)
     }
     return nil
-  }
-}
-
-extension View {
-  /// Follows an account's changes while this view shows, pausing in the background, where Studio sends
-  /// notifications instead.
-  public func onStudioEvents(
-    _ stream: EventStream, signedOut: @escaping @MainActor () -> Void,
-    perform: @escaping @MainActor (EventStream.Update) async -> Void
-  ) -> some View {
-    modifier(Follow(stream: stream, signedOut: signedOut, perform: perform))
-  }
-}
-
-private struct Follow: ViewModifier {
-  @Environment(\.scenePhase) private var phase
-  let stream: EventStream
-  let signedOut: @MainActor () -> Void
-  let perform: @MainActor (EventStream.Update) async -> Void
-
-  private struct Reading: Equatable {
-    let stream: ObjectIdentifier
-    let paused: Bool
-  }
-
-  func body(content: Content) -> some View {
-    content.task(id: Reading(stream: ObjectIdentifier(stream), paused: phase == .background)) {
-      guard phase != .background else { return }
-      do {
-        for try await update in stream.updates() { await perform(update) }
-      } catch {
-        signedOut()
-      }
-    }
   }
 }

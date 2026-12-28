@@ -8,6 +8,7 @@ struct StudioApp: App {
   #else
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   #endif
+  @Environment(\.scenePhase) private var phase
   @State private var app = AppModel()
 
   init() {
@@ -27,6 +28,7 @@ struct StudioApp: App {
     #if os(macOS)
       .defaultSize(width: 1280, height: 860)
     #endif
+    .onChange(of: phase, initial: true) { app.paused = phase == .background }
     .commands { StudioCommands(app: app) }
     #if os(macOS)
       .commands {

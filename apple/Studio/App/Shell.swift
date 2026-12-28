@@ -71,7 +71,6 @@ struct Shell: View {
     #endif
     .createAccessory(shown: !router.full)
     .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
-    .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .onOpenURL {
       session.front(router)
       session.follow($0)
