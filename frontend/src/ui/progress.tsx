@@ -9,7 +9,7 @@ export function Progress(props: { value: number; label: string; class?: string }
       aria-valuenow={props.value}
       class={["w-full pt-1", props.class]}
     >
-      <div class="relative h-1 overflow-hidden rounded-xs bg-default">
+      <div class="relative h-1 overflow-hidden rounded-xs bg-foreground/15">
         <div
           class="absolute start-0 top-0 h-full w-full origin-left rounded-xs bg-brand transition-transform duration-(--duration-settle) ease-(--ease-out)"
           style={{ transform: `scaleX(${props.value / 100})` }}

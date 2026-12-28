@@ -59,7 +59,7 @@ test("waitSeconds counts down waiting jobs behind active and earlier queued work
 });
 
 test("nothing waiting behind work stuck for a card says when it starts, unless another job runs beside it", () => {
-  const local = { model: "img", provider: "radiance" };
+  const local = { model: "img", provider: "radiance" } as const;
   const stuck = job(1, 1, "running", { ...local, waiting: "Waiting for a Graphics Card" });
   const waiting = [job(2, 2, "queued", local), job(3, 3, "queued", { provider: "cloud" })];
   expect([...waitSeconds([stuck, ...waiting], {}, 0).keys()]).toEqual([3]);

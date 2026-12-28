@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Cpu, Pause, Play, RotateCw, Square, X } from "lucide";
+import { Pause, Play, RotateCw, Square, X } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -408,7 +408,7 @@ export function GpuUseBadge() {
               title={`GPU Use: ${info().label}`}
               class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
             >
-              <Icon of={Cpu} class="size-3.5 shrink-0 text-muted" />
+              <span class="shrink-0 text-muted">GPU Use</span>
               <span class="truncate">{info().label}</span>
             </Button>
           )}
