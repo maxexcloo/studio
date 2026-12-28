@@ -88,13 +88,13 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	}
 	never := steering.Phrases()
 	ideas := writing{template: "x", kind: "image", model: "m", steering: steering.Lines(), excluded: never}
-	if sent := ideas.messages("")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
+	if sent := ideas.messages(store.Account{}, "")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
 		t.Errorf("the idea writer wasn't told: %s", sent)
 	}
 	if ideas.problem("A sailor in a wide hat.") == "" || ideas.problem("A sailor on that chat show.") != "" {
 		t.Error("a written idea should be refused for a hat, and only for one")
 	}
-	if sent := (writing{change: "Make it night", source: "A sailor", excluded: never}).changeMessages("")[1].Content; !strings.Contains(sent, "hats") {
+	if sent := (writing{change: "Make it night", source: "A sailor", excluded: never}).changeMessages(store.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
 		t.Errorf("the change writer wasn't told: %s", sent)
 	}
 	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}

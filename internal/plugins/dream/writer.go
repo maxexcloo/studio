@@ -82,9 +82,6 @@ type writing struct {
 	offered []lora
 	about   map[string]string
 	known   library.LoRAs
-	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
-	// may use uncensored models.
-	explicit bool
 	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
 	look     look
 	examples string
@@ -134,7 +131,6 @@ func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
 	w.steering, w.excluded, w.avoided, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering), b.count
-	w.explicit = b.account.Access.Features["uncensoredModels"]
 	if b.steering.On {
 		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
@@ -243,7 +239,7 @@ func (b builder) history(w *writing) error {
 }
 
 // messages are the writer's instruction and what it is given, all bounded.
-func (w writing) messages(guide string) []radiance.ChatMessage {
+func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage {
 	// What never changes comes first and what changes with each idea last, so providers' prefix
 	// caches hold the start of every writer call.
 	system := []string{
@@ -273,7 +269,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
 		`In "title", name the idea in two to five Title Case words (e.g. "Street Food at Dusk"), without medium, camera or style.`,
 		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
-		prompts.AmericanEnglish, prompts.Content(w.explicit))
+		prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
 	system = append(system, "Write for the "+w.kind+" model "+w.model+".")
 	if w.kind != "video" {
 		system = append(system, guide)
@@ -515,7 +511,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
 	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, append(names(w.offered), w.loras...))
-	messages := w.messages(prompts.Guide(w.model, guides))
+	messages := w.messages(a, prompts.Guide(w.model, guides))
 	retry := "Choose a different concept, changing subject or subject role, scene, action and composition; do not paraphrase the rejected idea."
 	if w.basis != "" {
 		retry = "Keep the basis's kind of subject and its medium and look, and choose a different scene, action and composition; do not paraphrase the rejected idea."
@@ -584,7 +580,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 }
 
 // changeMessages ask the writer to apply a change card's template to its source prompt.
-func (w writing) changeMessages(guide string) []radiance.ChatMessage {
+func (w writing) changeMessages(a store.Account, guide string) []radiance.ChatMessage {
 	carried := "The model makes the image again from your prompt with the same seed and settings, so change only what the change asks for."
 	opening := "You apply one change to the prompt of an image a person liked, for the " + w.kind + " model " + w.model + ". "
 	switch w.mode {
@@ -599,7 +595,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	system := prompts.Lines(
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
-		prompts.Data("the prompt"), prompts.Content(w.explicit),
+		prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
 	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(described(w.loras, w.about), nil, "changes"))
@@ -671,7 +667,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) (stri
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
 	_, w.about = s.hydrateLoRAAbout(ctx, a, w.known, w.loras)
-	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct{ Prompt string }) string {
+	written, err := write(ctx, s, a, models, w.changeMessages(a, prompts.Guide(w.model, guides)), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -883,7 +879,6 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 		excluded: steering.Phrases(),
 		taste:    clipTasteLines(steering, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), notes),
 		avoided:  softDislikes(steering),
-		explicit: a.Access.Features["uncensoredModels"],
 	}
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
@@ -933,7 +928,6 @@ type clipWriting struct {
 	avoided  []string
 	offered  []lora
 	known    library.LoRAs
-	explicit bool
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -968,7 +962,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Decided: w.decided, Talk: w.talk, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded, Avoided: w.avoided, Explicit: w.explicit}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Decided: w.decided, Talk: w.talk, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded, Avoided: w.avoided, Explicit: a.Access.Features["uncensoredModels"]}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}

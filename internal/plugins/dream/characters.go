@@ -447,7 +447,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 	}); err != nil {
 		return none, err
 	}
-	system := []string{prompts.WriteCharacter, `They are always an adult: state their age in years in "appearance", such as "34 years old".`, prompts.AmericanEnglish, prompts.Content(false)}
+	system := []string{prompts.WriteCharacter, `They are always an adult: state their age in years in "appearance", such as "34 years old".`, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"])}
 	var user []string
 	if words != "" {
 		user = append(user, "Words: "+words)
