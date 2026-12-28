@@ -14,6 +14,7 @@ import {
 import { desktop, wide } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { loadSymbols, menus, symbolIn } from "../../ui/host-menu";
+import { theme } from "../../theme/presets";
 import { closeDialogs } from "../../ui/overlay";
 import { notice, toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
@@ -224,7 +225,6 @@ export function HostShell() {
     return () => clearTimeout(timer);
   });
 
-  // The app's first paint and its bars take the theme's own colours.
   const root = document.documentElement;
   const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
   const probe = document.createElement("span");
@@ -236,12 +236,13 @@ export function HostShell() {
     const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
     return `#${[r, g, b].map((n) => n!.toString(16).padStart(2, "0")).join("")}`;
   };
+  // Paints the bars to match, following the system's scheme where the theme does.
   const paint = () =>
     void tell("theme", {
       accent: colour("--accent"),
       background: colour("--background"),
       dark: root.dataset.theme === "dark",
-      mode: root.hasAttribute("data-black") ? "black" : (root.dataset.theme ?? ""),
+      mode: theme.mode,
     });
   const themed = new MutationObserver(paint);
   themed.observe(root, {
