@@ -213,6 +213,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "character.saved":
       invalidate(client, { queryKey: keys.characters });
+      reshown(client);
       break;
     case "character.deleted": {
       const { id } = event.payload;
@@ -221,6 +222,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         keys.characters,
         (list) => list?.filter((c) => c.id !== id) ?? null,
       );
+      reshown(client);
       break;
     }
     case "preferences.changed":
@@ -249,6 +251,16 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       );
       break;
   }
+}
+
+/** Refreshes the counts and the lists narrowed to a character, as whom items show may have changed. */
+function reshown(client: QueryClient) {
+  invalidate(client, { queryKey: keys.facetLists });
+  invalidate(client, {
+    predicate: ({ queryKey }) =>
+      queryKey[0] === keys.mediaLists[0] &&
+      !!(queryKey[1] as MediaFilter | undefined)?.character?.length,
+  });
 }
 
 const unfinished = (status?: string) => ["queued", "running", "cancelling"].includes(status ?? "");

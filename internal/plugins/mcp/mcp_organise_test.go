@@ -163,19 +163,19 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID || saved.Angle != made.ID {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
 	}
-	var found struct {
+	var shown struct {
 		Items []struct{ Media store.Media }
 	}
-	call("search", `{"characters":["ada"]}`, &found)
-	if len(found.Items) != 1 || found.Items[0].Media.ID != made.ID {
-		t.Fatalf("a search for Ada found %+v", found)
+	call("search", `{"characters":["ada"]}`, &shown)
+	if len(shown.Items) != 1 || shown.Items[0].Media.ID != made.ID {
+		t.Fatalf("a search for Ada found %+v", shown)
 	}
 	if reply := call("search", `{"characters":["Nobody"]}`, nil); !reply.IsError {
 		t.Fatalf("a search for nobody saved: %+v", reply)
 	}
 	var details []struct{ Characters []string }
 	call("result", fmt.Sprintf(`{"action":"get","ids":[%d]}`, made.ID), &details)
-	if len(details) != 1 || !slices.Equal(details[0].Characters, []string{"Ada"}) {
+	if len(details) != 1 || !slices.Equal(details[0].Characters, []string{"ada"}) {
 		t.Fatalf("Ada's picture's details: %+v", details)
 	}
 	// A recipe, whole or its LoRAs alone, keeps who the item shows and joins who the call names.

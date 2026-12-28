@@ -42,6 +42,7 @@ export const LENGTHS: Record<
 /** Each facet as saved views and the counts name it. */
 export const STORED = {
   aspect: "aspects",
+  character: "characters",
   family: "families",
   lora: "loras",
   model: "models",

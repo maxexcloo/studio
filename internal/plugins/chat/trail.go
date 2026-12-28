@@ -134,11 +134,17 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 func (s *service) trailJob(ctx context.Context, a store.Account, input trailStepInput, written map[string]json.RawMessage) (store.Job, error) {
 	job := input.Job.Request.Job(input.Job.Kind, input.Job.Provider)
 	job.Model, job.OriginRef = input.Job.Model, input.Trail
-	if job.Characters == nil && input.SourceID != 0 {
+	// A step still shows who the one it changes or varies did, beside anyone the composer adds.
+	shown, err := s.Store.TrailCharacters(ctx, a.ID, input.Trail, input.BasePrompt)
+	if err != nil {
+		return job, err
+	}
+	if len(shown) == 0 && job.Characters == nil && input.SourceID != 0 {
 		if source, err := s.Store.Media(ctx, a.ID, input.SourceID); err == nil {
-			job.Characters = source.Characters
+			shown = source.Characters
 		}
 	}
+	job.Characters = append(job.Characters, shown...)
 	job.SetTitle = radiance.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), store.MaxTitle)
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {
@@ -147,7 +153,6 @@ func (s *service) trailJob(ctx context.Context, a store.Account, input trailStep
 	for key, value := range written {
 		request[key] = value
 	}
-	var err error
 	job.Request, err = json.Marshal(request)
 	return job, err
 }

@@ -5,6 +5,7 @@ import { createMemo, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { collate } from "../../lib/sort";
+import { useCharacters } from "../../queries/characters";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
@@ -18,6 +19,7 @@ import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
 import { usePageHere } from "../browse/page";
 import { isLora, matchInstalledLora } from "../browse/prompt";
+import { picturesOf } from "../composer/character-prompt";
 import { openRename } from "../gallery/dialogs";
 import { GALLERIES, showFacet, showFiltered, type Kind } from "../gallery/state";
 import {
@@ -77,6 +79,7 @@ function Body(props: { item: StoreMedia }) {
     modelName = useModelNameOrId(),
     cloud = useCloudModels();
   const loraFacts = useLoraFacts();
+  const saved = useCharacters();
   const loraRecords = useLibraryItems(() => "loras");
   const library = () => ready(loraRecords) ?? [];
   const pageHere = usePageHere();
@@ -129,7 +132,7 @@ function Body(props: { item: StoreMedia }) {
     });
   };
   // A model's or LoRA's row opens the gallery filtered to it.
-  const showIn = (facet: ["model" | "lora", string]): FactLink => ({
+  const showIn = (facet: ["model" | "lora" | "character", string]): FactLink => ({
     href: GALLERIES[kind()],
     title: "Show in Gallery",
     open: () => showFacet(navigate, kind(), ...facet),
@@ -179,6 +182,11 @@ function Body(props: { item: StoreMedia }) {
         how: name ? showIn(["lora", l.name]) : "stored",
       };
     });
+  // Those deleted since are named no longer. A character's own pictures show them too.
+  const characters = (): LoraFact[] =>
+    (ready(saved) ?? [])
+      .filter((c) => props.item.characters?.includes(c.id) || picturesOf(c).includes(props.item.id))
+      .map((c) => ({ name: c.name, how: showIn(["character", String(c.id)]) }));
   const generation = (): Fact[] => [
     modelRow(),
     [
@@ -253,6 +261,10 @@ function Body(props: { item: StoreMedia }) {
       </Show>
       <LoraSection title="Models & LoRAs" items={madeWith()} />
       <PromptHistory steps={full().history} of={props.item.id} />
+      <LoraSection
+        title={characters().length > 1 ? "Characters" : "Character"}
+        items={characters()}
+      />
       <Show when={props.item.model}>
         <FactSection title="Generation" rows={generation()} />
       </Show>

@@ -1,4 +1,5 @@
 import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
+import { shownIn } from "../composer/character-prompt";
 import { variantCount } from "../composer/compare";
 import { type Compare, composeDraft, settled } from "../composer/draft";
 import { aspectOf } from "../composer/profile";
@@ -96,6 +97,7 @@ export function comparisonDraft(input: CompareRunInput) {
     upscaleSize: s.upscaleSize,
     enhance: s.enhance,
     enhanceAddOns: s.enhanceAddOns ?? undefined,
+    characters: shownIn(s.characters),
     compare: axis && variantCount(axis) > 1 ? axis : null,
   });
 }

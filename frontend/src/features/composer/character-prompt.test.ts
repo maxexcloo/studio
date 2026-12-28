@@ -5,6 +5,7 @@ import {
   holds,
   joined,
   parted,
+  shownIn,
   referencesOf,
   withCharacter,
   withoutCharacter,
@@ -63,4 +64,11 @@ test("a draft holds a character until neither their words nor their pictures wou
   expect(holds({ ...d, prompt: "a boat" }, noor, [9, 2, 3])).toBe(true);
   expect(holds({ ...d, prompt: "a boat" }, noor, [])).toBe(false);
   expect(holds(typed, noor, [])).toBe(false);
+});
+
+test("someone an item showed stays in the draft made from it until taken out", () => {
+  const d = { prompt: "a boat", characters: shownIn([noor.id]), pictures: [9, 3] };
+  expect(holds(d, noor, [])).toBe(true);
+  expect(parted(d, noor)).toEqual({ prompt: "a boat", characters: [], pictures: [9] });
+  expect(joined(d, noor).characters).toMatchObject([{ id: noor.id, appearance: noor.appearance }]);
 });

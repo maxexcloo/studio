@@ -43,6 +43,7 @@ export function useCards() {
       model = modelFor(m)!;
     track(m.run, role, 0);
     void makePicture({
+      id: m.id,
       appearance: m.appearance,
       body: m.pictures.body || undefined,
       face: m.pictures.face || undefined,

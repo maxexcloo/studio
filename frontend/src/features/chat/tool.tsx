@@ -22,6 +22,7 @@ import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { isHeld, Own, thread } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
+import { takeCharacters } from "./call-characters";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
 import { Inputs } from "./call-inputs";
@@ -428,6 +429,7 @@ function Generation(props: {
         })),
         references: props.name === "animate" ? i.items.slice(0, 1) : i.items,
       });
+    if (props.name === "generate") await takeCharacters(props.arguments, made()[0]?.id);
     navigate("/create");
   };
   const menu = (i: CallInputs): MenuItem[] => [

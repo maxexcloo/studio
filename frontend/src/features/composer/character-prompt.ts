@@ -48,7 +48,19 @@ export function withoutCharacter(c: StoreCharacter, prompt: string) {
 }
 
 /** A character picked for a draft: the words and pictures it added, so taking it out leaves the rest. */
-export type DraftCharacter = { id: number; appearance: string; pictures: number[] };
+export type DraftCharacter = {
+  id: number;
+  appearance: string;
+  pictures: number[];
+  /** An item the draft came from shows them, whatever its words and pictures say of them. */
+  shown?: boolean;
+};
+/** The characters an item shows, for the draft made from it to keep. */
+export const shownIn = (ids: number[] | null | undefined): DraftCharacter[] =>
+  (ids ?? []).map((id) => ({ id, appearance: "", pictures: [], shown: true }));
+/** The characters picked, without those an item the draft no longer follows brought. */
+export const pickedOf = (characters: DraftCharacter[]) => characters.filter((c) => !c.shown);
+
 type Holder = { prompt: string; characters: DraftCharacter[]; pictures: number[] };
 
 /**
@@ -79,9 +91,9 @@ export function joined(d: Holder, c: StoreCharacter): Holder {
   };
 }
 
-/** The draft without what the character added; one a recreated prompt brought takes its own pictures. */
+/** The draft without what the character added; one a recreated item brought takes its own pictures. */
 export function parted(d: Holder, c: StoreCharacter): Holder {
-  const was = d.characters.find((o) => o.id === c.id);
+  const was = pickedOf(d.characters).find((o) => o.id === c.id);
   const own = was?.pictures ?? picturesOf(c);
   return {
     prompt: withoutCharacter({ ...c, appearance: was?.appearance ?? c.appearance }, d.prompt),
@@ -92,14 +104,15 @@ export function parted(d: Holder, c: StoreCharacter): Holder {
 
 /**
  * Whether the draft sends the character: its appearance, or, for one picked, a phrase of it left
- * after an edit or a picture among those `sent`.
+ * after an edit or a picture among those `sent`. One the item it came from shows stays until taken out.
  */
 export function holds(d: Holder, c: StoreCharacter, sent: number[]) {
   if (hasAppearance(c, d.prompt)) return true;
   const was = d.characters.find((o) => o.id === c.id);
   return (
     !!was &&
-    (was.pictures.some((id) => sent.includes(id)) ||
+    (!!was.shown ||
+      was.pictures.some((id) => sent.includes(id)) ||
       was.appearance.split(/[,.;\n]+/).some((p) => !!p.trim() && d.prompt.includes(p.trim())))
   );
 }

@@ -10,7 +10,7 @@ import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
 import type { MediaModel } from "../../queries/models";
 import { toast } from "../../ui/toast";
-import type { DraftCharacter } from "./character-prompt";
+import { type DraftCharacter, pickedOf, shownIn } from "./character-prompt";
 import {
   aspectOf as nearestAspect,
   dimensions,
@@ -174,7 +174,7 @@ export const updateDraft = (patch: Partial<Draft>) => {
       c[c.kind],
       moved && { mask: "" },
       muted && { muted },
-      emptied && { history: undefined },
+      emptied && { characters: pickedOf(c[c.kind].characters), history: undefined },
       patch,
     );
   });
@@ -323,9 +323,8 @@ function onModel(p: MediaModel) {
 }
 
 /**
- * Runs a recipe's model, LoRAs and settings in the draft, keeping its prompt, negative prompt,
- * references, seed and count; a recipe without a size keeps the draft's shape, and one without a
- * model changes only the LoRAs.
+ * Runs a recipe in the draft, keeping its prompt, negative prompt, references, seed and count; one
+ * without a size keeps the draft's shape, and one without a model changes only the LoRAs.
  */
 export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: MediaModel) {
   const s = r.settings,
@@ -394,6 +393,7 @@ export function recreate(m: StoreMedia) {
     history: askedFor(m.prompt, m.settings.negative),
     model: m.model || fresh(kind).model,
     aspect: aspectOf(m) ?? fresh(kind).aspect,
+    characters: shownIn(m.characters),
     parentId: m.id,
   });
 }
@@ -413,6 +413,7 @@ export const usePrompt = (kind: Kind, prompt: string, negative: string, seed?: s
   replaceDraft(kind, {
     ...snapshot(composer[kind]),
     prompt,
+    characters: pickedOf(snapshot(composer[kind].characters)),
     history: undefined,
     negative,
     ...(seed === undefined ? {} : { seed }),
@@ -493,6 +494,7 @@ export const stageRecreation = (
       aspect: aspectOf(m) ?? fresh("video").aspect,
       seconds: r.seconds ? Math.round(r.seconds) : 0,
       loras,
+      characters: shownIn(m.characters),
       references: refId ? [refId] : [],
       videoMode: "frames",
       parentId: m.id,
@@ -508,6 +510,7 @@ export const stageRecreation = (
     size: r.size ?? "",
     aspect: aspectOf(m) ?? fresh("image").aspect,
     loras,
+    characters: shownIn(m.characters),
     references: refId ? [refId] : [],
     parentId: m.id,
   });
@@ -551,6 +554,7 @@ export async function editPicture(m: StoreMedia, model?: string, undo = true) {
       ...snapshot(composer.image),
       ...(model && { model }),
       prompt: "",
+      characters: shownIn(m.characters),
       history: undefined,
       // Unset, the edit comes out in the picture's own shape.
       size: "",
@@ -569,6 +573,7 @@ export const animate = (m: StoreMedia, prompt = "") =>
   replaceDraft("video", {
     ...fresh("video"),
     prompt,
+    characters: shownIn(m.characters),
     references: [m.id],
     parentId: m.id,
   });
@@ -580,7 +585,7 @@ export const composeDraft = (kind: Kind, patch: Partial<Draft>) =>
 /** Edit in Composer: a failed or past job's prompt, model and all it asked for, its mask too. */
 export async function fromJob(job: { id: number; kind: string; model: string; prompt?: string }) {
   const kind = composerKind(job.kind)!;
-  const { settings, mask } = await api.request("GET /api/jobs/{id}/settings", {
+  const { settings, mask, characters } = await api.request("GET /api/jobs/{id}/settings", {
     params: { id: String(job.id) },
   });
   replaceDraft(kind, {
@@ -590,5 +595,6 @@ export async function fromJob(job: { id: number; kind: string; model: string; pr
     model: job.model,
     aspect: settings.aspect || fresh(kind).aspect,
     mask: mask ?? "",
+    characters: shownIn(characters),
   });
 }

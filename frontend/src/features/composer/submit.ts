@@ -37,6 +37,7 @@ import {
   updateDraft,
   type Draft,
 } from "./draft";
+import { useDraftCharacters } from "./draft-characters";
 import { GUIDES, OFF, useEnhance, useEnhanceReview } from "./enhance";
 import { clipReferences, clipSlots, lengths, sentPictures, slots, stateOf } from "./profile";
 import { busy, previewed, settleProposal } from "./proposal";
@@ -236,6 +237,7 @@ export function useGenerate() {
   const { current, list, missing, settled } = useCurrent();
   const count = useCount();
   const length = useLength(current);
+  const characters = useDraftCharacters(current);
   // Only fetched while an enabled LoRA could be one the model can't use.
   const fits = useLoraNames(() =>
     settled() && current()?.caps.loras && draft().loras.some((l) => l.enabled)
@@ -278,7 +280,7 @@ export function useGenerate() {
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
-    request: request(sendable(), current()!, count(), length()),
+    request: { ...request(sendable(), current()!, count(), length()), characters: characters() },
   });
   const submitDraft = async () => {
     const d = draft(),
