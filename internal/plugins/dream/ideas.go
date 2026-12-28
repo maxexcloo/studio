@@ -93,12 +93,13 @@ func (b builder) theme(theme string) (library.Template, error) {
 		return library.Template{}, err
 	}
 	for _, style := range themes {
-		if style.ID == theme || style.Instruction == theme {
+		if style.ID == theme || style.Instruction == theme && !style.Pick {
 			// A modifier only adjusts a theme, so it gives a project none.
 			if style.Modifier {
 				return library.Template{}, nil
 			}
-			return style, nil
+			style.Instruction, err = style.Direction(b.ctx, b.s.Store, b.account, "", nil)
+			return style, err
 		}
 	}
 	if strings.HasPrefix(theme, "animate:") {
@@ -1211,7 +1212,8 @@ func (b builder) change() (card, error) {
 	}
 	templates, err := library.Templates(b.ctx, b.s.Store, b.account, "change")
 	// Dream picks among the templates an administrator has reviewed.
-	templates = slices.DeleteFunc(templates, func(t library.Template) bool { return t.Unreviewed })
+	// Its own draw stands in for Pick for Me.
+	templates = slices.DeleteFunc(templates, func(t library.Template) bool { return t.Unreviewed || t.Pick })
 	if err != nil || len(templates) == 0 {
 		return card{}, err
 	}
@@ -1248,12 +1250,21 @@ func (b builder) change() (card, error) {
 			default:
 				continue
 			}
+			direction, err := template.Direction(b.ctx, b.s.Store, b.account, in.Mode, nil)
+			if err != nil {
+				return card{}, err
+			}
+			if in.Mode == "recreate" {
+				if shape := template.Shape(b.cards[in.Model], b.provider); shape.Size != "" {
+					in.Params["size"] = shape.Size
+				}
+			}
 			c := card{Source: "change", SourceID: &source.id, Reason: reason + template.Name,
 				Prompt: trimPrompt(source.prompt) + "\nChange: " + sentence(template.Description)}
 			if p != nil {
 				c.ProjectID = &p.ID
 			}
-			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Instruction, source: source.prompt, mode: in.Mode,
+			*b.draft = writing{kind: b.kind, model: in.Model, change: direction, source: source.prompt, mode: in.Mode,
 				loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 			return withInputs(c, in), nil
 		}
@@ -1486,8 +1497,7 @@ func (b builder) extend(target int) (card, error) {
 // modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
 const modifierShare = .25
 
-// modifiers are the Animate modifiers the account ticked, skipping slow-motion
-// so Dream clips keep natural real-time pacing unless slow motion is explicitly asked for.
+// modifiers are the Animate modifiers the account ticked.
 func (s *service) modifiers(ctx context.Context, a store.Account) ([]library.Template, error) {
 	p, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
@@ -1496,7 +1506,7 @@ func (s *service) modifiers(ctx context.Context, a store.Account) ([]library.Tem
 	styles, err := library.Templates(ctx, s.Store, a, "animate")
 	var out []library.Template
 	for _, t := range styles {
-		if t.Modifier && t.ID != "animate:slow-motion" && slices.Contains(*p.Modifiers, t.ID) {
+		if t.Modifier && slices.Contains(*p.Modifiers, t.ID) {
 			out = append(out, t)
 		}
 	}
@@ -1555,13 +1565,14 @@ func (b builder) animated(limit int) (card, error) {
 		}
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
 		c.clip.decided, c.clip.talk = theme.Decides()
+		in := inputs{SourceID: source.id, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng), References: []int64{source.id}}
 		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
-		if theme.Instruction == "" && len(b.modifiers) > 0 && b.rng.Float64() < modifierShare {
-			modifier := b.modifiers[b.rng.IntN(len(b.modifiers))]
+		fitting := slices.DeleteFunc(slices.Clone(b.modifiers), func(t library.Template) bool { return !t.Suits(b.cards[in.Model]) })
+		if theme.Instruction == "" && len(fitting) > 0 && b.rng.Float64() < modifierShare {
+			modifier := fitting[b.rng.IntN(len(fitting))]
 			c.clip.modifier = modifier.Instruction
 			c.clip.decided, c.clip.talk = modifier.Decides()
 		}
-		in := inputs{SourceID: source.id, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}
 		var offered []lora
 		addOffered := func(l lora) {

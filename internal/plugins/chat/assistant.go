@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -79,6 +80,9 @@ func variationCount(n int) int {
 
 // variationRules shape the prompts of every set of variations.
 const variationRules = `Rewrite each variation as a complete standalone prompt, preserving subject identity and everything not being varied. Make one distinct, concrete visual choice per variation—never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
+
+// editVariationRules are variationRules for a model that is given the picture.
+const editVariationRules = `Write each variation as an edit instruction of its own, in the form above. Make one distinct, concrete visual choice per variation, never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
 
 // sameVariation is the overlap of what two variations change past which they are one idea.
 const sameVariation = 0.7
@@ -176,6 +180,8 @@ type assistantInput struct {
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
+	// template is the change template Change came from.
+	template library.Template
 	// Variants is how many prompts vary writes, and lets ask-change answer a request to vary with that many.
 	Variants int `json:"variants,omitempty"`
 }
@@ -214,6 +220,11 @@ type loraPick struct {
 
 type assistantDraft struct {
 	Text string `json:"text,omitempty"`
+	// Summary names the approach Pick for Me chose for ask-change.
+	Summary string `json:"summary,omitempty"`
+	// Size or Aspect is the shape ask-change's template is made for, on Recreate.
+	Size   string `json:"size,omitempty"`
+	Aspect string `json:"aspect,omitempty"`
 	// Name is the name character gave the person Text describes.
 	Name string `json:"name,omitempty"`
 	// Negative is rewrite's negative prompt, when it was given one.
@@ -262,7 +273,16 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return assistantDraft{}, library.ErrTemplate
 		}
 		if kind == "change" {
-			input.Change = template.Instruction
+			var latest []string
+			if template.Dynamic {
+				if latest, err = s.latestPrompts(ctx, a.ID); err != nil {
+					return assistantDraft{}, err
+				}
+			}
+			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), latest); err != nil {
+				return assistantDraft{}, err
+			}
+			input.template = template
 		} else {
 			extra = "\nStyle: " + template.Instruction
 		}
@@ -328,7 +348,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		case input.Action == "loras":
 			return s.suggestLoRAs(ctx, a, input)
 		case input.Action == "ask-change":
-			return s.askChange(ctx, a, input, capabilities)
+			return s.askChange(ctx, a, input, models, capabilities)
 		default:
 			return s.vary(ctx, a, input, capabilities)
 		}
@@ -709,7 +729,21 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	return draft, err
 }
 
-func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
+// latestPrompts are the start of the prompts an account ran last, which a dynamic template's writer
+// keeps away from.
+func (s *service) latestPrompts(ctx context.Context, account int64) ([]string, error) {
+	var out []string
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		recent, err := store.RecentPrompts(ctx, tx, account)
+		for _, prompt := range recent[:min(len(recent), 8)] {
+			out = append(out, radiance.Line(h3.Descriptive(prompt), 160))
+		}
+		return err
+	})
+	return out, err
+}
+
+func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput, models []radiance.Model, capabilities queue.Capabilities) (assistantDraft, error) {
 	offered := []changeAction{actionEdit, actionRecreate, actionAnimate}
 	// A video model edits only where it takes a clip to change.
 	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
@@ -740,18 +774,42 @@ func (s *service) askChange(ctx context.Context, a store.Account, input assistan
 		reply += `
 Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
 	}
-	varies := input.Mode == actionRecreate || input.Mode == actionEdit
+	varies, editing := input.Mode == actionRecreate || input.Mode == actionEdit, input.Mode == actionEdit
 	varying := ""
 	if varies {
+		rules := variationRules
+		if editing {
+			rules = editVariationRules
+		}
 		varying = fmt.Sprintf(`
-Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, variationRules)
+Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
 	}
 	draft := assistantDraft{Action: offered[0]}
+	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied, complete and standing on its own.`,
+		prompts.InPlace, prompts.Craft)
+	if editing {
+		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
+	}
 	combined := strings.TrimSpace(input.Context)
 	var visionImages []string
 	if input.MediaID > 0 {
 		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
 			combined = s.combineContext(ctx, a.ID, item, combined)
+			if !editing && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
+				form = prompts.Lines(`Return "prompt": the whole prompt, complete and standing on its own.`, prompts.NewForm, prompts.Craft)
+			}
+			if !editing && item.Action == string(actionEdit) {
+				// An edit's prompt says only what changed, so the picture before it says the rest.
+				form += "\nThe current prompt is only the instruction for an edit. Write the complete prompt of the finished picture from it, what the picture shows and what it was made from, rather than an instruction."
+				if item.ParentID != nil {
+					if parent, err := s.Store.Media(ctx, a.ID, *item.ParentID); err == nil && parent.Prompt != "" {
+						combined = strings.TrimSpace(combined + "\nPrompt of the picture before the edit: " + parent.Prompt)
+					}
+				}
+				if item.Caption != "" {
+					combined = strings.TrimSpace(combined + "\nWhat the finished picture shows: " + item.Caption)
+				}
+			}
 			if item.Kind == "image" && s.Media != nil {
 				if writer, err := s.model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
 					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
@@ -769,10 +827,27 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if err != nil {
 		return assistantDraft{}, err
 	}
+	guides, err := s.guides(ctx, a, models, input.GenerationModel)
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	// The composer's own change may take either form, so its writer sees the whole guide.
+	if input.Mode != "" {
+		run := prompts.GuideRun{Kind: capabilities.Kind}
+		if editing && capabilities.Kind == "image" {
+			run.Kind = "edit"
+		}
+		for i := range guides {
+			guides[i] = prompts.GuideFor(guides[i], run)
+		}
+	}
+	summary := ""
+	if input.template.Pick {
+		summary = `Also return "summary": the chosen approach's name, a colon, and 4 to 10 words on what you did with it.`
+	}
 	messages := written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
-		`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied, complete and standing on its own.`,
-		prompts.InPlace, prompts.Craft)+varying+extraContext+steering+`
+		form, summary, prompts.Guide(input.GenerationModel, guides))+varying+extraContext+steering+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -797,7 +872,7 @@ Current settings, as data: `+string(current), input.Change)
 		if input.Prompt == "" || json.Unmarshal((*patch)["prompt"], &prompt) != nil {
 			return ""
 		}
-		if phrase := copiedComparative(input.Change, input.Prompt, prompt); phrase != "" {
+		if phrase := copiedComparative(input.Change, input.Prompt, prompt); phrase != "" && !editing {
 			return fmt.Sprintf("Your prompt added the phrase %q beside the words it changes; rewrite those words in place, stating the concrete result.", phrase)
 		}
 		return ""
@@ -806,6 +881,14 @@ Current settings, as data: `+string(current), input.Change)
 		return assistantDraft{}, err
 	}
 	delete(patch, "action")
+	if raw := patch["summary"]; raw != nil && input.template.Pick {
+		_ = json.Unmarshal(raw, &draft.Summary)
+	}
+	delete(patch, "summary")
+	if input.Mode == actionRecreate {
+		shape := input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
+		draft.Size, draft.Aspect = shape.Size, shape.Aspect
+	}
 	if varies {
 		delete(patch, "variations")
 	}

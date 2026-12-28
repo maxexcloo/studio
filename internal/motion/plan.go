@@ -62,6 +62,15 @@ func (p Parts) With(other Parts) Parts {
 	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent}
 }
 
+// Settle adds what a template or modifier decides to the brief. Applied in turn, a later one's word
+// on speech replaces an earlier one's.
+func (b *Brief) Settle(parts Parts, talk bool) {
+	if parts.Speech {
+		b.Talk, b.Decided.Silent = talk, false
+	}
+	b.Decided = b.Decided.With(parts)
+}
+
 const moveWords = `(?:push(?:es|ing)?|pull(?:s|ing)?)[- ](?:in|out|back)|(?:whip[- ])?pan(?:s|ning)?|tilt(?:s|ing)? (?:up|down)|track(?:s|ing)(?: shot)?|truck(?:s|ing) (?:left|right)|orbit(?:s|ing)?|crane(?:s|d)?(?: shot| up| down)|handheld|hand-held|steadicam|(?:crash )?zoom(?:s|ing)?|doll(?:y|ies|ying)|drone|rack focus|point[- ]of[- ]view|pov|locked[- ]off|static (?:camera|shot|frame)`
 
 var (

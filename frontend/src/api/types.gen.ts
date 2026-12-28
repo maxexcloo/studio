@@ -3503,7 +3503,7 @@ export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "gen
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "aspect"?: string; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<ChatNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; };
 
 export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
@@ -3525,7 +3525,7 @@ export type ChatDroppedDraft = { "conversationId": string; };
 
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
-export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; };
+export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
 
 export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "timeZone"?: string; };
 
@@ -3551,7 +3551,7 @@ export type ChatMoodboardRequestInput = { "ids": Array<number> | null; };
 
 export type ChatMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
 
-export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
+export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "summary"?: string; };
 
 export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
 
@@ -4083,6 +4083,8 @@ export type LibraryModelList = { "data": Array<LibraryModelSummary> | null; };
 
 export type LibraryModelSummary = { "model": JSONValue; "name": string; "uncensored"?: boolean; };
 
+export type LibraryNeed = "cuts" | "sound";
+
 export type LibraryNormalisation = { "applied": boolean; "mapped": Array<LibraryRemap> | null; "orphaned": Array<LibraryRemap> | null; };
 
 export type LibraryRecipe = { "closest"?: StoreRecipe; "gone"?: string; "kind": string; "model": string; "name": string; "settings": StoreSettings; };
@@ -4109,9 +4111,9 @@ export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "c
 
 export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; "why": Array<string> | null; };
 
-export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "unreviewed"?: boolean; "video"?: string; };
+export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "dynamic"?: boolean; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "needs"?: LibraryNeed; "opposes"?: string; "pick"?: boolean; "uncensored"?: boolean; "unreviewed"?: boolean; "video"?: string; };
 
-export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
+export type LibraryTemplateGroup = "Action & Story" | "Camera" | "Fix" | "Outfit & Pose" | "People" | "Scene" | "Social & Creative" | "Style";
 
 export type LibraryTemplateList = { "items": Array<LibraryTemplate> | null; };
 
@@ -4193,7 +4195,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "builtInVoices"?: Array<string>; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
 
 export type QueuePartial = { "index": number; "step": number; "url": string; };
 

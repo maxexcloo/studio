@@ -596,11 +596,23 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		if theme.Modifier {
 			continue // A modifier adjusts a theme and has no video line of its own.
 		}
-		for _, stored := range []string{theme.ID, theme.Instruction} {
-			if found, err := b.theme(stored); err != nil || found.Video != theme.Video || found.Video == "" || found.Instruction != theme.Instruction {
+		// Pick for Me reads the same in every folder, so only its ID finds it.
+		names := []string{theme.ID, theme.Instruction}
+		if theme.Pick {
+			names = names[:1]
+		}
+		direction, err := theme.Direction(ctx, db, b.account, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stored := range names {
+			if found, err := b.theme(stored); err != nil || found.Video != theme.Video || found.Video == "" || found.Instruction != direction {
 				t.Fatalf("theme %s: %+v %v", theme.ID, found, err)
 			}
 		}
+	}
+	if found, err := b.theme("animate:retired"); err != nil || found.Instruction != "" {
+		t.Fatalf("a retired theme should leave the project without one: %+v %v", found, err)
 	}
 	if found, _ := b.theme("Write something lively."); found.Instruction != "Write something lively." || found.Video != "" {
 		t.Fatalf("an unknown theme should reach only the writer: %+v", found)

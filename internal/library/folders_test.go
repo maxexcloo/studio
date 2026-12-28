@@ -1,0 +1,221 @@
+package library
+
+import (
+	"database/sql"
+	"encoding/json"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
+)
+
+func templateStore(t *testing.T) *store.Store {
+	t.Helper()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+var shotWords = regexp.MustCompile(`(?i)\b(?:cuts?|(?:multiple|several|two|three) shots|one take|unbroken|continuous (?:shot|take))\b`)
+
+func TestBuiltInsSitInAtMostFiveFolders(t *testing.T) {
+	t.Parallel()
+	menus := map[string]map[TemplateGroup]bool{"animate": {}, "edit": {}, "recreate": {}}
+	seen := map[string]bool{}
+	for _, s := range systemTemplates {
+		if seen[s.ID] {
+			t.Errorf("two built-ins are %s", s.ID)
+		}
+		seen[s.ID] = true
+		if s.Uncensored {
+			t.Errorf("%s: no built-in is uncensored", s.ID)
+		}
+		if s.Kind == "improve" || s.Modifier {
+			if s.Opposes != "" && !slices.ContainsFunc(systemTemplates, func(o Template) bool { return o.ID == s.Opposes && o.Opposes == s.ID }) {
+				t.Errorf("%s opposes %s, which doesn't oppose it back", s.ID, s.Opposes)
+			}
+			continue
+		}
+		if !slices.Contains(folders[s.Kind], s.Group) {
+			t.Errorf("%s has no folder of its kind: %q", s.ID, s.Group)
+		}
+		if s.Kind == "animate" {
+			menus["animate"][s.Group] = true
+			if s.Video == "" {
+				t.Errorf("%s has no direction for a run without the assistant", s.ID)
+			}
+			// Only a modifier or the person asks for cuts.
+			if shotWords.MatchString(s.Instruction) {
+				t.Errorf("%s settles how many shots the clip has", s.ID)
+			}
+			continue
+		}
+		for _, action := range []string{"edit", "recreate"} {
+			if s.Allows(action) {
+				menus[action][s.Group] = true
+			}
+		}
+	}
+	for menu, groups := range menus {
+		if len(groups) > 5 {
+			t.Errorf("%s shows %d built-in folders", menu, len(groups))
+		}
+	}
+}
+
+func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
+	t.Parallel()
+	db := templateStore(t)
+	latest := []string{"a fox leaps a wall"}
+	fixed := Template{Instruction: "Light it from one window."}
+	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit", latest); err != nil || text != fixed.Instruction {
+		t.Fatalf("a fixed template should go as written: %q %v", text, err)
+	}
+	dynamic := fixed
+	dynamic.Dynamic = true
+	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit", latest)
+	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") || !strings.Contains(text, latest[0]) {
+		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
+	}
+	pick, err := FindTemplate(t.Context(), db, store.Account{}, "change", "change:pick-social")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for action, selfie := range map[string]bool{"edit": false, "recreate": true} {
+		text, err := pick.Direction(t.Context(), db, store.Account{}, action, nil)
+		if err != nil || !strings.Contains(text, "- Movie Poster: ") || strings.Contains(text, "- Pick for Me") || strings.Contains(text, "- Mirror Selfie: ") != selfie {
+			t.Fatalf("Pick for Me on %s offers the wrong approaches: %q %v", action, text, err)
+		}
+	}
+}
+
+func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
+	t.Parallel()
+	theme, err := FindTemplate(t.Context(), nil, store.Account{}, "animate", "animate:mishap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := func(modifiers ...Template) string {
+		b := motion.Brief{Model: "MiniMax H3", Family: motion.H3Family, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
+		b.Settle(theme.Decides())
+		for _, m := range modifiers {
+			b.Modifiers = append(b.Modifiers, m.Instruction)
+			b.Settle(m.Decides())
+		}
+		return b.Instruction()
+	}
+	plain := brief()
+	for _, m := range systemTemplates {
+		if m.Kind == "animate" && m.Modifier {
+			if text := brief(m); text == plain || !strings.Contains(text, m.Instruction) {
+				t.Errorf("%s changes nothing", m.ID)
+			}
+		}
+	}
+	cuts, err := FindTemplate(t.Context(), nil, store.Account{}, "animate", "animate:quick-cuts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, "may cut") || !strings.Contains(brief(cuts), "cut") || strings.Contains(brief(cuts), "one continuous take from") {
+		t.Errorf("Quick Cuts should be what cuts a clip:\n%s", brief(cuts))
+	}
+	if cuts.Suits(queue.Capabilities{Kind: "video", Audio: true}) || !cuts.Suits(queue.Capabilities{Kind: "video", Cuts: true}) {
+		t.Error("Quick Cuts needs a model that can cut")
+	}
+}
+
+func TestShapeIsForScreensOnly(t *testing.T) {
+	t.Parallel()
+	db := templateStore(t)
+	selfie, err := FindTemplate(t.Context(), db, store.Account{}, "change", "change:mirror-selfie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps := queue.Capabilities{Kind: "image"}
+	if s := selfie.Shape(caps, store.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
+		t.Fatalf("a cloud model takes the aspect: %+v", s)
+	}
+	if s := (Template{}).Shape(caps, store.ProviderCloud); s.Aspect != "" || s.Size != "" {
+		t.Fatalf("any other template keeps the picture's shape: %+v", s)
+	}
+}
+
+func TestFolderMigrationKeepsUneditedBuiltInsUnedited(t *testing.T) {
+	ctx := t.Context()
+	db := templateStore(t)
+	move, err := contents.ReadFile("migrations/148_template_folders.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(tx *sql.Tx, id, data string, uncensored int) {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'styles',?,?,'',?,?,1)`, id, id, data, uncensored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		// As an older Studio left them: a built-in, a place and a retired one, records and seeds alike.
+		for id, group := range map[string]string{"change:relight": "Lighting & Weather", "change:waters-edge": "Outfit & Setting", "animate:dialogue": "Acting"} {
+			if _, err := tx.ExecContext(ctx, "UPDATE library_items SET data=json_set(data,'$.group',?) WHERE id=?", group, id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE library_style_seeds SET entry=json_set(entry,'$.data.group',?) WHERE id=?", group, id); err != nil {
+				return err
+			}
+		}
+		retired := `{"kind":"change","instruction":"Old.","group":"Surprise"}`
+		put(tx, "change:retired", retired, 0)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO library_style_seeds VALUES ('change:retired', json_object('kind','styles','id','change:retired','name','change:retired','description','','data',json(?)))`, retired); err != nil {
+			return err
+		}
+		put(tx, "own-loose", `{"kind":"animate","instruction":"Sway."}`, 0)
+		put(tx, "own-outfit", `{"kind":"change","instruction":"A red hat.","group":"Outfit & Setting"}`, 0)
+		put(tx, "own-modifier", `{"kind":"animate","instruction":"Briskly.","modifier":true}`, 0)
+		put(tx, "own-marked", `{"kind":"change","instruction":"A neutral test."}`, 1)
+		_, err := tx.ExecContext(ctx, string(move))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	group := func(id string) string {
+		e, err := get(ctx, db, 0, "styles", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var data struct{ Group string }
+		if err := json.Unmarshal(e.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		return data.Group
+	}
+	for id, want := range map[string]TemplateGroup{"change:relight": GroupScene, "change:waters-edge": GroupScene, "animate:dialogue": GroupPeople, "change:retired": GroupOutfit,
+		"own-loose": GroupAction, "own-outfit": GroupOutfit, "own-modifier": "", "own-marked": ""} {
+		if got := group(id); got != string(want) {
+			t.Errorf("%s moved to %q, want %q", id, got, want)
+		}
+	}
+	// Unedited built-ins still follow their seeds, so the retired one goes and the rest aren't edited.
+	if err := seedTemplates(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := get(ctx, db, 0, "styles", "change:retired"); err == nil {
+		t.Error("an unedited retired built-in stayed")
+	}
+	for _, s := range systemTemplates {
+		e, err := get(ctx, db, 0, "styles", s.ID)
+		if err != nil || !sameWording(e, builtInEntry(s)) {
+			t.Errorf("%s reads as edited after the migration: %v", s.ID, err)
+		}
+	}
+}

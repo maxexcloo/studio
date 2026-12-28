@@ -478,7 +478,7 @@ test("A template made elsewhere waits as Not Reviewed until an administrator mar
 }) => {
   const name = unique("Harbour review");
   const path = `/api/library/items/styles/${name.toLowerCase().replace(/\W+/g, "-")}`;
-  const data = { kind: "change", instruction: "Add harbor fog.", group: "Lighting & Weather" };
+  const data = { kind: "change", instruction: "Add harbor fog.", group: "Scene" };
   await open(page, "/administration/templates");
   await page.request.put(path, { data: { name, data } });
   await search(page, "Templates", name);

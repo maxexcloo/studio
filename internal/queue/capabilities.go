@@ -23,6 +23,8 @@ type Capabilities struct {
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
+	// Cuts is a video model that holds its people and place across a cut within a clip.
+	Cuts bool `json:"cuts,omitempty"`
 	// Edit is an image model that edits pictures, and Inpaint one whose edits take a mask, as its
 	// card says.
 	Edit    bool `json:"edit,omitempty"`
@@ -216,7 +218,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: videoSamplers(m), Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
+			Samplers: videoSamplers(m), Audio: m.Capabilities.VideoAudioShift != nil, Cuts: m.Metadata.FamilyName == radiance.H3Family, LoRAs: takesLoRAs(m),
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m),

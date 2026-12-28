@@ -15,7 +15,7 @@
     "name": "lighthouse keeper",
     "family": "minimax_h3",
     "seconds": 8,
-    "theme": "animate:cinematic",
+    "theme": "animate:arc",
     "people": true,
     "subject": ["keeper", "man"],
     "caption": "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.",

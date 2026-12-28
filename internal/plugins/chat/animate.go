@@ -53,6 +53,8 @@ type AnimateInput struct {
 type motionDraft struct {
 	ID     int64  `json:"id"`
 	Prompt string `json:"prompt,omitempty"`
+	// Summary names the approach Pick for Me chose.
+	Summary string `json:"summary,omitempty"`
 	// Error says why Studio couldn't write or queue this item; the others still run.
 	Error string `json:"error,omitempty"`
 }
@@ -72,6 +74,8 @@ const motionWriters = 4
 type animateBrief struct {
 	motion.Brief
 	writerModel string
+	// picks is a Pick for Me theme, whose summary names what it chose.
+	picks bool
 }
 
 // animatedSeconds is the clip length Animate makes unless the person chose one, as 5 seconds holds
@@ -161,28 +165,37 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if style.Modifier {
 			return brief, library.ErrTemplate
 		}
-		brief.Theme = style.Instruction
-		var decided motion.Parts
-		decided, brief.Talk = style.Decides()
-		brief.Decided = brief.Decided.With(decided)
+		brief.picks = style.Pick
+		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", nil); err != nil {
+			return brief, err
+		}
+		brief.Settle(style.Decides())
 		if input.Instruction != "" {
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
 	}
+	var kept []string
 	for i, id := range input.Modifiers {
 		if slices.Contains(input.Modifiers[:i], id) {
 			continue
 		}
 		style, err := s.style(ctx, a, "animate", id)
+		if errors.Is(err, library.ErrTemplate) {
+			// An account may still have a retired modifier ticked.
+			continue
+		}
 		if err != nil {
 			return brief, err
 		}
 		if !style.Modifier {
 			return brief, library.ErrTemplate
 		}
+		if style.Opposes != "" && slices.Contains(kept, style.Opposes) || !style.Suits(video) {
+			continue
+		}
+		kept = append(kept, id)
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
-		decided, talk := style.Decides()
-		brief.Decided, brief.Talk = brief.Decided.With(decided), brief.Talk || talk
+		brief.Settle(style.Decides())
 	}
 	// Speech the person asks for themselves outlasts a modifier that rules it out.
 	if own := motion.Named(input.Instruction); own.Speech && !own.Silent {
@@ -414,7 +427,7 @@ func (s *service) recentMotions(ctx context.Context, account int64) []string {
 	return out
 }
 
-func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
+func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (motion.Written, error) {
 	ctx = radiance.WithJob(ctx, "motion")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
@@ -449,7 +462,7 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 		}
 		return ""
 	})
-	return written.Prompt, err
+	return written, err
 }
 
 func (s *service) wantedMotion(ctx context.Context, a store.Account, prompt string) error {
@@ -560,7 +573,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			prompt, err := s.writeMotion(ctx, a, itemBrief, item)
+			written, err := s.writeMotion(ctx, a, itemBrief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
 				if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
@@ -570,11 +583,14 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 				}
 				return
 			}
-			if err := s.wantedMotion(ctx, a, prompt); err != nil {
+			if err := s.wantedMotion(ctx, a, written.Prompt); err != nil {
 				result.Prompts[i].Error = err.Error()
 				return
 			}
-			result.Prompts[i].Prompt = prompt
+			result.Prompts[i].Prompt = written.Prompt
+			if brief.picks {
+				result.Prompts[i].Summary = written.Summary
+			}
 		})
 	}
 	wg.Wait()

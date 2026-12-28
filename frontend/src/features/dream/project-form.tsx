@@ -10,8 +10,8 @@ import type {
   DreamProjectInput,
   DreamProjectInputInput,
   DreamProposal,
+  LibraryTemplate,
 } from "../../api/types.gen";
-import { collate } from "../../lib/sort";
 import { reportError } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
 import { nameProject, saveProject, useWrites } from "../../queries/dream-projects";
@@ -27,6 +27,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import type { Written } from "../browse/new-project";
+import { templateFolders } from "../gallery/template-menu";
 import { BriefField } from "./brief-field";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
@@ -84,6 +85,8 @@ function useAnimateOffered(saved: () => string = () => "") {
 /** The template a project saved, by its ID or, as older ones were, by its instruction. */
 const named = <T extends { id: string; instruction?: string }>(offered: T[], saved: string) =>
   offered.find((t) => t.id === saved || t.instruction === saved);
+/** A template's name, with its folder's on Pick for Me, as every folder has one. */
+const titled = (t: LibraryTemplate) => (t.pick ? `${t.name} (${t.group})` : t.name);
 /** What a saved template no longer offered reads as. */
 const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : saved);
 
@@ -94,19 +97,15 @@ const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : 
 export function useAnimateChoices(saved: () => string) {
   const offered = useAnimateOffered(saved);
   const value = () => named(offered(), saved())?.id ?? saved();
-  // Ungrouped templates follow Automatic; the rest sit under their group's heading, both A–Z.
+  // After Automatic, each folder's templates sit under its heading.
   const options = () => [
     { value: "", label: "Automatic" },
     ...(offered().some((t) => t.id === value()) || !value()
       ? []
       : [{ value: value(), label: gone(value()) }]),
-    ...[...offered()]
-      .sort((a, b) => collate(a.group ?? "", b.group ?? "") || collate(a.name, b.name))
-      .map((t, i, list) => ({
-        value: t.id,
-        label: t.name,
-        section: t.group && t.group !== list[i - 1]?.group ? t.group : undefined,
-      })),
+    ...templateFolders(offered()).flatMap(({ label, list }) =>
+      list.map((t, i) => ({ value: t.id, label: titled(t), section: i ? undefined : label })),
+    ),
   ];
   return {
     value,
@@ -118,7 +117,10 @@ export function useAnimateChoices(saved: () => string) {
 /** Names a saved Animate template as the project's own row does. */
 export function useAnimateName() {
   const offered = useAnimateOffered();
-  return (saved: string) => named(offered(), saved)?.name ?? gone(saved);
+  return (saved: string) => {
+    const t = named(offered(), saved);
+    return t ? titled(t) : gone(saved);
+  };
 }
 
 /**

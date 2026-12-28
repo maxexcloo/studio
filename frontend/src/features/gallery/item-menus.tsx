@@ -121,9 +121,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     reviewPrompt({
       kind: m.kind,
       write: () => proposeChange(m, ask, model, context, { variants: choices.count(m) }),
-      run: async (result) => {
-        const list = Array.isArray(result) ? result : [result];
+      run: async (list, shape) => {
         const baseOpts = {
+          ...shape,
           seed: m.settings.seed,
           enhance: OFF,
           enhanceAddOns: enhance.addOnsFallback().filter((a) => a === GUIDES),
@@ -141,8 +141,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
     const runOne = (prompt: string) =>
       m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
-    const run = async (result: string | string[]) => {
-      const list = Array.isArray(result) ? result : [result];
+    const run = async (list: string[]) => {
       for (const prompt of list) await runOne(prompt);
     };
     if (!model || !writing()) {
@@ -170,7 +169,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         },
       }),
     ).then(
-      (r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]),
+      (r) => {
+        if (r.jobs?.[0]) options.onJob?.(r.jobs[0]);
+        if (r.summary) toast(r.summary);
+      },
       (e: Error) => void toast.error(e.message),
     );
   };

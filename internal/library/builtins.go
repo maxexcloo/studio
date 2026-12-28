@@ -19,9 +19,10 @@ func builtInEntry(s Template) Entry {
 		Instruction string        `json:"instruction"`
 		Video       string        `json:"video,omitempty"`
 		Modifier    bool          `json:"modifier,omitempty"`
+		Dynamic     bool          `json:"dynamic,omitempty"`
 		Actions     []string      `json:"actions,omitempty"`
 		Group       TemplateGroup `json:"group,omitempty"`
-	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
+	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Dynamic, s.Actions, s.Group})
 	return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}
 }
 

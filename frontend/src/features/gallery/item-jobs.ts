@@ -319,6 +319,8 @@ export function useItemJobs(options: Options) {
           r.jobs?.forEach((j) => options.onJob?.(j));
           const failed = (r.prompts ?? []).filter((p) => p.error);
           if (failed[0]) toast.error(failed[0].error!);
+          const [chosen] = r.prompts ?? [];
+          if (chosen?.summary && r.prompts!.length === 1) toast(chosen.summary);
           return failed.map((p) => p.id);
         },
         (e) => {
@@ -332,7 +334,10 @@ export function useItemJobs(options: Options) {
     writing() ? animateWith([m], { instruction: text, theme: "custom" }) : local(m, text);
   /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
   const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
-    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => r.prompts?.[0]?.prompt ?? "");
+    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => ({
+      prompts: [r.prompts?.[0]?.prompt ?? ""],
+      summary: r.prompts?.[0]?.summary,
+    }));
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
   const animatePrompt = (m: StoreMedia, prompt: string) =>
     animateOne("/animate", animateBody(m, { prompt })).then(

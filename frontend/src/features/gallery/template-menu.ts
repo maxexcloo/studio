@@ -1,26 +1,56 @@
-import type { LibraryTemplate } from "../../api/types.gen";
+import type { LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 
-/** Library templates A–Z: ungrouped ones as rows, the rest in a submenu per group. */
-export function templateGroups(
+const UNCENSORED = "Uncensored";
+
+/**
+ * Library templates in the folders every menu shows them under, A–Z, each opening with its Pick for
+ * Me. An uncensored one sits under Uncensored, whatever its own folder.
+ */
+export function templateFolders(styles: LibraryTemplate[]) {
+  const folders = new Map<string, LibraryTemplate[]>();
+  for (const s of styles) {
+    const label = s.uncensored ? UNCENSORED : s.group;
+    if (label) folders.set(label, [...(folders.get(label) ?? []), s]);
+  }
+  return byLabel(
+    [...folders].map(([label, list]) => ({
+      label,
+      list: byLabel(list).sort((a, b) => Number(!!b.pick) - Number(!!a.pick)),
+    })),
+  );
+}
+
+/** What a template's row says under its name. */
+export const templateLine = (s: LibraryTemplate) =>
+  recordLine(s.description, firstLine(s.instruction));
+
+/** Library templates as a submenu per folder. */
+export const templateGroups = (
   styles: LibraryTemplate[],
   run: (s: LibraryTemplate) => void,
-): MenuItem[] {
-  const row = (s: LibraryTemplate): MenuItem => ({
-    label: s.name,
-    description: recordLine(s.description, firstLine(s.instruction)),
-    onSelect: () => run(s),
-  });
-  const groups = new Map<string, LibraryTemplate[]>();
-  for (const s of styles) if (s.group) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
-  return byLabel([
-    ...styles.filter((s) => !s.group).map(row),
-    ...[...groups].map(([label, list]) => ({ label, items: byLabel(list).map(row) })),
-  ]);
-}
+): MenuItem[] =>
+  templateFolders(styles).map(({ label, list }) => ({
+    label,
+    items: list.map((s) => ({
+      label: s.name,
+      description: templateLine(s),
+      onSelect: () => run(s),
+    })),
+  }));
 
 /** Whether a change template may run for an action; one naming no actions allows both. */
 export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>
   !s.actions?.length || s.actions.includes(action);
+
+/** Whether a video model has what a modifier needs of it. */
+export const suits = (s: LibraryTemplate, caps: QueueCapabilities | undefined) =>
+  !s.needs || !!(s.needs === "cuts" ? caps?.cuts : caps?.audio);
+
+/** The modifiers ticked once one is ticked or unticked; ticking one unticks the one it opposes. */
+export const toggled = (ticked: string[], s: LibraryTemplate) =>
+  ticked.includes(s.id)
+    ? ticked.filter((id) => id !== s.id)
+    : [...ticked.filter((id) => id !== s.opposes), s.id];

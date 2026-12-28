@@ -15,7 +15,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[6], Lens: Lenses[6], Tone: "tense: alert posture, brisk guarded motion, something unresolved", Speech: Speeches[3]}}
 	h3 := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
-		"unless the theme or request asks otherwise: atmospheric: expressive moment", "2 to 3 connected physical beats",
+		"unless the theme, a modifier or the request asks otherwise: atmospheric: expressive moment", "2 to 3 connected physical beats",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",

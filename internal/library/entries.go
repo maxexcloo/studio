@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -216,10 +217,17 @@ func validate(e *Entry) error {
 		}
 	case "styles":
 		var style struct {
-			Group TemplateGroup `json:"group"`
+			Kind     string
+			Modifier bool
+			Group    TemplateGroup
 		}
-		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
+		if json.Unmarshal(e.Data, &style) != nil {
 			return errInvalid
+		}
+		groups, grouped := folders[style.Kind]
+		switch {
+		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored:
+			return errFolder
 		}
 	}
 	return nil
