@@ -205,9 +205,12 @@
         }
         let before = ids.reduce(0) { $0 + $1.count }
         let after = next.reduce(0) { $0 + $1.count }
-        // A few coming or going move; a page added at the end, or another list, just shows.
+        // A few coming or going move; a page added at the end joins what shows; another list just shows.
+        let grows =
+          grid.list === list && before > 0 && nextHeadings.starts(with: headings) && ids.dropLast().elementsEqual(next.prefix(ids.count - 1))
+          && next[ids.count - 1].starts(with: ids[ids.count - 1])
         let moves = before > 0 && after > 0 && abs(after - before) < 30 && !UIAccessibility.isReduceMotionEnabled
-        if grid.list === list { hold() } else { layout.clear() }
+        if grid.list !== list { layout.clear() } else if !grows { hold() }
         (list, sections, ids, headings) = (grid.list, grid.sections, next, nextHeadings)
         version += 1
         plan(keeping: layout.hold != nil && tiles.arrangement == .masonry)
@@ -216,7 +219,14 @@
           snapshot.appendSections([nextHeadings[index]])
           snapshot.appendItems(items, toSection: nextHeadings[index])
         }
-        if moves { source.apply(snapshot) } else { source.applySnapshotUsingReloadData(snapshot) }
+        if grows {
+          // Reading the tiles in again would drop frames in the middle of a flick.
+          source.apply(snapshot, animatingDifferences: false)
+        } else if moves {
+          source.apply(snapshot)
+        } else {
+          source.applySnapshotUsingReloadData(snapshot)
+        }
         guard layout.hold != nil else { return }
         view.layoutIfNeeded()
         settle()

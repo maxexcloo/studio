@@ -83,10 +83,10 @@ private struct ActivityMark: View {
 
   @ViewBuilder private func ring(_ share: Double) -> some View {
     Circle().stroke(.quaternary, lineWidth: 2.5)
+    // It steps rather than slides, as sliding would draw the toolbar's glass every frame while work runs.
     Circle()
       .trim(from: 0, to: max(0.03, share))
       .stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
       .rotationEffect(.degrees(-90))
-      .animation(.smooth, value: share)
   }
 }

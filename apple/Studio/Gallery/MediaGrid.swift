@@ -72,7 +72,7 @@ struct MediaGrid: View {
   /// Feed's row under each picture, in this window.
   private func row(_ item: StoreMedia) -> AnyView {
     AnyView(
-      ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .share, .collect])
+      ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .share, .collect], glass: false)
         .padding(.horizontal, 8)
         .environment(session)
         .environment(router))

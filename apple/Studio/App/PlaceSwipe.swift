@@ -19,7 +19,7 @@ extension View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-      content.background { if sizeClass == .compact { PlaceSwipe(places: session.places.filter { !router.folded || $0 != .library }, router: router) } }
+      content.background { if sizeClass == .compact { PlaceSwipe(places: session.places.filter { !router.folded || $0 != .library }, place: router.place, router: router) } }
     }
   }
 
@@ -43,10 +43,14 @@ extension View {
 
   private struct PlaceSwipe: UIViewRepresentable {
     let places: [Place]
+    let place: Place
     let router: Router
 
     func makeUIView(context: Context) -> Anchor { Anchor(Swiper(places: places, router: router)) }
-    func updateUIView(_ view: Anchor, context: Context) { view.swiper.places = places }
+    func updateUIView(_ view: Anchor, context: Context) {
+      view.swiper.places = places
+      view.swiper.rest(on: place)
+    }
 
     /// Holds the swipe on its window, as SwiftUI keeps the tab bar controller to itself.
     final class Anchor: UIView {
@@ -64,7 +68,7 @@ extension View {
         super.willMove(toWindow: next)
         guard next !== window else { return }
         swiper.leave()
-        next?.addGestureRecognizer(swiper.pan)
+        if let next { swiper.come(to: next) }
       }
     }
   }
@@ -85,7 +89,44 @@ extension View {
       pan.addTarget(self, action: #selector(swiped))
     }
 
+    // MARK: Building ahead
+
+    private var rested: Place?
+    private var built: Set<Place> = []
+
+    /// Builds the places beside this one once nothing has moved for a moment, as a first screen takes longer to make
+    /// than a frame. Asked for this way it waits for scrolling to end.
+    func rest(on place: Place) {
+      guard place != rested else { return }
+      rested = place
+      built.insert(place)
+      NSObject.cancelPreviousPerformRequests(withTarget: self)
+      perform(#selector(build), with: nil, afterDelay: 1)
+    }
+
+    /// One at a time, so a touch between them is answered.
+    @objc private func build() {
+      guard let rested, let index = places.firstIndex(of: rested),
+        let next = [index + 1, index - 1].first(where: { places.indices.contains($0) && !built.contains(places[$0]) })
+      else { return }
+      defer { perform(#selector(build), with: nil, afterDelay: 0.5) }
+      guard slide == nil else { return }
+      built.insert(places[next])
+      let tabs = (pan.view as? UIWindow)?.rootViewController?.first(UITabBarController.self)
+      guard let tabs, let page = tabs.page(next), page.viewIfLoaded?.window == nil else { return }
+      page.loadViewIfNeeded()
+      page.view.frame = tabs.view.bounds
+      page.view.layoutIfNeeded()
+    }
+
+    func come(to window: UIWindow) {
+      window.addGestureRecognizer(pan)
+      rest(on: router.place)
+    }
+
     func leave() {
+      NSObject.cancelPreviousPerformRequests(withTarget: self)
+      rested = nil
       pan.view?.removeGestureRecognizer(pan)
       slide?.letGo(0)
     }
@@ -362,6 +403,10 @@ extension View {
   extension UITabBarController {
     fileprivate var shown: UIViewController? { selectedTab?.viewController ?? selectedViewController }
     fileprivate var shownIndex: Int? { tabs.isEmpty ? selectedIndex : tabs.firstIndex { $0 === selectedTab } }
+    fileprivate func page(_ index: Int) -> UIViewController? {
+      if tabs.isEmpty { return viewControllers.flatMap { $0.indices.contains(index) ? $0[index] : nil } }
+      return tabs.indices.contains(index) ? tabs[index].viewController : nil
+    }
     fileprivate func show(_ index: Int) { if tabs.isEmpty { selectedIndex = index } else { selectedTab = tabs[index] } }
   }
 

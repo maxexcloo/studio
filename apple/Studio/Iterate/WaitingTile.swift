@@ -13,7 +13,7 @@ struct WaitingTile: View {
     ZStack {
       Rectangle().fill(.quaternary)
       if let preview = live?.previews[slot.index] {
-        Image(decorative: preview, scale: 1).resizable().scaledToFill().blur(radius: 6)
+        Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFill()
       }
       if let live, live.status == "running" {
         ProgressView(value: Double(live.progress), total: 100).frame(maxWidth: size.width * 0.6)

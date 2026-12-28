@@ -255,7 +255,8 @@ final class MediaList {
   /// Puts a new item first, without working the rest out again.
   private func insert(_ item: StoreMedia) {
     items.insert(item, at: 0)
-    place()
+    places = places.mapValues { $0 + 1 }
+    places[item.id] = 0
     order += 1
     guard query.byDay else { return }
     let day = Self.day(of: item)
