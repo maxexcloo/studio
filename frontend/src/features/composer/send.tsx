@@ -1,4 +1,4 @@
-import { ArrowUp, Check } from "lucide";
+import { ArrowUp } from "lucide";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -11,8 +11,8 @@ export function Send(props: { expand: () => void }) {
     <Button
       data-send
       variant={gen.reasons().length ? "tertiary" : "primary"}
-      label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
-      disabled={gen.pending()}
+      label={gen.reasons().length ? "Open the Composer" : "Generate"}
+      disabled={gen.pending() || sent()}
       onClick={(e: MouseEvent) => {
         if (e.detail > 1) return; // A double tap's second tap sends nothing more.
         if (gen.reasons().length) props.expand();
@@ -21,7 +21,7 @@ export function Send(props: { expand: () => void }) {
       class="mr-0.5 shrink-0"
       tone={gen.reasons().length ? "muted" : undefined}
     >
-      <Icon of={sent() ? Check : ArrowUp} class={{ pop: sent() }} />
+      <Icon of={ArrowUp} />
     </Button>
   );
 }

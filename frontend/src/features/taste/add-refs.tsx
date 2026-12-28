@@ -24,6 +24,8 @@ type Props = {
   refs: TasteRef[];
   /** Adds each one that isn't there and takes off each that is. */
   onToggle: (refs: TasteRef[]) => void;
+  /** The button's own words, instead of Add. */
+  label?: string;
   /** Offers only Add Word. */
   wordsOnly?: boolean;
 };
@@ -121,7 +123,7 @@ export function AddRefs(props: Props) {
         class="w-96"
         placement="bottom-end"
         tall
-        trigger={trigger("Add")}
+        trigger={trigger(props.label ?? "Add")}
         footer={(close) => (
           <Button
             size="sm"

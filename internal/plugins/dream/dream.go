@@ -71,6 +71,9 @@ type service struct {
 	unjudged sync.Map
 	// characterRests holds, by account, when Dream next tries to write a character after failing to.
 	characterRests sync.Map
+	// unwritten holds, by account, until when its love cards let others go ahead, as the writer couldn't
+	// write their takes.
+	unwritten sync.Map
 	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
 	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).

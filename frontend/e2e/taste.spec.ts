@@ -38,7 +38,9 @@ const popup = (page: Page) => page.getByRole("dialog", { name: /^Add to / });
 
 /** Opens a list's one Add popup at a kind, such as Shape. */
 async function addKind(page: Page, name: string, kind: string) {
-  await list(page, name).getByRole("button", { name: "Add", exact: true }).click();
+  await list(page, name)
+    .getByRole("button", { name: name === "Never" ? "Add Word" : "Add", exact: true })
+    .click();
   await popup(page).getByRole("button", { name: /^Kind/ }).click();
   await page.getByRole("option", { name: kind, exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(0);

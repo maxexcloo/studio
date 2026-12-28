@@ -88,7 +88,7 @@ type Job struct {
 	ResultTitle string `json:"-"`
 	// Draft says a bulk run made the job small, as Images Bulk Draft asks, which its results keep.
 	Draft bool `json:"-"`
-	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
+	// EnhanceSkipped marks a job from before a failed Enhance failed its job: its prompt ran as written.
 	EnhanceSkipped bool   `json:"enhanceSkipped,omitempty"`
 	ParentID       *int64 `json:"parentId,omitempty"`
 	Status         string `json:"status"`
@@ -607,9 +607,9 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Waiting = ""
 	}
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET status = ?, progress = ?, error = ?, error_code = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
+		UPDATE jobs SET status = ?, progress = ?, error = ?, error_code = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
-		j.Status, j.Progress, j.Error, j.ErrorCode, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Status, j.Progress, j.Error, j.ErrorCode, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide =
 		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide
 	return updated, err

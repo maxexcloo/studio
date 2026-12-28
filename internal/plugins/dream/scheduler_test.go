@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"io/fs"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
@@ -688,5 +690,69 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 	}
 	if status, errMsg, attempts := cardState(transientCard); status != "failed" || attempts != admissionAttempts || errMsg == "" {
 		t.Fatalf("final transient card = (%q, %q, attempts=%d), want failed after %d attempts", status, errMsg, attempts, admissionAttempts)
+	}
+}
+
+// Loved takes the writer can't write are never made from the liked prompt instead: their card fails,
+// saying so, or waits while no text model can write.
+func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		assistant       *radiance.Assistant
+		status, message string
+	}{
+		"unusable": {&radiance.Assistant{}, "failed", "The text model couldn't write usable new takes of this idea"},
+		"no model": {&radiance.Assistant{Unattended: func(context.Context) bool { return false }}, "pending", "Waiting for a Text Model"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			db, a := screenStore(t)
+			if err := library.Migrate(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Write(ctx, func(tx *sql.Tx) error {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+					VALUES (?,0,'learning','','{"mixNew":0,"mixComparisons":0,"mixExisting":0,"makeVideos":false}')`, a.ID); err != nil {
+					return err
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,inputs)
+					VALUES (?,'pair',2,'image','pending','a lantern','love',?,'love','{}')`, a.ID, time.Now().UnixMilli())
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			fake := radiancefake.New()
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/chat/completions" {
+					fake.ServeHTTP(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, `data: {"choices":[{"delta":{"content":"not json"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+			}))
+			t.Cleanup(upstream.Close)
+			client := radiance.New(upstream.URL, "fixture")
+			s := service{Store: db, Taste: tasted(db, client), Radiance: client, Assistant: test.assistant, Publish: func(int64, string, any) error { return nil },
+				Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, UnseenLimit: 1000,
+				DreamModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
+			// The first step without a model lets others go ahead; with none to make, the second waits.
+			for range 2 {
+				if err := s.step(ctx, a.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var status, cardError, message string
+			var jobs int
+			if err := db.Read(ctx, func(tx *sql.Tx) error {
+				return tx.QueryRowContext(ctx, `SELECT c.status,coalesce(c.error,''),d.error,(SELECT count(*) FROM jobs) FROM dream_cards c
+					JOIN dream_accounts d ON d.account_id=c.account_id`).Scan(&status, &cardError, &message, &jobs)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if status != test.status || cardError != test.message && message != test.message || jobs != 0 {
+				t.Fatalf("card %q (%q), Dream says %q, %d jobs", status, cardError, message, jobs)
+			}
+		})
 	}
 }

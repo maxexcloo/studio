@@ -36,8 +36,13 @@ async function openClone(page: Page) {
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await expect(civitaiViewer(page)).toBeAttached();
-  if (isPhone(page)) await page.getByRole("button", { name: "Details", exact: true }).click();
-  await page.getByRole("button", { name: "Clone…", exact: true }).click();
+  // Its choices give way to Clone once what the picture used is read.
+  const recreate = page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "Recreate", exact: true });
+  await expect(recreate).not.toHaveAttribute("aria-haspopup", /.*/);
+  await recreate.click();
   return sheet(page, "Clone");
 }
 
@@ -62,6 +67,7 @@ test("Clone installs the LoRA an image needs and starts it once that lands @shar
     request: { prompt: "a heron in ink wash" },
   });
   await expect(clone).toBeHidden();
+  if (isPhone(page)) await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByText("Starts once its LoRA installs").first()).toBeVisible();
 });
 

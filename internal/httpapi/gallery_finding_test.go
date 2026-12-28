@@ -683,7 +683,7 @@ func TestImportedItemsStayOutOfDefaultGallery(t *testing.T) {
 	}
 }
 
-// A cloud assistant model outlines finished results without Radiance's chat models.
+// A cloud assistant model outlines finished results, though a Radiance chat model is open and idle.
 func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
@@ -702,7 +702,7 @@ func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 		return `{"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["vase"]}`, nil
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
-	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, radiancefake.ChatModel, &radiance.Assistant{Model: "cloud/fixture-text", CloudChat: cloud})
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat", &radiance.Assistant{Model: "cloud/fixture-text", CloudChat: cloud})
 	events := apitest.Stream(t, d.Fixture, "")
 	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": "a green vase"}})
 	apitest.Request(t, d.Fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()

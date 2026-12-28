@@ -14,7 +14,7 @@ import {
 
 import { refetchVisible, setQueryVisibility, type SetFilter } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
-import { touchOnly } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -82,19 +82,18 @@ export function PageStack() {
     () => [page(), location.pathname] as const,
     () => refetchVisible(queryClient),
   );
-  // Settings, Dream's lists and Administration cover the pages, so a link straight to one mounts no
-  // page beneath it.
+  const covered = () =>
+    /^\/(settings|administration|dream-settings|library)(\/|$)/.test(location.pathname);
+  // Settings, Dream's lists and Administration cover the whole of a phone, so a link straight to one
+  // mounts no page beneath it there; on desktop the page shows around the dialog, which draws first.
   createEffect(
-    () =>
-      /^\/(settings|administration|dream-settings|library)(\/|$)/.test(location.pathname)
-        ? undefined
-        : page(),
-    (p) => {
+    () => [covered() && !desktop() ? undefined : page(), covered()] as const,
+    ([p, under]) => {
       if (!p || untrack(visited).includes(p)) return;
       const visit = () => setVisited((v) => (v.includes(p) ? v : [...v, p]));
       // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
       // indicator respond within a frame rather than waiting for the page to build.
-      if (!untrack(visited).length) visit();
+      if (!untrack(visited).length && !under) visit();
       else afterPaint(visit);
     },
   );
@@ -145,7 +144,8 @@ export function PageStack() {
       <For each={pages()}>
         {(s) => (
           <section
-            aria-hidden={`${s !== page()}`}
+            // Covered, it hides at once: the dialog hides what's beneath only once it has loaded.
+            aria-hidden={`${s !== page() || covered()}`}
             // What styles and finds the shown page, as Kobalte's dialogs set aria-hidden too.
             data-hidden={s !== page() ? "" : undefined}
             aria-label={TABS[s].label}

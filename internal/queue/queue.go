@@ -941,13 +941,6 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			} else {
 				job, err = q.expanded(ctx, job)
 			}
-			if err == nil && job.EnhanceSkipped {
-				active.mu.Lock()
-				skipped := active.job
-				skipped.EnhanceSkipped = true
-				err = q.update(active, skipped, store.JobProgress)
-				active.mu.Unlock()
-			}
 			if err == nil {
 				// A source that is gone or unreadable stays so.
 				if job, err = q.withReferences(ctx, job); err != nil {
@@ -1123,6 +1116,18 @@ func (r Reason) Error() string {
 	return r.Text + ": " + r.Err.Error()
 }
 func (r Reason) Unwrap() error { return r.Err }
+
+// Unwritten is a prompt a text model couldn't rewrite before its job was sent, for the reason Text
+// gives. It says nothing of the job's own model, so the job runs again on that model without
+// switching and doesn't count against it, and Err unwraps to nothing, or a text model that is out or
+// short of memory would read as the job's being so.
+type Unwritten struct {
+	Text string
+	Err  error
+}
+
+func (u Unwritten) Error() string { return Reason{u.Text, u.Err}.Error() }
+func (u Unwritten) Unwrap() error { return Reason{Text: u.Text} }
 
 // ErrContent is a prompt or result a provider refused for its content.
 var ErrContent error = Reason{Text: "The provider refused this for its content"}

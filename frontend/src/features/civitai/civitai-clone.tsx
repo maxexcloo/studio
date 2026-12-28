@@ -1,4 +1,3 @@
-import { CopyPlus } from "lucide";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
@@ -17,7 +16,6 @@ import { offered, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
-import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Row } from "../../ui/row";
 import { Select } from "../../ui/select";
@@ -38,21 +36,8 @@ export const CloneHost = (props: { mine: Mine }) => (
   </Show>
 );
 
-/** Clone: makes an item again here in one go, showing first what stands in for its model and LoRAs. */
-export function Clone(props: { item: CivitaiItem }) {
-  return (
-    <>
-      <Waiting id={props.item.id} />
-      <Button variant="secondary" class="w-full" onClick={() => setCloning(props.item)}>
-        <Icon of={CopyPlus} />
-        Clone…
-      </Button>
-    </>
-  );
-}
-
 /** An item's run that waits for its LoRAs, or why it can't start. */
-function Waiting(props: { id: number }) {
+export function WaitingRun(props: { id: number }) {
   const installs = useInstalls();
   const runs = useCivitaiRuns(installs);
   const cancel = useCancelCivitaiRun();
@@ -81,6 +66,7 @@ function Waiting(props: { id: number }) {
   );
 }
 
+/** Clone: makes an item again here in one go, showing first what stands in for its model and LoRAs. */
 function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const kind = () => (props.item.kind === "video" ? "video" : "image");
   const made = () => props.item.generation;

@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -113,5 +114,56 @@ func TestPermanentFailuresDoNotPauseModel(t *testing.T) {
 	}
 	if paused := q.Paused(); len(paused) != 0 {
 		t.Fatalf("permanent failures paused model: %+v", paused)
+	}
+}
+
+// A prompt a text model couldn't write runs again on its own model, never counting against it or
+// switching to another.
+func TestAnUnwrittenPromptSaysNothingOfItsModel(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &failing{}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	q.SetBreaker(queue.Breaker{After: 1, For: time.Hour})
+	q.AutoRetry(10*time.Millisecond, 1)
+	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error {
+		return queue.Unwritten{Text: "No text model", Err: &radiance.HTTPError{Status: 503, Code: "insufficient_memory"}}
+	})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	failures := make(chan store.Job, 8)
+	hub.Observe("job.failed", func(_ int64, v any) { failures <- v.(store.Job) })
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, again := range []bool{true, false} {
+		select {
+		case failed := <-failures:
+			if failed.Model != "m" || failed.Error != "No text model" || failed.ErrorCode != "" || (failed.RetryAt != 0) != again {
+				t.Fatalf("want a plain failure on its own model, retried %v: %+v", again, failed)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the job never failed")
+		}
+	}
+	if len(q.Paused()) != 0 || provider.runs.Load() != 0 {
+		t.Fatalf("paused %v after %d runs", q.Paused(), provider.runs.Load())
 	}
 }

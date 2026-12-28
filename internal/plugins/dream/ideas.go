@@ -289,14 +289,15 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
-			series := b.series
+			steered, series := b.steered, b.series
 			if skipNew {
-				series = func() (card, error) { return card{}, nil }
+				none := func() (card, error) { return card{}, nil }
+				steered, series = none, none
 			}
-			firsts := []func() (card, error){b.steered, series, b.continuation, b.remaster}
+			firsts := []func() (card, error){steered, series, b.continuation, b.remaster}
 			// A draft is remade in full before it would be continued.
 			if b.settings.DraftFirst {
-				firsts = []func() (card, error){b.steered, series, b.remaster, b.continuation}
+				firsts = []func() (card, error){steered, series, b.remaster, b.continuation}
 			}
 			// A clip written without a picture gives way to an image they like, as a new clip does.
 			if before.plain() {
@@ -389,9 +390,17 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		// The writer runs between the read and the write, before the card claims a model.
 		failure = s.writeCard(ctx, a, &c, draft)
-		// Without a writer, More Like This falls back to its template.
-		if failure == nil || c.Source == "steer" {
+		if failure == nil {
 			break
+		}
+		// One the writer can't write uses its turn, so More Like This never holds Dream on it.
+		if c.Source == "steer" && errors.Is(failure, radiance.ErrUnusable) {
+			if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, a.ID)
+				return err
+			}); err != nil {
+				return card{}, err
+			}
 		}
 		if firstOnly {
 			return card{}, errNothing
@@ -403,7 +412,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if c.Kind == "video" && c.Source == "remaster" {
 		s.writeRemasterPrompt(ctx, a, &c, draft.source, draft.excluded)
 	} else if c.Kind == "video" && c.Source != "comparison" {
-		if !s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) &&
+		if err := s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips); err != nil &&
 			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
 			// Never queue an unwritten extend card or a static image-prompt animate card when a writer is active.
 			if firstOnly {

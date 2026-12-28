@@ -18,7 +18,7 @@ import {
 } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls } from "./civitai-actions";
-import { Clone } from "./civitai-clone";
+import { WaitingRun } from "./civitai-clone";
 import { Comments } from "./civitai-comments";
 import { InlineInstall, InstallMissing } from "./civitai-install";
 import { civitaiPage } from "./civitai-link";
@@ -260,9 +260,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       <LoraSection title="Models & LoRAs" items={items()} />
       <div class="space-y-2 empty:hidden">
         <InstallMissing versions={[...new Set(missing())]} />
-        <Show when={made()?.prompt}>
-          <Clone item={props.item} />
-        </Show>
+        <WaitingRun id={props.item.id} />
       </div>
     </>
   );

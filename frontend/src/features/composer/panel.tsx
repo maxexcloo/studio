@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
+import { ArrowUp, AudioLines, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
@@ -33,7 +33,16 @@ import { ReferenceStrip } from "./reference-strip";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
-import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } from "./submit";
+import {
+  CurrentModel,
+  error,
+  label,
+  readCurrent,
+  sent,
+  SENT_FOR,
+  useCount,
+  useGenerate,
+} from "./submit";
 import { ClearUndoButton } from "./undo";
 
 /**
@@ -48,8 +57,6 @@ type PanelProps = {
   onSent: () => void;
   onSwitchKind: (kind: Kind) => void;
 };
-/** How long Generate's Sent shows before the composer reacts to the send. */
-const SENT_SEEN = 600;
 export default function Panel(props: PanelProps) {
   return (
     <CurrentModel value={readCurrent()}>
@@ -79,8 +86,8 @@ function Expanded(props: PanelProps) {
     ].filter(
       (o) => o.value !== "audio" || composer.kind === "audio" || models.list("audio").length,
     );
-  // Generate's Sent shows for a moment before a phone's composer closes, and a tap meanwhile
-  // sends nothing more.
+  // Generate greys out for a moment before a phone's composer closes, and a tap meanwhile sends
+  // nothing more.
   let closing: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(closing));
   const generate = async () => {
@@ -89,7 +96,7 @@ function Expanded(props: PanelProps) {
     closing = setTimeout(() => {
       closing = undefined;
       props.onSent();
-    }, SENT_SEEN);
+    }, SENT_FOR);
   };
   let el!: HTMLDivElement;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
@@ -122,8 +129,8 @@ function Expanded(props: PanelProps) {
   const send = (estimate: () => string) => (
     <Button
       data-send
-      aria-label={sent() ? undefined : label(draft(), gen.current(), false, count())}
-      aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
+      aria-label={label(draft(), gen.current(), false, count())}
+      aria-disabled={gen.reasons().length || gen.pending() || sent() ? "true" : undefined}
       title={desktop() ? gen.reasons()[0] || hint(estimate()) : undefined}
       onClick={generate}
       class={[
@@ -132,30 +139,21 @@ function Expanded(props: PanelProps) {
         { "px-3!": !desktop() },
       ]}
     >
-      <span class="grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
-        <span class={["inline-flex items-center gap-2", { invisible: sent() }]}>
-          {label(draft(), gen.current(), true, count())}
-          <Icon of={ArrowUp} />
-        </span>
-        <Show when={sent()}>
-          <span class="inline-flex items-center gap-2">
-            Sent
-            <Icon of={Check} class="pop" />
-          </span>
-        </Show>
-      </span>
+      {label(draft(), gen.current(), true, count())}
+      <Icon of={ArrowUp} />
     </Button>
   );
 
-  // The estimate takes only the room left before Clear, so it never moves or wraps the row; where
-  // it doesn't fit whole it wraps out of sight below its one line rather than showing cut off.
+  // The estimate shows only in a composer at its full width (58rem) and takes only the room left before
+  // Clear, so it never moves or wraps the row; where it doesn't fit whole it wraps out of sight
+  // below its one line rather than showing cut off.
   const actions = (estimate: () => string) => (
     <>
       <Show when={!desktop()}>{output()}</Show>
       <Show when={!iterating()}>
         <span class="flex h-[1lh] w-0 min-w-0 grow flex-wrap justify-end overflow-hidden text-xs text-muted">
           <span class="h-full" />
-          <span class="whitespace-nowrap">{estimate()}</span>
+          <span class="hidden whitespace-nowrap @min-[56rem]:block">{estimate()}</span>
         </span>
       </Show>
       <ClearUndoButton
