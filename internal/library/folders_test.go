@@ -92,6 +92,36 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	}
 }
 
+// Every change template's direction opens with whose picture it is, once, and an animation's, which may
+// bring people in, never does.
+func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
+	t.Parallel()
+	db := templateStore(t)
+	for _, kind := range []string{"animate", "change"} {
+		list, err := Templates(t.Context(), db, store.Account{}, kind)
+		if err != nil || len(list) == 0 {
+			t.Fatalf("%d %s templates: %v", len(list), kind, err)
+		}
+		for _, template := range list {
+			text, err := template.Direction(t.Context(), db, store.Account{}, "", rand.New(rand.NewPCG(1, 0)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 0
+			if kind == "change" {
+				want = 1
+			}
+			if strings.Count(text, keptSubject) != want || want == 1 && !strings.HasPrefix(text, keptSubject+template.Instruction) {
+				t.Errorf("%s has the wrong lead:\n%s", template.ID, text)
+			}
+			// Dream shows its writer 2,000 characters, after a shape of up to 170.
+			if kind == "change" && !template.Pick && len(text) > 1800 {
+				t.Errorf("%s is %d characters, more than Dream's writer is shown", template.ID, len(text))
+			}
+		}
+	}
+}
+
 // Pick for Me offers a few of its folder's approaches at a time, and in turn all that the action takes.
 func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 	t.Parallel()

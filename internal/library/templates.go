@@ -166,13 +166,20 @@ func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.
 // carry out.
 const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the most vivid. Keep the others out of the reply."
 
+// keptSubject leads a change template's direction. Most speak of a face, a hand or an outfit, which
+// writers add a person for unless told first that the picture's own subject stays; said after the
+// direction, or in the system message, it loses to the template's own words. Fixed templates speak of
+// them too. Some ask for passers-by, so those may come in.
+const keptSubject = "First see who or what the picture shows: that stays its subject, and nobody else comes in except people the direction puts around it. With no person or animal in it, the main thing or place is the subject, so skip what is said of faces, hands and poses. The direction: "
+
 // pickedFrom is how many approaches Pick for Me's writer chooses among: few enough that it doesn't
 // settle on one favourite for every picture, enough that one suits.
 const pickedFrom = 4
 
 // Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
 // one a direction to adapt, and Pick for Me a few approaches, drawn by rng in random order, of those
-// in its folder that action (edit, recreate, or neither) may use.
+// in its folder that action (edit, recreate, or neither) may use. A change template's is led by
+// keptSubject.
 func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string, rng *rand.Rand) (string, error) {
 	text := t.Instruction
 	if t.Pick {
@@ -188,10 +195,13 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a store.Accoun
 		}
 		text += "\nStart the summary with the chosen approach's name and a colon.\n"
 	}
-	if !t.Dynamic {
-		return text, nil
+	if t.Kind == "change" {
+		text = keptSubject + text
 	}
-	return text + adapted, nil
+	if t.Dynamic {
+		text += adapted
+	}
+	return text, nil
 }
 
 var ErrTemplate = errors.New("Choose a known Library style")

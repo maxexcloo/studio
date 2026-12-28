@@ -130,7 +130,8 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 	}
 }
 
-// Every change is carried out with the subject there is, said once before anything of the prompt's own.
+// A template's writer reads whose picture it is first in its direction, and how that subject acts once
+// before anything of the prompt's own.
 func TestAChangeKeepsTheSubject(t *testing.T) {
 	t.Parallel()
 	s, a, asked := tasted(t, `{"prompt":"one"}`, `{"prompt":"two"}`)
@@ -149,8 +150,8 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 		}
 	}
 	first, second := (*asked)[0], (*asked)[1]
-	if first[1].Content != direction || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
-		t.Fatalf("the writer wasn't told once to keep the subject: %+v", first)
+	if first[1].Content != direction || !strings.HasPrefix(direction, "First see who or what the picture shows") || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
+		t.Fatalf("the writer wasn't told once whose picture it is and how they act: %+v", first)
 	}
 	// Two prompts changed the same way share all but themselves, for prefix caching.
 	lead, _, found := strings.Cut(first[0].Content, redShed)
