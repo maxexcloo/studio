@@ -39,7 +39,7 @@ struct StacksView: View {
     func row(_ title: String, _ loras: [StoreLoRA], liked: Int = 0) -> Row {
       Row(
         id: liked > 0 ? key(loras).joined(separator: "\n") : title, title: title,
-        line: loras.map { "\(self.title($0)) \($0.strength.formatted())" }.joined(separator: ", "),
+        line: loras.map { strengthFirst(self.title($0), $0.strength) }.joined(separator: ", "),
         covers: loras.prefix(3).map { library.row(.loras, $0.name)?.cover }, loras: loras, liked: liked)
     }
     let known = Set(saved.map { key($0.loras) })

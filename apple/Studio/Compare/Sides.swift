@@ -115,13 +115,13 @@ nonisolated extension CompareComparison {
     }
   }
 
-  /// "lora-id 0.8" as "0.8 · Detail Tweaker", the strength first so a narrow side never cuts it off.
+  /// "lora-id 0.8" as "0.8 Detail Tweaker", the strength first so a narrow side never cuts it off.
   private static func loraLabel(_ label: String, title: (String) -> String?) -> String {
     let parts = label.components(separatedBy: " + ").map(LoraStrength.init(label:))
     let named = parts.compactMap { part in part.flatMap { part in title(part.name).map { (part.strength, $0) } } }
     guard named.count == parts.count else { return label }
     let on = named.filter { $0.0 != 0 }
-    return on.isEmpty ? "Without" : on.map { "\(plain($0.0)) · \($0.1)" }.joined(separator: " + ")
+    return on.isEmpty ? "Without" : on.map { "\(plain($0.0)) \($0.1)" }.joined(separator: " + ")
   }
 
   /// A to Z, then AA to AZ, BA and on.

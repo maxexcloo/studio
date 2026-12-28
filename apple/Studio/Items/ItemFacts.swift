@@ -57,8 +57,13 @@ struct ItemFacts {
       ("Title", item.title), ("Prompt", item.prompt), ("Negative", s.negative), ("Caption", item.caption),
       ("Tags", item.tags.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.joined(separator: ", ")), ("Notes", item.notes),
       ("Model", administrator ? item.modelName : item.plainModel ?? item.model),
-      ("LoRAs", s.loras.map { "\(item.loraNames[$0.name] ?? $0.name) \($0.strength.formatted())" }.joined(separator: ", ")),
+      ("LoRAs", s.loras.map { strengthFirst(item.loraNames[$0.name] ?? $0.name, $0.strength) }.joined(separator: ", ")),
     ])
     return (words + settings + file + (administrator ? timing : [])).map { "\($0.name): \($0.value)" }.joined(separator: "\n")
   }
+}
+
+/// A LoRA with its strength first, which a long name then never cuts off: "0.8 Detail".
+nonisolated func strengthFirst(_ name: String, _ strength: Double) -> String {
+  "\(strength.formatted(.number.precision(.fractionLength(0...2)))) \(name)"
 }

@@ -108,9 +108,7 @@ extension Dream {
   }
 
   private func loras(_ item: StoreMedia?) -> [String] {
-    (item?.settings.loras ?? []).map {
-      "\(lora($0.name, in: item)) (\($0.strength.formatted(.number.precision(.fractionLength(0...2)))))"
-    }
+    (item?.settings.loras ?? []).map { strengthFirst(lora($0.name, in: item), $0.strength) }
   }
 
   private func made(_ item: StoreMedia?, _ at: Int = 0) -> [String] {
@@ -133,7 +131,7 @@ extension Dream {
     switch card.axis {
     case "strength":
       guard let space = label.lastIndex(of: " ") else { return label }
-      return "\(label[label.index(after: space)...]) · \(name(String(label[..<space])))"
+      return "\(label[label.index(after: space)...]) \(name(String(label[..<space])))"
     case "lora":
       for lead in ["With ", "Without "] where label.hasPrefix(lead) { return lead + name(String(label.dropFirst(lead.count))) }
       return label.components(separatedBy: " + ").map(name).joined(separator: " + ")
@@ -155,7 +153,7 @@ extension Dream {
   /// What matters about a side beyond what its label says.
   private func detail(_ card: DreamCard, _ item: StoreMedia, beside label: String) -> String {
     var parts = card.axis == "model" ? [] : [model(of: card, item)]
-    parts += item.settings.loras.filter { !label.contains(lora($0.name, in: item)) }.map { "\(lora($0.name, in: item)) \($0.strength.formatted())" }
+    parts += item.settings.loras.filter { !label.contains(lora($0.name, in: item)) }.map { strengthFirst(lora($0.name, in: item), $0.strength) }
     if card.axis == "wording" { parts.append(PlainPrompt.text(item.prompt).split(separator: " ").prefix(8).joined(separator: " ") + "…") }
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }

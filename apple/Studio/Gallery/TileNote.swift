@@ -70,7 +70,7 @@ nonisolated struct TileNote: Equatable, Sendable {
       if item.settings.loras.isEmpty { settings.append(("lora", "No LoRA")) }
       for lora in item.settings.loras {
         let name = item.loraNames[lora.name] ?? lora.name.replacing(/\.safetensors$/, with: "")
-        settings.append(("lora:\(lora.name)", "\(name) \(lora.strength.formatted(.number.precision(.fractionLength(0...2))))"))
+        settings.append(("lora:\(lora.name)", strengthFirst(name, lora.strength)))
       }
       if let steps = item.settings.steps, steps > 0, !item.modelName.contains(/\d+ [Ss]teps/) { settings.append(("steps", "\(steps) Steps")) }
       if let guidance = item.settings.guidance, guidance > 0 { settings.append(("cfg", "CFG \(guidance.formatted())")) }

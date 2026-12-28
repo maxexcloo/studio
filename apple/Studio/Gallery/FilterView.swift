@@ -180,7 +180,7 @@ private struct FacetView: View {
 extension GalleryQuery {
   /// How far back Date goes, by Studio's names.
   static let ranges: [(value: Int, title: String, key: String)] = [
-    (1, "Today", "today"), (7, "Past Week", "week"), (30, "Past Month", "month"), (365, "Past Year", "year"),
+    (1, "Past Day", "today"), (7, "Past Week", "week"), (30, "Past Month", "month"), (365, "Past Year", "year"),
   ]
 
   /// What there is to filter by, with the filters already on.

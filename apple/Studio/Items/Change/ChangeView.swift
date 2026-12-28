@@ -98,7 +98,7 @@ private struct ChangeForm: View {
         }
       }
     }
-    .navigationDestination(isPresented: $reviewing) { ProposalView(changing: changing, done: dismiss.callAsFunction) }
+    .navigationDestination(isPresented: $reviewing) { RewriteView(changing: changing, done: dismiss.callAsFunction) }
     .onChange(of: reviewing) { if !reviewing { changing.stop() } }
     // With nothing written, it goes back to the words asked with.
     .onChange(of: changing.proposing) { if !changing.proposing, changing.proposals.isEmpty { reviewing = false } }
@@ -572,7 +572,7 @@ private struct ChangeSettings: View {
       }
       if changing.writes, changing.changes, changing.alone, changing.kind != "video" || changing.mode != .recreate {
         Toggle(
-          "Review Prompt First",
+          "Check Prompt First",
           isOn: Binding { catalogue.preferences?.reviewFirst ?? true } set: { catalogue.save(StorePreferencesInput(reviewFirst: $0)) })
       }
     } header: {
@@ -637,7 +637,7 @@ private struct Modifiers: View {
 }
 
 /// What the assistant wrote, to change before it runs.
-private struct ProposalView: View {
+private struct RewriteView: View {
   @Bindable var changing: Changing
   let done: () -> Void
 
@@ -659,7 +659,7 @@ private struct ProposalView: View {
     .formStyle(.grouped)
     .drawerGround()
     .overlay { if changing.proposing { ProgressView("Writing a prompt…") } }
-    .navigationTitle(changing.proposals.count > 1 ? "Review Prompts (\(changing.proposals.count))" : "Review Prompt")
+    .navigationTitle(changing.proposals.count > 1 ? "Check Prompts (\(changing.proposals.count))" : "Check Prompt")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button("Write Again", systemImage: "arrow.clockwise") { changing.writeAgain() }.disabled(changing.proposing)

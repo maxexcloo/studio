@@ -361,7 +361,7 @@ private struct EnhanceMenu: View {
     Menu {
       if now {
         Button("Enhance Now", systemImage: "sparkles") { composer.enhanceNow() }.disabled(composer.draft.prompt.isEmpty)
-        Toggle("Review Prompt First", isOn: Binding { composer.reviewsFirst } set: {
+        Toggle("Check Prompt First", isOn: Binding { composer.reviewsFirst } set: {
           session.catalogue.save(StorePreferencesInput(reviewFirst: $0))
         })
       }
