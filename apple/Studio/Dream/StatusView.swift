@@ -55,6 +55,7 @@ struct StatusView: View {
         Form {
           Section {
             LabeledContent("Status", value: state.summary)
+            LabeledContent("Ready", value: "\(counted(dream.deck.ready("image"), "Image")) · \(counted(dream.deck.ready("video"), "Video"))")
             if state.pending > 0 { LabeledContent("On the Way", value: state.pending.formatted()) }
             if let cloud = state.cloud { LabeledContent("Cloud Today", value: line(cloud)) }
             if !state.locked.contains("paused") {

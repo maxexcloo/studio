@@ -30,7 +30,7 @@ struct DeckScreen: View {
   @State private var burstAt = CGPoint.zero
   @FocusState private var focused: Bool
 
-  /// An iPad's bar has the places in its middle and a Mac's is slow to draw, so the kinds go in the strip.
+  /// Whether details stand beside the deck rather than over it.
   private var wide: Bool {
     #if os(iOS)
       sizeClass == .regular
@@ -53,7 +53,8 @@ struct DeckScreen: View {
         // The system's inspector keeps room for a bar that Full Screen hid.
         if wide, details, !full {
           Divider().ignoresSafeArea()
-          inspector.frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
+          // Create floats over the corner.
+          inspector.safeAreaPadding(.bottom, 80).frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
         }
       #endif
     }
@@ -66,7 +67,7 @@ struct DeckScreen: View {
       stage = $0
     }
     .navigationTitle("Dream")
-    .toolbar { DeckToolbar(dream: dream, motion: motion, wide: wide, over: $over) }
+    .toolbar { DeckToolbar(dream: dream, wide: wide, over: $over) }
     #if os(macOS)
       .inspector(isPresented: $details) { inspector }
     #else
@@ -128,7 +129,7 @@ struct DeckScreen: View {
   private var deckAndBar: some View {
     VStack(spacing: 0) {
       if !full {
-        DeckStrip(dream: dream, motion: motion, wide: wide, over: $over)
+        DeckStrip(dream: dream, over: $over)
         AvoidBanner(dream: dream)
         CardHeader(entry: top, original: onOriginal ? parent : nil) { details.toggle() }
       }
@@ -138,7 +139,8 @@ struct DeckScreen: View {
           motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, undo: undo, judge: judge,
           rate: rate, create: create
         )
-        .padding(.vertical, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
       }
     }
   }
@@ -151,6 +153,8 @@ struct DeckScreen: View {
         entry: entry, stage: stage, clip: entry.media.flatMap { clips[$0.id] }, original: isTop && onOriginal,
         originalClip: entry.card.parent.flatMap { clips[$0.id] }, full: full)
     }
+    // With nothing left the stack has no size of its own to say so in.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     // On the cards alone, so the buttons over them keep their own taps.
     .gesture(
       SpatialTapGesture(count: 2).onEnded { mark(at: $0.location) }
@@ -169,7 +173,7 @@ struct DeckScreen: View {
     .background { PullHaptics(motion: motion) }
     .overlay { LikeBurst(count: bursts, at: burstAt) }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
-    .padding(.horizontal, full ? 0 : 12)
+    .padding(.horizontal, full ? 0 : 16)
     .frame(maxWidth: full ? .infinity : 1100)
     .ignoresSafeArea(edges: full ? .all : [])
     .accessibilityElement(children: .contain)
@@ -370,9 +374,11 @@ private struct CardHeader: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .padding(.horizontal, 20)
-    .padding(.vertical, 8)
+    .padding(.horizontal, 16)
+    .padding(.bottom, 8)
     .frame(maxWidth: 1100)
+    // Its details say it all, however large; here it leaves the card its room.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .opacity(entry == nil ? 0 : 1)
     .disabled(entry == nil)
     .accessibilityLabel("Details")
@@ -408,7 +414,7 @@ private struct CardCorners: View {
       if !full {
         HStack(spacing: 8) {
           Button(action: details) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
               Image(systemName: entry.card.mix.symbol)
               if entry.card.source == "comparison" { Text(entry.card.mix.title) }
             }
@@ -434,12 +440,14 @@ private struct CardCorners: View {
       Spacer()
       if !full {
         HStack(alignment: .bottom) {
-          choice.padding(12).padding(.bottom, clip == nil ? 0 : 30)
+          // Clear of a clip's buttons and the bar beneath them.
+          choice.padding(12).padding(.bottom, clip == nil ? 0 : 28).padding(.trailing, clip == nil ? 0 : 96)
           Spacer(minLength: 0)
         }
         .overlay(alignment: .bottom) { if let clip { ClipControls(clip: clip, motion: motion) } }
       }
     }
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .animation(calm ? nil : .snappy, value: liked)
     .modifier(HidesWhileMoving(motion: motion))
   }
@@ -485,7 +493,8 @@ struct CornerPill: ButtonStyle {
     configuration.label
       .font(.subheadline.weight(.semibold))
       .foregroundStyle(.white)
-      .padding(.horizontal, 14)
+      .lineLimit(1)
+      .padding(.horizontal, 16)
       .frame(minWidth: 44, minHeight: 44)
       .contentShape(.capsule)
       .glassEffect(.regular.interactive().tint(.black.opacity(0.25)), in: .capsule)
