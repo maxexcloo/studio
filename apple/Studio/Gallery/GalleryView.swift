@@ -127,8 +127,8 @@ struct GalleryView: View {
         opened.refresh = { Task { await self.list.reload() } }
       }
       .refreshable { await list.reload() }
-      .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
-      .sheet(isPresented: $dating) { DatePlaces(query: $query).readableSheet() }
+      .choices(isPresented: $filtering) { FilterView(query: $query).environment(session) }
+      .choices(isPresented: $dating) { DatePlaces(query: $query).environment(session) }
       .onChange(of: query.byDay) { if !query.byDay { query.day = nil } }
       .confirmationDialog(
         deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),

@@ -79,7 +79,7 @@ struct RedditScreen: View {
       change { $0.listing.place = now.place }
     }
     .refreshable { await list.reload() }
-    .sheet(isPresented: $filtering) { RedditFilters().environment(session) }
+    .choices(isPresented: $filtering) { RedditFilters().environment(session) }
     .sheet(isPresented: $about) { if let info = list.about { AboutPlace(info: info, title: title) } }
   }
 

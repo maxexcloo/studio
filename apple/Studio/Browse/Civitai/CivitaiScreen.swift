@@ -83,7 +83,7 @@ struct CivitaiScreen: View {
     .onChange(of: query) {
       if root { UserDefaults.standard.set(try? JSONEncoder().encode(query), forKey: Self.kept) }
     }
-    .sheet(isPresented: $filtering) { CivitaiFilters(query: $query).environment(session) }
+    .choices(isPresented: $filtering) { CivitaiFilters(query: $query).environment(session) }
   }
 
   private var title: String {

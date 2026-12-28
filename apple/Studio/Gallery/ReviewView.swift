@@ -67,7 +67,7 @@ private struct ReviewScreen: View {
           #endif
       }
     }
-    .sheet(isPresented: $filtering) { FilterView(query: $deck.query).readableSheet().environment(session) }
+    .choices(isPresented: $filtering) { FilterView(query: $deck.query).environment(session) }
     .confirmationDialog(marking?.title ?? "", isPresented: $marking.presence(), titleVisibility: .visible, presenting: marking) { what in
       Button("Mark Viewed") { what.run(on: deck) }
     } message: { Text($0.says) }
