@@ -97,9 +97,10 @@ var variety = map[string]string{
 // recentSubjects is how many titles of the person's latest work outside a chat its writer sees.
 const recentSubjects = 12
 
-// varietyAxes are what Studio draws for a chat's prompts at its Variety: High adds medium and palette.
+// varietyAxes are what Studio draws for a chat's prompts at its Variety beside their scene and light: High adds medium
+// and palette.
 func varietyAxes(variety string) []prompts.Axis {
-	axes := []prompts.Axis{prompts.Lighting, prompts.Compositions, prompts.Moods}
+	axes := []prompts.Axis{prompts.Compositions, prompts.Moods}
 	if variety == "high" {
 		axes = append(axes, prompts.Media, prompts.Palettes)
 	}

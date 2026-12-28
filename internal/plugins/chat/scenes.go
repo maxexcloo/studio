@@ -27,7 +27,7 @@ const promptWriters = 12
 // errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
 var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
 
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from what the person wants in it (the user message). Keep everything it asks for and never add anything it rules out. Set it in the drawn place, with the drawn activity, unless the message gives its own, which always wins; use the other drawn choices where it leaves them open, and skip any that clashes with it.`,
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, of what the person asks for (the user message). Keep all of it and never add anything it rules out. Make anything general particular: name the job, sport, dish or breed. Drawn choices only fill what it leaves open: take the options that suit it best and leave out any that clash.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
@@ -164,11 +164,10 @@ func (s *service) scenePrompts(ctx context.Context, a store.Account, c Conversat
 		}
 	}
 	rng := seeded()
-	places, err := s.scenes(ctx, a.ID, rng, scenes)
+	cues, err := prompts.OpenCues(rng, args.Prompt, scenes, func(n int) ([]prompts.Scene, error) { return s.scenes(ctx, a.ID, rng, n) }, varietyAxes(c.Variety)...)
 	if err != nil {
 		return nil, err
 	}
-	cues := prompts.SceneCues(rng, places, varietyAxes(c.Variety)...)
 	messages := make([][]radiance.ChatMessage, scenes)
 	for i, cue := range cues {
 		// A chat at low Variety keeps its scenes close, so draws nothing.

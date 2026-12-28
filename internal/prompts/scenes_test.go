@@ -45,3 +45,58 @@ func TestScenesKeepMoving(t *testing.T) {
 		}
 	}
 }
+
+// A request's own activity counts however broadly it is named, and other words in -ing don't.
+func TestNamesActivity(t *testing.T) {
+	for text, active := range map[string]bool{"People at work": true, "Someone cooking.": true, "Friends playing sport": true, "A man flying a kite": true, "People At Rest, in color": true,
+		"A fox in a watercolor wood": false, "A king with a ring on a string": false, "A smiling woman wearing green in the morning": false, "A workshop full of clocks": false} {
+		if NamesActivity(text) != active {
+			t.Errorf("NamesActivity(%q) = %v", text, !active)
+		}
+	}
+}
+
+// Each picture has places, activities and lights of its own to choose from, but for what its
+// request names, and one framing.
+func TestOpenCuesDrawOnlyWhatIsOpen(t *testing.T) {
+	const spot, moment = "one particular spot in the place asked for", "one particular moment of the activity asked for"
+	for request, own := range map[string]struct{ place, activity bool }{
+		"Portraits of sailors": {}, "People at work": {activity: true}, "A dog on a beach": {place: true}, "People cooking in a kitchen": {true, true},
+	} {
+		rng := rand.New(rand.NewPCG(1, 2))
+		lines, err := OpenCues(rng, request, 6, func(n int) ([]Scene, error) { return Scenes(rng, n, nil, nil), nil }, Compositions)
+		if err != nil || len(lines) != 6 {
+			t.Fatalf("%q: %q, %v", request, lines, err)
+		}
+		seen := map[string]bool{}
+		for _, line := range lines {
+			parts := strings.Split(line, "; ")
+			if len(parts) != 4 {
+				t.Fatalf("%q: %q", request, line)
+			}
+			for i, want := range []struct {
+				name, own string
+				named     bool
+				options   int
+			}{{"place", spot, own.place, 3}, {"activity", moment, own.activity, 3}, {"lighting", "", false, 2}, {"composition", "", false, 1}} {
+				value, ok := strings.CutPrefix(parts[i], want.name+": ")
+				if !ok || (value == want.own) != want.named {
+					t.Errorf("%q: %s in %q", request, want.name, line)
+				}
+				if want.named {
+					continue
+				}
+				options := strings.Split(value, ", or ")
+				if len(options) != want.options {
+					t.Errorf("%q: %d options in %q", request, len(options), parts[i])
+				}
+				for _, option := range options {
+					if seen[option] {
+						t.Errorf("%q: %q offered twice", request, option)
+					}
+					seen[option] = true
+				}
+			}
+		}
+	}
+}

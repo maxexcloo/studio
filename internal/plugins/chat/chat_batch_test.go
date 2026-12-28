@@ -390,6 +390,46 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 	}
 }
 
+// A scene's writer is offered no place or activity where the request names its own, and a few to
+// choose from where it doesn't.
+func TestChatDrawsOnlyWhatARequestLeavesOpen(t *testing.T) {
+	t.Parallel()
+	const spot, moment = "place: one particular spot in the place asked for; ", "; activity: one particular moment of the activity asked for; "
+	for request, own := range map[string]struct{ place, activity bool }{
+		"People at work": {activity: true}, "Portraits on a beach": {place: true}, "Portraits of sailors": {},
+	} {
+		t.Run(request, func(t *testing.T) {
+			t.Parallel()
+			s := &script{
+				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", generateArgs(map[string]any{"prompt": request, "scenes": 3}))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			settled(t, f, ask(t, f))
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if len(s.drawn) != 3 {
+				t.Fatalf("the scenes drawn: %q", s.drawn)
+			}
+			for _, line := range s.drawn {
+				place, rest, _ := strings.Cut(line, "; activity: ")
+				activity, _, _ := strings.Cut(rest, "; lighting: ")
+				if strings.HasPrefix(line, spot) != own.place || strings.Contains(line, moment) != own.activity ||
+					strings.Contains(place, ", or ") == own.place || strings.Contains(activity, ", or ") == own.activity {
+					t.Errorf("the writer was told %q", line)
+				}
+			}
+		})
+	}
+}
+
 // A scene's writer reads the guide of the model its picture runs on, however the call chooses it.
 func TestChatWritesScenesToTheGuideOfTheModelThatRuns(t *testing.T) {
 	t.Parallel()
