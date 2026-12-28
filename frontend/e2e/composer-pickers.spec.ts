@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, test } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 import { closeFilters, pickFilter, withLoras } from "./helpers";
 
 const chip = (page: Page, name: string | RegExp) =>
@@ -159,44 +159,65 @@ test("Compare's prompts run without a prompt of the draft's own", async ({ page 
   await expect(page).toHaveURL(/\/compare\/\d+$/);
 });
 
-test("Stacks saves the LoRAs that are on, and puts a saved or often liked stack in their place", async ({
+test("Recipes in the LoRA picker puts a recipe's LoRAs alone in place of the draft's", async ({
   page,
   seeded,
 }) => {
   await withLoras(page, seeded);
-  await page.request.patch("/api/preferences", { data: { loraStacks: [] } });
+  const [whole, any] = [unique("Washed"), unique("Grainy")];
+  const save = (data: object) => page.request.put("/api/library/recipes", { data });
+  await save({
+    name: whole,
+    kind: "image",
+    model: "fixture-inpaint",
+    settings: {
+      loras: [
+        { name: "ink-wash", strength: 0.6 },
+        { name: "soft-light", strength: 0.3 },
+      ],
+    },
+  });
+  // Saved without a model, as every stack was.
+  await save({
+    name: any,
+    kind: "",
+    model: "",
+    settings: {
+      loras: [
+        { name: "film-grain", strength: 0.5 },
+        { name: "gone", strength: 1 },
+      ],
+    },
+  });
   await open(page, "/create");
+  const model = await chip(page, /Fixture/)
+    .first()
+    .textContent();
   await chip(page, "LoRAs").click();
   const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
-  const choices = picker.getByRole("list", { name: "LoRA Choices", exact: true });
-  const stacks = picker.getByRole("button", { name: "Stacks", exact: true });
-  await choices.getByRole("button", { name: /^Film Grain/ }).click();
-  await stacks.click();
-  await page.getByRole("menuitem", { name: /^Save Stack…/ }).click();
-  const naming = page.getByRole("dialog", { name: "Save Stack", exact: true });
-  await naming.getByRole("textbox", { name: "Name", exact: true }).fill("Grainy");
-  await naming.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(naming).toBeHidden();
-  // On a phone a stack applied shows in place of the choices, which hold the menu.
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
   const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
-  // Naming a stack closes the picker, which can still be sliding away.
-  const openStacks = () =>
-    expect(async () => {
-      if (!(await picker.isVisible())) await chip(page, "LoRAs").click({ timeout: 1000 });
-      if (await adding.isVisible()) await adding.click({ timeout: 1000 });
-      await stacks.click({ timeout: 1000 });
-    }).toPass();
-  await openStacks();
-  await page.getByRole("menuitem", { name: /^Ink Wash \+ Soft Light/ }).click();
+  const openRecipes = () => picker.getByRole("button", { name: "Recipes", exact: true }).click();
+  await openRecipes();
+  await page.getByRole("menuitem", { name: `More in ${whole}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: /^LoRAs Only/ }).click();
   await expect(stack.getByRole("listitem")).toHaveCount(2);
-  await openStacks();
-  await page
-    .getByRole("menuitem", { name: /^Grainy/ })
-    .first()
-    .click();
+  // On a phone what was applied shows in place of the choices, which hold the menu, and Undo's
+  // notice takes the header, with Add LoRAs, until dismissed.
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await adding.click();
+  }
+  await openRecipes();
+  const row = page.getByRole("menuitem", { name: new RegExp(`^${any}`) }).first();
+  await expect(row).toHaveAccessibleDescription("1 of 2 fit this model.");
+  await row.click();
   await expect(stack.getByRole("listitem")).toHaveCount(1);
   await expect(stack).toContainText("Film Grain");
+  // A phone's sheet covers the chips until it closes.
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(chip(page, /Fixture/).first()).toHaveText(model!);
 });
 
 test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({

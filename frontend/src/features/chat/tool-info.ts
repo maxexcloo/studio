@@ -1,4 +1,4 @@
-import { count, strengthFirst } from "../../lib/format";
+import { count } from "../../lib/format";
 import { isRecord } from "../../lib/is-record";
 import {
   civitaiInfo,
@@ -94,24 +94,6 @@ function lorasInfo(args: Record<string, unknown>, value: unknown, resolve: ToolR
     });
   }
   if (!isRecord(value)) return undefined;
-  if (args.action === "stacks") {
-    const stacks = [...list(value.saved), ...list(value.liked)].filter(isRecord);
-    return finish({
-      context: "Stacks",
-      badge: stacks.length ? count(stacks.length, "Stack") : "No Stacks",
-      rows: stacks.map((s) => {
-        const loras = list(s.loras)
-          .filter(isRecord)
-          .map((l) => strengthFirst(resolve.lora(str(l.name)), num(l.strength)));
-        const liked = num(s.liked);
-        return {
-          title: str(s.name) || "Often Liked Together",
-          badges: liked ? [count(liked, "Like")] : undefined,
-          detail: loras.join(", "),
-        };
-      }),
-    });
-  }
   const cat = isRecord(value.catalogue) ? value.catalogue : undefined;
   const data = cat && isRecord(cat.data) ? cat.data : {};
   const id = str(value.id) || str(args.name);

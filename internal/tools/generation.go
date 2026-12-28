@@ -62,6 +62,7 @@ type generateArgs struct {
 	Models         []string       `json:"models,omitempty"`
 	Recipe         string         `json:"recipe,omitempty"`
 	RecipeClosest  bool           `json:"recipe_closest,omitempty"`
+	RecipeLoRAs    bool           `json:"recipe_loras_only,omitempty"`
 	Tier           string         `json:"tier,omitempty"`
 	Count          int            `json:"count,omitempty"`
 	Total          int            `json:"total,omitempty"`
@@ -99,15 +100,22 @@ const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt 
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
 // recipeSchema is the recipe argument of the tools that run one.
-const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; other arguments change it."},
-"recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."}`
+const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; one without a model is LoRAs for the model named or the usual one; other arguments change it."},
+"recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."},
+"recipe_loras_only":{"type":"boolean","description":"Take only the recipe's LoRAs, not its model or settings."}`
+
+// The resolutions a call may name: a clip's short side, and an image's scale.
+var (
+	clipResolutions = []string{"480p", "720p", "1080p"}
+	imageTiers      = []string{"1K", "2K", "4K"}
+)
 
 // generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
 // model writes arguments in this order, and Chat queues each prompt as it is written.
-const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"Output kind; defaults to image."},
+var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
-"tier":{"enum":["turbo","fast","standard","quality"],"description":"Speed/quality tier; ignored when models is set."},
+"tier":{` + plugin.Enum(queue.Tiers...) + `,"description":"Speed/quality tier; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
@@ -119,11 +127,11 @@ const generateSchema = `"kind":{"enum":["image","video","audio"],"description":"
 "muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when finished."},
-"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
+"speed":{` + plugin.Enum(store.Speeds...) + `,"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
 "song":{"type":"integer","description":"Gallery audio or video ID used as soundtrack (where supported)."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when asked.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"LoRA name from loras."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Override strength (0 omits it; omit for LoRA default)."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
-"resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"Native video scale or higher image resolution (where supported)."},
+"resolution":{` + plugin.Enum(slices.Concat(clipResolutions, imageTiers)...) + `,"description":"Native video scale or higher image resolution (where supported)."},
 "dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple)."},
 "seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
@@ -175,14 +183,14 @@ func (s services) generationTools() map[string]plugin.Tool {
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
 `+recipeSchema+`,
-"kind":{"enum":["image","video","audio"],"description":"What the other model makes."},
+"kind":{`+plugin.Enum(store.Kinds...)+`,"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+enhanceSuffix, ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
-		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","audio","chat"],"description":"Only models of this kind."}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."}`, ""),
 			Description: modelsDesc},
 	}
 }
@@ -284,7 +292,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	pictures := store.CharacterReferences(characters)
-	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
+	if !slices.Contains(store.Kinds, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxToolResults))
 	}
 	if len(args.Notes) > 2000 {
@@ -558,17 +566,19 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 // and the kind of a call that names none.
 func (s services) settle(ctx context.Context, a store.Account, args *generateArgs) error {
 	if args.Recipe != "" {
-		if len(args.Models) > 0 || args.Tier != "" {
-			return invalid("a recipe names its own model; leave out models and tier")
-		}
-		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest)
+		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest, args.RecipeLoRAs)
 		if err != nil {
 			return err
 		}
-		if args.Kind != "" && args.Kind != recipe.Kind {
-			return invalid("the recipe " + recipe.Name + " makes " + recipe.Kind + ", not " + args.Kind)
+		if recipe.Model != "" {
+			if len(args.Models) > 0 || args.Tier != "" {
+				return invalid("a recipe names its own model; leave out models and tier")
+			}
+			if args.Kind != "" && args.Kind != recipe.Kind {
+				return invalid("the recipe " + recipe.Name + " makes " + recipe.Kind + ", not " + args.Kind)
+			}
+			args.Kind, args.Models = recipe.Kind, []string{recipe.Model}
 		}
-		args.Kind, args.Models = recipe.Kind, []string{recipe.Model}
 		if args.Settings, err = overRecipe(recipe.Settings, args.Settings, args.Aspect+args.Resolution+args.Size != ""); err != nil {
 			return err
 		}
@@ -605,8 +615,17 @@ func (s services) unnamedModel(ctx context.Context, a store.Account, args genera
 		kind = "image"
 		model, moved, err = s.pickModel(ctx, a, kind, args.Tier)
 	}
-	if err == nil && len(args.LoRAs) > 0 {
-		model, err = s.loraModel(ctx, a, kind, args.Tier, model, args.LoRAs)
+	var names []string
+	for _, l := range args.LoRAs {
+		names = append(names, l.Name)
+	}
+	if len(names) == 0 {
+		for _, l := range args.Settings.LoRAs {
+			names = append(names, l.Name)
+		}
+	}
+	if err == nil && len(names) > 0 {
+		model, err = s.loraModel(ctx, a, kind, args.Tier, model, names)
 	}
 	return model, moved, err
 }
@@ -990,14 +1009,14 @@ func promptProblem(given []string) string {
 // loraModel is the chosen model when it lists every named LoRA or runs in the cloud, else the
 // kind's model that lists them all, of the tier when one is asked for, as firstFit prefers. The
 // chosen one stays when none does, for fitLoRAs to say why.
-func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []LoRAArgument) (string, error) {
+func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []string) (string, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
 	}
 	takes := func(model string) bool {
 		listed, err := s.Radiance.LoRANames(ctx, model)
-		return err == nil && !slices.ContainsFunc(loras, func(l LoRAArgument) bool { return !slices.Contains(listed, l.Name) })
+		return err == nil && !slices.ContainsFunc(loras, func(name string) bool { return !slices.Contains(listed, name) })
 	}
 	if s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud || takes(chosen) {
 		return chosen, nil
@@ -1351,7 +1370,7 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 		native := max(card.MaxPixels, area)
 		if side*side > native {
 			offered := []string{}
-			for _, tier := range []string{"1K", "2K", "4K"} {
+			for _, tier := range imageTiers {
 				if n := imageTier(tier); n*n <= native {
 					offered = append(offered, tier)
 				}
@@ -1359,7 +1378,7 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 			return "", invalid("this model doesn't make " + strings.ToUpper(args.Resolution) + " natively; choose " + strings.Join(offered, " or ") + ", or leave resolution out")
 		}
 		area = side * side
-	case args.Resolution == "480p" || args.Resolution == "720p" || args.Resolution == "1080p":
+	case slices.Contains(clipResolutions, args.Resolution):
 		short, _ := strconv.Atoi(strings.TrimSuffix(args.Resolution, "p"))
 		area = int(float64(short*short) * max(ratio, 1/ratio))
 	case args.Resolution != "":
@@ -1905,21 +1924,22 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		IDs      []int64       `json:"ids"`
-		Mode     string        `json:"mode"`
-		Prompt   *string       `json:"prompt"`
-		Model    string        `json:"model"`
-		Recipe   string        `json:"recipe"`
-		Closest  bool          `json:"recipe_closest"`
-		Kind     string        `json:"kind"`
-		Count    int           `json:"count"`
-		Settings reuseSettings `json:"settings"`
-		Enhance  string        `json:"enhance"`
-		AddOns   *[]string     `json:"enhance_add_ons"`
-		Set      int64         `json:"set"`
-		Only     string        `json:"only"`
-		Add      string        `json:"add"`
-		Swap     *struct{ From, To string }
+		IDs       []int64       `json:"ids"`
+		Mode      string        `json:"mode"`
+		Prompt    *string       `json:"prompt"`
+		Model     string        `json:"model"`
+		Recipe    string        `json:"recipe"`
+		Closest   bool          `json:"recipe_closest"`
+		OnlyLoRAs bool          `json:"recipe_loras_only"`
+		Kind      string        `json:"kind"`
+		Count     int           `json:"count"`
+		Settings  reuseSettings `json:"settings"`
+		Enhance   string        `json:"enhance"`
+		AddOns    *[]string     `json:"enhance_add_ons"`
+		Set       int64         `json:"set"`
+		Only      string        `json:"only"`
+		Add       string        `json:"add"`
+		Swap      *struct{ From, To string }
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -1970,23 +1990,36 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	if named != nil {
 		args.Settings.Settings.LoRAs = *named
 	}
+	whole := false
 	if args.Recipe != "" {
-		if args.Model != "" || args.Kind != "" {
-			return nil, invalid("a recipe names its own model and kind; leave them out")
-		}
-		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.Closest)
+		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.Closest, args.OnlyLoRAs)
 		if err != nil {
 			return nil, err
 		}
-		args.Kind, args.Model = recipe.Kind, recipe.Model
-		if args.Settings.Settings, err = overRecipe(recipe.Settings, args.Settings.Settings, false); err != nil {
-			return nil, err
+		whole = recipe.Model != ""
+		if !whole && named == nil {
+			named = &recipe.Settings.LoRAs
+			args.Settings.Settings.LoRAs = *named
+			if args.Model != "" {
+				if err := s.fitLoRAs(ctx, args.Model, *named); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if whole {
+			if args.Model != "" || args.Kind != "" {
+				return nil, invalid("a recipe names its own model and kind; leave them out")
+			}
+			args.Kind, args.Model = recipe.Kind, recipe.Model
+			if args.Settings.Settings, err = overRecipe(recipe.Settings, args.Settings.Settings, false); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
 		return nil, err
 	}
-	r := queue.Reuse{Recipe: args.Recipe != "", LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
+	r := queue.Reuse{Recipe: whole, LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if args.Swap != nil {
 		if args.Swap.From == "" {
 			return nil, invalid("give swap a from")

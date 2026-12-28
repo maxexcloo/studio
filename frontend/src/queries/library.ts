@@ -110,9 +110,6 @@ export const useLoraStrength = shared(() => {
   );
   return (name: string) => strengths().get(name) ?? loraStrength();
 });
-/** The combinations of LoRAs the account likes most, best first. */
-export const useLikedStacks = () =>
-  useQuery(() => ({ ...libraryQueries.loraUsage(), select: (r) => r.stacks ?? [] }));
 /** The account's saved recipes by name, and the combinations it often likes. */
 export const useRecipes = () => useQuery(() => libraryQueries.recipes());
 /** Saves a recipe, over the one of its name; the change reaches every list as an event. */
@@ -133,7 +130,7 @@ export const useLoras = (
   const ratings = useLoraRatings();
   const me = useMe();
   const usage = useQuery(() => ({
-    ...gated(libraryQueries.loraUsage(), enabled(), { items: [], stacks: [] }),
+    ...gated(libraryQueries.loraUsage(), enabled(), { items: [] }),
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
   const rates = useLikeRates(() => enabled() && hasPlugin(me, "dream"));

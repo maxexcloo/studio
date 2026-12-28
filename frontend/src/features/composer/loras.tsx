@@ -14,8 +14,8 @@ import { toast } from "../../ui/toast";
 import { draft, MAX_LORAS, updateDraft } from "./draft";
 import { LoraChoices } from "./lora-choices";
 import { LoraStack } from "./lora-stack";
-import { LoraStacks } from "./lora-stacks";
 import { PickerColumns, PickerSwitch } from "./picker";
+import { Recipes } from "./recipes";
 import { editing, useCurrent } from "./submit";
 
 /** Appends a LoRA to the draft's stack with its Library strength and triggers, enabling it while room allows. */
@@ -187,12 +187,7 @@ function Picker(props: {
           onPick={toggle}
           action={
             <>
-              <LoraStacks
-                usable={usable}
-                titleOf={titleOf}
-                onApplied={() => props.onAdding(false)}
-                onNaming={props.onClose}
-              />
+              <Recipes onDone={props.onClose} onApplied={() => props.onAdding(false)} />
               <Show
                 when={
                   hasPlugin(me, "chat") &&

@@ -11,12 +11,13 @@ import (
 )
 
 // MaxRecipes is how many recipes an account keeps.
-const MaxRecipes = 100
+const MaxRecipes = 150
 
 // ErrRecipe explains what a recipe accepts.
-var ErrRecipe = errors.New("Give a recipe a name of up to 60 characters, a kind, a model and up to 8 LoRAs, for up to 100 recipes")
+var ErrRecipe = errors.New("Give a recipe a name of up to 60 characters, a kind, a model and up to 8 LoRAs, for up to 150 recipes")
 
-// Recipe is a model, its LoRAs and settings under a name, without a prompt or seed.
+// Recipe is a model, its LoRAs and settings under a name, without a prompt or seed. One without a
+// kind and model is LoRAs alone, for any model that takes them.
 type Recipe struct {
 	Name     string   `json:"name"`
 	Kind     string   `json:"kind"`
@@ -32,9 +33,15 @@ func (s Settings) Reusable() Settings {
 	return s
 }
 
+// LoRAsOnly is a recipe without its kind, model and other settings.
+func (r Recipe) LoRAsOnly() Recipe {
+	return Recipe{Name: r.Name, Settings: Settings{LoRAs: r.Settings.LoRAs}}
+}
+
 func (r Recipe) valid() bool {
-	return r.Name != "" && utf8.RuneCountInString(r.Name) <= 60 && slices.Contains([]string{"image", "video", "audio"}, r.Kind) &&
-		r.Model != "" && len(r.Model) <= 256 && lorasValid(r.Settings.LoRAs)
+	whole := slices.Contains(Kinds, r.Kind) && r.Model != ""
+	return r.Name != "" && utf8.RuneCountInString(r.Name) <= 60 && (whole || r.Kind == "" && r.Model == "" && len(r.Settings.LoRAs) > 0) &&
+		len(r.Model) <= 256 && lorasValid(r.Settings.LoRAs)
 }
 
 func scanRecipe(row interface{ Scan(...any) error }) (Recipe, error) {

@@ -146,7 +146,7 @@ export function ProjectLimits(props: {
   const recipeGroups = (q: string) =>
     familyGroups(
       (recipes.data?.items ?? [])
-        .filter((r) => r.kind !== "audio")
+        .filter((r) => r.kind === "image" || r.kind === "video")
         .map((r) => ({
           id: r.name,
           name: r.gone ? `${r.name} (Unavailable)` : r.name,

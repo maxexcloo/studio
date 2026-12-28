@@ -281,16 +281,18 @@ export function useItemJobs(options: Options) {
       .find((x) => x.id === r.model);
     return !!m.prompt && (!model || takesSource(m, model));
   };
-  /** Runs an item's prompt and source again on a recipe. */
+  /** Runs an item's prompt and source again on a recipe, or on its own model with LoRAs alone. */
   const withRecipe = (m: StoreMedia, r: Pick<StoreRecipe, "model" | "settings">) =>
-    run({
-      kind: m.kind,
-      model: r.model,
-      provider: provider(r.model),
-      parentId: m.id,
-      action: "recreate",
-      request: recipeRequest(m, choices.count(m), r),
-    });
+    r.model
+      ? run({
+          kind: m.kind,
+          model: r.model,
+          provider: provider(r.model),
+          parentId: m.id,
+          action: "recreate",
+          request: recipeRequest(m, choices.count(m), r),
+        })
+      : again(m, { loras: r.settings.loras });
   const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) =>
     run({
       kind: "image",

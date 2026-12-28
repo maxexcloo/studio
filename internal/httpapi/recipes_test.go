@@ -56,6 +56,11 @@ func TestRecipesKeepSettingsAndReplaceWhatIsGone(t *testing.T) {
 		r.Closest.Settings.Size != "1536x1024" || r.Closest.Settings.Steps != nil || len(r.Closest.Settings.LoRAs) != 1 {
 		t.Fatalf("a gone model: %+v %+v", r, r.Closest)
 	}
+	// LoRAs alone are for any model, so none of theirs is called gone.
+	apitest.Request(t, f, "PUT", "/api/library/recipes", `{"name":"Any","kind":"","model":"","settings":{"loras":[{"name":"retired-adapter","strength":0.7}]}}`, nil, 200).Body.Close()
+	if r := recipesOf(t, f).Items[0]; r.Name != "Any" || r.Model != "" || r.Gone != "" || r.Closest != nil {
+		t.Fatalf("LoRAs alone: %+v", r)
+	}
 	apitest.Request(t, f, "DELETE", "/api/library/recipes?name=INK", "", nil, 204).Body.Close()
 	apitest.Request(t, f, "DELETE", "/api/library/recipes?name=Ink", "", nil, 404).Body.Close()
 }
