@@ -7,6 +7,7 @@ import {
   groupSections,
   linePositions,
   movableIds,
+  origin,
   placedBlock,
   runJobTitle,
   runs,
@@ -81,6 +82,12 @@ test("a run's titles drop the opening words its neighbours share", () => {
     "Cooper",
     "Rain on a tin roof",
   ]);
+});
+
+test("a repair says it came from Fix This, and the composer's other work nothing", () => {
+  const originDetail = "Fix This · Six fingers";
+  expect(origin(job(1, 1, "queued", { origin: "composer", originDetail }))).toBe(originDetail);
+  expect(origin(job(2, 2, "queued", { origin: "composer" }))).toBe("");
 });
 
 test("a run says what it is and its jobs what tells them apart", () => {
