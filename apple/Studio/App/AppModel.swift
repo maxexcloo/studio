@@ -35,7 +35,8 @@ final class AppModel {
         return
       }
     #endif
-    if let saved = try? await SessionStore().all().first {
+    let kept = (try? await SessionStore().all()) ?? []
+    if let saved = kept.first(where: { $0.server.url.absoluteString == address }) ?? kept.first {
       open(StudioAccount(saved))
     } else {
       phase = .signedOut(notice: nil)
@@ -56,28 +57,57 @@ final class AppModel {
     }
     address = server.url.absoluteString
     UserDefaults.standard.set(address, forKey: "server")
+    let asked = if case .thisComputer = credentials { false } else { true }
+    UserDefaults.standard.set(!asked, forKey: "singleUser")
     open(StudioAccount(saved))
+    // One left by an earlier install would otherwise be what the widget, shortcuts and Share use.
+    for other in (try? await SessionStore().all()) ?? [] where other.description != saved.description {
+      Task { try? await StudioAccount(other).signOut(from: SessionStore(), device: Notifications.device) }
+    }
   }
 
   /// Signs out here at once; Studio ends the session when it can be reached.
   func signOut() {
     guard let session else { return }
+    leave(session, saying: nil)
+  }
+
+  /// Forgets an account here at once, with everything of its the system shows for the app.
+  private func leave(_ session: Session, saying notice: String?) {
     session.stop()
-    phase = .signedOut(notice: nil)
+    phase = .signedOut(notice: notice)
+    Notifications.leave()
     Task {
       await Spotlight.forgetAll()
-      try? await session.account.signOut(from: SessionStore())
+      #if os(iOS)
+        await LiveActivities.end()
+      #endif
+      try? await session.account.signOut(from: SessionStore(), device: Notifications.device)
       WidgetCenter.shared.reloadAllTimelines()
     }
   }
 
+  /// Drops what this device keeps for whoever was signed in before, which names their items, chats and projects.
+  private func settle(_ account: StudioAccount) {
+    let defaults = UserDefaults.standard
+    let name = account.session.description
+    defer { defaults.set(name, forKey: "account") }
+    guard let last = defaults.string(forKey: "account"), last != name else { return }
+    Composer.forget()
+    let kept = [
+      "browse.civitai", "browse.reddit", "chat.list", "chat.models", "chat.unsent", "compare.setup", "guidance", "iterate.model", "iterate.writer",
+    ]
+    for key in defaults.dictionaryRepresentation().keys where kept.contains(key) || key.hasPrefix("dream.deck.") {
+      defaults.removeObject(forKey: key)
+    }
+  }
+
   private func open(_ account: StudioAccount) {
+    settle(account)
     let session = Session(account: account)
     session.ended = { [weak self, weak session] in
       guard let self, let session, self.session === session else { return }
-      session.stop()
-      phase = .signedOut(notice: "You were signed out. Sign in again to continue.")
-      Task { try? await account.signOut(from: SessionStore()) }
+      leave(session, saying: "You were signed out. Sign in again to continue.")
     }
     phase = .signedIn(session)
     session.start()

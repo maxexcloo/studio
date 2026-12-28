@@ -291,18 +291,24 @@ struct DeckStrip: View {
 
 /// Something Taste suggests avoiding, asked once over the deck.
 struct AvoidBanner: View {
+  @Environment(\.dynamicTypeSize) private var type
   let dream: Dream
 
   var body: some View {
     if dream.tastes, let ask = suggested {
-      HStack(spacing: 10) {
-        Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.").font(.subheadline).lineLimit(2)
-        Spacer(minLength: 4)
-        Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
-        Button("Confirm") {
-          withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
+      let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+      row {
+        Text("Avoid “\(ask.phrase)” everywhere? You often dislike it.").font(.subheadline)
+          .lineLimit(type.isAccessibilitySize ? nil : 2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 10) {
+          Button("Dismiss") { withAnimation { dream.dismiss(ask) } }
+          Button("Confirm") {
+            withAnimation { dream.save { $0.dislikes.refs.append(TasteRef(kind: "words", id: ask.phrase, never: true)) } }
+          }
+          .buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
-        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+        .fixedSize()
       }
       .controlSize(.small)
       .padding(.horizontal, 20)

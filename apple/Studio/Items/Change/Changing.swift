@@ -514,7 +514,7 @@ final class Changing {
         await session.perform {
           _ = try await session.send(
             API.postMediaFrames(id: item.id, body: HttpapiFrameFormInput(at: time ?? max(0, item.duration - 0.01))))
-          session.notice = "Frame Saved as an Image"
+          session.mention("Frame Saved as an Image")
         }
       }
     }

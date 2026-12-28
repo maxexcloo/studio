@@ -35,9 +35,13 @@ struct StudioApp: App {
     #endif
 
     // One item in a window of its own.
-    WindowGroup("Item", id: "item", for: Int.self) { $item in
-      SignedIn(app: app) { _ in
-        if let item { ItemWindow(route: ItemRoute(id: item)) }
+    WindowGroup("Item", id: "item", for: OpenedWindow.self) { $opened in
+      SignedIn(app: app) { session in
+        if let opened, opened.account == session.account.session.description {
+          ItemWindow(route: ItemRoute(id: opened.item))
+        } else {
+          ContentUnavailableView("Opened From Another Account", systemImage: "person.crop.circle")
+        }
       }
     }
     #if os(macOS)
@@ -67,6 +71,12 @@ struct StudioApp: App {
   }
 }
 
+/// What an item's window shows, and whose it is: the same number is another item on another Studio.
+struct OpenedWindow: Codable, Hashable {
+  let item: Int
+  let account: String
+}
+
 /// A window of its own for the signed-in account.
 private struct SignedIn<Content: View>: View {
   let app: AppModel
@@ -92,7 +102,7 @@ private struct SignedIn<Content: View>: View {
 private struct ItemWindow: View {
   @Environment(Session.self) private var session
   let route: ItemRoute
-  @State private var router = Router()
+  @State private var router = Router(single: true)
 
   var body: some View {
     @Bindable var router = router

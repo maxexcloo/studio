@@ -28,7 +28,7 @@ struct SuggestionsView: View {
         HStack {
           Text("Nothing changes until you accept it.").foregroundStyle(.secondary)
           Spacer()
-          if dreams, only == nil, dream.suggestions > 0 { Button("Clear All") { clear() }.buttonStyle(.borderless).accessibilityLabel("Clear Suggestions") }
+          if dreams, only == nil, search.isEmpty, dream.suggestions > 0 { Button("Clear All") { clear() }.buttonStyle(.borderless).accessibilityLabel("Clear Suggestions") }
         }
         .font(.subheadline)
         .listRowBackground(Color.clear)
@@ -171,15 +171,18 @@ struct SuggestionsView: View {
   private func clear() {
     let tidying = dream.tastes ? (dream.taste.value?.suggestions ?? []).map(\.id) : []
     Task {
-      var cleared: [Int] = []
+      var (cleared, refused): ([Int], [Int]) = ([], [])
       await session.perform {
         cleared = try await session.send(API.postDreamInboxClear(body: DreamInboxReasonInput())).ids
-        for id in tidying { _ = try await session.send(API.putTasteSuggestions(id: id, body: TasteSuggestionFormInput(action: "refuse"))) }
+        for id in tidying {
+          _ = try await session.send(API.putTasteSuggestions(id: id, body: TasteSuggestionFormInput(action: "refuse")))
+          refused.append(id)
+        }
       }
       dream.inbox.changed()
       dream.taste.changed()
-      let count = cleared.count + tidying.count
-      if count > 0 { dream.notice = Dream.Notice(text: "Cleared \(counted(count, "suggestion"))") { restore(cleared, tidying: tidying) } }
+      let count = cleared.count + refused.count
+      if count > 0 { dream.notice = Dream.Notice(text: "Cleared \(counted(count, "suggestion"))") { [cleared, refused] in restore(cleared, tidying: refused) } }
     }
   }
 }
@@ -192,9 +195,27 @@ private struct Decision: View {
   let accept: () -> Void
 
   var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 10) {
+        change
+        Spacer()
+        choices
+      }
+      VStack(alignment: .leading, spacing: 10) {
+        change
+        choices
+      }
+    }
+    .buttonBorderShape(.capsule)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private var change: some View {
+    if let edit { Button("Edit", systemImage: "pencil", action: edit).buttonStyle(.borderless) }
+  }
+
+  private var choices: some View {
     HStack(spacing: 10) {
-      if let edit { Button("Edit", systemImage: "pencil", action: edit).buttonStyle(.borderless) }
-      Spacer()
       if let why {
         Menu("Decline") {
           Button(action: why) {
@@ -212,8 +233,6 @@ private struct Decision: View {
       }
       Button("Accept", action: accept).buttonStyle(.borderedProminent)
     }
-    .buttonBorderShape(.capsule)
-    .fixedSize(horizontal: false, vertical: true)
   }
 }
 

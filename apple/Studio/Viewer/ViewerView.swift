@@ -332,7 +332,7 @@ private struct ViewerPage: View {
   var body: some View {
     switch item.kind {
     case "image": ImagePage(item: item, showing: showing, keys: keys, tap: tap, zoom: zoom)
-    case "audio": AudioPage(item: item, showing: showing, head: head, foot: foot, keys: keys, tap: tap)
+    case "audio": AudioPage(item: item, showing: showing, top: head, foot: foot, keys: keys, tap: tap)
     default: PlayerPage(item: item, showing: showing, controls: controls, foot: foot, keys: keys, tap: tap)
     }
   }

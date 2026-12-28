@@ -248,7 +248,7 @@ struct JobView: View {
   var body: some View {
     let entry = session.queue[id] ?? last
     List {
-      if let entry { content(entry, here: entry.live || entry.queued || entry.failed) }
+      if let entry { content(entry, here: session.queue[id] != nil) }
     }
     .overlay { if entry == nil { ContentUnavailableView("No Longer Here", systemImage: "checkmark.circle") } }
     .navigationTitle(entry?.title ?? "")
@@ -301,6 +301,8 @@ struct JobView: View {
       if !here {
         if job.status == "done" {
           Label("Finished", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if entry.failed {
+          Label("Tried Again or Cleared", systemImage: "arrow.clockwise").foregroundStyle(.secondary)
         } else {
           Label("Stopped", systemImage: "stop.circle").foregroundStyle(.secondary)
         }

@@ -39,7 +39,7 @@ struct MorningPicks: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Undo", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { dream.deck.undo(among: judged) } }
-            .disabled(!dream.deck.canUndo || !dream.deck.canUndo(among: judged))
+            .disabled(!dream.deck.canUndo(among: judged))
         }
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }

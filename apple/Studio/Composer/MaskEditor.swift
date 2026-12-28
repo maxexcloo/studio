@@ -43,9 +43,13 @@ struct MaskEditor: View {
   /// How far the picture is enlarged, and how far its middle has moved.
   @State private var zoom = 1.0
   @State private var shift = CGSize.zero
-  /// Where the pinch or drag under way began.
-  @State private var before: (zoom: Double, shift: CGSize)?
+  /// How far the pinch and the drag under way had come when last heard from.
+  @State private var pinched = 1.0
+  @State private var dragged = CGSize.zero
   @State private var pinching = false
+  @State private var panning = false
+  /// Whether the finger down was one of two, so it paints nothing until it lifts.
+  @State private var idle = false
   @FocusState private var keyed: Bool
 
   var body: some View {
@@ -71,6 +75,17 @@ struct MaskEditor: View {
           .clipped()
           .gesture(moving(size), isEnabled: tool == .move)
           .simultaneousGesture(pinch(size, in: space.size))
+          #if os(iOS)
+            .gesture(
+              TwoFingerPan { by in
+                (panning, painting, idle) = (true, nil, true)
+                pan(by, size)
+              } ended: {
+                panning = false
+              })
+          #else
+            .background { ScrollPan { pan($0, size) } }
+          #endif
         } else {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -142,26 +157,30 @@ struct MaskEditor: View {
   private func moving(_ size: CGSize) -> some Gesture {
     DragGesture()
       .onChanged { value in
-        if before == nil { before = (zoom, shift) }
-        guard let before else { return }
-        place(before.zoom, CGSize(width: before.shift.width + value.translation.width, height: before.shift.height + value.translation.height), size)
+        // Two fingers move it themselves.
+        if !panning, !pinching {
+          pan(CGSize(width: value.translation.width - dragged.width, height: value.translation.height - dragged.height), size)
+        }
+        dragged = value.translation
       }
-      .onEnded { _ in before = nil }
+      .onEnded { _ in dragged = .zero }
+  }
+
+  private func pan(_ by: CGSize, _ size: CGSize) {
+    place(zoom, CGSize(width: shift.width + by.width, height: shift.height + by.height), size)
   }
 
   /// Enlarges about where the fingers are.
   private func pinch(_ size: CGSize, in space: CGSize) -> some Gesture {
     MagnifyGesture()
       .onChanged { value in
-        if !pinching {
-          (pinching, painting, before) = (true, nil, (zoom, shift))
-        }
-        guard let before else { return }
-        let by = min(max(before.zoom * value.magnification, 1), 8) / before.zoom
+        (pinching, painting, idle) = (true, nil, true)
+        let by = min(max(zoom * value.magnification / pinched, 1), 8) / zoom
+        pinched = value.magnification
         let at = CGPoint(x: value.startLocation.x - space.width / 2, y: value.startLocation.y - space.height / 2)
-        place(before.zoom * by, CGSize(width: at.x - (at.x - before.shift.width) * by, height: at.y - (at.y - before.shift.height) * by), size)
+        place(zoom * by, CGSize(width: at.x - (at.x - shift.width) * by, height: at.y - (at.y - shift.height) * by), size)
       }
-      .onEnded { _ in (pinching, before) = (false, nil) }
+      .onEnded { _ in (pinching, pinched) = (false, 1) }
   }
 
   private var controls: some View {
@@ -205,7 +224,9 @@ struct MaskEditor: View {
   private func brushing(_ size: CGSize) -> some Gesture {
     DragGesture(minimumDistance: 0)
       .onChanged { value in
-        guard !pinching else { return }
+        // A finger just put down has gone nowhere yet.
+        if !pinching, !panning, value.translation == .zero { idle = false }
+        guard !idle else { return }
         let point = CGPoint(x: value.location.x / size.width, y: value.location.y / size.height)
         if painting == nil { painting = Stroke(points: [point], width: brush / zoom, erases: tool == .erase) } else { painting!.points.append(point) }
       }
@@ -319,3 +340,61 @@ struct MaskEditor: View {
       shouldInterpolate: true, intent: .defaultIntent)
   }
 }
+
+#if os(iOS)
+  /// Two fingers dragging together, told of each move since the last.
+  private struct TwoFingerPan: UIGestureRecognizerRepresentable {
+    let moved: (CGSize) -> Void
+    let ended: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+      func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+      let pan = UIPanGestureRecognizer()
+      (pan.minimumNumberOfTouches, pan.maximumNumberOfTouches) = (2, 2)
+      // A trackpad's scrolling too.
+      pan.allowedScrollTypesMask = .all
+      pan.cancelsTouchesInView = false
+      pan.delegate = context.coordinator
+      return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+      switch pan.state {
+      case .began, .changed:
+        let by = pan.translation(in: pan.view)
+        pan.setTranslation(.zero, in: pan.view)
+        moved(CGSize(width: by.x, height: by.y))
+      case .ended, .cancelled, .failed: ended()
+      default: break
+      }
+    }
+  }
+#else
+  /// Scrolling over the picture, told of each move.
+  private struct ScrollPan: NSViewRepresentable {
+    let moved: (CGSize) -> Void
+
+    func makeNSView(context: Context) -> ScrollView { ScrollView() }
+    func updateNSView(_ view: ScrollView, context: Context) { view.moved = moved }
+
+    final class ScrollView: NSView {
+      var moved: (CGSize) -> Void = { _ in }
+      private var monitor: Any?
+
+      override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+          guard let self, event.window === window, bounds.contains(convert(event.locationInWindow, from: nil)) else { return event }
+          moved(CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY))
+          return nil
+        }
+      }
+    }
+  }
+#endif

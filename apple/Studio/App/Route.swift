@@ -117,6 +117,18 @@ enum Route: Hashable {
   }
 }
 
+extension Route {
+  /// The sidebar's own row for it, where there is one.
+  var row: Place? {
+    switch self {
+    case .iterate, .trail: .iterate
+    case .comparisons, .comparison: .compare
+    case .storyboards, .storyboard: .storyboards
+    default: nil
+    }
+  }
+}
+
 /// What opens over the current screen.
 enum Sheet: Identifiable, Hashable {
   case composer(ComposerStart)

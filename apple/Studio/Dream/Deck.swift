@@ -115,8 +115,9 @@ final class Deck {
 
   @ObservationIgnored private var reasons: [Int: [Int: String]] = [:]
   @ObservationIgnored private var fronts: [Int: Int] = [:]
-  @ObservationIgnored private var judged: [Judgement] = []
-  @ObservationIgnored private var off: Set<Int> = []
+  // Morning Picks draws from these two, whatever the deck itself shows.
+  private var judged: [Judgement] = []
+  private var off: Set<Int> = []
   @ObservationIgnored private var gone: Set<Int> = []
   @ObservationIgnored private var seen: [Int: ContinuousClock.Instant] = [:]
   @ObservationIgnored private var revived: [DreamCard] = []

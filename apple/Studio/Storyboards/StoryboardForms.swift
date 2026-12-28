@@ -28,7 +28,8 @@ struct StoryboardForm: View {
 
   var body: some View {
     FormSheet(title: editing == nil ? "New Storyboard" : "Edit Storyboard", action: editing == nil ? "Create" : "Save", ready: ready,
-      edited: title != (editing?.title ?? "") || brief != (editing?.brief ?? ""), delete: delete
+      edited: title != (editing?.title ?? "") || brief != (editing?.brief ?? "")
+        || characters != Set(editing?.characters.map(\.id) ?? []), delete: delete
     ) {
       let cast = characters.sorted()
       let next =
@@ -78,7 +79,8 @@ struct ShotForm: View {
 
   var body: some View {
     FormSheet(title: editing == nil ? "New Shot" : "Edit Shot", action: editing == nil ? "Add" : "Save", ready: !prompt.blank,
-      edited: prompt != (editing?.prompt ?? "") || camera != (editing?.camera ?? ""), delete: delete
+      edited: prompt != (editing?.prompt ?? "") || camera != (editing?.camera ?? "")
+        || seconds != (editing?.seconds ?? 5) || characters != Set(editing?.characters.map(\.id) ?? []), delete: delete
     ) {
       let cast = characters.sorted()
       let next =

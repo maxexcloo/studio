@@ -25,6 +25,9 @@ final class Library {
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var reading: Task<Void, Never>?
   @ObservationIgnored private var taste: TastePreferences?
+  /// The rating last sent, which the next waits for, as each sends the whole list.
+  @ObservationIgnored private var rating: Task<Void, Never>?
+  @ObservationIgnored private var unsent = 0
   /// How many items each cover was read for, so a changed collection reads it again.
   @ObservationIgnored private var covered: [String: Int] = [:]
 
@@ -118,6 +121,8 @@ final class Library {
 
   private func rate(_ preferences: TastePreferences?) {
     taste = preferences
+    // Those still on their way show already.
+    guard unsent == 0 else { return }
     var next: [String: Bool] = [:]
     for ref in preferences?.dislikes.refs ?? [] where ref.kind == "loras" { next[ref.id] = false }
     for ref in preferences?.likes.refs ?? [] where ref.kind == "loras" { next[ref.id] = true }
@@ -126,8 +131,7 @@ final class Library {
 
   /// Likes or dislikes a LoRA in Taste; the same again clears it.
   func rate(_ lora: String, _ liked: Bool) {
-    guard let taste else { return }
-    let before = ratings
+    guard taste != nil else { return }
     let next = ratings[lora] == liked ? nil : liked
     ratings[lora] = next
     func side(_ side: TasteSide, holds: Bool) -> TasteSideInput {
@@ -136,12 +140,17 @@ final class Library {
       if holds { refs.append(TasteRefInput(id: lora, kind: "loras")) }
       return TasteSideInput(refs: refs, text: side.text)
     }
-    let edit = TastePreferenceEditInput(
-      dislikes: side(taste.dislikes, holds: next == false), likes: side(taste.likes, holds: next == true))
-    Task {
-      if await !session.perform({ rate(try await session.send(API.patchTasteProfile(body: edit)).preferences) }) {
-        ratings = before
+    unsent += 1
+    rating = Task { [rating] in
+      await rating?.value
+      if let taste {
+        let edit = TastePreferenceEditInput(
+          dislikes: side(taste.dislikes, holds: next == false), likes: side(taste.likes, holds: next == true))
+        await session.perform { self.taste = try await session.send(API.patchTasteProfile(body: edit)).preferences }
       }
+      unsent -= 1
+      // What Studio holds, which leaves out one it refused.
+      rate(taste)
     }
   }
 

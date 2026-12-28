@@ -24,6 +24,8 @@ final class Notifications {
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var asked = false
+  /// The last choice sent, which the next waits for, as each sends them all.
+  @ObservationIgnored private var choosing: Task<Void, Never>?
   /// The person just turned this device on, rather than the app registering it again.
   @ObservationIgnored private var turning = false
 
@@ -91,11 +93,33 @@ final class Notifications {
   }
 
   func choose(_ change: (inout PushPreferencesInput) -> Void) async {
-    guard let now = events else { return }
+    guard var now = events else { return }
     var next = PushPreferencesInput(
       chatReply: now.chatReply, dreamPaused: now.dreamPaused, dreamQuota: now.dreamQuota, jobDone: now.jobDone, jobFailed: now.jobFailed)
     change(&next)
-    await session.perform { events = try await session.send(API.putPushPreferences(body: next)) }
+    (now.chatReply, now.dreamPaused, now.dreamQuota) = (next.chatReply, next.dreamPaused, next.dreamQuota)
+    (now.jobDone, now.jobFailed) = (next.jobDone, next.jobFailed)
+    events = now
+    let (session, earlier) = (session, choosing)
+    let sending = Task {
+      await earlier?.value
+      if await !session.perform({ _ = try await session.send(API.putPushPreferences(body: next)) }),
+        let kept = try? await session.send(API.getPushPreferences())
+      { events = kept }
+    }
+    choosing = sending
+    await sending.value
+  }
+
+  /// Stops Apple bringing this device what the account signed out of still sends.
+  static func leave() {
+    #if os(iOS)
+      UIApplication.shared.unregisterForRemoteNotifications()
+      UNUserNotificationCenter.current().setBadgeCount(0)
+    #else
+      NSApplication.shared.unregisterForRemoteNotifications()
+    #endif
+    UNUserNotificationCenter.current().removeAllDeliveredNotifications()
   }
 
   private func register() {
@@ -112,19 +136,24 @@ final class Notifications {
     Task {
       let body = AppPushInput(
         deviceId: Self.device, environment: Self.environment, label: Self.name, token: token.map { String(format: "%02x", $0) }.joined())
-      if await session.perform({ _ = try await session.send(API.postPushApp(body: body)) }) {
+      let turned = turning
+      turning = false
+      // Only the person turning it on hears of a failure; the app registering again tries at its next launch.
+      let send = { _ = try await self.session.send(API.postPushApp(body: body)) }
+      guard turned else { return _ = try? await send() }
+      if await session.perform(send) {
         status = .on
         // An account starts hearing of nothing, which would leave a device turned on silent.
-        if turning, let events, ![events.chatReply, events.dreamPaused, events.dreamQuota, events.jobDone, events.jobFailed].contains(true) {
+        if let events, ![events.chatReply, events.dreamPaused, events.dreamQuota, events.jobDone, events.jobFailed].contains(true) {
           await choose { ($0.jobDone, $0.jobFailed) = (true, true) }
         }
-        turning = false
       }
     }
   }
 
   func refused(_ error: Error) {
-    status = .off
+    guard turning else { return }
+    (turning, status) = (false, .off)
     session.problem = "Apple didn't register this device for notifications. \(error.localizedDescription)"
   }
 

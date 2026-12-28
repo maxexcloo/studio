@@ -8,7 +8,7 @@ import SwiftUI
 final class Session {
   @ObservationIgnored let account: StudioAccount
   /// The router of the window in front, which menus and actions open things in.
-  @ObservationIgnored var router = Router()
+  private(set) var router = Router()
   /// What the Mac's Create window works from, new each time something opens it.
   var composing = (id: UUID(), start: ComposerStart.blank)
   /// Opens an item in a window of its own, where the device has windows.
@@ -41,11 +41,18 @@ final class Session {
   var notice: String? {
     didSet {
       noticed += 1
-      undo = nil
+      (undo, leads) = (nil, true)
+      let lapsed = lapsed
+      self.lapsed = nil
+      lapsed?()
     }
   }
   /// Takes back the last action, offered with its notice.
   private(set) var undo: (() -> Void)?
+  /// What waits until the last action can no longer be taken back.
+  @ObservationIgnored private var lapsed: (() -> Void)?
+  /// Whether the notice is of something Activity shows, and so opens it.
+  private(set) var leads = true
   /// The item last brought in from outside Studio, which the gallery in front turns to.
   var brought: StoreMedia?
   /// The files being imported, and those that failed until they are cleared.
@@ -58,6 +65,8 @@ final class Session {
   @ObservationIgnored private var lists: [GalleryQuery: MediaList] = [:]
   @ObservationIgnored private var recent: [GalleryQuery] = []
   @ObservationIgnored private var refreshing: Task<Void, Never>?
+  /// A read failed for want of a connection, so what it was for is still missing.
+  @ObservationIgnored private var missed = false
 
   init(account: StudioAccount) {
     self.account = account
@@ -90,6 +99,8 @@ final class Session {
 
   func stop() {
     refreshing?.cancel()
+    notice = nil
+    uploads.forEach(stop)
     catalogue.stop()
     chat.stop()
     queue.stop()
@@ -124,11 +135,28 @@ final class Session {
     }
   }
 
-  /// Says what was just done, with Undo beside it.
-  func say(_ notice: String, undo: @escaping () -> Void) {
+  /// Says what was just done, with Undo beside it. What `lapsed` does waits until Undo has gone.
+  func say(_ notice: String, undo: @escaping () -> Void, lapsed: (() -> Void)? = nil) {
     self.notice = notice
     self.undo = undo
+    self.lapsed = lapsed
   }
+
+  /// Says something Activity has no more about.
+  func mention(_ notice: String) {
+    self.notice = notice
+    leads = false
+  }
+
+  func takeBack() {
+    let undo = undo
+    lapsed = nil
+    notice = nil
+    undo?()
+  }
+
+  /// Takes the router of the window that came to the front.
+  func front(_ router: Router) { if self.router !== router { self.router = router } }
 
   /// Queues work, saying what began. Returns the job, or nothing if Studio refused it.
   @discardableResult
@@ -140,7 +168,7 @@ final class Session {
 
   private func note(_ error: StudioError) {
     switch error {
-    case .offline, .unreachable: offline = true
+    case .offline, .unreachable: (offline, missed) = (true, true)
     default: if error.isSignedOut { ended() }
     }
   }
@@ -152,7 +180,6 @@ final class Session {
       self.me = me
       UserDefaults.standard.set(try? JSONEncoder().encode(me), forKey: "me")
       if has(plugin: "chat") { chat.start() }
-      if !places.contains(router.place) { router.place = .gallery }
       await notifications.refresh()
     }
   }
@@ -176,6 +203,11 @@ final class Session {
       offline = false
       // What changed while the events were lost comes from reading the queue again.
       queue.refresh()
+      if missed {
+        missed = false
+        refreshAccount()
+        tell(.reset)
+      }
     case .lost:
       offline = true
     case .event(let event):

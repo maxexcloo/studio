@@ -71,7 +71,7 @@ extension Session {
   }
 
   func saveGif(of item: StoreMedia) {
-    notice = "Making GIF…"
+    mention("Making GIF…")
     save(files: [MediaFile(gif: item, client: account.client)])
   }
 
@@ -81,7 +81,7 @@ extension Session {
     #if os(macOS)
       guard let to = destination(for: names) else { return }
     #endif
-    notice = "Making ZIP…"
+    mention("Making ZIP…")
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let made = await perform {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -95,7 +95,7 @@ extension Session {
           try FileManager.default.moveItem(at: folder.appending(path: name), to: place)
         }
         try? FileManager.default.removeItem(at: folder)
-        notice = "Downloaded"
+        mention("Downloaded")
       #else
         openShareSheet(for: names.map { folder.appending(path: $0) }) { try? FileManager.default.removeItem(at: folder) }
       #endif
@@ -118,7 +118,7 @@ extension Session {
               PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: url, options: options)
             }
           }
-          notice = files.count == 1 ? "Saved to Photos" : "Saved \(files.count) to Photos"
+          mention(files.count == 1 ? "Saved to Photos" : "Saved \(files.count) to Photos")
         #else
           guard let to = destination(for: files.map(\.name)) else { return }
           for file in files {

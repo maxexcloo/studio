@@ -14,6 +14,8 @@ final class Lock {
   /// Whether something covers the app: it is locked, or leaving the screen.
   private(set) var covered: Bool
   private var asking = false
+  /// Each window's phase, as one closing or put away isn't leaving the app while another is open.
+  @ObservationIgnored private var phases: [UUID: ScenePhase] = [:]
 
   private init() {
     let saved = UserDefaults.standard.bool(forKey: "lock")
@@ -32,7 +34,9 @@ final class Lock {
     }
   }()
 
-  func moved(to phase: ScenePhase) {
+  func moved(_ window: UUID, to next: ScenePhase?) {
+    phases[window] = next
+    guard let phase = [ScenePhase.active, .inactive, .background].first(where: phases.values.contains) else { return }
     guard on else { return covered = false }
     switch phase {
     case .active: if locked { Task { await unlock() } } else { covered = false }
@@ -87,10 +91,12 @@ extension View {
 
 private struct Locking: ViewModifier {
   @Environment(\.scenePhase) private var phase
+  @State private var window = UUID()
 
   func body(content: Content) -> some View {
     content
-      .onChange(of: phase, initial: true) { Lock.shared.moved(to: phase) }
+      .onChange(of: phase, initial: true) { Lock.shared.moved(window, to: phase) }
+      .onDisappear { Lock.shared.moved(window, to: nil) }
       #if os(iOS)
         // Sheets stand over the app's own window, so the cover has one above them.
         .background { CoverWindow(shown: Lock.shared.covered) }

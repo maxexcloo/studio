@@ -91,7 +91,8 @@ nonisolated struct LibraryRow: Identifiable, Hashable, Sendable {
     a.id == b.id && a.name == b.name && a.about == b.about && a.status == b.status && a.alert == b.alert
       && a.savedAt == b.savedAt && a.cover == b.cover && a.usage == b.usage && a.family == b.family && a.type == b.type
       && a.review == b.review && a.update == b.update && a.facts == b.facts && a.guide?.text == b.guide?.text
-      && a.uncensored == b.uncensored && a.pinned == b.pinned
+      && a.uncensored == b.uncensored && a.pinned == b.pinned && a.installed == b.installed && a.kind == b.kind
+      && a.triggers == b.triggers && a.strength == b.strength && a.range == b.range && a.source == b.source
   }
 
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
