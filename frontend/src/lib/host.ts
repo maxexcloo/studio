@@ -1,13 +1,24 @@
 /**
  * The bridge to Studio Web (`apple-web/`), the native app around this one. The web says where it is
  * and what its bars hold; the app draws them, and sends presses back to the very controls they stand
- * for, so a screen marks its bar (`hostBar`) and does nothing else. Nothing here runs in a browser.
+ * for, so a screen marks its bar (`hostBar`) and does nothing else. A browser loads none of what does
+ * the work (`features/shell/hosted.tsx`), and every call here does nothing there.
  */
 import type { IconNode } from "lucide";
-import { createEffect } from "solid-js";
 
-import { attached } from "./ref";
-import { hosted } from "./viewport";
+/** What stands in for the web's menus, questions and bars inside the app, loaded before anything renders. */
+export let host: typeof import("../features/shell/hosted") | undefined;
+export const loadHost = () => import("../features/shell/hosted").then((m) => void (host = m));
+
+/** Notes which icon a drawing's first shape came from, so the app can show its symbol. */
+export const drew = (shape: Element | undefined, icon: IconNode) => host?.drew(shape, icon);
+/**
+ * Marks a bar whose controls the app draws in its place: `top` in the navigation bar,
+ * `account` for the shell's own.
+ */
+export const hostBar = (kind: "account" | "top" | undefined) => host?.hostBar(kind);
+/** Has the app's bars step aside while `on` holds, returning as what covers the page starts to close. */
+export const useHostCover = (on: () => boolean) => host?.useHostCover(on, "sheet");
 
 /** A control in one of the web's bars, as the app draws it. */
 export type HostItem = {
@@ -83,87 +94,3 @@ export type HostMessages = {
   ask: [{ title: string; message: string; action: string; danger: boolean }, boolean];
   notice: [{ id: string; message: string; kind: string; action?: string; seconds?: number }, void];
 };
-
-type Handler = { postMessage: (message: object) => Promise<unknown> };
-const handler = hosted
-  ? (window as unknown as { webkit?: { messageHandlers?: { studio?: Handler } } }).webkit
-      ?.messageHandlers?.studio
-  : undefined;
-
-export const tell = <K extends keyof HostMessages>(
-  type: K,
-  body: HostMessages[K][0],
-): Promise<HostMessages[K][1]> =>
-  handler
-    ? (handler.postMessage({ type, body }) as Promise<HostMessages[K][1]>)
-    : Promise.resolve(undefined as HostMessages[K][1]);
-
-const drawings = new WeakMap<Element, IconNode>();
-/** Notes which icon a drawing's first shape came from, so the app can show its symbol. */
-export const drew = (shape: Element | undefined, icon: IconNode) =>
-  void (hosted && shape && drawings.set(shape, icon));
-export const iconIn = (el: Element) => {
-  const svg = el.matches("svg") ? el : el.querySelector("svg.icon");
-  return svg?.firstElementChild ? drawings.get(svg.firstElementChild) : undefined;
-};
-
-let listener: (() => void) | undefined;
-let queued = false;
-/** Something the app draws may have changed, which it hears once the change has settled. */
-export const hostChanged = () => {
-  if (!hosted || queued) return;
-  queued = true;
-  queueMicrotask(() => {
-    queued = false;
-    listener?.();
-  });
-};
-export const onHostChanged = (run: () => void) => (listener = run);
-
-const observer = hosted ? new MutationObserver(() => hostChanged()) : undefined;
-
-/**
- * Marks a bar whose controls the app draws in its place: `top` in the navigation bar,
- * `account` for the shell's own.
- */
-export const hostBar = (kind: "account" | "top" | undefined) =>
-  hosted && kind
-    ? attached((el: HTMLElement) => {
-        el.dataset.hostBar = kind;
-        observer!.observe(el, {
-          attributeFilter: [
-            "aria-checked",
-            "aria-current",
-            "aria-label",
-            "aria-pressed",
-            "aria-valuenow",
-            "disabled",
-            "hidden",
-            "src",
-          ],
-          characterData: true,
-          childList: true,
-          subtree: true,
-        });
-        hostChanged();
-        return hostChanged;
-      })
-    : undefined;
-
-const covers = new Map<symbol, "sheet" | "viewer">();
-/** What covers the page now, the last to open. */
-export const cover = () => [...covers.values()].at(-1) ?? "";
-/** Has the app's bars step aside while `on` holds, returning as what covers the page starts to close. */
-export function useHostCover(on: () => boolean, kind: "sheet" | "viewer" = "sheet") {
-  if (!hosted) return;
-  createEffect(on, (shown) => {
-    if (!shown) return;
-    const key = Symbol();
-    covers.set(key, kind);
-    hostChanged();
-    return () => {
-      covers.delete(key);
-      hostChanged();
-    };
-  });
-}

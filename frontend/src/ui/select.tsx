@@ -2,8 +2,7 @@ import { Select as KSelect } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { hosted } from "../lib/viewport";
-import { useHostMenu, openHostMenu } from "./host-menu";
+import { host } from "../lib/host";
 import { Icon } from "./icon";
 import { closing, LIST_ITEM, opening } from "./menu";
 import { closeFocus, useOverlay } from "./overlay";
@@ -15,12 +14,13 @@ import { scrollList } from "./scroll-list";
  */
 export type Choice = { value: string; label: string; section?: string; description?: string };
 type Group = { label: string; options: Choice[] };
-const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: o, label: o } : o);
+export const named = (o: string | Choice): Choice =>
+  typeof o === "string" ? { value: o, label: o } : o;
 
-const TRIGGER =
+export const TRIGGER =
   "relative isolate inline-flex h-9 w-full touch-target items-center justify-between rounded-field bg-field py-0 ps-3 pe-8 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-(--duration-fast) ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:pe-9";
 
-type SelectProps = {
+export type SelectProps = {
   value: string;
   onChange: (v: string) => void;
   options: (string | Choice)[];
@@ -31,45 +31,7 @@ type SelectProps = {
   disabled?: boolean;
 };
 
-export const Select = hosted ? HostedSelect : WebSelect;
-
-/** The field alone, whose options the app shows in a menu of its own. */
-function HostedSelect(props: SelectProps) {
-  const options = () => props.options.map(named);
-  const chosen = () => options().find((o) => o.value === props.value)?.label;
-  const id = useHostMenu(() =>
-    options().map((o) => ({
-      ...o,
-      checked: o.value === props.value,
-      onSelect: () => o.value !== props.value && props.onChange(o.value),
-    })),
-  );
-  return (
-    <div data-slot="select" class={["flex min-w-0 flex-col gap-1", props.class]}>
-      <Show when={!props.hideLabel}>
-        <span class="label" aria-hidden="true">
-          {props.label}
-        </span>
-      </Show>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-label={`${props.label}, ${chosen() ?? ""}`}
-        data-host-menu={id}
-        disabled={props.disabled}
-        onClick={(e) => void openHostMenu(id, e.currentTarget)}
-        class={TRIGGER}
-      >
-        <span class="min-w-0 flex-1 truncate text-start text-base text-current md:text-sm">
-          {chosen()}
-        </span>
-        <span class="absolute inset-y-0 end-2 my-auto flex shrink-0 items-center justify-center text-field-placeholder">
-          <Icon of={ChevronDown} />
-        </span>
-      </button>
-    </div>
-  );
-}
+export const Select = (props: SelectProps) => (host ? host.HostedSelect(props) : WebSelect(props));
 
 function WebSelect(props: SelectProps) {
   const options = () => props.options.map(named);

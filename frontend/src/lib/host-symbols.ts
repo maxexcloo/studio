@@ -159,7 +159,7 @@ import {
 } from "lucide";
 
 /** The SF Symbol that stands for each icon in the app's own bars and menus. */
-export const SYMBOLS = new Map<IconNode, string>([
+const SYMBOLS: [IconNode, string][] = [
   [Activity, "waveform.path.ecg"],
   [Archive, "archivebox"],
   [ArchiveRestore, "archivebox"],
@@ -316,4 +316,8 @@ export const SYMBOLS = new Map<IconNode, string>([
   [WifiOff, "wifi.slash"],
   [Wrench, "wrench.adjustable"],
   [X, "xmark"],
-]);
+];
+
+// These icons are copies (`vite.config.ts`), so the web's own are found by what they draw.
+const drawn = new Map(SYMBOLS.map(([icon, symbol]) => [JSON.stringify(icon), symbol]));
+export const symbolFor = (icon: IconNode) => drawn.get(JSON.stringify(icon));

@@ -2,15 +2,8 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, onCleanup } from "solid-js";
 
 import { leave } from "../../lib/back";
-import {
-  cover,
-  hostChanged,
-  type HostItem,
-  type HostState,
-  iconIn,
-  onHostChanged,
-  tell,
-} from "../../lib/host";
+import type { HostItem, HostState } from "../../lib/host";
+import { cover, hostChanged, iconIn, onHostChanged, tell } from "../../lib/host-bars";
 import { desktop, wide } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { theme } from "../../theme/presets";
@@ -58,7 +51,7 @@ function read(el: HTMLElement): HostItem {
     label,
     text: el.hasAttribute("aria-label") || !text ? undefined : text,
     symbol: iconIn(el) && symbolIn(el),
-    menu: el.dataset.useHostMenu,
+    menu: el.dataset.hostMenu,
     role:
       "activity" in el.dataset
         ? "activity"

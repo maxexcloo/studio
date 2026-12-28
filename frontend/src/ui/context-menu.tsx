@@ -4,8 +4,7 @@ import { createSignal } from "solid-js";
 
 import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
-import { hosted } from "../lib/viewport";
-import { openHostMenu, takeHeld, touchHeld, useHostMenu } from "./host-menu";
+import { host } from "../lib/host";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";
 import { closeFocus } from "./overlay";
 import { scrollList } from "./scroll-list";
@@ -15,31 +14,10 @@ import { scrollList } from "./scroll-list";
  * on a phone or reached by the Menu key or Shift+F10, so children carry no menu of their own. The
  * tap that ends a hold that opened the menu doesn't reach the children.
  */
-export const ContextMenu = hosted ? HostedContextMenu : WebContextMenu;
+export const ContextMenu = (props: ContextMenuProps) =>
+  host ? host.HostedContextMenu(props) : WebContextMenu(props);
 
-type ContextMenuProps = { items: () => MenuItem[]; children: JSX.Element; class?: string };
-
-/**
- * The area alone. A finger down says what it is on, and the app's own hold lifts that and asks for its
- * menu (`heldRows`); a right click opens the menu where it was pressed.
- */
-function HostedContextMenu(props: ContextMenuProps) {
-  const id = useHostMenu(() => props.items());
-  return (
-    <div
-      class={props.class}
-      onContextMenu={(e) => {
-        if (e.defaultPrevented) return;
-        e.preventDefault();
-        if (e.isTrusted) void openHostMenu(id, { x: e.clientX, y: e.clientY });
-        else takeHeld(id);
-      }}
-      onPointerDown={(e) => e.pointerType !== "mouse" && e.isPrimary && touchHeld(e)}
-    >
-      {props.children}
-    </div>
-  );
-}
+export type ContextMenuProps = { items: () => MenuItem[]; children: JSX.Element; class?: string };
 
 function WebContextMenu(props: ContextMenuProps) {
   const [open, setOpen] = createSignal(false);

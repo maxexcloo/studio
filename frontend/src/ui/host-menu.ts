@@ -9,18 +9,19 @@ import {
   runWithOwner,
 } from "solid-js";
 
-import { type HostRow, iconIn, tell } from "../lib/host";
+import type { HostRow } from "../lib/host";
+import { iconIn, tell } from "../lib/host-bars";
 import type { MenuItem } from "./menu";
 import { redLast } from "./menu-items";
 
 /** Each icon's SF Symbol, loaded only inside the app. */
-let symbols: Map<IconNode, string> | undefined;
+let symbolFor: ((icon: IconNode) => string | undefined) | undefined;
 export const loadSymbols = () =>
-  import("../lib/host-symbols").then((m) => void (symbols = m.SYMBOLS));
+  import("../lib/host-symbols").then((m) => void (symbolFor = m.symbolFor));
 
 export const symbolIn = (el: unknown) => {
   const icon = el instanceof Element ? iconIn(el) : undefined;
-  return icon ? symbols?.get(icon) : undefined;
+  return icon && symbolFor?.(icon);
 };
 
 type Read = () => MenuItem[];

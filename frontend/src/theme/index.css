@@ -4,7 +4,6 @@
 @import "./presets.css";
 @import "./components.css";
 @import "./overrides.css";
-@import "./host.css";
 
 /* Phones, which lib/viewport.ts marks on the root, include short touch screens held sideways. */
 @custom-variant md (&:where(:root:not([data-phone]) *));

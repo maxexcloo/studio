@@ -11,7 +11,8 @@ import { PLUGINS } from "./features/shell/plugins";
 import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
-import { ios, trackKeyboard } from "./lib/viewport";
+import { loadHost } from "./lib/host";
+import { hosted, ios, trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker } from "./pwa/register";
 import { queryClient } from "./queries/client";
 import { meQuery } from "./queries/settings";
@@ -74,17 +75,21 @@ for (const type of ["dragover", "drop"] as const) {
 }
 warmStart();
 const root = document.getElementById("root")!;
-render(
-  () => (
-    <QueryClientProvider client={queryClient}>
-      <Router>{(props) => <App>{props.children}</App>}</Router>
-    </QueryClientProvider>
-  ),
-  root,
-);
-// Portals register the body for clicks only when mounted in place, which a pending boundary on a cold
-// load defers, leaving their buttons dead; registering it once covers every portal.
-registerDelegatedContainer(document.body, root);
+const start = () => {
+  render(
+    () => (
+      <QueryClientProvider client={queryClient}>
+        <Router>{(props) => <App>{props.children}</App>}</Router>
+      </QueryClientProvider>
+    ),
+    root,
+  );
+  // Portals register the body for clicks only when mounted in place, which a pending boundary on a cold
+  // load defers, leaving their buttons dead; registering it once covers every portal.
+  registerDelegatedContainer(document.body, root);
+};
+if (hosted) void loadHost().then(start);
+else start();
 void registerServiceWorker(() =>
   queryClient.fetchQuery(meQuery).then(
     (me) => !!me.enabledPlugins?.includes("push"),

@@ -79,13 +79,13 @@ const Parts = (props: { notice: Notice }) => (
   </>
 );
 
+type SlotProps = { children?: JSX.Element; class?: JSX.ClassValue };
+
 /**
  * A phone header's title, which a notification replaces for a moment in a bordered
  * pill, its action and Dismiss beside it. The slot is also the live region that announces it. Desktop's headers keep their
  * titles: `Toaster` shows the notification there.
  */
-type SlotProps = { children?: JSX.Element; class?: JSX.ClassValue };
-
 export const NoticeSlot = hosted ? (props: SlotProps) => <>{props.children}</> : WebNoticeSlot;
 
 function WebNoticeSlot(props: SlotProps) {

@@ -1,5 +1,5 @@
+import { host } from "../lib/host";
 import { attached } from "../lib/ref";
-import { desktop, hosted } from "../lib/viewport";
 
 /** A no-bounce spring as a CSS `linear()` easing: it settles to within 0.1% by its end. */
 const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
@@ -73,7 +73,7 @@ export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
   // Already closing: a second Escape or button tap while fading must not run `done` again.
   if (shown.some((el) => fading.has(el))) return;
   // The app slides a screen away itself, from a picture of it as it was.
-  if (reducedMotion.matches || !shown.length || (hosted && !desktop())) return done();
+  if (reducedMotion.matches || !shown.length || host?.slides()) return done();
   for (const el of shown) {
     fading.add(el);
     el.style.pointerEvents = "none";

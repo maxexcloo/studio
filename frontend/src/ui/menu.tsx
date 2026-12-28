@@ -4,11 +4,11 @@ import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide
 import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
-import { desktop, hosted, standalone } from "../lib/viewport";
+import { host } from "../lib/host";
+import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
-import { useHostMenu, openHostMenu } from "./host-menu";
 import { Icon } from "./icon";
 import { redLast } from "./menu-items";
 import { closeFocus, focus, useOverlay } from "./overlay";
@@ -435,7 +435,7 @@ export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect
 );
 
 /** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
-const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
+export const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
   if (typeof items === "function" || items.length !== 1) return;
   const item = items[0]!;
   const acts = item.icon && item.onSelect && !item.items && !item.toggle;
@@ -448,9 +448,9 @@ const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
  * action, `lone` shows that action's own button in the menu's place, as its surface renders it;
  * it reads the rows before the menu opens.
  */
-export const Menu = hosted ? HostedMenu : WebMenu;
+export const Menu = (props: MenuProps) => (host ? host.HostedMenu(props) : WebMenu(props));
 
-type MenuProps = {
+export type MenuProps = {
   trigger: (triggerProps: object) => JSX.Element;
   items: MenuItem[] | (() => MenuItem[]);
   placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
@@ -463,28 +463,6 @@ type MenuProps = {
   /** Runs when the menu opens. */
   onOpen?: () => void;
 };
-
-/** The trigger alone, whose rows the app shows in a menu of its own. */
-function HostedMenu(props: MenuProps) {
-  const id = useHostMenu(
-    () => (typeof props.items === "function" ? props.items() : props.items),
-    () => props.onOpen?.(),
-  );
-  return (
-    <Show
-      when={props.lone && loneAction(props.items)}
-      fallback={props.trigger({
-        "aria-haspopup": "menu",
-        "data-host-menu": id,
-        onClick: (e: MouseEvent) => void openHostMenu(id, e.currentTarget as Element),
-      })}
-    >
-      {(item) =>
-        typeof props.lone === "function" ? props.lone(item()) : <ItemButtons items={[item()]} />
-      }
-    </Show>
-  );
-}
 
 function WebMenu(props: MenuProps) {
   const [open, setOpen] = createSignal(false);

@@ -1,12 +1,12 @@
 import { useBeforeLeave, useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, lazy, Loading, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
 import { departs, returnsWith } from "../../lib/back";
-import { tell } from "../../lib/host";
+import { host } from "../../lib/host";
 import { attached } from "../../lib/ref";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
-import { desktop, hosted, inApp } from "../../lib/viewport";
+import { desktop, inApp } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -50,8 +50,6 @@ const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ defaul
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
-// Only the native app around Studio needs it.
-const HostShell = lazy(() => import("./host").then((m) => ({ default: m.HostShell })));
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
 );
@@ -105,19 +103,13 @@ export function App(props: { children: JSX.Element }) {
   );
 }
 
-/** The app signs in for itself. */
-function SignedOut() {
-  onSettled(() => void tell("signedOut", {}));
-  return null;
-}
-
 function Content(props: { children: JSX.Element }) {
   const location = useLocation();
   return (
     <Show
       // Sign-in stands alone, without the shell.
       when={location.pathname !== "/sign-in"}
-      fallback={hosted ? <SignedOut /> : <Loading>{props.children}</Loading>}
+      fallback={host ? <host.SignedOut /> : <Loading>{props.children}</Loading>}
     >
       <AccountGate>
         <Shell>{props.children}</Shell>
@@ -294,9 +286,7 @@ function Shell(props: { children: JSX.Element }) {
         <ShortcutsSheet />
         <InstallSheet />
         <Browser />
-        <Show when={hosted}>
-          <HostShell />
-        </Show>
+        {host && <host.HostShell />}
       </Loading>
     </>
   );
