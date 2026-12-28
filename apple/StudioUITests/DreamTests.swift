@@ -633,6 +633,7 @@ final class DreamTests: XCTestCase {
 
   /// Opens Dream, signing in the first time.
   private func open() {
+    app.launchArguments += ["-connect", studio]
     app.launch()
     let server = app.textFields["server"]
     // A tab, or a row of the sidebar.

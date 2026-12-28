@@ -673,6 +673,7 @@ final class StudioTests: XCTestCase {
 
   /// Opens the app on the gallery, signing in the first time.
   private func open() {
+    app.launchArguments += ["-connect", Self.server]
     app.launch()
     let server = app.textFields["server"]
     let gallery = app.collectionViews["gallery"]
