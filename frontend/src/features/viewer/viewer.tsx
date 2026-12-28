@@ -34,6 +34,7 @@ import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import {
   acceptable,
   closeViewer,
+  keeping,
   opening,
   scopeFilter,
   setAcceptable,
@@ -126,6 +127,7 @@ export default function Viewer() {
     frameAt: () => video()?.currentTime ?? 0,
     keys: "viewer",
     accept: (m) => (acceptable()?.ids.includes(m.id) ? () => accept(m) : undefined),
+    keep: (m) => keeping()?.(m.id),
   });
   onCleanup(() => setAcceptable());
   // Accepting moves on to the next item, as a deck does.

@@ -279,3 +279,21 @@ func TestDreamUpscalesRunInTheBackground(t *testing.T) {
 		t.Fatalf("priorities sent: %q", priorities)
 	}
 }
+
+// A result Dream still holds upscales from its card, while another hidden item and an upscaled copy don't.
+func TestUpscaleTakesAWaitingDreamResult(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	source := madeImage(t, f, events)
+	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
+	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", source)
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400).Body.Close()
+	apitest.Exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", source)
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	doneResult(t, events)
+	apitest.Exec(t, f, "UPDATE media SET action = 'upscale' WHERE id = ?", source)
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400).Body.Close()
+}

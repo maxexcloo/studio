@@ -106,7 +106,8 @@ export function useCompareSelected() {
 /**
  * Add to Collection, whose rows are the collections, with a box after those holding every item, then
  * a new one; given the selection's kind, Remove From Collection in a collection's view. Items chosen
- * by a query, or too many to ask about at once, show no boxes.
+ * by a query, or too many to ask about at once, show no boxes. `accept` runs before anything is added,
+ * for an item Dream still holds, and answers whether it was accepted.
  */
 export function useCollectionItems() {
   /** The items to tick by: up to the hundred one request takes. */
@@ -119,12 +120,19 @@ export function useCollectionItems() {
   const holding = useCollectionsHolding(asked);
   const holds = (ids: number[], id: string) =>
     asked().join() === ids.join() && holding.isSuccess && !!holding.data?.includes(id);
-  const toggle = (c: StoreCollection, ids: number[], kind?: Kind): void => {
+  type Accept = () => Promise<boolean>;
+  const put = async (form: Parameters<typeof addTo.mutate>[0], accept?: Accept) => {
+    // A refusal has already been reported.
+    if (accept && !(await accept())) throw new Error("Not accepted");
+    return addTo.mutate(form);
+  };
+  const toggle = (c: StoreCollection, ids: number[], kind?: Kind, accept?: Accept): void => {
     const media = { ids };
     const on = holds(ids, c.id);
     const change = (add: boolean) => {
       markHolding(ids, c.id, add);
-      return (add ? addTo : removeFrom).mutate({ collection: c.id, media });
+      const form = { collection: c.id, media };
+      return add ? put(form, accept) : removeFrom.mutate(form);
     };
     const undoMark = () => markHolding(ids, c.id, on);
     if (!on) return void change(true).catch(undoMark);
@@ -133,13 +141,17 @@ export function useCollectionItems() {
       undoable(`Removed from ${c.name}`, () => void change(true).catch(noop));
     }, undoMark);
   };
-  const rows = (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
+  const rows = (
+    media: HttpapiCollectionMediaFormInput,
+    kind?: Kind,
+    accept?: Accept,
+  ): MenuItem[] => [
     ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
       .sort(byName)
       .map((c): MenuItem => {
         const ids = named(media);
-        const add = (): void => void addTo.mutate({ collection: c.id, media }).catch(noop);
-        const press = (): void => (ids.length ? toggle(c, ids, kind) : add());
+        const add = (): void => void put({ collection: c.id, media }, accept).catch(noop);
+        const press = (): void => (ids.length ? toggle(c, ids, kind, accept) : add());
         return {
           label: c.name,
           hint: String(c.count),
@@ -157,7 +169,7 @@ export function useCollectionItems() {
           label: "Name",
           action: "Create",
           refuse: taken(collections.data),
-          run: (name) => void addTo.mutate({ name, media }).catch(noop),
+          run: (name) => void put({ name, media }, accept).catch(noop),
         }),
     },
     ...(kind && choices(kind).view.startsWith("collection:")
@@ -188,12 +200,12 @@ export function useCollectionItems() {
         ]
       : []),
   ];
-  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem => ({
+  return (media: HttpapiCollectionMediaFormInput, kind?: Kind, accept?: Accept): MenuItem => ({
     label: "Add to Collection",
     icon: <Icon of={FolderPlus} />,
     onOpen: () => setAsked(named(media)),
     get items() {
-      return rows(media, kind);
+      return rows(media, kind, accept);
     },
   });
 }

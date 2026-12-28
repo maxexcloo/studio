@@ -29,6 +29,7 @@ import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
+import { useLoraInComposer, useLoraKind } from "../library/compose";
 import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
@@ -101,6 +102,9 @@ export function useHandoff(mine: Mine) {
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const make = useMakeMenus();
+  const me = useMe(),
+    kindOf = useLoraKind(),
+    inComposer = useLoraInComposer();
   // How items were made and the models they used once read, by ID, which their menus wait for.
   const [read, setRead] = createSignal<Record<number, Full>>({});
   const go = (to: string) => {
@@ -341,6 +345,16 @@ export function useHandoff(mine: Mine) {
           ];
         },
       }),
+    /** Use in Composer for an installed LoRA: none where the account can't use LoRAs or no model here runs it. */
+    useLora(id?: string): (() => void) | undefined {
+      const entry = mine.lora(id);
+      if (!entry?.installed || me.data?.access.features?.loras === false || !kindOf(entry))
+        return undefined;
+      return () => {
+        inComposer(entry);
+        openComposer();
+      };
+    },
     /** Opens an installed LoRA in Library. */
     inLibrary(id: string) {
       const entry = mine.lora(id);

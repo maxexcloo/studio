@@ -232,6 +232,8 @@ export type Options = {
   onCompose?: () => void;
   /** Accepts an item the page a viewer opened over holds back, as Dream does its discards; none for any other. */
   accept?: (m: StoreMedia) => (() => unknown) | undefined;
+  /** Accepts the waiting Dream card that holds an item, which collecting it does first; none for any other. */
+  keep?: (m: StoreMedia) => (() => Promise<boolean>) | undefined;
 };
 
 /** The generation requests an item's actions make. */

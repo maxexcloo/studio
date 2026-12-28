@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { chooseView, closeFilters, openFilters, pickFilter, viewButton } from "./helpers";
+import { chooseView, closeFilters, openFilters, pick, pickFilter, viewButton } from "./helpers";
 
 /** Scopes Review's API reads and bulk marks to this test's generated items (Review has no Search). */
 async function scopeReview(
@@ -150,6 +150,41 @@ test("Review's info button opens the shown result's Details @shared", async ({ p
   const sheet = page.getByRole("dialog", { name: "Details" });
   await expect(sheet.getByText(prompt)).toBeVisible();
   await expect(sheet.getByRole("heading").filter({ hasText: "File" })).toBeVisible();
+});
+
+test("Review's Details adds the shown result to a collection and stays on its card @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A collected curlew"),
+    name = unique("Curlews");
+  const ids = (await generate(request, { prompt })).results;
+  await request.post("/api/gallery/collections", { data: { name, mediaIds: [] } });
+  await scopeReview(page, request, ids);
+  await page.getByRole("button", { name: "Details" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Details" });
+  await sheet.getByRole("button", { name: "More", exact: true }).click();
+  const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((row) =>
+    row.trim(),
+  );
+  expect(rows).toEqual([
+    "Open",
+    "Add to Collection",
+    "Add to Dream Project",
+    "Chat About This",
+    "Report…",
+  ]);
+  await pick(page, "Add to Collection");
+  const row = page.getByRole("menuitemcheckbox", { name, exact: true });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByText(prompt)).toBeVisible();
+  // The page is out of reach until its menu and sheet close.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden({ timeout: 500 });
+  }).toPass();
+  await expect(viewButton(page)).toHaveText(/\D1 Left$/);
 });
 
 test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ page, request }) => {

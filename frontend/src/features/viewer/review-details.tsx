@@ -1,10 +1,11 @@
-import { ArrowUpRight, Flag } from "lucide";
+import { ArrowUpRight } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Sheet } from "../../ui/sheet";
+import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "./details";
 import { useOpenViewer } from "./link";
 
@@ -15,7 +16,13 @@ export const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (
   </div>
 );
 
-/** A deck of gallery items' Details, Review's or a storyboard's stills': the shown result's, with Open and Report under its ⋯. */
+/** What a deck's Details offers of an item's actions, the deck's own bar holding the rest. */
+const OFFERED = ["open-0", "collection", "project", "chat", "report"];
+
+/**
+ * A deck of gallery items' Details, Review's or a storyboard's stills': the shown result's, with Open,
+ * its organising, Chat About This and Report from the item's own menu under its ⋯.
+ */
 export function ReviewDetails(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -23,9 +30,19 @@ export function ReviewDetails(props: {
   onReport: () => void;
 }) {
   const openViewer = useOpenViewer();
-  const leaving = (run: () => void) => () => {
+  const actions = useItemActions();
+  const leave = (run?: () => void) => () => {
     props.onOpenChange(false);
-    run();
+    run?.();
+  };
+  /** Collecting stays on the card; what leads elsewhere closes the sheet first. */
+  const items = (m: StoreMedia) => {
+    const open = { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => openViewer(m) };
+    const rows = actions.context(m, { open: [open] }).filter((a) => OFFERED.includes(a.id));
+    for (const row of rows)
+      if (row.id === "report") row.onSelect = leave(props.onReport);
+      else if (row.id === "open-0" || row.id === "chat") row.onSelect = leave(row.onSelect);
+    return divide(rows);
   };
   return (
     <Sheet
@@ -35,23 +52,15 @@ export function ReviewDetails(props: {
       placement="right"
       reopens
       actions={
-        <Menu
-          label="More"
-          trigger={(p) => <MoreButton {...p} size="sm" />}
-          items={[
-            {
-              label: "Open",
-              icon: <Icon of={ArrowUpRight} />,
-              onSelect: leaving(() => openViewer(props.media!)),
-            },
-            {
-              label: "Report…",
-              icon: <Icon of={Flag} />,
-              divider: true,
-              onSelect: leaving(props.onReport),
-            },
-          ]}
-        />
+        <Show when={props.media}>
+          {(m) => (
+            <Menu
+              label="More"
+              trigger={(p) => <MoreButton {...p} size="sm" />}
+              items={() => items(m())}
+            />
+          )}
+        </Show>
       }
     >
       <Show when={props.media}>

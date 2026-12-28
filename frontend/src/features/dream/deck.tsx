@@ -83,8 +83,8 @@ export function Deck(props: {
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
   hold?: boolean;
-  /** Hands back Accept for the top card, as taking its result to the composer does. */
-  control?: (c: { accept: () => void }) => void;
+  /** Hands back Accept for the top card, as taking its result to the composer does, and whether it is marked liked. */
+  control?: (c: { accept: () => void; liked: () => boolean }) => void;
 }) {
   const openViewer = useOpenViewer();
   const rating = useRating();
@@ -133,7 +133,13 @@ export function Deck(props: {
     const liked = deck.fly(FLINGS[action]);
     props.onJudge(c, action, { liked, reason });
   };
-  onSettled(() => void props.control?.({ accept: () => !showingOriginal() && judge("accept") }));
+  onSettled(
+    () =>
+      void props.control?.({
+        accept: () => !showingOriginal() && judge("accept"),
+        liked: deck.liked,
+      }),
+  );
   /** A picture zooms in the viewer, which opens over the deck. */
   const zoom = () => {
     const m = shownMedia();

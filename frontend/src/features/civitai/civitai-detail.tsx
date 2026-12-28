@@ -1,4 +1,4 @@
-import { Check, Download, Library, ThumbsUp } from "lucide";
+import { Check, Download, Library, ThumbsUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
@@ -129,6 +129,13 @@ function useModelPage(props: Props) {
       return `Works with ${takers.size > 2 ? count(takers.size, "model") : [...takers].join(" & ")}`;
     },
     inLibraryPage: (id: string) => props.handoff.inLibrary(id),
+    /** Use in Composer for the version installed here, or the older one it would replace. */
+    use: () =>
+      props.handoff.useLora(
+        props.mine.lora(current()?.libraryId)?.installed
+          ? current()!.libraryId
+          : older()?.libraryId,
+      ),
     page: () =>
       civitaiPage(m()!.source ?? `https://civitai.com/models/${props.open.id}`, m()!.nsfw),
     leave: (patch: Parameters<typeof showOnly>[0]) => {
@@ -454,7 +461,10 @@ function ModelDetails(props: { page: Page }) {
   );
 }
 
-/** The version's summary, picker and Install/Update/Show in Library action, pinned together under Details. */
+/**
+ * The version's summary, picker and action, pinned together under Details: Install or Update, else
+ * Use in Composer, with Show in Library beside it for an administrator.
+ */
 function ModelVersion(props: { page: Page }) {
   const p = () => props.page;
   const state = () => p().install.download()?.state;
@@ -515,41 +525,50 @@ function ModelVersion(props: { page: Page }) {
             onChange={(v) => p().setVersion(Number(v))}
           />
           <Show
-            when={p().installed() && p().admin()}
+            when={p().installed() || !p().canInstall()}
             fallback={
-              <Show
-                when={!p().installed() && p().canInstall()}
-                fallback={
-                  <Show when={p().inLibrary(p().current())}>
-                    {(label) => (
-                      <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-                        <Icon of={Check} class="size-3.5" />
-                        {label()}
-                      </span>
-                    )}
-                  </Show>
-                }
+              <Button
+                variant="primary"
+                class="shrink-0"
+                pending={p().install.running() || state() === "done"}
+                onClick={p().install.start}
               >
-                <Button
-                  variant="primary"
-                  class="shrink-0"
-                  pending={p().install.running() || state() === "done"}
-                  onClick={p().install.start}
-                >
-                  <Icon of={Download} />
-                  {p().older() ? "Update" : "Install"}
-                </Button>
-              </Show>
+                <Icon of={Download} />
+                {p().older() ? "Update" : "Install"}
+              </Button>
             }
           >
-            <Button
-              variant="secondary"
-              class="shrink-0"
-              onClick={() => p().inLibraryPage(p().installed()!)}
+            <Show when={p().admin() && p().installed()}>
+              {(id) => (
+                <Button
+                  variant="secondary"
+                  class="shrink-0"
+                  label={p().use() ? "Show in Library" : undefined}
+                  onClick={() => p().inLibraryPage(id())}
+                >
+                  <Icon of={Library} />
+                  <Show when={!p().use()}>Show in Library</Show>
+                </Button>
+              )}
+            </Show>
+            <Show
+              when={p().use()}
+              fallback={
+                <Show when={!(p().admin() && p().installed()) && p().inLibrary(p().current())}>
+                  {(label) => (
+                    <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+                      <Icon of={Check} class="size-3.5" />
+                      {label()}
+                    </span>
+                  )}
+                </Show>
+              }
             >
-              <Icon of={Library} />
-              Show in Library
-            </Button>
+              <Button variant="primary" class="shrink-0" onClick={() => p().use()?.()}>
+                <Icon of={WandSparkles} />
+                Use in Composer
+              </Button>
+            </Show>
           </Show>
         </div>
       </div>

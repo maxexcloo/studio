@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
@@ -14,6 +14,7 @@ import { LoadingState } from "../../ui/empty";
 import { ROLES } from "../characters/making";
 import { page } from "../shell/pages";
 import { mediaLoraNames } from "../viewer/facts";
+import { setKeeping } from "../viewer/link";
 import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, headingOf, lorasOf, sideDetail, sideOf } from "./card";
@@ -94,7 +95,8 @@ export function DreamDeck() {
   const projectOf = (id?: number) =>
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
   // Taking a result to the composer accepts its card.
-  let accept = () => {};
+  let accept = () => {},
+    liked = () => false;
   const menus = useDeckMenus({ onCompose: () => accept() });
   const marks = useMarks();
   const activeParents = useQueueJobs(
@@ -191,11 +193,44 @@ export function DreamDeck() {
   );
 
   const send = (dream: DreamCard, verdict: DreamFeedbackInput) => {
-    void takeCard(dream, sendVerdict(dream, verdict)).then(
-      // Studio sends the newest 20 ready cards, so a deck running low asks for the next ones.
-      (sent) => sent && shown().length < LOW && void cards.refetch(),
-    );
+    const taken = takeCard(dream, sendVerdict(dream, verdict));
+    // Studio sends the newest 20 ready cards, so a deck running low asks for the next ones.
+    void taken.then((sent) => sent && shown().length < LOW && void cards.refetch());
+    return taken;
   };
+  // The cards accepted by collecting a result, by result, as they have left the deck by the next press.
+  const collected = new Map<number, { card: DreamCard; sent: Promise<boolean> }>();
+  /** Accepts a card for one of its results: any not judged yet are kept with it. */
+  const collect = (card: DreamCard, id: number) => () => {
+    const [top] = entries(),
+      marked = top?.card.id === card.id && (!top.several || top.media?.id === id) && liked();
+    const media = mediaOf(card),
+      reasons = memberReasonsOf(card.id);
+    const choices = { ...membersOf(card.id), [id]: member("accept", marked) };
+    pushJudged({ card, liked: marked });
+    const sent = send(
+      card,
+      card.character || media.length < 2
+        ? feedback("accept", marked)
+        : {
+            action: "members",
+            members: Object.fromEntries(media.map((m) => [m.id, choices[m.id] ?? "keep"])),
+            ...(Object.keys(reasons).length ? { reasons } : {}),
+          },
+      // One decided elsewhere has left the deck too, and may already be kept.
+    ).then((ok) => ok || isOff(card.id));
+    for (const m of media) collected.set(m.id, { card, sent });
+    return sent;
+  };
+  const keep = (id: number) => {
+    const card = shown().find((c) => mediaOf(c).some((m) => m.id === id));
+    // A verdict waits while a new version of the card is made.
+    if (card) return making(card) ? undefined : collect(card, id);
+    const was = collected.get(id);
+    return was && isOff(was.card.id) ? () => was.sent : undefined;
+  };
+  setKeeping(() => keep);
+  onCleanup(() => setKeeping());
   // Gated on a flag rather than on the cards, so a refetch never remounts the deck under the finger.
   return (
     <Deck
@@ -206,7 +241,7 @@ export function DreamDeck() {
         </Show>
       }
       hold={making(entries()[0]?.card)}
-      control={(c) => (accept = c.accept)}
+      control={(c) => ({ accept, liked } = c)}
       menus={menus}
       onShown={(m) => {
         if (m.viewedAt || sent.has(m.id)) return;

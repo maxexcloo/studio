@@ -293,7 +293,9 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
   const names = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
     .map((name) => name.trim().replace(/^Undo /, ""))
     // The main action and Use Prompt are there only where the account and the sample allow them.
-    .filter((name) => name && !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
+    .filter(
+      (name) => name && !/^(Install|Update|Show in Library|Use in Composer|Use Prompt)$/.test(name),
+    );
   expect(names).toEqual([
     "Select",
     "Open in New Tab",
