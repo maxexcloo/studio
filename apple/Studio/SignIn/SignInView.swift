@@ -209,6 +209,8 @@ struct SignInView: View {
       if options?.setUp == true {
         _ = try await StudioClient(server: server).send(
           API.postSignInSetUp(body: HttpapiCredentialsInput(password: password, username: username)))
+        // The account exists now, so trying again only signs in.
+        options?.setUp = false
       }
       try await app.signIn(to: server, with: .password(username: username, password: password))
       return

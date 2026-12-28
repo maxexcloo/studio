@@ -63,6 +63,8 @@ struct ShareView: View {
   @State private var collections: [StoreCollection] = []
   @State private var collection = ""
   @State private var sent = 0
+  /// What is in the gallery already, so trying again sends only the rest.
+  @State private var added: [ObjectIdentifier: Int] = [:]
   @State private var sending: Task<Void, Never>?
   @State private var problem: String?
 
@@ -125,30 +127,38 @@ struct ShareView: View {
     guard let client else { return }
     problem = nil
     sent = 0
-    var made: [Int] = []
     var failures: [String] = []
     for (provider, type) in shared.files {
+      if added[ObjectIdentifier(provider)] != nil {
+        sent += 1
+        continue
+      }
       do {
         let file = try await copy(provider, type)
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let answer = try await client.send(API.postMediaImport(files: [UploadFile(file)])).first
-        if let id = answer?.media?.id { made.append(id) } else { failures.append(answer?.error ?? "It couldn't be added.") }
+        if let id = answer?.media?.id { added[ObjectIdentifier(provider)] = id } else { failures.append(answer?.error ?? "It couldn't be added.") }
       } catch { failures.append(error.localizedDescription) }
       if Task.isCancelled { return }
       sent += 1
     }
     for provider in shared.links {
+      if added[ObjectIdentifier(provider)] != nil {
+        sent += 1
+        continue
+      }
       do {
         let link: URL = try await withCheckedThrowingContinuation { done in
           _ = provider.loadObject(ofClass: URL.self) { url, error in
             done.resume(with: url.map(Result.success) ?? .failure(error ?? CocoaError(.fileReadUnknown)))
           }
         }
-        made.append(try await client.send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString))).id)
+        added[ObjectIdentifier(provider)] = try await client.send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString))).id
       } catch { failures.append(error.localizedDescription) }
       if Task.isCancelled { return }
       sent += 1
     }
+    let made = (shared.files.map(\.provider) + shared.links).compactMap { added[ObjectIdentifier($0)] }
     if !collection.isEmpty, !made.isEmpty {
       do {
         _ = try await client.send(API.postGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: made)))

@@ -67,6 +67,8 @@ final class Session {
   @ObservationIgnored private var refreshing: Task<Void, Never>?
   /// A read failed for want of a connection, so what it was for is still missing.
   @ObservationIgnored private var missed = false
+  /// The reset being told only makes up for reads that failed, so a list that has what it asked for keeps its place.
+  @ObservationIgnored private(set) var rereading = false
 
   init(account: StudioAccount) {
     self.account = account
@@ -184,6 +186,14 @@ final class Session {
     }
   }
 
+  /// Waits for the account to be read, as a new one's plugins aren't known until then.
+  func known() async {
+    while me == nil, let reading = refreshing {
+      await reading.value
+      if reading == refreshing { return }
+    }
+  }
+
   // MARK: Live updates
 
   func listen(_ listener: @escaping (StudioEvent) -> Void) -> UUID {
@@ -206,7 +216,9 @@ final class Session {
       if missed {
         missed = false
         refreshAccount()
+        rereading = true
         tell(.reset)
+        rereading = false
       }
     case .lost:
       offline = true
@@ -218,6 +230,11 @@ final class Session {
       tell(event)
       let cache = account.cache
       Task { await cache.apply(event) }
+      switch event {
+      case .mediaDeleted(let gone): Task { await Spotlight.forget([gone.id]) }
+      case .galleryPurged(let gone): Task { await Spotlight.forget(gone.ids) }
+      default: break
+      }
     }
   }
 

@@ -18,11 +18,23 @@ public final class EventStream: Sendable {
   private let session: URLSession
   private let began = Date.now
   private let last = Mutex<String?>(nil)
+  /// The latest events given out, as each window reads the stream and one telling is enough for all.
+  private let given = Mutex<[String]>([])
 
   /// Make it before the first read of what it keeps up to date, as Studio counts changes from here.
   public init(client: StudioClient) {
     self.client = client
     session = client.waitingSession()
+  }
+
+  /// Whether an event is given out for the first time.
+  private func gives(_ id: String) -> Bool {
+    given.withLock { given in
+      guard !given.contains(id) else { return false }
+      given.append(id)
+      if given.count > 1000 { given.removeFirst(500) }
+      return true
+    }
   }
 
   deinit { session.finishTasksAndInvalidate() }
@@ -62,6 +74,8 @@ public final class EventStream: Sendable {
             if let id = message.id { stream.last.withLock { $0 = id } }
             continue
           }
+          // A reset has the ID of the last event before it, which may have been given out.
+          if message.event != "reset", let id = message.id, !stream.gives(id) { continue }
           handled = message.id
           // An event in a shape this app can't read is as good as one it doesn't know.
           return .event((try? StudioEvent(name: message.event, data: message.data)) ?? .unknown(message.event))

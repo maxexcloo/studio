@@ -87,7 +87,8 @@ struct Shell: View {
       .showsLiveWork()
     #endif
     .onChange(of: Inbox.shared.link, initial: true) { _, link in
-      guard let link else { return }
+      // Only the first window to see it opens it.
+      guard let link, Inbox.shared.link == link else { return }
       Inbox.shared.link = nil
       session.front(router)
       session.follow(link)

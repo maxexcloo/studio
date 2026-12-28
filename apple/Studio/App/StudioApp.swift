@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -19,8 +20,8 @@ struct StudioApp: App {
       RootView()
         .environment(app)
         .task {
-          await app.start()
           delegate.app = app
+          await app.start()
         }
     }
     #if os(macOS)
@@ -121,13 +122,24 @@ private struct RootView: View {
   @ViewBuilder private var phase: some View {
     switch app.phase {
     case .starting:
-      Color.clear
+      Color.clear.holdsLinks()
     case .signedOut(let notice):
-      SignInView(notice: notice)
+      SignInView(notice: notice).holdsLinks()
     case .signedIn(let session):
       Shell()
         .environment(session)
         .id(ObjectIdentifier(session))
     }
+  }
+}
+
+extension View {
+  /// Keeps what a widget or the system's search asked to open until the account shows.
+  fileprivate func holdsLinks() -> some View {
+    onOpenURL { Inbox.shared.link = $0 }
+      .onContinueUserActivity(CSSearchableItemActionType) { found in
+        guard let id = found.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+        Inbox.shared.link = URL(string: "studio://images/\(id)")
+      }
   }
 }
