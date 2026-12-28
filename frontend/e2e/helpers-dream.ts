@@ -99,6 +99,7 @@ export async function showCard(page: Page, api: APIRequestContext, kind: string,
   }
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
-  // The top card: the one the stack leaves interactive.
-  return page.locator("[class*='touch-none'] > :not([inert])").first();
+  // The top card: the one the stack leaves interactive. `isolate` tells the stack from the date
+  // scrubber of a gallery page kept behind it.
+  return page.locator("[class*='isolate touch-none'] > :not([inert])").first();
 }

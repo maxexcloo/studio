@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { HttpapiCollectionMediaFormInput } from "../../api/types.gen";
+import { onEvent } from "../../queries/events";
 import type { MenuItem } from "../../ui/menu";
 import { perKind, type Scope } from "./state";
 
@@ -11,7 +12,7 @@ const selections = perKind(() =>
 const modes = perKind(() => createSignal(false, { ownedWrite: true }));
 /** What Select All chose: its gallery query, the IDs it matched and the highest ID among them. */
 const everything = perKind(() =>
-  createSignal<{ query: string; ids: ReadonlySet<number>; upTo: number } | undefined>(undefined, {
+  createSignal<{ query: string; ids: Set<number>; upTo: number } | undefined>(undefined, {
     ownedWrite: true,
   }),
 );
@@ -25,7 +26,7 @@ export function setEverything(kind: Scope, query: string, ids: number[]) {
   setSelection(kind, ids);
 }
 /**
- * The selection as a bulk request takes it: its IDs, or, when Select All chose more than a request
+ * The selection as a bulk action takes it: its IDs, or, when Select All chose more than a request
  * may name, Select All's query up to its highest ID, less what was unselected since.
  */
 export function chosen(kind: Scope): HttpapiCollectionMediaFormInput {
@@ -57,6 +58,19 @@ export function toggleSelected(kind: Scope, id: number) {
   if (!next.delete(id)) next.add(id);
   setSelection(kind, next);
 }
+
+/** Takes items deleted anywhere out of every selection, so the rest can still be acted on. */
+function forget(ids: number[]) {
+  for (const kind of Object.keys(selections) as Scope[]) {
+    // From the latest write, as several deletes may land before the page updates.
+    selections[kind][1]((cur) =>
+      ids.some((id) => cur.has(id)) ? new Set([...cur].filter((id) => !ids.includes(id))) : cur,
+    );
+    for (const id of ids) everything[kind][0]()?.ids.delete(id);
+  }
+}
+onEvent("media.deleted", ({ id }) => forget([id]));
+onEvent("gallery.purged", ({ ids }) => forget(ids ?? []));
 
 /** The selection bar's actions as a menu, which right-click offers while selecting; set while the bar shows. */
 export const [selectionMenu, setSelectionMenu] = createSignal<(() => MenuItem[]) | undefined>(

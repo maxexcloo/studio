@@ -13,6 +13,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
+import { joined } from "./joined";
 import { originName } from "./origins";
 import {
   arrived,
@@ -29,7 +30,7 @@ import {
 } from "./state";
 
 const threadName = (t: { origin: string[]; ref: string }) =>
-  t.ref.startsWith("trail:") ? "Iterate" : t.origin.includes("dream") ? "Project" : "Chat";
+  t.ref.startsWith("trail:") ? "Session" : t.origin.includes("dream") ? "Project" : "Chat";
 
 /**
  * The thread the list is narrowed to. A chat's chip opens its runs, to narrow to one turn's
@@ -106,6 +107,15 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
             : v)
     );
   };
+  const chips = () =>
+    (Object.keys(TITLES) as Facet[]).flatMap((f) =>
+      joined(
+        facetChips()
+          .filter((x) => x.f === f)
+          .map((x) => ({ value: x.v, count: 0 })),
+        (v) => name(f, v.value),
+      ).map((v) => ({ f, v: v.value, ids: v.ids })),
+    );
   // Review keeps its filters in Filters alone, so only what it is narrowed to shows.
   const review = () => c().view === "review";
   const any = () => narrowedWithEntry(props.kind) || (!review() && filtered());
@@ -205,12 +215,14 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
             onRemove={() => choose(props.kind, { viewed: "" })}
           />
         </Show>
-        <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
+        <For each={chips()} keyed={(x) => `${x.f} ${x.v}`}>
           {(chip) => (
             <FilterChip
               label={name(chip().f, chip().v)}
               onRemove={() =>
-                choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
+                choose(props.kind, {
+                  [chip().f]: c()[chip().f].filter((v) => !chip().ids.includes(v)),
+                })
               }
             />
           )}

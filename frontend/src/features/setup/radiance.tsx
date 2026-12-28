@@ -5,6 +5,7 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
 import { settingsQueries } from "../../data/core";
 import { count } from "../../lib/format";
+import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";
 import { useConnectRadiance, useTestRadiance } from "../../queries/setup";
@@ -16,6 +17,7 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { TextField } from "../../ui/text-field";
 import { TextLink } from "../../ui/text-link";
+import { confirmRestart, movesTo } from "../shell/restart";
 import { Step, type StepProps } from "./step";
 
 /** Where Radiance runs, tested live before saving, starting from an auto-detected address when available. */
@@ -124,17 +126,23 @@ export function RadianceStep(props: StepProps) {
     return urlChanged || envChanged || !state()?.healthy;
   };
 
-  const submit = async (e: SubmitEvent) => {
-    e.preventDefault();
-    if (needsSave()) {
-      const savedEnv = String(envSetting()?.value ?? "");
-      const nextEnv = envName().trim();
-      await connect.mutate({
-        url: url().trim(),
-        ...(envEditable() && nextEnv !== savedEnv ? { apiKeyEnv: nextEnv || null } : {}),
-      });
-    }
+  const save = async () => {
+    const savedEnv = String(envSetting()?.value ?? "");
+    const nextEnv = envName().trim();
+    await connect.mutate({
+      url: url().trim(),
+      ...(envEditable() && nextEnv !== savedEnv ? { apiKeyEnv: nextEnv || null } : {}),
+    });
     props.next();
+  };
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    if (!needsSave()) return props.next();
+    // Its failure shows in the form.
+    const go = () => void save().catch(noop);
+    // Connecting restarts Studio, which also applies an address saved in the step before.
+    if (movesTo(settings.data)) confirmRestart(settings.data, go);
+    else go();
   };
 
   return (
@@ -149,7 +157,7 @@ export function RadianceStep(props: StepProps) {
       disabled={!url().trim()}
       onSkip={connected() || urlLocked() ? undefined : props.next}
     >
-      <form id={form} class="space-y-5" onSubmit={(e) => void submit(e).catch(() => {})}>
+      <form id={form} class="space-y-5" onSubmit={submit}>
         <div class="space-y-4">
           <TextField
             label="Radiance Address"

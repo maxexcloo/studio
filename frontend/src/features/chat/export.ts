@@ -2,6 +2,7 @@ import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { chatResults } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
+import { askedBy } from "./call";
 import { toolOutcome } from "./tools";
 
 const PAGES: Record<string, string> = { image: "images", video: "videos", audio: "audio" };
@@ -31,7 +32,16 @@ async function chatMarkdown(c: ChatConversation) {
       m.role === "tool"
         ? toolOutcome(m.content).media
         : (m.images ?? []).map((id) => ({ id, kind: "image" }));
-    const text = m.role === "tool" ? "" : (m.content ?? "").trim();
+    // A question shows under the reply's text, as the next message answers it.
+    const text =
+      m.role === "tool"
+        ? ""
+        : [
+            (m.content ?? "").trim(),
+            ...(m.tool_calls ?? []).map((c) => askedBy(c.function.name, c.function.arguments)),
+          ]
+            .filter(Boolean)
+            .join("\n\n");
     if (!text && !media.length) continue;
     const who = m.role === "user" ? "You" : name(m.stats?.model ?? c.model);
     if (who !== speaker && m.role !== "tool") out.push(`## ${who}`);

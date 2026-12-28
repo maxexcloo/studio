@@ -24,9 +24,20 @@ export function shared<T>(read: () => T): () => T {
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
+/** Whether any of `queries` has yet to answer or fail once, so a page that shows them all together waits. */
+export const awaiting = (...queries: { isPending: boolean; failureCount: number }[]) =>
+  queries.some((q) => q.isPending && !q.failureCount);
+
 /** The one failure notice, for changes sent outside a mutation too. */
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
+/** Waits for every change and reports the first that failed, so the rest still count. */
+export const settle = async <T>(changes: Promise<T>[]) => {
+  const settled = await Promise.allSettled(changes);
+  const failed = settled.find((r) => r.status === "rejected");
+  if (failed) reportError(failed.reason);
+  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+};
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
 

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
@@ -7,13 +8,16 @@ import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useTags } from "../../queries/media";
 import { useCloudModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { ShowMore } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
 import { TITLES } from "./facets";
 import { listFilter } from "./filters";
+import { joined, type Joined } from "./joined";
 import { originName } from "./origins";
 import { choices, choose, type Facet, type Kind } from "./state";
 
@@ -22,26 +26,31 @@ import { choices, choose, type Facet, type Kind } from "./state";
 const LONG = 12;
 const TOP = 8;
 
-/** Toggle chips with counts. */
+/** Toggle chips with counts, each choosing every value that reads as it does. */
 function Values(props: {
   label: string;
-  values: StoreFacetValue[];
+  values: Joined[];
+  /** One item can hold several of the values, so theirs don't add up to a count. */
+  overlap?: boolean;
   selected: string[];
   name: (v: string) => string;
   onChange: (v: string[]) => void;
 }) {
-  const toggle = (v: string) =>
+  const on = (v: Joined) => v.ids.some((id) => props.selected.includes(id));
+  const toggle = (v: Joined) =>
     props.onChange(
-      props.selected.includes(v) ? props.selected.filter((x) => x !== v) : [...props.selected, v],
+      on(v)
+        ? props.selected.filter((x) => props.name(x) !== props.name(v.value))
+        : [...props.selected, ...v.ids],
     );
   return (
     <div role="group" aria-label={props.label} class="flex flex-wrap gap-2">
       <For each={props.values} keyed={(v) => v.value}>
         {(v) => (
           <ToggleChip
-            pressed={props.selected.includes(v().value)}
-            count={v().count}
-            onChange={() => toggle(v().value)}
+            pressed={on(v())}
+            count={props.overlap && v().ids.length > 1 ? undefined : v().count}
+            onChange={() => toggle(v())}
           >
             {props.name(v().value)}
           </ToggleChip>
@@ -57,7 +66,8 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
 /**
  * A facet's values, A–Z (Size small to large), Models and LoRAs grouped by family. Long
  * ones have a search field and show the most used and the chosen until Show All. One with `more` values
- * than it was given searches them in Studio.
+ * than it was given searches them in Studio. Models Studio no longer offers fold under Earlier Models
+ * at the end, open while one is chosen or a search finds one.
  */
 export function FacetValues(props: {
   kind: Kind;
@@ -77,7 +87,6 @@ export function FacetValues(props: {
     () => listFilter(props.kind),
     () => (props.more ? settled() : ""),
   );
-  const long = () => props.values.length > LONG;
   // Studio labels a model, family or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
   const name = (v: StoreFacetValue) =>
     (v.label && v.label !== v.value && v.label) ||
@@ -88,9 +97,22 @@ export function FacetValues(props: {
         : props.facet === "origin"
           ? originName(v.value)
           : v.value);
-  const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
+  const values = createMemo(() => joined(props.values, name));
+  const labels = createMemo(() => new Map(values().map((v) => [v.value, name(v)])));
+  const long = () => values().length > LONG;
+  // Known once both lists have loaded; until then every model stays in the list.
+  const offered = createMemo(() => {
+    const local = ready(models),
+      remote = ready(cloud);
+    return props.facet === "model" && local && remote
+      ? new Set([...local, ...remote].map((m) => m.id))
+      : undefined;
+  });
+  const gone = (v: Joined) => !!offered() && !v.ids.some((id) => offered()!.has(id));
+  const now = createMemo(() => values().filter((v) => !gone(v)));
+  const [open, setOpen] = createSignal<boolean>();
   /** Values in the order they read; sizes already come small to large, families put Other and Cloud last. */
-  const ordered = (values: StoreFacetValue[]) => {
+  const ordered = (values: Joined[]) => {
     if (props.facet === "size") return values;
     if (props.facet === "family") {
       const l = labels();
@@ -103,23 +125,31 @@ export function FacetValues(props: {
   const shown = createMemo(() => {
     const needle = q().toLowerCase(),
       l = labels();
-    const used = (a: StoreFacetValue, b: StoreFacetValue) => b.count - a.count || az(l, a, b);
-    if (needle && props.more) return ordered(ready(found) ?? []);
-    if (needle)
-      return ordered(props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle)));
-    if (all() || props.values.length <= TOP) return ordered(props.values);
+    const used = (a: Joined, b: Joined) => b.count - a.count || az(l, a, b);
+    if (needle && props.more) return ordered(joined(ready(found) ?? [], name));
+    if (needle) return ordered(now().filter((v) => l.get(v.value)!.toLowerCase().includes(needle)));
+    if (all() || now().length <= TOP) return ordered(now());
     // The chosen, then the most used, picked in one pass rather than sorting every value.
     const chosen = c()[props.facet];
-    const top: StoreFacetValue[] = [];
-    for (const v of props.values) {
-      if (chosen.includes(v.value)) continue;
+    const picked = (v: Joined) => v.ids.some((id) => chosen.includes(id));
+    const top: Joined[] = [];
+    for (const v of now()) {
+      if (picked(v)) continue;
       if (top.length === TOP && used(v, top[TOP - 1]!) >= 0) continue;
       const at = top.findIndex((t) => used(v, t) < 0);
       top.splice(at < 0 ? top.length : at, 0, v);
       top.length = Math.min(top.length, TOP);
     }
-    return ordered(props.values.filter((v) => chosen.includes(v.value) || top.includes(v)));
+    return ordered(now().filter((v) => picked(v) || top.includes(v)));
   });
+  const earlier = createMemo(() => {
+    const needle = q().toLowerCase();
+    return ordered(
+      values().filter((v) => gone(v) && labels().get(v.value)!.toLowerCase().includes(needle)),
+    );
+  });
+  const unfolded = () =>
+    open() ?? earlier().some((v) => v.ids.some((id) => c()[props.facet].includes(id)));
   // A LoRA's family is its base model's.
   const loras = useLibraryItems(() => "loras");
   const familyOf = (v: string) => {
@@ -132,11 +162,11 @@ export function FacetValues(props: {
     return family && familyName(family);
   };
   const groups = createMemo(() => {
-    const values = long() ? shown() : ordered(props.values);
+    const values = long() ? shown() : ordered(now());
     if (props.facet !== "model" && props.facet !== "lora") return [{ family: "", values }];
-    const by = new Map<string, StoreFacetValue[]>();
+    const by = new Map<string, Joined[]>();
     for (const v of values) {
-      const family = familyOf(v.value) || "Other";
+      const family = v.ids.map(familyOf).find(Boolean) || "Other";
       by.set(family, [...(by.get(family) ?? []), v]);
     }
     return [...by]
@@ -154,7 +184,7 @@ export function FacetValues(props: {
           onChange={type}
         />
       </Show>
-      <Show when={q() && !shown().length && !(props.more && found.isPending)}>
+      <Show when={q() && !shown().length && !earlier().length && !(props.more && found.isPending)}>
         <Empty compact>No Matches</Empty>
       </Show>
       <For each={groups()} keyed={(g) => g.family}>
@@ -165,6 +195,7 @@ export function FacetValues(props: {
             </Show>
             <Values
               label={TITLES[props.facet]}
+              overlap={props.facet === "lora"}
               values={g().values}
               selected={c()[props.facet]}
               name={(v) => {
@@ -178,13 +209,47 @@ export function FacetValues(props: {
           </>
         )}
       </For>
-      <Show when={long() && !all() && !q() && props.values.length > TOP}>
+      <Show when={long() && !all() && !q() && now().length > TOP}>
         <ShowMore
           expanded={false}
           onToggle={() => setAll(true)}
           all={!props.more}
-          count={props.more ? undefined : props.values.length}
+          count={props.more ? undefined : now().length}
         />
+      </Show>
+      <Show when={earlier().length}>
+        <Show when={!q()} fallback={<p class="text-xs text-muted">Earlier Models</p>}>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="-ml-3"
+            tone="muted"
+            aria-expanded={unfolded() ? "true" : "false"}
+            onClick={() => setOpen(!unfolded())}
+          >
+            <Icon
+              of={ChevronDown}
+              class={[
+                "transition-transform duration-(--duration-fast) ease-(--ease-out)",
+                !unfolded() && "-rotate-90",
+              ]}
+            />
+            Earlier Models ({earlier().length})
+          </Button>
+        </Show>
+        <Show when={q() || unfolded()}>
+          <Values
+            label="Earlier Models"
+            values={earlier()}
+            selected={c()[props.facet]}
+            name={label}
+            onChange={(v) => {
+              // Letting go of the last one chosen leaves the fold as it is.
+              setOpen(true);
+              choose(props.kind, { [props.facet]: v });
+            }}
+          />
+        </Show>
       </Show>
     </div>
   );

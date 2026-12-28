@@ -13,11 +13,11 @@ test("A toggle keeps its menu open @shared", async ({ page, request }) => {
   await open(page, `/images/${id}`);
   await viewerReady(page);
   await viewerAction(page, "Animate");
-  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt First", exact: true });
+  const review = page.getByRole("menuitemcheckbox", { name: "Check Prompt First", exact: true });
   const was = await review.getAttribute("aria-checked");
   await review.click();
   await expect(review).not.toHaveAttribute("aria-checked", was!);
-  // Turned back, as Review Prompt is the account's.
+  // Turned back, as Check Prompt is the account's.
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", was!);
   await page.keyboard.press("Escape");
@@ -51,4 +51,21 @@ test("A list a click opens rings no row, and one a key opens rings its row @shar
   await expect(row).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(row).not.toHaveCSS("box-shadow", "none");
+});
+
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("A press while a menu fades out reaches what it lands on @shared", async ({ page }) => {
+    await open(page, "/images");
+    // Long enough for the press to land amid the fade every time.
+    await page.addStyleTag({
+      content: ".popover[data-closed] { animation-duration: 3s !important }",
+    });
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.locator(".popover[data-closed]")).toBeAttached();
+    await expect(page).toHaveURL(/\/images$/);
+  });
 });

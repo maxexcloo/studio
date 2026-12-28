@@ -1,4 +1,4 @@
-// The Review Prompt dialog, loaded when first opened.
+// The Check Prompt dialog, loaded when first opened.
 import { useMutation } from "@tanstack/solid-query";
 import { Plus, X } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
@@ -89,7 +89,7 @@ export default function ReviewDialog(props: {
     <Sheet
       open={props.open}
       onOpenChange={(o) => !o && props.onClose()}
-      title={prompts().length > 1 ? `Review Prompts (${prompts().length})` : "Review Prompt"}
+      title={prompts().length > 1 ? `Check Prompts (${prompts().length})` : "Check Prompt"}
       placement="right"
       tall={!desktop()}
       footer={

@@ -40,7 +40,7 @@ describe("toolLinks", () => {
     ]);
     expect(toolLinks("dream", '{"cards":[]}')).toEqual([{ label: "Open Dream", href: "/dream" }]);
     expect(toolLinks("dream", '{"proposals":[]}')).toEqual([
-      { label: "Suggestions", href: "/dream-settings/suggestions" },
+      { label: "Projects", href: "/dream-settings/projects" },
     ]);
   });
   it("opens Civitai models and inspected Reddit posts", () => {
@@ -176,13 +176,22 @@ describe("toolInfo", () => {
       '{"action":"status"}',
       JSON.stringify({
         paused: false,
-        image: { ready: 7, today: 12, limit: 30 },
-        video: { ready: 2, today: 3, limit: 10 },
+        status: "running",
+        ready: 9,
+        pending: 3,
+        counts: { image: { ready: 7, pending: 2 }, video: { ready: 2, pending: 1 } },
+        image: { used: 12, limit: 30 },
+        video: { used: 3, limit: 10 },
+        today: {
+          image: { new: 12, comparison: 0, existing: 0 },
+          video: { new: 3, comparison: 0, existing: 0 },
+        },
       }),
       resolve,
     );
     expect(dream.badge).toBe("9 Ready");
     expect(dream.lines).toContainEqual(["Images", "7 Ready · 12 of 30 Today"]);
+    expect(dream.lines).toContainEqual(["Videos", "2 Ready · 3 of 10 Today"]);
 
     const activity = toolInfo(
       "queue",

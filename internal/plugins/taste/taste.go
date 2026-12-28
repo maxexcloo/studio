@@ -94,9 +94,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
-"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`, ""), AdminSchema: plugin.Schema(`
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`, ""), AdminSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
-"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`+account, ""),
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`+account, ""),
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences unless everything; or forget one learnt pattern. Only when the user asks."},
 		},
 		Migrations: migrations,

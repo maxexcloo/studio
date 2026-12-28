@@ -14,12 +14,14 @@ import { useProjects } from "../../queries/dream-projects";
 import { useLoraTitles } from "../../queries/library";
 import { useCloudModels, useFamilyName, useModelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { FilterFacets, FilterPopup, type FilterFacet } from "../../ui/filter-popup";
+import { FilterFacets, type FilterFacet } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Menu } from "../../ui/menu";
 import { familyOrder } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { LENGTHS } from "../gallery/filters";
+import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import {
   activeFilters,
   bringBack,
@@ -30,12 +32,9 @@ import {
   letGo,
   NO_FILTERS,
   popJudged,
-  prefs,
   pushJudged,
-  randomSeed,
   revivedShown,
   reviveLater,
-  savePrefs,
   setFront,
   setMember,
   takeOff,
@@ -232,18 +231,6 @@ export function DeckFilters() {
           .filter((o) => o.label)
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (project) => savePrefs({ project }),
-      });
-    if ((f?.setAside ?? 0) > 0 || prefs.status)
-      list.push({
-        title: "Status",
-        value: prefs.status,
-        required: true,
-        scale: true,
-        options: [
-          { value: "", label: "Ready" },
-          { value: "discarded", label: "Set Aside" },
-        ],
-        onChange: (status) => savePrefs({ status: status as DeckView["status"] }),
       });
     return list;
   };

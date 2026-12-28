@@ -344,6 +344,16 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
     name: isPhone(page) ? "Discards" : "Dream",
     exact: true,
   });
+  // On desktop the toolbar shares Close's row, so no empty row sits over the tiles.
+  if (!isPhone(page)) {
+    const close = (await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox())!;
+    const more = (await sheet
+      .getByRole("button", { name: "More", exact: true })
+      .first()
+      .boundingBox())!;
+    expect(Math.abs(more.y + more.height / 2 - close.y - close.height / 2)).toBeLessThan(3);
+    expect(more.x + more.width).toBeLessThanOrEqual(close.x);
+  }
   await sheet.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveText("AllImagesVideos");
   await page.keyboard.press("Escape");
@@ -375,8 +385,16 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const bar = page.getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Dislike", exact: true })).toBeHidden();
+  // Nor does its key flip the dislike, which any request before the menu's opening would show.
+  let rated = false;
+  await page.route(`**/api/media/${results[0]}/verdict`, (route) => {
+    rated = true;
+    return route.continue();
+  });
+  await page.keyboard.press("d");
   await bar.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Dislike", exact: true })).toHaveCount(0);
+  expect(rated).toBe(false);
   await expect(page.getByRole("menuitem", { name: "Undo Dislike", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Add to Collection", exact: true })).toHaveCount(
     0,
@@ -392,6 +410,47 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   await page.getByRole("toolbar").getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0]), String(results[0])]);
   await expect(page.getByRole("toolbar").getByRole("button", { name: "Accept" })).toBeHidden();
+});
+
+test("Discards stay as the next page of them is read @shared", async ({ page, request }) => {
+  const prompt = unique("A paged reed");
+  const { results } = await generate(request, { prompt, count: 2 });
+  const discard = (id: number) => ({
+    choice: "pass",
+    decidedAt: 1,
+    hidden: false,
+    key: `past-${id}`,
+    kind: "image",
+    mediaId: id,
+    prompt,
+    reason: "similar",
+  });
+  // The second page waits for the first one's tile, then its item is held.
+  let more!: () => void, answer!: () => void;
+  const wanted = new Promise<void>((resolve) => (more = resolve));
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/plugins/dream/past?*", async (route) => {
+    const next = new URL(route.request().url()).searchParams.has("cursor");
+    if (next) await wanted;
+    await route.fulfill({
+      json: { nextCursor: next ? "" : "2", results: [discard(results[next ? 1 : 0]!)] },
+    });
+  });
+  await page.route(/\/api\/media\?id=\d+&id=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/dream-settings/discards");
+  const tile = (id: number) => page.getByRole("dialog").locator(`a[data-id="${id}"]`);
+  await expect(tile(results[0]!)).toBeVisible();
+  await tile(results[0]!).evaluate((el) => el.setAttribute("data-kept", ""));
+  const reading = page.waitForRequest(/\/api\/media\?id=\d+&id=/);
+  more();
+  await reading;
+  await expect(page.locator("a[data-kept]")).toBeVisible();
+  answer();
+  await expect(tile(results[1]!)).toBeVisible();
+  await expect(page.locator("a[data-kept]")).toBeVisible();
 });
 
 test("A failed suggestions request stays in the card's Animate menu", async ({ page, request }) => {

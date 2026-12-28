@@ -2,25 +2,34 @@ import { Ellipsis } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import { ActionButton, BarDivider } from "../../ui/action-bar";
+import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { BarAction } from "./bar-action";
-import { dislikeRows, firstPart, likeRows, moreRows, type Offer } from "./offer";
+import { disliked, dislikeRows, firstPart, hideItem, moreRows, type Offer } from "./offer";
 
-/** Like, filled once liked, opening what it can keep something in. */
-export const LikeMenu = (props: { liked: boolean; items: () => MenuItem[] }) => (
-  <Menu
-    label="Like"
-    placement="top-end"
-    items={() => props.items()}
-    trigger={(p) => (
-      <ActionButton {...p} label="Like" on={props.liked} mark>
-        <Show when={props.liked} fallback={<Icon of={LIKE} />}>
-          <Icon of={LIKE} class="pop fill-star text-star" />
-        </Show>
-      </ActionButton>
-    )}
-  />
+/** Like, filled once liked; another press takes it back. */
+export const LikeButton = (props: { on: boolean; onClick: () => void }) => (
+  <ActionButton
+    label={props.on ? "Undo Like" : "Like"}
+    on={props.on}
+    mark
+    onClick={() => props.onClick()}
+  >
+    <Icon of={LIKE} class={props.on ? "pop fill-star text-star" : undefined} />
+  </ActionButton>
+);
+
+/** Dislike, filled once hidden; another press shows it again. */
+export const DislikeButton = (props: { on: boolean; onClick: () => void }) => (
+  <ActionButton
+    label={props.on ? "Undo Dislike" : "Dislike"}
+    on={props.on}
+    mark
+    onClick={() => props.onClick()}
+  >
+    <Icon of={DISLIKE} class={props.on ? "pop fill-danger text-danger" : undefined} />
+  </ActionButton>
 );
 
 /** ⋯, holding what the bar has no button for. */
@@ -54,17 +63,10 @@ export function OfferBar(props: { offer: Offer; compact: boolean }) {
         </For>
         <BarDivider />
       </Show>
-      <LikeMenu liked={props.offer.liked} items={() => likeRows(props.offer)} />
-      <Menu
-        label="Dislike"
-        placement="top-end"
-        items={() => dislikeRows(props.offer)}
-        trigger={(p) => (
-          <ActionButton {...p} label="Dislike">
-            <Icon of={DISLIKE} />
-          </ActionButton>
-        )}
-      />
+      <LikeButton on={props.offer.liked} onClick={() => props.offer.like()} />
+      <ContextMenu class="contents" items={() => dislikeRows(props.offer)}>
+        <DislikeButton on={disliked(props.offer)} onClick={() => hideItem(props.offer)} />
+      </ContextMenu>
       <BarDivider />
       <MoreMenu items={() => moreRows(props.offer)} />
     </>

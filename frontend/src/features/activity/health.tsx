@@ -36,17 +36,22 @@ const ordered = (services: Service[] = []) =>
 /** The services Studio runs, in order. */
 export const running = (services: Service[] = []) =>
   ordered(services).filter((s) => s.state !== "disabled");
-const Dot = (props: { service: Service }) => (
+// An administrator's hold stops generations; Text goes on answering, and a fault still shows.
+const isPaused = (s: Service, held?: boolean) =>
+  s.paused || (!!held && s.id !== "text" && (s.state === "ready" || s.state === "configured"));
+const Dot = (props: { service: Service; held?: boolean }) => (
   <span
     class={[
       "size-1.5 shrink-0 rounded-full",
-      props.service.paused ? "bg-warning" : (STATE[props.service.state]?.dot ?? "bg-muted"),
+      isPaused(props.service, props.held)
+        ? "bg-warning"
+        : (STATE[props.service.state]?.dot ?? "bg-muted"),
     ]}
   />
 );
-const stateLabel = (s: Service) => {
+const stateLabel = (s: Service, held?: boolean) => {
   const serving = s.state === "ready" || s.state === "configured";
-  return s.paused
+  return isPaused(s, held)
     ? "Paused"
     : // Work waiting its turn is work in hand, though nothing of this account's runs yet.
       serving && (s.running || s.queued)
@@ -140,16 +145,17 @@ export function Notices(props: { close: () => void }) {
  */
 export function Health(props: { close: () => void }) {
   const services = useServices(),
+    state = useQueueState(),
     me = useMe(),
     navigate = useNavigate();
+  const held = () => !!state.data?.held;
   const active = () => running(services.data ?? undefined);
   const overall = () => {
     const list = active();
-    if (!list.length) return { label: "Ready", dot: "bg-success" };
     const bad = list.some((s) => s.state === "failed" || s.state === "offline");
     const busy = list.some((s) => s.running > 0 || s.queued > 0);
     const loading = list.some((s) => s.loading > 0);
-    const paused = list.every((s) => s.paused);
+    const paused = held() || (list.length > 0 && list.every((s) => s.paused));
     if (bad) return { label: "Unavailable", dot: "bg-danger" };
     if (paused) return { label: "Paused", dot: "bg-warning" };
     if (busy) return { label: "Busy", dot: "bg-success" };
@@ -163,15 +169,15 @@ export function Health(props: { close: () => void }) {
           class="flex min-w-0 items-center gap-1.5 tabular-nums"
           title={`${s().running} running · ${s().queued} waiting · ${s().resident} of ${s().models} models loaded`}
         >
-          <Dot service={s()} />
+          <Dot service={s()} held={held()} />
           <span class="truncate">
             <span class="text-foreground">{KINDS[s().id] ?? s().id}</span>
-            {[stateLabel(s()), s().queued && `${s().queued} Waiting`]
+            {[stateLabel(s(), held()), s().queued && `${s().queued} Waiting`]
               .filter((part) => part && part !== "Idle")
               .map((part) => ` · ${part}`)
               .join("")}
           </span>
-          <Show when={stateLabel(s()) === "Idle"}>
+          <Show when={stateLabel(s(), held()) === "Idle"}>
             <span class="sr-only">Idle</span>
           </Show>
         </span>

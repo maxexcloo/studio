@@ -1,7 +1,7 @@
 import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { ActionBar, ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import type { Fling } from "../../ui/deck-release";

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,6 +49,14 @@ func chain(hooks []Prepare) Prepare {
 }
 
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		return job, err
+	}
+	// Before the rewrite, which would send it to a text model, and after it, as it may add to it.
+	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
+		return job, err
+	}
 	if q.expandHook == nil {
 		return job, nil
 	}
@@ -55,12 +64,17 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err != nil {
 		return job, err
 	}
-	params := map[string]json.RawMessage{}
-	if err := json.Unmarshal(job.Request, &params); err != nil {
+	if err := q.splitClip(ctx, job, params); err != nil {
 		return job, err
 	}
 	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
+	}
+	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
+		return job, err
+	}
+	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
+		return job, Permanent{errUnwrittenParts}
 	}
 	job.Request, err = json.Marshal(params)
 	return job, err
@@ -79,17 +93,32 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 
 // admit prepares the jobs, then checks and saves them in one transaction.
 func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
-	if err := q.ctx.Err(); err != nil {
+	refs, err := q.save(ctx, a, jobs, link)
+	if err != nil {
 		return err
+	}
+	q.likeAnimated(ctx, a, jobs, refs)
+	return nil
+}
+
+// save admits the jobs and starts them, returning the references each was asked with.
+func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) (refs [][]store.Reference, err error) {
+	if err := q.ctx.Err(); err != nil {
+		return nil, err
 	}
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchImages := batchImageCount(jobs)
+	batchImages, refused := requestImages(ctx, jobs)
+	defer func() {
+		if err != nil {
+			refused()
+		}
+	}()
 	for i, job := range jobs {
 		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		jobs[i] = prepared
 	}
@@ -97,9 +126,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	defer q.creating.Unlock()
 	saved, err := q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	refs := make([][]store.Reference, len(jobs))
+	refs = make([][]store.Reference, len(jobs))
 	for i, job := range jobs {
 		refs[i] = job.References
 	}
@@ -119,15 +148,13 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		}
 		q.publishPrompt(ctx, job)
 	}
-	q.likeAnimated(ctx, saved, refs)
-	return nil
+	return refs, nil
 }
 
 // likeAnimated stars the source image when a user animates it, unless it is already liked.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
-func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]store.Reference) {
-	type key struct{ account, media int64 }
-	seen := map[key]bool{}
+func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]store.Reference) {
+	seen := map[int64]bool{}
 	star := "star"
 	for i, job := range jobs {
 		if job.Kind != "video" || job.Origin == "dream" {
@@ -143,18 +170,15 @@ func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]sto
 			}
 		}
 		for _, id := range ids {
-			k := key{job.AccountID, id}
-			if seen[k] {
+			if seen[id] {
 				continue
 			}
-			seen[k] = true
-			item, err := q.db.Media(ctx, job.AccountID, id)
+			seen[id] = true
+			item, err := q.db.Media(ctx, a.ID, id)
 			if err != nil || item.Kind != "image" || item.Verdict == "star" {
 				continue
 			}
-			if updated, err := q.db.Verdict(ctx, job.AccountID, id, &star); err == nil {
-				store.MediaVerdict.Publish(q.hub.Publish, job.AccountID, updated)
-			}
+			_, _, _ = q.Rate(ctx, a, id, &star)
 		}
 	}
 }
@@ -287,7 +311,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
 		}
-		if err := q.applyDraftSize(ctx, a, job, params, batchImages); err != nil {
+		if err := q.applyDraftSize(ctx, a, &job, params, batchImages); err != nil {
 			return job, err
 		}
 		if err := q.fitSize(ctx, job, params); err != nil {
@@ -316,6 +340,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
 		}
 	}
+	if err := q.checkWords(ctx, a.ID, job, params); err != nil {
+		return job, err
+	}
 	body, err := json.Marshal(params)
 	if err != nil {
 		return job, err
@@ -325,6 +352,39 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		job.Action = "upscale"
 	}
 	return job, nil
+}
+
+// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
+// long clip's prompt for each part, an audio job's instructions (a song's style or how a voice
+// sounds), the prompt and caption of what it is made straight from, and the message that asked for it.
+func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	var prompt, instructions string
+	_ = json.Unmarshal(params["prompt"], &prompt)
+	_ = json.Unmarshal(params["instructions"], &instructions)
+	asked, _ := ctx.Value(askedKey{}).([]string)
+	texts := append([]string{prompt, instructions}, asked...)
+	for _, part := range ClipParts(params) {
+		texts = append(texts, part.Prompt)
+	}
+	var sources []int64
+	// A picture made again or varied from its words alone isn't made from its parent.
+	if job.ParentID != nil && (job.Kind == "upscale" || job.Action == "animate" || job.Action == "edit" || job.Action == "extend") {
+		sources = append(sources, *job.ParentID)
+	}
+	for _, ref := range job.References {
+		sources = append(sources, ref.ID)
+	}
+	items, err := q.db.MediaByID(ctx, account, sources)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		texts = append(texts, item.Prompt, item.Caption)
+	}
+	if safety.Refused(texts...) {
+		return FieldError{"request.prompt", safety.ErrRefused}
+	}
+	return nil
 }
 
 func hasAdapter(raw json.RawMessage) bool {
@@ -345,6 +405,14 @@ type FieldError struct {
 
 func (e FieldError) Error() string { return e.Err.Error() }
 func (e FieldError) Unwrap() error { return e.Err }
+
+type batchKey struct{}
+
+// WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
+// holds for later, so that they draft alike.
+func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
+	return context.WithValue(ctx, batchKey{}, jobs)
+}
 
 type originKey struct{}
 
@@ -369,4 +437,12 @@ func From(ctx context.Context) store.Origin {
 func Run(ctx context.Context) string {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)
 	return from.run
+}
+
+type askedKey struct{}
+
+// WithAsked gives the jobs queued under ctx the words they were asked for with, such as the chat
+// message, which checkWords reads beside their prompts.
+func WithAsked(ctx context.Context, words ...string) context.Context {
+	return context.WithValue(ctx, askedKey{}, words)
 }

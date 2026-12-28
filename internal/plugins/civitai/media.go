@@ -268,7 +268,10 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		return store.Media{}, plugin.Refuse(refused.Status, refused.Message)
 	}
-	return saved, err
+	if err != nil {
+		return saved, err
+	}
+	return plugin.BringLike(ctx, s.Services, a.ID, saved, "SELECT 1 FROM civitai_bookmarks WHERE account_id=? AND kind='media' AND id=?", a.ID, record.ID)
 }
 
 // levelBits reads Civitai's rating level, a bit or an older name, as rating level bits.

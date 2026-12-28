@@ -33,6 +33,7 @@ type Admin struct {
 	Connections      Call[None, any]
 	ConnectionHealth Call[None, any]
 	AccountWork      Call[AccountID, any]
+	DeleteAccount    Call[AccountID, any]
 	Status           Call[None, any]
 	Stats            Call[StatsQuery, any]
 

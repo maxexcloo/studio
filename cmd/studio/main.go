@@ -37,6 +37,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -174,6 +175,11 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
+	words, err := safety.Read(cfg.Safety.WordsFile)
+	if err != nil {
+		return err
+	}
+	safety.Use(words)
 	hub := events.New()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
@@ -239,6 +245,17 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	for task, hours := range map[radiance.Task]string{radiance.Captions: pace.CaptionsWindow, radiance.DreamReviews: pace.DreamReviewsWindow, radiance.Embeddings: pace.EmbeddingsWindow} {
+		if hours == "" {
+			continue
+		}
+		from, to, err := config.Hours("background."+string(task)+"-window", hours)
+		if err != nil {
+			return err
+		}
+		background.SetHours(task, radiance.Window{From: from, To: to, Location: pace.Location})
+	}
+	background.Between = jobs.BetweenDream
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	jobs.SetOnAttend(background.Touch)
 	for _, event := range []string{"job.done", "job.failed", "job.cancelled"} {
@@ -259,9 +276,6 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
-	if described != nil {
-		described.Between = jobs.BetweenDream
-	}
 	services.Gallery = described
 	textURL, textKey := cfg.Radiance.URL, cfg.Radiance.APIKey
 	if cfg.Radiance.TextURL != "" {
@@ -285,9 +299,11 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			ExecutablePath: exePath,
 			Version:        version,
 			Mode:           cfg.Updates.Mode,
-			IsIdle:         func() bool { return len(jobs.Running()) == 0 && background.IdleFor(idleFor) },
-			OnChange:       func(s updater.Status) { api.PublishUpdate(ctx, s) },
-			OnRestart:      onUpdateRestart,
+			IsIdle: func() bool {
+				return len(jobs.Running()) == 0 && background.IdleFor(idleFor) && !services.Agent.Stops(ctx)
+			},
+			OnChange:  func(s updater.Status) { api.PublishUpdate(ctx, s) },
+			OnRestart: onUpdateRestart,
 		})
 		api.Updater = upd
 	}
@@ -304,6 +320,9 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
+	if dream := enabled["dream"].Dream; dream != nil && described != nil {
+		described.Unreviewed = dream.Unreviewed
+	}
 	gateway := enabled["cloud"].Cloud
 	if err := assistantCloud(cfg, gateway); err != nil {
 		return err
@@ -347,6 +366,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
+	tasks.Go("erase deleted accounts", func() { api.EraseDeleted(ctx) })
 	if days := cfg.Gallery.ArchiveUnratedDays; days > 0 {
 		tasks.Go("archive unrated", func() { files.ArchiveUnrated(ctx, days) })
 	}

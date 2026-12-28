@@ -4,7 +4,8 @@ import { count as counted, timeLabel } from "../../lib/format";
 import { useDreamCount, useDreamState } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { activeFilters, prefs, savePrefs } from "./state";
+import { prefs, savePrefs } from "./deck-prefs";
+import { activeFilters } from "./state";
 
 /** Ready cards Studio counts among those the deck shows for its kind. */
 export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>

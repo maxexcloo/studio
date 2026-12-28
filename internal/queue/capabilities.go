@@ -97,8 +97,8 @@ type Capabilities struct {
 	VoiceLibrary         bool     `json:"voiceLibrary,omitempty"`
 }
 
-// VideoLength is a video model's clips: MinFrames to MaxFrames frames in one window (and up to
-// MaxLongFrames via rolling-window continuation) in steps of FrameStep, played at FPS. Radiance
+// VideoLength is a video model's clips: MinFrames to MaxFrames frames in one go (and up to
+// MaxLongFrames in parts, each starting from the last frame of the one before) in steps of FrameStep, played at FPS. Radiance
 // rounds a requested length up to the next clip it makes.
 type VideoLength struct {
 	MinFrames     int     `json:"minFrames"`
@@ -108,13 +108,33 @@ type VideoLength struct {
 	FPS           float64 `json:"fps"`
 }
 
+// WithoutParts leaves out the lengths a model only reaches in parts, for an account whose prompts
+// Studio can't write.
+func (c Capabilities) WithoutParts() Capabilities {
+	if c.Length != nil {
+		length := *c.Length
+		length.MaxLongFrames = 0
+		c.Length = &length
+	}
+	return c
+}
+
+// madeFrames rounds a clip's frames up to the next length the model makes.
+func (l VideoLength) madeFrames(frames int) int {
+	frames = max(frames, l.MinFrames)
+	if over := (frames - l.MinFrames) % l.FrameStep; over > 0 {
+		frames += l.FrameStep - over
+	}
+	return frames
+}
+
 func videoLength(m radiance.Model) *VideoLength {
 	c := m.Capabilities
 	if c.VideoMaxFrames <= 0 || c.VideoFrameStep <= 0 || c.VideoFPSNum <= 0 || c.VideoFPSDen <= 0 {
 		return nil
 	}
 	longFrames := 0
-	if c.VideoMaxLongFrames > c.VideoMaxFrames {
+	if inputs := videoInputsOf(m); c.VideoMaxLongFrames > c.VideoMaxFrames && (inputs.keyframes || !inputs.noPicture) {
 		longFrames = c.VideoMaxLongFrames
 	}
 	return &VideoLength{MinFrames: c.VideoMinFrames, MaxFrames: c.VideoMaxFrames, MaxLongFrames: longFrames, FrameStep: c.VideoFrameStep,

@@ -16,24 +16,24 @@ import {
   useRestoreStyle,
   useSaveItem,
 } from "../../queries/library";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
-import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { type FilterFacet, FilterFacets } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ItemButtons } from "../../ui/menu";
 import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { type Stat, Stats } from "../../ui/stat-table";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
 import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, savedFacts } from "./parts";
+import { dataOf } from "./parts";
 import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "./review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
@@ -100,7 +100,7 @@ export function Templates() {
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
           (!uncensored() || !!e.uncensored === (uncensored() === "yes")) &&
-          (!isAdmin(me) || reviewMatches(e, reviewed())),
+          reviewMatches(e, reviewed()),
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
@@ -120,12 +120,12 @@ export function Templates() {
       .filter((g) => g.rows.length),
   );
   const revealed = useRevealed(groups, (g) => g.rows);
-  /** Its menus, only where the heading doesn't say, then its version. */
-  const facts = (e: LibraryEntry, heading: string): Stat[] => {
+  /** Its menus, only where the heading doesn't say. */
+  const narrower = (e: LibraryEntry, heading: string) => {
     const used = MENUS.filter((m) => usedIn(e).includes(m.value))
       .map((m) => m.label)
       .join(" & ");
-    return [["Used In", used === heading ? undefined : used], ...savedFacts(e)];
+    return used !== heading && used;
   };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {
@@ -168,7 +168,7 @@ export function Templates() {
     ];
     const hasMod = all.some((e) => dataOf(e).modifier);
     const hasPlain = all.some((e) => !dataOf(e).modifier);
-    const rv = isAdmin(me) ? reviewFacet(all, reviewed(), setReviewed) : undefined;
+    const rv = reviewFacet(all, reviewed(), setReviewed);
     const statusOptions = STATUSES.filter(
       (s) => status() === s.value || all.some((e) => enabled(e) === (s.value === "enabled")),
     );
@@ -216,30 +216,24 @@ export function Templates() {
           </Show>
         }
         count={shown().length ? count(shown().length, "Template") : undefined}
-        imports={<ItemButtons items={importRecord()} />}
-        select={
-          <Show when={isAdmin(me)}>
-            <SelectButton selection={selection} disabled={!shown().length} />
-          </Show>
-        }
+        imports={<ItemButtons items={[importRecord]} />}
+        select={<SelectButton selection={selection} disabled={!shown().length} />}
         primary={
-          <Show when={isAdmin(me)}>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                openEditor({
-                  entry: {
-                    ...blank("styles"),
-                    data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
-                  },
-                  isNew: true,
-                })
-              }
-            >
-              <Icon of={Plus} />
-              New Template
-            </Button>
-          </Show>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              openEditor({
+                entry: {
+                  ...blank("styles"),
+                  data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
+                },
+                isNew: true,
+              })
+            }
+          >
+            <Icon of={Plus} />
+            New Template
+          </Button>
         }
         sort={
           <SortMenu
@@ -286,28 +280,26 @@ export function Templates() {
                     name={e().name}
                     flags={[
                       !enabled(e()) && "Disabled",
+                      narrower(e(), g().title),
                       dataOf(e()).modifier &&
                         (dataOf(e()).kind === "improve" ? "Add-On" : "Modifier"),
                       e().uncensored &&
                         e().name.trim().toLowerCase() !== "uncensored" &&
                         "Uncensored",
-                      isAdmin(me) && reviewMark(e()),
+                      reviewMark(e()),
                     ]}
                     meta={recordLine(e().description, firstLine(dataOf(e()).instruction))}
-                    facts={<Stats layout="row" stats={facts(e(), g().title)} />}
                     trailing={
-                      <Show when={isAdmin(me)}>
-                        <Switch
-                          label={`Enable ${e().name}`}
-                          checked={enabled(e())}
-                          onChange={(on) => toggle(e(), on)}
-                        />
-                      </Show>
+                      <Switch
+                        label={`Enable ${e().name}`}
+                        checked={enabled(e())}
+                        onChange={(on) => toggle(e(), on)}
+                      />
                     }
                     menu={menu(
                       e(),
                       [],
-                      e().customised && isAdmin(me)
+                      e().customised
                         ? [
                             {
                               label: "Restore Built-In Wording",

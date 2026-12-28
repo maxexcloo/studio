@@ -2,7 +2,8 @@ import { X } from "lucide";
 import { createSignal, Loading } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
 import { useItem, useUpscales } from "../../queries/media";

@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";

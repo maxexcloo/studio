@@ -13,8 +13,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -209,7 +211,9 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if ref.ID != item.ID {
 		t.Fatal("reference changed the media identity")
 	}
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/reference-assets/%d/file", ref.ID), "", nil, 200).Body.Close()
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{item.ID}) {
+		t.Fatalf("saved references are %v", saved)
+	}
 	res = apitest.Request(t, f, "GET", fmt.Sprintf("/api/gallery/export?ids=%d", item.ID), "", nil, 200)
 	raw, err := io.ReadAll(res.Body)
 	res.Body.Close()
@@ -382,6 +386,17 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	if got := members(); len(got) != 2 {
 		t.Fatalf("foreign media joined the collection: %v", got)
 	}
+	holding := func(ids ...int64) []string {
+		query := url.Values{}
+		for _, id := range ids {
+			query.Add("id", strconv.FormatInt(id, 10))
+		}
+		return apitest.ReadJSON[[]string](t, apitest.Request(t, f, "GET", "/api/gallery/collections/holding?"+query.Encode(), "", nil, 200))
+	}
+	if both, all := holding(items[0], items[1]), holding(items[0], items[1], items[2]); !slices.Equal(both, []string{c.ID}) || len(all) != 0 {
+		t.Fatalf("collections holding two of three = %v, all three = %v", both, all)
+	}
+	apitest.Request(t, f, "GET", "/api/gallery/collections/holding?id=x", "", nil, 400).Body.Close()
 	if got := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "DELETE", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200)); got.Count != 1 {
 		t.Fatalf("remove left the member: %+v", got)
 	}
@@ -508,8 +523,7 @@ func TestReferenceUploadAnswersPerFile(t *testing.T) {
 	if uploaded[2].Media.Kind != "audio" {
 		t.Fatalf("the sound was kept as %q", uploaded[2].Media.Kind)
 	}
-	saved := apitest.IDs(t, f, "/api/reference-assets")
-	if len(saved) != 1 || saved[0] != uploaded[0].Media.ID {
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{uploaded[0].Media.ID}) {
 		t.Fatalf("saved references are %v", saved)
 	}
 }

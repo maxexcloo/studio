@@ -4,8 +4,8 @@ import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js"
 
 import { departs, returnsWith } from "../../lib/back";
 import { attached } from "../../lib/ref";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { desktop, inApp } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -16,6 +16,7 @@ import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
+import { NewProjectForm } from "../browse/new-project";
 import { openLink, setBrowsing } from "../browse/open";
 import { CharacterWizard } from "../characters/open";
 import { highlightOnReveal } from "../gallery/reveal";
@@ -61,36 +62,39 @@ const linkedOver: string | undefined = history.state?.under;
 export function App(props: { children: JSX.Element }) {
   return (
     <Errored
-      fallback={(error, reset) =>
-        newBuild(error(), { class: "h-dvh justify-center" }) ?? (
-          <Empty
-            class="h-dvh justify-center"
-            action={
-              <div class="flex flex-wrap justify-center gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    refetchFailed();
-                    reset();
-                  }}
-                >
-                  Try Again
-                </Button>
-                <CopyButton
-                  label="Copy Details"
-                  variant="secondary"
-                  size="md"
-                  text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
-                >
-                  Copy Details
-                </CopyButton>
-              </div>
-            }
-          >
-            {(error() as Error | undefined)?.message || "Something went wrong."}
-          </Empty>
-        )
-      }
+      fallback={(error, reset) => {
+        const again = () => {
+          refetchFailed();
+          reset();
+        };
+        // Back online, it tries again by itself.
+        window.addEventListener("online", again, { once: true });
+        onCleanup(() => window.removeEventListener("online", again));
+        return (
+          newBuild(error(), { class: "h-dvh justify-center" }) ?? (
+            <Empty
+              class="h-dvh justify-center"
+              action={
+                <div class="flex flex-wrap justify-center gap-2">
+                  <Button variant="secondary" onClick={again}>
+                    Try Again
+                  </Button>
+                  <CopyButton
+                    label="Copy Details"
+                    variant="secondary"
+                    size="md"
+                    text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
+                  >
+                    Copy Details
+                  </CopyButton>
+                </div>
+              }
+            >
+              {(error() as Error | undefined)?.message || "Something went wrong."}
+            </Empty>
+          )
+        );
+      }}
     >
       <Content>{props.children}</Content>
     </Errored>
@@ -218,13 +222,13 @@ function Shell(props: { children: JSX.Element }) {
   navigator.serviceWorker?.addEventListener("message", tapped);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", tapped));
   useShortcuts("Studio", () => [
-    { ...SHORTCUTS.Studio.help, run: openShortcuts },
+    { ...STUDIO_KEYS.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),
       label: TABS[p].label,
       run: () => navigate(`/${p}`, { scroll: false }),
     })),
-    { ...SHORTCUTS.Studio.composer, run: () => navigate("/create") },
+    { ...STUDIO_KEYS.composer, run: () => navigate("/create") },
   ]);
   return (
     <>
@@ -232,13 +236,17 @@ function Shell(props: { children: JSX.Element }) {
         data-shell
         class="fixed inset-x-(--content-inset) top-(--vvtop) flex h-(--visual-viewport-height) flex-col bg-background pt-[env(safe-area-inset-top)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-1 before:h-1 before:bg-background"
       >
-        <TopBar />
-        <Show when={!desktop()}>
-          <UpdateBanner />
+        <Show when={!inApp}>
+          <TopBar />
+          <Show when={!desktop()}>
+            <UpdateBanner />
+          </Show>
         </Show>
         <div class="relative flex min-h-0 flex-1 flex-col">
-          <PageStack />
-          <Show when={awayNotice()}>
+          <Show when={!inApp}>
+            <PageStack />
+          </Show>
+          <Show when={!inApp && awayNotice()}>
             {(n) => (
               <NewPill
                 ref={attached((el: HTMLElement) => {
@@ -253,9 +261,11 @@ function Shell(props: { children: JSX.Element }) {
               />
             )}
           </Show>
-          <Loading fallback={null}>
-            <Dock />
-          </Loading>
+          <Show when={!inApp}>
+            <Loading fallback={null}>
+              <Dock />
+            </Loading>
+          </Show>
         </div>
         <Loading>{props.children}</Loading>
       </div>
@@ -265,6 +275,7 @@ function Shell(props: { children: JSX.Element }) {
         </Show>
       </Toaster>
       <ReportDialog />
+      <NewProjectForm />
       <CharacterWizard />
       <Loading fallback={null}>
         <Dialogs />

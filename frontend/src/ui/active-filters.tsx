@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { RemoveButton } from "./chips";
-import type { FilterFacet } from "./filter-popup";
+import type { FilterFacet } from "./filter-facets";
 import { Menu, type MenuItem } from "./menu";
+import { RemoveButton } from "./remove-button";
 
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
 export function FilterChip(props: { label: string; onRemove: () => void; menu?: MenuItem[] }) {

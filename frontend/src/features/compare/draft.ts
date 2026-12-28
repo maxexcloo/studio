@@ -1,6 +1,7 @@
 import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
 import { variantCount } from "../composer/compare";
-import { type Compare, switchKind, updateDraft } from "../composer/draft";
+import { type Compare, composeDraft, settled } from "../composer/draft";
+import { aspectOf } from "../composer/profile";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];
 const field = (name: "prompt" | "seed" | "size") => (v: Variant) => v.settings?.[name];
@@ -55,7 +56,10 @@ function axisOf(variants: Variant[]): Compare {
   return { axis: "seed", values: distinct(variants.map(field("seed"))) };
 }
 
-/** Compare in Composer: the first variant's prompt, model and settings, comparing what the variants vary. A video comparison stages its first variant alone. */
+/**
+ * Compare in Composer: a draft with the first variant's prompt, model, references and settings,
+ * comparing what the variants vary. A video comparison stages its first variant alone.
+ */
 export function comparisonDraft(input: CompareRunInput) {
   // A variant leaves out the prompt it shares with the comparison.
   const variants = (input.variants ?? []).map((v) => ({
@@ -66,19 +70,32 @@ export function comparisonDraft(input: CompareRunInput) {
   const kind = first?.kind.endsWith("video") ? "video" : "image";
   const s: StoreJobInput = first?.settings ?? {};
   const axis = kind === "image" && variants.length > 1 ? axisOf(variants) : null;
-  switchKind(kind);
-  updateDraft({
+  // Every LoRA compared joins the stack, which holds its trigger words.
+  const loras = (axis?.axis === "lora" ? variants : [first]).flatMap(
+    (v) => v?.settings.loras ?? [],
+  );
+  const [w = 0, h = 0] = (s.size ?? "").split("x").map(Number);
+  const shape = s.aspect || (w && h && aspectOf(w, h));
+  composeDraft(kind, {
+    ...settled(kind, {
+      ...s,
+      loras: loras.filter((l, i) => loras.findIndex((x) => x.name === l.name) === i),
+    }),
     prompt: axis?.axis === "prompt" ? input.prompt : (s.prompt ?? input.prompt),
     model: first?.model ?? "",
-    negative: s.negative ?? "",
-    size: s.size ?? "",
+    ...(shape && { aspect: shape }),
     seed:
       s.seed !== undefined && axis?.axis !== "seed" && axis?.axis !== "matrix"
         ? String(s.seed)
         : "",
-    steps: s.steps,
-    guidance: s.guidance,
-    sampler: s.sampler,
+    transparent: s.background === "transparent",
+    speed: s.speed,
+    mask: s.mask ?? "",
+    upscale: !!s.upscaleAfter,
+    upscaleModel: s.upscaleModel,
+    upscaleSize: s.upscaleSize,
+    enhance: s.enhance,
+    enhanceAddOns: s.enhanceAddOns ?? undefined,
     compare: axis && variantCount(axis) > 1 ? axis : null,
   });
 }

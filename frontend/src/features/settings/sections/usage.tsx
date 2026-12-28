@@ -1,4 +1,4 @@
-import { ChartColumn, RefreshCw } from "lucide";
+import { ChartColumn } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { persisted } from "../../../lib/persisted";
@@ -6,11 +6,10 @@ import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useUsage } from "../../../queries/admin";
 import { KINDS } from "../../../queries/models";
 import { useDeployment } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
-import { type FilterFacet, FilterFacets, FilterPopup } from "../../../ui/filter-popup";
+import { Empty, LoadingState } from "../../../ui/empty";
+import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
+import { FilterPopup } from "../../../ui/filter-popup";
 import { Group } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { ShowMenu } from "../../../ui/show-menu";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
@@ -198,63 +197,63 @@ export default function Usage() {
             fallback="results"
           />
         }
-        tools={
-          <Button variant="ghost" label="Refresh" onClick={() => void usage.refetch()}>
-            <Icon of={RefreshCw} />
-          </Button>
-        }
       />
-      <Show
-        when={usage.isPending || rows().length}
-        fallback={
-          owner() || kind() ? (
-            <Empty>No Matches</Empty>
-          ) : (
-            <Empty icon={ChartColumn} hint={`What everyone makes over ${days()} days shows here.`}>
-              No Usage Yet
-            </Empty>
-          )
-        }
-      >
-        <Group collapsible title="By Model" note={rows().length || undefined}>
-          <StatTable
-            nameLabel="Model"
-            sorted={COLUMNS[sorting.by]}
-            ascending={(sorting.by === "name") !== sorting.descending}
-            sortKey={`${sorting.by}:${sorting.descending}`}
-            rows={rows().map((r) => ({
-              key: `${r.kind}\n${r.model}`,
-              name: r.name,
-              flag: KINDS[r.kind] ?? r.kind,
-              stats: [
-                ["Results", number(r.outputs), r.outputs || undefined],
-                [
-                  "Liked",
-                  r.starred ? String(Math.round((r.starred / r.marked) * 100)) : undefined,
-                  r.starred ? r.starred / r.marked : undefined,
-                  "%",
-                ],
-                ["Failed", number(r.failed), r.failed || undefined],
-                ["GPU Time", amount(r.ms / unit().ms), r.ms || undefined, unit().name],
-              ],
-            }))}
-          />
-        </Group>
-        <Show when={origins().length}>
-          <Group collapsible title="By Origin" note={origins().length}>
+      <Show when={!usage.isPending} fallback={<LoadingState label="Loading Usage" />}>
+        <Show
+          when={rows().length}
+          fallback={
+            owner() || kind() ? (
+              <Empty>No Matches</Empty>
+            ) : (
+              <Empty
+                icon={ChartColumn}
+                hint={`What everyone makes over ${days()} days shows here.`}
+              >
+                No Usage Yet
+              </Empty>
+            )
+          }
+        >
+          <Group collapsible title="By Model" note={rows().length || undefined}>
             <StatTable
-              nameLabel="Origin"
-              sorted="Results"
-              rows={origins().map((o) => ({
-                key: o.origin,
-                name: originName(o.origin),
+              nameLabel="Model"
+              sorted={COLUMNS[sorting.by]}
+              ascending={(sorting.by === "name") !== sorting.descending}
+              sortKey={`${sorting.by}:${sorting.descending}`}
+              rows={rows().map((r) => ({
+                key: `${r.kind}\n${r.model}`,
+                name: r.name,
+                flag: KINDS[r.kind] ?? r.kind,
                 stats: [
-                  ["Results", number(o.outputs), o.outputs || undefined],
-                  ["Failed", number(o.failed), o.failed || undefined],
+                  ["Results", number(r.outputs), r.outputs || undefined],
+                  [
+                    "Liked",
+                    r.starred ? String(Math.round((r.starred / r.marked) * 100)) : undefined,
+                    r.starred ? r.starred / r.marked : undefined,
+                    "%",
+                  ],
+                  ["Failed", number(r.failed), r.failed || undefined],
+                  ["GPU Time", amount(r.ms / unit().ms), r.ms || undefined, unit().name],
                 ],
               }))}
             />
           </Group>
+          <Show when={origins().length}>
+            <Group collapsible title="By Origin" note={origins().length}>
+              <StatTable
+                nameLabel="Origin"
+                sorted="Results"
+                rows={origins().map((o) => ({
+                  key: o.origin,
+                  name: originName(o.origin),
+                  stats: [
+                    ["Results", number(o.outputs), o.outputs || undefined],
+                    ["Failed", number(o.failed), o.failed || undefined],
+                  ],
+                }))}
+              />
+            </Group>
+          </Show>
         </Show>
       </Show>
     </>

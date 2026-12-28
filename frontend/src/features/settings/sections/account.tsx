@@ -25,8 +25,9 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
+import { SharedLinks } from "./shared-links";
 
-/** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
+/** Account: what Studio offers this person, who is signed in and where, their gallery's export and what they have shared. */
 export default function Account() {
   const me = useMe();
   const deployment = useDeployment();
@@ -122,18 +123,25 @@ export default function Account() {
               : undefined
           }
         />
-        <SwitchRow
-          label="Uncensored"
-          hint={`Offers uncensored models${[
-            hasPlugin(me, "taste") && "prompt ideas",
-            hasPlugin(me, "dream") && "Dream themes",
-          ]
-            .filter(Boolean)
-            .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
-            .join("")}.`}
-          checked={!!me.data?.access.features?.uncensoredModels}
-          onChange={(on) => uncensored.mutate(on)}
-        />
+        <Show
+          when={
+            me.data?.access.features?.uncensoredModels ||
+            me.data?.access.off?.includes("uncensoredModels")
+          }
+        >
+          <SwitchRow
+            label="Uncensored"
+            hint={`Offers uncensored models${[
+              hasPlugin(me, "taste") && "prompt ideas",
+              hasPlugin(me, "dream") && "Dream themes",
+            ]
+              .filter(Boolean)
+              .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
+              .join("")}.`}
+            checked={!!me.data?.access.features?.uncensoredModels}
+            onChange={(on) => uncensored.mutate(on)}
+          />
+        </Show>
         <Show when={me.data?.access.features?.uncensoredModels}>
           <SwitchRow
             label="Uncensored Writing"
@@ -212,6 +220,9 @@ export default function Account() {
           </Button>
         </Row>
       </Group>
+      <Show when={hasPlugin(me, "shares")}>
+        <SharedLinks />
+      </Show>
       <Group title="Danger Zone">
         <Row
           label="Reset All Settings"

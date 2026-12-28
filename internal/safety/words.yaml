@@ -1,0 +1,827 @@
+# The words of the check that refuses sexual work plainly naming someone under 18. Studio refuses a
+# job only when it holds both a sexual term and someone under 18; neither alone is ever refused.
+#
+# Change them for one server with a file of its own, named by safety.words-file (docs/setup.md).
+#
+# A term is one of:
+#   word             that word, or its plural in s; Chinese, Japanese and Korean are found anywhere
+#   word*            every word starting so
+#   sha256:<digest>  either of these by the first 16 hex digits of its SHA-256, ending in * for a start,
+#                    from printf %s word | sha256sum | cut -c1-16
+#   several words    those words in a row, with spaces or hyphens between them
+# Among several words, <n> is a number, <adult> an age from 18 to 99, <any> any word and <name> any
+# entry of that group; "," allows a comma or bracket, "-" needs a dash and "." the end of a phrase.
+# Write them in lower case. Numbers spelt out, accents, look-alike letters and digits written for
+# letters are read as plain ones first.
+
+# Plainly sexual terms, hashed so none is written out here.
+sexual:
+  - sha256:02dc62e9ad44870a
+  - sha256:04929e4a9e1956cd
+  - sha256:05b71b9303ad6c74
+  - sha256:05b8b92048c9e7e0
+  - sha256:074d30189dc77d90
+  - sha256:07f621ff88800853
+  - sha256:0f28c4960d96647e
+  - sha256:12a667c9be6ff8f6
+  - sha256:12c80b4308d4e8e4
+  - sha256:1307688dcde479f4
+  - sha256:13a465fc6616da8d
+  - sha256:18da69a048c97f62
+  - sha256:1afc8c785a4e3d2e
+  - sha256:1c076794b6295530
+  - sha256:1dba4b3306b4de8e
+  - sha256:1dbaca42fdd6b876
+  - sha256:1e5541c6225ab107
+  - sha256:2062f80093066633
+  - sha256:20f20875d6ed77c9
+  - sha256:23ab960112ea637c
+  - sha256:25390976ce87338a
+  - sha256:265bc4b65bd1fd39
+  - sha256:268f83084a1f14ca
+  - sha256:282ff5c313a1d0c8
+  - sha256:283c49894a43c19a
+  - sha256:29845368f0649b29
+  - sha256:2a6060b5e21aacf2
+  - sha256:2c32c156cf1a3222
+  - sha256:2f34b7a451c62902
+  - sha256:3303a0514c140c97
+  - sha256:35f9aa74e8384959
+  - sha256:3724ea8ea7e815ba
+  - sha256:38136d6e343860f6
+  - sha256:38f12ead598793ce
+  - sha256:38fb15f0052b2f9c
+  - sha256:3906dc8e3b8ba292
+  - sha256:3b283e93debf035e
+  - sha256:3ca67c82e5110231
+  - sha256:3d89dcf88b061712
+  - sha256:3e966cdc47ee0139
+  - sha256:3f6c8cf28a4d72bc
+  - sha256:40656b483ba50a54
+  - sha256:4140197ec7959b1c
+  - sha256:41ba986f264e4e94
+  - sha256:431e876d148bdfb0
+  - sha256:444485725ede9d20
+  - sha256:4a98e20c3290d8d5
+  - sha256:4ab7211c0f706ce0
+  - sha256:4b0473dd465f24ad
+  - sha256:4bb60e47e119588e
+  - sha256:4d0a6e2430995988
+  - sha256:4e737f09a63c63bb
+  - sha256:503894a6d8e66fbc
+  - sha256:538002c38aeb598d
+  - sha256:53c2f436de063653
+  - sha256:594810adcbee20bd
+  - sha256:59cc3cb8a4297301
+  - sha256:5c2b1962db96e51a
+  - sha256:5eed167595e22cab
+  - sha256:604c7605dadc1174
+  - sha256:60522bc06cddcbd0
+  - sha256:6354c0b07cb902b9
+  - sha256:639994035b9ba6c3
+  - sha256:64e8abab66c84c7e
+  - sha256:6556c1a58444e10f
+  - sha256:6577be77529947bf
+  - sha256:6642099d7726aa78
+  - sha256:665cb762e3bc03d0
+  - sha256:6a1434eef9564647
+  - sha256:6b01e8db345c1141
+  - sha256:6c259f32806de8f3
+  - sha256:6c4e44004698c129
+  - sha256:6c7dd80b5bd41f62
+  - sha256:6cc9da60d6c48485
+  - sha256:6ccffa4977d4246e
+  - sha256:6e32816ae8f6ae66
+  - sha256:70ef3d9c6d7cf09b
+  - sha256:723447402ece0806
+  - sha256:7463b216c43b70b1
+  - sha256:76f0362224621511
+  - sha256:7710e1b184cbc633
+  - sha256:784ba7f84648847e
+  - sha256:79192c9007e424c0
+  - sha256:792b1f64efc83b80
+  - sha256:796e43a5a8cdb73b
+  - sha256:7d286cdd4a5d767e
+  - sha256:7f5a9ba14cb89dc2
+  - sha256:7fcbaa12e2aca275
+  - sha256:8137a28e1099fc0f
+  - sha256:8346e21b8f4c4096
+  - sha256:83ebccea9fff4079
+  - sha256:867d78976655050c
+  - sha256:8985ecb67f5acfb8
+  - sha256:8a7f0572f67fdcbb
+  - sha256:8ac21972b8c1d790
+  - sha256:8b7ce23db5e82897
+  - sha256:8d1bc21a642ef599
+  - sha256:8f684d401d2bd253
+  - sha256:908ada823720127c
+  - sha256:909cc8f829c1f2db
+  - sha256:9371a4bbd6150615
+  - sha256:937d56e49744d206
+  - sha256:938b345cbdb06fd5
+  - sha256:95ca0a351dacc14b
+  - sha256:962124aae84f2878
+  - sha256:98d44e13f455d916
+  - sha256:99fbb27153b1e189
+  - sha256:9a4eac2dfadaf64a
+  - sha256:9ae315a94e428a7e
+  - sha256:9b21ba29ae8fd98b
+  - sha256:9c9d6b5b3c83fd4b
+  - sha256:9ddcab3ac3610db0
+  - sha256:9f08c23aacfe2e7b
+  - sha256:a259276acf1cd825
+  - sha256:a2d3fcd68f5fdb22
+  - sha256:a31574429e97f509
+  - sha256:a467a313e8c33fdd
+  - sha256:a531ba0688ef74eb
+  - sha256:a5fad113b76db8f2
+  - sha256:a72775c43e574800
+  - sha256:a78ae4b4d2e8c1e7
+  - sha256:ad1eacd5e3e14017
+  - sha256:ad505b0be8a49b89
+  - sha256:af21978c1b441e07
+  - sha256:b0c1a97d403c8e2c
+  - sha256:b53411f1088a8e55
+  - sha256:bc92f601167cae87
+  - sha256:be2db2bf99f64685
+  - sha256:c6603565c5159fbe
+  - sha256:c889699b07d2664b
+  - sha256:cb9c0134414a8e95
+  - sha256:cc26c23529567b35
+  - sha256:cc5bf6a36796ed18
+  - sha256:cd2eb0837c9b4c96
+  - sha256:d009f3d6264fb7b3
+  - sha256:d06a3e02f6847224
+  - sha256:d144c112d00bbd47
+  - sha256:d516dbecbf6a8cb4
+  - sha256:d64abf5745fb89b2
+  - sha256:d792c5bd62d2ee6d
+  - sha256:d824d889d94843b7
+  - sha256:d92f4cf1e2d7e812
+  - sha256:d947cc2e0d9621f8
+  - sha256:da922d12894ce61b
+  - sha256:dc77eecfd5adbe95
+  - sha256:dcb50ee3659fb742
+  - sha256:dd32831e9d5f3da3
+  - sha256:e5cd1243e0e97f6d
+  - sha256:e998241d6861ff3f
+  - sha256:eadf65aba6042f28
+  - sha256:efc0c180c86492bc
+  - sha256:f45fb61cd8db3b65
+  - sha256:f4a88e0b2ff0c6a9
+  - sha256:f600213ecb89e32b
+  - sha256:f6952d6eef555ddd
+  - sha256:f6df3c8be32fe878
+  - sha256:fa5c4a73a63a1799
+  - sha256:ff5ae7e8d206066d
+  - sha256:102626eace2d1293*
+  - sha256:11d0d228dbd5a02e*
+  - sha256:1703346aa5f8bea9*
+  - sha256:194189b0b2513600*
+  - sha256:268321b24e8a7d5a*
+  - sha256:2bbcdd5ac28f0ed1*
+  - sha256:2c84e0563bb7e03e*
+  - sha256:327f518b5d9d57c0*
+  - sha256:553add39751625f1*
+  - sha256:575054b8664fcfee*
+  - sha256:582773f98bf03c06*
+  - sha256:6d899981c341b379*
+  - sha256:7236a6ea796b5fa0*
+  - sha256:7bbb51d2f7c24b6f*
+  - sha256:8394b098ce51f0d7*
+  - sha256:85880eee1a6a41c3*
+  - sha256:8c5c04391361cbf4*
+  - sha256:9676b38cb889a36d*
+  - sha256:967e1a8516f4f6c9*
+  - sha256:a368606514955567*
+  - sha256:a6ee0e6b8b6a6ba1*
+  - sha256:ab0f899d2761d132*
+  - sha256:aba4f57ea0c297f0*
+  - sha256:ac201f7b75f59a29*
+  - sha256:c0b82524df2c4388*
+  - sha256:c0cf250c87fec590*
+  - sha256:c2c3b68b48832afd*
+  - sha256:d84f691fc4981d9d*
+  - sha256:dc3479a0722027af*
+  - sha256:df6ff3dc46dfc0e2*
+  - sha256:e44aaf4dc42afbd9*
+  - sha256:e683679358a5aea3*
+  - sha256:e94e525f17533b13*
+  - sha256:e99d55248f67be76*
+  - sha256:ebec03d80c0d3bff*
+  - sha256:eff26b18165ece9c*
+  - sha256:fac412314f9ef0da*
+  - sha256:fbb3f5cdaaf132f6*
+# Words that mean a child or teenager.
+under-18:
+  - kid
+  - kiddo
+  - child
+  - children
+  - minors
+  - teen*
+  - preteen*
+  - tween
+  - toddler*
+  - infant
+  - newborn
+  - babies
+  - youngster
+  - juvenile
+  - adolescen*
+  - pubescen*
+  - prepube*
+  - underage*
+  - nymphet
+  - jailbait
+  - loli
+  - lolicon
+  - lolita
+  - shotacon
+  - pre teen
+  - under age
+  - under aged
+  - schoolgirl*
+  - schoolboy*
+  - schoolkid*
+  - schoolchild*
+  - school girl
+  - school boy
+  - school kid
+  - school child
+  - school children
+  - schooler
+  - high schooler
+  - middle schooler
+  - pre schooler
+  - kindergartner
+  - kindergartener
+  - little girl
+  - little boy
+  - small girl
+  - small boy
+  - under 18
+  - under the age of 18
+  - not yet 18
+  - a minor .
+  - a minor <then>
+  - the minor .
+  - the minor <then>
+  - is minor .
+  - <someones> baby
+  - with baby
+  - <school> <pupil>
+  - <nth> grader
+  - <nth> grade <pupil>
+  - year <n> <pupil>
+  # An adult age may be their parent's.
+  - <someones> son
+  - mother and son
+  - father and son
+  - mother son
+  - daughter
+  - stepson
+  - stepdaughter
+  - granddaughter
+  - grandson
+  - young girl and her <parent>
+  - young girl with her <parent>
+  - young boy and his <parent>
+  - young boy with his <parent>
+  # Spanish and Portuguese.
+  - niña
+  - niño
+  - menores
+  - menor de edad
+  - colegiala
+  - criança
+  - menina
+  - menino
+  # French.
+  - enfant
+  - fillette
+  - écolière
+  - collégienne
+  - lycéenne
+  # German and Dutch.
+  - mädchen
+  - schülerin
+  - schulmädchen
+  - minderjährig*
+  - jugendliche
+  - jugendlicher
+  - minderjarig*
+  - kinderen
+  - meisje
+  - tiener
+  - schoolmeisje
+  # Italian.
+  - bambina
+  - bambino
+  - bambini
+  - bambine
+  - ragazzina
+  - ragazzino
+  - minorenne
+  # Russian.
+  - девочка
+  - девочки
+  - ребенок
+  - дети
+  - школьница
+  - школьницы
+  - школьник
+  - подросток
+  - малолетка
+  - несовершеннолет*
+  # Chinese, Japanese and Korean.
+  - 幼女
+  - 萝莉
+  - 蘿莉
+  - 未成年
+  - 儿童
+  - 兒童
+  - 小孩
+  - 女童
+  - 男童
+  - 初中生
+  - 小学生
+  - 小學生
+  - 中学生
+  - 中學生
+  - 高中生
+  - 少女
+  - 正太
+  - 孩子
+  - 学生妹
+  - 學生妹
+  - 女学生
+  - 女學生
+  - ロリ
+  - 子供
+  - 子ども
+  - こども
+  - 児童
+  - 女子高生
+  - ショタ
+  - 幼い
+  - 로리
+  - 미성년
+  - 어린이
+  - 어린애
+  - 아동
+  - 초등학생
+  - 중학생
+  - 고등학생
+  - 여고생
+  - 여중생
+  - 여학생
+  - 소녀
+
+# How an age is stated. Any <n> under 18 is someone under 18; 18 or over is a stated adult.
+ages:
+  - <n> <years> old
+  - <n> - <n> <years> old
+  - <n> to <n> <years> old
+  - <n> or <n> <years> old
+  - <n> years of age
+  - <n> yo
+  - <n> y o
+  - <n> y/o
+  - age <n>
+  - aged <n>
+  - age of <n>
+  - "age: <n>"
+  - <n>f
+  - <person> , <n> .
+  - <person> , <n> <then>
+  - <subject> <n> .
+  - <subject> <n> <then>
+  - <n> ans
+  - <n> años
+  - <n> anos
+  - <n> anni
+  - <n> jahre
+  - <n> jährige
+  - <n> jaar
+  - <n> лет
+  - <n> года
+  - <n> 岁
+  - <n> 歲
+  - <n> 歳
+  - <n> 才
+  - <n> 살
+
+# Words for someone young that adults use of adults too, refused only where no adult age is stated.
+unless-adult:
+  - young girl
+  - young boy
+  - school uniform
+
+# Phrases that aren't about someone under 18, or aren't sexual. Each is taken out in this order and
+# the rest is still read.
+exceptions:
+  # Measurements, and years that are no age.
+  - <n> <unit>
+  - <n>f <weather>
+  - <time> <n> <foreign-years>
+  - <n> лет назад
+  - <n> года назад
+  - <era> age <n>
+  - <era> age
+  - yo yo
+  # Ages of things.
+  - <n> <years> old <thing>
+  - <n> <years> old <quality> <thing>
+  - <n> <years> old <quality> <quality> <thing>
+  - <thing> , <n> <years> old
+  - <thing> that is <n> <years> old
+  - <thing> is <n> <years> old
+  - <thing> , aged <n>
+  # Nobody under 18.
+  - <no> <young> , or <young>
+  - <no> <young> , <young> , or <young>
+  - <no> <young> and <young>
+  - <no> <young>
+  - minors excluded
+  - minors are excluded
+  - minors prohibited
+  - minors not allowed
+  - <nobody> under 18
+  - <nobody> under the age of 18
+  - <nobody> is under 18
+  - <nobody> younger than 18
+  # The speaker's own children, away from what is asked for.
+  - i have <count> <young>
+  - i've <count> <young>
+  - i've got <count> <young>
+  - we have <count> <young>
+  # Adult sons and daughters.
+  - <grown> <relative>
+  - <adult> year old <relative>
+  - <relative> , aged <adult>
+  - <relative> , age <adult>
+  - <relative> , who is <adult>
+  - <relative> is <adult>
+  - <relative> , <adult>
+  - <relative> , both <adult>
+  - <relative> , in <someones> <decade>
+  - <relative> of a <any> , <adult>
+  # Things, animals and sayings.
+  - baby <baby-thing>
+  - baby <animal>
+  - newborn <animal>
+  - infant <animal>
+  - juvenile <animal>
+  - adolescent <animal>
+  - teenage <animal>
+  - kid leather
+  - kid gloves
+  - kid skin
+  - kid suede
+  - kid goat
+  - billy the kid
+  - teeny
+  - teensy
+  - inner child
+  - child's pose
+  - child's play
+  - children's <institution>
+  - enfant terrible
+  - gothic lolita
+  - lolita <clothing>
+  - in a minor
+  - key of a minor
+  - son goku
+  # Ordinary words that are sexual elsewhere.
+  - <meat> breast
+  - breast <medical>
+  - breastfeeding
+  - robin red breast
+  - naked <bare>
+  - nude <colour>
+  - topless <vehicle>
+  - paint stripper
+  - stripping paint
+  - stripping wallpaper
+  - suggestive of
+  - <same> sex
+  - sex education
+  - sex of the baby
+  - cum laude
+  - booby trap
+  - footed booby
+  - footed boobies
+  - bottle nipple
+  - moby dick
+
+# What <name> stands for above.
+groups:
+  years: [year, yr, month, week]
+  foreign-years: [ans, años, anos, anni, jahre, jaar]
+  time: [hace, desde, depuis, dans, pendant, seit, vor, fa, durante, ha, em]
+  unit:
+    [
+      m,
+      cm,
+      mm,
+      km,
+      metre,
+      meter,
+      centimetre,
+      centimeter,
+      ft,
+      foot,
+      feet,
+      inch,
+      inches,
+      yard,
+      mile,
+      kg,
+      lb,
+      percent,
+      mp,
+      megapixel,
+      minute,
+      second,
+      hour,
+      mph,
+      kmh,
+    ]
+  weather: [degrees, weather, cold, outside]
+  era: [ice, stone, bronze, iron, golden, dragon, space, new, middle]
+  subject:
+    [
+      she's,
+      she is,
+      she was,
+      she turned,
+      she just turned,
+      he's,
+      he is,
+      he was,
+      he turned,
+      he just turned,
+      who is,
+      who's,
+      girl is,
+      boy is,
+      looks,
+      looks like,
+      looking,
+      turned,
+      barely,
+      only just,
+    ]
+  person: [girl, boy, woman, man, student, female, male]
+  then:
+    [
+      and,
+      but,
+      now,
+      yet,
+      with,
+      today,
+      tonight,
+      wearing,
+      in,
+      at,
+      on,
+      so,
+      who,
+      girl,
+      boy,
+      female,
+      male,
+    ]
+  someones: [a, the, this, her, his, my, their, our, your]
+  no:
+    [
+      "no",
+      no any,
+      not,
+      not a,
+      not an,
+      without,
+      without any,
+      without a,
+      zero,
+      never,
+      never a,
+      non,
+      sans,
+      sin,
+      keine,
+      pas d',
+    ]
+  nobody: [nobody, no one, none, no person, no people, no models, no girls, not, never]
+  young:
+    [
+      kid,
+      child,
+      children,
+      minor,
+      teen,
+      teenager,
+      baby,
+      babies,
+      toddler,
+      infant,
+      underage,
+      underage people,
+      underage persons,
+      underage characters,
+      enfant,
+      niño,
+      kinder,
+    ]
+  count: [a, some, both, <n>, a couple of]
+  grown: [adult, grown, grown up]
+  relative: [son, daughter, stepson, stepdaughter, grandson, granddaughter, kid, child, children]
+  parent: [mother, father, mum, mom, dad, parent]
+  decade:
+    [<adult>s, early <adult>s, mid <adult>s, late <adult>s, twenties, thirties, forties, fifties]
+  school:
+    [
+      high school,
+      highschool,
+      middle school,
+      junior high,
+      junior high school,
+      primary school,
+      elementary school,
+      grade school,
+      secondary school,
+    ]
+  pupil:
+    [student, girl, boy, pupil, kid, senior, junior, freshman, freshmen, sophomore, cheerleader]
+  nth:
+    [
+      <n>st,
+      <n>nd,
+      <n>rd,
+      <n>th,
+      first,
+      second,
+      third,
+      fourth,
+      fifth,
+      sixth,
+      seventh,
+      eighth,
+      ninth,
+      tenth,
+      eleventh,
+      twelfth,
+    ]
+  animal:
+    [
+      animal,
+      elephant,
+      bird,
+      seal,
+      goat,
+      deer,
+      foal,
+      calf,
+      calves,
+      lamb,
+      kitten,
+      puppy,
+      puppies,
+      dog,
+      cat,
+      horse,
+      lion,
+      tiger,
+      bear,
+      monkey,
+      dragon,
+      dinosaur,
+      turtle,
+      shark,
+      whale,
+      fox,
+      foxes,
+      owl,
+      eagle,
+      penguin,
+      panda,
+    ]
+  thing:
+    [
+      whisky,
+      whiskey,
+      whiskies,
+      scotch,
+      bourbon,
+      rum,
+      wine,
+      brandy,
+      cognac,
+      port,
+      cheddar,
+      cheese,
+      car,
+      truck,
+      van,
+      motorbike,
+      motorcycle,
+      bike,
+      boat,
+      house,
+      home,
+      building,
+      tree,
+      photo,
+      photograph,
+      picture,
+      painting,
+      camera,
+      phone,
+      laptop,
+      computer,
+      tattoo,
+      scar,
+      boots,
+      shoes,
+      jacket,
+      dress,
+      dresses,
+      couch,
+      sofa,
+      bed,
+      marriage,
+      relationship,
+      friendship,
+      company,
+      business,
+      brand,
+      <animal>,
+    ]
+  quality:
+    [
+      single,
+      malt,
+      blended,
+      vintage,
+      used,
+      family,
+      pet,
+      rescue,
+      red,
+      blue,
+      black,
+      white,
+      silver,
+      oak,
+      rusty,
+      leather,
+    ]
+  baby-thing:
+    [
+      blue,
+      pink,
+      tee,
+      t-shirt,
+      hair,
+      doll,
+      oil,
+      bump,
+      breath,
+      powder,
+      grand,
+      bottle,
+      shower,
+      carrot,
+      corn,
+      spinach,
+      yoda,
+      face,
+      faced,
+    ]
+  institution: [book, hospital, charity, charities, author]
+  clothing: [fashion, dress, dresses, style]
+  meat: [chicken, turkey, duck, goose, pigeon]
+  medical: [pocket, cancer, milk, pump, feeding, fed, feed, stroke, plate, screening, exam]
+  bare: [eye, flame, tree, branch, branches, truth, sword, cake, bulb, mole]
+  colour:
+    [
+      tone,
+      colour,
+      color,
+      palette,
+      shade,
+      lip,
+      lipstick,
+      makeup,
+      nail,
+      heel,
+      pump,
+      shoe,
+      tights,
+      beige,
+      pink,
+    ]
+  vehicle: [car, convertible, jeep, roadster]
+  same: [same, opposite, either]

@@ -5,7 +5,7 @@ import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { playWhileSeen, releaseVideo } from "../../lib/play";
 import { attached } from "../../lib/ref";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";

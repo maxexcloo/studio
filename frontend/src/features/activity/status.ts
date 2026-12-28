@@ -35,6 +35,17 @@ export const stale = (j: StoreJob) =>
 /** Each running job's latest progress marks while in view, from which its pace comes. */
 export const marks = new Map<number, { at: number; progress: number }[]>();
 
+/** Milliseconds left at the median pace between a job's marks. */
+export function paceLeft(seen: { at: number; progress: number }[], at: number) {
+  const paces = seen
+    .slice(1)
+    .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
+    .sort((a, b) => a - b);
+  const end = seen.at(-1)!,
+    pace = paces[Math.floor(paces.length / 2)];
+  return (100 - end.progress) * pace - (at - end.at);
+}
+
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,
  * so a model's load or a slow first step doesn't stretch it. Until then, and for a job without
@@ -54,13 +65,7 @@ export function timeLeft(job: StoreJob, at: number, typical?: number) {
   if (job.progress > last.progress) seen.push({ at, progress: job.progress });
   if (seen.length > 5) seen.shift();
   if (seen.length < 4) return usual();
-  const paces = seen
-    .slice(1)
-    .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
-    .sort((a, b) => a - b);
-  const end = seen.at(-1)!,
-    pace = paces[Math.floor(paces.length / 2)];
-  return `${about(((100 - end.progress) * pace - (at - end.at)) / 1000)} Left`;
+  return `${about(paceLeft(seen, at) / 1000)} Left`;
 }
 
 /** "Paused · Generating · 2 Waiting · 1 Failed", a pause being the account's or an administrator's. */

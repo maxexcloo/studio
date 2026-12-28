@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
-import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaLoraNames } from "../viewer/facts";
+import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
 
 describe("plainPrompt", () => {
   it("shows H3's description without its markup", () => {
@@ -31,6 +32,12 @@ describe("plainPrompt", () => {
     expect(titleOf("A red fox in snow, soft light")).toBe("A red fox in snow");
     expect(titleOf("A red fox. In snow.")).toBe("A red fox");
   });
+});
+
+it("a side labelled with a model's ID has no label of its own", () => {
+  const sides = [{ model: "moss-bf16" }, { model: "fern-q8" }];
+  expect(ownLabel("moss-bf16", sides)).toBeUndefined();
+  expect(ownLabel("Guidance 4", sides)).toBe("Guidance 4");
 });
 
 describe("sideLabel", () => {

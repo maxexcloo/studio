@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
-import { SHORTCUTS, type Key } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { type Key } from "../../lib/shortcuts";
 import { sortedBy } from "../../lib/sort";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Group } from "../../ui/group";

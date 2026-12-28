@@ -10,7 +10,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
 import { ownSize } from "../composer/profile";
 import { originName } from "../gallery/origins";
-import { plainModelName } from "./facts";
+import { mediaLoraNames, plainModelName } from "./facts";
 
 /** Whether the item's pixel area matches its model's default size (within rounding across aspects). */
 function isDefaultSize(m: StoreMedia, listed?: Model) {
@@ -44,9 +44,9 @@ const meta = (m: StoreMedia, model: string, listed?: Model) => {
 };
 
 /**
- * The header's title and wrapping metadata line: the item's title (else its time), then its model
- * and active LoRAs leading before origin, non-default steps/size, duration and time so models and
- * LoRAs stay visible on phones.
+ * The header's title and one fainter line, cut short where it doesn't fit: the item's title (else
+ * its time), then its model and active LoRAs, so both stay visible on phones, before origin,
+ * non-default steps and size, duration and time.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const me = useMe();
@@ -58,19 +58,10 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     const raw = listed ? listed.name : named(id, it().modelName);
     return { id, listed, name: raw && !isAdmin(me) ? plainModelName(raw) : raw };
   };
-  const loras = () =>
-    (it().settings.loras ?? [])
-      .map((l) => {
-        const name = named(l.name, loraTitle(l.name), it().loraNames?.[l.name]);
-        if (!name) return "";
-        const w = l.strength != null ? Number(Number(l.strength).toFixed(2)) : undefined;
-        return w !== undefined && !Number.isNaN(w) ? `${name} (${w})` : name;
-      })
-      .filter(Boolean);
   const time = () => `${timeLabel(it().createdAt)}, ${compactDay(it().createdAt)}`;
   const rest = () =>
     [
-      ...loras(),
+      ...mediaLoraNames(it(), loraTitle),
       meta(it(), model().name ?? model().id, model().listed),
       it().title || it().kind === "audio" ? time() : "",
     ]
@@ -81,7 +72,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
       <span class="block truncate font-medium">
         {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
-      <span class="line-clamp-2 text-xs leading-snug wrap-break-word opacity-60 tabular-nums">
+      <span class="block truncate text-xs leading-snug opacity-60 tabular-nums">
         <Show when={model().id} fallback={rest()}>
           <NameOrId name={model().name} id={model().id} />
           {rest() ? ` · ${rest()}` : ""}

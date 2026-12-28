@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
-import { createSignal, Show } from "solid-js";
+import { ChevronDown } from "lucide";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import type {
   DreamCast,
@@ -8,22 +9,29 @@ import type {
   DreamProject,
   DreamProjectInput,
   DreamProjectInputInput,
+  DreamProposal,
 } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
+import { reportError } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
-import { saveProject } from "../../queries/dream-projects";
+import { nameProject, saveProject, useWrites } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
+import { Reveal } from "../../ui/reveal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import type { Written } from "../browse/new-project";
 import { BriefField } from "./brief-field";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
+import { acceptLabel } from "./proposal-diff";
+import { About } from "./suggestion-about";
 
 type Form = {
   name: string;
@@ -61,6 +69,13 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
         loras: p.brief.loras ?? [],
       }
     : blank;
+
+/** Whether anything under More Options is set. */
+const optioned = (f: Form) =>
+  !!(f.styles || f.avoid || f.animationTheme || f.favoured || f.loras.length) ||
+  [...Object.values(f.cast), ...Object.values(f.constraints)].some((v) =>
+    Array.isArray(v) ? v.length : v,
+  );
 
 function useAnimateOffered(saved: () => string = () => "") {
   const templates = useTemplates("animate", () => [saved()]);
@@ -108,23 +123,61 @@ export function useAnimateName() {
 
 /**
  * New Project, blank or from a draft, and Edit Project, or with `accept` a suggestion's draft to
- * edit before accepting it.
+ * edit before accepting it. A new one asks only what to explore, as Studio names it; the rest is
+ * under More Options.
  * Brief and styles are text for generation models, so American English.
  */
 export function ProjectForm(props: {
   project?: DreamProject | DreamProjectInput | "new";
   accept?: (draft: DreamProjectInputInput) => void;
+  /** The suggestion `accept` answers. */
+  suggestion?: DreamProposal;
+  /** Writes a new project's brief as the form opens. */
+  write?: () => Promise<Written>;
   onClose: () => void;
   onCreated?: (p: DreamProject) => void;
 }) {
   const existing = () => (props.project === "new" ? undefined : props.project);
   const id = () => (existing() as DreamProject | undefined)?.id;
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
+  const [more, setMore] = createSignal(() => optioned(formOf(existing())));
+  const writes = useWrites();
+  const [writing, setWriting] = createSignal(false);
+  createEffect(
+    () => (props.project ? props.write : undefined),
+    (write) => {
+      if (!write) return;
+      let current = true;
+      setWriting(true);
+      write()
+        .then(({ description, name = "", styles = "", loras = [] }) => {
+          // What was typed meanwhile stays.
+          if (current && !form().description.trim())
+            set({ description, name: form().name || name, styles, loras });
+        })
+        .catch(reportError)
+        .finally(() => current && setWriting(false));
+      return () => {
+        current = false;
+        setWriting(false);
+      };
+    },
+  );
+  const blankNew = () => !id() && !props.accept;
+  // Studio names a new project, so its name is asked for only where it can't or its name was refused.
+  const naming = () => blankNew() && writes();
+  const named = () => !naming() || !!save.error;
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
   const navigate = useNavigate();
   const save = useMutation(() => ({
-    mutationFn: saveProject,
+    mutationFn: async (sent: Parameters<typeof saveProject>[0]) => {
+      const { name, brief } = sent.input;
+      if (name) return saveProject(sent);
+      const written = await nameProject(brief.description);
+      set({ name: written });
+      return saveProject({ ...sent, input: { ...sent.input, name: written } });
+    },
     meta: { inlineError: true },
     onSuccess: (saved) => {
       if (!id()) props.onCreated?.(saved);
@@ -173,6 +226,14 @@ export function ProjectForm(props: {
       props.onClose();
     } else save.mutate({ id: id(), input });
   };
+  const name = () => (
+    <TextField
+      label="Name"
+      value={form().name}
+      onChange={(name) => set({ name })}
+      placeholder={named() ? "Coastal Light" : "Written for You"}
+    />
+  );
   const title = () => (props.accept ? "Edit Suggestion" : id() ? "Edit Project" : "New Project");
   return (
     <Sheet
@@ -187,74 +248,89 @@ export function ProjectForm(props: {
             Cancel
           </Button>
           <Button
-            disabled={!form().name.trim() || !form().description.trim() || save.isPending}
+            disabled={
+              (named() && !form().name.trim()) || !form().description.trim() || save.isPending
+            }
             onClick={submit}
           >
-            {props.accept ? "Accept" : id() ? "Save" : "Create"}
+            {props.accept ? acceptLabel(props.suggestion) : id() ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       }
     >
       <div class="space-y-4">
-        <TextField
-          label="Name"
-          value={form().name}
-          onChange={(name) => set({ name })}
-          placeholder="Coastal Light"
-        />
+        <Show when={props.suggestion}>{(p) => <About proposal={p()} />}</Show>
+        <Show when={!blankNew() && named()}>{name()}</Show>
         <BriefField
           field="description"
-          label="Brief"
+          label={blankNew() ? "What Should Dream Explore?" : "Brief"}
           name={form().name}
           brief={form().description}
           value={form().description}
           onChange={(description) => set({ description })}
+          pending={writing()}
           rows={3}
-          placeholder="What Dream should explore"
+          placeholder="Quiet harbours at first light"
         />
-        <BriefField
-          field="styles"
-          label="Styles"
-          name={form().name}
-          brief={form().description}
-          value={form().styles}
-          onChange={(styles) => set({ styles })}
-          rows={2}
-          placeholder="soft haze, muted film tones"
-        />
-        <BriefField
-          field="avoid"
-          label="Avoid"
-          name={form().name}
-          brief={form().description}
-          value={form().avoid}
-          onChange={(avoid) => set({ avoid })}
-          rows={2}
-          placeholder="people, text"
-        />
-        <Select
-          label="Animate Template"
-          value={animate.value()}
-          onChange={(animationTheme) => set({ animationTheme })}
-          options={animate.options()}
-        />
-        <ProjectCast value={form().cast} onChange={(cast) => set({ cast })} />
-        <Group title="Generation Limits">
-          <div class="py-3">
-            <ProjectLimits
-              value={form().constraints}
-              favourites={form().loras}
-              onChange={(constraints) => set({ constraints })}
-              onFavourites={(loras) => set({ loras })}
+        <Show when={blankNew() && named()}>{name()}</Show>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="-ml-2"
+          aria-expanded={more() ? "true" : "false"}
+          onClick={() => setMore((m) => !m)}
+        >
+          More Options
+          <Icon of={ChevronDown} class={["transition-transform", !more() && "-rotate-90"]} />
+        </Button>
+        <Reveal when={more()} class="-mx-1 px-1">
+          <div class="space-y-4">
+            <Show when={!named()}>{name()}</Show>
+            <BriefField
+              field="styles"
+              label="Styles"
+              name={form().name}
+              brief={form().description}
+              value={form().styles}
+              onChange={(styles) => set({ styles })}
+              rows={2}
+              placeholder="soft haze, muted film tones"
+            />
+            <BriefField
+              field="avoid"
+              label="Avoid"
+              name={form().name}
+              brief={form().description}
+              value={form().avoid}
+              onChange={(avoid) => set({ avoid })}
+              rows={2}
+              placeholder="people, text"
+            />
+            <Select
+              label="Animate Template"
+              value={animate.value()}
+              onChange={(animationTheme) => set({ animationTheme })}
+              options={animate.options()}
+            />
+            <ProjectCast value={form().cast} onChange={(cast) => set({ cast })} />
+            <Group title="Generation Limits">
+              <div class="py-3">
+                <ProjectLimits
+                  value={form().constraints}
+                  favourites={form().loras}
+                  onChange={(constraints) => set({ constraints })}
+                  onFavourites={(loras) => set({ loras })}
+                />
+              </div>
+            </Group>
+            <SwitchRow
+              label="Higher Priority"
+              hint="Gives the project twice its share of Dream's turns."
+              checked={form().favoured}
+              onChange={(favoured) => set({ favoured })}
             />
           </div>
-        </Group>
-        <SwitchRow
-          label="Higher Priority"
-          hint="Gives the project twice its share of Dream's turns."
-          checked={form().favoured}
-          onChange={(favoured) => set({ favoured })}
-        />
+        </Reveal>
         <Show when={save.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
       </div>
     </Sheet>

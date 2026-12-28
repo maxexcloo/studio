@@ -41,6 +41,7 @@ type settings struct {
 	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent; then local only." default:"50" app:"true"`
 	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"200" app:"true"`
 	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"100" app:"true"`
+	Window      string   `yaml:"window" options:"hours" doc:"When Dream may run; 00:00-00:00, any hour." default:"00:00-00:00" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override        string `yaml:"override" options:"values:on,off" doc:"On or off for everyone; unset, each chooses." example:"off" app:"true"`
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`
@@ -54,6 +55,8 @@ func (Plugin) Settings() any { return &settings{} }
 type service struct {
 	plugin.Services
 	settings
+	// hours are when Dream may start work (settings.Window).
+	hours radiance.Window
 	scheduler
 	proposals *scheduler
 	reviews   *scheduler
@@ -103,8 +106,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
+	from, to, err := config.Hours("window", cfg.Window)
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
 	proposals, reviews, quality := newScheduler(), newScheduler(), newScheduler()
-	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality}
+	s := &service{Services: deps, settings: cfg, hours: radiance.Window{From: from, To: to, Location: deps.Switches.Location}, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality}
 	if deps.Enabled("compare") {
 		s.picks = func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
 			return deps.Compare.Picks(ctx, tx, account, limit)
@@ -119,8 +126,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) },
 			func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
+	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin}
+	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
+		offers.Unreviewed = s.unreviewed
+	}
 	return plugin.Contribution{
-		Dream: &plugin.Dream{Brief: s.brief, Origin: s.origin},
+		Dream: offers,
 		Tools: s.tools(),
 		Init: func(context.Context) error {
 			deps.Queue.SetQuiet(cfg.idle())
@@ -134,6 +145,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/count", Handler: plugin.Handle(guard(s.cardCounts))},
 			{Method: "GET", Path: "/like-rates", Handler: plugin.Handle(guard(s.likeRates))},
 			{Method: "GET", Path: "/morning", Handler: plugin.Handle(guard(s.morning))},
+			{Method: "GET", Path: "/estimate", Handler: plugin.Handle(s.estimate)},
 			{Method: "GET", Path: "/quality", Handler: plugin.Handle(s.qualityOf)},
 			{Method: "POST", Path: "/visit", Handler: plugin.Handle(guard(s.visit))},
 			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},

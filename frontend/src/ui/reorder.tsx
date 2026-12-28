@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowUp, GripVertical } from "lucide";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, GripVertical } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { reorder } from "../lib/drag";
+import { reorder } from "../lib/reorder";
+import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import type { MenuItem } from "./menu";
 
 /** A movable row's place among the movable rows, for its `data-order`, and its handle. */
 export type Drag = {
@@ -98,6 +100,18 @@ export const MoveButtons = (props: { label: string; move?: MoveActions }) => (
     </div>
   </Show>
 );
+
+/** A row's moves for its `⋯`: to the front and back, and on a phone, which has no room for `MoveButtons`, up and down. */
+export const moveItems = (move?: MoveActions): MenuItem[] => {
+  const row = (can: boolean | undefined, label: string, icon: typeof ArrowUp, run?: () => void) =>
+    can && run ? [{ label, icon: <Icon of={icon} />, onSelect: run }] : [];
+  return [
+    ...row(move?.canUp && !desktop(), "Move Up", ArrowUp, move?.onUp),
+    ...row(move?.canDown && !desktop(), "Move Down", ArrowDown, move?.onDown),
+    ...row(move?.canUp, "Move to Front", ArrowUpToLine, move?.onFront),
+    ...row(move?.canDown, "Move to Back", ArrowDownToLine, move?.onBack),
+  ];
+};
 
 /** The drag handle; focused, ↑ and ↓ move the row a place. */
 export const Grip = (props: { drag: Drag }) => (

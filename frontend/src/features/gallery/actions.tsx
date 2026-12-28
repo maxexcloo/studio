@@ -4,7 +4,6 @@ import {
   Clapperboard,
   Download,
   Flag,
-  FolderPlus,
   ImagePlay,
   Maximize2,
   MessageSquare,
@@ -22,7 +21,8 @@ import { chatAbout } from "../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
-import { keyHint, RATING_KEYS, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { noop } from "../../queries/client";
 import { useDelete, useRating } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -203,15 +203,11 @@ export function useItemActions(options: Options = {}) {
       // Organising, chatting and sharing only apply once a discarded item has been accepted.
       ...(!accept
         ? [
-            {
+            // Assigned rather than spread, which would build the rows before the menu opens.
+            Object.assign(collections({ ids: [m.id] }), {
               id: "collection",
               group: "discover" as const,
-              label: "Add to Collection",
-              icon: icon(FolderPlus),
-              get items() {
-                return collections({ ids: [m.id] });
-              },
-            },
+            }),
             ...toProject(galleryToAdd([m])).map((row) => ({
               ...row,
               id: "project",

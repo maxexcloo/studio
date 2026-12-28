@@ -96,12 +96,18 @@ export const choices = (kind: Scope) => (inReview(kind) ? reviews[kind][0] : sto
 const DISPLAY_ONLY = new Set(["columns", "layout", "saved", "edited"]);
 /** Changes a choice; changing a filter leaves the saved view it came from. A change of view goes to the main choices. */
 export const choose = (kind: Scope, patch: Partial<Choices>) => {
-  if (
-    kind !== "discards" &&
-    transients[kind][0]().jump &&
-    Object.keys(patch).some((k) => !DISPLAY_ONLY.has(k))
-  )
-    setTransient(kind, { ...transients[kind][0](), jump: undefined });
+  if (kind !== "discards") {
+    const { jump, filtered, ...rest } = transients[kind][0]();
+    const keys = Object.keys(patch);
+    const moved = !!jump && keys.some((k) => !DISPLAY_ONLY.has(k));
+    const refiltered = !!filtered && keys.some((k) => k === "q" || FILTERS.some((f) => f === k));
+    if (moved || refiltered)
+      setTransient(kind, {
+        ...rest,
+        jump: moved ? undefined : jump,
+        filtered: refiltered ? undefined : filtered,
+      });
+  }
   (inReview(kind) && !("view" in patch) ? reviews[kind][1] : stores[kind][1])({
     ...("saved" in patch ||
     "view" in patch ||
@@ -134,6 +140,21 @@ const unfiltered = (kind: Kind) => {
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
   choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
+/**
+ * Turns the gallery to All with only the filters in `patch`, out of Review, whose own filters it
+ * leaves alone. One write, as a second would still read the view the first one left.
+ */
+export const showAll = (kind: Kind, patch: Partial<Choices> = {}) => {
+  const start = fresh();
+  stores[kind][1]({
+    ...Object.fromEntries(FILTERS.map((k) => [k, start[k]])),
+    view: "all",
+    q: "",
+    saved: undefined,
+    edited: undefined,
+    ...patch,
+  });
+};
 /** Whether the view is an origin already (Dream, Civitai, Reddit), so Origin neither shows nor counts there. */
 export const viewIsOrigin = (c: Choices) =>
   c.view === "dream" || c.view === "civitai" || c.view === "reddit";
@@ -163,6 +184,8 @@ export type Transient = {
   set?: { id: number; title: string; from?: string };
   /** The items that look most like these taken together, closest first. */
   similar?: { ids: number[]; title: string };
+  /** The filters or search came with a link, as a model's from Details, until one is changed by hand. */
+  filtered?: boolean;
   /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
   jump?: { day: string; from: number; until: number };
   /** Review deals only this run or thread; what leaving it puts back. */
@@ -178,7 +201,7 @@ type Under = {
   arrived: boolean;
   before?: Choices;
 };
-const hasNarrowing = (t: Transient) => !!(t.set || t.ids || t.thread || t.similar);
+const hasNarrowing = (t: Transient) => !!(t.set || t.ids || t.thread || t.similar || t.filtered);
 const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */
 const before: Partial<Record<Kind, Choices>> = {};
@@ -238,10 +261,12 @@ const share = (kind: Kind, steps: 0 | 1) => {
 };
 /**
  * Narrows `kind`'s gallery with `narrowing` and opens it from another place: the narrowing shares
- * the navigation's entry, so Back returns straight to that place.
+ * the navigation's entry, so Back returns straight to that place. Made on the gallery itself it
+ * takes an entry of its own. Either way Back puts back the choices it cleared.
  */
 export function openNarrowed(navigate: (to: string) => void, kind: Kind, narrowing: () => void) {
   if (location.pathname !== GALLERIES[kind]) ride(kind, 1);
+  else if (!narrowedWithEntry(kind)) before[kind] = { ...stores[kind][0] };
   narrowing();
   navigate(GALLERIES[kind]);
 }
@@ -277,10 +302,15 @@ export function openReview(navigate: (to: string) => void, kind: Kind, t: Transi
 }
 /** Shows the items that look most like `ids`, closest first, until the chip is removed. */
 export function showSimilar(kind: Kind, ids: number[], title: string) {
+  showAll(kind);
   setTransient(kind, { similar: { ids, title } });
-  choose(kind, { view: "all" });
-  clearFilters(kind);
 }
+/** Opens the gallery with only the filters or search in `patch`; Back puts it back as it was. */
+export const showFiltered = (navigate: (to: string) => void, kind: Kind, patch: Partial<Choices>) =>
+  openNarrowed(navigate, kind, () => {
+    showAll(kind, patch);
+    setTransient(kind, { filtered: true });
+  });
 /** Opens the gallery filtered to one model or LoRA, as Details' and Library's links do. */
 export function showFacet(
   navigate: (to: string) => void,
@@ -288,16 +318,11 @@ export function showFacet(
   facet: "model" | "lora",
   value: string,
 ) {
-  setTransient(kind, {});
-  choose(kind, { view: "all" });
-  clearFilters(kind);
-  choose(kind, { [facet]: [value] });
-  navigate(GALLERIES[kind]);
+  showFiltered(navigate, kind, { [facet]: [value] });
 }
 /** Opens the plain list narrowed by `t`, as a run's or a chat's results, until its chip is removed. */
 export function narrow(kind: Kind, t: Transient) {
-  choose(kind, { view: "all" });
-  clearFilters(kind);
+  showAll(kind);
   setTransient(kind, t);
 }
 /** Opens what a gallery link asks for, given whether a `plugin` is on; true when it did. */
@@ -308,9 +333,9 @@ export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) 
     return narrowReview(kind, to.narrowing, 0);
   // The link's navigation has landed, and its entry is the narrowing's.
   if (Object.keys(to.narrowing).length) ride(kind, 0);
+  if (to.view === "all") showAll(kind);
+  else choose(kind, { view: to.view });
   setTransient(kind, to.narrowing);
-  choose(kind, { view: to.view });
-  if (to.view === "all") clearFilters(kind);
 }
 
 // Time first, then Best First, Liked First and Shuffle together; the time pair keeps its direction order.
@@ -320,8 +345,8 @@ export const SORTS: SortChoice<Sort>[][] = [
     { value: "oldest", label: "Oldest First" },
   ],
   [
-    { value: "best", label: "Best First" },
-    { value: "starred", label: "Liked First" },
+    { value: "best", label: "Best First", description: "What you're likely to like." },
+    { value: "starred", label: "Liked First", description: "What you've already liked." },
     { value: "shuffle", label: "Shuffle" },
   ],
 ];

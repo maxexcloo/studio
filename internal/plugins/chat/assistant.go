@@ -139,6 +139,8 @@ var assistantInstructions = map[string]string{
 		prompts.JSON(`{"text": "<the art direction>"}`)),
 	"avoid": prompts.Lines("List what the supplied visual project's results should avoid as a short comma-separated list of unwanted subjects, styles and defects, at most 30 words. Never list anything its brief asks for, and keep the entries of any current text.",
 		prompts.JSON(`{"text": "<the list>"}`)),
+	"name": prompts.Lines("Name the visual project the supplied brief describes in two to four words, in Title Case and Australian English spelling.",
+		prompts.JSON(`{"text": "<the name>"}`)),
 	"suggest": prompts.Lines(`Suggest four concrete changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and go furthest in what it leaves open.`,
 		menuItems+" Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes.",
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
@@ -202,7 +204,9 @@ type nextStep struct {
 }
 
 type loraPick struct {
-	Name     string  `json:"name"`
+	Name string `json:"name"`
+	// Title is what the Library calls it, for people.
+	Title    string  `json:"title,omitempty"`
 	Strength float64 `json:"strength"`
 	Reason   string  `json:"reason"`
 }
@@ -639,7 +643,8 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 	}
 	draft := assistantDraft{LoRAs: loraPicks(names, picked.LoRAs, k.Of)}
 	var chosen []string
-	for _, pick := range draft.LoRAs {
+	for i, pick := range draft.LoRAs {
+		draft.LoRAs[i].Title = k.Name(pick.Name)
 		chosen = append(chosen, pick.Name)
 	}
 	kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, input.Prompt, input.GenerationModel)

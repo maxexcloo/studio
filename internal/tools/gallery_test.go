@@ -7,8 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -80,5 +83,60 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 	}
 	if got := totalOf(`{"view":"SDXL"}`); got != 1 {
 		t.Fatalf("search by family view: got %d, want 1", got)
+	}
+
+	// A view keeps its collection, and says so once that is deleted.
+	coast, err := db.SaveCollection(t.Context(), account.ID, store.Collection{ID: "coast", Name: "Coast"}, &[]int64{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.gallery(t.Context(), account, json.RawMessage(`{"action":"save_view","view":"Shore","filters":{"collection":"coast"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := totalOf(`{"view":"Shore"}`); got != 1 {
+		t.Fatalf("search by a collection's view: got %d, want 1", got)
+	}
+	if err := db.DeleteCollection(t.Context(), account.ID, coast.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.search(t.Context(), account, json.RawMessage(`{"view":"Shore"}`)); err == nil || !strings.Contains(err.Error(), "deleted") {
+		t.Fatalf("a view of a deleted collection: %v", err)
+	}
+	// The gallery couldn't open these as saved.
+	for _, filters := range []string{`{"set":1}`, `{"from":"2026-01-01"}`, `{"review":"pending"}`, `{"imported":true,"review":"archived"}`} {
+		if _, err := s.gallery(t.Context(), account, json.RawMessage(`{"action":"save_view","view":"Odd","filters":`+filters+`}`)); err == nil {
+			t.Errorf("save_view kept %s", filters)
+		}
+	}
+}
+
+// A tool's dates are whole days where the person is, the last one included, across a clock change.
+func TestDatesAreThePersonsDays(t *testing.T) {
+	t.Parallel()
+	upkeep := services{plugin.Services{Switches: config.Background{Timezone: "Australia/Sydney"}, Enabled: func(string) bool { return true }}}
+	browser := services{plugin.Services{Switches: config.Background{Timezone: "UTC"}, Enabled: func(string) bool { return true }}}
+	for _, test := range []struct {
+		from, until string
+		start, end  time.Time
+	}{
+		// Clocks went forward on 4 October 2026 and back on 5 April.
+		{"2026-10-03", "2026-10-03", time.Date(2026, 10, 2, 14, 0, 0, 0, time.UTC), time.Date(2026, 10, 3, 14, 0, 0, 0, time.UTC)},
+		{"2026-10-04", "2026-10-04", time.Date(2026, 10, 3, 14, 0, 0, 0, time.UTC), time.Date(2026, 10, 4, 13, 0, 0, 0, time.UTC)},
+		{"2026-04-05", "2026-04-06", time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC), time.Date(2026, 4, 6, 14, 0, 0, 0, time.UTC)},
+	} {
+		args := searchArgs{From: test.from, Until: test.until}
+		mcp, err := upkeep.filter(t.Context(), args, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chat, err := browser.filter(plugin.WithZone(t.Context(), "Australia/Sydney"), args, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []store.GalleryFilter{mcp, chat} {
+			if f.From == nil || f.Until == nil || *f.From != test.start.UnixMilli() || *f.Until != test.end.UnixMilli() {
+				t.Errorf("%s to %s: got %v to %v", test.from, test.until, f.From, f.Until)
+			}
+		}
 	}
 }

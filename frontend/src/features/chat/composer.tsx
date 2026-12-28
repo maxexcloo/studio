@@ -26,10 +26,11 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { CharactersChip } from "../characters/chip";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
-import { askEdit, chatPrefs, draftPicked, saveChatPrefs } from "./current";
+import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
@@ -206,15 +207,15 @@ export function Composer(props: {
     // Sending clears a chat's saved message; a new chat's is the account's to clear.
     if (fresh()) void saveUnsent("new");
     const characters = freshCharacters();
+    const using = model();
     setHandover(undefined);
-    saveChatPrefs({ model: model() });
+    saveChatPrefs({ model: using });
     props.onFailure(undefined);
     props.onSend();
+    // The chat the message belongs to, which may no longer be the open one once a request ends.
     let id = props.id;
     try {
-      if (fresh()) {
-        const made = await createChat(model(), titleFrom(content));
-        id = made.id;
+      if (id === "new") {
         const own: ChatChange = {
           ...(freshThinking() && { thinking: freshThinking() }),
           ...(freshVariety() && { variety: freshVariety() }),
@@ -222,24 +223,38 @@ export function Composer(props: {
           ...(characters.length && { characters }),
           ...(freshInstructions() !== undefined && { instructions: freshInstructions() }),
         };
+        const made = await createChat(using, titleFrom(content));
         if (Object.keys(own).length) await updateChat(made.id, own);
+        setFreshThinking("");
+        setFreshVariety("");
+        setFreshServers(undefined);
+        setFreshInstructions(undefined);
         setFreshCharacters([]);
-        navigate(`/chat/${id}`, {
-          replace: true,
-          scroll: false,
-          state: history.state?.fromChats ? { fromChats: true } : undefined,
-        });
+        id = made.id;
+        if (props.id === "new")
+          navigate(`/chat/${id}`, {
+            replace: true,
+            scroll: false,
+            state: history.state?.fromChats ? { fromChats: true } : undefined,
+          });
       }
       await sendMessage(id, {
         content: body,
         images: items.flatMap((a) => (a.id ? [a.id] : [])),
         files: items.flatMap((a) => (a.fileId ? [a.fileId] : [])),
-        model: model(),
+        model: using,
         steer: steer || undefined,
       });
       // After any save still under way, whose text this message has just sent.
       void saveUnsent(id);
     } catch (e) {
+      saveUnsentNow(id, content);
+      if (id === "new") setFreshCharacters(characters);
+      // Another chat open by now stays as it is; the text waits in its own.
+      if (props.id !== id) {
+        toast.error(`Your message wasn't sent and waits in its chat. ${(e as Error).message}`);
+        return;
+      }
       // A failed send puts the text and attachments back, a refused kind marked with the reason.
       const refused = e instanceof StudioError && e.field;
       setText(content);
@@ -250,8 +265,6 @@ export function Composer(props: {
             : a,
         ),
       );
-      saveUnsentNow(id, content);
-      if (id === "new") setFreshCharacters(characters);
       props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
   };
@@ -277,6 +290,8 @@ export function Composer(props: {
   // Tapping an assistant choice pill fills the input box without submitting so the message can be edited.
   createEffect(draftPicked, (picked) => {
     if (!picked || picked.chat !== props.id) return;
+    // Taken once, or it would come back after it was sent as the chat is opened again.
+    pickDraft(undefined);
     const current = text();
     const next =
       !current.trim() || current === lastPicked

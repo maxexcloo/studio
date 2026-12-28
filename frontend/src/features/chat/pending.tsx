@@ -8,7 +8,6 @@ import { usePreviews } from "../../queries/jobs";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { PILL, TileButton } from "../../ui/tile-corners";
-import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 
 const height = () => (desktop() ? 160 : 120);
@@ -18,9 +17,6 @@ export const pendingCount = (x: StoreJob) =>
   x.kind === "video" || (x.status !== "queued" && x.status !== "running")
     ? 1
     : (x.requestSummary?.count ?? 1);
-
-/** A result still to come per image a waiting or running run makes; one for a video or a run that ended. */
-export const pendingOf = (x: StoreJob) => Array.from({ length: pendingCount(x) }, (_, i) => i);
 
 /** A tile's place in the grid: the row's height at the tile's own shape, or a square in the small grid. */
 export function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
@@ -103,7 +99,7 @@ export function Pending(props: { job: StoreJob; index: number; onStop?: () => vo
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >
-          {failed() ? failure(props.job) : props.job.title}
+          {failed() ? props.job.error : props.job.title}
         </p>
       </div>
     </Slot>

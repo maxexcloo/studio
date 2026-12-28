@@ -27,5 +27,5 @@ export const [regeneratingMessage, setRegeneratingMessage] = createSignal<ChatMe
 export const [editAsked, askEdit] = createSignal<number>();
 /** The message a search result opens its chat at. */
 export const [jump, setJump] = createSignal<{ chat: string; message: number }>();
-/** Text picked from an assistant question pill, placed into that chat's input box without sending. */
-export const [draftPicked, pickDraft] = createSignal<{ chat: string; text: string; seq: number }>();
+/** Text picked from an assistant question pill, until that chat's input box takes it, without sending. */
+export const [draftPicked, pickDraft] = createSignal<{ chat: string; text: string }>();

@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, isPhone, test } from "./fixtures";
 import {
   browser,
@@ -8,9 +10,8 @@ import {
   showTab,
 } from "./helpers-browse";
 
-test("Clone installs the LoRA an image needs and starts it once that lands @shared", async ({
-  page,
-}) => {
+/** Opens Clone on an image whose LoRA isn't installed yet. */
+async function openClone(page: Page) {
   await civitaiPictures(page);
   // Installing needs studio-agent beside Radiance, which these tests run without.
   await page.route("**/api/settings/deployment", async (route) => {
@@ -37,12 +38,21 @@ test("Clone installs the LoRA an image needs and starts it once that lands @shar
   await expect(civitaiViewer(page)).toBeAttached();
   if (isPhone(page)) await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Clone…", exact: true }).click();
-  const clone = sheet(page, "Clone");
-  await expect(clone.getByRole("switch", { name: "Ink Wash" })).toBeChecked();
-  await expect(clone.getByText("Installs first")).toBeVisible();
-  const asked = page.waitForRequest(
+  return sheet(page, "Clone");
+}
+
+const asksToRun = (page: Page) =>
+  page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith("/api/plugins/civitai/runs"),
   );
+
+test("Clone installs the LoRA an image needs and starts it once that lands @shared", async ({
+  page,
+}) => {
+  const clone = await openClone(page);
+  await expect(clone.getByRole("switch", { name: "Ink Wash" })).toBeChecked();
+  await expect(clone.getByText("Installs first")).toBeVisible();
+  const asked = asksToRun(page);
   await clone.getByRole("button", { name: "Generate When Ready", exact: true }).click();
   expect((await asked).postDataJSON()).toMatchObject({
     kind: "image",
@@ -53,4 +63,21 @@ test("Clone installs the LoRA an image needs and starts it once that lands @shar
   });
   await expect(clone).toBeHidden();
   await expect(page.getByText("Starts once its LoRA installs").first()).toBeVisible();
+});
+
+test("Clone puts a character in the subject's place @shared", async ({ page }) => {
+  await page.route("**/api/characters", (route) =>
+    route.fulfill({ json: [{ id: 1, name: "Mara", appearance: "a tall woman" }] }),
+  );
+  await page.route("**/api/plugins/chat/assistant", (route) =>
+    route.fulfill({ json: { action: "recreate", patch: { prompt: "a tall woman in ink wash" } } }),
+  );
+  const clone = await openClone(page);
+  await clone.getByRole("button", { name: /Character/ }).click();
+  await page.getByRole("option", { name: "Mara", exact: true }).click();
+  const asked = asksToRun(page);
+  await clone.getByRole("button", { name: "Generate When Ready", exact: true }).click();
+  expect((await asked).postDataJSON()).toMatchObject({
+    request: { prompt: "a tall woman in ink wash" },
+  });
 });

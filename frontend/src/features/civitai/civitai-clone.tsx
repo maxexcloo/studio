@@ -1,5 +1,5 @@
 import { CopyPlus } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { useCharacters } from "../../queries/characters";
@@ -11,9 +11,10 @@ import {
   useCivitaiRunWhenReady,
 } from "../../queries/civitai";
 import { ready } from "../../queries/client";
+import { useAssistantModel } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { offered, useMediaModels } from "../../queries/models";
-import { useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
@@ -24,25 +25,28 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { toast } from "../../ui/toast";
 import { ModelSelect } from "../settings/model-select";
-import { refsOf, useInstalls } from "./civitai-actions";
+import { cloning, refsOf, setCloning, useInstalls } from "./civitai-actions";
 import type { Mine } from "./civitai-mine";
-import { cloneLoras, cloneRequest, type CloneLora } from "./clone-plan";
+import { cloneLoras, cloneRequest, recast, type CloneLora } from "./clone-plan";
 
 type CloneProps = { item: CivitaiItem; mine: Mine };
 
+/** The sheet `setCloning` opens, over whatever asked for it. */
+export const CloneHost = (props: { mine: Mine }) => (
+  <Show when={cloning()} keyed>
+    {(item) => <CloneSheet item={item} mine={props.mine} onClose={() => setCloning(undefined)} />}
+  </Show>
+);
+
 /** Clone: makes an item again here in one go, showing first what stands in for its model and LoRAs. */
-export function Clone(props: CloneProps) {
-  const [open, setOpen] = createSignal(false);
+export function Clone(props: { item: CivitaiItem }) {
   return (
     <>
       <Waiting id={props.item.id} />
-      <Button variant="secondary" class="w-full" onClick={() => setOpen(true)}>
+      <Button variant="secondary" class="w-full" onClick={() => setCloning(props.item)}>
         <Icon of={CopyPlus} />
         Clone…
       </Button>
-      <Show when={open()}>
-        <CloneSheet {...props} onClose={() => setOpen(false)} />
-      </Show>
     </>
   );
 }
@@ -86,11 +90,16 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
     characters = useCharacters(),
     installs = useInstalls(),
     submit = useSubmit(),
+    writer = useAssistantModel(),
     whenReady = useCivitaiRunWhenReady();
   const [picked, setPicked] = createSignal<string>();
   const [off, setOff] = createSignal<ReadonlySet<string>>(new Set());
   const [person, setPerson] = createSignal("");
   const [error, setError] = createSignal("");
+  const [writing, setWriting] = createSignal(false);
+  // Closing the sheet stops a prompt still being written, so nothing starts after it.
+  const closed = new AbortController();
+  onCleanup(() => closed.abort());
   const used = () => ready(named) ?? [];
   const loras = createMemo(() => cloneLoras(made(), used(), props.mine.loras()));
   // The model that made it where Studio runs it, else one that takes its LoRAs or its base model.
@@ -127,8 +136,19 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
     const m = model();
     if (!m) return;
     setError("");
-    const request = cloneRequest(props.item, m, taken(), m.id === same(), character());
+    const c = character();
+    const request = cloneRequest(props.item, m, taken(), m.id === same(), c);
+    const posted = cloneRequest(props.item, m, [], false).prompt;
     try {
+      if (
+        c?.appearance.trim() &&
+        posted &&
+        hasPlugin(me, "chat") &&
+        me.data?.access.features?.promptAssistant
+      ) {
+        setWriting(true);
+        request.prompt = await recast(c, posted, m.id, writer(), closed.signal);
+      }
       if (missing().length) {
         await whenReady.mutate({
           kind: kind(),
@@ -154,7 +174,9 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
       if (!props.item.mediaId) void importCivitaiMedia(props.item.id).catch(() => {});
       props.onClose();
     } catch (e) {
-      setError((e as Error).message);
+      if (!closed.signal.aborted) setError((e as Error).message);
+    } finally {
+      setWriting(false);
     }
   };
   return (
@@ -171,7 +193,7 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
           <Button
             variant="accent"
             disabled={!model() || named.fetchStatus === "fetching"}
-            pending={submit.isPending || whenReady.isPending}
+            pending={writing() || submit.isPending || whenReady.isPending}
             onClick={() => void run()}
           >
             {missing().length ? "Generate When Ready" : "Generate"}

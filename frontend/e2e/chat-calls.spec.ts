@@ -191,7 +191,7 @@ test("A call on two subjects shows each subject's results under its own heading 
   ).toBeVisible();
 });
 
-test("A question's choices fill the chat box without submitting, and go once sent @shared", async ({
+test("A question's choices fill the chat box without submitting, and stay gone once sent @shared", async ({
   page,
   request,
 }) => {
@@ -211,6 +211,11 @@ test("A question's choices fill the chat box without submitting, and go once sen
   // Once sent, the pick shows as the person's message and the choices go.
   await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
   await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeHidden();
+  // A phone's layout builds the chat anew, whose box stays empty.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
+  await expect(box).toHaveValue("");
 });
 
 test("A reply's plan shows as its steps, ticked as done @shared", async ({ page, request }) => {

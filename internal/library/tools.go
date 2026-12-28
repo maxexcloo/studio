@@ -61,7 +61,7 @@ func (l library) tools() map[string]plugin.Tool {
 		Description: "Load, park, unload, pin or unpin a Radiance model, turn a managed LoRA on or off, or reload Radiance. Only when the user asks."}
 	// Model and LoRA files are managed only where Studio runs beside Radiance's files.
 	if l.Agent != nil {
-		tools["install"] = plugin.Tool{Title: "Install", Admin: true, Mutates: true, Call: l.installTool, InputSchema: plugin.Schema(`
+		tools["install"] = plugin.Tool{Title: "Install", Admin: true, Mutates: true, Asks: asksInstall, Call: l.installTool, InputSchema: plugin.Schema(`
 "link":{"type":"string","description":"An HTTPS link: a Civitai model page or download link, or a file's, such as on Hugging Face."},
 "kind":{"enum":["lora","model"],"description":"Whether it is a LoRA or a model; not needed for a Civitai link."},
 "model_dir":{"type":"string","description":"A model's folder, one of library_files list's modelDirs; the first when left out."}`, `"link"`),
@@ -91,6 +91,10 @@ func (l library) tools() map[string]plugin.Tool {
 	}
 	return tools
 }
+
+// asksInstall holds every install in Chat until the administrator allows it, since what Chat reads for
+// them could ask for one.
+func asksInstall(json.RawMessage) bool { return true }
 
 func (l library) fleetTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {

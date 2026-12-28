@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
+import { keys } from "../../data/core";
 import { useDismiss } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
@@ -152,6 +153,7 @@ export function Gallery(props: { kind: Kind }) {
     view,
     () =>
       Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.mediaLists }),
         queryClient.invalidateQueries({ queryKey: ["gallery-timeline"] }),
         queryClient.invalidateQueries({ queryKey: ["gallery-counts"] }),
         queryClient.invalidateQueries({ queryKey: ["gallery-facets"] }),

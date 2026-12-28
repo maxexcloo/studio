@@ -3,7 +3,7 @@ import { Info, Maximize, X } from "lucide";
 import type PhotoSwipe from "photoswipe";
 import { createEffect, Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { ActionButton } from "../../ui/action-bar";

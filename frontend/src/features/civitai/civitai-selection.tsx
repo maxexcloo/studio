@@ -51,6 +51,7 @@ export function SelectedBar(props: {
         onImport={fresh().length ? run : undefined}
         importing={busy()}
         liked={props.saved.liked(refs())}
+        onLike={() => props.saved.toggle(refs())}
         collections={() => props.saved.rows(refs())}
         hides={() => props.entries.map((e) => hideOf(props.hides, e))}
         project={media().length ? toProject(mediaToAdd(media().map((m) => m.item))) : []}

@@ -317,6 +317,8 @@ function Docked() {
             if (dockBar.el === el) dockBar.el = undefined;
           };
         })}
+        // A phone types here under an open session, whose page doesn't scroll with the window.
+        data-anchored={!desktop() && iterating() && !listing() ? "" : undefined}
         data-dock-hidden={!wanted() ? "" : undefined}
         aria-hidden={!wanted() ? "true" : undefined}
         inert={!wanted()}
@@ -450,7 +452,7 @@ function Docked() {
                 {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
                 <Loading fallback={null}>
                   <Show when={hasPlugin(me, "chat")}>
-                    <WriterChip />
+                    <WriterChip bare />
                   </Show>
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />

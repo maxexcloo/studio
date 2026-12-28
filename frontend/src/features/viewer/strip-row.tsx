@@ -6,6 +6,7 @@ import { follow } from "../../lib/link";
 import { attached } from "../../lib/ref";
 import { reducedMotion } from "../../theme/motion";
 import { Icon } from "../../ui/icon";
+import { Poster } from "../../ui/tile-media";
 
 export const THUMB = "3.25rem";
 /** The strip's height with the space the viewer leaves around it, which the media's own controls keep clear of. */
@@ -106,13 +107,9 @@ export function StripThumb(props: {
   });
   const body = () => (
     <>
-      <img
-        src={props.src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        class={["size-full object-cover", { "opacity-60": !props.active }]}
-      />
+      <span class={["absolute inset-0", { "opacity-60": !props.active }]}>
+        <Poster src={props.src} />
+      </span>
       <Show when={props.video}>
         <span class="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 rounded-xl bg-scrim px-1.5 py-0.5 text-xs leading-4 font-medium text-on-media tabular-nums">
           <Icon of={Play} class="size-3 fill-current" />

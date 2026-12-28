@@ -77,10 +77,17 @@ for (const source of ["Civitai", "Reddit"] as const)
     await browser(page).getByRole("button", { name: "Select", exact: true }).click();
     const bar = selectionBar(page);
     const height = (await bar.boundingBox())!.height;
-    await chosen
-      .getByRole("button", { name: /Image by painter|A slow egret/ })
-      .first()
-      .click();
+    const choose = () =>
+      chosen
+        .getByRole("button", { name: /Image by painter|A slow egret/ })
+        .first()
+        .click();
+    const again = async () => {
+      await expect(bar).toHaveCount(0);
+      await browser(page).getByRole("button", { name: "Select", exact: true }).click();
+      await choose();
+    };
+    await choose();
     expect((await bar.boundingBox())!.height).toBe(height);
     expect(await names(bar)).toEqual([
       "Exit Selection",
@@ -93,14 +100,12 @@ for (const source of ["Civitai", "Reddit"] as const)
     // Everything in one row inside the screen.
     const box = (await bar.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // One press likes and finishes the selection; the next takes the like back.
     await bar.getByRole("button", { name: "Like", exact: true }).click();
-    const liked = page.getByRole("menuitemcheckbox", { name: "Liked", exact: true });
-    await liked.click();
-    await expect(liked).toHaveAttribute("aria-checked", "true");
-    await liked.click();
-    await expect(liked).toHaveAttribute("aria-checked", "false");
+    await again();
+    await bar.getByRole("button", { name: "Undo Like", exact: true }).click();
     await expect(page.getByText("Removed from Liked")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await again();
     await bar.getByRole("button", { name: "Dislike", exact: true }).click();
     await expect(chosen).toHaveCount(0);
     await expect(bar).toHaveCount(0);
@@ -126,8 +131,16 @@ test("A post without pictures has the same bar in its sheet, and Like keeps it i
   const bar = page.getByRole("dialog", { name: "Post", exact: true }).getByRole("toolbar");
   expect(await names(bar)).toEqual(["Open on Reddit", "Like", "Dislike", "More"]);
   await bar.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: `Follow r/own_${own}` })).toBeVisible();
-  await page.getByRole("menuitemcheckbox", { name: "Liked", exact: true }).click();
+  await expect(bar.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
+  // Following it, hiding it and more from it sit together in ⋯.
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  const rows = await page.getByRole("menu").getByRole("menuitem").allTextContents();
+  const at = rows.findIndex((r) => r.trim() === `Hide r/own_${own}`);
+  expect(rows.slice(at, at + 3).map((r) => r.trim())).toEqual([
+    `Hide r/own_${own}`,
+    `Follow r/own_${own}`,
+    `More from r/own_${own}`,
+  ]);
   await page.keyboard.press("Escape");
   await expect(bar.getByRole("button", { name: "Open on Reddit", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

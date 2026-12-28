@@ -1,3 +1,5 @@
+const VERSION_TOKEN = /^\d+(?:\.\d+)?$/;
+
 /** Splits a base model name into canonical lowercase tokens, keeping decimal versions (2.1, 3.5) intact. */
 function tokens(name: string): string[] {
   const spaced = name
@@ -16,6 +18,8 @@ function tokens(name: string): string[] {
     parts = parts[2] === "xl" ? ["sdxl", ...parts.slice(3)] : ["sd", ...parts.slice(2)];
   }
   if (parts.length === 1 && parts[0] === "qwen") return ["qwen", "image"];
+  if (parts[0] === "qwen" && parts[1] === "image" && VERSION_TOKEN.test(parts[2] ?? ""))
+    return ["qwen", ...parts.slice(2)];
   if (parts[0] === "sdxl" && parts[1] === "1.0") return ["sdxl", ...parts.slice(2)];
   if (parts[0] === "wan" && parts[1] === "video") return ["wan", ...parts.slice(2)];
   if (parts[0] === "ltxv") {
@@ -42,8 +46,6 @@ function tokens(name: string): string[] {
  * for Z-Image, Wan Video 2.1 T2V for Wan 2.1, LTXV 2 for LTX-2, Qwen for Qwen-Image, MiniMax H3
  * for FastH3), but not Qwen 2.1 for Qwen 2 or Illustrious for SDXL.
  */
-const VERSION_TOKEN = /^\d+(?:\.\d+)?$/;
-
 export function suits(base: string, taken: string) {
   const wantParts = tokens(taken),
     have = tokens(base);

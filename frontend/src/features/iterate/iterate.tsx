@@ -103,14 +103,13 @@ export default function Iterate() {
     },
   );
   const arrives = (step: Step) => settled === trail() && !step.items.length;
-  // On a phone the page scrolls with the window while it shows, with distinct keys for the list and
-  // each trail so the list's top never overwrites an open trail's place (lib/document-scroll.ts).
-  const ownerKey = (listed: boolean) => (listed ? "iterate:list" : `iterate:${trail() ?? "new"}`);
+  // On a phone the list scrolls with the window while it shows (lib/document-scroll.ts). An open trail
+  // always scrolls its own pane, as Chat's thread does, so the composer stays anchored beneath it.
   createEffect(
-    () => (!desktop() && page() === "iterate" ? ownerKey(listing()) : undefined),
-    (owner) => {
-      scrollers.set("iterate", owner ? documentScroller() : scroller);
-      return owner ? scrollWithWindow("page", owner) : undefined;
+    () => !desktop() && page() === "iterate" && listing(),
+    (own) => {
+      scrollers.set("iterate", own ? documentScroller() : scroller);
+      return own ? scrollWithWindow("page", "iterate:list") : undefined;
     },
   );
   // An address naming no trail takes that of the one shown; where there is no room beside it, it is the list.
@@ -126,9 +125,7 @@ export default function Iterate() {
       if (to) navigate(to, { replace: true, scroll: false });
     },
   );
-  const view = () => (desktop() ? scroller : documentScroller());
-  const live = () =>
-    page() === "iterate" && !listing() && (desktop() || ownsWindow(ownerKey(false)));
+  const live = () => page() === "iterate" && !listing();
   // The trail follows its newest step until the reader scrolls up, then holds the step they're on
   // as others load or change size above it. A sent step glides into view; all else is at once.
   const [away, setAway] = createSignal(false);
@@ -142,26 +139,26 @@ export default function Iterate() {
     held = el && { el, top: el.getBoundingClientRect().top };
   };
   const settle = () => {
-    if (!live()) return;
-    const v = view();
+    // At its end before it shows too, as when a swipe draws it beside another page.
+    if (!atEnd && !live()) return;
     if (atEnd) {
-      v.scrollTo({
-        top: v.scrollHeight,
+      scroller.scrollTo({
+        top: scroller.scrollHeight,
         behavior: glide && !reducedMotion.matches ? "smooth" : "instant",
       });
       setAway(false);
     }
     // Moving the scroll while iOS rubber-bands would cut it short, so the next scroll event settles it.
-    else if (v.scrollTop < 0) return;
-    else if (held?.el.isConnected) v.scrollTop += held.el.getBoundingClientRect().top - held.top;
-    lastTop = v.scrollTop;
+    else if (scroller.scrollTop < 0) return;
+    else if (held?.el.isConnected)
+      scroller.scrollTop += held.el.getBoundingClientRect().top - held.top;
+    lastTop = scroller.scrollTop;
     if (!atEnd) hold();
   };
   const scrolled = () => {
-    if (!live() || (!desktop() && programmaticScroll())) return;
-    const v = view(),
-      now = v.scrollTop,
-      left = v.scrollHeight - v.clientHeight - now;
+    if (!live()) return;
+    const now = scroller.scrollTop,
+      left = scroller.scrollHeight - scroller.clientHeight - now;
     // Past either end is iOS's rubber-banding, not the reader leaving it.
     if (now < 0 || left < -1) return;
     if (left < 2) {
@@ -172,14 +169,12 @@ export default function Iterate() {
     setAway(!atEnd && left > 80);
     if (!atEnd) hold();
   };
-  // The list and the open trail share the window on a phone, each keeping its own place; another
-  // trail opens at its newest step.
+  // The list keeps its place in a phone's window; another trail opens at its newest step.
   let listTop = 0,
     opened: string | undefined;
   onSettled(() => {
     const keep = () => {
       if (listing() && ownsWindow("iterate:list") && !programmaticScroll()) listTop = scrollY;
-      scrolled();
     };
     addEventListener("scroll", keep, { passive: true });
     const sizes = new ResizeObserver(() => {
@@ -204,9 +199,9 @@ export default function Iterate() {
       // Only as the list comes back.
       if (atList && !was?.[0] && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
-      const place = () => (atEnd ? settle() : live() && view().scrollTo(0, lastTop));
+      const place = () => (atEnd ? settle() : live() && scroller.scrollTo(0, lastTop));
       place();
-      // Again once lib/document-scroll.ts has restored the window, which may have grown meanwhile.
+      // Again once the page has taken its size, which the window's scroll gives up as the list goes.
       let f2 = 0;
       const f1 = requestAnimationFrame(() => {
         f2 = requestAnimationFrame(place);
@@ -238,15 +233,15 @@ export default function Iterate() {
   // Older steps load as the start of the trail comes near; watched anew after each page, as a short
   // one can leave it in view.
   createEffect(
-    () => [desktop(), list.isSuccess ? list.data.pages.length : 0] as const,
-    ([own]) => {
+    () => (list.isSuccess ? list.data.pages.length : 0),
+    () => {
       const near = new IntersectionObserver(
         ([e]) =>
           e?.isIntersecting &&
           list.hasNextPage &&
           !list.isFetchingNextPage &&
           void list.fetchNextPage(),
-        { root: own ? scroller : null, rootMargin: "800px 0px 0px 0px" },
+        { root: scroller, rootMargin: "800px 0px 0px 0px" },
       );
       near.observe(top);
       return () => near.disconnect();
@@ -357,6 +352,7 @@ export default function Iterate() {
         </DetailHeader>
         <div
           ref={scroller}
+          data-anchored
           onScroll={scrolled}
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
           style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
@@ -405,19 +401,9 @@ export default function Iterate() {
           </div>
         </div>
         <Show when={live() && away()}>
-          {/* Its transform holds the pill there even where the window scrolls the steps. */}
           <div
-            class={[
-              "pointer-events-none inset-x-0 z-(--layer-raised) h-16 transform-gpu *:pointer-events-auto",
-              desktop() ? "absolute" : "fixed",
-            ]}
-            style={{
-              bottom: desktop()
-                ? `${room()}px`
-                : room()
-                  ? `calc(var(--kb, 0px) + ${room()}px)`
-                  : "calc(var(--kb, 0px) + var(--safe-bottom))",
-            }}
+            class="pointer-events-none absolute inset-x-0 z-(--layer-raised) h-16 transform-gpu *:pointer-events-auto"
+            style={{ bottom: `${room()}px` }}
           >
             <NewPill
               direction="down"

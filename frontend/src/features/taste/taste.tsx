@@ -20,8 +20,9 @@ import { DreamRates, Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
+import { TasteSuggestions } from "./suggestions";
 
-/** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
+/** Taste: what every prompt includes and never uses, what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
 export default function Taste() {
   const taste = useTaste();
   const navigate = useNavigate();
@@ -52,20 +53,7 @@ export default function Taste() {
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
         <Show when={taste.data!.suggestions?.length}>
-          {(n) => (
-            <Group>
-              <Row label="Suggestions" hint={`${count(n(), "change")} to your lists to review.`}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="Review Suggestions"
-                  onClick={() => navigate("/dream-settings/suggestions")}
-                >
-                  Review
-                </Button>
-              </Row>
-            </Group>
-          )}
+          <TasteSuggestions suggestions={taste.data!.suggestions ?? []} />
         </Show>
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Show when={hasPlugin(me, "dream")}>
@@ -120,7 +108,10 @@ export default function Taste() {
         <Asks title="Often Asked For" asks={asks("want")} />
         <Show when={rates.isSuccess && rates.data}>{(r) => <Variety alike={r().alike} />}</Show>
         <Group title="Danger Zone">
-          <Row label="Clear Taste Profile" hint="Clears likes, dislikes, notes and all learnt.">
+          <Row
+            label="Clear Taste Profile"
+            hint="Clears your rules, likes, dislikes, notes and all learnt."
+          >
             <Button
               size="sm"
               variant="secondary"
@@ -151,7 +142,7 @@ export default function Taste() {
         >
           <p>
             {confirm() === "clear"
-              ? "Clears your likes, dislikes, notes and everything learnt. Your ratings stay."
+              ? "Clears Always, Never, your likes, dislikes, notes and everything learnt. Your ratings stay."
               : "Studio forgets what it learnt and starts fresh from your next ratings, results and requests."}
           </p>
         </Confirm>

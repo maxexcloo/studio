@@ -18,8 +18,9 @@ export function RadianceConfigDialog(props: { open: boolean; onClose: () => void
   const [text, setText] = createSignal("");
   const [error, setError] = createSignal("");
 
+  // A copy read earlier shows only once Studio has checked it is still the file's.
   createEffect(
-    () => config.data,
+    () => (config.isSuccess && config.fetchStatus === "idle" ? config.data : undefined),
     (data) => {
       if (!data || loaded()) return;
       setVersion(data.version);
@@ -69,7 +70,7 @@ export function RadianceConfigDialog(props: { open: boolean; onClose: () => void
         </DialogFooter>
       }
     >
-      <Show when={config.isPending && !loaded()}>
+      <Show when={!config.isError && !loaded()}>
         <LoadingState label="Loading Config" compact />
       </Show>
       <Show when={config.isError && !loaded()}>

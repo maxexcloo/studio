@@ -2,7 +2,7 @@ import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
 import { afterPaint } from "../../lib/after-paint";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";

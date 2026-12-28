@@ -185,7 +185,7 @@ func (s *service) init(context.Context) error {
 	return nil
 }
 
-// tasteLines are the account's Always and Never taste rules from Settings › Taste, framed as data.
+// tasteLines are the account's Always and Never taste rules from Dream › Taste, framed as data.
 func (s *service) tasteLines(ctx context.Context, a store.Account) string {
 	if !s.Enabled("taste") {
 		return ""
@@ -231,7 +231,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				}
 				from, run := p.origin()
 				started := time.Now()
-				value, err := tool.Call(queue.WithOrigin(ctx, from, run), p.account, request.Params.Arguments)
+				value, err := tool.Call(queue.WithAsked(queue.WithOrigin(ctx, from, run), asked(request.Params.Arguments)...), p.account, request.Params.Arguments)
 				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 				if err != nil {
 					return toolError(plugin.ToolRefusal(err)), nil
@@ -255,6 +255,19 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 			})
 	}
 	return server
+}
+
+// asked is what a call asks for in the client's words, which a writer may leave out of the prompt.
+func asked(arguments json.RawMessage) []string {
+	var words struct{ Prompt, Change, Instruction, Theme any }
+	_ = json.Unmarshal(arguments, &words)
+	var texts []string
+	for _, word := range []any{words.Prompt, words.Change, words.Instruction, words.Theme} {
+		if text, ok := word.(string); ok {
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 func toolError(message string) *sdk.CallToolResult {

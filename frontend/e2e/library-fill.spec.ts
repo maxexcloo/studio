@@ -51,7 +51,7 @@ test("Fill Details shows its progress and saves only the LoRAs kept @shared", as
   await expect(dialog).toBeHidden();
   release();
   await expect(page.getByText("2 LoRAs read", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Review Details", exact: true }).click();
+  await page.getByRole("button", { name: "Check Details", exact: true }).click();
   await expect(dialog.getByText("harbour ink", { exact: true })).toBeVisible();
   await dialog.getByText("Harbour Wash", { exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();

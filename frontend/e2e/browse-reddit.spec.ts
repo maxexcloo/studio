@@ -138,11 +138,10 @@ test("A liked post joins a collection, and leaves it with the rest selected @sha
   const collection = unique("Waders");
   const own = await openOwn(page);
   const tile = browser(page).locator(`[data-post=slow4${own}]`);
-  const like = tile.getByRole("button", { name: "Like", exact: true });
-  if (await like.isVisible()) await like.click();
+  await tile.getByRole("button", { name: "Like", exact: true }).click();
   await expect(tile.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
   await post(page, "A slow egret").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   await page
     .getByRole("dialog", { name: "New Collection", exact: true })
@@ -154,7 +153,8 @@ test("A liked post joins a collection, and leaves it with the rest selected @sha
   await expect(chosen).toHaveAccessibleName(`Places: ${collection}`);
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A slow egret").click();
-  await selectionBar(page).getByRole("button", { name: "Like", exact: true }).click();
+  await selectionBar(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: collection, exact: true }).click();
   await page.keyboard.press("Escape");
   // The collection goes with its last post, and the post stays in Liked.

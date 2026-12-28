@@ -3,7 +3,8 @@ import { KINDS } from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
-import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets } from "../../ui/filter-facets";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Highlighted } from "../../ui/markdown-code";
 import { DialogFooter, Modal } from "../../ui/modal";
 import type { SortChoice } from "../../ui/sort-menu";
@@ -17,12 +18,6 @@ export type Card = {
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>
   (["image", "video", "audio"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
-/** Whether a model makes something a person asks for: text, images, video or sound; a card that lists nothing yet counts until its first load says. */
-export const generates = (m: Card) =>
-  !Object.keys(m.capabilities ?? {}).length ||
-  ["chat", "image_generation", "video_generation", "audio_generation"].some(
-    (k) => m.capabilities?.[k] === true,
-  );
 export const kindOf = (m: Card) =>
   KINDS[
     Object.keys(KINDS).find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? ""

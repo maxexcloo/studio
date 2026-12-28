@@ -1,14 +1,13 @@
 import { useNavigate } from "@solidjs/router";
-import { Pencil } from "lucide";
+import { Pencil, Undo2 } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject, DreamProjectInputInput } from "../../api/types.gen";
 import { leave } from "../../lib/back";
-import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
-import { noop } from "../../queries/client";
+import { noop, ready } from "../../queries/client";
 import { mediaOf } from "../../queries/dream";
 import {
   useAttachChat,
@@ -18,6 +17,7 @@ import {
   useProjectSources,
   useProposals,
   useRemoveSource,
+  useRestoreProject,
   useSaveProject,
 } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -28,6 +28,7 @@ import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
+import { Section } from "../../ui/section";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
@@ -39,6 +40,8 @@ import { castNames, limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
+import { bringsProject } from "./proposal-diff";
+import { SuggestedChange, type SuggestionActions } from "./suggestions";
 
 /** A project's figures; a share says nothing of a project that takes every turn or none. */
 export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
@@ -50,13 +53,21 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
   ["Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
 ];
 
-/** A project's sheet at /dream-settings/projects?project=:id: its switches, brief, limits, results and changes. */
-export function ProjectSheet(props: {
-  id?: number;
-  /** The listed project the sheet is of, which names it and takes Edit. */
-  project?: DreamProject;
-  onEdit: (p: DreamProject) => void;
-}) {
+/** What the page does with the changes suggested to the project. */
+type Suggested = {
+  onDecided: SuggestionActions["onDecided"];
+  onEditSuggestion: SuggestionActions["onEdit"];
+};
+
+/** A project's sheet at /dream-settings/projects?project=:id: the changes suggested to it, its switches, brief, limits, results and changes. */
+export function ProjectSheet(
+  props: {
+    id?: number;
+    /** The listed project the sheet is of, which names it and takes Edit, or Restore once deleted. */
+    project?: DreamProject;
+    onEdit: (p: DreamProject) => void;
+  } & Suggested,
+) {
   const navigate = useNavigate();
   const close = () => leave(() => navigate("/dream-settings/projects", { replace: true }));
   return (
@@ -67,10 +78,12 @@ export function ProjectSheet(props: {
       actions={
         <Show when={props.project}>
           {(p) => (
-            <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
-              <Icon of={Pencil} />
-              Edit
-            </Button>
+            <Show when={!p().archived} fallback={<RestoreButton id={p().id} />}>
+              <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
+                <Icon of={Pencil} />
+                Edit
+              </Button>
+            </Show>
           )}
         </Show>
       }
@@ -81,7 +94,11 @@ export function ProjectSheet(props: {
       <Show when={props.id}>
         {(id) => (
           <Loading fallback={<LoadingState label="Loading Project" />}>
-            <Detail id={id()} />
+            <Detail
+              id={id()}
+              onDecided={props.onDecided}
+              onEditSuggestion={props.onEditSuggestion}
+            />
           </Loading>
         )}
       </Show>
@@ -89,19 +106,34 @@ export function ProjectSheet(props: {
   );
 }
 
-function Detail(props: { id: number }) {
+/** Brings a deleted project back as it was. */
+export function RestoreButton(props: { id: number }) {
+  const restore = useRestoreProject();
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={restore.isPending}
+      onClick={() => restore.mutate(props.id)}
+    >
+      <Icon of={Undo2} />
+      Restore
+    </Button>
+  );
+}
+
+function Detail(props: { id: number } & Suggested) {
   const project = useProject(() => props.id);
   return (
-    <Show
-      when={project.isSuccess && !project.data.archived && project.data}
-      fallback={<Empty>Project Not Found</Empty>}
-    >
-      {(p) => <Body project={p()} />}
+    <Show when={project.isSuccess && project.data} fallback={<Empty>Project Not Found</Empty>}>
+      {(p) => (
+        <Body project={p()} onDecided={props.onDecided} onEditSuggestion={props.onEditSuggestion} />
+      )}
     </Show>
   );
 }
 
-function Body(props: { project: DreamProject }) {
+function Body(props: { project: DreamProject } & Suggested) {
   const navigate = useNavigate();
   const me = useMe();
   const openViewer = useOpenViewer();
@@ -155,37 +187,58 @@ function Body(props: { project: DreamProject }) {
     ].filter(([, v]) => v);
   const cast = () => castNames(p().cast, names);
   const limits = () => limitBadges(p().constraints, names);
-  const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
+  const suggested = () =>
+    (ready(proposals) ?? []).filter((x) => x.projectId === p().id && !bringsProject(x));
   const items = () => results.data.flatMap(mediaOf);
   /** Dream's own score of each result, by media id. */
   const scores = () =>
     new Map(results.data.flatMap((c) => c.choices ?? []).map((c) => [c.mediaId, c.aiScore]));
   return (
     <div class="space-y-5">
+      <Show when={suggested().length}>
+        <Section title="Suggestions">
+          <For each={suggested()} keyed={(x) => x.id}>
+            {(x) => (
+              <SuggestedChange
+                proposal={x()}
+                project={p()}
+                onDecided={props.onDecided}
+                onEdit={props.onEditSuggestion}
+              />
+            )}
+          </For>
+        </Section>
+      </Show>
       <Stats stats={projectStats(p(), true)} />
-      <Group title="Settings">
-        <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
-        <SwitchRow
-          label="Add & Try by Itself"
-          hint="Installs what's added and tries it first."
-          checked={!p().tryOff}
-          onChange={(on) => set({ tryOff: !on })}
-        />
-        <Show when={hasPlugin(me, "taste")}>
+      <Show when={!p().archived}>
+        <Group title="Settings">
           <SwitchRow
-            label="Contribute to Taste"
-            hint="Future ratings shape your account's Taste too."
-            checked={!p().localTaste}
-            onChange={(on) => set({ localTaste: !on })}
+            label="Enabled"
+            checked={p().enabled}
+            onChange={(enabled) => set({ enabled })}
           />
-        </Show>
-        <SwitchRow
-          label="Higher Priority"
-          hint="Doubles its share of project turns."
-          checked={p().favoured}
-          onChange={(favoured) => set({ favoured })}
-        />
-      </Group>
+          <SwitchRow
+            label="Add & Try by Itself"
+            hint="Installs what's added and tries it first."
+            checked={!p().tryOff}
+            onChange={(on) => set({ tryOff: !on })}
+          />
+          <Show when={hasPlugin(me, "taste")}>
+            <SwitchRow
+              label="Contribute to Taste"
+              hint="Future ratings shape your account's Taste too."
+              checked={!p().localTaste}
+              onChange={(on) => set({ localTaste: !on })}
+            />
+          </Show>
+          <SwitchRow
+            label="Higher Priority"
+            hint="Doubles its share of project turns."
+            checked={p().favoured}
+            onChange={(favoured) => set({ favoured })}
+          />
+        </Group>
+      </Show>
       <Show when={chats().length}>
         <Group title="Chats">
           <Preview items={chats()}>
@@ -234,15 +287,6 @@ function Body(props: { project: DreamProject }) {
           <div class="flex flex-wrap gap-1.5 py-3">
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
-        </Group>
-      </Show>
-      <Show when={waiting()}>
-        <Group>
-          <RecordRow
-            name={`${count(waiting(), "Suggestion")} Waiting`}
-            href={`/dream-settings/suggestions?for=${p().id}`}
-            onOpen={() => navigate(`/dream-settings/suggestions?for=${p().id}`)}
-          />
         </Group>
       </Show>
       <Sources project={p().id} />

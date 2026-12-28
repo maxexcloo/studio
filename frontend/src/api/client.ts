@@ -53,6 +53,19 @@ export class StudioError extends Error {
   }
 }
 
+/** A request a sign-in proxy in front of Studio answered with its login page, as its session has ended. */
+export class ProxySignedOut extends StudioError {
+  constructor(route: StudioRoute) {
+    super(route, 401, "Your sign-in has ended. Reload Studio to sign in again.");
+  }
+}
+
+/**
+ * Whether a proxy answered instead of Studio, which redirects no request the app makes. Followed, its
+ * redirect leads to another origin and fails as a lost connection does, so requests don't follow any.
+ */
+export const fromProxy = (response: Response) => response.type === "opaqueredirect";
+
 type Query = Record<string, string | string[] | undefined>;
 
 function path(template: string, params: Record<string, string> = {}) {
@@ -91,6 +104,8 @@ const fromGateway = (response: Response) =>
 const unhandled = (response: Response) => response.status === 503 && fromGateway(response);
 /** What a request that got no answer says, in place of the browser's own text. */
 export const unreachable = "Can't reach Studio. Try again in a moment.";
+/** What an upload its sender stopped says. */
+export const uploadStopped = "Upload stopped.";
 const offline = "You're offline.";
 
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -135,7 +150,12 @@ export function createClient(fetcher: typeof fetch) {
   ): Promise<Spec<R>["response"]> {
     const { body, headers, params, query, signal } = (options ?? {}) as RequestOptions<R>;
     const { method } = split(route);
-    const init: RequestInit = { headers: { ...headers }, method, ...(signal ? { signal } : {}) };
+    const init: RequestInit = {
+      headers: { ...headers },
+      method,
+      redirect: "manual",
+      ...(signal ? { signal } : {}),
+    };
     // Uploads send their form or file as is, so fetch sets the multipart boundary or the file's type.
     if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body !== undefined) {
@@ -164,6 +184,7 @@ export function createClient(fetcher: typeof fetch) {
         }
         throw new StudioError(route, 0, unreachable);
       }
+      if (fromProxy(response)) throw new ProxySignedOut(route);
       if (retry ? fromGateway(response) : waiting && unhandled(response)) {
         void response.body?.cancel();
         await pause(wait, signal);
@@ -211,7 +232,7 @@ export function upload<R extends FetchRoute>(
             ),
           );
     xhr.onerror = () => reject(new StudioError(route, 0, unreachable));
-    xhr.onabort = () => reject(new StudioError(route, 0, "Upload stopped."));
+    xhr.onabort = () => reject(new StudioError(route, 0, uploadStopped));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(body);
   });

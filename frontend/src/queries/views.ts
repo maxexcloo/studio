@@ -9,9 +9,20 @@ import type {
 // Saved views and collections: the gallery's named ways of narrowing the list.
 import { keys, queries } from "../data/core";
 import { optimistic, queryClient } from "./client";
+import { requestsOf } from "./media";
 
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
+
+/** The IDs of the collections holding every one of `ids`, asked only while there are some. */
+export const useCollectionsHolding = (ids: () => number[]) =>
+  useQuery(() => ({ ...queries.collectionsHolding(ids()), enabled: ids().length > 0 }));
+/** Shows a collection as holding the items or not at once, until the server's answer lists it. */
+export const markHolding = (ids: number[], collection: string, on: boolean) =>
+  void queryClient.setQueryData<string[] | null>(
+    queries.collectionsHolding(ids).queryKey,
+    (list) => list && (on ? [...list, collection] : list.filter((id) => id !== collection)),
+  );
 
 export const useSaveView = () =>
   useMutation(() => ({
@@ -47,15 +58,16 @@ export const useAddToCollection = () =>
       collection?: string;
       name?: string;
       media: HttpapiCollectionMediaFormInput;
-    }) =>
-      api.request("POST /api/gallery/collections/{collection}/media", {
-        params: {
-          collection:
-            collection ??
-            (await api.request("POST /api/gallery/collections", { body: { name: name! } })).id,
-        },
-        body: media,
-      }),
+    }) => {
+      const into =
+        collection ??
+        (await api.request("POST /api/gallery/collections", { body: { name: name! } })).id;
+      for (const body of requestsOf(media))
+        await api.request("POST /api/gallery/collections/{collection}/media", {
+          params: { collection: into },
+          body,
+        });
+    },
   }));
 
 /** Changes the cached collection list at once; the undo restores it. */
@@ -96,15 +108,17 @@ export const useDeleteCollection = () => {
 };
 export const useRemoveFromCollection = () =>
   useMutation(() => ({
-    mutationFn: ({
+    mutationFn: async ({
       collection,
       media,
     }: {
       collection: string;
       media: HttpapiCollectionMediaFormInput;
-    }) =>
-      api.request("DELETE /api/gallery/collections/{collection}/media", {
-        params: { collection },
-        body: media,
-      }),
+    }) => {
+      for (const body of requestsOf(media))
+        await api.request("DELETE /api/gallery/collections/{collection}/media", {
+          params: { collection },
+          body,
+        });
+    },
   }));

@@ -34,7 +34,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's held models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
+"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators."},
 "speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
@@ -68,6 +68,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	if err != nil {
 		return nil, err
 	}
+	s.Queue.Annotate(ctx, jobs)
 	state, err := s.Store.QueueState(ctx, a.ID)
 	if err != nil {
 		return nil, err
@@ -195,6 +196,8 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 	if err != nil {
 		return nil, err
 	}
+	shown := []store.Job{job}
+	s.Queue.Annotate(ctx, shown)
 	results := []any{}
 	for _, mediaID := range job.ResultIDs {
 		m, err := s.Store.Media(ctx, a.ID, mediaID)
@@ -206,5 +209,5 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 		}
 		results = append(results, plugin.MediaLinks(m))
 	}
-	return map[string]any{"job": job, "results": results}, nil
+	return map[string]any{"job": shown[0], "results": results}, nil
 }

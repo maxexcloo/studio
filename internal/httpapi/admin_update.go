@@ -67,6 +67,11 @@ func (a API) applyUpdate(ctx context.Context, account store.Account, _ plugin.No
 	if err := a.standalone(account); err != nil {
 		return updater.Status{}, err
 	}
+	if a.Settings != nil {
+		if err := a.starts(ctx); err != nil {
+			return updater.Status{}, err
+		}
+	}
 	status, err := a.Updater.StartApply(context.WithoutCancel(ctx))
 	return status, updateError(err)
 }

@@ -127,7 +127,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	}
 	// It is a rule in every area, even one whose taste is off.
 	for _, area := range []string{"chats", "dream", "writing"} {
-		steering, err := SteeringFor(ctx, s.Store, a.ID, area)
+		steering, err := s.steering(ctx, a.ID, area)
 		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent, not even negated: hat") {
 			t.Fatalf("%s was not told of the avoidance: %+v %v", area, steering, err)
 		}
@@ -182,7 +182,7 @@ func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
 	hear(t, s, a.ID, "chat:d:1", "I love lanterns")
 	hear(t, s, a.ID, "chat:d:2", "more lanterns")
 	for area, on := range map[string]bool{"dream": true, "chats": false} {
-		steering, err := SteeringFor(t.Context(), s.Store, a.ID, area)
+		steering, err := s.steering(t.Context(), a.ID, area)
 		if err != nil || strings.Contains(steering.Learnt, "Often asks for lanterns") != on {
 			t.Errorf("%s: %q %v", area, steering.Learnt, err)
 		}
@@ -203,7 +203,7 @@ func TestAskingForVarietyExplores(t *testing.T) {
 	for i := range 3 {
 		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "give me varied looks")
 	}
-	if steering, err := SteeringFor(t.Context(), s.Store, a.ID, "dream"); err != nil || !steering.Explore {
+	if steering, err := s.steering(t.Context(), a.ID, "dream"); err != nil || !steering.Explore {
 		t.Errorf("asking for varied looks should explore: %+v %v", steering, err)
 	}
 }

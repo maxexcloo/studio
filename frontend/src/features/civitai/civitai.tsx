@@ -12,6 +12,7 @@ import {
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
+import { count } from "../../lib/format";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
 import {
@@ -35,6 +36,7 @@ import { Pending } from "../browse/pending";
 import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
+import { CloneHost } from "./civitai-clone";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { found, matches, NoMatches, searchedSoFar, useScan } from "./civitai-find";
 import { useFollowing } from "./civitai-following";
@@ -456,11 +458,7 @@ export default function Civitai() {
           title={here.title()}
           count={view.saved && !savedEntries.pending() ? entries().length : undefined}
           image={creator.data?.image}
-          detail={
-            creator.data
-              ? `${creator.data.modelCount} ${creator.data.modelCount === 1 ? "model" : "models"}`
-              : undefined
-          }
+          detail={creator.data && count(creator.data.modelCount, "model")}
           items={here.items}
           actions={here.actions}
         />
@@ -529,12 +527,11 @@ export default function Civitai() {
                 items={viewable()}
                 scope={place()}
                 active={!viewer() && !model()}
-                hasMore={!!more.hasNextPage && !paused()}
+                pages={{ more, paused: !!source().hasNextPage && paused() }}
                 mine={mine}
                 handoff={handoff}
                 saved={saved}
                 hides={hides}
-                onLow={further}
                 onUndoReady={(run) => setReviewUndo(() => run)}
                 onZoom={(item) => openEntry(mediaEntry(item))}
                 onModel={openAt}
@@ -563,6 +560,7 @@ export default function Civitai() {
           </Show>
         </Show>
       </Show>
+      <CloneHost mine={mine} />
       <For each={trail()} keyed={false}>
         {() => <Step back={back} />}
       </For>

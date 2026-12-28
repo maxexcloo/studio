@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,6 +111,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	type result struct {
 		ID    int64
 		Error string
+		Was   string
 	}
 	liked := apitest.ReadJSON[[]result](t, apitest.Request(t, f, "POST", "/api/media/bulk", `{"action":"hide","ids":`+ids+`}`, nil, 200))
 	if len(liked) != 2 || liked[0].Error != "" || liked[1].Error != "" {
@@ -120,7 +122,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	}
 	// A gallery query selects every match up to upTo, less those excepted, past the IDs a request may name.
 	starred := apitest.ReadJSON[[]result](t, apitest.Request(t, f, "POST", "/api/media/bulk", `{"action":"star","query":"kind=video&verdict=hide"}`, nil, 200))
-	if len(starred) != 1 || starred[0].ID != items[1].ID || starred[0].Error != "" {
+	if len(starred) != 1 || starred[0].ID != items[1].ID || starred[0].Error != "" || starred[0].Was != "hide" {
 		t.Fatalf("bulk by query wrong: %+v", starred)
 	}
 	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","upTo":%d}`, items[1].ID-1), nil, 400).Body.Close()
@@ -132,9 +134,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if refs[0].Error != "" || refs[1].Error == "" {
 		t.Fatalf("bulk reference should take only the image: %+v", refs)
 	}
-	saved := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/reference-assets", "", nil, 200))
-	if len(saved.Items) != 1 || saved.Items[0].ID != items[0].ID {
-		t.Fatalf("references wrong: %+v", saved)
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{items[0].ID}) {
+		t.Fatalf("references wrong: %v", saved)
 	}
 	apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, items[1].ID), nil, 422).Body.Close()
 	apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", `{"mediaId":999999}`, nil, 404).Body.Close()

@@ -3,13 +3,13 @@ import { createMemo, type Accessor } from "solid-js";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
+import { awaiting } from "../../queries/client";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
-import { isAdmin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import type { Stat } from "../../ui/stat-table";
 import {
   FACETS,
-  generates,
   kindOf,
   statusOf,
   type Card,
@@ -20,10 +20,6 @@ import {
 } from "./model-view";
 import { reviewMark } from "./review";
 import { NO_FAMILY, typeOrder } from "./type-groups";
-
-const VARIANT_SUFFIX = /^(.+?)\s+\(([^)]*\d[^)]*)\)$/;
-const VARIANT_ID =
-  /^(.+?)-(?:bf16|fp16|fp8|fp4|i8g?|iq\d+[a-z]*|q\d+[a-z0-9_]*|fast|\d+step(?:-[a-z0-9]+)?)$/i;
 
 /** Radiance's models as Models lists them: searched, filtered and sorted, with their facets and runs. */
 export function useModelList(
@@ -92,27 +88,12 @@ export function useModelList(
     Content: uncensoredOf(m.id) ? "Uncensored" : "Censored",
     Family: named(m.id)?.familyName ?? NO_FAMILY,
     Guide: guideOf(m.id) ?? "No Guide",
-    // Only administrators review, so only they can filter on it.
-    Reviewed: admin() ? reviewMark(savedOf(m.id)) || "Reviewed" : "",
+    Reviewed: reviewMark(savedOf(m.id)) || "Reviewed",
     Status: statusOf(m),
   });
   const typeOf = (m: Card) => kindOf(m) ?? "Other";
-  const admin = () => isAdmin(me);
-  // Each pool lists once, without its members. Administrators see every such card; others one row per model they pick: not quant variants, and only models that make something.
-  const listed = createMemo(() => {
-    const raw = (models.data ?? []).map((row) => row.model as unknown as Card);
-    if (admin()) return raw;
-    const candidates = raw.filter(generates);
-    const baseNames = new Set(candidates.map((m) => nameOf(m.id).trim().toLowerCase()));
-    const baseIds = new Set(candidates.map((m) => m.id.toLowerCase()));
-    return candidates.filter((m) => {
-      const nameMatch = VARIANT_SUFFIX.exec(nameOf(m.id).trim());
-      if (nameMatch && baseNames.has(nameMatch[1]!.trim().toLowerCase())) return false;
-      const idMatch = VARIANT_ID.exec(m.id);
-      if (idMatch && baseIds.has(idMatch[1]!.toLowerCase())) return false;
-      return true;
-    });
-  });
+  // Each pool lists once, without its members.
+  const listed = createMemo(() => (models.data ?? []).map((row) => row.model as unknown as Card));
   const options = createMemo(
     () =>
       Object.fromEntries(
@@ -150,6 +131,7 @@ export function useModelList(
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return {
+    pending: () => awaiting(models, names, records, guides, usage),
     cards,
     types,
     options,

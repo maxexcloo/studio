@@ -195,7 +195,8 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true }).first();
   await tile.click({ button: "right" });
   const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
-    .map((n) => n.trim())
+    // Another test may have liked it.
+    .map((n) => n.trim().replace(/^Undo /, ""))
     .filter(Boolean);
   // Another test may have imported it.
   const imported = rows.includes("Show in Gallery") ? "Show in Gallery" : "Import";
@@ -209,8 +210,11 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     "Use Prompt",
     "Like",
     "Dislike",
-    "Add to Project",
+    "Add to Collection",
+    "Add to Dream Project",
     imported,
+    "Hide painter",
+    "Follow painter",
     "More from painter",
     "Open on Civitai",
   ]);
@@ -226,11 +230,19 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   expect(bar.slice(0, 4)).toEqual(
     ["Animate", "Edit", imported, "Recreate"].toSorted((a, b) => a.localeCompare(b)),
   );
-  expect(bar.slice(4)).toEqual(["Like", "Dislike", "More"]);
+  expect(bar.slice(4).map((n) => n!.replace(/^Undo /, ""))).toEqual(["Like", "Dislike", "More"]);
   await page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true }).click();
   expect(
     (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) => n.trim()),
-  ).toEqual(["Add to Project", "Use Prompt", "More from painter", "Open on Civitai"]);
+  ).toEqual([
+    "Add to Collection",
+    "Add to Dream Project",
+    "Use Prompt",
+    "Hide painter",
+    "Follow painter",
+    "More from painter",
+    "Open on Civitai",
+  ]);
 });
 
 test("Zoom leads the controls, then Sort, Select and View, and a grid's tiles carry captions", async ({
@@ -267,7 +279,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     .getByRole("link", { name: "Ink Wash", exact: true })
     .click({ button: "right" });
   const names = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
-    .map((name) => name.trim())
+    .map((name) => name.trim().replace(/^Undo /, ""))
     // The main action and Use Prompt are there only where the account and the sample allow them.
     .filter((name) => name && !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
   expect(names).toEqual([
@@ -278,8 +290,11 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "More Videos",
     "Like",
     "Dislike",
-    "Add to Project",
+    "Add to Collection",
+    "Add to Dream Project",
     "Import",
+    "Hide painter",
+    "Follow painter",
     "More from painter",
     "Open on Civitai",
   ]);

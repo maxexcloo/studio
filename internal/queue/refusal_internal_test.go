@@ -18,8 +18,8 @@ import (
 )
 
 // A model Radiance refuses to load while other models hold the memory is sent again, waiting for
-// memory meanwhile, and fails saying so once that has happened refusalTries times; a load that
-// found no memory, or a request Radiance can't serve, fails at once.
+// memory meanwhile, and fails saying so once that has happened refusalTries times; a request
+// Radiance can't serve fails at once.
 func TestARefusedLoadWaitsForMemory(t *testing.T) {
 	delay := refusalDelay
 	refusalDelay = 10 * time.Millisecond
@@ -29,12 +29,12 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 		status, refuses int
 		body            string
 		sent            int32
-		want            string
+		want, waits     string
 	}{
-		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, ""},
-		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal},
-		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, 1, "Not enough memory right now"},
-		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "size: must be one of 1024x1024"},
+		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, "", WaitingForMemory},
+		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal, WaitingForMemory},
+		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, refusalTries + 1, "Not enough memory right now", WaitingForCard},
+		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "This model doesn't make that size — try another size", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -96,8 +96,8 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if c.status == 500 && waiting.Load() != WaitingForMemory {
-				t.Errorf("while refused the job waits for %q, want %q", waiting.Load(), WaitingForMemory)
+			if got, _ := waiting.Load().(string); got != c.waits {
+				t.Errorf("while refused the job says %q, want %q", got, c.waits)
 			}
 		})
 	}

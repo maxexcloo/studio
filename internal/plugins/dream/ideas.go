@@ -67,6 +67,7 @@ type inputs struct {
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
 type side struct {
+	// Label says what sets the side apart, empty where that is its model.
 	Label  string         `json:"label"`
 	Model  string         `json:"model,omitempty"`
 	Params map[string]any `json:"params,omitempty"`
@@ -103,12 +104,13 @@ func (b builder) theme(theme string) (library.Template, error) {
 	return library.Template{Instruction: theme}, nil
 }
 
-// category is the deck mix group a card's source belongs to.
+// category is the deck mix group a card's source belongs to. A new video idea animates a liked image
+// first, so an animation is new.
 func category(source string) string {
 	switch source {
 	case "comparison":
 		return "comparison"
-	case "revisit", "series", "remaster", "animate", "extend", "change":
+	case "revisit", "series", "remaster", "extend", "change":
 		return "existing"
 	case "love":
 		return ""
@@ -272,6 +274,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 				return err
 			}
+			if err = s.keepRun(ctx, tx, a.ID, kind, &b.mix); err != nil {
+				return err
+			}
 			b.mix.lean = lean
 			b.learnt.poor = func(model string) bool { return b.mix.judged["model:"+model].poor() }
 			if err = s.steerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
@@ -325,13 +330,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					rows.Close()
 					return err
 				}
-				group := category(source)
-				// New video turns animate liked images first; count them as "new" for mix pacing so
-				// "existing" (extend and bridge) still gets its turns.
-				if kind == "video" && source == "animate" {
-					group = "new"
-				}
-				counts[group]++
+				counts[category(source)]++
 			}
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
@@ -1242,7 +1241,7 @@ func (b builder) change() (card, error) {
 }
 
 // bridge animates from a liked image to a liked edit of it, on a video model whose
-// card starts and ends on a picture; each edit once.
+// card starts and ends on a picture; neither picture may have been animated already.
 func (b builder) bridge() (card, error) {
 	var keyframes []string
 	for _, model := range b.models {
@@ -1257,7 +1256,7 @@ func (b builder) bridge() (card, error) {
 		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
-		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
+		AND `+unanimated("m.id")+` AND `+unanimated("x.id")+`
 		ORDER BY random() LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err

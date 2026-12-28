@@ -68,6 +68,8 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
+	_, chat := a.Plugins["chat"]
+	parts := chat && account.Access.Features["promptAssistant"]
 	brands := radiance.Brands(models)
 	entries := make([]modelEntry, 0, len(models))
 	for _, model := range models {
@@ -75,6 +77,10 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 			continue
 		}
 		name := library.ModelName(model, names[model.ID])
+		card := cards[model.ID]
+		if !parts {
+			card = card.WithoutParts()
+		}
 		var familyName string
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
@@ -83,7 +89,7 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		if !model.NoLoRAs() {
 			loraBases = model.Metadata.LoRABaseModels
 		}
-		entries = append(entries, modelEntry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
+		entries = append(entries, modelEntry{model.ID, name, model.State, card, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
 	}
 	return catalogue{"list", entries}, nil
 }
@@ -241,6 +247,7 @@ func (a API) listJobs(ctx context.Context, account store.Account, in jobQuery) (
 			ids = append(ids, id)
 		}
 		jobs, err := a.DB.JobsByID(ctx, account.ID, ids)
+		a.Queue.Annotate(ctx, jobs)
 		return listPage[store.Job]{Items: jobs}, itemError(err)
 	}
 	before, limit, err := in.before()

@@ -56,7 +56,7 @@ type API struct {
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
-		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork),
+		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork), DeleteAccount: untyped(a.deleteAccount),
 		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
@@ -91,6 +91,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
 		{Pattern: "GET /api/auth/login", Handler: plugin.Public[appChallenge, plugin.None]("redirect", a.Auth.Login), open: true},
 		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
+		{Pattern: "GET /api/auth/return", Handler: plugin.Public[returnTo, plugin.None]("redirect", a.returnTo), open: true},
 		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
 		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
 		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
@@ -198,10 +199,8 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/media/{id}/gif", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.gif)},
 		{Pattern: "POST /api/media/{id}/frames", Handler: plugin.HandleStatus(http.StatusCreated, a.keepFrame)},
 		{Pattern: "POST /api/media/{id}/video-edit", Handler: plugin.HandleStatus(http.StatusCreated, a.videoEdit)},
-		{Pattern: "GET /api/reference-assets", Handler: plugin.Handle(a.listReferences)},
 		{Pattern: "POST /api/reference-assets/from-gallery", Handler: plugin.HandleStatus(http.StatusCreated, a.saveReference)},
 		{Pattern: "POST /api/reference-assets/upload", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadReference)},
-		{Pattern: "GET /api/reference-assets/{id}/file", Handler: plugin.Raw[ranged, plugin.File]("binary", a.referenceFile)},
 		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
 		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
 		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
@@ -218,6 +217,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
 		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
 		{Pattern: "GET /api/gallery/collections", Handler: plugin.Handle(a.collections)},
+		{Pattern: "GET /api/gallery/collections/holding", Handler: plugin.Handle(a.collectionsHolding)},
 		{Pattern: "POST /api/gallery/collections", Handler: plugin.Handle(a.saveCollection)},
 		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: plugin.Handle(a.saveCollection)},
 		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: plugin.Handle(a.deleteCollection)},
@@ -376,7 +376,8 @@ func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 		default:
 			a.Background.Touch()
 			account := session.Account.ID
-			next(w, r.WithContext(radiance.WithLoading(context.WithValue(r.Context(), sessionKey{}, session), func(model string) {
+			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
+			next(w, r.WithContext(radiance.WithLoading(ctx, func(model string) {
 				store.ModelLoads.Publish(a.Events.Publish, account, store.ModelLoading{Model: model})
 			})))
 		}
@@ -478,6 +479,12 @@ func (a API) updateMe(ctx context.Context, account store.Account, in displayName
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > store.MaxAccountName {
 		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
+	}
+	// Someone who signs in with a password is shown by the name they sign in with.
+	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
+		return store.Account{}, itemError(err)
+	} else if password {
+		return store.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
 	}
 	account, err := a.DB.RenameAccount(ctx, account.ID, name)
 	if err != nil {

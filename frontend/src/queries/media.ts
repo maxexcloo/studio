@@ -1,11 +1,17 @@
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { hashKey } from "@tanstack/query-core";
+import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
-import type { HttpapiCollectionMediaFormInput, StoreMedia, StoreUpscale } from "../api/types.gen";
+import type {
+  HttpapiBulkResult,
+  HttpapiCollectionMediaFormInput,
+  HttpapiMediaPage,
+  StoreMedia,
+  StoreUpscale,
+} from "../api/types.gen";
 import {
   cachedMedia as cached,
   cachedVersions,
@@ -19,7 +25,7 @@ import {
 import { queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
 import { same } from "./job-batch";
-import { useObserved } from "./observed";
+import { useObserved, useObservedPages } from "./observed";
 import { sendUpload } from "./uploads";
 
 export function useMediaList(filter: () => MediaFilter) {
@@ -62,17 +68,16 @@ export function useMediaList(filter: () => MediaFilter) {
 }
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than
- * disabling the query, which would hold its reader in `<Loading>`. With `keep`, a list that grows or
- * shrinks shows the items it had until the new ones arrive.
+ * disabling the query, which would hold its reader in `<Loading>`. A list that grows or
+ * shrinks shows the items it had until the new ones arrive, holding back what else its reader shows.
  */
-export function useItems(ids: () => number[], keep = false) {
+export function useItems(ids: () => number[]) {
   const list = useInfiniteQuery(() => {
     const options = queries.media({ id: ids().map(String) });
     return {
       ...options,
       queryFn: ids().length ? options.queryFn : () => ({ items: [] }),
       select: (data) => data.pages.flatMap((page) => page.items ?? []),
-      ...(keep && { placeholderData: keepPreviousData }),
     };
   });
   // A page that failed stops the reading rather than retrying it endlessly.
@@ -98,6 +103,24 @@ export const useShownItem = (id: () => number, enabled: () => boolean) =>
     enabled: enabled(),
     initialData: () => cachedMedia(id()),
   }));
+/**
+ * The chosen items as plain signals, for a reader that must stay as it is while they change, such as
+ * one with an open menu: the items it had show until the new ones arrive. Its `data` never suspends.
+ */
+export function useShownItems(ids: () => number[]) {
+  const list = useObservedPages(() => ({
+    ...queries.media({ id: ids().map(String) }),
+    enabled: ids().length > 0,
+    select: (data: InfiniteData<HttpapiMediaPage>) =>
+      data.pages.flatMap((page) => page.items ?? []),
+    placeholderData: keepPreviousData,
+  }));
+  createEffect(
+    () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
+    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
+  );
+  return list;
+}
 /** An item's versions, read once per family as the viewer steps through it. */
 export const useVersions = (id: () => number) =>
   useQuery(() => ({
@@ -168,10 +191,37 @@ export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryC
 const useVerdict = () => useRollback(verdictMutation(queryClient));
 const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useRollback(marksMutation(queryClient));
+/** A selection as the requests it takes: items named by ID go a hundred at a time, as many as one may name. */
+export function requestsOf(media: HttpapiCollectionMediaFormInput) {
+  const ids = media.ids ?? [];
+  if (media.query || ids.length <= 100) return [media];
+  return Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ({
+    ids: ids.slice(i * 100, (i + 1) * 100),
+  }));
+}
 export const useBulk = () =>
   useMutation(() => ({
-    mutationFn: ({ action, ...selection }: { action: string } & HttpapiCollectionMediaFormInput) =>
-      api.request("POST /api/media/bulk", { body: { action, ...selection } }),
+    mutationFn: async ({
+      action,
+      ...selection
+    }: { action: string } & HttpapiCollectionMediaFormInput) => {
+      const results: HttpapiBulkResult[] = [];
+      const parts = requestsOf(selection);
+      for (const [i, part] of parts.entries()) {
+        try {
+          results.push(
+            ...((await api.request("POST /api/media/bulk", { body: { action, ...part } })) ?? []),
+          );
+        } catch (e) {
+          if (!i) throw e;
+          // The hundreds before it are done, so only the rest failed.
+          const error = (e as Error).message;
+          const rest = parts.slice(i).flatMap((p) => p.ids ?? []);
+          return [...results, ...rest.map((id): HttpapiBulkResult => ({ id, error }))];
+        }
+      }
+      return results;
+    },
   }));
 export const useRename = () =>
   useMutation(() => ({
@@ -305,3 +355,8 @@ onEvent("media.created", setLastCreated);
 /** The last deleted item's ID, so an open viewer can move off it. */
 export const [lastDeleted, setLastDeleted] = createSignal<number>();
 onEvent("media.deleted", ({ id }) => setLastDeleted(id));
+/** The items deleted during this visit, one at a time or many, which what was imported checks against. */
+export const [deleted, setDeleted] = createSignal<ReadonlySet<number>>(new Set());
+const gone = (ids: number[]) => setDeleted((all) => new Set([...all, ...ids]));
+onEvent("media.deleted", ({ id }) => gone([id]));
+onEvent("gallery.purged", ({ ids }) => gone(ids ?? []));

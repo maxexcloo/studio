@@ -66,6 +66,8 @@ export function useMine() {
     has: (model: number) => pages().has(model),
     /** Those models' IDs, once this Studio's models and LoRAs are read. */
     owned: () => (settled() ? [...pages()] : undefined),
+    /** Whether this Studio's models and LoRAs are read. */
+    settled,
   };
 }
 export type Mine = ReturnType<typeof useMine>;

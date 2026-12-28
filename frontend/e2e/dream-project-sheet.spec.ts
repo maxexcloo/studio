@@ -1,4 +1,5 @@
 import { expect, open, test, unique } from "./fixtures";
+import { closeFilters, openFilters, pickFilter } from "./helpers";
 
 test("A project's sheet retries results that fail to load and keeps its making and an undone change @shared", async ({
   page,
@@ -40,4 +41,33 @@ test("A project's sheet retries results that fail to load and keeps its making a
   await expect(changes.filter({ hasText: "Undone" })).toHaveCount(1);
   await expect(changes.filter({ hasText: "Created" })).toHaveCount(1);
   await sheet.screenshot({ path: info.outputPath("project-changes.png") });
+});
+
+test("A deleted project comes back as it was, from Undo and from Deleted @shared", async ({
+  page,
+  request,
+}) => {
+  const name = unique("Quiet Harbour");
+  await request.post("/api/plugins/dream/projects", {
+    data: { name, brief: { description: "Boats at rest." }, enabled: true },
+  });
+  await open(page, "/dream-settings/projects");
+  const card = page.getByRole("article").filter({ hasText: name });
+  const remove = async () => {
+    await card.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await expect(card).toBeHidden();
+  };
+  await remove();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(card.getByRole("switch", { name: "Enabled" })).toBeChecked();
+
+  await remove();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Status", "Deleted");
+  await closeFilters(panel);
+  await card.getByRole("link", { name, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name, exact: true });
+  await sheet.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(sheet.getByRole("switch", { name: "Enabled" })).toBeChecked();
 });

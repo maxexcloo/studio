@@ -144,7 +144,7 @@ export function customSize(w: number, h: number, caps: QueueCapabilities) {
   return `${side(w)}x${side(h)}`;
 }
 
-/** Long-video milestones shown above a model's single-window max when it supports rolling windows. */
+/** The longer lengths offered above the longest a model makes in one go, where Studio makes it in parts. */
 const LONG_LENGTHS = [15, 20, 30, 45, 60, 90, 120];
 
 /**

@@ -2,7 +2,8 @@ import { Blend, Film, Hash, Image, Layers, NotebookText, PenLine, Repeat2, Shuff
 import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
-import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint } from "../../lib/shortcuts";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -23,7 +24,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const [sameSeed, setSameSeed] = createSignal(false);
 
 /** The seed Run Again keeps, if it does. */
-const keptSeed = (m: StoreMedia) => (sameSeed() ? { seed: m.settings.seed } : {});
+export const keptSeed = (m: StoreMedia) => (sameSeed() ? { seed: m.settings.seed } : {});
 
 /** A run's row whose submenu holds its settings over the models it can run on, one tap away. */
 export const runMenu = (
@@ -71,9 +72,9 @@ export function useRecreateSettings() {
 }
 
 /**
- * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
+ * An item's Recreate menu: Count and Check Prompt First; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (More Like This, and Run Again with Same
- * Seed, each on any model, and Run With Recipe) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
+ * Seed, each on any model, and Run With Recipe) and the composer's (Compare Seeds, Recreate in Composer, Recreate With AI, Use LoRAs
  * in Composer).
  */
 export function useRecreateMenu(ctx: {
@@ -220,7 +221,7 @@ export function useRecreateMenu(ctx: {
       ...(hasPlugin(me, "compare") && m.kind === "image"
         ? [
             {
-              label: "Compare in Composer",
+              label: "Compare Seeds",
               description: "Compares it on three seeds.",
               icon: icon(Blend),
               disabled: !m.prompt,

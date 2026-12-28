@@ -441,7 +441,7 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 			first := len(models) == 1
 			mu.Unlock()
 			if first {
-				http.Error(w, `{"error":{"message":"model could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
+				http.Error(w, `{"error":{"message":"model could not be loaded","code":"weights_unavailable"}}`, http.StatusInternalServerError)
 				return
 			}
 			dreamImage(w)
@@ -509,7 +509,13 @@ func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
 			apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 			events := apitest.Stream(t, f, "")
 			apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-			waitDream(t, events, "dream.card", end)
+			// Another card, written ahead, may end before the one followed here.
+			for ran := 0; ran < 3; {
+				waitDream(t, events, "dream.card", end)
+				mu.Lock()
+				ran = len(models)
+				mu.Unlock()
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if len(models) != 3 || models[0] != models[1] || models[1] == models[2] {

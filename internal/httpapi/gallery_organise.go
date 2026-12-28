@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +74,7 @@ func (a API) facets(ctx context.Context, account store.Account, in filterQuery) 
 			familySource = wider.Models
 		}
 	}
-	facets.Families = familyFacets(familySource, library.LoadModelFamilies(ctx, a.Radiance, a.DB))
+	facets.Families = familyFacets(familySource, library.LoadModelFamilies(ctx, a.Radiance, a.DB), filter.Families)
 	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
@@ -91,16 +93,23 @@ func (a API) facets(ctx context.Context, account store.Account, in filterQuery) 
 	return facets, nil
 }
 
-func familyFacets(models []store.FacetValue, families library.ModelFamilies) []store.FacetValue {
+// familyFacets counts the models' families, those that read the same as one, by a chosen key where
+// one is.
+func familyFacets(models []store.FacetValue, families library.ModelFamilies, chosen []string) []store.FacetValue {
 	counts := map[string]int{}
 	for _, m := range models {
 		if fam := families.Family(m.Value); fam != "" {
 			counts[fam] += m.Count
 		}
 	}
-	out := make([]store.FacetValue, 0, len(counts))
+	byLabel := map[string]int{}
 	for fam, n := range counts {
-		out = append(out, store.FacetValue{Value: fam, Count: n, Label: families.Label(fam)})
+		byLabel[families.Label(fam)] += n
+	}
+	out := make([]store.FacetValue, 0, len(byLabel))
+	for _, fam := range families.Distinct(slices.Sorted(maps.Keys(counts)), chosen) {
+		label := families.Label(fam)
+		out = append(out, store.FacetValue{Value: fam, Count: byLabel[label], Label: label})
 	}
 	slices.SortFunc(out, func(a, b store.FacetValue) int {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
@@ -216,6 +225,8 @@ type bulkForm struct {
 type bulkResult struct {
 	ID    int64  `json:"id"`
 	Error string `json:"error,omitempty"`
+	// Was is the verdict a rated item had, which Undo gives back.
+	Was string `json:"was,omitempty"`
 }
 
 func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) ([]bulkResult, error) {
@@ -260,8 +271,12 @@ func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) 
 		switch in.Action {
 		case "delete":
 			err = a.Media.Delete(ctx, account.ID, id)
+			// One already gone, such as an upscaled copy whose item went first, is deleted.
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
 		case "star", "hide", "neutral":
-			_, err = a.setVerdict(ctx, account, id, &in.Action)
+			_, item.Was, err = a.setVerdict(ctx, account, id, &in.Action)
 		case "reference":
 			_, err = a.addReference(ctx, account.ID, id)
 		}
@@ -284,6 +299,23 @@ type collectionID struct {
 func (a API) collections(ctx context.Context, account store.Account, _ plugin.None) ([]store.Collection, error) {
 	rows, err := a.DB.Collections(ctx, account.ID)
 	return rows, itemError(err)
+}
+
+type holdingForm struct {
+	IDs []string `json:"-" query:"id"`
+}
+
+// collectionsHolding names the collections every item asked about is in, which menus tick.
+func (a API) collectionsHolding(ctx context.Context, account store.Account, in holdingForm) ([]string, error) {
+	ids := make([]int64, 0, len(in.IDs))
+	for _, raw := range in.IDs {
+		id, _ := strconv.ParseInt(raw, 10, 64)
+		ids = append(ids, id)
+	}
+	if !store.ValidSelection(ids) {
+		return nil, plugin.ToolError{Message: "Choose up to 100 unique media IDs"}
+	}
+	return a.DB.CollectionsHolding(ctx, account.ID, ids)
 }
 
 func (a API) deleteCollection(ctx context.Context, account store.Account, in collectionID) (plugin.None, error) {

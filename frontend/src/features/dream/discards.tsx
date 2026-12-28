@@ -60,7 +60,7 @@ export function Discards() {
     past.data.pages.flatMap((p) => p.results ?? []).map((r) => r.mediaId),
   );
   // The discards as the gallery's own items, less any accepted since they were read.
-  const read = useItems(() => (past.isSuccess ? ids() : []), true);
+  const read = useItems(() => (past.isSuccess ? ids() : []));
   const cells = createMemo((): Cell[] => {
     const listed = new Set(ids());
     return (read.data ?? [])

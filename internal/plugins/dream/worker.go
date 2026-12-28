@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -362,7 +363,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		// Someone writing in the composer or Chat is here as much as their last job.
 		v.peopleJob = max(v.peopleJob, s.Queue.Attended())
-		if v.run, err = readRun(ctx, tx, account); err != nil {
+		if v.run, err = s.readRun(ctx, tx, account); err != nil {
 			return err
 		}
 		if v.othersBusy, err = peopleBusy(ctx, tx); err != nil {
@@ -490,6 +491,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream Access Is Off", time.Time{})
+	}
+	// What Dream has started finishes; only new work waits for its hours.
+	if opens := s.hours.Next(time.Now()); !opens.IsZero() {
+		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
@@ -665,7 +670,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 				written++
 			}
 		}
-		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
+		// The run's model is chosen as it is written, so the one that needs the longest run decides.
+		want := shortestRun
+		for _, model := range selected {
+			want = max(want, s.runLength(ctx, kind, model))
+		}
+		if s.writesRun(id, kind, written, min(want, allowance.available()), now) {
 			_, err := propose(card{})
 			if err == nil {
 				s.signal(id)
@@ -731,7 +741,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if ahead && provider != store.ProviderCloud {
 			var in inputs
 			if json.Unmarshal(pending.Inputs, &in) == nil && in.Model != "" && s.Queue != nil {
-				s.Queue.Preload(ctx, in.Model)
+				s.Queue.Preload(radiance.WithBackground(ctx), in.Model)
 			}
 			// The other kind may write ahead too.
 			s.signal(id)
@@ -1092,7 +1102,7 @@ func admissionRefused(err error) bool {
 	_, feature := errors.AsType[store.FeatureError](err)
 	return errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) ||
 		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
-		errors.Is(err, radiance.ErrRefused) || feature
+		errors.Is(err, radiance.ErrRefused) || errors.Is(err, safety.ErrRefused) || feature
 }
 
 // admissionFailed counts a failed admission against its card, failing the card after

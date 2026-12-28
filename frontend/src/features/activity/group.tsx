@@ -1,15 +1,7 @@
-import {
-  ArrowDownToLine,
-  ArrowUpToLine,
-  ChevronDown,
-  Pause,
-  Play,
-  RotateCw,
-  Square,
-  X,
-} from "lucide";
+import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import {
   useGroupCancelWaiting,
   useGroupClearFailed,
@@ -24,12 +16,19 @@ import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
-import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
+import {
+  createReorder,
+  Grip,
+  MoveButtons,
+  moveItems,
+  type Drag,
+  type MoveActions,
+} from "../../ui/reorder";
 import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { failure, placedBlock, runTitle, type Entry } from "./model";
+import { placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -148,28 +147,8 @@ export function RunGroup(props: {
       onBack: () => swap("back"),
     };
   };
-  const moveMenuItems = (): MenuItem[] => [
-    ...(props.move?.onFront && props.move.canUp
-      ? [
-          {
-            label: "Move to Front",
-            icon: <Icon of={ArrowUpToLine} />,
-            onSelect: props.move.onFront,
-          },
-        ]
-      : []),
-    ...(props.move?.onBack && props.move.canDown
-      ? [
-          {
-            label: "Move to Back",
-            icon: <Icon of={ArrowDownToLine} />,
-            onSelect: props.move.onBack,
-          },
-        ]
-      : []),
-  ];
   const menuItems = (): MenuItem[] => {
-    const moveRows = moveMenuItems();
+    const moveRows = moveItems(props.move);
     if (props.entry.dream) return moveRows;
     return [
       ...moveRows,
@@ -259,7 +238,9 @@ export function RunGroup(props: {
           </Show>
         </div>
         <div class="flex shrink-0 items-center">
-          <MoveButtons label="Run" move={props.move} />
+          <Show when={desktop()}>
+            <MoveButtons label="Run" move={props.move} />
+          </Show>
           <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
           <Show when={menuItems().length}>
             <Menu
@@ -275,7 +256,7 @@ export function RunGroup(props: {
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">
-                {`${named(h().model)} failed twice, so the rest wait. ${failure({ kind: props.entry.jobs[0].kind, error: h().error })}`}
+                {`${named(h().model)} failed twice, so the rest wait. ${h().error}.`}
               </p>
             )}
           </For>

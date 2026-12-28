@@ -300,7 +300,7 @@ test("A phone sheet's body scrolls naturally and pulls down to dismiss from the 
   await open(page, "/create");
   await chip(page, "AI Tools").click();
   const sheet = page.getByRole("dialog", { name: "AI Tools", exact: true });
-  const body = sheet.getByRole("button", { name: "Review Prompt First", exact: true });
+  const body = sheet.getByRole("button", { name: "Check Prompt First", exact: true });
   await expect(body).toBeVisible();
   // Scrolling down into the body is left to native scroll; pulling down from the top drags the sheet.
   const { scrolled, pulled } = await body.evaluate((el) => {
@@ -337,7 +337,7 @@ test("Enhance's add-ons tick on top of its level and go with the run @shared", a
   await expect(fix).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
-  // With Review Prompt on the writer previews the rewrite first.
+  // With Check Prompt on the writer previews the rewrite first.
   const sent = page.waitForRequest(
     (r) => r.url().endsWith("/api/plugins/chat/assistant") && r.method() === "POST",
   );

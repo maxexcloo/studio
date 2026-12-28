@@ -135,8 +135,7 @@ type recordQuery struct {
 }
 
 type exported struct {
-	Entries    []Entry `json:"entries"`
-	NextCursor string  `json:"nextCursor"`
+	Entries []Entry `json:"entries"`
 }
 
 func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -146,21 +145,16 @@ func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account)
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
-	result, err := entries(r.Context(), l.Store, owner, kind, r.URL.Query().Get("q"), r.URL.Query().Get("after"), a, 501)
+	result, err := allVisible(r.Context(), l.Store, owner, kind, a)
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
-	next := ""
-	if len(result) > 500 {
-		result = result[:500]
-		next = result[499].ID
-	}
 	w.Header().Set("Content-Disposition", "attachment; filename=studio-library-"+kind+".json")
-	plugin.JSON(w, 200, exported{result, next})
+	plugin.JSON(w, 200, exported{result})
 }
 
 func allVisible(ctx context.Context, db *store.Store, owner int64, kind string, a store.Account) ([]Entry, error) {
-	var result []Entry
+	result := []Entry{}
 	after := ""
 	for {
 		rows, err := entries(ctx, db, owner, kind, "", after, a, 256)

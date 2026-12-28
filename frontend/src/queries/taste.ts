@@ -8,7 +8,7 @@ import type {
   TasteSuggestion,
 } from "../api/types.gen";
 import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
-import { optimistic, queryClient } from "./client";
+import { optimistic, queryClient, settle } from "./client";
 import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
 
@@ -130,16 +130,16 @@ export const useConfirmAvoid = () => {
     const dislikes = queryClient.getQueryData<TasteProfile>(key)?.preferences.dislikes;
     if (!dislikes) return;
     const ref = { kind: "words", id: phrase, never: true };
-    save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
+    return save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
   };
 };
 
-export const decideSuggestion = (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
+const decideSuggestion = (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
   api.request("PUT /api/plugins/taste/suggestions/{id}", {
     params: { id: String(d.id) },
     body: { action: d.action, phrase: d.phrase },
   });
-export const undoSuggestion = (id: number) =>
+const undoSuggestion = (id: number) =>
   api.request("DELETE /api/plugins/taste/suggestions/{id}", { params: { id: String(id) } });
 
 /** Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups; taste.changed rereads the profile. */
@@ -151,3 +151,12 @@ export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) =>
 
 /** Takes back an accepted or refused tidy-up, which waits again. */
 export const useUndoSuggestion = () => useMutation(() => ({ mutationFn: undoSuggestion }));
+
+/** Refuses every tidy-up given; `onSuccess` hears how many and what brings them back. */
+export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => void) => void) =>
+  useMutation(() => ({
+    mutationFn: (suggestions: TasteSuggestion[]) =>
+      settle(suggestions.map(({ id }) => decideSuggestion({ id, action: "refuse" }))),
+    onSuccess: (refused) =>
+      onSuccess(refused.length, () => void settle(refused.map(({ id }) => undoSuggestion(id)))),
+  }));

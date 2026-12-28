@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,6 +31,9 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 	}
 	if err != nil {
 		slog.Warn("Read a chat to title it", "conversation", c.ID, "error", err)
+		return
+	}
+	if safety.Refused(first) {
 		return
 	}
 	var line string

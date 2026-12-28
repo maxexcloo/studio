@@ -123,6 +123,13 @@ func names(stack []lora) []string {
 	return out
 }
 
+// unanimated is SQL for whether the image whose ID is in column was never animated: no clip still
+// kept was made from it, and no Dream card that stands animates it. ?1 is the account.
+func unanimated(column string) string {
+	return `(NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=` + column + ` OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=` + column + `)))
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.source='animate' AND c.status NOT IN ('withdrawn','failed') AND r.value=` + column + `))`
+}
+
 // likedBases are the account's liked items of a kind that can start new work (an accepted result is
 // not one), drawn from a pool of starred and Dream-liked history: generated here with a prompt,
 // not hidden or deleted, not used by `source` within the last week (an animation, ever — and never
@@ -156,7 +163,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
-		AND (?2!='animate' OR NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id))))
+		AND (?2!='animate' OR `+unanimated("m.id")+`)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
 		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
 				OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))) ASC,
@@ -360,7 +367,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			out := map[string]any{}
 			maps.Copy(out, params)
 			delete(out, "guidance_scale")
-			return side{Label: model, Model: model, Params: out}
+			return side{Model: model, Params: out}
 		}
 		other := drawn(rng, others, priority)
 		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, other),
@@ -506,15 +513,15 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 // side is left out, as is a second side further from the first, and each is logged.
 func oneDifference(x axis, k library.LoRAs) axis {
 	if differences(x.sides[0], x.sides[1], k) > 1 {
-		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.sides[1].Label,
-			"reason", "it differs from "+x.sides[0].Label+" in more than one way")
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", cmp.Or(x.sides[1].Label, x.sides[1].Model),
+			"reason", "it differs from "+cmp.Or(x.sides[0].Label, x.sides[0].Model)+" in more than one way")
 		x.sides = x.sides[:1]
 		if x.third != nil && differences(x.sides[0], *x.third, k) <= 1 {
 			x.sides, x.third = append(x.sides, *x.third), nil
 		}
 	}
 	if x.third != nil && (differences(*x.third, x.sides[0], k) > 1 || len(x.sides) > 1 && differences(*x.third, x.sides[1], k) > 1) {
-		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.third.Label,
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", cmp.Or(x.third.Label, x.third.Model),
 			"reason", "it differs from another side in more than one way")
 		x.third = nil
 	}

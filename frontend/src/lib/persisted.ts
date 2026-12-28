@@ -41,12 +41,11 @@ export function persisted<T extends object>(
       Object.assign(s, patch);
     });
   };
-  // Another tab's save replaces this tab's copy of the saved keys.
+  // Another tab's save replaces this tab's copy of the saved keys and leaves the unsaved ones be.
   const onStorage = (e: StorageEvent) => {
     if (e.key !== name() || e.storageArea !== localStorage) return;
-    const stored = parse(e.newValue);
-    for (const f of unsaved) delete stored[f];
-    const next = { ...init, ...stored };
+    const next = { ...init, ...parse(e.newValue) };
+    for (const f of unsaved) delete next[f];
     saved = { ...saved, ...next };
     setState((s) => {
       Object.assign(s, next);

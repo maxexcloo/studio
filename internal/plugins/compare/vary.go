@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -24,9 +23,6 @@ type variation struct {
 func (v variation) variants(provider func(kind, model string) store.Provider) ([]variantInput, error) {
 	if len(v.Values) < 2 || v.Axis == "strength" && v.LoRA == "" {
 		return nil, errInput
-	}
-	if provider == nil {
-		provider = queue.ReusedProvider
 	}
 	out := make([]variantInput, 0, len(v.Values))
 	for i, raw := range v.Values {

@@ -230,6 +230,7 @@ export function copyActions() {
             {
               id: "copy-link",
               label: "Copy Link",
+              description: "Anyone with it can look.",
               icon: <Icon of={Link} />,
               onSelect: () => copied("Link", shareLink(m.id)),
             },

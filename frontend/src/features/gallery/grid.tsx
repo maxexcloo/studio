@@ -13,7 +13,9 @@ import {
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { offsetOf, programmaticScroll } from "../../lib/document-scroll";
+import { dayLabel } from "../../lib/format";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
+import { today } from "../../lib/today";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useRating } from "../../queries/media";
@@ -485,7 +487,7 @@ export function Grid(props: GridProps) {
                             : { left: `${h.left}px`, width: `${h.width}px` }),
                         }}
                       >
-                        <span class="truncate">{h.label}</span>
+                        <span class="truncate">{h.label ?? (today(), dayLabel(h.at))}</span>
                       </h2>
                     )}
                   </For>
@@ -504,7 +506,10 @@ export function Grid(props: GridProps) {
                 show={show()}
                 // A run's tile is told by the run: its title, and its notes where it has them.
                 title={inRuns(t().item) ? t().item.setTitle : undefined}
-                detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
+                detail={
+                  (inRuns(t().item) && t().item.setNotes) ||
+                  tileDetail(t().item, models(), t().box.width)
+                }
                 runTime={tileTime(t().item)}
                 byDay={props.days}
                 selecting={selecting(props.kind)}

@@ -93,7 +93,7 @@ func (a API) addAccount(ctx context.Context, account store.Account, in accountFo
 	if target.Name == "" || len(target.Name) > store.MaxAccountName || (target.Role != store.Administrator && target.Role != store.User) {
 		return store.AdminAccount{}, adminError(store.ErrInvalidAccount)
 	}
-	saved, err := a.DB.SaveAdminAccount(ctx, account.ID, target, false)
+	saved, err := a.DB.SaveAdminAccount(ctx, account.ID, target)
 	if err != nil {
 		return store.AdminAccount{}, adminError(err)
 	}
@@ -165,19 +165,6 @@ func (a API) accountSaved(ctx context.Context, account store.Account, saved stor
 	return saved, nil
 }
 
-func (a API) deleteAccount(ctx context.Context, account store.Account, in plugin.AccountID) (plugin.None, error) {
-	if err := administrators(account); err != nil {
-		return plugin.None{}, err
-	}
-	saved, err := a.DB.SaveAdminAccount(ctx, account.ID, store.AdminAccount{ID: in.ID}, true)
-	if err != nil {
-		return plugin.None{}, adminError(err)
-	}
-	a.notifyAccess(ctx, store.AccountChanged, saved.ID, "")
-	a.Events.DeleteAccount(saved.ID)
-	return plugin.None{}, nil
-}
-
 type groupKey struct {
 	Key string `json:"-" path:"group"`
 }
@@ -230,14 +217,14 @@ func (a API) setDefaultGroup(ctx context.Context, account store.Account, in defa
 	return plugin.None{}, nil
 }
 
-// personalFeatures are those a person turns off for themselves, which is Uncensored alone; groups
-// decide the rest.
+// personalFeatures are those a person turns on or off for themselves, which is Uncensored alone;
+// groups decide the rest.
 type personalFeatures struct {
 	UncensoredModels bool `json:"uncensoredModels"`
 }
 
 func (a API) setPersonalFeatures(ctx context.Context, account store.Account, in personalFeatures) (store.Account, error) {
-	account, err := a.DB.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": in.UncensoredModels})
+	account, err := a.DB.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": !in.UncensoredModels})
 	if err != nil {
 		return store.Account{}, itemError(err)
 	}

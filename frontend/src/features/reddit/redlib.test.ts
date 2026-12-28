@@ -115,6 +115,20 @@ test("Links, names and multireddits open what they name", () => {
   expect(redditLink("https://www.reddit.com/u/robin/s/Ab12")).toEqual({
     share: { subreddit: "u_robin", code: "Ab12" },
   });
+  expect(redditLink("https://www.reddit.com/search/?q=grey+heron&sort=top&t=month")).toEqual({
+    place: "",
+    q: "grey heron",
+    everywhere: true,
+    searchSort: "top",
+    period: "month",
+  });
+  expect(redditLink("https://www.reddit.com/r/pics/search?q=heron&sort=comments")).toEqual({
+    place: "/r/pics",
+    q: "heron",
+    everywhere: false,
+    searchSort: "comments",
+    period: undefined,
+  });
   expect(redditLink("https://redlib.example/r/pics")).toBeUndefined();
   expect(redditLink("heron at dawn")).toBeUndefined();
 });
@@ -140,6 +154,18 @@ test("Feeds export as lines that import again, adding to a feed of the same name
     name: "pics & art",
     subreddits: ["pics", "art"],
   });
+});
+
+test("Importing the feeds as exported changes nothing", () => {
+  const feeds = [
+    { id: "art", name: "Art", subreddits: ["pics"] },
+    { id: "art-birds", name: "Art: Birds", subreddits: ["birding", "Herons"] },
+    { id: "art-2", name: "Art", subreddits: ["museum"] },
+    { id: "robin", name: "Robin: Posts", subreddits: [], user: "Robin" },
+  ];
+  expect(importFeeds(exportFeeds(feeds), feeds)).toEqual({ feeds, read: 4 });
+  expect(importFeeds(exportFeeds(feeds.slice(1, 2)), []).feeds[0]!.name).toBe("Art: Birds");
+  expect(importFeeds("Mix: https://www.reddit.com/r/pics+art", []).feeds[0]!.name).toBe("Mix");
 });
 
 test("Each kind of place keeps a sort of its own", () => {

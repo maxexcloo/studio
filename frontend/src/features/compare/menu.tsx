@@ -87,32 +87,42 @@ export function useComparisonMenu() {
     const kind = c.variants?.[0]?.kind;
     const shown = new Set(c.variants?.map((v) => v.model));
     return [
-      {
-        label: "Add Variant",
-        icon: icon(Plus),
-        // As Run Again lists them: the models that can run, by family, then the run on its own model.
-        items: [
-          ...byFamily(
-            (kind === "image" || kind === "video" ? offered(models.loaded(kind)) : []).filter(
-              (m) => !shown.has(m.id) && canRun(m),
-            ),
-            (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
-            local.data?.find((m) => m.id === c.variants?.[0]?.model)?.familyName,
-          ),
-          {
-            label: "New Seed",
-            description: "Adds the first on a new seed.",
-            divider: true,
-            onSelect: () => void addVariant(c),
-          },
-        ],
-      },
-      {
-        label: "Compare Again",
-        description: "Runs it again as a new one.",
-        icon: icon(RefreshCw),
-        onSelect: () => void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
-      },
+      // A side that was uploaded has no model to run.
+      ...(c.variants?.[0]?.model
+        ? [
+            {
+              label: "Add Variant",
+              icon: icon(Plus),
+              // As Run Again lists them: the models that can run, by family, then the run on its own model.
+              items: [
+                ...byFamily(
+                  (kind === "image" || kind === "video" ? offered(models.loaded(kind)) : []).filter(
+                    (m) => !shown.has(m.id) && canRun(m),
+                  ),
+                  (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
+                  local.data?.find((m) => m.id === c.variants?.[0]?.model)?.familyName,
+                ),
+                {
+                  label: "New Seed",
+                  description: "Adds the first on a new seed.",
+                  divider: true,
+                  onSelect: () => void addVariant(c),
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(c.variants?.every((v) => v.model)
+        ? [
+            {
+              label: "Compare Again",
+              description: "Runs it again as a new one.",
+              icon: icon(RefreshCw),
+              onSelect: () =>
+                void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
+            },
+          ]
+        : []),
       {
         label: "Compare in Composer",
         description: "Loads its setup to change.",

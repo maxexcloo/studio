@@ -13,7 +13,6 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
-import { failure } from "../activity/model";
 import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
@@ -52,8 +51,9 @@ export function Side(props: {
   return (
     <section aria-label={props.side.label} class="flex min-w-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-start gap-1">
+        {/* Its facts follow its name where the line has room, else take their own. */}
+        <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <div class="flex min-w-0 items-start gap-1">
             <span class="line-clamp-2 min-w-0 break-words">{props.side.label}</span>
             <Show when={props.winner}>
               <Icon of={Trophy} class="mt-0.5 shrink-0 text-star" />
@@ -62,7 +62,9 @@ export function Side(props: {
           </div>
           <Show when={props.side.facts}>
             {(facts) => (
-              <span class="line-clamp-1 block text-[11px] font-normal text-muted">{facts()}</span>
+              <span class="line-clamp-2 text-[11px] font-normal wrap-anywhere text-muted">
+                {facts()}
+              </span>
             )}
           </Show>
         </div>
@@ -107,7 +109,7 @@ export function Side(props: {
               >
                 <span class="text-on-media">
                   {status() === "failed"
-                    ? failure(v())
+                    ? v().error
                     : status() === "cancelled"
                       ? "Stopped"
                       : "Cleared From Activity"}
