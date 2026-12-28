@@ -507,6 +507,7 @@ struct FindCollection {
       view.backgroundColor = .clear
       view.contentInsetAdjustmentBehavior = .never
       view.alwaysBounceVertical = true
+      view.keyboardDismissMode = .onDrag
       view.allowsMultipleSelectionDuringEditing = true
       (view.dataSource, view.delegate, view.dragDelegate) = (self, self, self)
       view.register(FindGridCell.self, forCellWithReuseIdentifier: "tile")

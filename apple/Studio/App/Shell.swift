@@ -181,7 +181,6 @@ private struct OpensSheets: ViewModifier {
     }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
-        .readableSheet()
         #if os(iOS)
           .overlay(alignment: .top) { NoticeBanner() }
         #endif
@@ -499,7 +498,7 @@ private struct SheetView: View {
 #endif
 
 extension View {
-  /// A solid ground for a sheet of forms or text, which pictures behind glass would colour.
+  /// A solid ground for a sheet whose words can't be read over the pictures behind it.
   func readableSheet() -> some View {
     #if os(iOS)
       presentationBackground(Color(.systemGroupedBackground))
@@ -513,7 +512,7 @@ extension View {
   func choices<Choices: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Choices) -> some View {
     #if os(iOS)
       popover(isPresented: isPresented, attachmentAnchor: .point(.topTrailing)) {
-        content().frame(idealWidth: 400, idealHeight: 560).readableSheet()
+        content().frame(idealWidth: 400, idealHeight: 560)
       }
     #else
       popover(isPresented: isPresented, attachmentAnchor: .point(.topTrailing), arrowEdge: .bottom, content: content)

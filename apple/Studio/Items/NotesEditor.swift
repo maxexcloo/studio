@@ -21,6 +21,7 @@ struct NotesEditor: View {
       }
       .formStyle(.grouped)
       .disabled(item == nil)
+      .drawerGround()
       .navigationTitle(run ? "Run Title & Notes" : "Title & Notes")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -44,7 +45,7 @@ struct NotesEditor: View {
         if !read { dismiss() }
       }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 300)
     #endif

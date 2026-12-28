@@ -107,10 +107,9 @@ struct DetailsView<Leading: View>: View {
       if !item.tags.isEmpty {
         Flow {
           ForEach(item.tags.sorted { $0.localizedStandardCompare($1) == .orderedAscending }, id: \.self) { tag in
-            Button(tag) { gallery { $0.tags = [tag] } }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+            Button(tag) { gallery { $0.tags = [tag] } }.chip().controlSize(.small)
           }
         }
-        .tint(.secondary)
       }
       Button(bare ? "Add Title & Notes…" : "Title & Notes…", systemImage: "square.and.pencil") { router.sheet = .notes(item.id) }
     }
