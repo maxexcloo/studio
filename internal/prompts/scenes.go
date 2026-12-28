@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"maps"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -116,6 +117,30 @@ func NamesPlace(text string) bool {
 	return false
 }
 
+// atActivity matches a kind of activity named by "at" rather than by a verb.
+var atActivity = regexp.MustCompile(`(?i)\bat (?:play|prayer|rest|war|work)\b`)
+
+// notActivities are words in -ing that more often name a thing, a look or how a request is put.
+var notActivities = map[string]bool{
+	"according": true, "amazing": true, "anything": true, "being": true, "building": true, "ceiling": true, "charming": true,
+	"clothing": true, "differing": true, "drawing": true, "during": true, "earring": true, "evening": true, "everything": true,
+	"excluding": true, "featuring": true, "flowing": true, "glowing": true, "having": true, "including": true, "interesting": true,
+	"keeping": true, "leaving": true, "lighting": true, "lightning": true, "living": true, "looking": true, "matching": true,
+	"morning": true, "nothing": true, "painting": true, "setting": true, "showing": true, "smiling": true, "something": true,
+	"striking": true, "stunning": true, "surrounding": true, "using": true, "varying": true, "wearing": true, "wedding": true,
+}
+
+// NamesActivity reports whether a request says what its subject does, even broadly ("at work",
+// "cooking"). It misses one named by a noun alone, such as "a football match".
+func NamesActivity(text string) bool {
+	return atActivity.MatchString(text) || slices.ContainsFunc(strings.Fields(strings.ToLower(text)), func(word string) bool {
+		word = strings.Trim(word, ".,;:!?()\"'")
+		stem, ing := strings.CutSuffix(word, "ing")
+		// "string" and "king" have no verb before their ending.
+		return ing && strings.ContainsAny(stem, "aeiouy") && !notActivities[word]
+	})
+}
+
 // Scenes draws a place and an activity for each of n pictures: a group first, so no kind of place
 // leads, then a place and an activity in it that none of recent shows, a different one each while
 // any are left. It leaves out what avoid names.
@@ -185,4 +210,56 @@ func SceneCues(rng *rand.Rand, scenes []Scene, axes ...Axis) []string {
 		lines[i] = strings.TrimSuffix(scene.Cue()+"; "+lines[i], "; ")
 	}
 	return lines
+}
+
+// offeredChoices is how many places and activities each picture's writer chooses from, and
+// offeredLights how many lights, so one that doesn't fit the request is never the only one.
+const (
+	offeredChoices = 3
+	offeredLights  = 2
+)
+
+// OpenCues are a line of choices for each of n pictures of request, each for a writer of its own:
+// places, activities and lights to choose from, no two pictures offered the same while any are left,
+// and a value of each axis. draw gives the scenes they come from. A place or activity the request
+// names itself is never drawn, as a writer shown another uses it however it is told not to.
+func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, error), axes ...Axis) ([]string, error) {
+	scenes, err := draw(n * offeredChoices)
+	if err != nil {
+		return nil, err
+	}
+	lights, rest := Cues(rng, n*offeredLights, Lighting), Cues(rng, n, axes...)
+	placed, active := NamesPlace(request), NamesActivity(request)
+	either := func(values []string) string {
+		return strings.Join(slices.DeleteFunc(values, func(v string) bool { return v == "" }), ", or ")
+	}
+	lines := make([]string, n)
+	for i := range lines {
+		place, activity := "one particular spot in the place asked for", "one particular moment of the activity asked for"
+		var places, activities []string
+		for _, scene := range scenes[i*offeredChoices : (i+1)*offeredChoices] {
+			places, activities = append(places, scene.Place), append(activities, scene.Activity)
+		}
+		if !placed {
+			place = either(places)
+		}
+		if !active {
+			activity = either(activities)
+		}
+		var light []string
+		for _, cue := range lights[i*offeredLights : (i+1)*offeredLights] {
+			light = append(light, strings.TrimPrefix(cue, Lighting.Name+": "))
+		}
+		var parts []string
+		for _, part := range [][2]string{{"place", place}, {"activity", activity}, {Lighting.Name, either(light)}} {
+			if part[1] != "" {
+				parts = append(parts, part[0]+": "+part[1])
+			}
+		}
+		if rest[i] != "" {
+			parts = append(parts, rest[i])
+		}
+		lines[i] = strings.Join(parts, "; ")
+	}
+	return lines, nil
 }
