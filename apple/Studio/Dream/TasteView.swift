@@ -115,8 +115,7 @@ struct TasteView: View {
           Text(person)
             .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
           Button("Build Character", systemImage: "person.badge.plus") { building = person }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PillButton())
             .accessibilityHint("Writes and pictures them.")
         }
       }
@@ -151,7 +150,7 @@ struct TasteView: View {
         let words = ["words", "tags"].contains(trait.kind)
         // Four icons beside large words would leave them no width, so they go beneath, named.
         let large = type.isAccessibilitySize
-        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
         row {
           VStack(alignment: .leading, spacing: 1) {
             Text(name)
@@ -162,7 +161,7 @@ struct TasteView: View {
             [(.likes, "hand.thumbsup"), (.dislikes, "hand.thumbsdown")] + (words ? [(.always, "checkmark")] : []) + [(.never, "nosign")]
           let buttons = ForEach(lists, id: \.0) { list, symbol in
             Button { dream.add(ref, to: list) } label: {
-              if large { Label(list.title, systemImage: symbol) } else { Image(systemName: symbol) }
+              if large { Label(list.title, systemImage: symbol) } else { Image(systemName: symbol).tappable() }
             }
             .accessibilityLabel("Add \(name) to \(list.title)")
           }
@@ -204,7 +203,7 @@ struct TasteView: View {
             Text("Learnt from \(counted(ask.count, "request"))").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
-          Button("Remove") { withAnimation { dream.dismiss(ask) } }.fixedSize().buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
+          Button { withAnimation { dream.dismiss(ask) } } label: { Text("Remove").tappable() }.fixedSize().buttonStyle(.borderless).accessibilityLabel("Remove \(ask.phrase)")
         }
       }
     }
@@ -320,7 +319,7 @@ extension DreamLikeRate {
 extension View {
   /// A row of written words, which a tap edits, with Remove beside it.
   fileprivate func editable(edit: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
-    HStack(spacing: 16) {
+    HStack(spacing: 8) {
       Button(action: edit) {
         HStack {
           frame(maxWidth: .infinity, alignment: .leading)
@@ -330,7 +329,7 @@ extension View {
       }
       .buttonStyle(.plain)
       .accessibilityHint("Edits it")
-      Button("Remove", systemImage: "trash", role: .destructive, action: remove).labelStyle(.iconOnly).buttonStyle(.borderless)
+      Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash").labelStyle(.iconOnly).tappable() }.buttonStyle(.borderless)
     }
     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
     .contextMenu {

@@ -11,7 +11,7 @@ struct MorningPicks: View {
   @State private var judged: Set<Int> = []
 
   private var columns: [GridItem] {
-    [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 260 : 150, maximum: type.isAccessibilitySize ? 500 : 260), spacing: 12)]
+    [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 260 : 150, maximum: type.isAccessibilitySize ? 500 : 260), spacing: 16)]
   }
 
   var body: some View {
@@ -54,7 +54,7 @@ struct MorningPicks: View {
 
   private func pick(_ card: DreamCard, among picks: [DreamCard]) -> some View {
     let item = card.media[0]
-    return VStack(alignment: .leading, spacing: 6) {
+    return VStack(alignment: .leading, spacing: 8) {
       Button { deal(card, among: picks) } label: {
         Color.clear.aspectRatio(1, contentMode: .fit)
           .overlay { GeometryReader { MediaTile(item: item, size: $0.size).equatable() } }
@@ -64,18 +64,18 @@ struct MorningPicks: View {
       .accessibilityLabel("Show \(card.title(item)) in Dream")
       Text(card.title(item)).font(.subheadline.weight(.medium)).lineLimit(type.isAccessibilitySize ? 3 : 1)
       Text(dream.model(of: card, item)).font(.caption).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 3 : 1)
-      VStack(spacing: 6) {
+      VStack(spacing: 8) {
         Button {
           judge(card) {
             _ = try await $0.send(API.putDreamCardsVerdict(id: card.id, body: DreamFeedbackInput(action: "dislike", reason: "similar")))
           }
         } label: {
-          Label("Less of This", systemImage: "minus").frame(maxWidth: .infinity)
+          Label("Less of This", systemImage: "minus").frame(maxWidth: .infinity, minHeight: 30)
         }
         Button {
           judge(card) { _ = try await $0.send(API.postDreamCardsMore(id: card.id, body: DreamMemberFormInput(mediaId: item.id))) }
         } label: {
-          Label("More of This", systemImage: "plus").frame(maxWidth: .infinity)
+          Label("More of This", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 30)
         }
       }
       .font(.subheadline)

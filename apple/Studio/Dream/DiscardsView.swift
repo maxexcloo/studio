@@ -88,8 +88,8 @@ struct DiscardsView: View {
         .equatable()
         .overlay(alignment: accepts(side) ? .topLeading : .top) {
           if let reason = discard.reason {
-            Text(reason.title).font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3)
-              .background(.black.opacity(0.55), in: .capsule).padding(6)
+            Text(reason.title).font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 4)
+              .background(.black.opacity(0.55), in: .capsule).padding(8)
           }
         }
     }

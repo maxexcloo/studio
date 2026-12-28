@@ -24,8 +24,7 @@ struct ProjectsView: View {
           Button { router.open(.dreamSuggestions(project: nil)) } label: {
             Label("\(counted(waiting, "Suggestion")) Waiting", systemImage: "lightbulb")
           }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
+          .buttonStyle(PillButton())
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding([.top, .horizontal])
         }
@@ -182,7 +181,7 @@ private struct ProjectStats: View {
   let stats: [(name: String, value: String)]
 
   var body: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 150 : 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 150 : 88), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 12) {
       ForEach(stats, id: \.name) { stat in
         VStack(alignment: .leading, spacing: 1) {
           Text(stat.value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -208,8 +207,7 @@ private struct ProjectCard: View {
           .buttonStyle(.plain)
         Menu("\(project.name) Actions", systemImage: "ellipsis") { menu }
           .labelStyle(.iconOnly)
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.circle)
+          .buttonStyle(PillButton())
           .menuStyle(.button)
           .menuIndicator(.hidden)
       }
@@ -242,16 +240,13 @@ private struct ProjectCard: View {
         Button("Review \(project.unseen) New", systemImage: "moon.stars") { session.dream.show(project, in: router) }
           .accessibilityLabel("Show in Dream")
       }
-      Toggle("Priority", systemImage: "arrow.up.circle", isOn: Binding { project.favoured } set: { on in
-        session.dream.save(project) { $0.favoured = on }
-      })
-      .toggleStyle(.button)
+      Button("Priority", systemImage: "arrow.up.circle") { session.dream.save(project) { $0.favoured.toggle() } }
+      .buttonStyle(PillButton(on: project.favoured))
       .accessibilityLabel("Higher Priority")
+      .accessibilityAddTraits(project.favoured ? [.isToggle, .isSelected] : .isToggle)
       .help("Doubles its share of Dream.")
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .font(.subheadline)
+    .buttonStyle(PillButton())
     .lineLimit(1)
   }
 
@@ -395,7 +390,7 @@ struct ProjectView: View {
     Section("Creative Brief") {
       if parts.isEmpty { Text("No Brief").foregroundStyle(.secondary) }
       ForEach(parts, id: \.0) { name, text in
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
           Text(name).font(.caption).foregroundStyle(.secondary)
           Text(text).textSelection(.enabled)
         }
@@ -477,7 +472,7 @@ private struct SourceRow: View {
       }
       .buttonStyle(.plain)
       Spacer(minLength: 0)
-      Button("Remove") { remove(source) }.buttonStyle(.bordered).controlSize(.small)
+      Button("Remove") { remove(source) }.buttonStyle(PillButton())
         .accessibilityHint("Removes this source; imported items stay.")
     }
   }
@@ -527,11 +522,11 @@ private struct ChangeRow: View {
             Text(text.label).font(.caption).foregroundStyle(.secondary)
             Text(text.marked).font(.subheadline)
           }
-          .padding(.top, 2)
+          .padding(.top, 4)
         }
       }
       Spacer(minLength: 8)
-      if change.undoable { AsyncButton("Undo", action: undo).buttonStyle(.bordered).controlSize(.small) }
+      if change.undoable { AsyncButton("Undo", action: undo).buttonStyle(PillButton()) }
     }
   }
 
@@ -580,7 +575,7 @@ private struct ProjectResults: View {
               .overlay { GeometryReader { MediaTile(item: item, size: $0.size, badges: false).equatable() } }
               .overlay(alignment: .topLeading) {
                 if let score = scores[item.id] {
-                  Text("\(score)/10").font(.caption2.bold()).foregroundStyle(.white).shadow(radius: 2).padding(6)
+                  Text("\(score)/10").font(.caption2.bold()).foregroundStyle(.white).shadow(radius: 2).padding(8)
                     .accessibilityLabel("Dream scored it \(score) of 10")
                 }
               }
@@ -589,7 +584,7 @@ private struct ProjectResults: View {
           .overlay(alignment: .topTrailing) {
             if item.kind != "image", item.duration > 0 {
               Text(Duration.seconds(item.duration), format: .time(pattern: .minuteSecond))
-                .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white).shadow(radius: 2).padding(6)
+                .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white).shadow(radius: 2).padding(8)
             }
           }
           .overlay(alignment: .bottomTrailing) {
@@ -630,7 +625,7 @@ private struct ProjectResults: View {
 
   private func rate(_ item: StoreMedia, _ title: String, _ symbol: String, _ on: Bool, _ rating: GalleryQuery.Rating) -> some View {
     Button { session.rate(item, rating) } label: {
-      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(.white).shadow(radius: 2).frame(width: 36, height: 36).contentShape(.rect)
+      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(.white).shadow(radius: 2).frame(width: 44, height: 44).contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("\(title) \(item.label)")

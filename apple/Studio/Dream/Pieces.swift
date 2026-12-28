@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Short words that wrap across as many lines as they need.
 struct Flow: Layout {
-  var spacing = 6.0
+  var spacing = 8.0
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     place(subviews, in: proposal.width ?? .infinity).size
@@ -42,12 +42,13 @@ struct TasteTag: View {
   var body: some View {
     if let remove {
       Button(action: remove) {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
           if !kind.isEmpty { Text(kind).foregroundStyle(.secondary) }
           Text(text)
           Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary)
         }
         .modifier(Shape(prominent: prominent, tall: true))
+        .contentShape(.rect.inset(by: -4))
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Remove \(text)")
@@ -68,7 +69,7 @@ struct TasteTag: View {
         .lineLimit(type.isAccessibilitySize ? 4 : 1)
         .foregroundStyle(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         .padding(.horizontal, tall ? 12 : 8)
-        .padding(.vertical, tall ? 7 : 3)
+        .padding(.vertical, tall ? 8 : 4)
         .background(prominent ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: type.isAccessibilitySize ? 16 : 100))
     }
   }
@@ -82,7 +83,7 @@ struct ThumbStrip: View {
 
   var body: some View {
     ScrollView(.horizontal) {
-      LazyHStack(spacing: 6) {
+      LazyHStack(spacing: 8) {
         ForEach(ids, id: \.self) { id in
           Button { router.open(.item(ItemRoute(id: id, ids: ids))) } label: {
             MediaImage(id: id, size: CGSize(width: side, height: side)).clipShape(.rect(cornerRadius: 8))
@@ -114,6 +115,15 @@ struct Preview<Item, ID: Hashable, Row: View>: View {
 }
 
 extension View {
+  /// Room for a finger around a small symbol or word, without making its row taller.
+  @ViewBuilder func tappable() -> some View {
+    #if os(iOS)
+      frame(minWidth: 44, minHeight: 44).contentShape(.rect).padding(.vertical, -8)
+    #else
+      frame(minWidth: 28, minHeight: 24).contentShape(.rect)
+    #endif
+  }
+
   /// Says what was just done, with its Undo, for a few seconds over the screen's foot.
   func notices(_ dream: Dream) -> some View { modifier(Notices(dream: dream)) }
 
@@ -131,18 +141,19 @@ private struct Notices: ViewModifier {
     content
       .safeAreaInset(edge: .bottom) {
         if let notice = dream.notice {
-          HStack(spacing: 14) {
-            Text(notice.text).font(.subheadline).lineLimit(type.isAccessibilitySize ? 4 : 2)
+          HStack(spacing: 16) {
+            Text(notice.text).font(.subheadline).padding(.vertical, 12).lineLimit(type.isAccessibilitySize ? 4 : 2)
             if let run = notice.run {
-              Button(notice.action) {
+              Button {
                 dream.notice = nil
                 run()
+              } label: {
+                Text(notice.action).tappable()
               }
               .font(.subheadline.bold())
             }
           }
-          .padding(.horizontal, 18)
-          .padding(.vertical, 12)
+          .padding(.horizontal, 16)
           .glassEffect(.regular.interactive(), in: .capsule)
           .padding()
           .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
