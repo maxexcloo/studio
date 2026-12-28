@@ -267,6 +267,7 @@ private struct ProjectLimits: View {
   @Binding var form: DreamProjectInputInput
   let dream: Dream
   let recipes: [LibraryRecipe]
+  @ScaledMetric private var field = 64.0
 
   var body: some View {
     Section("Generation Limits") {
@@ -386,7 +387,7 @@ private struct ProjectLimits: View {
     }, format: .number, prompt: Text(name))
     .labelsHidden()
     .multilineTextAlignment(.trailing)
-    .frame(width: 64)
+    .frame(width: field)
     .accessibilityLabel(name == "Min" ? "\(title) Minimum" : "\(title) Maximum")
     #if os(iOS)
       .keyboardType(.decimalPad)

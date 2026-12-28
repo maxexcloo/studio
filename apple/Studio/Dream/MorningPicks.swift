@@ -6,10 +6,13 @@ struct MorningPicks: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var type
   let dream: Dream
   @State private var judged: Set<Int> = []
 
-  private let columns = [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 12)]
+  private var columns: [GridItem] {
+    [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 260 : 150, maximum: type.isAccessibilitySize ? 500 : 260), spacing: 12)]
+  }
 
   var body: some View {
     NavigationStack {
@@ -59,8 +62,8 @@ struct MorningPicks: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Show \(card.title(item)) in Dream")
-      Text(card.title(item)).font(.subheadline.weight(.medium)).lineLimit(1)
-      Text(dream.model(of: card, item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Text(card.title(item)).font(.subheadline.weight(.medium)).lineLimit(type.isAccessibilitySize ? 3 : 1)
+      Text(dream.model(of: card, item)).font(.caption).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 3 : 1)
       VStack(spacing: 6) {
         Button {
           judge(card) {

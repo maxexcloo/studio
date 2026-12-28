@@ -4,6 +4,7 @@ import SwiftUI
 /// What Dream makes and how much. What an administrator set shows without its control.
 struct DreamSettings: View {
   @Environment(Session.self) private var session
+  @Environment(\.dynamicTypeSize) private var type
 
   @State private var local: [String: Int] = [:]
   @State private var limits: [String: Int] = [:]
@@ -139,13 +140,15 @@ struct DreamSettings: View {
       if state.locked.contains(key) {
         locked(title, options.first { $0.0 == now }?.1 ?? "")
       } else {
-        HStack {
+        // Large words would leave the choice beside them no room.
+        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        row {
           VStack(alignment: .leading, spacing: 2) {
             Text(title)
             Text(hint).font(.subheadline).foregroundStyle(.secondary)
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityHidden(true)
-          Spacer(minLength: 8)
           Picker(title, selection: Binding { now } set: { next in save([key: value(next)]) { $0[keyPath: path] = next } }) {
             ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
           }

@@ -28,7 +28,7 @@ struct SuggestionsView: View {
         HStack {
           Text("Nothing changes until you accept it.").foregroundStyle(.secondary)
           Spacer()
-          if dreams, only == nil, search.isEmpty, dream.suggestions > 0 { Button("Clear All") { clear() }.buttonStyle(.borderless).accessibilityLabel("Clear Suggestions") }
+          if dreams, only == nil, search.isEmpty, dream.suggestions > 0 { Button("Clear Suggestions") { clear() }.buttonStyle(.borderless) }
         }
         .font(.subheadline)
         .listRowBackground(Color.clear)
