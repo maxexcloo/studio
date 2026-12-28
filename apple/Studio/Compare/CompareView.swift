@@ -184,11 +184,14 @@ struct CompareView: View {
         ToolbarItem(placement: .primaryAction) { Button("Restore") { Task { await model.archive(false) } } }
       } else {
         let spread = sizeClass != .compact
+        let save: (() -> Void)? = winning(model.comparison?.winnerId).map { won in { saving = won } }
         ToolbarItemGroup(placement: .primaryAction) {
           if spread { ComparisonOrganising(model: model, rename: rename) { dismiss() } }
-          Menu("Comparison", systemImage: "ellipsis") {
-            ComparisonMenu(model: model, first: done.first?.media, spread: spread,
-              save: winning(model.comparison?.winnerId).map { won in { saving = won } }, rename: rename, close: { dismiss() })
+          // Beside the wide toolbar it holds nothing until there is a result.
+          if !spread || save != nil || done.first?.media != nil || model.comparison?.parentId != nil {
+            Menu("Comparison", systemImage: "ellipsis") {
+              ComparisonMenu(model: model, first: done.first?.media, spread: spread, save: save, rename: rename, close: { dismiss() })
+            }
           }
         }
       }

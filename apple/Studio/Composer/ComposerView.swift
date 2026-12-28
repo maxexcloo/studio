@@ -175,6 +175,8 @@ struct StepSettings: View {
     #if os(macOS)
       .frame(minWidth: 460, minHeight: 520)
     #endif
+    // Undo for a stack, recipe or cleared prompts would otherwise show beneath the sheet.
+    .overlay(alignment: .top) { NoticeBanner() }
   }
 }
 
