@@ -387,7 +387,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if envelope.Data == nil {
 		return nil, fmt.Errorf("Radiance returned no model catalogue")
 	}
-	restricted := map[string]bool{}
+	var restricted *store.Restricted
 	if !account.Access.Features["uncensoredModels"] {
 		restricted, err = db.RestrictedModels(ctx)
 		if err != nil {
@@ -431,7 +431,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		case capabilities != nil && !bytes.Equal(capabilities, stored):
 			seen[model.ID] = capabilities
 		}
-		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
+		if account.AllowsModel(model.ID) && !restricted.Has(model.ID) && !restricted.Has(pool) {
 			models = append(models, model)
 		}
 	}

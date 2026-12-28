@@ -284,7 +284,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
 	}
-	restricted := map[string]bool{}
+	var restricted *store.Restricted
 	if !a.Access.Features["uncensoredModels"] {
 		restricted, err = c.db.RestrictedModels(ctx)
 		if err != nil {
@@ -295,7 +295,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID
-		if restricted[id] {
+		if restricted.Has(id) {
 			continue
 		}
 		kind := mediaKind(m)

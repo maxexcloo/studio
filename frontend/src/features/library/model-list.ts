@@ -49,6 +49,16 @@ export function useModelList(
       ),
   );
   const uncensoredOf = (id: string) => flagged().has(id);
+  const saysSo = createMemo(
+    () =>
+      new Set(
+        (models.data ?? [])
+          .filter((row) => row.namedUncensored)
+          .map((row) => (row.model as unknown as Card).id),
+      ),
+  );
+  /** Whether a model's own name says it is uncensored, which no mark takes back. */
+  const namedUncensored = (id: string) => saysSo().has(id);
   const savedOf = (id: string) => recordMap().get(id);
   // A model's guide is filed under its family, or its own ID without one.
   const keyOf = (id: string) => named(id)?.family || id;
@@ -141,6 +151,7 @@ export function useModelList(
     nameOf,
     savedOf,
     uncensoredOf,
+    namedUncensored,
     keyOf,
     guideOf,
     usedOf,

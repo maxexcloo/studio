@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -86,7 +85,7 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 	if err != nil {
 		return Model{}, err
 	}
-	marked, err := db.RestrictedModels(ctx)
+	restricted, err := db.RestrictedModels(ctx)
 	if err != nil {
 		return Model{}, err
 	}
@@ -100,7 +99,7 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 		slog.Warn("Studio could not list Radiance's uncensored text models", "error", err)
 	}
 	for _, m := range models {
-		if m.Capabilities.Chat && !m.Member && m.State == "resident" && marked[m.ID] {
+		if m.Capabilities.Chat && !m.Member && m.State == "resident" && restricted.Has(m.ID) {
 			ready = append(ready, m)
 		}
 	}
@@ -110,7 +109,7 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 			slog.Warn("Studio could not list the cloud's uncensored text models", "error", err)
 		}
 		for _, m := range models {
-			if (marked[m.ID] || strings.HasSuffix(m.ID, uncensoredSuffix)) && !a.resting(m.ID) {
+			if restricted.Has(m.ID) && !a.resting(m.ID) {
 				ready = append(ready, m)
 			}
 		}

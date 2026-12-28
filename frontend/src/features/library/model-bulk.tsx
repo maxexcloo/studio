@@ -13,16 +13,19 @@ export function ModelBulk(props: {
   savedOf: (id: string) => LibraryEntry | undefined;
   nameOf: (id: string) => string;
   uncensoredOf: (id: string) => boolean;
+  namedUncensored: (id: string) => boolean;
 }) {
   const act = useRadianceAction();
   const save = useSaveItem();
   const each = (action: "park" | "pin" | "unpin", cards: Card[]) => {
     for (const m of cards) void act.mutate({ name: m.id, action }).catch(() => {});
   };
-  const uncensored = () => props.cards.every((m) => props.uncensoredOf(m.id));
+  // A model whose name says it is uncensored has no mark to change.
+  const markable = () => props.cards.filter((m) => !props.namedUncensored(m.id));
+  const uncensored = () => markable().every((m) => props.uncensoredOf(m.id));
   // A model without a record gets one, as its editor would make.
   const flag = (on: boolean) => {
-    for (const m of props.cards)
+    for (const m of markable())
       void save
         .mutate({
           ...(props.savedOf(m.id) ?? {
@@ -66,14 +69,16 @@ export function ModelBulk(props: {
           Unpin
         </BulkButton>
       </Show>
-      <BulkButton
-        pressed={uncensored()}
-        onClick={() => {
-          flag(!uncensored());
-        }}
-      >
-        Uncensored
-      </BulkButton>
+      <Show when={markable().length}>
+        <BulkButton
+          pressed={uncensored()}
+          onClick={() => {
+            flag(!uncensored());
+          }}
+        >
+          Uncensored
+        </BulkButton>
+      </Show>
     </>
   );
 }

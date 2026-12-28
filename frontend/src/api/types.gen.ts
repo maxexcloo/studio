@@ -3991,9 +3991,9 @@ export type LibraryDownloadFormInput = { "directory": string; "modelDir"?: strin
 
 export type LibraryDownloadListing = { "downloads": Array<LibraryTitledDownload> | null; };
 
-export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
+export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "namedUncensored"?: boolean; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
+export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "namedUncensored"?: boolean; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
 export type LibraryExported = { "entries": Array<LibraryEntry> | null; };
 
@@ -4051,7 +4051,7 @@ export type LibraryMergeFormInput = { "sources": Array<LibraryMergeEntryInput> |
 
 export type LibraryModelList = { "data": Array<LibraryModelSummary> | null; };
 
-export type LibraryModelSummary = { "model": JSONValue; "name": string; "uncensored"?: boolean; };
+export type LibraryModelSummary = { "model": JSONValue; "name": string; "namedUncensored"?: boolean; "uncensored"?: boolean; };
 
 export type LibraryNeed = "cuts" | "sound";
 
@@ -4061,7 +4061,7 @@ export type LibraryRecipe = { "closest"?: StoreRecipe; "gone"?: string; "kind": 
 
 export type LibraryRecipeList = { "items": Array<LibraryRecipe> | null; "suggestions": Array<LibraryLikedRecipe> | null; };
 
-export type LibraryRecordFormInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
+export type LibraryRecordFormInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "namedUncensored"?: boolean; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
 export type LibraryRecordPage = { "items": Array<LibraryEntry> | null; "nextCursor": string; };
 

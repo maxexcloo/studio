@@ -101,14 +101,14 @@ func (a API) modelTimes(ctx context.Context, account store.Account, _ plugin.Non
 	if err != nil {
 		return nil, unread
 	}
-	var restricted map[string]bool
+	var restricted *store.Restricted
 	if !account.Access.Features["uncensoredModels"] {
 		if restricted, err = a.DB.RestrictedModels(ctx); err != nil {
 			return nil, unread
 		}
 	}
 	for model := range times {
-		if !account.AllowsModel(model) || restricted[model] {
+		if !account.AllowsModel(model) || restricted.Has(model) {
 			delete(times, model)
 		}
 	}

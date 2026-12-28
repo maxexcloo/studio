@@ -4103,6 +4103,7 @@ public struct LibraryEntry: Codable, Equatable, Sendable {
   public var kind: String
   public var latest: LibraryLatestVersion?
   public var name: String
+  public var namedUncensored: Bool?
   public var outdated: Bool?
   public var review: Bool?
   public var reviewed: LibraryReview?
@@ -4122,6 +4123,7 @@ public struct LibraryEntryVersion: Codable, Equatable, Sendable {
   public var kind: String
   public var latest: LibraryLatestVersion?
   public var name: String
+  public var namedUncensored: Bool?
   public var outdated: Bool?
   public var review: Bool?
   public var reviewed: LibraryReview?
@@ -4374,6 +4376,7 @@ public struct LibraryModelList: Codable, Equatable, Sendable {
 public struct LibraryModelSummary: Codable, Equatable, Sendable {
   public var model: JSONValue
   public var name: String
+  public var namedUncensored: Bool?
   public var uncensored: Bool?
 }
 
@@ -4415,6 +4418,7 @@ public struct LibraryRecordFormInput: Codable, Equatable, Sendable {
   public var kind: String
   public var latest: LibraryLatestVersionInput?
   public var name: String
+  public var namedUncensored: Bool?
   public var outdated: Bool?
   public var review: Bool?
   public var reviewed: LibraryReviewInput?
@@ -4424,7 +4428,7 @@ public struct LibraryRecordFormInput: Codable, Equatable, Sendable {
   public var unloadable: Bool?
   public var version: Int
 
-  public init(customised: Bool? = nil, data: JSONValue, description: String, id: String, installed: Bool? = nil, kind: String, latest: LibraryLatestVersionInput? = nil, name: String, outdated: Bool? = nil, review: Bool? = nil, reviewed: LibraryReviewInput? = nil, savedAt: Int? = nil, source: LibrarySourceInput? = nil, uncensored: Bool, unloadable: Bool? = nil, version: Int) {
+  public init(customised: Bool? = nil, data: JSONValue, description: String, id: String, installed: Bool? = nil, kind: String, latest: LibraryLatestVersionInput? = nil, name: String, namedUncensored: Bool? = nil, outdated: Bool? = nil, review: Bool? = nil, reviewed: LibraryReviewInput? = nil, savedAt: Int? = nil, source: LibrarySourceInput? = nil, uncensored: Bool, unloadable: Bool? = nil, version: Int) {
     self.customised = customised
     self.data = data
     self.description = description
@@ -4433,6 +4437,7 @@ public struct LibraryRecordFormInput: Codable, Equatable, Sendable {
     self.kind = kind
     self.latest = latest
     self.name = name
+    self.namedUncensored = namedUncensored
     self.outdated = outdated
     self.review = review
     self.reviewed = reviewed

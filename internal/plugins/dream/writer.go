@@ -1344,8 +1344,8 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
-	named := s.namedWriter(a)
-	if named != "" && (strings.HasSuffix(named, "-uncensored") || s.Assistant.Preferred(ctx).ID == "") {
+	named := s.namedWriter(ctx, a)
+	if named != "" && (store.NamedUncensored(named) || s.Assistant.Preferred(ctx).ID == "") {
 		reply, err := s.askNamed(ctx, named, messages)
 		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
 			return reply, err
@@ -1357,12 +1357,17 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 
 // namedWriter is writer-model where the assistant names no Radiance model, there is a cloud to ask
 // and the account may use it, else "".
-func (s *service) namedWriter(a store.Account) string {
+func (s *service) namedWriter(ctx context.Context, a store.Account) string {
 	if local := s.Assistant.Steady(); local != "" && !radiance.CloudModel(local) {
 		return ""
 	}
-	if s.Cloud == nil || s.Cloud.Converse == nil || strings.HasSuffix(s.WriterModel, "-uncensored") && !a.Access.Features["uncensoredModels"] {
+	if s.Cloud == nil || s.Cloud.Converse == nil {
 		return ""
+	}
+	if !a.Access.Features["uncensoredModels"] {
+		if restricted, err := s.Store.RestrictedModel(ctx, s.WriterModel); err != nil || restricted {
+			return ""
+		}
 	}
 	return s.WriterModel
 }

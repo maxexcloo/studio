@@ -148,16 +148,15 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	cloud := radiance.CloudModel(in.Model)
 	reads := false
 	if cloud {
-		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] ||
-			strings.HasSuffix(in.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
+		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] {
 			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 		}
 		if !a.Access.Features["uncensoredModels"] {
-			restricted, err := s.Store.RestrictedModels(ctx)
+			restricted, err := s.Store.RestrictedModel(ctx, in.Model)
 			if err != nil {
 				return promptIdeas{}, err
 			}
-			if restricted[in.Model] {
+			if restricted {
 				return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 			}
 		}
