@@ -510,6 +510,9 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 	f := depthFixture(t, dreamUpstream(t, ""), 1, "")
 	apitest.Request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
 		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
+	// Written while the project still had a model.
+	apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,provider,source,project_id)
+		VALUES (1,'single',1,'image','pending','a moonlit reef','x',?,'radiance','project',(SELECT id FROM dream_projects))`, time.Now().UnixMilli())
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "")
@@ -582,4 +585,24 @@ func TestDreamWaitsForTomorrowWhereOnlyALargerCardIsLeft(t *testing.T) {
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "Daily Limit Reached")
+}
+
+// A project that names only models Dream no longer has says so, while one that still has one doesn't.
+func TestDreamProjectSaysWhenNoAllowedModelIsLeft(t *testing.T) {
+	t.Parallel()
+	f := depthFixture(t, dreamUpstream(t, ""), 10, "")
+	for name, models := range map[string]string{"Any": `[]`, "Clips": `["fixture-video","gone"]`, "Gone": `["gone"]`} {
+		apitest.Request(t, f, "POST", dreamAPI+"/projects", `{"name":"`+name+`","enabled":true,"brief":{"description":"x"},"constraints":{"models":`+models+`}}`, nil, 201).Body.Close()
+	}
+	type listed struct {
+		ID      int64
+		Name    string
+		NoModel bool
+	}
+	for _, p := range apitest.ReadJSON[struct{ Projects []listed }](t, apitest.Request(t, f, "GET", dreamAPI+"/projects", "", nil, 200)).Projects {
+		one := apitest.ReadJSON[listed](t, apitest.Request(t, f, "GET", fmt.Sprintf("%s/projects/%d", dreamAPI, p.ID), "", nil, 200))
+		if want := p.Name == "Gone"; p.NoModel != want || one.NoModel != want {
+			t.Errorf("%s says no model is left: listed %t, read %t, want %t", p.Name, p.NoModel, one.NoModel, want)
+		}
+	}
 }

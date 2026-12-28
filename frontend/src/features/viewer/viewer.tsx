@@ -8,7 +8,14 @@ import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { noop, ready, reportError } from "../../queries/client";
-import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
+import {
+  cachedMedia,
+  fetchItem,
+  lastCreated,
+  useMarks,
+  useMediaList,
+  warmDetails,
+} from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft";
@@ -130,6 +137,7 @@ export default function Viewer() {
     pswp?.next();
     return done;
   };
+  let resting: ReturnType<typeof setTimeout> | undefined;
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
   const zoom = zoomShortcuts(() => pswp);
@@ -245,8 +253,15 @@ export default function Viewer() {
       followTile(items[i].id, !!scope());
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
+      // The items either side are read once the viewer rests on one, so a step finds them whole.
+      clearTimeout(resting);
+      resting = setTimeout(() => {
+        if (wide() || untrack(sheet))
+          for (const m of [items[i + 1], items[i - 1]]) if (m) warmDetails(m.id);
+      }, 250);
     });
     let gone = false;
+    viewer.on("destroy", () => clearTimeout(resting));
     viewer.on("close", () => {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];

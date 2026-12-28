@@ -359,7 +359,7 @@ function ModelDetails(props: { page: Page }) {
             >
               {(t) => (
                 <Chip size="sm" onClick={() => p().leave({ tab: "models", tag: t })}>
-                  {t}
+                  <span class="truncate">{t}</span>
                 </Chip>
               )}
             </TagList>

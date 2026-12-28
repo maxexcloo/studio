@@ -29,7 +29,7 @@ The composer sits under the gallery pages — and can also open over the viewer 
 - **Wildcards:** write `{red|blue|green}` in a prompt and each item takes one option, every option used before any repeats. A set seed repeats the same choices, a comparison's sides share theirs, and `\{` and `\}` keep braces as written.
 - **Recent Prompts:** search earlier prompts and pin favourites to the top.
 
-Every run shows live previews and an estimated wait. **Activity** lists everything running, queued or failed, where you can reorder, pause, stop, change speed on queued runs or retry. Active and queued jobs running on one card beside local text are labelled **`Side by Side`**. Failed work retries automatically and then switches to the closest working model that can make it, at once when its own model can't load; a request the model refuses as invalid stops instead.
+Every run shows live previews and an estimated wait. **Activity** (where a failure notification opens, on its job) lists everything running, queued or failed, each linked to the chat, comparison, project or session it came from, where you can reorder, pause, stop, change speed on queued runs or retry. Active and queued jobs running on one card beside local text are labelled **`Side by Side`**. Failed work retries automatically and then switches to the closest working model that can make it, at once when its own model can't load; a request the model refuses as invalid stops instead.
 
 **Cloud Models** (the `cloud` plugin) appear alongside local models. When a provider refuses a job or hits a quota or billing limit, Studio automatically reruns it on a local model that can handle the task (while comparison sides keep the exact model you picked).
 
@@ -124,7 +124,7 @@ Open Civitai or Reddit directly from the Studio header menu (or swipe horizontal
 ## Organise & Share
 
 - **Finding Things:** search prompts, titles and notes; filter by model, **Family**, LoRA, tag, rating, size, date and more; switch between built-in **Imported** (keeping imported media separate from generated items) and **Disliked** views; let a vision model caption and tag items in the background; save any filter combination as a view.
-- **Grouping:** fold the gallery by run, chat or comparison (fanning out in place like a deck of cards), or gather items into collections.
+- **Grouping:** fold the gallery by run, chat or comparison (fanning out in place like a deck of cards), or gather items into collections, which each page counts by its own kind.
 - **Bringing Things In:** upload files or whole folders, paste from the clipboard, import from a URL, or share into Studio from another app where supported.
 - **Taking Things Out:** create public links for items or chats (the `shares` plugin), all listed with **Revoke** in Settings › Account, download a video or GIF, download a selection as a ZIP, or export your full non-disliked gallery from Settings › Account.
 - **Mobile & Keyboard:** install Studio to your home screen for a touch-first experience. On desktop, press `?` to view keyboard shortcuts.

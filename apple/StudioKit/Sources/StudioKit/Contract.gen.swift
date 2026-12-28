@@ -3012,6 +3012,7 @@ public struct DreamProject: Codable, Equatable, Sendable {
   public var id: Int
   public var localTaste: Bool
   public var name: String
+  public var noModel: Bool
   public var stats: DreamProjectStats
   public var tryOff: Bool
   public var unseen: Int
@@ -5684,6 +5685,7 @@ public struct StoreCleared: Codable, Equatable, Sendable {
 public struct StoreCollection: Codable, Equatable, Sendable {
   public var count: Int
   public var id: String
+  public var kinds: [String: Int]
   public var name: String
 }
 

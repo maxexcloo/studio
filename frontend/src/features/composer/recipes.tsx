@@ -18,18 +18,24 @@ import { useCurrent } from "./submit";
 
 type Combination = Omit<StoreRecipeInput, "name">;
 
-/** Save as Recipe…: asks for a name, then keeps a model, LoRAs and settings under it. */
+/**
+ * Save as Recipe…: asks for a name, then keeps a model, LoRAs and settings under it and says so,
+ * with Use in Composer where `use` puts it there.
+ */
 export function useSaveAsRecipe() {
   const recipes = useRecipes(),
     save = useSaveRecipe(),
     modelName = useModelNameOrId(),
     titleOf = useLoraTitle();
-  return (r: Combination, onNaming?: () => void): MenuItem => ({
+  return (
+    r: Combination,
+    on: { naming?: () => void; use?: (saved: StoreRecipe) => void } = {},
+  ): MenuItem => ({
     label: "Save as Recipe…",
     icon: <Icon of={BookmarkPlus} />,
     disabled: !r.model,
     onSelect: () => {
-      onNaming?.();
+      on.naming?.();
       askText({
         title: "Save as Recipe",
         label: "Name",
@@ -40,7 +46,18 @@ export function useSaveAsRecipe() {
           .slice(0, 60)
           .trim(),
         refuse: taken(ready(recipes)?.items),
-        run: (name) => void save.mutate({ ...r, name }).catch(noop),
+        run: (name) =>
+          void save.mutate({ ...r, name }).then(
+            (saved) =>
+              toast.success(
+                `Saved ${name}`,
+                on.use && {
+                  duration: 8000,
+                  action: { label: "Use in Composer", onClick: () => on.use!(saved) },
+                },
+              ),
+            noop,
+          ),
       });
     },
   });
@@ -117,7 +134,7 @@ export function Recipes(props: { onDone: () => void }) {
     return { kind: composer.kind, model: p.id, settings };
   };
   const items = (): MenuItem[] => [
-    { ...saveAs(own(), props.onDone), description: "Keeps this model and settings." },
+    { ...saveAs(own(), { naming: props.onDone }), description: "Keeps this model and settings." },
     ...rows(composer.kind, apply).map(({ recipe, ...row }, i): MenuItem => ({
       ...row,
       section: i ? undefined : "Saved",
@@ -165,7 +182,9 @@ export function Recipes(props: { onDone: () => void }) {
         disabled: !offers(s.model),
         split: true,
         onSelect: () => apply(s),
-        items: [saveAs({ kind: s.kind, model: s.model, settings: s.settings }, props.onDone)],
+        items: [
+          saveAs({ kind: s.kind, model: s.model, settings: s.settings }, { naming: props.onDone }),
+        ],
       })),
   ];
   return (

@@ -101,6 +101,18 @@ export const animateItems = (sel: Applied): MenuItem[] =>
     others(sel).map((m) => sel.actions.menus.animate(m, false)),
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Check Prompt)/.test(i.label));
 
+/** What Animate's own label runs on several items at once, where the assistant can write their motion. */
+export const animateDefault = (sel: Applied): Partial<MenuItem> => {
+  const { animate } = sel.actions.menus;
+  return sel.picked[0] && animate.canRunAll(sel.picked[0])
+    ? {
+        description: ABOUT.animateEach,
+        split: true,
+        onSelect: () => animate.runAll({ items: sel.picked, done: sel.keep }),
+      }
+    : {};
+};
+
 /** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
 export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] => {
   const rows = agreed(

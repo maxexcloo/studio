@@ -510,23 +510,40 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 }
 
 type Collection struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Count int    `json:"count"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Count is how many of its items the gallery lists, and Kinds how many of each kind.
+	Count int            `json:"count"`
+	Kinds map[string]int `json:"kinds"`
+}
+
+// collectionKinds counts what a collection c lists by kind, as an object.
+var collectionKinds = `(SELECT json_group_object(kind, n) FROM (SELECT m.kind AS kind, count(*) AS n
+	   FROM gallery_collection_media r JOIN media m ON m.id=r.media_id
+	   WHERE r.account_id=c.account_id AND r.collection_id=c.id AND ` + fmt.Sprintf(runMember, "m") + ` GROUP BY m.kind))`
+
+func (c *Collection) counted(kinds string) error {
+	c.Count, c.Kinds = 0, nil
+	err := json.Unmarshal([]byte(kinds), &c.Kinds)
+	for _, n := range c.Kinds {
+		c.Count += n
+	}
+	return err
 }
 
 func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT c.id,c.name,count(m.id) FROM gallery_collections c
-	   LEFT JOIN gallery_collection_media r ON r.account_id=c.account_id AND r.collection_id=c.id
-	   LEFT JOIN media m ON m.id=r.media_id AND m.deleted_at IS NULL AND m.hidden=0
-	   WHERE c.account_id=? GROUP BY c.id,c.name ORDER BY c.name,c.id`, account)
+	rows, err := s.read.QueryContext(ctx, `SELECT c.id,c.name,`+collectionKinds+` FROM gallery_collections c
+	   WHERE c.account_id=? ORDER BY c.name,c.id`, account)
 	if err != nil {
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (Collection, error) {
 		var c Collection
-		err := rows.Scan(&c.ID, &c.Name, &c.Count)
-		return c, err
+		var kinds string
+		if err := rows.Scan(&c.ID, &c.Name, &kinds); err != nil {
+			return c, err
+		}
+		return c, c.counted(kinds)
 	})
 }
 
@@ -602,8 +619,12 @@ func collectMedia(ctx context.Context, tx *sql.Tx, account int64, id string, ids
 }
 
 func countCollection(ctx context.Context, tx *sql.Tx, account int64, c *Collection) error {
-	return tx.QueryRowContext(ctx, `SELECT count(*) FROM gallery_collection_media r JOIN media m ON m.id=r.media_id
-	   WHERE r.account_id=? AND r.collection_id=? AND m.deleted_at IS NULL AND m.hidden=0`, account, c.ID).Scan(&c.Count)
+	var kinds string
+	if err := tx.QueryRowContext(ctx, `SELECT `+collectionKinds+` FROM gallery_collections c WHERE c.account_id=? AND c.id=?`,
+		account, c.ID).Scan(&kinds); err != nil {
+		return err
+	}
+	return c.counted(kinds)
 }
 
 func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) error {

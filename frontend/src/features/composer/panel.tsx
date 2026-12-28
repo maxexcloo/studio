@@ -58,10 +58,10 @@ export default function Panel(props: PanelProps) {
   );
 }
 
-/** While `when`, as in a phone's drawer that builds the panel as it opens, mounts a frame later in a task of its own. */
+/** While `when`, as in a phone's drawer that builds the panel as it slides open, mounts a frame later in a task of its own. */
 function NextFrame(props: { when?: boolean; children: JSX.Element }) {
   const framed = useFirstFrame();
-  return <Show when={!props.when || framed()}>{props.children}</Show>;
+  return <Show when={!props.when || reducedMotion.matches || framed()}>{props.children}</Show>;
 }
 
 function Expanded(props: PanelProps) {

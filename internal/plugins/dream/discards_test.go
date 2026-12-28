@@ -137,3 +137,64 @@ func TestDeleteDiscardsKeepsUnreviewedAutoDiscardsUnlessAsked(t *testing.T) {
 	_ = unreviewedMedia
 	_ = reviewedMedia
 }
+
+// Accepting a discard takes back what passing it taught, and leaves what the card's other passed
+// results taught.
+func TestAcceptingADiscardUnlearnsOnlyIt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	learnt := func(card int64) (phrases string, choices int) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT (SELECT coalesce(group_concat(phrase,','),'') FROM
+				(SELECT phrase FROM taste_asks WHERE account_id=?1 AND source='dream:'||?2 ORDER BY phrase)),
+				(SELECT count(*) FROM taste_choices x JOIN dream_cards c ON c.rating_id=x.rating_id WHERE c.id=?2)`, a.ID, card).Scan(&phrases, &choices)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return phrases, choices
+	}
+	pass := func(vote func(ids []int64) feedback) (card int64, ids []int64) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
+			card = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil, nil})
+			if ids, err = resultIDs(ctx, tx, card, a.ID); err != nil {
+				return err
+			}
+			for i, tags := range []string{`["clown","street"]`, `["harbour","street"]`} {
+				if _, err := tx.ExecContext(ctx, "UPDATE media SET tags=? WHERE id=?", tags, ids[i]); err != nil {
+					return err
+				}
+			}
+			_, err = s.decide(ctx, tx, a.ID, card, vote(ids))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return card, ids
+	}
+	accept := func(id int64) {
+		t.Helper()
+		if _, err := s.acceptDiscard(ctx, a, named{id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	card, ids := pass(func([]int64) feedback { return feedback{Action: "dislike", Reason: "taste"} })
+	for i, want := range []string{"clown,harbour,street", "harbour,street", ""} {
+		if i > 0 {
+			accept(ids[i-1])
+		}
+		if got, _ := learnt(card); got != want {
+			t.Errorf("after accepting %d results the card teaches %q, want %q", i, got, want)
+		}
+	}
+	card, ids = pass(func(ids []int64) feedback {
+		return feedback{Action: "rate", Ratings: map[int64]float64{ids[0]: -1, ids[1]: -.5}}
+	})
+	accept(ids[0])
+	if _, choices := learnt(card); choices != 1 {
+		t.Errorf("accepting one of two rated discards left %d ratings, want 1", choices)
+	}
+}

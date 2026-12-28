@@ -132,6 +132,7 @@ export function useModelList(
   });
   return {
     pending: () => awaiting(models, names, records, guides, usage),
+    listed,
     cards,
     types,
     options,
