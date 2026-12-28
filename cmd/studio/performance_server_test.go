@@ -23,17 +23,19 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-func loopbackServer(t testing.TB) config.Server {
+// loopbackServer is a free port of Studio's own, with the listener that keeps other tests' servers off
+// it until Studio serves there.
+func loopbackServer(t testing.TB) (config.Server, net.Listener) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	listener.Close()
+	t.Cleanup(func() { listener.Close() })
 	server := config.Server{Host: "127.0.0.1", Port: port}
 	server.PublicURL = "http://" + server.Address()
-	return server
+	return server, listener
 }
 
 func ready(ctx context.Context, address string) error {
@@ -70,7 +72,9 @@ func coldStarts(t *testing.T, data perfDatabase) {
 	samples := make([]time.Duration, 0, starts)
 	configPath := filepath.Join(t.TempDir(), "studio.yaml")
 	for range starts {
-		server := loopbackServer(t)
+		server, listener := loopbackServer(t)
+		// A Studio of its own process listens for itself.
+		listener.Close()
 		addr := server.Address()
 		raw, err := yaml.Marshal(map[string]any{"data-dir": data.dir,
 			"server":   map[string]any{"host": server.Host, "port": server.Port, "public-url": server.PublicURL},
@@ -110,8 +114,9 @@ func coldStarts(t *testing.T, data perfDatabase) {
 
 func idlePerformance(t *testing.T, data perfDatabase) {
 	ctx := t.Context()
+	server, listener := loopbackServer(t)
 	cfg := config.Config{
-		Server: loopbackServer(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
+		Server: server, DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance:   config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
 		Background: config.Background{MaxPerMinute: 12, Captions: true, Titles: true, Embeddings: true, DreamReviews: true, DreamProposals: true},
 		Models:     config.Models{Embedding: "fixture"},
@@ -175,7 +180,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	go func() {
 		exited <- serve(runCtx, cfg, func(ctx context.Context, path string) (*store.Store, error) {
 			return testsqlite.Open(ctx, path, &counts)
-		}, nil)
+		}, nil, listener)
 	}()
 	defer func() {
 		stop()

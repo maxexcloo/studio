@@ -33,12 +33,12 @@ export default function Stats() {
           <Group title="Made">
             <Facts
               rows={[
-                ["Images", number(s().images)],
-                ["Videos", number(s().videos)],
                 ["Audio", s().audio ? number(s().audio) : ""],
+                ["Images", number(s().images)],
                 ["Megapixels", number(s().megapixels)],
                 ["Render Time", long(s().milliseconds)],
                 ["Upscales", s().upscales ? number(s().upscales) : ""],
+                ["Videos", number(s().videos)],
               ]}
             />
           </Group>

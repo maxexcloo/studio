@@ -82,12 +82,13 @@ export const displayButton = (page: Page, gallery = "Images") =>
 export const pick = (page: Page, name: string) =>
   page.getByRole("menu").getByText(name, { exact: true }).click();
 
-/** Picks New Character… from an item's open menu, within Character once any test has saved someone. */
+/**
+ * Picks New Character… from an item's open menu, within Character. The test saves someone first: with
+ * nobody saved the row is New Character… itself, until another test saves someone under the click.
+ */
 export async function pickNewCharacter(page: Page) {
   const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
-  const people = row("Character");
-  await expect(people.or(row("New Character…"))).toBeVisible();
-  if (await people.count()) await people.click();
+  await row("Character").click();
   await row("New Character…").click();
 }
 
@@ -127,6 +128,14 @@ export const selectionBar = (page: Page) =>
 export const action = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).and(page.locator(":not([data-id] *)")).first();
 
+/** An action of the open viewer's alone: the page under it, such as a chat, has a Recreate and a More too. */
+const viewerButton = (page: Page, name: string) =>
+  page
+    .locator("[data-viewer]")
+    .getByRole("button", { name, exact: true })
+    .and(page.locator(":not([data-id] *)"))
+    .first();
+
 /** Opens a new result in the viewer once its actions show. */
 export async function viewNew(page: Page, request: APIRequestContext, text = "A viewed jetty") {
   const prompt = unique(text);
@@ -137,12 +146,12 @@ export async function viewNew(page: Page, request: APIRequestContext, text = "A 
 }
 
 /** Waits for the viewer's actions, which show once the item has loaded. */
-export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
+export const viewerReady = (page: Page) => expect(viewerButton(page, "Recreate")).toBeVisible();
 
 /** Runs one of the viewer's item actions: from its bar where that holds it, else through ⋯. */
 export async function viewerAction(page: Page, name: string) {
-  if (await action(page, name).count()) return action(page, name).click();
-  await action(page, "More").click();
+  if (await viewerButton(page, name).count()) return viewerButton(page, name).click();
+  await viewerButton(page, "More").click();
   await (name === "New Character…" ? pickNewCharacter(page) : pick(page, name));
 }
 

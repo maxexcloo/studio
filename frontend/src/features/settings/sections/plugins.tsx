@@ -106,6 +106,7 @@ const HOMES: Record<string, string> = {
   models: "assistant",
   radiance: "generation",
   reddit: "connections",
+  safety: "upkeep",
   server: "upkeep",
   shares: "connections",
   updates: "upkeep",
@@ -138,6 +139,10 @@ type Held = {
 };
 
 type Note = (key: string, value: PluginAppSetting["value"] | undefined) => JSX.Element;
+type Hint = (
+  setting: PluginAppSetting,
+  value: PluginAppSetting["value"] | undefined,
+) => JSX.Element;
 
 /** The settings that show in a section, under a heading for each block. */
 export function Placed(props: {
@@ -154,6 +159,8 @@ export function Placed(props: {
   trail?: Record<string, () => JSX.Element>;
   /** A line under a setting's hint, by its key and value, such as how its task stands. */
   note?: Note;
+  /** A setting's hint in place of its description, where something more useful is known. */
+  hint?: Hint;
 }) {
   const place = usePlace();
   return (
@@ -165,6 +172,7 @@ export function Placed(props: {
       trail={props.trail}
       held={props.held}
       note={props.note}
+      hint={props.hint}
       match={(s) => place(s) === props.section && (props.only?.(s.key) ?? true)}
     />
   );
@@ -180,6 +188,7 @@ function Settings(props: {
   trail?: Record<string, () => JSX.Element>;
   held?: Held;
   note?: Note;
+  hint?: Hint;
 }) {
   const settings = useAppSettings();
   const choices = useSettingChoices(() => settings.data ?? []);
@@ -259,6 +268,7 @@ function Settings(props: {
                     agent={agent()}
                     waits={waits(s())}
                     note={props.note}
+                    hint={props.hint}
                   />
                 )}
               </For>
@@ -284,6 +294,7 @@ function Setting(props: {
   /** What a plugin's switch waits for before it can change. */
   waits?: string;
   note?: Note;
+  hint?: Hint;
   /** Takes a change in place of saving it. */
   hold?: (value: PluginAppSetting["value"]) => void;
 }) {
@@ -341,7 +352,7 @@ function Setting(props: {
   const hint = () =>
     said() && (
       <>
-        {s().description}
+        {props.hint?.(s(), value()) ?? s().description}
         {leaves()}
         {restartNote()}
         {props.unavailable ? " Cloud models are unavailable." : ""}

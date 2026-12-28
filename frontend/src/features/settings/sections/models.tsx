@@ -109,8 +109,10 @@ export function StudioDream() {
     <Placed
       section="dream"
       groupOf={() => ""}
-      note={(key, value) =>
-        key === "plugins.dream.window" && <DreamEstimate hours={value as string | undefined} />
+      hint={(s, value) =>
+        s.key === "plugins.dream.window" ? (
+          <DreamEstimate hours={value as string | undefined} hint={s.description} />
+        ) : undefined
       }
     />
   );

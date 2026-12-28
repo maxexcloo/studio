@@ -540,7 +540,7 @@ function Generation(props: {
                   actions={props.actions}
                   itemActions={props.itemActions}
                   followUps={props.followUps}
-                  end={i === groups().length - 1 && raw() && detailsToggle()}
+                  lead={i === groups().length - 1 && raw() && detailsToggle()}
                 />
               </>
             );

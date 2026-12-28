@@ -1,5 +1,5 @@
 import type { LibraryEntry, LibraryTemplateGroup } from "../../api/types.gen";
-import { shortDate } from "../../lib/format";
+import { dayLabel } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
 import type { Stat } from "../../ui/stat-table";
 
@@ -60,6 +60,6 @@ export const savedFacts = (e?: Pick<LibraryEntry, "savedAt" | "version">): Stat[
   e?.savedAt
     ? [
         ["Version", String(e.version)],
-        ["Updated", shortDate(new Date(e.savedAt))],
+        ["Updated", dayLabel(e.savedAt)],
       ]
     : [];

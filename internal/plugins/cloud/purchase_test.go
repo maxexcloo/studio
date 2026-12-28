@@ -104,10 +104,11 @@ func TestACloudVideoOrderThatLostItsConnectionStops(t *testing.T) {
 				test.answer(w, r)
 			}))
 			defer gateway.Close()
+			address := gateway.URL
 			if test.answer == nil {
-				gateway.Close()
+				address = "http://127.0.0.1:1"
 			}
-			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, 500*time.Millisecond)
+			q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
 			first, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)

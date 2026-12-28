@@ -231,6 +231,7 @@ function Steps(props: {
         onOpenChange={(open) => !open && close(false)}
         title={m().id ? "Edit Character" : "New Character"}
         placement="right"
+        steps
         footer={
           <DialogFooter
             leading={
@@ -283,7 +284,7 @@ function Steps(props: {
           </DialogFooter>
         }
       >
-        <div class="min-h-96 space-y-4">
+        <div class="space-y-4 max-md:min-h-96">
           <Segmented label="Step" class="w-full" value={step()} onChange={go} options={steps()} />
           <Show when={step() !== "details"}>
             <div class="flex items-center justify-between gap-3">

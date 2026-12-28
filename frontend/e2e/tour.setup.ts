@@ -1,5 +1,5 @@
 // Seeds what the tour shows beyond the shared seed, once, before any of its screens open.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 import type { StoryboardStoryboard } from "../src/api/types.gen";
 import { chatRuns, generate, test as setup, until } from "./fixtures";
@@ -85,8 +85,6 @@ setup("Seed the tour", async ({ request, seeded }) => {
     storyboard: drawn.id,
     video: video!,
   };
-  // A screen that has gone leaves no screenshot behind.
-  await rm(TOUR_DIR, { force: true, recursive: true });
   await mkdir(TOUR_DIR, { recursive: true });
   await writeFile(`${TOUR_DIR}/seed.json`, JSON.stringify(tour));
 });

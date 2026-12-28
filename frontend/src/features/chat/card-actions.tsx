@@ -99,8 +99,6 @@ export function CardActions(props: {
   ready?: boolean;
   /** Every result on the card, which Animate All and Animate Liked run on together. */
   all: () => number[];
-  /** What follows More on the same row, such as a call's Details. */
-  end?: JSX.Element;
 }) {
   const item = useShownItem(
     () => props.id,
@@ -108,12 +106,12 @@ export function CardActions(props: {
   );
   return (
     <Show when={item.isSuccess && item.data}>
-      {(m) => <Row m={m()} actions={props.actions} all={props.all} end={props.end} />}
+      {(m) => <Row m={m()} actions={props.actions} all={props.all} />}
     </Show>
   );
 }
 
-function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?: JSX.Element }) {
+function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
   const menus = () => props.actions.menus;
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
   // With several images on the card, Animate also runs on all of them, or on those liked.
@@ -209,7 +207,6 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
         }
         trigger={(t) => <MoreButton {...t} size="sm" tone="muted" />}
       />
-      {props.end}
     </div>
   );
 }

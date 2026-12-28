@@ -134,14 +134,14 @@ function Body(props: { project: DreamProject }) {
   const attach = useAttachChat();
   const chats = () => (attached.data ?? []).filter((c) => c.projectId === props.project.id);
   const p = () => props.project;
-  const brief = () =>
+  const brief = (): Stat[] =>
     [
       ["Description", p().brief.description],
       ["Styles", p().brief.styles],
       ["Avoid", p().brief.avoid],
       ["Preferred LoRAs", (p().brief.loras ?? []).map(names.lora).join(", ")],
-      ["Animate Template", p().animationTheme && animate.label()],
-    ].filter(([, v]) => v);
+      ["Animate Template", (p().animationTheme && animate.label()) || undefined],
+    ].filter((s): s is [string, string] => !!s[1]);
   const cast = () => castNames(p().cast, names);
   const limits = () => limitBadges(p().constraints, names);
   const items = () => results.data.flatMap(mediaOf);
@@ -205,15 +205,8 @@ function Body(props: { project: DreamProject }) {
         </Group>
       </Show>
       <Group title="Creative Brief" empty={!brief().length && "No Brief"}>
-        <div class="space-y-1 py-3">
-          <For each={brief()}>
-            {([label, value]) => (
-              <p class="text-sm wrap-break-word">
-                <span class="text-muted">{label}: </span>
-                {value}
-              </p>
-            )}
-          </For>
+        <div class="py-3">
+          <Stats layout="words" stats={brief()} />
         </div>
       </Group>
       <Show when={cast().length}>

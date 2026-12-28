@@ -89,9 +89,14 @@ func value(f field) string {
 	return f.Tag.Get("example")
 }
 
-// comment writes a field's doc wrapped to 100 columns, marking app settings.
+// comment writes a field's doc wrapped to 100 columns, with what only someone typing the file needs,
+// marking app settings.
 func comment(b *bytes.Buffer, depth int, f reflect.StructField) {
 	doc := f.Tag.Get("doc")
+	// How any hour is typed, which the app's own choices show in place of.
+	if f.Tag.Get("options") == "hours" {
+		doc += " 00:00-00:00 is any hour."
+	}
 	if f.Tag.Get("app") == "true" {
 		doc += " (app)"
 	}

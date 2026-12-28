@@ -184,10 +184,17 @@ export function Toolbar(
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
-              // Gives way before search: without room for it whole, it wraps past the one line shown.
-              <span class="flex h-5 min-w-0 shrink-[100] flex-wrap overflow-hidden text-sm whitespace-nowrap text-muted tabular-nums">
-                <span class="h-5 w-px" />
-                {count()}
+              // Gives way before search: without room for it whole, what it counts wraps past the one line
+              // shown, leaving the number.
+              <span
+                title={count()}
+                class="flex h-5 min-w-[3ch] shrink-[100] overflow-hidden text-sm whitespace-nowrap text-muted tabular-nums"
+              >
+                <span class="shrink-0">{count().split(" ")[0]}</span>
+                <span class="flex min-w-0 flex-wrap">
+                  <span class="h-5 w-px" />
+                  <span class="pl-1">{count().split(" ").slice(1).join(" ")}</span>
+                </span>
               </span>
             )}
           </Show>

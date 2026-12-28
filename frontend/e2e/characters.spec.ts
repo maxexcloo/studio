@@ -67,6 +67,8 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   page,
   request,
 }) => {
+  const taken = unique("Taken");
+  await request.post("/api/characters", { data: { name: taken, appearance: "a cook" } });
   const id = await upload(request, `${unique("Start")}.png`, [90, 120, 180]);
   await open(page, `/images/${id}`);
   await viewerReady(page);
@@ -82,8 +84,6 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   );
 
   // A name already taken goes back to it, and creating one says so, leading to it.
-  const taken = unique("Taken");
-  await request.post("/api/characters", { data: { name: taken, appearance: "a cook" } });
   await wizard.getByText("Details", { exact: true }).click();
   const field = wizard.getByRole("textbox", { name: "Name", exact: true });
   await field.fill(taken);

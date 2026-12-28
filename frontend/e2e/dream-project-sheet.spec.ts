@@ -19,6 +19,13 @@ test("A project's sheet retries results that fail to load and keeps its making a
     },
   });
 
+  // Another spec's Dream event reads the results again, which would bring them back before the press.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/events/, async (route) => {
+    await held;
+    await route.continue();
+  });
   let fail = true;
   await page.route("**/api/plugins/dream/projects/*/results*", (route) =>
     fail ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.continue(),
@@ -31,6 +38,7 @@ test("A project's sheet retries results that fail to load and keeps its making a
   fail = false;
   await retry.click();
   await expect(sheet.getByText("No Results", { exact: true })).toBeVisible();
+  release();
 
   const changes = sheet.getByRole("listitem");
   await expect(changes.filter({ hasText: "Created" })).toHaveCount(1);
