@@ -250,7 +250,11 @@ private struct ThreadBar: ViewModifier {
       .toolbar {
         ToolbarItemGroup(placement: .primaryAction) {
           if let chat = thread.about {
-            if beside { PinButton(chat: chat) }
+            if beside {
+              if !store.projects.isEmpty { Menu("Project", systemImage: "folder") { ChatProject(chat: chat.id).pickerStyle(.inline) } }
+              PinButton(chat: chat)
+              Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.modifier(LockedWith(thread: thread)).help("Rename")
+            }
             if !thread.results.isEmpty { ChatGalleryButton(chat: chat, results: thread.results.count) }
             if beside { Menu("Share", systemImage: "square.and.arrow.up") { ChatSharing(chat: chat) } }
             Menu("Chat Actions", systemImage: "ellipsis") { ThreadMenu(thread: thread, beside: beside) }
@@ -261,7 +265,30 @@ private struct ThreadBar: ViewModifier {
           }
         }
       }
+      .menuBar { rows }
   }
+}
+
+extension ThreadBar {
+  private var rows: [MenuGroup] {
+    var groups = [MenuGroup(rows: [.button("New Chat", "square.and.pencil") { open?(.newChat(ChatStart())) }])]
+    guard let chat = thread.conversation else { return groups }
+    let pinned = chat.pinned == true
+    var organising: [MenuRow] = [
+      .button(pinned ? "Unpin" : "Pin", pinned ? "pin.slash" : "pin") { store.change(chat, ChatConversationEditInput(pinned: !pinned)) { $0.pinned = !pinned } }
+    ]
+    if !thread.locked { organising.append(.button("Rename…", "pencil") { store.asking = .rename(chat) }) }
+    groups.append(MenuGroup(rows: organising))
+    if !thread.locked { groups.append(MenuGroup(rows: [.button("Delete…", "trash", destructive: true) { store.asking = .delete(chat) }])) }
+    return groups
+  }
+}
+
+/// Holds a toolbar button while a reply is written, without drawing the toolbar again.
+private struct LockedWith: ViewModifier {
+  let thread: ChatThread
+
+  func body(content: Content) -> some View { content.disabled(thread.locked) }
 }
 
 /// Its menu, which a reply's start and end change on their own.
@@ -270,7 +297,7 @@ private struct ThreadMenu: View {
   let beside: Bool
 
   var body: some View {
-    if let chat = thread.conversation { ChatMenu(chat: chat, pins: !beside, shares: !beside) }
+    if let chat = thread.conversation { ChatMenu(chat: chat, spread: beside) }
   }
 }
 
