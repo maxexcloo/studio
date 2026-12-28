@@ -338,7 +338,7 @@ export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) 
   setTransient(kind, to.narrowing);
 }
 
-// Time first, then Best First, Liked First and Shuffle together; the time pair keeps its direction order.
+// Time first, then Best First and Liked First together, then Shuffle alone and last; the time pair keeps its direction order.
 export const SORTS: SortChoice<Sort>[][] = [
   [
     { value: "newest", label: "Newest First" },
@@ -347,8 +347,8 @@ export const SORTS: SortChoice<Sort>[][] = [
   [
     { value: "best", label: "Best First", description: "What you're likely to like." },
     { value: "starred", label: "Liked First", description: "What you've already liked." },
-    { value: "shuffle", label: "Shuffle" },
   ],
+  [{ value: "shuffle", label: "Shuffle" }],
 ];
 
 /** How alike Similar's items are, closest first. */
