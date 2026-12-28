@@ -816,10 +816,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
 		keeps = keptHolds
 	}
-	varied, choices, err := s.varied(ctx, account, c)
-	if err != nil {
-		return nil, err
-	}
+	varied, choices := varied(c)
 	holds := ""
 	if s.Enabled("taste") {
 		holds = tasteHolds

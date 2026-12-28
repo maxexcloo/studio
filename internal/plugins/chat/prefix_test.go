@@ -49,8 +49,8 @@ func TestChatTurnsShareTheirPrefix(t *testing.T) {
 	if len(first) != 2 || len(second) != 4 || first[0].Content != second[0].Content || second[1].Content != "Hello" {
 		t.Fatalf("the turns share no prefix: %+v then %+v", first, second)
 	}
-	if last := second[3].Content; !strings.HasPrefix(last, "And now?"+liveNote) || !strings.Contains(last, "Lighthouses; Gum Trees") {
-		t.Fatalf("the latest message lacks what changed: %q", last)
+	if last := second[3].Content; !strings.HasPrefix(last, "And now?"+liveNote) || strings.Contains(last, "Lighthouses") || strings.Contains(last, "Gum Trees") {
+		t.Fatalf("the latest message lacks Studio's note, or shows the model recent work, which it copies: %q", last)
 	}
 }
 

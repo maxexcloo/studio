@@ -134,7 +134,7 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) (plan scenePlan, err error) {
 	n := len(brief.open)
 	asked := n + spareIdeas(n)
-	titles, err := s.lately(ctx, a.ID, "")
+	titles, err := s.lately(ctx, a.ID)
 	if err != nil {
 		return plan, err
 	}
