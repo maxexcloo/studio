@@ -93,6 +93,14 @@ func (c *Client) Vision(ctx context.Context, model, instruction string, images [
 // before the instruction so Radiance's content-hashed multimodal prefix cache can hit when the
 // same image is inspected with different prompts.
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
+	reply, err := c.visionReply(ctx, model, instruction, images)
+	if resends(ctx, model, err) {
+		return c.visionReply(ctx, model, instruction, images)
+	}
+	return reply, err
+}
+
+func (c *Client) visionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
 		var err error

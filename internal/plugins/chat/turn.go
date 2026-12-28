@@ -632,15 +632,18 @@ func retryDelay(attempt int, retryAfter time.Duration) time.Duration {
 }
 
 // transientChatError reports whether err is a transient gateway, server or network blip worth
-// retrying automatically: HTTP 429/500/502/503/504, network/EOF drops, early stream endings and
-// per-request timeouts; never user cancellation, billing/quota limits, permanent load failures,
-// 400/401/403/404 or content/moderation refusals.
+// retrying automatically: HTTP 429/500/502/503/504, network/EOF drops, early stream endings, a model
+// that made way for another and per-request timeouts; never user cancellation, billing/quota limits,
+// permanent load failures, 400/401/403/404 or content/moderation refusals.
 func transientChatError(ctx context.Context, err error) (time.Duration, bool) {
 	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, errStopped) {
 		return 0, false
 	}
 	if _, held := errors.AsType[queue.HeldError](err); held {
 		return 0, false
+	}
+	if radiance.MadeWay(err) {
+		return 0, true
 	}
 	if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		if e.Withheld || radiance.IsBillingError(e.Status, e.Message, e.Code) ||
@@ -864,8 +867,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A cloud model's context comes from its gateway's list, so a refusal as too long refits once
 	// on half of it.
 	limit, refitted := model.MaxModelLen, false
-	// A local model stays open once it has replied in the turn.
-	open := model.State == "resident"
+	// opening is what a local reply shows until Radiance says why it holds it. The model stays open once
+	// it has replied in the turn, unless it makes way for another.
+	opening := ""
+	if model.State != "resident" && !radiance.CloudModel(c.Model) {
+		opening = loadingLine(s.modelName(ctx, c.Model))
+	}
 	called, nudged, blank, continued := false, false, false, false
 	// streamed is whether the reply under way has shown any text or reasoning.
 	streamed := false
@@ -1024,7 +1031,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if radiance.CloudModel(c.Model) {
 					return estimateTokens(prompt(start), offered)
 				}
-				return s.inputTokens(ctx, account, c, open, held, prompt(start), offered)
+				return s.inputTokens(ctx, account, c, opening, held, prompt(start), offered)
 			})
 			if err != nil {
 				s.wait(account, c.ID, "")
@@ -1154,8 +1161,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				slow.Wait()
 				s.wait(account, c.ID, "")
 			} else {
-				reply, err = s.localReply(replying, account, c, open, held, history, offered, write, &begun)
-				open = open || err == nil
+				reply, err = s.localReply(replying, account, c, opening, held, history, offered, write, &begun)
+				if err == nil {
+					opening = ""
+				} else if radiance.MadeWay(err) {
+					opening = pausedLine
+				}
 			}
 			stopReply(nil)
 			thinking.close()
@@ -1197,10 +1208,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if !transient {
 				break
 			}
+			// What it was reasoning is lost, so writing it again is its one more try.
+			continued = begun.Load() && radiance.MadeWay(err)
 			delay := retryDelay(attempt, retryAfter)
-			name := s.displayModelName(ctx, c.Model)
 			slog.Warn("Chat reply failed transiently; retrying", "conversation", c.ID, "model", c.Model, "attempt", attempt+1, "delay", delay, "error", err)
-			s.wait(account, c.ID, "Retrying "+name+"…")
+			s.wait(account, c.ID, s.retryLine(ctx, c, err))
 			if waitErr := sleepCtx(ctx, delay); waitErr != nil {
 				s.wait(account, c.ID, "")
 				return nil, waitErr
@@ -1226,7 +1238,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			continued = true
 			slog.Warn("Chat stream dropped after prompts queued; continuing once", "conversation", c.ID, "model", c.Model, "queued", len(early.shared.Jobs()), "error", err)
-			s.wait(account, c.ID, "Retrying "+s.displayModelName(ctx, c.Model)+"…")
+			s.wait(account, c.ID, s.retryLine(ctx, c, err))
 			waitErr := sleepCtx(ctx, retryDelay(0, retryAfter))
 			s.wait(account, c.ID, "")
 			if waitErr != nil {
@@ -1246,9 +1258,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 					records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 					delay := retryDelay(0, retryAfter)
-					name := s.displayModelName(ctx, c.Model)
 					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", c.ID, "model", c.Model, "delay", delay, "error", err)
-					s.wait(account, c.ID, "Retrying "+name+"…")
+					s.wait(account, c.ID, s.retryLine(ctx, c, err))
 					if waitErr := sleepCtx(ctx, delay); waitErr != nil {
 						s.wait(account, c.ID, "")
 						return nil, waitErr

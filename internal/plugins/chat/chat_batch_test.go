@@ -94,6 +94,12 @@ func (s *stream) more(piece string) {
 // end finishes a reply of calls.
 func (s *stream) end() { s.chunk(map[string]any{}, "tool_calls") }
 
+// leave ends the reply as Radiance does once its model makes way for another.
+func (s *stream) leave() {
+	s.chunk(map[string]any{}, "error")
+	fmt.Fprint(s.w, `data: {"error":{"message":"this model is stopping or leaving its cards; send the request again","code":"server_overloaded"}}`+"\n\n")
+}
+
 func (s *script) serve(t *testing.T) string {
 	fake := radiancefake.New()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -669,7 +675,7 @@ func TestChatHearsOfSettingsAfterItsPrompts(t *testing.T) {
 	}
 }
 
-// A streamed call cut short by a dropped connection or a restart never queues a prompt twice, even when the model gives them all again.
+// A streamed call cut short by a dropped connection, its model making way for another or a restart never queues a prompt twice, even when the model gives them all again.
 func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 	t.Parallel()
 	again := func(id string, st *stream) {
@@ -679,8 +685,11 @@ func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 	for name, test := range map[string]struct {
 		// act cuts the first reply short in place of its connection dropping.
 		act func(f *apitest.Fixture, dir, url string)
+		// leaves ends it as Radiance does for a model that makes way for another.
+		leaves bool
 	}{
-		"dropped": {},
+		"dropped":  {},
+		"made way": {leaves: true},
 		"restarted": {act: func(f *apitest.Fixture, dir, url string) {
 			f.Stop()
 			*f = batchStudio(t, dir, url)
@@ -695,6 +704,9 @@ func TestChatNeverQueuesAStreamedPromptTwice(t *testing.T) {
 					st.call("one", opening("", 3), quoted(pictures[0])+",", quoted(pictures[1])[:9])
 					select {
 					case <-cut:
+						if test.leaves {
+							st.leave()
+						}
 					case <-st.r.Context().Done():
 					}
 				case 1:

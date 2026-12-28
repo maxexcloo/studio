@@ -49,12 +49,12 @@ func (t *timing) answer() {
 const burst = 100 * time.Millisecond
 
 // sample records how a request to model ran. A request its caller stopped isn't recorded, nor is
-// one Radiance couldn't take yet, which callers send again.
+// one Radiance couldn't take yet or ended for another model, which callers send again.
 func (c *Client) sample(ctx context.Context, model, kind string, t timing, err error) {
 	if c.Samples == nil || ctx.Err() != nil {
 		return
 	}
-	if _, again := Again(err); again && c.upstream == "" {
+	if _, again := Again(err); (again || MadeWay(err)) && c.upstream == "" {
 		return
 	}
 	s := store.ModelSample{Model: model, Provider: store.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),

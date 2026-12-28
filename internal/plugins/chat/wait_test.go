@@ -301,3 +301,54 @@ func TestTitleWaitsForMemory(t *testing.T) {
 		t.Fatalf("title %q after %d requests", title, calls.Load())
 	}
 }
+
+// leaves ends a reply as Radiance does once its model makes way for another.
+var leaves = []string{`data: {"choices":[{"delta":{},"finish_reason":"error"}]}`,
+	`data: {"error":{"message":"this model is stopping or leaving its cards; send the request again","type":"rate_limit_error","param":null,"code":"server_overloaded"}}`, "data: [DONE]"}
+
+// A reply cut short because its model made way for another keeps its words and carries on once,
+// saying why it waits; cut again, it ends with a plain reason.
+func TestLocalReplyContinuesOnceAfterMakingWay(t *testing.T) {
+	saved := RetryDelays
+	RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { RetryDelays = saved })
+	text := `data: {"choices":[{"delta":{"content":"Herons stand"}}]}`
+	thought := `data: {"choices":[{"delta":{"reasoning_content":"Which heron?"}}]}`
+	for name, test := range map[string]struct {
+		cuts            [][]string
+		status, content string
+		calls           int
+		nudged          bool
+	}{
+		"mid-reply":       {[][]string{append([]string{text}, leaves...)}, "idle", "Herons wait.", 2, true},
+		"twice":           {[][]string{append([]string{text}, leaves...), append([]string{text}, leaves...)}, "failed", "Herons stand", 2, true},
+		"reasoning":       {[][]string{append([]string{thought}, leaves...)}, "idle", "Herons wait.", 2, false},
+		"reasoning twice": {[][]string{append([]string{thought}, leaves...), append([]string{thought}, leaves...)}, "failed", "", 2, false},
+		"before a word":   {[][]string{leaves[1:]}, "idle", "Herons wait.", 2, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls, last := 0, ""
+			end, waited, content := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				last = string(body)
+				if calls++; calls <= len(test.cuts) {
+					streamed(w, test.cuts[calls-1]...)
+					return
+				}
+				streamed(w, ": loading model qwen", answered, "data: [DONE]")
+			})
+			if end.Status != test.status || test.status == "failed" && end.Error != radiance.MadeWayReason || calls != test.calls {
+				t.Fatalf("turn %+v after %d calls", end, calls)
+			}
+			if content != test.content && test.content != "" {
+				t.Errorf("the thread ends %q", content)
+			}
+			if !strings.Contains(fmt.Sprint(waited), "Loading Qwen Local "+pausedLine) || strings.Contains(fmt.Sprint(waited), "Retrying") {
+				t.Errorf("the chat waited for %q", waited)
+			}
+			if nudged := strings.Contains(last, continueNudge) && strings.Contains(last, "Herons stand"); nudged != test.nudged {
+				t.Errorf("the model was last sent %s", last)
+			}
+		})
+	}
+}

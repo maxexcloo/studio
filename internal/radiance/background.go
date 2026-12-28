@@ -15,14 +15,15 @@ import (
 	"time"
 )
 
-// Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer or
-// can't serve the model at all, so the request should wait rather than count against what it was for.
+// Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer,
+// gave the model's memory to another or can't serve the model at all, so the request should wait
+// rather than count against what it was for.
 func Busy(err error) bool {
 	if response, ok := errors.AsType[*HTTPError](err); ok {
 		return response.Status == 429 || response.Status == 503 || response.Withheld
 	}
 	_, transport := errors.AsType[*url.Error](err)
-	return transport || errors.Is(err, errSilent) || errors.Is(err, context.DeadlineExceeded)
+	return transport || MadeWay(err) || errors.Is(err, errSilent) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // Backoff spaces retries while Radiance is busy: each delay doubles from Min up to Max, less up
