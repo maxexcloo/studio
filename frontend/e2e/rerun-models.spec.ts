@@ -1,7 +1,7 @@
 import { expect, generate, open, test, unique } from "./fixtures";
 import { searchFor, tile, viewerReady } from "./helpers";
 
-test("Recreate's More Like This offers Count, the other models, Original Model and Choose…, as Run Again does @shared", async ({
+test("Recreate's More Like This offers Count, the other models, Original Model and Choose… @shared", async ({
   page,
   request,
 }) => {
@@ -78,8 +78,12 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   const menu = async () => {
     await tile(page, made!).click({ button: "right" });
     await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
-    await page.getByRole("menuitem", { name: "More in Run Again", exact: true }).click();
   };
+  const closed = () =>
+    expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 500 });
+    }).toPass();
   await page.route("**/api/jobs", (route) =>
     route.request().method() === "POST"
       ? route.fulfill({ status: 202, json: { jobs: [] } })
@@ -87,16 +91,22 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   );
   const run = async () => {
     const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
-    await page.getByRole("menuitem", { name: /^Original Model/ }).click();
+    await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
     return (await sent).postDataJSON();
   };
   await menu();
+  await page.getByRole("menuitem", { name: "More in Run Again", exact: true }).click();
   const same = page.getByRole("menuitemcheckbox", { name: "Same Seed", exact: true });
   await expect(same).toHaveAttribute("aria-checked", "false");
+  await closed();
+  await menu();
   expect((await run()).request.seed).toBeUndefined();
   await menu();
+  await page.getByRole("menuitem", { name: "More in Run Again", exact: true }).click();
   await same.click();
   await expect(same).toHaveAttribute("aria-checked", "true");
+  await closed();
+  await menu();
   expect((await run()).request.seed).toBe(4242);
   // The viewer's key keeps it too.
   await tile(page, made!).click();
@@ -140,4 +150,59 @@ test("More Like This offers Count with no other model to run on @shared", async 
   );
   await page.getByRole("menuitem", { name: /^Original Model/ }).click();
   expect((await sent).postDataJSON()).toMatchObject({ id: made, count: 2 });
+});
+
+test("Recreate tries a LoRA, then a model, in three presses and keeps an edit's source @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A tried cove");
+  const [source] = (await generate(request, { prompt: unique("A source cove") })).results;
+  const references = [{ id: source!, role: "reference" }];
+  const [made] = (await generate(request, { prompt, seed: 4242, references })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await page.route("**/api/jobs", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 202, json: { jobs: [] } })
+      : route.fallback(),
+  );
+  const run = async (row: string, choice: RegExp) => {
+    await tile(page, made!).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "More in Recreate", exact: true }).click();
+    await page.getByRole("menuitem", { name: row, exact: true }).click();
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
+    await page.getByRole("menu").last().getByRole("menuitem", { name: choice }).first().click();
+    return (await sent).postDataJSON();
+  };
+  expect(await run("Try a LoRA", /^Fixture Adapter/)).toMatchObject({
+    model: "fixture-image",
+    parentId: made,
+    request: { prompt, seed: 4242, references, loras: [{ name: "fixture-adapter" }] },
+  });
+  const other = await run("Try a Model", /^Fixture Inpaint/);
+  expect(other).toMatchObject({
+    model: "fixture-inpaint",
+    parentId: made,
+    request: { prompt, references },
+  });
+  expect(other.request.loras).toBeUndefined();
+});
+
+test("LoRAs ticked in Edit stay on for the item and leave the account's defaults alone @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A drifting cove");
+  const [made] = (await generate(request, { prompt })).results;
+  const before = await (await request.get("/api/preferences")).json();
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, made!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "More in Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^LoRAs/ }).click();
+  const row = page.getByRole("menuitemcheckbox", { name: /^Fixture Adapter/ });
+  await row.click();
+  await expect(row).toBeChecked();
+  expect(await (await request.get("/api/preferences")).json()).toEqual(before);
 });

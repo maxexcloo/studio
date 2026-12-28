@@ -396,10 +396,7 @@ export default function Viewer() {
       // As the menu's row runs it: on its own model while that can run, else not at all.
       run: () => {
         const m = item();
-        if (m?.prompt)
-          actions
-            .rerun(m, { label: "Run Again" }, (x, model) => actions.again(x, keptSeed(x), model))
-            .onSelect?.();
+        if (m?.prompt && actions.runsAsIs(m)) actions.again(m, keptSeed(m));
       },
     },
     { ...k.composer, run: () => item() && openInComposer(item()!) },

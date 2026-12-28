@@ -9,10 +9,8 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Slider } from "../../ui/slider";
 import { Switch } from "../../ui/switch";
-import { draft, updateDraft, type Lora } from "./draft";
+import { draft, MAX_LORAS, updateDraft, type Lora } from "./draft";
 import { ChosenHeading, SCROLLS } from "./picker";
-
-export const MAX = 8;
 
 /**
  * The chosen LoRAs: enable, strength, trigger words, source and order, dragged by the grip. Ones the
@@ -40,7 +38,7 @@ export function LoraStack(props: {
       <ChosenHeading
         title="Stack"
         count={enabled()}
-        most={MAX}
+        most={MAX_LORAS}
         empty={!stack().length}
         onClear={() => {
           const loras = draft().loras;
@@ -53,10 +51,10 @@ export function LoraStack(props: {
             variant="ghost"
             onClick={() => {
               // All On turns on as many as a run takes, from the top.
-              let on = enabled() ? MAX : 0;
+              let on = enabled() ? MAX_LORAS : 0;
               updateDraft({
                 loras: draft().loras.map((l) =>
-                  props.usable(l.name) ? { ...l, enabled: on++ < MAX } : l,
+                  props.usable(l.name) ? { ...l, enabled: on++ < MAX_LORAS } : l,
                 ),
               });
             }}
@@ -84,7 +82,7 @@ export function LoraStack(props: {
                     lora={l()}
                     info={props.all.find((a) => a.name === l().name)}
                     title={props.titleOf(l().name)}
-                    full={enabled() >= MAX}
+                    full={enabled() >= MAX_LORAS}
                     replacing={props.replace === l().name}
                     onReplace={() => props.onReplace(l().name)}
                     grip={(el) => reorder(el, { at: i, move: shift })}

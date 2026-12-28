@@ -353,7 +353,7 @@ export function useItemActions(options: Options = {}) {
     held: rating.held,
     remove,
     again: jobs.again,
-    rerun: jobs.rerun,
+    runsAsIs: jobs.runsAsIs,
     prepare,
     want,
     motion: jobs.motion,

@@ -3,15 +3,16 @@ import { createSignal } from "solid-js";
 import { api } from "../../api/client";
 import type {
   ChatAnimateInputInput,
-  JSONValue,
   StoreCharacter,
   StoreJob,
   StoreJobInputInput,
+  StoreLoRA,
   StoreMedia,
+  StoreProvider,
   StoreRecipe,
   StudioRequest,
 } from "../../api/types.gen";
-import { canRun } from "../../data/models";
+import { canRun, firstReady } from "../../data/models";
 import { noop, ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
@@ -28,21 +29,17 @@ import {
   useMe,
   usePreferences,
   useSavePreferences,
-  useStudioDefaults,
   useWorkDefaults,
 } from "../../queries/settings";
-import { chooseModels } from "../../ui/dialogs";
+import { chooseModels, chooseRows } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, byFamily, each, forSeveral } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { type PromptSteps, shortened } from "../composer/prompt-steps";
 import { automaticEditor, automaticVideo } from "./item-models";
+import { plain, recipeRequest, rerunRequest, takesSource } from "./rerun";
 import { itemContext } from "./suggestions";
 import { imageSizes, type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
-
-/** Drops undefined fields, as the JSON request body would. */
-const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
-const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
 /** Items whose motion Studio is writing, which takes a while before their jobs exist. */
 const [writingMotion, setWritingMotion] = createSignal<ReadonlySet<number>>(new Set());
@@ -78,14 +75,28 @@ export const writingLabel = (menu: string, id: number) =>
 /** The count picked in an item's Recreate menu, which lasts the session. */
 const [counts, setCounts] = createSignal<Readonly<Record<number, number>>>({});
 
+/** The menus that make a change on a model and LoRAs chosen above it. */
+export type Menu = "animate" | "edit";
+/** What was picked in an item's Edit and Animate menus, which lasts the session; LoRAs are for the model they were picked on. */
+type Picked = { model?: string; loras?: { model: string; list: StoreLoRA[] } };
+const [picks, setPicks] = createSignal<Readonly<Record<string, Picked>>>({});
+const pickOf = (m: StoreMedia, menu: Menu) => picks()[`${menu}:${m.id}`];
+const pick = (items: StoreMedia[], menu: Menu, patch: Picked) =>
+  setPicks((all) => ({
+    ...all,
+    ...Object.fromEntries(
+      items.map((m) => [`${menu}:${m.id}`, { ...all[`${menu}:${m.id}`], ...patch }]),
+    ),
+  }));
+
 /**
- * The length, video model, edit model, count and upscaler an item's menus act with, and the setters
- * that keep them on the account. An unset model is Automatic: Studio's default, else one that
- * suits the item.
+ * The models, LoRAs and count an item's menus act with, kept for the session, and the length and
+ * upscaler, which their setters keep on the account. A model not picked for the item is the
+ * account's own, else Automatic: Studio's default, else one that suits the item.
  */
 export function useItemChoices() {
   const work = useWorkDefaults(),
-    studio = useStudioDefaults(),
+    me = useMe(),
     preferences = usePreferences(),
     save = useSavePreferences(),
     local = useModels(),
@@ -107,8 +118,43 @@ export function useItemChoices() {
     const [automatic, other] = new Set(items.map(pick));
     return automatic && !other ? `Automatic · ${automatic.name}` : "Automatic";
   };
+  const usualEditor = (m: StoreMedia) =>
+    saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m));
   const editModel = (m: StoreMedia) =>
-    (saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m)))?.id;
+    (saved(pickOf(m, "edit")?.model, editors()) ?? usualEditor(m))?.id;
+  const usualVideo = () => (work.isSuccess ? work.data.videoModel : undefined);
+  const videoModel = (m: StoreMedia) => {
+    const list = models.loaded("video");
+    return (
+      saved(pickOf(m, "animate")?.model, list) ??
+      saved(usualVideo(), list) ??
+      automaticVideo(list, m.model)
+    )?.id;
+  };
+  /** The video models that change a clip. */
+  const clipEditors = (m: StoreMedia) =>
+    offered(models.loaded("video"), pickOf(m, "edit")?.model).filter((x) => !!x.caps.videoClips);
+  // Its own where it takes a clip, else the Animate menu's, else the first ready one.
+  const usualClipEditor = (m: StoreMedia) => {
+    const takers = clipEditors(m);
+    return saved(m.model, takers) ?? saved(videoModel(m), takers) ?? firstReady(takers);
+  };
+  const clipModel = (m: StoreMedia) =>
+    (saved(pickOf(m, "edit")?.model, clipEditors(m)) ?? usualClipEditor(m))?.id;
+  const runsOn = (m: StoreMedia, menu: Menu) =>
+    menu === "animate" ? videoModel(m) : m.kind === "video" ? clipModel(m) : editModel(m);
+  /** Whether an edit runs with the source's LoRAs: on a picture editor of its family, or a clip's own model. */
+  const carried = (m: StoreMedia, model: MediaModel) =>
+    m.kind === "video" ? model.id === m.model : model.family === family(m);
+  /** The LoRAs the menu's next run takes, none for a model or an account that has none. */
+  const loras = (m: StoreMedia, menu: Menu): StoreLoRA[] | undefined => {
+    const kind = menu === "edit" && m.kind === "image" ? "image" : "video";
+    const model = saved(runsOn(m, menu), models.loaded(kind));
+    if (!model?.caps.loras || me.data?.access.features?.loras === false) return undefined;
+    const picked = pickOf(m, menu)?.loras;
+    if (picked?.model === model.id) return picked.list;
+    return menu === "edit" && carried(m, model) ? (m.settings.loras ?? []) : [];
+  };
   return {
     /** The item's own count, unless its Recreate menu picked another. */
     count: (m: StoreMedia) => counts()[m.id] ?? m.settings.count ?? 1,
@@ -117,12 +163,26 @@ export function useItemChoices() {
     size: () => sizeKey(sizeOf(preferences.data?.upscaleSize)),
     sizeRequest: () => sizeOf(preferences.data?.upscaleSize),
     editModel,
+    clipEditors,
+    clipModel,
+    runsOn,
+    loras,
+    /** The LoRAs picked for the menu's next run, none where it still has what it starts with. */
+    pickedLoras: (m: StoreMedia, menu: Menu) =>
+      pickOf(m, menu)?.loras?.model === runsOn(m, menu) ? loras(m, menu) : undefined,
+    /** Whether an edit's LoRAs start with the source's. */
+    carries: (m: StoreMedia) => {
+      const model = saved(runsOn(m, "edit"), models.loaded(m.kind === "video" ? "video" : "image"));
+      return !!model && carried(m, model);
+    },
     /** The account's own Edit model, empty on Automatic. */
     editChoice: () => saved(preferences.data?.editModel, editors())?.id ?? "",
-    /** The source's LoRAs, which an editor of its family runs with. */
-    editLoras: (m: StoreMedia) => {
-      const editor = editors().find((x) => x.id === editModel(m));
-      return editor && editor.family === family(m) ? m.settings.loras : undefined;
+    /** The model picked for the items, empty for the usual one and undefined where they differ. */
+    picked: (items: StoreMedia[], menu: Menu, list: MediaModel[]) => {
+      const [first, other] = new Set(
+        items.map((m) => saved(pickOf(m, menu)?.model, list)?.id ?? ""),
+      );
+      return other === undefined ? first : undefined;
     },
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
@@ -134,28 +194,27 @@ export function useItemChoices() {
         (e) => e.videos && videoFits(m, e).length > 0,
       ),
     length: () => (work.isSuccess ? work.data.videoSeconds : 0),
-    videoModel: (m: StoreMedia) =>
-      (
-        saved(work.isSuccess ? work.data.videoModel : undefined, models.loaded("video")) ??
-        automaticVideo(models.loaded("video"), m.model)
-      )?.id,
-    /** The account's own video model, empty on Automatic. */
-    videoChoice: () => saved(preferences.data?.videoModel, models.loaded("video"))?.id ?? "",
-    /** What the Edit menu's unset Model comes to for the items. */
-    editUnset: (items: StoreMedia[]) => {
-      const list = editors();
-      return unset(undefined, list, items, (m) => automaticEditor(list, family(m)));
+    videoModel,
+    /** What a menu's Model comes to for the items while none is picked. */
+    unpicked: (items: StoreMedia[], menu: Menu) => {
+      if (menu === "animate") {
+        const list = models.loaded("video");
+        return unset(usualVideo(), list, items, (m) => automaticVideo(list, m.model));
+      }
+      return items[0]?.kind === "video"
+        ? unset(undefined, [], items, usualClipEditor)
+        : unset(preferences.data?.editModel, editors(), items, usualEditor);
     },
-    videoUnset: (items: StoreMedia[]) => {
-      const list = models.loaded("video");
-      return unset(studio.data?.videoModel, list, items, (m) => automaticVideo(list, m.model));
+    setModel: (items: StoreMedia[], menu: Menu, model: string) =>
+      pick(items, menu, { model: model || undefined }),
+    setLoras: (items: StoreMedia[], menu: Menu, list: StoreLoRA[]) => {
+      const model = items[0] && runsOn(items[0], menu);
+      if (model) pick(items, menu, { loras: { model, list } });
     },
-    setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
     setModifiers: (modifiers: string[]) => save.mutate({ modifiers }),
     setSize: (upscaleSize: string) => save.mutate({ upscaleSize }),
-    setVideoModel: (videoModel: string) => save.mutate({ videoModel }),
   };
 }
 
@@ -195,69 +254,41 @@ export function useItemJobs(options: Options) {
     });
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
-  /** The item's prompt and settings, without its seed, count, references or serving pool member. */
-  const base = (m: StoreMedia): StoreJobInputInput => {
-    const {
-      seed: _seed,
-      count: _count,
-      references: _references,
-      served: _served,
-      ...s
-    } = m.settings;
-    return { ...s, prompt: m.prompt };
-  };
-  const provider = (model: string | undefined) =>
+  const provider = (model: string | undefined): StoreProvider =>
     cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance";
-  // LoRAs, a voice and the tuned settings (steps, guidance, sampler, scheduler and rebalance)
-  // belong to the item's model, so another model runs without them on its own defaults, and with
-  // instructions only where it takes them. A clip is one a request, so audio has no count.
+  /** An item's run again on its own model or another, keeping the pictures it was made from. */
+  const rerunJob = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) => ({
+    kind: m.kind,
+    model,
+    provider: provider(model),
+    request: rerunRequest(
+      m,
+      choices.count(m),
+      extra,
+      model === m.model
+        ? undefined
+        : models.loaded(m.kind as "image" | "video" | "audio").find((x) => x.id === model),
+    ),
+  });
   const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
+    run({ ...rerunJob(m, extra, model), parentId: m.id, action: "recreate" });
+  /** Whether a recipe's model takes what the item was made from. */
+  const recipeTakes = (m: StoreMedia, r: Pick<StoreRecipe, "model">) => {
+    const model = models
+      .loaded(m.kind as "image" | "video" | "audio")
+      .find((x) => x.id === r.model);
+    return !!m.prompt && (!model || takesSource(m, model));
+  };
+  /** Runs an item's prompt and source again on a recipe. */
+  const withRecipe = (m: StoreMedia, r: Pick<StoreRecipe, "model" | "settings">) =>
     run({
-      kind: m.kind,
-      model,
-      provider: provider(model),
-      parentId: m.id,
-      action: "recreate",
-      request: plain({
-        ...base(m),
-        ...(model !== m.model && {
-          guidance: undefined,
-          loras: undefined,
-          rebalance: undefined,
-          strength: undefined,
-          feather: undefined,
-          sampler: undefined,
-          scheduler: undefined,
-          steps: undefined,
-          voice: undefined,
-          ...(!models.loaded("audio").find((x) => x.id === model)?.caps.instructions && {
-            instructions: undefined,
-          }),
-        }),
-        count: m.kind === "audio" ? undefined : choices.count(m),
-        ...extra,
-      }),
-    });
-  /** Runs an item's prompt again on a recipe, with its references where the recipe's model takes them. */
-  const withRecipe = (m: StoreMedia, r: Pick<StoreRecipe, "model" | "settings">) => {
-    const takes =
-      m.kind !== "image" || !!models.loaded("image").find((x) => x.id === r.model)?.caps.edit;
-    return run({
       kind: m.kind,
       model: r.model,
       provider: provider(r.model),
       parentId: m.id,
       action: "recreate",
-      request: plain({
-        ...r.settings,
-        prompt: m.prompt,
-        negative: m.settings.negative,
-        instructions: m.settings.instructions,
-        references: takes ? m.settings.references : undefined,
-        count: m.kind === "audio" ? undefined : choices.count(m),
-      }),
+      request: recipeRequest(m, choices.count(m), r),
     });
-  };
   const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) =>
     run({
       kind: "image",
@@ -270,7 +301,7 @@ export function useItemJobs(options: Options) {
         history,
         references: [{ id: m.id, role: "reference" }],
         count: 1,
-        loras: choices.editLoras(m),
+        loras: choices.loras(m, "edit"),
       }),
     });
   /** A clip remade with a change on a video model that takes it as its reference clip. */
@@ -281,7 +312,12 @@ export function useItemJobs(options: Options) {
       provider: provider(model),
       parentId: m.id,
       action: "edit",
-      request: plain({ prompt, history, references: [{ id: m.id, role: "video" }] }),
+      request: plain({
+        prompt,
+        history,
+        references: [{ id: m.id, role: "video" }],
+        loras: choices.loras(m, "edit"),
+      }),
     });
   const local = (m: StoreMedia, prompt: string) =>
     run({
@@ -293,6 +329,7 @@ export function useItemJobs(options: Options) {
       request: plain({
         prompt: `${prompt.toLowerCase()}, ${m.prompt}`,
         references: [{ id: m.id, role: "start" }],
+        loras: choices.loras(m, "animate"),
         seconds: choices.length() || undefined,
       }),
     });
@@ -300,6 +337,7 @@ export function useItemJobs(options: Options) {
     context: itemContext(m.id) || undefined,
     generationModel: choices.videoModel(m)!,
     ids: [m.id],
+    loras: choices.loras(m, "animate"),
     model: writer(),
     modifiers: choices.modifiers(),
     seconds: choices.length() || undefined,
@@ -313,9 +351,20 @@ export function useItemJobs(options: Options) {
    */
   const animateWith = (ms: StoreMedia[], extra: Partial<ChatAnimateInputInput>) => {
     const fresh = ms.filter((m) => !writingMotion().has(m.id));
-    const ids = fresh.map((m) => m.id);
     if (!fresh[0]) return Promise.resolve([]);
-    const body = animateBody(fresh[0], extra);
+    // Those on one model and its LoRAs go together.
+    const groups = new Map<string, StoreMedia[]>();
+    for (const m of fresh) {
+      const key = JSON.stringify([choices.videoModel(m), choices.loras(m, "animate")]);
+      groups.set(key, [...(groups.get(key) ?? []), m]);
+    }
+    return Promise.all([...groups.values()].map((group) => animateAlike(group, extra))).then(
+      (failed) => failed.flat(),
+    );
+  };
+  const animateAlike = (fresh: StoreMedia[], extra: Partial<ChatAnimateInputInput>) => {
+    const ids = fresh.map((m) => m.id);
+    const body = animateBody(fresh[0]!, extra);
     markWriting(ids, true);
     // Sent outside a mutation, whose pending state would hold back the mark until it lands.
     return api
@@ -388,7 +437,9 @@ export function useItemJobs(options: Options) {
   };
   return {
     again,
-    rerun: useRerun(),
+    rerunJob,
+    recipeTakes,
+    ...useRerun(),
     animatePrompt,
     animateWith,
     edit,
@@ -412,41 +463,44 @@ export const withChange = (prompt: string, change: string) => {
     : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
 };
 
-/**
- * An action that runs an item again on its own model: as it is while that model can run, else a
- * list of the models of its kind that can, its family first, and greyed when there are none.
- * `pick` lists every runnable model (including the item's own when runnable), then Original Model
- * and Choose… (to run several) after a divider, the row's own label running the item's own model.
- * On several items it runs on those that `can`, each on its own model or on the one picked.
- */
+/** Which models can run an item again, and the menu rows that do. */
 function useRerun() {
   const local = useModels(),
     cloud = useCloudModels(),
     models = useMediaModels();
-  return (
+  const list = (m: StoreMedia) => models.loaded(m.kind as "image" | "video" | "audio");
+  const ownOf = (m: StoreMedia) => list(m).find((x) => x.id === m.model);
+  // An item with no model, or one whose models are still loading, runs as it is.
+  const runsAsIs = (m: StoreMedia) => {
+    const own = ownOf(m);
+    return !m.model || (own ? canRun(own) : !local.isSuccess || !cloud.isSuccess);
+  };
+  // An edit or animated clip runs only where its source goes too, and speech and music take
+  // different text, so a sound runs only on models of its own kind.
+  const takes = (m: StoreMedia, model: MediaModel) =>
+    takesSource(m, model) &&
+    (m.kind !== "audio" || (!!ownOf(m) && model.caps.audioKind === ownOf(m)!.caps.audioKind));
+  const familyOf = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
+  type Run = (m: StoreMedia, model?: string) => void;
+
+  /**
+   * An action that runs an item again on its own model: as it is while that model can run, else a
+   * list of the models of its kind that can, its family first, and greyed when there are none.
+   * It lists every runnable model (including the item's own when runnable), then Original Model
+   * and Choose… (to run several) after a divider, the row's own label running the item's own model.
+   * On several items it runs on those that `can`, each on its own model or on the one picked.
+   */
+  const rerun = (
     m: StoreMedia,
     row: MenuItem,
-    run: (m: StoreMedia, model?: string) => void,
-    {
-      can = (x) => !!x.prompt,
-      pick = false,
-    }: { can?: (m: StoreMedia) => boolean; pick?: boolean } = {},
+    run: Run,
+    can: (m: StoreMedia) => boolean = (x) => !!x.prompt,
   ): MenuItem => {
-    const list = models.loaded(m.kind as "image" | "video" | "audio");
-    const ownOf = (x: StoreMedia) => list.find((y) => y.id === x.model);
     const own = ownOf(m);
-    // An item with no model, or one whose models are still loading, runs as it is.
-    const runsAsIs = (x: StoreMedia) => {
-      const its = ownOf(x);
-      return !x.model || (its ? canRun(its) : !local.isSuccess || !cloud.isSuccess);
-    };
-    // Speech and music take different text, so a clip runs only on models of its own kind.
-    const takes = (x: StoreMedia, model: MediaModel) =>
-      x.kind !== "audio" || (!!ownOf(x) && model.caps.audioKind === ownOf(x)!.caps.audioKind);
     const base: MenuItem = { ...row, disabled: !can(m), several: each((x) => run(x), can) };
-    const available = offered(list).filter((x) => canRun(x) && takes(m, x));
+    const available = offered(list(m)).filter((x) => canRun(x) && takes(m, x));
     const others = available.filter((x) => x.id !== m.model);
-    if (runsAsIs(m) && !(pick && others[0])) return { ...base, onSelect: () => run(m) };
+    if (runsAsIs(m) && !others[0]) return { ...base, onSelect: () => run(m) };
     if (!others[0]) return { ...base, disabled: true };
     const onOwn = each(
       (x) => run(x),
@@ -473,17 +527,16 @@ function useRerun() {
           several: each(on, (x) => can(x) && takes(x, model)),
         };
       },
-      local.data?.find((x) => x.id === m.model)?.familyName,
+      familyOf(m),
     );
     const ownInRows = available.some((x) => x.id === m.model);
-    const choose = pick && (runsAsIs(m) || others[1]);
     return {
       ...base,
       ...(runsAsIs(m) && { split: true, onSelect: () => run(m) }),
       items: [
         ...rows,
         original,
-        ...(choose
+        ...(runsAsIs(m) || others[1]
           ? [
               {
                 ...chooseModels("Run", ownInRows ? rows : [...rows, original]),
@@ -495,4 +548,41 @@ function useRerun() {
       ],
     };
   };
+
+  /**
+   * The models an item can be tried on other than its own, its family first, then Choose… to tick
+   * several, which `together` takes at once; for a batch, those any of its items isn't on.
+   */
+  const others = (
+    m: StoreMedia,
+    run: Run,
+    { batch, together }: { batch?: Batch; together?: (models: MediaModel[]) => void } = {},
+  ): MenuItem[] => {
+    const items = batch?.items ?? [m];
+    const rows = byFamily(
+      offered(list(m)).filter(
+        (x) => canRun(x) && items.some((i) => i.model !== x.id && takes(i, x)),
+      ),
+      (model) => ({
+        label: model.name,
+        model,
+        onSelect: () => run(m, model.id),
+        several: each(
+          (x) => run(x, model.id === x.model ? undefined : model.id),
+          (x) => !!x.prompt && takes(x, model),
+        ),
+      }),
+      familyOf(m),
+    );
+    const listed = batch ? forSeveral(rows, batch) : rows;
+    if (!rows[1]) return listed;
+    const choose =
+      together && !batch
+        ? chooseRows("Choose Models", "Compare", rows, (picked) =>
+            together(picked.map((r) => r.model)),
+          )
+        : chooseModels("Run", listed);
+    return [...listed, { ...choose, divider: true }];
+  };
+  return { others, rerun, runsAsIs };
 }

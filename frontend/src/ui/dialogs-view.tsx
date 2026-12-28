@@ -87,7 +87,9 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
           <Button
             disabled={!ticked().length}
             onClick={() => {
-              props.choose.options.forEach((o, i) => ticked().includes(i) && o.run());
+              const { options, together } = props.choose;
+              if (together) together([...ticked()].sort((a, b) => a - b));
+              else options.forEach((o, i) => ticked().includes(i) && o.run());
               close();
             }}
           >
