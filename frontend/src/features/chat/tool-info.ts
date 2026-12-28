@@ -388,9 +388,14 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
   if (name === "inspect_image") {
     const issue = str(value.issue);
     return finish({
-      badge: issue ? "Issue Found" : value.status === "clear" ? "No Issues" : "Not Checked",
+      badge: issue
+        ? "Issue Found"
+        : ({ clear: "No Issues", found: "Place Found", "not-found": "Not Found" }[
+            str(value.status)
+          ] ?? "Not Checked"),
       lines: [
         ["Issue", issue],
+        ["Repair", str(value.repair)],
         ["Result", str(value.reason)],
       ],
     });

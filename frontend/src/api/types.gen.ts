@@ -3491,6 +3491,10 @@ export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "gen
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
+export type ChatArea = { "bottom": number; "left": number; "right": number; "top": number; };
+
+export type ChatAreaInput = { "bottom": number; "left": number; "right": number; "top": number; };
+
 export type ChatAssistantDraft = { "action"?: ChatChangeAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<ChatNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
 
 export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
@@ -3511,7 +3515,7 @@ export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatDroppedDraft = { "conversationId": string; };
 
-export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
+export type ChatEditInputInput = { "area"?: ChatAreaInput | null; "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
 
@@ -3521,9 +3525,9 @@ export type ChatFile = { "id": number; "mime": string; "name": string; "size": n
 
 export type ChatForkRequestInput = { "messageId": number; };
 
-export type ChatInspectRequestInput = { "mediaId": number; };
+export type ChatInspectRequestInput = { "fault"?: string; "mediaId": number; };
 
-export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
+export type ChatInspection = { "area"?: ChatArea; "issue"?: string; "reason"?: string; "repair"?: string; "status": string; };
 
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
 

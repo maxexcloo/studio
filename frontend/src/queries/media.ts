@@ -336,6 +336,9 @@ export const useInspect = () =>
     mutationFn: (id: number) =>
       api.request("POST /api/plugins/chat/assistant/inspect", { body: { mediaId: id } }),
   }));
+/** Where in a picture the fault a person names is, and what that part should show, from the same model. */
+export const findFault = (mediaId: number, fault: string, signal: AbortSignal) =>
+  api.request("POST /api/plugins/chat/assistant/inspect", { body: { mediaId, fault }, signal });
 const importRoute = "POST /api/media/import";
 /** Uploads files into the gallery; `listed` ones show their progress and any failure in Activity. */
 export const useUpload = (listed = false) =>

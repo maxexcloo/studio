@@ -47,6 +47,7 @@ import {
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu, useEditSettings } from "./edit-menu";
 import { useFindSimilar } from "./find-similar";
+import { useFix } from "./fix-job";
 import {
   useItemChoices,
   whileWriting,
@@ -92,6 +93,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     loraSetting = useLoraSetting(loraRows);
   const more = useMoreLikeThis();
   const findSimilar = useFindSimilar();
+  const fix = useFix(options);
   const compose = (fill: () => void) => {
     fill();
     options.onCompose?.();
@@ -291,6 +293,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       templates: changeTemplates,
       writing,
       change: editChange,
+      fix,
       loras: (m) => loraSetting(m, "edit"),
       editInComposer: (m) => {
         const model = choices.editModel(m);

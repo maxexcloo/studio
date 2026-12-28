@@ -1,6 +1,7 @@
 // A generation call's inputs as its card shows them and Edit & Run changes them, read from and
 // written back to the arguments of the tool it called.
 
+import type { ChatArea } from "../../api/types.gen";
 import { isRecord } from "../../lib/is-record";
 
 type Args = Record<string, unknown>;
@@ -90,6 +91,16 @@ const promptKey = (name: string, a: Args) =>
 /** The question a call asked the person, empty for any other call. */
 export const askedBy = (name: string, json: string | undefined) =>
   name === "ask" ? text(parse(json).question).trim() : "";
+
+/** The picture and the part of it an edit keeps to, for a call that names one. */
+export function callArea(name: string, json: string | undefined) {
+  const a = parse(json);
+  if (name !== "edit" || typeof a.id !== "number" || !isRecord(a.area)) return undefined;
+  const { left, top, right, bottom } = a.area as Record<string, unknown>;
+  return [left, top, right, bottom].every((v) => typeof v === "number")
+    ? { id: a.id, area: a.area as ChatArea }
+    : undefined;
+}
 
 /** A call's inputs, or nothing for a tool without any to show. */
 export function callInputs(name: string, json: string | undefined): CallInputs | undefined {

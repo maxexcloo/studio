@@ -1,0 +1,50 @@
+import type { StoreMedia } from "../../api/types.gen";
+import { useSubmit } from "../../queries/jobs";
+import { useCloudModels } from "../../queries/models";
+import { OFF } from "../composer/enhance";
+import { askedFor, shortened, stepped } from "../composer/prompt-steps";
+import type { Fix } from "./dialogs";
+import { type Options, useItemChoices } from "./item-jobs";
+import { plain } from "./rerun";
+
+/** Repairs the masked part of a picture on `model`, which takes a mask, as a new version of it; false when Studio refused it. */
+export function useFix(options: Options) {
+  const submit = useSubmit(),
+    choices = useItemChoices(),
+    cloud = useCloudModels();
+  return (m: StoreMedia, model: string, { prompt, mask, fault }: Fix) =>
+    submit
+      .mutate({
+        kind: "image",
+        model,
+        provider: cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance",
+        parentId: m.id,
+        action: "edit",
+        request: plain({
+          prompt,
+          mask,
+          // The words already say what the place shows, so nothing rewrites them.
+          enhance: OFF,
+          enhanceAddOns: [],
+          history: stepped(
+            {
+              prompt: m.prompt,
+              negative: m.settings.negative ?? "",
+              history: askedFor(m.prompt, m.settings.negative),
+            },
+            { step: "fixed", detail: shortened(fault) },
+            { prompt },
+          ),
+          references: [{ id: m.id, role: "reference" }],
+          count: 1,
+          loras: model === choices.editModel(m) ? choices.loras(m, "edit") : undefined,
+        }),
+      })
+      .then(
+        (j) => {
+          options.onJob?.(j);
+          return true;
+        },
+        () => false,
+      );
+}

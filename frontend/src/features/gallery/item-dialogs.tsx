@@ -9,7 +9,8 @@ import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
-import { board, joining, rename, renaming, setRenaming } from "./dialogs";
+import { board, fixing, joining, rename, renaming, setRenaming } from "./dialogs";
+import { FixThis } from "./fix-this";
 import { JoinClips } from "./join-clips";
 import { Moodboard } from "./moodboard";
 import { ReviewPrompt } from "./review-prompt";
@@ -20,6 +21,9 @@ export function ItemDialogs() {
       <ReviewPrompt />
       <Show when={board().length}>
         <Moodboard />
+      </Show>
+      <Show when={fixing()}>
+        {(of) => <FixThis item={of().item} run={(fix) => of().run(fix)} />}
       </Show>
       <Show when={joining()}>{(of) => <JoinClips clips={of().clips} done={of().done} />}</Show>
       <Show when={rename()}>

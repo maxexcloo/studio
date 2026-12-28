@@ -3,11 +3,14 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // EditInput changes one gallery image or video with a change template or the user's words. Edit
@@ -22,6 +25,9 @@ type EditInput struct {
 	Context         string `json:"context,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	Count           int    `json:"count,omitempty"`
+	// Area keeps an image's edit to that part of it, its prompt then Change as given: what the part
+	// should show, as Inspect's Repair says it.
+	Area *Area `json:"area,omitempty"`
 	// LoRAs run the change, none when empty; unset keeps the item's own on its own model.
 	LoRAs *[]store.LoRA `json:"loras,omitempty"`
 }
@@ -50,6 +56,9 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	if item.Kind != "image" && item.Kind != "video" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image or video"}
+	}
+	if input.Area != nil {
+		return s.editArea(ctx, a, item, input)
 	}
 	if input.Mode == "recreate" {
 		if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
@@ -134,6 +143,53 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
 	return editResult{Prompt: prompt, Summary: draft.Summary, Jobs: jobs}, err
+}
+
+// editArea queues a masked edit of an image's area, on the model Studio picks for masked edits
+// unless one is named. The result joins the image's versions; the image itself stays as it is.
+func (s *service) editArea(ctx context.Context, a store.Account, item store.Media, input EditInput) (editResult, error) {
+	prompt := strings.TrimSpace(input.Change)
+	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
+		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what it should show"}
+	}
+	model, err := s.areaModel(ctx, a, item, input.GenerationModel)
+	if err != nil {
+		return editResult{}, err
+	}
+	mask, err := input.Area.mask(item.Width, item.Height)
+	if err != nil {
+		return editResult{}, err
+	}
+	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil {
+		return editResult{}, err
+	}
+	count := int64(max(1, input.Count))
+	in := store.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
+		Settings: store.Settings{Count: &count, References: []store.Reference{{ID: item.ID, Role: "reference"}}}}
+	if input.LoRAs != nil {
+		in.LoRAs = slices.Clone(*input.LoRAs)
+	} else if model == item.Model {
+		in.LoRAs = slices.Clone(item.Settings.LoRAs)
+	}
+	job := in.Job("image", s.Queue.ProviderOf("image", model))
+	job.Model, job.ParentID, job.Action = model, &item.ID, "edit"
+	job.History = made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: store.StepFixed, Prompt: prompt})
+	if job, err = s.Queue.Admit(ctx, a, job); err != nil {
+		return editResult{}, err
+	}
+	return editResult{Prompt: prompt, Jobs: []store.Job{job}}, nil
+}
+
+// areaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.
+func (s *service) areaModel(ctx context.Context, a store.Account, item store.Media, named string) (string, error) {
+	if named == "" {
+		return tools.MaskModel(ctx, s.Services, a, item)
+	}
+	if !s.modelCard(ctx, a, named).Inpaint {
+		return "", plugin.ToolError{Message: "That model can't edit only part of an image; leave the model out for one that does"}
+	}
+	return named, nil
 }
 
 func (s *service) edit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {

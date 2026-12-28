@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -37,6 +38,38 @@ func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, ti
 func UnsetModel(ctx context.Context, s plugin.Services, a store.Account, kind string) (string, error) {
 	model, _, err := services{s}.pickFrom(ctx, a, kind, "", "")
 	return model, err
+}
+
+// MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
+// takes a mask, else the item's own, else the one pickModel would prefer among those that do.
+func MaskModel(ctx context.Context, s plugin.Services, a store.Account, item store.Media) (string, error) {
+	core := services{s}
+	entries, err := core.catalogue(ctx, a, "image")
+	if err != nil {
+		return "", err
+	}
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return "", err
+	}
+	entries = slices.DeleteFunc(entries, func(m modelEntry) bool { return !m.Capabilities.Inpaint || unreviewed[m.ID] })
+	defaults, err := core.defaults(ctx, a)
+	if err != nil {
+		return "", err
+	}
+	for _, own := range []string{defaults["edit"], item.Model} {
+		if own != "" && slices.ContainsFunc(entries, func(m modelEntry) bool { return m.ID == own }) {
+			return own, nil
+		}
+	}
+	proven, err := s.Store.Proven(ctx, "image")
+	if err != nil {
+		return "", err
+	}
+	if model, ok := firstFit(entries, proven); ok {
+		return model, nil
+	}
+	return "", plugin.ToolError{Message: "No model here edits only part of an image"}
 }
 
 func invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }

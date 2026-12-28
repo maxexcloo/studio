@@ -230,6 +230,21 @@ describe("toolInfo", () => {
     expect(failed.lines).toEqual([["Result", "No model can read images right now"]]);
   });
 
+  it("tells whether a fault the person named was found", () => {
+    const found = info(
+      "inspect_image",
+      { id: 1, fault: "Six fingers" },
+      {
+        status: "found",
+        area: { left: 1, top: 1, right: 9, bottom: 9 },
+        repair: "A relaxed hand.",
+      },
+    );
+    expect(found.badge).toBe("Place Found");
+    expect(found.lines).toEqual([["Repair", "A relaxed hand."]]);
+    expect(info("inspect_image", { id: 1 }, { status: "not-found" }).badge).toBe("Not Found");
+  });
+
   it("lists the jobs Control Activity stopped in Studio's words", () => {
     const job = { id: 1, kind: "image", model: "flux-2", prompt: "Fog", status: "cancelled" };
     expect(info("control_queue", { action: "cancel" }, [job]).rows).toEqual([

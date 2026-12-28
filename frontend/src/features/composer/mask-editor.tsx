@@ -14,6 +14,7 @@ import {
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../api/media";
+import type { ChatArea } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
@@ -24,7 +25,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
-import { subjectMask } from "./subject";
+import { areaMask, subjectMask } from "./subject";
 
 /** The mask's tint on screen, which reads on light and dark pictures alike; Studio sends it white. */
 const TINT = [255, 40, 110] as const;
@@ -43,8 +44,15 @@ const LONGEST = 2048;
 /** The undo steps kept. */
 const STEPS = 20;
 
-/** The editor's state its dialog's footer reads: whether Select Subject runs, and the mask to use. */
-export type MaskEditor = { busy: () => boolean; take: () => string };
+/**
+ * What the editor's dialog reads and asks of it: whether it is finding a place to mask, the mask to
+ * use, and `find`, which masks the area `run` answers with, `doing` saying what it does meanwhile.
+ */
+export type MaskEditor = {
+  busy: () => boolean;
+  take: () => string;
+  find: (doing: string, run: (signal: AbortSignal) => Promise<ChatArea>) => Promise<void>;
+};
 
 /**
  * A canvas over the picture: Select Subject when Radiance has a mask model, Paint (B) and Erase (E)
@@ -105,30 +113,47 @@ export function Editor(props: {
     redo.length = 0;
   };
   const models = useModels();
-  const [selecting, setSelecting] = createSignal(false);
+  /** What is finding a place to mask, while something is. */
+  const [selecting, setSelecting] = createSignal("");
   const [failure, setFailure] = createSignal("");
   // Stop, or closing the editor, ends the request, and Studio stops asking Radiance.
   let stop: AbortController | undefined;
   onCleanup(() => stop?.abort());
-  // The subject replaces the mask as one undoable step; a failure leaves the mask as it was.
-  const selectSubject = async () => {
+  // Settled once the picture has loaded, which sizes the mask.
+  let size!: () => void;
+  const sized = new Promise<void>((resolve) => (size = resolve));
+  // What is found replaces the mask as one undoable step; a failure leaves the mask as it was.
+  const select = async (doing: string, find: (signal: AbortSignal) => Promise<ImageData>) => {
     // A past failure stays until the answer, so nothing moves while it runs.
-    setSelecting(true);
+    setSelecting(doing);
     const signal = (stop = new AbortController()).signal;
     try {
-      const mask = await subjectMask(props.id, canvas.width, canvas.height, signal);
+      const mask = await find(signal);
+      if (signal.aborted) return;
       setFailure("");
       save();
       ctx.putImageData(colour(mask, TINT), 0, 0);
     } catch (error) {
       setFailure(signal.aborted ? "" : error instanceof Error ? error.message : String(error));
     } finally {
-      setSelecting(false);
+      setSelecting("");
     }
+  };
+  const selectSubject = () => {
+    const { id } = props;
+    void select("Selecting Subject…", (signal) =>
+      subjectMask(id, canvas.width, canvas.height, signal),
+    );
   };
   // oxlint-disable-next-line solid/reactivity -- the dialog takes the editor once, as it mounts
   props.ref({
-    busy: selecting,
+    busy: () => !!selecting(),
+    find: (doing, run) =>
+      select(doing, async (signal) => {
+        const area = await run(signal);
+        await sized;
+        return areaMask(area, canvas.width, canvas.height);
+      }),
     take: () => {
       // Nothing painted, or the picture hasn't loaded yet, is no mask, so the run is a plain edit.
       if (!natural.w || !shot().data.some((v, i) => i % 4 === 3 && v)) return "";
@@ -159,6 +184,7 @@ export function Editor(props: {
       const k = Math.min(1, LONGEST / Math.max(natural.w, natural.h));
       canvas.width = Math.round(natural.w * k);
       canvas.height = Math.round(natural.h * k);
+      size();
       if (props.mask) {
         const m = new Image();
         m.onload = () => {
@@ -246,6 +272,8 @@ export function Editor(props: {
   };
   const resetView = () => setView({ x: 0, y: 0, k: 1 });
   const keys = (e: KeyboardEvent) => {
+    // A dialog's own fields keep what is typed in them.
+    if ((e.target as Element).closest("input:not([type=range]), textarea")) return;
     const key = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey) {
       if ((key !== "z" && key !== "y") || selecting()) return;
@@ -269,7 +297,7 @@ export function Editor(props: {
       "[": () => size(-8),
       "]": () => size(8),
       "0": resetView,
-      delete: () => selecting() || clear(),
+      delete: () => (selecting() ? undefined : clear()),
     }[key];
     if (!act) return;
     e.preventDefault();
@@ -367,7 +395,7 @@ export function Editor(props: {
             class="absolute bottom-(--tile-inset) left-(--tile-inset) flex items-center gap-2 rounded-lg bg-scrim py-1 pr-1 pl-3 text-xs text-on-media"
           >
             <Spinner />
-            Selecting Subject…
+            {selecting()}
             <Button variant="ghost" size="sm" class="text-on-media" onClick={() => stop?.abort()}>
               Stop
             </Button>
@@ -416,7 +444,7 @@ export function Editor(props: {
             variant="ghost"
             size="sm"
             label={desktop() ? undefined : "Select Subject"}
-            disabled={selecting()}
+            disabled={!!selecting()}
             onClick={selectSubject}
           >
             <Show when={selecting()} fallback={<Icon of={WandSparkles} />}>
@@ -425,7 +453,7 @@ export function Editor(props: {
             <Show when={desktop()}>Select Subject</Show>
           </Button>
         </Show>
-        <Button variant="ghost" size="sm" label="Invert" disabled={selecting()} onClick={invert}>
+        <Button variant="ghost" size="sm" label="Invert" disabled={!!selecting()} onClick={invert}>
           <Icon of={FlipHorizontal2} />
         </Button>
         <span class="ml-auto" />
@@ -465,7 +493,7 @@ export function Editor(props: {
           size="sm"
           label="Undo"
           keys={SHORTCUTS["Mask Editor"].undo.keys}
-          disabled={selecting()}
+          disabled={!!selecting()}
           onClick={() => step(undo, redo)}
         >
           <Icon of={Undo2} />
@@ -475,7 +503,7 @@ export function Editor(props: {
           size="sm"
           label="Redo"
           keys={SHORTCUTS["Mask Editor"].redo.keys}
-          disabled={selecting()}
+          disabled={!!selecting()}
           onClick={() => step(redo, undo)}
         >
           <Icon of={Redo2} />
@@ -485,7 +513,7 @@ export function Editor(props: {
           size="sm"
           label="Clear"
           keys={SHORTCUTS["Mask Editor"].clear.keys}
-          disabled={selecting()}
+          disabled={!!selecting()}
           onClick={clear}
         >
           <Icon of={Trash2} />

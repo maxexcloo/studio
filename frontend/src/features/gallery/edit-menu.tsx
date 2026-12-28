@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  Bandage,
   FileCog,
   ImageDown,
   ImagePlus,
@@ -16,6 +17,7 @@ import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { keyHint } from "../../lib/shortcuts";
+import { useReadsImages } from "../../queries/chat";
 import { noop } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../queries/models";
@@ -26,6 +28,7 @@ import { byFamily, byLabel, choice, each, group, onEach } from "../../ui/menu-it
 import { useTakesReferences } from "../composer/submit";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
+import { type Fix, openFix } from "./dialogs";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
@@ -68,7 +71,7 @@ export function useEditSettings() {
 
 /**
  * An item's Edit menu. An image: Model, LoRAs and Check Prompt; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer and Iterate. A video: the same settings, the change templates and
+ * suggestions and Refresh; then the composer, Iterate and the changes to one part of it. A video: the same settings, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -83,6 +86,8 @@ export function useEditMenu(ctx: {
   editInComposer: (m: StoreMedia) => void;
   /** Opens the composer's mask editor on the item, on `model`, which takes a mask. */
   maskInComposer: (m: StoreMedia, model: string) => void;
+  /** Repairs part of the item, on `model`, which takes a mask; false when it couldn't be sent. */
+  fix: (m: StoreMedia, model: string, fix: Fix) => Promise<boolean>;
   referenceInComposer: (items: StoreMedia[]) => void;
   /** Starts an Iterate trail from the picture; none on a trail, whose own Continue From Here does. */
   iterate?: (m: StoreMedia) => void;
@@ -93,7 +98,8 @@ export function useEditMenu(ctx: {
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame(),
-    takesReferences = useTakesReferences();
+    takesReferences = useTakesReferences(),
+    reads = useReadsImages();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   // The change templates for an action, run by the assistant, and Custom…; none without it.
   const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
@@ -181,7 +187,7 @@ export function useEditMenu(ctx: {
   const menu = (m: StoreMedia, added: MenuItem[] = []): MenuItem[] => {
     if (m.kind === "video") return video(m, added);
     const editors = editable(m);
-    // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
+    // Fix This and Paint Mask stay on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
     const ideas = ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
@@ -205,6 +211,16 @@ export function useEditMenu(ctx: {
                   label: "Continue in Iterate",
                   icon: icon(IterationCw),
                   onSelect: () => ctx.iterate!(m),
+                },
+              ]
+            : []),
+          ...(masker && ctx.writing() && reads.data
+            ? [
+                {
+                  label: "Fix This…",
+                  description: "Finds a fault you name and repairs only that.",
+                  icon: icon(Bandage),
+                  onSelect: () => openFix(m, (fix) => ctx.fix(m, masker.id, fix)),
                 },
               ]
             : []),

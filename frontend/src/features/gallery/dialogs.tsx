@@ -35,6 +35,20 @@ export const openJoin = (clips: StoreMedia[], done: () => void) => {
   setJoining({ clips, done });
   setJoinOpen(true);
 };
+/** A repair of part of a picture: what the painted place should show, and the fault as it was named. */
+export type Fix = { prompt: string; mask: string; fault: string };
+// Kept with the last picture, so the dialog plays its exit.
+const [fixing, setFixing] = createSignal<{
+  item: StoreMedia;
+  run: (fix: Fix) => Promise<boolean>;
+}>();
+const [fixOpen, setFixOpen] = createSignal(false);
+export { fixing, fixOpen, setFixOpen };
+/** Fix This: finds the fault a person names in a picture and has `run` repair that place alone. */
+export const openFix = (item: StoreMedia, run: (fix: Fix) => Promise<boolean>) => {
+  setFixing({ item, run });
+  setFixOpen(true);
+};
 /** Delete, confirmed with the count: it removes the items and their files for good. */
 export const confirmDelete = (count: number, run: () => void) =>
   confirmAction({

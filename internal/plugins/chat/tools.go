@@ -38,8 +38,9 @@ func (s *service) tools() map[string]plugin.Tool {
 			writerProperty+`,"generation_model":{"type":"string","description":"The model that has no prompting guide."},"notes":{"type":"string","description":"What its source page says about prompting it."}`, `"generation_model"`),
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
-			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
-			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
+			`"id":{"type":"integer","description":"The gallery image."},
+"fault":{"type":"string","maxLength":`+strconv.Itoa(maxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead."}`, `"id"`),
+			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt, and return the issue, if any. With fault it finds that instead, to fix only that part: it returns the area (in percent) and the repair, what that part should show. Tell the user where the area is, as it can be wrong, then pass both to edit as area and change."},
 		"moodboard": {Title: "Moodboard", Call: s.moodboardTool, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
 			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
@@ -68,15 +69,16 @@ func (s *service) tools() map[string]plugin.Tool {
 "prompt":{"type":"string","description":"A finished motion prompt in the model's exact format for one item (skips the writer; prefer instruction so Studio formats it for the video model)."},
 `+tools.LoRASchema, `"ids"`),
 			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a template or instruction."},
-		"edit": {Title: "Edit", Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
+		"edit": {Title: "Edit", Mutates: true, Asks: asksArea, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery image or video."},
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
+"area":{"type":"object","additionalProperties":false,"description":"Change only this part of an image, in percent from its top left corner, as inspect_image finds a fault: the rest stays as it is, and change is what the part should show, used as the prompt.","properties":{"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"}},"required":["left","top","right","bottom"]},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the item as a reference; recreate reruns its prompt with the same seed."},
 "generation_model":{"type":"string","description":"The model to run the change on; defaults to the Edit menu's model for an image's edit, else the item's model. A video's edit needs a video model that takes a clip (models' videoClips)."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."},
 `+tools.LoRASchema, `"id"`),
-			Description: "Change a gallery image or video with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the item or a recreation with its seed."},
+			Description: "Change a gallery image or video with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the item or a recreation with its seed. To fix one faulty part, find it with inspect_image and give its area."},
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
 "scope":{"enum":["image","set"],"description":"Like this item, or like its whole set."},
@@ -93,6 +95,14 @@ func asksForEveryone(raw json.RawMessage) bool {
 		Everyone bool   `json:"everyone"`
 	}
 	return json.Unmarshal(raw, &args) == nil && args.Everyone && args.Action != "list"
+}
+
+// asksArea holds an edit of one area until the person has seen where it is.
+func asksArea(raw json.RawMessage) bool {
+	var args struct {
+		Area *Area `json:"area"`
+	}
+	return json.Unmarshal(raw, &args) == nil && args.Area != nil
 }
 
 // writer is the chat model a tool writes with: the one named, else the account's uncensored one
@@ -168,12 +178,13 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 
 func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		ID int64 `json:"id"`
+		ID    int64  `json:"id"`
+		Fault string `json:"fault"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	return refused(s.Inspect(ctx, a, args.ID))
+	return refused(s.Inspect(ctx, a, args.ID, args.Fault))
 }
 
 func (s *service) animateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -256,6 +267,7 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 		Mode            string `json:"mode"`
 		GenerationModel string `json:"generation_model"`
 		Count           int    `json:"count"`
+		Area            *Area  `json:"area"`
 
 		LoRAs []tools.LoRAArgument `json:"loras"`
 	}
@@ -266,6 +278,16 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
+	if args.Area != nil {
+		// Taste's rules read the model it runs on.
+		item, err := s.Store.Media(ctx, a.ID, args.ID)
+		if err != nil {
+			return nil, err
+		}
+		if args.GenerationModel, err = s.areaModel(ctx, a, item, args.GenerationModel); err != nil {
+			return nil, err
+		}
+	}
 	named, err := tools.NamedLoRAs(ctx, s.Services, args.GenerationModel, args.LoRAs)
 	if err != nil {
 		return nil, err
@@ -274,7 +296,7 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 		return refused(nil, err)
 	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
-		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named}))
+		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named, Area: args.Area}))
 }
 
 func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

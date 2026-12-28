@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"time"
@@ -32,16 +33,26 @@ func (f *Files) ThumbnailURL(item store.Media, limit int64) (string, error) {
 // ThumbnailJPEG is an item's thumbnail as ThumbnailURL's, in JPEG for a cloud model that reads no
 // WebP.
 func (f *Files) ThumbnailJPEG(ctx context.Context, item store.Media) (string, error) {
-	file, err := f.Open(item, true)
+	return f.jpegURL(ctx, item, true)
+}
+
+// PictureJPEG is an item's own picture as a JPEG data URL, its long edge at most edge, for a model
+// that must see more than a thumbnail shows.
+func (f *Files) PictureJPEG(ctx context.Context, item store.Media, edge int) (string, error) {
+	return f.jpegURL(ctx, item, false, "-vf", fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge))
+}
+
+func (f *Files) jpegURL(ctx context.Context, item store.Media, thumb bool, filter ...string) (string, error) {
+	file, err := f.Open(item, thumb)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
-		"-i", file.Name(), "-frames:v", "1", "-filter_threads", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-")
-	data, err := cmd.Output()
+	args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
+		"-i", file.Name(), "-frames:v", "1", "-filter_threads", "1"}, filter...)
+	data, err := exec.CommandContext(ctx, "ffmpeg", append(args, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-")...).Output()
 	if err != nil {
 		return "", err
 	}
