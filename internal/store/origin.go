@@ -7,6 +7,15 @@ var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", 
 // OriginComposer is the origin of work Studio's own screens start.
 const OriginComposer = "composer"
 
+// FixDetail is the origin detail of a composer job that repairs a fault a person named in part of a
+// picture: Fix This, then the fault. origins.ts reads it.
+func FixDetail(fault string) string {
+	if fault == "" {
+		return "Fix This"
+	}
+	return "Fix This · " + fault
+}
+
 // UpgradeOrigin marks the job upgrading a liked draft. The queue treats it as Dream's work, while
 // what it makes is the composer's, as the draft it came from. UpgradeJobSQL matches it.
 var UpgradeOrigin = Origin{Kind: "dream", Ref: "draft"}

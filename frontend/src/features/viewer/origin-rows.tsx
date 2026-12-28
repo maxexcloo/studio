@@ -11,7 +11,7 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { DetailLink, Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
-import { originOf } from "../gallery/origins";
+import { originDetailOf, originOf } from "../gallery/origins";
 import { chatOf } from "../gallery/stack";
 import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
 import { useOriginThread } from "./origin";
@@ -34,9 +34,7 @@ export function OriginRows(props: { item: StoreMedia }) {
         <Show
           // A comparison's own row opens it.
           when={props.item.origin === "compare" ? undefined : thread()}
-          fallback={
-            originOf(props.item) + (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
-          }
+          fallback={[originOf(props.item), originDetailOf(props.item)].filter(Boolean).join(" · ")}
         >
           {(t) => (
             <DetailLink

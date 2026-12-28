@@ -87,3 +87,19 @@ test("a prompt reworded throughout is named without its scattered words", () => 
   expect(change(item({ action: "extend", prompt: now }), parent)).toBe("Extended");
   expect(change(item({ prompt: long.replace("dusk", "dawn") }), parent)).toBe("Reworded: dawn");
 });
+
+test("a repair is named by the fault it fixed", () => {
+  const parent = item({ id: 1 });
+  const fixed = (originDetail: string) =>
+    change(
+      item({
+        action: "edit",
+        origin: "composer",
+        originDetail,
+        prompt: "a hand with five fingers",
+      }),
+      parent,
+    );
+  expect(fixed("Fix This · Six fingers")).toBe("Fixed: Six fingers");
+  expect(fixed("Fix This")).toBe("Fixed");
+});

@@ -3913,7 +3913,7 @@ export type HttpapiImportFormInput = { "url": string; };
 
 export type HttpapiJobCheck = { "problems": Array<HttpapiSubmitProblem> | null; };
 
-export type HttpapiJobFormInput = { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
+export type HttpapiJobFormInput = { "action"?: string; "fault"?: string | null; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
 
 export type HttpapiJobHistory = { "steps": Array<StorePromptStep> | null; };
 

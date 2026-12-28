@@ -39,6 +39,11 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if src := brief.Source(); !strings.Contains(src, `"setTitle":"Harbour Nights"`) {
 		t.Errorf("source should include setTitle: %s", src)
 	}
+	// A repaired picture names the fault it no longer has, which a clip mustn't bring back.
+	item.Origin, item.OriginDetail = store.OriginComposer, store.FixDetail("six fingers")
+	if src := brief.Source(); strings.Contains(src, "six fingers") {
+		t.Errorf("source should leave out a repaired fault: %s", src)
+	}
 	brief.Seeing = true
 	if seen := brief.Instruction(); !strings.Contains(seen, "opening image is attached") || strings.Contains(seen, "You can't see the image") {
 		t.Errorf("seeing instruction should reference the attached opening image:\n%s", seen)

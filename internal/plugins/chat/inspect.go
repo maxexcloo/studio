@@ -16,7 +16,7 @@ import (
 )
 
 // inspection is what the vision model saw: "clear", or an "issue" it found; for a fault a person
-// named, "found" with its Area and what that should show (Repair), or "not-found"; else
+// named, "found" with its Area and what all of that should show (Repair), or "not-found"; else
 // "unavailable". Reason says why there is no more.
 type inspection struct {
 	Status string `json:"status"`

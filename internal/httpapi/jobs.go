@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
@@ -132,7 +133,13 @@ type jobForm struct {
 	Run string `json:"run,omitempty"`
 	// Title names the run's set.
 	Title string `json:"title,omitempty"`
+	// Fault is what an edit repairs, as Fix This has it, empty where the person named none; unset
+	// for any other job.
+	Fault *string `json:"fault,omitempty"`
 }
+
+// maxFault is the longest fault a job may name, as Chat's Inspect takes.
+const maxFault = 500
 
 // jobInput reads a jobForm, up to the size of a mask's, answering a bad one itself.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
@@ -155,17 +162,21 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	if !errors.Is(err, io.EOF) || !speedOK || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 || len(input.Run) > 64 ||
-		len(input.Title) > store.MaxTitle || input.Title != "" && input.Run == "" {
+		len(input.Title) > store.MaxTitle || input.Title != "" && input.Run == "" ||
+		input.Fault != nil && (input.Action != "edit" || input.Trail != "" || utf8.RuneCountInString(*input.Fault) > maxFault) {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, 0, false
 		}
-		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, a parent for any action and a run for any title")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, a parent for any action, a run for any title and an edit for any fault")
 		return store.Job{}, 0, false
 	}
 	job := input.Request.Job(input.Kind, input.Provider)
 	job.Model, job.ParentID, job.Action, job.OriginRef = input.Model, input.ParentID, input.Action, input.Trail
 	job.Run, job.SetTitle = input.Run, input.Title
+	if input.Fault != nil {
+		job.OriginDetail = store.FixDetail(strings.TrimSpace(*input.Fault))
+	}
 	return job, repeat, true
 }
 

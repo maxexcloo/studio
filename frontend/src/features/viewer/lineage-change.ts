@@ -1,5 +1,6 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
+import { faultOf } from "../gallery/origins";
 import { plainModelName } from "./facts";
 
 const DONE: Record<string, string> = {
@@ -60,7 +61,7 @@ const references = (m: StoreMedia, parent: StoreMedia) =>
 
 /**
  * What a version changed from its parent, in plain words: "Recreated on Kromafine",
- * "Edited: sunset glow · Added Film Grain · References changed".
+ * "Edited: sunset glow · Added Film Grain · References changed", or "Fixed: Six fingers".
  */
 export function change(m: StoreMedia, parent: StoreMedia) {
   // An upscale, a frame and a cut clip carry no settings of their own to compare.
@@ -71,8 +72,16 @@ export function change(m: StoreMedia, parent: StoreMedia) {
   // A clip's prompt describes motion, not a change to the picture's.
   const prompt = copy || m.kind !== parent.kind ? "" : promptChange(m.prompt, parent.prompt);
   // A long list of scattered words says nothing, so a prompt reworded throughout is only named.
-  const listed = prompt === m.prompt || prompt.split(" ").length <= 6 ? prompt : "";
-  const verb = m.action ? (DONE[m.action] ?? "Remade") : moved ? "Remade" : prompt && "Reworded";
+  const fault = faultOf(m);
+  const listed = fault ?? (prompt === m.prompt || prompt.split(" ").length <= 6 ? prompt : "");
+  const verb =
+    fault !== undefined
+      ? DONE.fix
+      : m.action
+        ? (DONE[m.action] ?? "Remade")
+        : moved
+          ? "Remade"
+          : prompt && "Reworded";
   const changed = SETTINGS.filter(
     (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
   );

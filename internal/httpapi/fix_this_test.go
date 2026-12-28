@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 		t.Fatalf("a fault that isn't there: %+v", none)
 	}
 	got := inspect("the branch is cut short")
-	if got.Status != "found" || got.Area == nil || got.Repair == "" {
+	if got.Status != "found" || got.Area == nil || !strings.HasSuffix(got.Repair, "soft daylight. The trunk continues below, with plain sky behind.") {
 		t.Fatalf("a fault that is: %+v", got)
 	}
 	edit := func(extra string, status int) (out struct{ Jobs []store.Job }) {
@@ -52,9 +53,23 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 	if mask := string(request["mask"]); !strings.HasPrefix(mask, `"data:image/png;base64,`) || string(request["prompt"]) != fmt.Sprintf("%q", got.Repair) {
 		t.Fatalf("the repair asked for %s under %.40s", request["prompt"], mask)
 	}
+	// The model's card takes a feather, so the place's edge is soft.
+	if string(request["mask_feather"]) != "1" {
+		t.Fatalf("the repair's edge: %s", request["mask_feather"])
+	}
 	if kept, err := f.DB.Media(t.Context(), 1, item.ID); err != nil || kept.Hidden || kept.Verdict != item.Verdict {
 		t.Fatalf("the picture changed: %+v %v", kept, err)
 	}
+	// One a person starts says it came from Fix This, and what it repaired.
+	job := func(extra string, status int) *http.Response {
+		return apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"parentId":%d,"request":{"prompt":"A branch","mask":%s,"references":[{"id":%d}]}%s}`,
+			radiancefake.InpaintModel, item.ID, request["mask"], item.ID, extra), nil, status)
+	}
+	if fixed := apitest.ReadJSON[store.Job](t, job(`,"action":"edit","fault":" a cut branch "`, 202)); fixed.Origin != "composer" || fixed.OriginRef != "" || fixed.OriginDetail != "Fix This · a cut branch" {
+		t.Fatalf("a person's repair: %+v", fixed)
+	}
+	job(`,"action":"recreate","fault":"a cut branch"`, 400).Body.Close()
+	job(`,"action":"edit","fault":"`+strings.Repeat("a", 501)+`"`, 400).Body.Close()
 	edit(place+`,"generationModel":"`+radiancefake.ImageModel+`"`, 400)
 	edit(place+`,"mode":"recreate"`, 400)
 	edit(`,"area":{"left":50,"top":0,"right":40,"bottom":10}`, 400)

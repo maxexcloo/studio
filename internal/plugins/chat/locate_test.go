@@ -42,9 +42,10 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 		status string
 		area   *Area
 	}{
-		"a place gets a margin":     {`{"box":{"left":200,"top":300,"right":400,"bottom":400},"repair":"A hand."}`, nil, "found", &Area{17.6, 28.8, 42.4, 41.2}},
-		"a small one gets more":     {`{"box":{"left":500,"top":500,"right":510,"bottom":510},"repair":"A hand."}`, nil, "found", &Area{49, 49, 52, 52}},
-		"partly off is cut":         {`{"box":{"left":-50,"top":900,"right":100,"bottom":1200},"repair":"A hand."}`, nil, "found", &Area{0, 88.8, 11.2, 100}},
+		"a place gets a margin":     {`{"box":{"left":200,"top":300,"right":400,"bottom":400},"repair":"A hand."}`, nil, "found", &Area{17, 27, 43, 43}},
+		"a large one gets a share":  {`{"box":{"left":200,"top":100,"right":700,"bottom":600},"repair":"A hand."}`, nil, "found", &Area{14, 4, 76, 66}},
+		"a small one gets more":     {`{"box":{"left":500,"top":500,"right":510,"bottom":510},"repair":"A hand."}`, nil, "found", &Area{47, 47, 54, 54}},
+		"partly off is cut":         {`{"box":{"left":-50,"top":900,"right":100,"bottom":1200},"repair":"A hand."}`, nil, "found", &Area{0, 87, 13, 100}},
 		"off the picture":           {`{"box":{"left":1100,"top":100,"right":1300,"bottom":200},"repair":""}`, nil, "not-found", nil},
 		"edges the wrong way round": {`{"box":{"left":400,"top":100,"right":300,"bottom":200},"repair":""}`, nil, "not-found", nil},
 		"nearly all of it":          {`{"box":{"left":10,"top":10,"right":990,"bottom":990},"repair":"A hand."}`, nil, "not-found", nil},
@@ -64,6 +65,40 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 	reply, failure = "", radiance.ErrRefused
 	if got := s.locateImage(t.Context(), store.Account{}, "a portrait", "six fingers", ""); !strings.Contains(got.Reason, "declined") {
 		t.Errorf("a refusal reads %q", got.Reason)
+	}
+}
+
+// A repair's words keep what else its place holds, as all of it is painted again.
+func TestARepairsWordsKeepWhatIsAroundIt(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", maxRepair)
+	for _, c := range [][3]string{
+		{"A red flag on a pole.", "The pole continues below. ", "A red flag on a pole. The pole continues below."},
+		{"A red flag", "Plain sky behind.", "A red flag. Plain sky behind."},
+		{"A red flag", "", "A red flag"},
+		{"", "Plain sky behind.", ""},
+	} {
+		if got := repairWords(c[0], c[1]); got != c[2] {
+			t.Errorf("%q around %q reads %q", c[0], c[1], got)
+		}
+	}
+	if got := repairWords(long, "Plain sky."); len([]rune(got)) > maxRepair {
+		t.Errorf("%d letters", len([]rune(got)))
+	}
+}
+
+// A soft edge stays within half the least margin of the picture the run reads, and the composer's most.
+func TestARepairsEdgeSuitsThePictureItReads(t *testing.T) {
+	t.Parallel()
+	for want, item := range map[int64]store.Media{
+		1:        {Width: 64, Height: 48},
+		15:       {Width: 1536, Height: 1024},
+		31:       {Width: 1024, Height: 1024, UpscaleWidth: 2048, UpscaleHeight: 2048},
+		mostSoft: {Width: 8000, Height: 6000},
+	} {
+		if got := softness(item); got != want {
+			t.Errorf("%d × %d is softened by %d, want %d", item.Width, item.Height, got, want)
+		}
 	}
 }
 
