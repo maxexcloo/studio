@@ -2,6 +2,8 @@ package dream
 
 import (
 	"database/sql"
+	"errors"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -216,5 +218,52 @@ func TestUntriedSkipsLoRAsAlreadyInDeck(t *testing.T) {
 	}
 	if got := m.untried([]string{"waiting_lora", "busy_lora"}, seeded()); got != "" {
 		t.Fatalf("untried should return empty when every unjudged LoRA is already in the deck, got %q", got)
+	}
+}
+
+func TestMixWeighsLikesByGPUTime(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var m mix
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		run := func(times int, model, provider, origin string, took int64) error {
+			for range times {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,provider,request,status,origin,created_at,started_at,updated_at)
+					VALUES (?1,'image',?2,?3,'{}','done',?4,unixepoch()*1000,1,1+?5)`, a.ID, model, provider, origin, took); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := errors.Join(
+			run(estimateAfter, "quick", "radiance", "dream", 10_000),
+			run(estimateAfter, "middle", "radiance", "dream", 15_000),
+			run(estimateAfter, "slow", "radiance", "dream", 600_000),
+			run(estimateAfter-1, "new", "radiance", "dream", 600_000),
+			run(estimateAfter, "cloud", "cloud", "dream", 600_000),
+			run(estimateAfter, "theirs", "radiance", "composer", 600_000),
+		); err != nil {
+			return err
+		}
+		var err error
+		m, err = readMix(ctx, tx, a.ID, "image")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]float64{"quick": 1.5, "middle": 1, "slow": paceFloor}; !maps.Equal(m.pace, want) {
+		t.Errorf("only models Dream has run enough on the GPU should have a pace: %v, want %v", m.pace, want)
+	}
+	if quick, fresh := m.weight("model:quick"), m.weight("model:new"); math.Abs(quick-1.5*fresh) > 1e-9 {
+		t.Errorf("a model half as long again on each like should weigh less: %v and %v", quick, fresh)
+	}
+	// However slow, a model liked far more still leads.
+	m.judged = map[string]tally{"model:slow": {18, 20}, "model:quick": {7, 20}}
+	if slow, quick := m.weight("model:slow"), m.weight("model:quick"); slow <= quick {
+		t.Errorf("likes should count before time: %v and %v", slow, quick)
+	}
+	if got := paces(map[string]float64{"only": 9}); got != nil {
+		t.Errorf("one timed model has nothing to be quicker than: %v", got)
 	}
 }
