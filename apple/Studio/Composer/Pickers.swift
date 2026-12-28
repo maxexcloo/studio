@@ -334,7 +334,13 @@ struct RecentPrompts: View {
       } else if prompts == nil {
         ProgressView()
       } else if prompts?.isEmpty == true, earlier.isEmpty {
-        if search.isEmpty { ContentUnavailableView("No Recent Prompts", systemImage: "clock") } else { NoResults(search: search) }
+        if search.isEmpty {
+          let keeps = session.catalogue.preferences?.promptHistory == true
+          EmptyList(
+            "No Recent Prompts", symbol: "clock",
+            about: keeps ? "Prompts you run are kept here, and pinned ones stay on top." : "Keep the prompts you run here to use again.",
+            action: keeps ? nil : ("Keep Recent Prompts", { session.catalogue.save(StorePreferencesInput(promptHistory: true)) }))
+        } else { NoResults(search: search) }
       }
     }
     .searchable(text: $search, prompt: "Search Recent Prompts")

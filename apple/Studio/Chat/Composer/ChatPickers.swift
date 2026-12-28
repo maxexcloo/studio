@@ -44,7 +44,7 @@ struct ChatModelPicker: View {
       }
       .overlay {
         if found.isEmpty, presets.isEmpty {
-          if store.modelsRead { ContentUnavailableView(words.isEmpty ? "No Models" : "No Matches", systemImage: "cpu") } else { ProgressView() }
+          if store.modelsRead { if words.isEmpty { EmptyList("No Models", symbol: "cpu") } else { NoResults(search: words) } } else { ProgressView() }
         }
       }
       .searchable(text: $search, prompt: "Search Models")
@@ -53,7 +53,7 @@ struct ChatModelPicker: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar { CloseButton() }
     }
     .drawer()
     #if os(macOS)
@@ -97,94 +97,27 @@ struct ChatModelPicker: View {
 
 /// Studio's own pictures and clips to attach; a tap attaches one or takes it off again.
 struct GalleryAttachments: View {
-  @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let box: ChatBox
   @State private var query = GalleryQuery()
-  @State private var search = ""
-  /// The attachment each item became, as a clip's is a frame of it.
-  @State private var added: Set<Int> = []
 
   var body: some View {
-    let list = session.list(query)
+    // The items they came from, as a clip's attachment is a frame of it.
+    let added = box.attachments.compactMap(\.source)
     NavigationStack {
-      ScrollView {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 160), spacing: 2)], spacing: 2) {
-          ForEach(list.items) { item in
-            GeometryReader { space in
-              Button { toggle(item) } label: {
-                MediaTile(item: item, size: space.size, selected: added.contains(item.id)).equatable()
-              }
-              .buttonStyle(.plain)
-            }
-            .aspectRatio(1, contentMode: .fit)
-            .onAppear { list.reached(item.id) }
-          }
-        }
+      GalleryChoices(kinds: [.image, .video], query: $query, chosen: added) { item in
+        if added.contains(item.id) { box.remove(item: item.id) } else { box.attach(item) }
+      } above: {
       }
-      .overlay {
-        if list.items.isEmpty {
-          switch list.state {
-          case .loading: ProgressView()
-          case .failed(let message): LoadFailure(message: message) { await list.reload() }
-          case .ready: ContentUnavailableView("Nothing Found", systemImage: "magnifyingglass")
-          }
-        }
-      }
-      .safeAreaBar(edge: .top) {
-        Picker("Kind", selection: $query.kind) {
-          Text("Images").tag(GalleryQuery.Kind.image)
-          Text("Videos").tag(GalleryQuery.Kind.video)
-        }
-        .pickerStyle(.segmented).labelsHidden().padding(.horizontal).padding(.bottom, 6)
-      }
-      .searchable(text: $search, prompt: "Search Gallery")
       .navigationTitle("Attach Files")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Menu("View", systemImage: "line.3.horizontal.decrease") { options }.badge((query.view == .all ? 0 : 1) + (query.rating == nil ? 0 : 1))
-        }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-      }
-      .onChange(of: query.sort) { if query.sort == .shuffle { query.seed = Int.random(in: 1..<1_000_000) } }
-      .task(id: query) { await session.list(query).load() }
-      .task(id: search) {
-        guard search != query.search, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
-        query.search = search
-      }
+      .toolbar { CloseButton() }
     }
     #if os(macOS)
       .frame(width: 640, height: 560)
     #endif
-    .onAppear { added = Set(box.attachments.compactMap(\.source)) }
-  }
-
-  @ViewBuilder private var options: some View {
-    // Best First is for looking through results, not finding one to use.
-    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: $query.sort) {
-      ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best }) { Text($0.title) }
-    }
-    .pickerStyle(.menu)
-    Section {
-      Picker("Rating", systemImage: "hand.thumbsup", selection: $query.rating) {
-        Text("Any").tag(GalleryQuery.Rating?.none)
-        ForEach(GalleryQuery.Rating.allCases) { Text($0.title).tag(GalleryQuery.Rating?.some($0)) }
-      }
-      .pickerStyle(.menu)
-      Toggle("Uploads", systemImage: "square.and.arrow.down", isOn: Binding { query.view == .uploads } set: { query.view = $0 ? .uploads : .all })
-    }
-  }
-
-  private func toggle(_ item: StoreMedia) {
-    if added.remove(item.id) != nil {
-      box.remove(item: item.id)
-    } else {
-      added.insert(item.id)
-      box.attach(item)
-    }
   }
 }
 
@@ -222,11 +155,10 @@ struct CharacterPicker: View {
       }
       .overlay {
         if store.characters.isEmpty {
-          ContentUnavailableView {
-            Label("No Characters", systemImage: "person.crop.circle")
-          } actions: {
-            Button("New Character") { making = true }
-          }
+          EmptyList(
+            "No Characters", symbol: "person.crop.circle", about: "Keep someone's looks to use in any chat.", action: ("New Character", { making = true }))
+        } else if !search.isEmpty, !store.characters.contains(where: { $0.name.localizedCaseInsensitiveContains(search) }) {
+          NoResults(search: search)
         }
       }
       .searchable(text: $search, prompt: "Search Characters")
@@ -237,7 +169,7 @@ struct CharacterPicker: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .primaryAction) { Button("New Character", systemImage: "plus") { making = true } }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        CloseButton()
       }
     }
     // One made here joins the chat, while there is room.
@@ -257,11 +189,12 @@ struct TextSheet: View {
   let title: String
   let hint: String
   let save: (String) -> Void
+  private let began: String
   @State private var text: String
   @FocusState private var focused: Bool
 
   init(title: String, hint: String, text: String, save: @escaping (String) -> Void) {
-    (self.title, self.hint, self.save) = (title, hint, save)
+    (self.title, self.hint, self.save, began) = (title, hint, save, text)
     _text = State(initialValue: text)
   }
 
@@ -281,7 +214,6 @@ struct TextSheet: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
             save(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -290,9 +222,12 @@ struct TextSheet: View {
           .disabled(text.utf8.count > Limits.maxChatInstructions)
         }
       }
+      .cancels(unsaved: text != began)
     }
     #if os(macOS)
       .frame(width: 480, height: 420)
+    #else
+      .presentationSizing(.form)
     #endif
   }
 }
