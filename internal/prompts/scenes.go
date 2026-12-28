@@ -143,9 +143,14 @@ var anyone = regexp.MustCompile(`(?i)\b(?:adults?|blondes?|brunettes?|couples?|f
 // coupleOf is a number rather than two people.
 var coupleOf = regexp.MustCompile(`(?i)\bcouple of\b`)
 
+// asker is the person asking rather than anyone to show, as in "a football match, as the person asks".
+var asker = regexp.MustCompile(`(?i)\bthe person(?: (?:has )?(?:asks|asked|requests|requested|wants|wanted)|['’]s (?:own )?(?:request|words))\b`)
+
 // NamesAnyone reports whether a request is for people in general, whom the pool's places and activities
 // suit, rather than an animal, a thing, an event or a trade.
-func NamesAnyone(text string) bool { return anyone.MatchString(coupleOf.ReplaceAllString(text, "")) }
+func NamesAnyone(text string) bool {
+	return anyone.MatchString(asker.ReplaceAllString(coupleOf.ReplaceAllString(text, ""), ""))
+}
 
 // atActivity matches a kind of activity named by "at" rather than by a verb.
 var atActivity = regexp.MustCompile(`(?i)\bat (?:play|prayer|rest|war|work)\b`)

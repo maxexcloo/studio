@@ -452,6 +452,7 @@ func TestChatOffersOnlyChoicesThatSuitARequest(t *testing.T) {
 		"Portraits on a beach":                      {4, spot, ""},
 		"Dogs":                                      {6, where, moment},
 		"A football match":                          {1, where, moment},
+		"A football match, as the person asks":      {2, where, moment},
 		"A portrait of a person":                    {4, "", ""},
 		"A person, as a black and white photograph": {1, "", ""},
 	} {
@@ -477,12 +478,14 @@ func TestChatOffersOnlyChoicesThatSuitARequest(t *testing.T) {
 			}
 			for _, system := range s.planned {
 				if !strings.Contains(system, hint) || !strings.Contains(system, "Set each where that really happens.") ||
+					!strings.Contains(system, "Only where it is for people") || !strings.Contains(system, "add nobody who isn't part of it") ||
 					strings.Contains(system, "place: ") != (test.place == "") || strings.Contains(system, "activity: ") != (test.activity == "") {
 					t.Errorf("the plan was asked with %s", system)
 				}
 			}
 			for i, line := range s.drawn {
-				if !strings.Contains(s.written[i][0].Content, hint) {
+				// A writer told to keep "the same subject" can open with "the same woman".
+				if !strings.Contains(s.written[i][0].Content, hint) || strings.Contains(s.written[i][0].Content, "the same subject") {
 					t.Errorf("a writer was instructed %s", s.written[i][0].Content)
 				}
 				place, rest, _ := strings.Cut(strings.TrimPrefix(line, "place: "), "; activity: ")

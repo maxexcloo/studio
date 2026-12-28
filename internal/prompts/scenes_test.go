@@ -57,10 +57,12 @@ func TestNamesActivity(t *testing.T) {
 	}
 }
 
-// Plain words for people leave the scene open; animals, events and trades don't.
+// Plain words for people leave the scene open; animals, events, trades and the person asking don't.
 func TestNamesAnyone(t *testing.T) {
 	for text, people := range map[string]bool{"A portrait": true, "Six Women in red.": true, "Someone": true, "A couple": true, "A couple of friends": true,
-		"A couple of dogs": false, "Six dogs": false, "A football match": false, "A chef": false, "A mannequin": false} {
+		"A couple of dogs": false, "Six dogs": false, "A football match": false, "A chef": false, "A mannequin": false,
+		"A football match, as the person asks": false, "Dogs, in the person's own words": false, "What the user wants: dogs": false,
+		"A portrait, as the person asks": true, "The person on a beach": true} {
 		if NamesAnyone(text) != people {
 			t.Errorf("NamesAnyone(%q) = %v", text, !people)
 		}
