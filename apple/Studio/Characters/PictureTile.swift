@@ -82,7 +82,7 @@ struct PictureActions: View {
         .disabled(maker.job(role) == nil)
         .accessibilityLabel("Stop \(role.title)")
     } else {
-      if let role, maker.can(role) {
+      if let role, maker.can {
         Button(picture == nil ? "Make" : "Make Again", systemImage: picture == nil ? "sparkles" : "arrow.clockwise") { maker.make(role) }
           .accessibilityLabel(picture == nil ? "Make \(role.title)" : "Make \(role.title) Again")
       }

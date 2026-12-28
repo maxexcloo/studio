@@ -10,8 +10,6 @@ struct TasteView: View {
 
   @State private var ask: TextAsk?
   @State private var adding: TasteList?
-  /// The person of the cast being built as a character.
-  @State private var building: String?
   @State private var clearing = false
   @State private var resetting = false
 
@@ -45,7 +43,6 @@ struct TasteView: View {
         areas(taste.preferences)
         TasteSideSection(list: .likes, side: taste.preferences.likes, dream: dream) { adding = .likes }
         TasteSideSection(list: .dislikes, side: taste.preferences.dislikes, dream: dream) { adding = .dislikes }
-        if dreams { cast(taste.preferences.cast) }
         if dreams, let rates = dream.rates.value {
           rated("Dream LoRAs", "loras", rates.loras)
           rated("Dream Models", "models", rates.profiles)
@@ -75,12 +72,6 @@ struct TasteView: View {
     .task { if dreams { await dream.rates.follow() } }
     .follows(dream.familyNames)
     .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
-    .sheet(isPresented: $building.presence()) {
-      CharacterWizard(start: CharacterStart(build: building)) { [session, router] made in
-        session.say("Created \(made.name)", .finished, action: "Open") { router.open(.character(made.id)) }
-      }
-      .environment(session).environment(router)
-    }
     .asks($ask)
   }
 
@@ -95,34 +86,6 @@ struct TasteView: View {
             })
           }
         }
-      }
-    }
-  }
-
-  // MARK: Cast
-
-  private func cast(_ people: [String]) -> some View {
-    Section {
-      if people.isEmpty { Text("No People").foregroundStyle(.secondary) }
-      ForEach(people, id: \.self) { person in
-        VStack(alignment: .leading) {
-          Text(person)
-            .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
-          Button("Build Character", systemImage: "person.badge.plus") { building = person }
-            .buttonStyle(PillButton())
-            .accessibilityHint("Writes and pictures them.")
-        }
-      }
-    } header: {
-      heading("Cast") { Button("Add Person") { write(nil, in: people) } }
-    }
-  }
-
-  private func write(_ person: String?, in people: [String]) {
-    ask = TextAsk(title: person == nil ? "Add Person" : "Edit Person", label: "Person", action: person == nil ? "Add" : "Save", text: person ?? "", long: true) { text in
-      guard !people.contains(text) else { return }
-      dream.save { preferences in
-        if let person, let index = preferences.cast.firstIndex(of: person) { preferences.cast[index] = text } else { preferences.cast.append(text) }
       }
     }
   }

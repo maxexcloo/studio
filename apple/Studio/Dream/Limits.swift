@@ -12,7 +12,6 @@ enum ProjectWords {
 extension Dream {
   func cast(_ cast: DreamCast?) -> [String] {
     (cast?.characters ?? []).compactMap { id in characters.value?.first { $0.id == id }?.name }
-      + (cast?.taste == true ? ["Taste Cast"] : [])
   }
 
   /// The limits a project sets, each in a word or two.

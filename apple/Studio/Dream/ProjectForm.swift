@@ -76,7 +76,7 @@ struct ProjectForm: View {
     let (brief, limits, cast) = (form.brief, form.constraints, form.cast)
     let sizes = (limits.resolutions?.image ?? []) + (limits.resolutions?.video ?? [])
     let lists = [brief.loras, limits.aspects, limits.recipes, limits.models, limits.loras, sizes, cast?.characters?.map(String.init), limits.ranges.map { Array($0.keys) }]
-    return [brief.styles ?? "", brief.avoid ?? "", form.animationTheme ?? "", "\(form.favoured == true)", "\(cast?.taste == true)",
+    return [brief.styles ?? "", brief.avoid ?? "", form.animationTheme ?? "", "\(form.favoured == true)",
       "\(limits.noLoras == true)", limits.transparent.map(String.init) ?? ""] + lists.flatMap { $0 ?? [] }
   }
 
@@ -215,16 +215,6 @@ struct ProjectForm: View {
             form.cast = cast
           }
         ) { id in all.first { String($0.id) == id }?.name ?? "" }
-      }
-      if dream.tastes {
-        Toggle(isOn: Binding { form.cast?.taste == true } set: { on in
-          var cast = form.cast ?? DreamCastInput()
-          cast.taste = on
-          form.cast = cast
-        }) {
-          Text("Taste Cast")
-          Text("Draws people from the cast in Taste.")
-        }
       }
     }
   }

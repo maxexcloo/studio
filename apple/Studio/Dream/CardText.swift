@@ -9,6 +9,7 @@ nonisolated extension DreamCard {
 
   /// What a card shows, in a few words.
   func title(_ item: StoreMedia?) -> String {
+    if let character { return character.name }
     if let title = item?.title, !title.isEmpty { return title }
     return media.first { !$0.title.isEmpty }?.title ?? titled ?? PlainPrompt.title(prompt)
   }
@@ -17,6 +18,7 @@ nonisolated extension DreamCard {
     switch source {
     case "animate": "Animates an image"
     case "change": "Changes a liked image"
+    case "character": "Someone new"
     case "comparison": "Comparison"
     case "explore": "New ground"
     case "extend": "Continues a clip"
@@ -35,6 +37,7 @@ nonisolated extension DreamCard {
   var mix: (title: String, symbol: String) {
     switch source {
     case "animate", "change", "extend", "remaster", "revisit", "series": ("From Your Gallery", "photo.on.rectangle")
+    case "character": ("Character", "person")
     case "comparison": ("Comparison", "rectangle.split.2x1")
     case "love": ("From a Like", "hand.thumbsup")
     default: ("New Ideas", "lightbulb")

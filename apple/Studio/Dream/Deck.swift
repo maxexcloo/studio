@@ -27,7 +27,7 @@ nonisolated struct DeckView: Codable, Equatable {
   /// Whether a card is one the deck shows now.
   func fits(_ card: DreamCard) -> Bool {
     guard card.status == "ready", kind.isEmpty || card.kind == kind,
-      format.isEmpty || card.format == format, source.isEmpty || card.sourceGroup == source,
+      format.isEmpty || (card.format == format && card.character == nil), source.isEmpty || card.sourceGroup == source,
       family.isEmpty || card.jobs.contains(where: { $0.family == family }),
       model.isEmpty || card.jobs.contains(where: { $0.model == model }),
       project.isEmpty || card.projectId.map(String.init) == project
@@ -63,7 +63,7 @@ enum DislikeReason: String, CaseIterable {
   }
 }
 
-/// What the deck deals: a card, or one result of a card with several, which is judged on its own.
+/// What the deck deals: a card, or one result of a card with several, which is judged on its own; a character is judged whole.
 nonisolated struct DeckEntry: Identifiable, Equatable {
   let card: DreamCard
   var media: StoreMedia?
@@ -201,7 +201,7 @@ final class Deck {
 
   private func entries(of card: DreamCard) -> [DeckEntry] {
     let media = card.media
-    guard media.count > 1 else { return [DeckEntry(card: card, media: media.first)] }
+    guard media.count > 1, card.character == nil else { return [DeckEntry(card: card, media: media.first)] }
     let judged = members[card.id] ?? [:]
     let left = media.filter { judged[$0.id] == nil }.map { DeckEntry(card: card, media: $0, several: true) }
     guard let front = left.firstIndex(where: { $0.media?.id == fronts[card.id] }) else { return left }

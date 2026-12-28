@@ -103,16 +103,8 @@ nonisolated struct Making: Equatable {
     if job == nil { queue = [] } else { queue.removeAll { $0 == role } }
   }
 
-  /// The pictures of them a card is made from: their face, their body, then the one they started from,
-  /// which leads for the face. More than two only blur who they are.
-  func sources(for role: CharacterRole) -> [Int] {
-    let known = (role == .face ? [source, pictures[.face], pictures[.body]] : [pictures[.face], pictures[.body], source])
-      .compactMap(\.self)
-    let others = known.filter { $0 == source || $0 != pictures[role] }
-    var used: [Int] = []
-    for picture in others.isEmpty ? known : others where !used.contains(picture) { used.append(picture) }
-    return Array(used.prefix(2))
-  }
+  /// Whether there is a picture of them to make the others from.
+  var pictured: Bool { source != nil || pictures[.face] != nil || pictures[.body] != nil }
 
   /// The waiting pictures whose turn it is: the earliest stage's, once no stage before it is under way.
   func nextUp(running: (CharacterRole) -> Bool) -> [CharacterRole] {
@@ -141,13 +133,6 @@ nonisolated extension StoreCharacter: @retroactive Hashable, @retroactive Identi
   var portrait: Int? {
     let pictures = pictures
     return CharacterRole.allCases.lazy.compactMap { pictures[$0] }.first
-  }
-
-  /// Their appearance as Taste's cast keeps it: one line, cut at the end of a word.
-  var sketch: String {
-    let line = appearance.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    guard line.count > 200 else { return line }
-    return String(line.prefix(201)).replacing(/[\s,;:-]+\S*$/, with: "")
   }
 }
 

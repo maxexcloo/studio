@@ -91,6 +91,9 @@ struct DreamSettings: View {
       if session.has(plugin: "compare") { number(state, "Comparisons", "mixComparisons", \.mixComparisons, in: 0...100, step: 5, unit: "%") }
       number(state, "From Your Gallery", "mixExisting", \.mixExisting, in: 0...100, step: 5, unit: "%")
       number(state, "New Ideas", "mixNew", \.mixNew, in: 0...100, step: 5, unit: "%")
+      if state.settings.images {
+        toggle(state, "Characters", "Suggests someone new to keep, at most once a day.", "characters", \.characters)
+      }
       choice(
         state, "Exploration", "How far ideas stray from your likes.", "exploration", \.exploration,
         [("familiar", "Familiar"), ("balanced", "Balanced"), ("exploratory", "Exploratory")])

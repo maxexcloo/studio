@@ -154,10 +154,6 @@ final class LibraryTests: XCTestCase {
     keep("character-storyboard")
     XCTAssertFalse(app.navigationBars["Characters"].exists)
     back()
-    choose("Otis")
-    // In it already where the walk has been before.
-    if !app.buttons["In Taste Cast"].exists { tap("Add to Taste Cast") }
-    XCTAssert(app.buttons["In Taste Cast"].waitForExistence(timeout: 5))
     choose("June")
     confirm("Delete") {
       app.buttons["Delete"].firstMatch.tap()

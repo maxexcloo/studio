@@ -166,7 +166,7 @@ final class Dream {
     edit(&next)
     // Only what changed is sent, so a change made elsewhere to the rest stays.
     let patch = TastePreferenceEditInput(
-      areas: next.areas == before.areas ? nil : next.areas, cast: next.cast == before.cast ? nil : next.cast,
+      areas: next.areas == before.areas ? nil : next.areas,
       dislikes: next.dislikes == before.dislikes ? nil : remade(next.dislikes),
       likes: next.likes == before.likes ? nil : remade(next.likes))
     change(taste) { $0.preferences = next } sending: { _ = try await $0.send(API.patchTasteProfile(body: patch)) }

@@ -230,7 +230,7 @@ struct DeckFilters: View {
 
   private static let names = [
     "landscape": "Landscape", "portrait": "Portrait", "square": "Square", "pair": "Comparison", "set": "Series",
-    "single": "Single", "comparisons": "Comparisons", "ideas": "New Ideas", "likes": "From Your Likes",
+    "single": "Single", "characters": "Characters", "comparisons": "Comparisons", "ideas": "New Ideas", "likes": "From Your Likes",
     "projects": "Projects",
   ]
   private static let lengths = [("short", "Under 6 s"), ("medium", "6 to 11 s"), ("long", "11 to 19 s"), ("extended", "More Than 19 s")]

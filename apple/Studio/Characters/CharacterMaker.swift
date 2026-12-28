@@ -9,7 +9,6 @@ import StudioKit
 @Observable
 final class CharacterMaker {
   var making: Making?
-  private(set) var cards: PromptsCharacterCards?
   /// The jobs making its pictures, and how each looks so far.
   private(set) var jobs: [Int: StoreJob] = [:]
   private(set) var previews: [Int: CGImage] = [:]
@@ -19,7 +18,6 @@ final class CharacterMaker {
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var listening: UUID?
-  @ObservationIgnored private var building = false
   /// The start the current appearance was written from, so changing it alone writes another.
   @ObservationIgnored private var written: (from: String, text: String)?
   /// What arrived about jobs while Studio was still answering which they are.
@@ -39,24 +37,13 @@ final class CharacterMaker {
   /// Starts on what was asked for; the same one left unfinished stays as it was.
   func begin(_ start: CharacterStart) {
     if listening == nil { listening = session.listen { [weak self] in self?.receive($0) } }
-    if cards == nil { Task { await readCards() } }
     nameTaken = false
-    if let making, making.id == start.character?.id, start.source == nil || making.source == start.source,
-      start.build == nil || making.words == start.build
-    {
-      return
-    }
+    if let making, making.id == start.character?.id, start.source == nil || making.source == start.source { return }
     var next = start.character.map(Making.init) ?? Making()
-    if start.character == nil {
-      next.start(from: start.source)
-      next.words = start.build ?? ""
-      if start.build != nil { next.step = .pictures }
-    }
+    if start.character == nil { next.start(from: start.source) }
     making = next
     (jobs, previews, early, written) = ([:], [:], [:], nil)
     writing = false
-    building = start.build != nil
-    build()
   }
 
   /// Drops what was made; the pictures stay in the gallery.
@@ -65,21 +52,6 @@ final class CharacterMaker {
     (jobs, previews, early, written) = ([:], [:], [:], nil)
     if let listening { session.unlisten(listening) }
     listening = nil
-  }
-
-  private func readCards() async {
-    await session.perform { cards = try await session.send(API.getCharactersCards()) }
-    build()
-    advance()
-  }
-
-  /// Makes a character asked for by description alone, once the models are known.
-  private func build() {
-    guard building, cards != nil, !usable.isEmpty else { return }
-    building = false
-    // Without a text model the description itself is the appearance.
-    if !writes { making?.appearance = making?.words ?? "" }
-    makeEverything()
   }
 
   // MARK: Writing
@@ -160,24 +132,22 @@ final class CharacterMaker {
 
   private func takesPictures(_ model: MediaModel) -> Bool { model.caps.edit == true || (model.caps.references ?? 0) > 0 }
 
-  private func card(_ role: CharacterRole) -> PromptsCard? { cards?.cards.first { $0.role == role.rawValue } }
-
   /// What makes a picture now: the model picked where it can, else an editor from a picture of them,
   /// else one that draws from their appearance.
-  private func model(for role: CharacterRole) -> MediaModel? {
-    guard let making, card(role) != nil else { return nil }
+  private var model: MediaModel? {
+    guard let making else { return nil }
     let usable = usable
     let picked = usable.first { $0.id == making.model }
     let maker = usable.first { $0.id == catalogue.work?.imageModel } ?? Catalogue.first(usable)
     let written = making.appearance.trimmed.isEmpty ? nil : picked ?? maker
-    if making.sources(for: role).isEmpty { return written }
+    if !making.pictured { return written }
     if let picked, takesPictures(picked) { return picked }
     let editors = usable.filter { $0.caps.edit == true }
     return editors.first { $0.id == catalogue.preferences?.editModel } ?? Catalogue.first(editors)
       ?? usable.first(where: takesPictures) ?? written
   }
 
-  func can(_ role: CharacterRole) -> Bool { model(for: role) != nil }
+  var can: Bool { model != nil }
 
   func job(_ role: CharacterRole) -> StoreJob? { making?.jobs[role].flatMap { jobs[$0] } }
 
@@ -190,7 +160,7 @@ final class CharacterMaker {
   var missing: [CharacterRole] {
     guard let making else { return [] }
     return CharacterRole.allCases.filter {
-      making.pictures[$0] == nil && !making.queue.contains($0) && !running($0) && can($0)
+      making.pictures[$0] == nil && !making.queue.contains($0) && !running($0) && can
     }
   }
 
@@ -203,27 +173,21 @@ final class CharacterMaker {
 
   private func advance() {
     for role in making?.nextUp(running: running) ?? [] {
-      if can(role) { make(role) } else { making?.track(role, nil) }
+      if can { make(role) } else { making?.track(role, nil) }
     }
   }
 
   func make(_ role: CharacterRole) {
-    guard let now = making, let model = model(for: role), let card = card(role), let cards else { return }
-    let sources = takesPictures(model) ? Array(now.sources(for: role).prefix(max(model.caps.references ?? 0, 1))) : []
+    guard let now = making, let model else { return }
     making?.track(role, 0)
-    let request = StoreJobInputInput(
-      count: 1, enhance: "off", enhanceAddOns: [],
-      prompt: [now.appearance.trimmed, sources.isEmpty ? "" : cards.keep, card.prompt].filter { !$0.isEmpty }.joined(separator: "\n\n"),
-      references: sources.isEmpty ? nil : sources.map { StoreReferenceInput(id: $0, role: ReferenceRole.reference.rawValue) },
-      size: ModelProfile.size(card.aspect, pixels: ModelProfile.usualPixels(model.caps), model.caps))
-    let name = now.name.trimmed
+    let pictures = now.pictures
     Task {
       let made = await session.perform {
         let job = try await session.send(
-          API.postJobs(
-            body: HttpapiJobFormInput(
-              action: sources.isEmpty ? nil : "edit", kind: "image", model: model.id, parentId: sources.first,
-              provider: model.provider, request: request, run: now.run, title: name.isEmpty ? "New Character" : name)))
+          API.postCharactersPictures(
+            body: HttpapiPictureFormInput(
+              appearance: now.appearance, body: pictures[.body], face: pictures[.face], model: model.id, name: now.name,
+              provider: model.provider, role: role.rawValue, run: now.run, source: now.source)))
         guard making?.run == now.run else { return }
         making?.track(role, job.id)
         settle(early[job.id] ?? job)
@@ -361,9 +325,8 @@ final class CharacterMaker {
 }
 
 /// What the character wizard opens on: a saved character to change, or a new one, from a picture when
-/// given or made whole from a description. One left unfinished opens as it was.
+/// given. One left unfinished opens as it was.
 struct CharacterStart: Hashable {
   var character: StoreCharacter?
   var source: Int?
-  var build: String?
 }

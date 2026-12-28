@@ -74,7 +74,7 @@ INSERT INTO dream_proposals(account_id,project_id,kind,key,title,why,evidence,cr
     '{"name":"Night Trains","brief":{"description":"Regional trains and platforms after dark.","styles":"tungsten light"},"constraints":{},"enabled":true}',
     '["A platform in light rain","A lit carriage crossing a viaduct"]','Trains and stations, at night.','dream' FROM now;
 
-INSERT INTO taste_profiles VALUES (1,'{"likes":{"text":"Soft natural light, coastlines","refs":[{"kind":"words","id":"film grain","always":true},{"kind":"shapes","id":"landscape"},{"kind":"models","id":"fixture-image"}]},"dislikes":{"text":"Text in images","refs":[{"kind":"words","id":"neon","never":true},{"kind":"traits","id":"slow"}]},"areas":["dream","suggestions"],"cast":["A retired lighthouse keeper in a navy jumper"]}');
+INSERT INTO taste_profiles VALUES (1,'{"likes":{"text":"Soft natural light, coastlines","refs":[{"kind":"words","id":"film grain","always":true},{"kind":"shapes","id":"landscape"},{"kind":"models","id":"fixture-image"}]},"dislikes":{"text":"Text in images","refs":[{"kind":"words","id":"neon","never":true},{"kind":"traits","id":"slow"}]},"areas":["dream","suggestions"]}');
 INSERT INTO taste_notes(account_id,text,created_at) SELECT 1,'Prefers wide scenes with a small subject.',at FROM now;
 INSERT INTO taste_asks(account_id,kind,key,phrase,source,weight,created_at)
   SELECT 1,k,p,p,'job:'||p||s,3,at FROM now,(SELECT 'want' k,'morning mist' p UNION ALL SELECT 'avoid','watermarks'),(SELECT 1 s UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4);

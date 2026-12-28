@@ -74,8 +74,8 @@ struct CardDetails: View {
         Button("Why This Card?") { chat(item, "Why did Dream show me this card?") }
       }
     }
-    if item.kind == "image", card.format == "single" { VariationsButton(card: card, item: item) }
-    SteerButton(card: card, item: item, title: "Steer Dream Toward This")
+    if item.kind == "image", card.character == nil, card.format == "single" { VariationsButton(card: card, item: item) }
+    if card.character == nil { SteerButton(card: card, item: item, title: "Steer Dream Toward This") }
   }
 
   /// Opens a new chat with the card's details and up to four of its pictures, the one shown first.

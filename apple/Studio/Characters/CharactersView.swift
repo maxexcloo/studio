@@ -28,7 +28,6 @@ struct CharactersView: View {
   @State private var failure: String?
   @State private var search = ""
   @State private var deleting: StoreCharacter?
-  @State private var cast: [String]?
   /// The character the bar's actions are for: the one last tapped, else the first.
   @State private var picked: Int?
 
@@ -204,13 +203,6 @@ struct CharactersView: View {
         }
         .accessibilityLabel("New Storyboard")
       }
-      if session.has(plugin: "dream"), let cast {
-        let kept = cast.contains { $0.localizedCaseInsensitiveCompare(character.sketch) == .orderedSame }
-        Button(kept ? "In Taste Cast" : short ? "Taste Cast" : "Add to Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
-          .disabled(kept)
-          .accessibilityLabel(kept ? "In Taste Cast" : "Add to Taste Cast")
-          .accessibilityHint(kept ? "Already in the cast." : "Dream draws people like them.")
-      }
       if session.has(plugin: "chat") {
         Button(short ? "Chat" : "Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
           .accessibilityLabel("Chat About This")
@@ -220,7 +212,6 @@ struct CharactersView: View {
 
   private func load() async {
     do {
-      async let taste = session.has(plugin: "taste") ? (try? await session.send(API.getTasteProfile()))?.preferences.cast : nil
       let list = try await session.send(API.getCharacters())
       (characters, failure) = (list, nil)
       if let opening {
@@ -230,7 +221,6 @@ struct CharactersView: View {
           edit(character)
         }
       }
-      cast = await taste
     } catch is CancellationError {
     } catch {
       failure = error.localizedDescription
@@ -242,7 +232,7 @@ struct CharactersView: View {
     case .characterSaved(let saved):
       if let at = characters?.firstIndex(where: { $0.id == saved.id }) { characters?[at] = saved } else { characters?.append(saved) }
     case .characterDeleted(let gone): characters?.removeAll { $0.id == gone.id }
-    case .tasteChanged, .reset: Task { await load() }
+    case .reset: Task { await load() }
     default: break
     }
   }
@@ -252,17 +242,6 @@ struct CharactersView: View {
     characters?.removeAll { $0.id == character.id }
     Task {
       if await !session.perform({ _ = try await session.send(API.deleteCharacters(id: character.id)) }) { characters = before }
-    }
-  }
-
-  private func add(_ character: StoreCharacter, to before: [String]) {
-    cast = before + [character.sketch]
-    Task {
-      let saved = await session.perform {
-        cast = try await session.send(API.patchTasteProfile(body: TastePreferenceEditInput(cast: before + [character.sketch])))
-          .preferences.cast
-      }
-      if !saved { cast = before }
     }
   }
 
