@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -33,14 +34,13 @@ func TestChatRetriesBlips(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			transientBackoff = []time.Duration{tc.backoff, tc.backoff}
-			calls := 0
+			var calls atomic.Int32
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodGet {
 					fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
 					return
 				}
-				status := tc.statuses[calls]
-				calls++
+				status := tc.statuses[calls.Add(1)-1]
 				if status == 0 {
 					panic(http.ErrAbortHandler)
 				}
@@ -58,8 +58,8 @@ func TestChatRetriesBlips(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			reply, err := cloud.Chat(ctx, "cloud/writer", nil)
-			if calls != tc.calls || (err == nil) != tc.ok || tc.ok && reply != "ok" || ctx.Err() != nil {
-				t.Fatalf("%d calls, want %d: %q %v", calls, tc.calls, reply, err)
+			if int(calls.Load()) != tc.calls || (err == nil) != tc.ok || tc.ok && reply != "ok" || ctx.Err() != nil {
+				t.Fatalf("%d calls, want %d: %q %v", calls.Load(), tc.calls, reply, err)
 			}
 		})
 	}
