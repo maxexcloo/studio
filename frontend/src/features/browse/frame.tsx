@@ -39,7 +39,7 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under Studio's own top bar, with its own pages there, and the gallery's toolbar: Back, what it shows, where it
- * is looking (`start`), search and Filters, then Zoom, Sort, View,
+ * is looking (`start`), Filters and search, then Zoom, Sort, View,
  * Refresh and Select.
  * Phones scroll it with the window, desktop in its own pane.
  */

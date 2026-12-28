@@ -61,7 +61,6 @@ export function SidebarList(
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
       <div class="page-bar flex shrink-0 items-center gap-1">
-        {props.search}
         <Controls {...props} />
       </div>
       <nav

@@ -34,10 +34,11 @@ export const Actions = (props: ToolbarSlots) => (
   </>
 );
 
-/** A row's controls after its search, for rows with no room for a gap between them. */
-export const Controls = (props: ToolbarSlots) => (
+/** A whole row's controls, its search after Filters, for rows with no room for a gap between them. */
+export const Controls = (props: ToolbarSlots & { search: JSX.Element }) => (
   <>
     {props.filters}
+    {props.search}
     <Actions {...props} />
   </>
 );
@@ -50,8 +51,8 @@ export const SectionHeading = (props: { children: string }) => (
 );
 
 /**
- * A page's or section's toolbar: what it is (`start`), its search and filters on the left, and on the
- * right Zoom, Sort and its actions, on desktop and phone alike. On phones search is an icon that opens
+ * A page's or section's toolbar: what it is (`start`), Filters then its search on the left, and on
+ * the right Zoom, Sort and its actions, on desktop and phone alike. On phones search is an icon that opens
  * the field as a second row with a ×, and the action in words wraps under the first; Settings' search is that
  * icon on any screen narrower than `lg:` too. A screen without a list to search leaves out `onQ`.
  */
@@ -98,7 +99,7 @@ export function Toolbar(
   untrack(() => props.opener)?.(() => (roomy() ? input?.focus() : openSearch()));
   const field = (onQ: (q: string) => void, phone: boolean) =>
     props.field ? (
-      <div class={phone ? "flex min-w-0 flex-1" : "mr-1 flex w-72 min-w-32"}>
+      <div class={phone ? "flex min-w-0 flex-1" : "flex w-72 min-w-32"}>
         {props.field(phone, () => {
           if (!props.q) setSearching(false);
         })}
@@ -106,7 +107,7 @@ export function Toolbar(
     ) : (
       <SearchField
         ref={(el) => (input = el)}
-        class={phone ? "min-w-0 flex-1" : "mr-1 w-72 min-w-32"}
+        class={phone ? "min-w-0 flex-1" : "w-72 min-w-32"}
         label={`Search ${props.noun}`}
         autofocus={phone}
         disabled={props.searchDisabled}
@@ -158,6 +159,7 @@ export function Toolbar(
               desktop() ? "min-w-0 shrink-[4]" : "shrink-0",
             ]}
           >
+            {props.filters}
             <Show when={props.onQ}>
               {(onQ) => (
                 <Show
@@ -179,7 +181,6 @@ export function Toolbar(
                 </Show>
               )}
             </Show>
-            {props.filters}
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
