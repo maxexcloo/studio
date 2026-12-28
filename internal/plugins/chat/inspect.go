@@ -77,10 +77,20 @@ func (s *service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 func (s *service) look(ctx context.Context, a store.Account, instruction, image string) (string, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "inspect"))
 	defer done()
-	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
+	reply, ok, err := s.lookCloud(ctx, instruction, image)
 	if err != nil || ok {
 		return reply, err
 	}
+	return s.lookLocal(ctx, a, instruction, image)
+}
+
+// lookCloud is look's cloud half; ok is false where no cloud model can answer now.
+func (s *service) lookCloud(ctx context.Context, instruction, image string) (reply string, ok bool, err error) {
+	return s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
+}
+
+// lookLocal is look's Radiance half.
+func (s *service) lookLocal(ctx context.Context, a store.Account, instruction, image string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
