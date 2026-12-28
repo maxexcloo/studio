@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 
@@ -165,20 +166,25 @@ func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.
 // carry out.
 const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the most vivid. Keep the others out of the reply."
 
+// pickedFrom is how many approaches Pick for Me's writer chooses among: few enough that it doesn't
+// settle on one favourite for every picture, enough that one suits.
+const pickedFrom = 4
+
 // Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
-// one a direction to adapt, and Pick for Me the approaches in its folder that action (edit,
-// recreate, or neither) may use.
-func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string) (string, error) {
+// one a direction to adapt, and Pick for Me a few approaches, drawn by rng in random order, of those
+// in its folder that action (edit, recreate, or neither) may use.
+func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string, rng *rand.Rand) (string, error) {
 	text := t.Instruction
 	if t.Pick {
 		list, err := Templates(ctx, db, a, t.Kind)
 		if err != nil {
 			return "", err
 		}
-		for _, other := range list {
-			if other.Group == t.Group && other.Dynamic && !other.Pick && !other.Modifier && !other.Uncensored && !other.Unreviewed && (action == "" || other.Allows(action)) {
-				text += "\n- " + other.Name + ": " + other.Instruction
-			}
+		list = slices.DeleteFunc(list, func(other Template) bool {
+			return other.Group != t.Group || !other.Dynamic || other.Pick || other.Modifier || other.Uncensored || other.Unreviewed || action != "" && !other.Allows(action)
+		})
+		for _, i := range rng.Perm(len(list))[:min(pickedFrom, len(list))] {
+			text += "\n- " + list[i].Name + ": " + list[i].Instruction
 		}
 		text += "\nStart the summary with the chosen approach's name and a colon.\n"
 	}

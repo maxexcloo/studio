@@ -284,7 +284,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return assistantDraft{}, library.ErrTemplate
 		}
 		if kind == "change" {
-			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode)); err != nil {
+			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), seeded()); err != nil {
 				return assistantDraft{}, err
 			}
 			input.template = template

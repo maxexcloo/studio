@@ -138,7 +138,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(actionRecreate))
+	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(actionRecreate), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
