@@ -74,7 +74,11 @@ test("Edit First opens a character card in the wizard, and Create keeps it @shar
 }) => {
   const { appearance, face, name, verdicts } = await characterDeck(page, request);
   await face.click();
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  // The sheet's own, as the deck's shows too until the sheet has covered it.
+  await page
+    .getByRole("dialog", { name: "Details", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
   await pick(page, "Edit First…");
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(wizard.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
