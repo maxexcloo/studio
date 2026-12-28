@@ -129,12 +129,12 @@ struct CharacterWizard: View {
   private func makeButton(_ title: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Label(title, systemImage: "sparkles")
-        .frame(maxWidth: 320)
+        .frame(maxWidth: .infinity)
     }
     .prominent()
     .controlSize(.large)
     .disabled(maker.writing)
-    .padding(.horizontal)
+    .padding(.horizontal, 16)
   }
 }
 

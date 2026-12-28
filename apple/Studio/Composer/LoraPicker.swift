@@ -77,7 +77,6 @@ struct LoraPicker: View {
 
   var body: some View {
     List {
-      Section { choices }
       if search.isEmpty, replacing == nil {
         stackRows
         likedRows
@@ -102,6 +101,7 @@ struct LoraPicker: View {
     }
     .navigationTitle(replacing == nil ? "LoRAs" : "Replace LoRA")
     .toolbar {
+      ToolbarItem(placement: .primaryAction) { Menu("Sort & Show", systemImage: "line.3.horizontal.decrease") { choices } }
       if replacing == nil {
         ToolbarItem(placement: .primaryAction) {
           if session.catalogue.writes, !composer.draft.prompt.isEmpty {
@@ -131,28 +131,21 @@ struct LoraPicker: View {
     .task(id: inputs) { arrange() }
   }
 
-  private var choices: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) {
-        Picker("Show", selection: $all) {
-          Text("Fits This Model").tag(false)
-          Text("All LoRAs").tag(true)
-        }
-        if all, families.count > 1 {
-          Picker("Family", selection: $family) {
-            Text("All Families").tag("")
-            ForEach(families, id: \.self) { Text($0).tag($0) }
-          }
-        }
-        Picker("Sort", selection: $order) {
-          ForEach(Order.allCases.filter { rates || ($0 != .liked && $0 != .disliked) }) { Text($0.rawValue).tag($0) }
-        }
+  @ViewBuilder private var choices: some View {
+    Picker("Sort", selection: $order) {
+      ForEach(Order.allCases.filter { rates || ($0 != .liked && $0 != .disliked) }) { Text($0.rawValue).tag($0) }
+    }
+    Picker("Show", selection: $all) {
+      Text("Fits This Model").tag(false)
+      Text("All LoRAs").tag(true)
+    }
+    if all, families.count > 1 {
+      Picker("Family", selection: $family) {
+        Text("All Families").tag("")
+        ForEach(families, id: \.self) { Text($0).tag($0) }
       }
       .pickerStyle(.menu)
-      .labelsHidden()
-      .fixedSize()
     }
-    .scrollIndicators(.hidden)
   }
 
   private func line(_ row: Row) -> some View {

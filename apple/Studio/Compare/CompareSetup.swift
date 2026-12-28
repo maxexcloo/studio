@@ -80,7 +80,6 @@ struct CompareSetup: View {
         }
       }
     }
-    .presentationDetents([.large])
     .presentationSizing(.form)
     .interactiveDismissDisabled(edited)
     #if os(macOS)
@@ -492,9 +491,7 @@ private struct Strengths: View {
               Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary)
             }
           }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
-          .tint(.primary)
+          .chip()
           .accessibilityLabel("Remove \(plain(value))")
         }
       }

@@ -200,10 +200,8 @@ private struct QueueSectionView: View {
           Button { stopping = .failed(groups) } label: { Text("Clear All").frame(minHeight: 44).contentShape(.rect) }.padding(.leading, 8)
         }
       }
-      .font(.subheadline)
       .lineLimit(1)
       .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-      .textCase(nil)
     }
   }
 
@@ -401,7 +399,7 @@ private struct ServicesSection: View {
         row("Studio", overall.0, overall.1)
       }
     } header: {
-      if !active.isEmpty { Text("Services").font(.subheadline).textCase(nil) }
+      if !active.isEmpty { Text("Services") }
     }
   }
 

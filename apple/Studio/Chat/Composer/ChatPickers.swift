@@ -131,7 +131,7 @@ struct GalleryAttachments: View {
           }
         }
       }
-      .safeAreaInset(edge: .top) {
+      .safeAreaBar(edge: .top) {
         Picker("Kind", selection: $query.kind) {
           Text("Images").tag(GalleryQuery.Kind.image)
           Text("Videos").tag(GalleryQuery.Kind.video)

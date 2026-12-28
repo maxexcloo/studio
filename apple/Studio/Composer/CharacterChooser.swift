@@ -17,16 +17,21 @@ struct CharacterChooser: View {
   var body: some View {
     let held = held
     let full = held.count >= CharacterPicker.most
-    ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        if let note = composer.charactersNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
-        ForEach(held) { character in chosen(character) }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
-          ForEach(shown) { character in card(character, full: full) }
+    Form {
+      ForEach(held) { character in chosen(character) }
+      if !shown.isEmpty {
+        Section {
+          LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
+            ForEach(shown) { character in card(character, full: full) }
+          }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+        } footer: {
+          if let note = composer.charactersNote { Text(note) }
         }
       }
-      .padding(16)
     }
+    .formStyle(.grouped)
     .overlay {
       if let failure {
         LoadFailure(message: failure, retry: load)
@@ -60,12 +65,7 @@ struct CharacterChooser: View {
   /// A chosen character's pictures, each ticked while it goes with the draft.
   @ViewBuilder private func chosen(_ character: StoreCharacter) -> some View {
     if composer.charactersNote == nil, !character.pictures.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack {
-          Text(character.name).font(.headline)
-          Spacer()
-          Button("Remove") { composer.toggle(character) }.buttonStyle(.borderless)
-        }
+      Section {
         ScrollView(.horizontal) {
           HStack(spacing: 10) {
             ForEach(CharacterRole.allCases.filter { character.pictures[$0] != nil }) { role in
@@ -87,9 +87,13 @@ struct CharacterChooser: View {
           }
         }
         .scrollIndicators(.hidden)
+      } header: {
+        HStack {
+          Text(character.name)
+          Spacer()
+          Button("Remove") { composer.toggle(character) }.buttonStyle(.borderless).accessibilityLabel("Remove \(character.name)")
+        }
       }
-      .padding(12)
-      .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
     }
   }
 
