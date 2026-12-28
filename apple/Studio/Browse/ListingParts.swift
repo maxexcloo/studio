@@ -100,7 +100,7 @@ private struct FindSelectionActions: View {
         .disabled(finds.allSatisfy { $0.pictures.isEmpty })
       Menu("Collect", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).likes) } }
       if session.has(plugin: "dream") {
-        Menu("Project", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
+        Menu("Project", systemImage: "moon.stars") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
       }
     }
     .disabled(finds.isEmpty)
