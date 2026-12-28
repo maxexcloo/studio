@@ -3,7 +3,8 @@ import { Check, ChevronDown } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { Icon } from "./icon";
-import { closing, LIST_ITEM, opening, scrollList } from "./menu";
+import { closing, LIST_ITEM, opening } from "./menu";
+import { scrollList } from "./menu-scroll";
 import { closeFocus, useOverlay } from "./overlay";
 
 /**

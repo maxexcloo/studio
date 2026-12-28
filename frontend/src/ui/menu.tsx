@@ -4,13 +4,13 @@ import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide
 import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
-import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { redLast } from "./menu-items";
+import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -69,6 +69,7 @@ export const PANEL =
 /** A menu's width at most; a `wide` menu's rows have room for two lines that would otherwise cut short. */
 export const WIDTH = "max-w-[min(100%,24rem,calc(100svw-2rem))]";
 const WIDE = "min-w-[min(22rem,calc(100svw-2rem))] max-w-[min(100%,44rem,calc(100svw-2rem))]";
+const COLUMNS = "max-w-[min(100%,calc(100svw-2rem))]";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
@@ -82,52 +83,6 @@ export function opening(close: () => void) {
 /** Notes a menu closing, so a later opening leaves it be. */
 export const closing = (close: () => void) => {
   if (shown === close) shown = undefined;
-};
-
-/**
- * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
- * each touch move the list can't take, judged once from the first move, so a drag that starts
- * against either end is cancelled whole: WebKit never scrolls or sends pointercancel, and Kobalte
- * picks the row the finger lifts over. A list that scrolls takes its own moves instead, bouncing at
- * its ends without chaining to the page, and a press that moved, scrolled the list or stopped its momentum picks
- * nothing.
- */
-export const scrollList = (el: HTMLElement) => {
-  let x = 0,
-    y = 0,
-    top = 0,
-    scrolled = 0,
-    still = false;
-  el.addEventListener("scroll", () => (scrolled = performance.now()), {
-    capture: true,
-    passive: true,
-  });
-  el.addEventListener(
-    "touchmove",
-    (e) => el.scrollHeight > el.clientHeight && e.stopPropagation(),
-    { passive: true },
-  );
-  el.addEventListener(
-    "pointerdown",
-    (e) => {
-      x = e.clientX;
-      y = e.clientY;
-      top = el.scrollTop;
-      still = performance.now() - scrolled > 100;
-    },
-    { capture: true },
-  );
-  el.addEventListener(
-    "pointerup",
-    (e) => {
-      if (e.pointerType === "mouse") return;
-      const tap = Math.hypot(e.clientX - x, e.clientY - y) <= TAP_SLOP && el.scrollTop === top;
-      if (still && tap) return;
-      e.stopPropagation();
-      swallowClick();
-    },
-    { capture: true },
-  );
 };
 
 // Where the pointer last was. A real move reports what it leaves before this hears of it.
@@ -432,6 +387,33 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
   );
 }
 
+/** A menu's sections, each headed: side by side on a desktop, one under another on a phone. */
+const Columns = (props: { items: MenuItem[] }) => {
+  const sections = createMemo(() => {
+    const all: MenuItem[][] = [];
+    for (const m of props.items)
+      if (m.section || !all.length) all.push([m]);
+      else all.at(-1)!.push(m);
+    return all;
+  });
+  return (
+    <div class="flex max-md:flex-col md:gap-1">
+      <For each={sections()} keyed={(rows) => rows[0]!.section ?? ""}>
+        {(rows, i) => (
+          <>
+            <Show when={i() > 0 && !desktop()}>
+              <DropdownMenu.Separator class="my-1 border-separator" />
+            </Show>
+            <div role="group" aria-label={rows()[0]!.section} class="min-w-0 md:min-w-34 md:flex-1">
+              <Items items={rows()} />
+            </div>
+          </>
+        )}
+      </For>
+    </div>
+  );
+};
+
 /** A row's label as a button takes it, without the ellipsis. */
 export const buttonLabel = (label: string) => label.replace(/…$/, "");
 
@@ -505,6 +487,8 @@ export function Menu(props: {
   lone?: true | ((item: MenuItem) => JSX.Element);
   /** Rows as wide as their labels and descriptions need, for choices told apart by long text. */
   wide?: boolean;
+  /** Lays the sections side by side on a desktop; on a phone the menu opens at the row chosen. */
+  columns?: boolean;
   /** Runs when the menu opens. */
   onOpen?: () => void;
 }) {
@@ -565,7 +549,13 @@ export function Menu(props: {
               </Show>
               <DropdownMenu.Content
                 onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
-                ref={[(el: HTMLElement) => (content = el), scrollList]}
+                ref={[
+                  (el: HTMLElement) => {
+                    content = el;
+                    if (props.columns) atChosen(el);
+                  },
+                  scrollList,
+                ]}
                 aria-label={props.label}
                 // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
                 // dialog it opened, so focus goes straight back there.
@@ -577,7 +567,7 @@ export function Menu(props: {
                 }}
                 class={[
                   PANEL,
-                  props.wide ? WIDE : WIDTH,
+                  props.wide ? WIDE : props.columns ? COLUMNS : WIDTH,
                   "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
                 ]}
               >
@@ -586,7 +576,12 @@ export function Menu(props: {
                     <div class="px-2 pt-2 pb-1.5">{props.header}</div>
                     <DropdownMenu.Separator class="my-1 border-separator" />
                   </Show>
-                  <Items items={resolved()} wide={props.wide} />
+                  <Show
+                    when={props.columns}
+                    fallback={<Items items={resolved()} wide={props.wide} />}
+                  >
+                    <Columns items={resolved()} />
+                  </Show>
                 </div>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>

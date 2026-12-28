@@ -123,14 +123,14 @@ export const sortButton = (page: Page) =>
     .getByRole("button", { name: /^Sort: / });
 
 /**
- * Picks a sort, and optionally its time period, from the single-level Sort menu.
+ * Picks a sort, a ranked one with its time from under its heading, in one press.
  */
 export async function pickSort(page: Page, sort: string, time?: string) {
   await sortButton(page).click();
-  await page.getByRole("menuitemradio", { name: sort, exact: true }).click();
-  if (!time) return;
-  await sortButton(page).click();
-  await page.getByRole("menuitemradio", { name: time, exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Sort", exact: true });
+  await (time ? menu.getByRole("group", { name: sort, exact: true }) : menu)
+    .getByRole("menuitemradio", { name: time ?? sort, exact: true })
+    .click();
 }
 
 /** The dropdown of where a browser is looking, named by the place shown. */

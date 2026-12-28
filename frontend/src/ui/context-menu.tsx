@@ -4,7 +4,8 @@ import { createSignal } from "solid-js";
 
 import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
-import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList, WIDTH } from "./menu";
+import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";
+import { scrollList } from "./menu-scroll";
 import { closeFocus } from "./overlay";
 
 /**

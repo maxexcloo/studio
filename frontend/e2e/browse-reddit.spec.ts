@@ -262,7 +262,7 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked one with its times @shared", async ({
+test("Reddit's Sort lists each ranked sort's times under it, then the sorts that take none @shared", async ({
   page,
 }) => {
   await openSource(page, "Reddit");
@@ -270,11 +270,10 @@ test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked
   await expect(sortButton(page)).toHaveText("Hot");
   await sortButton(page).click();
   const times = ["Past Hour", "Today", "This Week", "This Month", "This Year", "All Time"];
-  const want = ["Hot", "New", "Controversial", "Rising", "Top", ...times];
+  const want = [...times, ...times, "Hot", "New", "Rising"];
   await expect(page.getByRole("menuitemradio")).toHaveText(want);
-  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
-  await sortButton(page).click();
-  await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await pickSort(page, "Top", "This Month");
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
   await expect(sortButton(page)).toHaveText("Top – This Month");
 });
@@ -377,16 +376,17 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   await openPost(page, "A heron at dawn");
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
   // Its first part A–Z, then Like, Dislike and ⋯, as its menu lists them. Another test may have
-  // imported this post already.
+  // imported this post already, which keeps Import's place.
   const shown = (
     await bar
       .getByRole("button")
       .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") || b.textContent || ""))
   ).map((name) => name.trim());
   expect(shown).toEqual([
-    ...(shown.includes("Import")
-      ? ["Animate", "Import", "Open on Reddit", "Recreate"]
-      : ["Animate", "Open on Reddit", "Recreate", "Show in Gallery"]),
+    "Animate",
+    shown.includes("Import") ? "Import" : "Show in Gallery",
+    "Open on Reddit",
+    "Recreate",
     "Like",
     "Dislike",
     "More",
