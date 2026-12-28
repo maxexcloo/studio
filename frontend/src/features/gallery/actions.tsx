@@ -32,6 +32,7 @@ import { toast } from "../../ui/toast";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { openCharacter } from "../characters/open";
 import { openReport } from "../viewer/report";
+import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { useItemJobs, writingLabel, type Options } from "./item-jobs";
@@ -116,6 +117,9 @@ export function useItemActions(options: Options = {}) {
   const every = (m: StoreMedia): ItemAction[] => {
     const { copies, revoke } = copy(m);
     const accept = options.accept?.(m);
+    // A result Dream still holds joins nothing and has no link, but collecting it accepts its card.
+    const waiting = !accept && !!m.hidden && m.action !== "upscale";
+    const keep = waiting ? options.keep?.(m) : undefined;
     const recreateDefault = menus.recreate.defaultRun(m);
     return divide([
       {
@@ -203,11 +207,16 @@ export function useItemActions(options: Options = {}) {
       ...(!accept
         ? [
             // Assigned rather than spread, which would build the rows before the menu opens.
-            Object.assign(collections({ ids: [m.id] }), {
-              id: "collection",
-              group: "discover" as const,
-            }),
-            ...toProject(galleryToAdd([m])).map((row) => ({
+            ...(waiting && !keep
+              ? []
+              : [
+                  Object.assign(collections({ ids: [m.id] }, undefined, keep), {
+                    id: "collection",
+                    group: "discover" as const,
+                    ...(keep && { description: ABOUT.acceptsToo }),
+                  }),
+                ]),
+            ...(waiting ? [] : toProject(galleryToAdd([m]))).map((row) => ({
               ...row,
               id: "project",
               group: "discover" as const,
@@ -252,7 +261,7 @@ export function useItemActions(options: Options = {}) {
           ]
         : []),
       ...copies
-        .filter((c) => !accept || c.id !== "copy-link")
+        .filter((c) => !(accept || waiting) || c.id !== "copy-link")
         .map((c) => ({ ...c, group: "share" as const })),
       ...(m.kind === "video"
         ? [
@@ -278,7 +287,7 @@ export function useItemActions(options: Options = {}) {
         ? []
         : shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const }))),
       // Revoke Links undoes Copy Link, so it stays in its section.
-      ...(!accept && revoke ? [{ ...revoke, group: "share" as const }] : []),
+      ...(!accept && !waiting && revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
         group: "record",

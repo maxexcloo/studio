@@ -55,6 +55,14 @@ export const [acceptable, setAcceptable] = createSignal<
   { ids: number[]; accept: (id: number) => unknown } | undefined
 >(undefined, { ownedWrite: true });
 
+/**
+ * How to accept the waiting card Dream's deck holds an item in, which collecting the item does; none
+ * for an item no card holds. Dream sets it while its deck is mounted.
+ */
+export const [keeping, setKeeping] = createSignal<
+  ((id: number) => (() => Promise<boolean>) | undefined) | undefined
+>(undefined, { ownedWrite: true });
+
 /** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
 export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" | "height">>();
 
