@@ -50,9 +50,18 @@ struct ShortcutsView: View {
     .navigationTitle(SettingsPage.shortcuts.title)
   }
 
+  /// What the Mac's lists do with the row the arrow keys are on.
+  private static func rows(_ row: String, opens: String = "Open") -> [Shortcut] {
+    #if os(macOS)
+      [Shortcut(keys: "⌫", title: "Delete the Marked \(row)"), Shortcut(keys: "↩", title: "\(opens) the Marked \(row)")]
+    #else
+      []
+    #endif
+  }
+
   private static let scopes: [Scope] = {
     var scopes = [
-      Scope(title: "Characters", shortcuts: [Shortcut(keys: "⌥⌘N", title: "New Character")]),
+      Scope(title: "Characters", shortcuts: [Shortcut(keys: "⌥⌘N", title: "New Character")] + rows("Character", opens: "Edit")),
       Scope(
         title: "Chat", plugin: "chat",
         shortcuts: [
@@ -67,7 +76,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "↩", title: "Send"),
           Shortcut(keys: "⌥↩", title: "Steer the Reply"),
           Shortcut(keys: "⎋", title: "Stop the Reply, From an Empty Message Box"),
-        ]),
+        ] + rows("Chat")),
       Scope(
         title: "Compare", plugin: "compare",
         shortcuts: [
@@ -122,7 +131,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "⌘↓", title: "Go to the Newest Step"),
           Shortcut(keys: "⌥⌘N", title: "New Session"),
           Shortcut(keys: "↩", title: "Run"),
-        ]),
+        ] + rows("Session")),
       Scope(
         title: "Storyboards", plugin: "storyboard",
         shortcuts: [Shortcut(keys: "⌥⌘N", title: "New Storyboard, or a New Shot in One")]),
@@ -156,7 +165,7 @@ struct ShortcutsView: View {
           Shortcut(keys: "→", title: "Next"),
           Shortcut(keys: "K or Space", title: "Play or Pause"),
           Shortcut(keys: "←", title: "Previous"),
-          Shortcut(keys: "P", title: "Recreate in Create"),
+          Shortcut(keys: "P", title: "Recreate in Composer"),
           Shortcut(keys: "R", title: "Run Again"),
           Shortcut(keys: "U", title: "Show the Original or the Upscale, or Upscale"),
           Shortcut(keys: "T", title: "Thumbnails"),

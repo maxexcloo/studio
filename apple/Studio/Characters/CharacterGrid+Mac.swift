@@ -9,6 +9,7 @@
     let chosen: Int?
     let tint: Color
     let tap: (StoreCharacter) -> Void
+    let delete: (StoreCharacter) -> Void
     @ViewBuilder let menu: (StoreCharacter) -> Actions
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -38,6 +39,10 @@
         view.register(CardItem.self, forItemWithIdentifier: CardItem.id)
         view.tapped = { [weak self] in self?.character($0).map { self?.grid.tap($0) } }
         view.moved = { [weak self] in self?.move($0) }
+        view.removed = { [weak self] in
+          guard let self, let chosen = shown.first(where: { $0.id == self.grid.chosen }) else { return }
+          grid.delete(chosen)
+        }
         view.asked = { [weak self] path in
           guard let self, let character = character(path) else { return nil }
           return NSHostingMenu(rootView: grid.menu(character).environment(grid.session))
@@ -112,6 +117,7 @@
   private final class CardsView: NSCollectionView {
     var tapped: (IndexPath) -> Void = { _ in }
     var moved: (Int) -> Void = { _ in }
+    var removed: () -> Void = {}
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
 
     override var acceptsFirstResponder: Bool { true }
@@ -121,7 +127,7 @@
       if let window, window.firstResponder === window { window.makeFirstResponder(self) }
     }
 
-    /// Arrows choose another card, and Return edits the one chosen.
+    /// Arrows choose another card, and Return edits the one chosen or Delete asks to delete it.
     override func keyDown(with event: NSEvent) {
       let row = (collectionViewLayout as? CardsLayout)?.columns ?? 1
       guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
@@ -131,6 +137,7 @@
       case .upArrow: moved(-row)
       case .downArrow: moved(row)
       case .carriageReturn, .enter: moved(0)
+      case .delete, .backspace, .deleteForward: removed()
       default: super.keyDown(with: event)
       }
     }

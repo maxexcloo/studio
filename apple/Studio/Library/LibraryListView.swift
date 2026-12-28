@@ -27,7 +27,7 @@ struct LibraryListView: View {
     .searchable(text: $filter.search, placement: .alwaysShown, prompt: "Search \(title)")
     .findable()
     .toolbar { toolbar }
-    .sheet(isPresented: $filtering) {
+    .choices(isPresented: $filtering) {
       LibraryFilterView(filter: $filter, choices: list.choices)
     }
     .task { await library.start() }

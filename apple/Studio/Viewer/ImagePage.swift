@@ -36,7 +36,7 @@ struct ImagePage: View {
       .onChange(of: showing) { if !showing { zoomed = nil } }
       .overlay(alignment: .bottom) {
         if failure == item.id {
-          Label("Can't load the full picture", systemImage: "wifi.exclamationmark")
+          Label("Couldn't load the image", systemImage: "wifi.exclamationmark")
             .font(.footnote)
             .padding(8)
             .background(.regularMaterial, in: .capsule)

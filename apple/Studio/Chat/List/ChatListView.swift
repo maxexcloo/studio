@@ -11,13 +11,15 @@ struct ChatListView: View {
 
   @State private var search = ""
   @State private var selection: Set<String>?
+  /// The chat last pressed, or that the Mac's arrow keys are on.
+  @State private var marked: String?
   @State private var deleting: [ChatConversation]?
   @State private var settings = false
   @FocusState private var searching: Bool
 
   var body: some View {
     let list = store.list
-    List {
+    List(selection: $marked.marking(unless: selection != nil)) {
       ForEach(list.groups) { group in
         Section {
           ForEach(group.chats) { row($0) }
@@ -31,6 +33,11 @@ struct ChatListView: View {
     #else
       .listStyle(.sidebar)
     #endif
+    .rowKeys(on: selection == nil ? marked : nil) { id in
+      if let chat = list.chats.first(where: { $0.id == id }) { press(chat) }
+    } delete: { id in
+      if let chat = list.chats.first(where: { $0.id == id }), chat.status != "running" { deleting = [chat] }
+    }
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
     .navigationTitle(selection.map { $0.isEmpty ? "Select Chats" : "\($0.count) Selected" } ?? "Chat")
@@ -71,6 +78,9 @@ struct ChatListView: View {
   }
 
   private func press(_ chat: ChatConversation) {
+    let last = marked
+    marked = chat.id
+    if let clicked = Set.clicked(chat.id, in: store.list.groups.flatMap { $0.chats.map(\.id) }, from: last, having: selection) { return selection = clicked }
     if selection != nil {
       if selection!.remove(chat.id) == nil { selection!.insert(chat.id) }
       return
@@ -177,6 +187,7 @@ private struct ReadMarks: View {
 private struct ChatListItem: View, Equatable {
   @Environment(ChatStore.self) private var store
   @Environment(\.chatsBeside) private var beside
+  @Environment(\.colorSchemeContrast) private var contrast
   let entry: ChatList.Entry
   let selected: Bool?
   let press: () -> Void
@@ -189,7 +200,7 @@ private struct ChatListItem: View, Equatable {
     let chat = entry.chat
     Button(action: press) { ChatListRow(chat: chat, unread: entry.unread, selected: selected) }
       .buttonStyle(.plain)
-      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(0.15)) : nil)
+      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(contrast == .increased ? 0.35 : 0.15)) : nil)
       .onAppear { store.list.reached(chat.id) }
       .contextMenu {
         if selected == nil {
@@ -211,6 +222,7 @@ private struct ChatListItem: View, Equatable {
 
 /// A chat's newest picture, title, last line or the line a search matched, and when it changed.
 private struct ChatListRow: View {
+  @Environment(\.dynamicTypeSize) private var type
   let chat: ChatConversation
   let unread: Bool
   let selected: Bool?
@@ -227,15 +239,15 @@ private struct ChatListRow: View {
       .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10)).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(chat.title).fontWeight(unread ? .semibold : .medium).lineLimit(1)
+          Text(chat.title).fontWeight(unread ? .semibold : .medium).lineLimit(type.isAccessibilitySize ? 3 : 1)
           if unread { Circle().fill(.tint).frame(width: 8, height: 8).accessibilityLabel("Unread") }
           Spacer(minLength: 0)
           Text(when).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
         }
         if chat.status == "running" {
-          Text(chat.waiting?.isEmpty == false ? chat.waiting! : "Replying…").font(.subheadline).lineLimit(1)
+          Text(chat.waiting?.isEmpty == false ? chat.waiting! : "Replying…").font(.subheadline).lineLimit(type.isAccessibilitySize ? 2 : 1)
         } else {
-          Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 2 : 1)
         }
       }
       if let selected {

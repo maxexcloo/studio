@@ -3,6 +3,7 @@ import SwiftUI
 
 /// One job in the queue: its picture so far, what it is and where it is up to, with its main action beside it.
 struct JobRow: View {
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(Session.self) private var session
   let entry: QueuedJob
   let section: QueueSection
@@ -17,7 +18,7 @@ struct JobRow: View {
       HStack(spacing: 12) {
         JobPicture(entry: entry).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 3) {
-          Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(1)
+          Text(run?.title(of: entry, model: model) ?? entry.title).font(.subheadline).lineLimit(type.isAccessibilitySize ? 3 : 1)
           if entry.starts != nil || (entry.failed && job.retryAt != nil) {
             TimelineView(.periodic(from: .now, by: 1)) { caption($0.date) }
           } else {
@@ -159,6 +160,7 @@ struct JobPicture: View {
 
 /// How far a running job is, how long it has run and what is left.
 struct JobProgress: View {
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(Session.self) private var session
   let entry: QueuedJob
 
@@ -166,7 +168,7 @@ struct JobProgress: View {
     VStack(alignment: .leading, spacing: 3) {
       ProgressView(value: Double(min(100, max(0, entry.progress))), total: 100)
       TimelineView(.periodic(from: .now, by: 1)) { time in
-        Text(state(at: time.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+        Text(state(at: time.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(type.isAccessibilitySize ? 3 : 1)
       }
     }
   }

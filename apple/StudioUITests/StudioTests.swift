@@ -177,7 +177,7 @@ final class StudioTests: XCTestCase {
       let button = app.buttons[action].firstMatch
       XCTAssert(button.waitForExistence(timeout: 5))
       button.tap()
-      XCTAssert(app.buttons["Open in Create"].firstMatch.waitForExistence(timeout: 10), action)
+      XCTAssert(app.buttons["Open in Composer"].firstMatch.waitForExistence(timeout: 10), action)
       pause(3)
       keep("change-" + action.lowercased())
     }
@@ -212,7 +212,7 @@ final class StudioTests: XCTestCase {
     app.swipeUp()
     pause()
     keep("change-animate-more")
-    app.buttons["Open in Create"].firstMatch.tap()
+    app.buttons["Open in Composer"].firstMatch.tap()
     XCTAssert(app.navigationBars.buttons["Clear"].waitForExistence(timeout: 10))
     pause()
     keep("from-animate")
@@ -855,7 +855,7 @@ final class StudioTests: XCTestCase {
     XCTAssert(words.waitForExistence(timeout: 10))
     words.tap()
     words.typeText("make it snow")
-    app.buttons["Open in Create"].firstMatch.tap()
+    app.buttons["Open in Composer"].firstMatch.tap()
     pause(3)
     app.buttons["Recent"].firstMatch.tap()
     XCTAssert(app.staticTexts["Earlier Drafts"].waitForExistence(timeout: 5))

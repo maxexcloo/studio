@@ -9,6 +9,8 @@ struct Shell: View {
   @Environment(\.scenePhase) private var phase
   /// Each window goes its own way.
   @State private var router = Router()
+  /// Where the window was, which it opens at again.
+  @SceneStorage("place") private var last = Place.gallery
   #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var narrow: Bool { sizeClass == .compact }
@@ -45,6 +47,12 @@ struct Shell: View {
     .onChange(of: session.me != nil && !session.has(router.place), initial: true) { _, gone in
       if gone { router.place = .gallery }
     }
+    .onAppear {
+      // A link that opened the app comes first.
+      guard router.place == .gallery, router[.gallery].isEmpty, session.has(last), !narrow || session.places.contains(last) else { return }
+      router.place = last
+    }
+    .onChange(of: router.place) { last = router.place }
     .onChange(of: narrow, initial: true) {
       router.sidebar = !narrow
       // A window made narrow has no sidebar, so what was open there carries on in Gallery.
@@ -310,6 +318,7 @@ private struct OpensSheets: ViewModifier {
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var calm
   @Environment(\.accessibilityVoiceOverEnabled) private var spoken
   @Environment(Router.self) private var router
 
@@ -342,7 +351,7 @@ struct NoticeBanner: View {
             .accessibilityHint("Opens Activity")
           }
         }
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(calm ? .opacity : .move(edge: .top).combined(with: .opacity))
         .task(id: session.noticed) {
           AccessibilityNotification.Announcement(session.undo == nil ? notice : "\(notice). Undo is at the top of the screen.").post()
           // Undo stays up long enough for VoiceOver to reach.
@@ -452,6 +461,18 @@ extension View {
       presentationBackground(Color(.systemGroupedBackground))
     #else
       self
+    #endif
+  }
+
+  /// Choices about the screen behind them: a popover under the toolbar on the Mac and iPad, and a sheet on iPhone.
+  /// It hangs from the screen's corner, as the button that opens it can be in the menu of what didn't fit.
+  func choices<Choices: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Choices) -> some View {
+    #if os(iOS)
+      popover(isPresented: isPresented, attachmentAnchor: .point(.topTrailing)) {
+        content().frame(idealWidth: 400, idealHeight: 560).readableSheet()
+      }
+    #else
+      popover(isPresented: isPresented, attachmentAnchor: .point(.topTrailing), arrowEdge: .bottom, content: content)
     #endif
   }
 

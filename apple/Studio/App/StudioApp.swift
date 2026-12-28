@@ -19,6 +19,9 @@ struct StudioApp: App {
   var body: some Scene {
     WindowGroup(id: "main") {
       RootView()
+        #if os(macOS)
+          .frame(minWidth: 760, minHeight: 480)
+        #endif
         .environment(app)
         .task {
           delegate.app = app
@@ -32,6 +35,7 @@ struct StudioApp: App {
     .commands { StudioCommands(app: app) }
     #if os(macOS)
       .commands {
+        SidebarCommands()
         ActionCommands()
         DreamCommands(app: app)
       }
@@ -42,6 +46,9 @@ struct StudioApp: App {
       SignedIn(app: app) { session in
         if let opened, opened.account == session.account.session.description {
           ItemWindow(route: ItemRoute(id: opened.item))
+            #if os(macOS)
+              .frame(minWidth: 480, minHeight: 360)
+            #endif
         } else {
           ContentUnavailableView("Opened From Another Account", systemImage: "person.crop.circle")
         }

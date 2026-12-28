@@ -44,6 +44,7 @@ extension View {
 
 private struct Selecting: ViewModifier {
   @Environment(Session.self) private var session
+  @Environment(\.accessibilityReduceMotion) private var calm
   let list: FindList
   @Binding var selection: Set<Find.ID>?
 
@@ -51,7 +52,8 @@ private struct Selecting: ViewModifier {
     content
       .overlay(alignment: .bottom) {
         if selection != nil {
-          ActionBar { FindSelectionActions(list: list, selection: $selection) }.padding(12).transition(.move(edge: .bottom).combined(with: .opacity))
+          ActionBar { FindSelectionActions(list: list, selection: $selection) }.padding(12)
+            .transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
       }
       .animation(.snappy, value: selection == nil)

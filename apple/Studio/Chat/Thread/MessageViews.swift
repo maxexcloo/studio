@@ -329,6 +329,7 @@ private struct AtMost: Layout {
 
 /// Who wrote a finished reply, and what can be done with it.
 private struct ReplyFooter: View {
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(ChatStore.self) private var store
@@ -339,7 +340,7 @@ private struct ReplyFooter: View {
   var body: some View {
     FlowLayout(spacing: 0) {
       if let name = reply.message.stats.flatMap({ store.model($0.model)?.name ?? session.catalogue.model($0.model)?.name }) {
-        Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
+        Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: type.isAccessibilitySize ? 300 : 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
       }
       CopyButton { thread?.words(ofTurn: reply.message.turn) ?? "" }
       if let versions = reply.versions { VersionSteps(versions: versions) }

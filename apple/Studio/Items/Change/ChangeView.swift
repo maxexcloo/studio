@@ -59,7 +59,7 @@ private struct ChangeForm: View {
       if changing.alone {
         elsewhere
       } else if changing.mode == .edit, changing.kind == "image", changing.items.count <= 8 {
-        Section { row("Edit Together in Create", "square.stack") { open(together) } }
+        Section { row("Edit Together in Composer", "square.stack") { open(together) } }
       }
     }
     .formStyle(.grouped)
@@ -68,7 +68,7 @@ private struct ChangeForm: View {
       if changing.changes {
         HStack(spacing: 12) {
           if changing.alone {
-            Button { open(start) } label: { Text("Open in Create").frame(maxWidth: .infinity) }.buttonStyle(.glass)
+            Button { open(start) } label: { Text("Open in Composer").frame(maxWidth: .infinity) }.buttonStyle(.glass)
           }
           Button { run(.words(words)) } label: {
             Text(changing.mode.title(for: changing.kind)).frame(maxWidth: .infinity)
@@ -224,8 +224,8 @@ private struct ChangeForm: View {
             router.open(.trail(Trail.fresh(from: item.id)))
           }
         }
-        row("Use as a Reference in Create", "photo.badge.plus") { open(.reference(item.id)) }
-        if !changing.changes { row("Open in Create", "sparkles") { open(start) } }
+        row("Reference in Composer", "photo.badge.plus") { open(.reference(item.id)) }
+        if !changing.changes { row("Open in Composer", "sparkles") { open(start) } }
       }
     } else if changing.mode == .recreate {
       Section {
@@ -235,8 +235,8 @@ private struct ChangeForm: View {
           }
         }
         if !item.model.isEmpty { SaveRecipeButton(item: item) }
-        if !item.settings.loras.isEmpty { row("Use Its LoRAs in Create", "square.stack.3d.up") { open(.loras(item.id)) } }
-        if !changing.changes, item.kind != "audio" || !item.prompt.isEmpty { row("Open in Create", "sparkles") { open(start) } }
+        if !item.settings.loras.isEmpty { row("Use LoRAs in Composer", "square.stack.3d.up") { open(.loras(item.id)) } }
+        if !changing.changes, item.kind != "audio" || !item.prompt.isEmpty { row("Open in Composer", "sparkles") { open(start) } }
       }
     }
   }
@@ -454,7 +454,7 @@ private struct RunSection: View {
     HStack {
       Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading)
       Button("Prompt Only") { write(kind, referring: false) }.buttonStyle(.borderless)
-      Button("With Its Picture") { write(kind, referring: true) }.buttonStyle(.borderless)
+      Button("Prompt & Image") { write(kind, referring: true) }.buttonStyle(.borderless)
     }
     .disabled(changing.proposing)
   }
@@ -530,7 +530,7 @@ private struct ClipSection: View {
   private static let edits = [
     ("Back & Forth", "loop", "arrow.left.arrow.right", "Loops forwards, then back"),
     ("Reverse", "reverse", "backward", "Plays it backwards"),
-    ("Slow Motion", "slow", "tortoise", "Half speed, with frames added"),
+    ("Slow Motion", "slow", "tortoise", "Half speed, frames added"),
     ("Smooth Motion", "smooth", "water.waves", "Doubles the frame rate"),
   ]
 
@@ -667,7 +667,7 @@ private struct ProposalView: View {
       }
     }
     .formStyle(.grouped)
-    .overlay { if changing.proposing { ProgressView("Writing the prompt…") } }
+    .overlay { if changing.proposing { ProgressView("Writing a prompt…") } }
     .navigationTitle(changing.proposals.count > 1 ? "Review Prompts (\(changing.proposals.count))" : "Review Prompt")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {

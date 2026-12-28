@@ -71,7 +71,7 @@ struct Moodboard: View {
             Text("Similar").frame(maxWidth: .infinity)
           }
           .buttonStyle(.glass)
-          Button { compose() } label: { Text("Open in Create").frame(maxWidth: .infinity) }
+          Button { compose() } label: { Text("Open in Composer").frame(maxWidth: .infinity) }
             .prominent()
             .disabled(found == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
