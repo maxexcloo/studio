@@ -1,6 +1,7 @@
 package prompts
 
 import (
+	"cmp"
 	_ "embed"
 	"maps"
 	"math/rand/v2"
@@ -9,9 +10,10 @@ import (
 	"strings"
 )
 
-// scenesText is the pool of places and activities: a heading for each group, its places on the
-// next line, then its activities, each list parted by semicolons. The first group's activities suit
-// any place. Every entry suits adults alone.
+// scenesText is the pool of places and activities: a heading for each group, with the plain words
+// that name its kind of place where its activities suit any such place, its places on the next line,
+// then its activities, each list parted by semicolons. The first group's activities suit any place.
+// Every entry suits adults alone.
 //
 //go:embed scenes.txt
 var scenesText string
@@ -27,7 +29,9 @@ type sceneGroup struct{ places, activities []string }
 
 var (
 	// anywhere are the activities that suit any place.
-	anywhere    []string
+	anywhere []string
+	// placeKinds are the groups by the words that name their kind of place.
+	placeKinds  = map[string]sceneGroup{}
 	sceneGroups = readScenes()
 	placeWords  = readPlaceWords()
 	sceneWords  = readSceneWords()
@@ -46,7 +50,13 @@ func readScenes() []sceneGroup {
 			anywhere = activities
 			continue
 		}
-		groups = append(groups, sceneGroup{list(lines[1]), activities})
+		group := sceneGroup{list(lines[1]), activities}
+		groups = append(groups, group)
+		if _, words, named := strings.Cut(lines[0], ": "); named {
+			for _, word := range strings.Split(words, ", ") {
+				placeKinds[word], placeKinds[word+"s"], placeKinds[word+"es"] = group, group, group
+			}
+		}
 	}
 	return groups
 }
@@ -99,11 +109,19 @@ var notPlaces = map[string]bool{"center": true, "flat": true, "spring": true, "w
 // NamesPlace reports whether a description sets what it describes somewhere of the pool's kinds: a
 // place word within a few words of an "in" or the like, before any punctuation.
 func NamesPlace(text string) bool {
+	_, named := placeNamed(text)
+	return named
+}
+
+// placeNamed is the group of the place a description names, empty where its word doesn't say which
+// kind of place it is, and whether it names one (NamesPlace).
+func placeNamed(text string) (group sceneGroup, named bool) {
 	left := 0
 	for _, word := range strings.Fields(strings.ToLower(text)) {
 		bare := strings.Trim(word, ".,;:!?()\"'")
-		if left > 0 && placeWords[bare] && !notPlaces[bare] {
-			return true
+		kind, known := placeKinds[bare]
+		if left > 0 && (known || placeWords[bare] && !notPlaces[bare]) {
+			return kind, true
 		}
 		switch {
 		case slices.Contains([]string{"in", "inside", "at", "on", "aboard", "around", "through", "along", "across"}, bare):
@@ -114,8 +132,20 @@ func NamesPlace(text string) bool {
 			left--
 		}
 	}
-	return false
+	return sceneGroup{}, false
 }
+
+// anyone matches the plain words for people, which leave open where they are and what they do. Words
+// that say more, such as "chef", ask for a place of their own, and ones that may name a child are left
+// out, as the pool is for adults.
+var anyone = regexp.MustCompile(`(?i)\b(?:adults?|blondes?|brunettes?|couples?|friends?|gentlem[ae]n|guys?|lad(?:y|ies)|m[ae]n|models?|people|persons?|portraits?|redheads?|selfies?|some(?:body|one)|strangers?|wom[ae]n)\b`)
+
+// coupleOf is a number rather than two people.
+var coupleOf = regexp.MustCompile(`(?i)\bcouple of\b`)
+
+// NamesAnyone reports whether a request is for people in general, whom the pool's places and activities
+// suit, rather than an animal, a thing, an event or a trade.
+func NamesAnyone(text string) bool { return anyone.MatchString(coupleOf.ReplaceAllString(text, "")) }
 
 // atActivity matches a kind of activity named by "at" rather than by a verb.
 var atActivity = regexp.MustCompile(`(?i)\bat (?:play|prayer|rest|war|work)\b`)
@@ -145,6 +175,12 @@ func NamesActivity(text string) bool {
 // leads, then a place and an activity in it that none of recent shows, a different one each while
 // any are left. It leaves out what avoid names.
 func Scenes(rng *rand.Rand, n int, recent []string, avoid func(string) bool) []Scene {
+	return scenesOf(rng, sceneGroups, n, recent, avoid)
+}
+
+// scenesOf draws Scenes from some groups, whose activities mix with those that suit any place. A
+// group without places gives a scene without one.
+func scenesOf(rng *rand.Rand, groups []sceneGroup, n int, recent []string, avoid func(string) bool) []Scene {
 	seen := make([]map[string]bool, len(recent))
 	for i, prompt := range recent {
 		seen[i] = contentWords(prompt)
@@ -175,18 +211,18 @@ func Scenes(rng *rand.Rand, n int, recent []string, avoid func(string) bool) []S
 	var order []int
 	next := func() sceneGroup {
 		if len(order) == 0 {
-			order = rng.Perm(len(sceneGroups))
+			order = rng.Perm(len(groups))
 		}
-		g := sceneGroups[order[0]]
+		g := groups[order[0]]
 		order = order[1:]
 		return g
 	}
 	out := make([]Scene, n)
 	for i := range out {
 		var group sceneGroup
-		for try := 0; out[i].Place == "" && try < 2*len(sceneGroups); try++ {
+		for try := 0; out[i].Place == "" && try < 2*len(groups); try++ {
 			group = next()
-			out[i].Place = pick(group.places, try >= len(sceneGroups))
+			out[i].Place = pick(group.places, try >= len(groups))
 		}
 		used[out[i].Place] = true
 		// Half the activities belong to the place and half would suit any.
@@ -219,9 +255,13 @@ const (
 	offeredLights  = 2
 )
 
+// Hint is how a writer takes a drawn place, activity or light.
+const Hint = `A drawn place, activity or light is only a hint: use it only where what is asked for would really happen there and so, in life or in the world the request imagines, and otherwise name one where it would. Choose an unusual setting only where the person asks for one.`
+
 // An Open is what is drawn for one picture of a request that leaves its scene open.
 type Open struct {
-	// Suggested are the places, activities and lights to choose from, without any the request names.
+	// Suggested are the places, activities and lights to choose from, without any the request names
+	// or that nothing says would suit it.
 	Suggested string
 	// Look is its lights and a value of each axis, for a writer given what the picture shows, and
 	// Choices the whole line for one that isn't.
@@ -230,15 +270,23 @@ type Open struct {
 
 // OpenCues are the choices for each of n pictures of request, each for a writer of its own:
 // places, activities and lights to choose from, no two pictures offered the same while any are left,
-// and a value of each axis. draw gives the scenes they come from. A place or activity the request
-// names itself is never drawn, as a writer shown another uses it however it is told not to.
-func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, error), axes ...Axis) ([]Open, error) {
-	scenes, err := draw(n * offeredChoices)
-	if err != nil {
-		return nil, err
+// and a value of each axis. Places and activities are drawn as Scenes draws them, and only where they
+// suit the request, as a writer shown any other uses it however it is told not to: all of them for
+// people (as the request says, or people does) it says nothing more of, the activities of a place it
+// names for people there, and otherwise none, so the writer names what suits it.
+func OpenCues(rng *rand.Rand, request string, people bool, n int, recent []string, avoid func(string) bool, axes ...Axis) []Open {
+	group, placed := placeNamed(request)
+	active := NamesActivity(request)
+	var scenes []Scene
+	switch {
+	case active || !people && !NamesAnyone(request):
+		scenes = make([]Scene, n*offeredChoices)
+	case placed:
+		scenes = scenesOf(rng, []sceneGroup{{activities: group.activities}}, n*offeredChoices, recent, avoid)
+	default:
+		scenes = Scenes(rng, n*offeredChoices, recent, avoid)
 	}
 	lights, rest := Cues(rng, n*offeredLights, Lighting), Cues(rng, n, axes...)
-	placed, active := NamesPlace(request), NamesActivity(request)
 	either := func(name string, values []string) string {
 		if values = slices.DeleteFunc(values, func(v string) bool { return v == "" }); len(values) == 0 {
 			return ""
@@ -247,6 +295,11 @@ func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, 
 	}
 	join := func(parts ...string) string {
 		return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "; ")
+	}
+	// What the writer names itself where nothing is offered.
+	ownPlace, ownActivity := "place: a particular one where what is asked for really happens", "activity: one particular moment of what is asked for"
+	if placed {
+		ownPlace = "place: one particular spot in the place asked for"
 	}
 	out := make([]Open, n)
 	for i := range out {
@@ -258,14 +311,8 @@ func OpenCues(rng *rand.Rand, request string, n int, draw func(n int) ([]Scene, 
 			light = append(light, strings.TrimPrefix(cue, Lighting.Name+": "))
 		}
 		place, activity, lit := either("place", places), either("activity", activities), either(Lighting.Name, light)
-		ownPlace, ownActivity := place, activity
-		if placed {
-			place, ownPlace = "", "place: one particular spot in the place asked for"
-		}
-		if active {
-			activity, ownActivity = "", "activity: one particular moment of the activity asked for"
-		}
-		out[i] = Open{Suggested: join(place, activity, lit), Look: join(lit, rest[i]), Choices: join(ownPlace, ownActivity, lit, rest[i])}
+		out[i] = Open{Suggested: join(place, activity, lit), Look: join(lit, rest[i]),
+			Choices: join(cmp.Or(place, ownPlace), cmp.Or(activity, ownActivity), lit, rest[i])}
 	}
-	return out, nil
+	return out
 }

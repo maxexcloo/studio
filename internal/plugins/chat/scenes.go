@@ -31,12 +31,12 @@ var errScenes = errors.New("Studio could not write these scenes; write each prom
 // sceneInstruction is the same for every picture of a call, so providers cache it. What is one
 // picture's own goes last in the user message (sceneBrief.ask), as writers answering without
 // reasoning follow that message and pass over an idea set among instructions.
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that: the same subject, action, place and things, named in its first sentence. Make anything general particular: name the job, sport, dish or breed. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
-	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that: the same subject, action, place and things, named in its first sentence. Make anything general particular: name the job, sport, dish or breed. A number of pictures asked for is the whole series', never what one shows. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
+	prompts.Hint, prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // planInstruction asks for every picture's idea at once, as writers that each see one picture all
 // settle on the same first idea, and the same person.
-const planInstruction = `Name one idea for each of %d pictures or clips made from what the person asks for (the user message). Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed.
+const planInstruction = `Name one idea for each of %d pictures or clips made from what the person asks for (the user message). Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed. Set each where that really happens.
 Whatever the request leaves open differs in every idea: no two share a job, sport, dish, breed, action, kind of place or thing in hand. Whatever it asks to be the same stays the same.
 Where it leaves people open, each is a different adult: spread them over men and women, every decade from the twenties to the eighties, and builds, skin tones, hair and clothes, with no feature or garment given twice.`
 
@@ -139,7 +139,7 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 		suggested[i] = open.Suggested
 	}
 	instruction := prompts.Lines(fmt.Sprintf(planInstruction, n), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, lately,
-		"Suggestions drawn for each idea, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
+		prompts.Hint, "Suggestions drawn for each idea, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), n))
 	reply, err := writeAs(ctx, s, a, model, written(a, instruction, brief.request),
 		func(*struct{ Ideas []string }) string { return "" })
@@ -316,9 +316,29 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 	if c.Variety == "low" {
 		return brief, nil
 	}
-	rng := seeded()
-	brief.open, err = prompts.OpenCues(rng, args.Prompt, scenes, func(n int) ([]prompts.Scene, error) { return s.scenes(ctx, a.ID, rng, n) }, varietyAxes(c.Variety)...)
-	return brief, err
+	recent, avoid, err := s.keptApart(ctx, a.ID)
+	if err != nil {
+		return brief, err
+	}
+	brief.open = prompts.OpenCues(seeded(), args.Prompt, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
+	return brief, nil
+}
+
+// sharing gives a generate call for scenes that came without a prompt the person's own latest words
+// as what every scene shares, as some models leave it empty.
+func sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessage {
+	var args map[string]json.RawMessage
+	if scenes < 1 || strings.TrimSpace(latest) == "" || json.Unmarshal(arguments, &args) != nil ||
+		strings.TrimSpace(strings.Join(generatePrompts(string(arguments)), "")) != "" {
+		return arguments
+	}
+	args["prompt"], _ = json.Marshal(latest)
+	delete(args, "prompts")
+	out, err := json.Marshal(args)
+	if err != nil {
+		return arguments
+	}
+	return out
 }
 
 // withPrompts are a generate call's arguments queueing these prompts.

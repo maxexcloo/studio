@@ -188,13 +188,13 @@ func (s Steering) Avoided() []string {
 	return slices.Concat(s.Phrases(), s.Dislikes.IDs("words"), s.Dislikes.IDs("tags"))
 }
 
-// Scenes draws a place and activity for each of n pictures, apart from recent's prompts and
-// whatever their taste avoids. Likes have no say, so places don't narrow to the ones they liked.
-func (s Steering) Scenes(rng *rand.Rand, n int, recent []string) []prompts.Scene {
+// Avoids reports whether a drawn choice names what Avoided leaves out. Likes have no say, so places
+// don't narrow to the ones they liked.
+func (s Steering) Avoids() func(value string) bool {
 	avoided := s.Avoided()
-	return prompts.Scenes(rng, n, recent, func(value string) bool {
+	return func(value string) bool {
 		return slices.ContainsFunc(avoided, func(phrase string) bool { return Mentions(value, phrase) })
-	})
+	}
 }
 
 // Lines labels the steering for a text model, Always and Never last.

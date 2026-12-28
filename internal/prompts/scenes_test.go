@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestScenesKeepMoving(t *testing.T) {
 			t.Errorf("NamesScene(%q) = %v", word, !scene)
 		}
 	}
-	for text, place := range map[string]bool{"Portraits in a remote lighthouse": true, "People resting on quiet beaches.": true, "A woman in a red dress at the beach": true,
+	for text, place := range map[string]bool{"Portraits in a remote lighthouse": true, "People resting on quiet beaches.": true, "A woman in a red dress at the beach": true, "A fox in the desert": true,
 		"Dancers in red, shot in soft window light": false, "Portraits in spring colors": false, "Working harbors": false} {
 		if NamesPlace(text) != place {
 			t.Errorf("NamesPlace(%q) = %v", text, !place)
@@ -56,44 +57,82 @@ func TestNamesActivity(t *testing.T) {
 	}
 }
 
-// Each picture has places, activities and lights of its own to choose from, but for what its
-// request names, and one framing.
-func TestOpenCuesDrawOnlyWhatIsOpen(t *testing.T) {
-	const spot, moment = "one particular spot in the place asked for", "one particular moment of the activity asked for"
-	for request, own := range map[string]struct{ place, activity bool }{
-		"Portraits of sailors": {}, "People at work": {activity: true}, "A dog on a beach": {place: true}, "People cooking in a kitchen": {true, true},
+// Plain words for people leave the scene open; animals, events and trades don't.
+func TestNamesAnyone(t *testing.T) {
+	for text, people := range map[string]bool{"A portrait": true, "Six Women in red.": true, "Someone": true, "A couple": true, "A couple of friends": true,
+		"A couple of dogs": false, "Six dogs": false, "A football match": false, "A chef": false, "A mannequin": false} {
+		if NamesAnyone(text) != people {
+			t.Errorf("NamesAnyone(%q) = %v", text, !people)
+		}
+	}
+}
+
+// The words for a kind of place are each one group's, and name a place.
+func TestPlaceKinds(t *testing.T) {
+	words := 0
+	for _, line := range strings.Split(scenesText, "\n") {
+		if _, kinds, named := strings.Cut(line, ": "); named && strings.HasPrefix(line, "# ") {
+			words += 3 * len(strings.Split(kinds, ", "))
+		}
+	}
+	if words == 0 || len(placeKinds) != words {
+		t.Errorf("%d words for kinds of place, want %d", len(placeKinds), words)
+	}
+	for text, activity := range map[string]string{"A woman on a beach": "collecting shells", "Friends in the park": "feeding ducks", "Someone in a rooftop bar": "climbing a ladder"} {
+		if group, named := placeNamed(text); !named || !slices.Contains(group.activities, activity) {
+			t.Errorf("placeNamed(%q) = %v, %v", text, group, named)
+		}
+	}
+	// A shop could be any of several kinds.
+	if group, named := placeNamed("A man in a coffee shop"); !named || len(group.activities) > 0 {
+		t.Errorf("a shop is %v, %v", group, named)
+	}
+}
+
+// Each picture is offered places and activities of its own only where they suit its request, and
+// always lights and one framing.
+func TestOpenCuesDrawOnlyWhatSuits(t *testing.T) {
+	const spot, where, moment = "one particular spot in the place asked for", "a particular one where what is asked for really happens", "one particular moment of what is asked for"
+	beach, _ := placeNamed("on a beach")
+	for request, want := range map[string]struct {
+		people bool
+		// place and activity are what the writer is told where none is offered.
+		place, activity string
+	}{
+		"Portraits of sailors": {}, "A person": {}, "Mia in a red coat": {people: true},
+		"Portraits on a beach": {place: spot}, "A dog on a beach": {place: spot, activity: moment}, "People cooking in a kitchen": {place: spot, activity: moment},
+		"People at work": {place: where, activity: moment}, "Someone cooking": {place: where, activity: moment}, "Friends playing sport": {place: where, activity: moment},
+		"Six dogs": {place: where, activity: moment}, "A football match": {place: where, activity: moment},
 	} {
 		rng := rand.New(rand.NewPCG(1, 2))
-		cues, err := OpenCues(rng, request, 6, func(n int) ([]Scene, error) { return Scenes(rng, n, nil, nil), nil }, Compositions)
-		if err != nil || len(cues) != 6 {
-			t.Fatalf("%q: %q, %v", request, cues, err)
+		cues := OpenCues(rng, request, want.people, 6, nil, nil, Compositions)
+		if len(cues) != 6 {
+			t.Fatalf("%q: %q", request, cues)
 		}
 		seen := map[string]bool{}
 		for _, cue := range cues {
-			line := cue.Choices
-			// What is suggested or drawn never says what the request names itself.
-			if strings.Contains(cue.Suggested, "asked for") || strings.Contains(cue.Suggested, "place: ") == own.place ||
-				strings.Contains(cue.Suggested, "activity: ") == own.activity || !strings.HasPrefix(cue.Look, "lighting: ") || !strings.HasSuffix(line, cue.Look) {
+			// What is suggested or drawn never says what the writer names itself.
+			if strings.Contains(cue.Suggested, "asked for") || strings.Contains(cue.Suggested, "place: ") != (want.place == "") ||
+				strings.Contains(cue.Suggested, "activity: ") != (want.activity == "") || !strings.HasPrefix(cue.Look, "lighting: ") || !strings.HasSuffix(cue.Choices, cue.Look) {
 				t.Errorf("%q: %+v", request, cue)
 			}
-			parts := strings.Split(line, "; ")
+			parts := strings.Split(cue.Choices, "; ")
 			if len(parts) != 4 {
-				t.Fatalf("%q: %q", request, line)
+				t.Fatalf("%q: %q", request, cue.Choices)
 			}
-			for i, want := range []struct {
+			for i, part := range []struct {
 				name, own string
-				named     bool
 				options   int
-			}{{"place", spot, own.place, 3}, {"activity", moment, own.activity, 3}, {"lighting", "", false, 2}, {"composition", "", false, 1}} {
-				value, ok := strings.CutPrefix(parts[i], want.name+": ")
-				if !ok || (value == want.own) != want.named {
-					t.Errorf("%q: %s in %q", request, want.name, line)
+			}{{"place", want.place, 3}, {"activity", want.activity, 3}, {"lighting", "", 2}, {"composition", "", 1}} {
+				value, ok := strings.CutPrefix(parts[i], part.name+": ")
+				if !ok || part.own != "" && value != part.own {
+					t.Errorf("%q: %s in %q", request, part.name, cue.Choices)
 				}
-				if want.named {
+				if part.own != "" {
 					continue
 				}
 				options := strings.Split(value, ", or ")
-				if len(options) != want.options {
+				if len(options) != part.options {
 					t.Errorf("%q: %d options in %q", request, len(options), parts[i])
 				}
 				for _, option := range options {
@@ -101,6 +140,9 @@ func TestOpenCuesDrawOnlyWhatIsOpen(t *testing.T) {
 						t.Errorf("%q: %q offered twice", request, option)
 					}
 					seen[option] = true
+					if part.name == "activity" && want.place != "" && !slices.Contains(beach.activities, option) && !slices.Contains(anywhere, option) {
+						t.Errorf("%q: offered %q, which suits another place", request, option)
+					}
 				}
 			}
 		}
