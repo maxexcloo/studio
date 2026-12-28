@@ -28,7 +28,7 @@ const DRAFT_MINS: Array<{ value: string; label: string; description: string }> =
 
 const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
   { value: "upscale", label: "Upscale Liked", description: "Upscale liked drafts." },
-  { value: "remake", label: "Native Remake", description: "Remake liked drafts at full size." },
+  { value: "remake", label: "Native Remake", description: "Remake drafts at full size." },
 ];
 
 /** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
