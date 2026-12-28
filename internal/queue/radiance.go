@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -482,7 +481,7 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 	if err != nil || length == nil {
 		return seconds, err == nil
 	}
-	return float64(length.madeFrames(int(math.Ceil(seconds*length.FPS-1e-9)))) / length.FPS, true
+	return length.Made(seconds), true
 }
 
 // refusalLimit is how long Studio sends a request again while Radiance refuses it, longer than

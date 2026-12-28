@@ -50,12 +50,14 @@ The **Character Wizard** guides you through creating or updating a character in 
 
 ## Plan a Video
 
-Once an administrator turns on **Storyboard** in Administration › Plugins, **Storyboards**, in the Videos view menu, turn an idea into a finished video one shot at a time. One button always shows what comes next:
+**Storyboards**, in the Videos view menu, turn an idea into a finished video one shot at a time. One button always shows what comes next:
 
 1. **Write:** Chat's text model writes the shots from your brief and saved characters, each with its prompt, camera and length, or add and arrange them yourself.
 2. **Make Stills:** makes a picture of every shot, following its characters' appearance and pictures.
 3. **Review:** shows one still at a time to approve, redo or edit.
 4. **Make Video:** once every still is approved, makes a clip from each and joins them in order.
+
+A video model makes only some lengths, so a shot may run a little longer than you asked: each shot and the total show the length they come out at.
 
 Redoing or editing one shot leaves the others as they are, and moving shots only joins the clips again. A storyboard keeps its place through a reload or a restart, and Chat and MCP can do every step.
 

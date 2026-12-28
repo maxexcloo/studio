@@ -23,7 +23,7 @@ Studio is a fast, self-hosted app for generating, refining and organising images
 - **MCP Server:** drive Studio from Claude Desktop, LibreChat, Open WebUI or any Streamable HTTP MCP client under your account's permissions.
 - **Administration & Library:** single-user, local password or OIDC single sign-on accounts and groups, `studio-agent` model, LoRA and fleet management, Radiance `/history` telemetry, per-card VRAM bars and proxied dashboard (`/admin/radiance/`), GPU use (`Automatic`, `Side by Side`, `Full Speed`), usage, performance, Bifrost cloud metrics, benchmarks, YAML settings export and standalone binary self-updates.
 
-Chat, comparisons, Dream, Taste, notifications and share links are on by default; Civitai, Reddit, cloud models, MCP and storyboards are compiled-in plugins an administrator turns on in Administration › Plugins. See [`docs/features.md`](docs/features.md) for the full tour.
+Chat, comparisons, Dream, storyboards, Taste, notifications and share links are on by default; Civitai, Reddit, cloud models and MCP are compiled-in plugins an administrator turns on in Administration › Plugins. See [`docs/features.md`](docs/features.md) for the full tour.
 
 ## Quick Start
 

@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
-import type { StoryboardShot } from "../../api/types.gen";
+import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
 import { useSaveShot } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
@@ -21,7 +21,7 @@ const formOf = (shot?: StoryboardShot) => ({
 
 /** New Shot and Edit Shot; the prompt is text for generation models, so American English. */
 export function ShotForm(props: {
-  storyboard: number;
+  storyboard: StoryboardStoryboard;
   /** Opens the form on a shot as it was when picked, or on a new one; undefined closes it. */
   editing?: { shot?: StoryboardShot };
   onClose: () => void;
@@ -31,12 +31,21 @@ export function ShotForm(props: {
   const [form, setForm] = createSignal(() => formOf(props.editing?.shot));
   const set = (patch: Partial<ReturnType<typeof formOf>>) => setForm((f) => ({ ...f, ...patch }));
   const shot = () => props.editing?.shot;
+  /** What the length chosen comes out at, where that is another. */
+  const made = () => {
+    const { seconds } = form();
+    const length =
+      shot()?.seconds === seconds ? shot()!.length : props.storyboard.lengths?.[seconds - 1];
+    return length && Math.abs(length - seconds) >= 0.1 ? length.toFixed(1) : undefined;
+  };
   const close = () => {
     save.reset();
     props.onClose();
   };
   const submit = () =>
-    void save.mutate({ id: props.storyboard, shot: shot()?.id, input: form() }).then(close, noop);
+    void save
+      .mutate({ id: props.storyboard.id, shot: shot()?.id, input: form() })
+      .then(close, noop);
   return (
     <Sheet
       open={!!props.editing}
@@ -51,7 +60,7 @@ export function ShotForm(props: {
                 <Button
                   variant="tertiary"
                   tone="danger"
-                  onClick={() => drop(props.storyboard, s().id, close)}
+                  onClick={() => drop(props.storyboard.id, s().id, close)}
                 >
                   Delete
                 </Button>
@@ -84,14 +93,21 @@ export function ShotForm(props: {
           placeholder="Slow push in, medium close-up"
           onChange={(camera) => set({ camera })}
         />
-        <Stepper
-          label="Length"
-          value={form().seconds}
-          min={1}
-          max={60}
-          format={{ style: "unit", unit: "second" }}
-          onChange={(seconds) => set({ seconds: Math.round(seconds) })}
-        />
+        <div class="space-y-1">
+          <Stepper
+            label="Length"
+            value={form().seconds}
+            min={1}
+            max={60}
+            format={{ style: "unit", unit: "second" }}
+            onChange={(seconds) => set({ seconds: Math.round(seconds) })}
+          />
+          <Show when={made()}>
+            {(s) => (
+              <p class="text-sm text-muted">Comes out at {s()} s, as its video model rounds up.</p>
+            )}
+          </Show>
+        </div>
         <CastField value={form().characters} onChange={(characters) => set({ characters })} />
         <Show when={save.error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>
       </div>

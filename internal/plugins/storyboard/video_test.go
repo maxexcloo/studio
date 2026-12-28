@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 // joined waits for a storyboard's video to be made from its shots as they stand.
@@ -114,6 +115,38 @@ func TestAVideoWaitsForEveryApprovalAndPlaysInOrder(t *testing.T) {
 		t.Fatalf("after new words: %+v", b)
 	}
 	apitest.Request(t, f, "POST", path+"/video", `{}`, nil, 409).Body.Close()
+}
+
+// A shot shows the length its video model makes of the one asked for, then its clip's own, and the
+// list and total agree.
+func TestAShotSaysHowLongItComesOut(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir())
+	made := send(t, f, "POST", boards, fmt.Sprintf(`{"title":"Pier","videoModel":%q,"shots":[{"prompt":"A pier","seconds":1},{"prompt":"A gull","seconds":1}]}`, radiancefake.VideoModel), 201)
+	path := fmt.Sprintf("%s/%d", boards, made.ID)
+	says := func(b board, shot, total float64) {
+		t.Helper()
+		list := apitest.ReadJSON[[]struct{ Length float64 }](t, apitest.Request(t, f, "GET", boards, "", nil, 200))
+		if b.Shots[1].Seconds != 1 || b.Shots[1].Length != shot || b.Length != total || list[0].Length != total {
+			t.Fatalf("want %v and %v in all: %+v, listed %+v", shot, total, b, list)
+		}
+	}
+	// 17 frames at 16 a second, then 25 at 23.976. The first makes up to 161 frames, 10 s.
+	says(made, 1.06, 2.13)
+	if len(made.Lengths) != 10 || made.Lengths[0] != 1.06 {
+		t.Fatalf("lengths: %v", made.Lengths)
+	}
+	says(send(t, f, "PATCH", path, fmt.Sprintf(`{"videoModel":%q}`, radiancefake.FramesVideoModel), 200), 1.04, 2.09)
+	// A model Radiance doesn't list leaves the length asked for.
+	says(send(t, f, "PATCH", path, `{"videoModel":"gone"}`, 200), 1, 2)
+
+	send(t, f, "PATCH", path, fmt.Sprintf(`{"videoModel":%q}`, radiancefake.VideoModel), 200)
+	approved(t, f, path)
+	send(t, f, "POST", path+"/video", `{}`, 200)
+	joined(t, f, path)
+	apitest.Exec(t, f, "UPDATE media SET duration=1.5 WHERE id IN (SELECT m.id FROM storyboard_shots t JOIN media m ON m.job_id=t.clip_job)")
+	says(send(t, f, "GET", path, "", 200), 1.5, 3)
+	says(send(t, f, "PATCH", fmt.Sprintf("%s/shots/%d", path, made.Shots[0].ID), `{"seconds":2}`, 200), 1.5, 3.56)
 }
 
 // Clips made just before Studio stopped are joined when it starts again, and a lone clip is the video.

@@ -143,7 +143,7 @@ export function Review(props: { storyboard: StoryboardStoryboard; back: () => vo
         {...shared}
         media={shown()}
         title={`Shot ${at()} · ${c().shot.prompt}`}
-        caption={[model(), duration(c().shot.seconds), c().shot.camera].filter(Boolean).join(" · ")}
+        caption={[model(), duration(c().shot.length), c().shot.camera].filter(Boolean).join(" · ")}
       >
         <Show when={top()}>
           <FullScreen alone={deck.bare()} controls={deck.controls()} onToggle={deck.toggleBare} />
@@ -217,7 +217,7 @@ export function Review(props: { storyboard: StoryboardStoryboard; back: () => vo
         }}
       />
       <ShotForm
-        storyboard={props.storyboard.id}
+        storyboard={props.storyboard}
         editing={editing()}
         onClose={() => setEditing(undefined)}
       />

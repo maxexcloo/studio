@@ -89,8 +89,8 @@ func TestDefaultPluginsConfigure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Plugins["dream"].Enabled || !cfg.Plugins["taste"].Enabled {
-		t.Error("Dream and Taste should be on by default")
+	if !cfg.Plugins["dream"].Enabled || !cfg.Plugins["storyboard"].Enabled || !cfg.Plugins["taste"].Enabled {
+		t.Error("Dream, Storyboard and Taste should be on by default")
 	}
 	if err := checkPlugins(cfg, plugin.Services{}); err != nil {
 		t.Error(err)

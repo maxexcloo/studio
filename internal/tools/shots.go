@@ -113,6 +113,21 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 	return jobs, nil
 }
 
+// ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
+// account's default. It is nil while that isn't known, as when Radiance doesn't answer.
+func ClipLength(ctx context.Context, deps plugin.Services, a store.Account, model string) *queue.VideoLength {
+	s := services{deps}
+	entries, err := s.catalogue(ctx, a, "video")
+	if err != nil {
+		return nil
+	}
+	on, _, err := s.shotModel(ctx, a, entries, "video", model)
+	if err != nil {
+		return nil
+	}
+	return s.cardOf(entries, on).Length
+}
+
 // shotModel is the model named, once Radiance serves it, else the account's for the kind (image,
 // edit or video), and whether that switched from a default no longer served.
 func (s services) shotModel(ctx context.Context, a store.Account, entries []modelEntry, kind, named string) (string, bool, error) {

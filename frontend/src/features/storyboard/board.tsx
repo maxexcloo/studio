@@ -63,7 +63,6 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const move = useOrderShots();
   const b = () => props.storyboard;
   const shots = () => b().shots ?? [];
-  const seconds = () => shots().reduce((sum, s) => sum + s.seconds, 0);
   const [draft, setDraft] = createSignal<StoryboardDraft>();
   const [editing, setEditing] = createSignal<{ shot?: StoryboardShot }>();
   const [asking, setAsking] = createSignal(false);
@@ -74,7 +73,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const step = () => nextStep(b());
   const pictured = () => shots().some((s) => s.still || s.job);
   const summary = () => {
-    return [lengthOf(shots().length, seconds()), pictured() && approvedOf(shots())]
+    return [lengthOf(shots().length, b().length), pictured() && approvedOf(shots())]
       .filter(Boolean)
       .join(" · ");
   };
@@ -254,7 +253,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
         </Page>
       </div>
       <StoryboardForm from={draft()} onClose={() => setDraft(undefined)} />
-      <ShotForm storyboard={b().id} editing={editing()} onClose={() => setEditing(undefined)} />
+      <ShotForm storyboard={b()} editing={editing()} onClose={() => setEditing(undefined)} />
       <WriteShots
         open={asking()}
         onOpenChange={setAsking}
@@ -313,7 +312,7 @@ function Row(props: {
           flags={[standing(s())]}
           meta={
             failure(s())?.error ||
-            [duration(s().seconds), s().camera, names(s().characters)].filter(Boolean).join(" · ")
+            [duration(s().length), s().camera, names(s().characters)].filter(Boolean).join(" · ")
           }
           onOpen={props.onEdit}
           trailing={
