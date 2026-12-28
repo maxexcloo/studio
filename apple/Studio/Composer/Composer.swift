@@ -35,6 +35,12 @@ final class Composer {
   @ObservationIgnored private var reviewed: String?
 
   private static let place = URL.applicationSupportDirectory.appending(path: "drafts.json")
+  /// The Recent lists cleared but for Undo, each by its field and output.
+  var cleared: Set<String> = []
+
+  /// Drops the drafts of an account no longer used here, whose references name its own items.
+  static func forget() { try? FileManager.default.removeItem(at: place) }
+
   static let mostLoras = 8
   private static let taken = "Draft replaced"
 
@@ -379,7 +385,7 @@ final class Composer {
     await session.perform {
       _ = try await session.send(
         API.postPrompts(field: negative ? "negative" : "prompt", kind: kind.rawValue, body: HttpapiPromptLikeInput(prompt: text)))
-      session.notice = "Prompt Pinned"
+      session.mention("Prompt Pinned")
     }
   }
 
@@ -592,7 +598,7 @@ final class Composer {
       let room = max(0, Self.mostLoras - draft.loras.filter(\.enabled).count)
       let fresh = picks.filter { pick in !draft.loras.contains { $0.name == pick.name } }.prefix(room)
       guard !fresh.isEmpty else {
-        session.notice = "No New LoRAs Fit This Prompt"
+        session.mention("No New LoRAs Fit This Prompt")
         return
       }
       var next = draft

@@ -152,8 +152,8 @@ extension Dream {
     view.kind = ""
     view.project = String(project.id)
     deck.view = view
-    router.place = .dream
-    router[.dream] = []
+    if !router.single { router[.dream] = [] }
+    router.go(.dream)
   }
 }
 
@@ -417,7 +417,7 @@ struct ProjectView: View {
   private func remove(_ chat: DreamAttachedChat) {
     withAnimation { chats.removeAll { $0.chatId == chat.chatId } }
     Task {
-      if await !session.perform({ _ = try await session.send(API.deleteDreamChats(chat: chat.chatId)) }) { chats.append(chat) }
+      if await !session.perform({ _ = try await session.send(API.deleteDreamChats(chat: chat.chatId)) }) { await load() }
     }
   }
 
@@ -566,7 +566,7 @@ private struct ProjectResults: View {
     } else {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 2)], spacing: 2) {
         ForEach(items) { item in
-          Button { router.open(.item(ItemRoute(id: item.id, ids: Array(items.map(\.id).prefix(100))))) } label: {
+          Button { router.open(.item(ItemRoute(id: item.id, ids: around(item.id, in: items)))) } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
               .overlay { GeometryReader { MediaTile(item: item, size: $0.size, badges: false).equatable() } }
               .overlay(alignment: .topLeading) {
@@ -610,6 +610,12 @@ private struct ProjectResults: View {
         }
       }
     }
+  }
+
+  /// The results about one, as many as the viewer opens among.
+  private func around(_ id: Int, in items: [StoreMedia]) -> [Int] {
+    let at = items.firstIndex { $0.id == id } ?? 0
+    return items[max(0, at - 40)..<min(items.count, at + 60)].map(\.id)
   }
 
   private func rate(_ item: StoreMedia, _ title: String, _ symbol: String, _ on: Bool, _ rating: GalleryQuery.Rating) -> some View {

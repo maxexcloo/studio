@@ -136,6 +136,9 @@ final class Catalogue {
   private(set) var problem: String?
   private(set) var work: StoreWorkDefaults?
   private(set) var preferences: StorePreferences?
+  /// Studio's own copy, and the changes it hasn't answered yet.
+  @ObservationIgnored private var saved: StorePreferences?
+  @ObservationIgnored private var unsaved: [StorePreferencesInput] = []
   private(set) var upscalers: [QueueUpscaleEngine] = []
   private(set) var templates: [String: [LibraryTemplate]] = [:]
   private(set) var loras: [String: LoraInfo] = [:]
@@ -170,7 +173,7 @@ final class Catalogue {
       async let upscalers = session.send(API.getUpscale())
       _ = await models
       if let work = try? await work { self.work = work }
-      if let preferences = try? await preferences { self.preferences = preferences }
+      if let preferences = try? await preferences { take(preferences) }
       if let engines = try? await upscalers { self.upscalers = engines.engines }
       await readWriting()
     }
@@ -263,15 +266,27 @@ final class Catalogue {
     !writer.isEmpty && session.has(plugin: "chat") && session.me?.access.features["promptAssistant"] != false
   }
 
-  /// Shows a changed choice at once, and puts it back if Studio refuses it.
+  /// Shows a changed choice at once, and puts it back if Studio refuses it. Changes go one at a time, so quick ones
+  /// land in the order they were made.
   func save(_ change: StorePreferencesInput) {
-    let before = preferences
-    preferences = before?.changed(by: change)
+    unsaved.append(change)
+    preferences = preferences?.changed(by: change)
+    guard unsaved.count == 1 else { return }
     Task {
-      if await !session.perform({ preferences = try await session.send(API.patchPreferences(body: change)) }) {
-        preferences = before
+      while let next = unsaved.first {
+        var answer: StorePreferences?
+        await session.perform { answer = try await session.send(API.patchPreferences(body: next)) }
+        unsaved.removeFirst()
+        if let answer = answer ?? saved { take(answer) }
       }
     }
+  }
+
+  /// Takes Studio's copy, with the changes still on their way to it on top.
+  private func take(_ answer: StorePreferences) {
+    saved = answer
+    let next = unsaved.reduce(answer) { $0.changed(by: $1) }
+    if next != preferences { preferences = next }
   }
 
   /// The model new work starts on when nobody chose one: never the cloud's, which is paid for.
@@ -282,7 +297,7 @@ final class Catalogue {
 
   private func receive(_ event: StudioEvent) {
     switch event {
-    case .preferencesChanged(let changed): preferences = changed
+    case .preferencesChanged(let changed): take(changed)
     case .modelLoading, .modelsPaused, .libraryFleetChanged:
       fits = [:]
       Task { await readModels() }

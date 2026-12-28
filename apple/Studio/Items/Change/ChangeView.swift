@@ -318,7 +318,7 @@ private struct SaveRecipeButton: View {
         Task {
           await session.perform {
             try await session.keepRecipe(item.settings, named: name, kind: item.kind, model: item.model)
-            session.notice = "Recipe Saved"
+            session.mention("Recipe Saved")
           }
         }
       }

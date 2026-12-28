@@ -5,6 +5,7 @@ public actor DeviceCache {
   private let itemFiles: FileStore
   private let chatFiles: FileStore
   private let jobFiles: FileStore
+  private var applying: Task<Void, Never>?
 
   init(directory: URL) {
     itemFiles = FileStore(directory: directory.appending(path: "items", directoryHint: .isDirectory), limit: 8 << 20)
@@ -53,8 +54,19 @@ public actor DeviceCache {
     chatFiles.read(fileName(id)).flatMap { read($0) }
   }
 
-  /// Drops what an event deleted and updates what it changed, if it is kept.
+  /// Drops what an event deleted and updates what it changed, if it is kept. Each waits for the one before, whose
+  /// change it would otherwise write over.
   public func apply(_ event: StudioEvent) async {
+    let earlier = applying
+    let task = Task {
+      await earlier?.value
+      await take(event)
+    }
+    applying = task
+    await task.value
+  }
+
+  private func take(_ event: StudioEvent) async {
     switch event {
     case .mediaDeleted(let removed): await itemFiles.remove(String(removed.id))
     case .galleryPurged(let removed): for id in removed.ids { await itemFiles.remove(String(id)) }

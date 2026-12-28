@@ -234,7 +234,7 @@ extension Session {
       guard let value, !value.isEmpty else { return }
       rows.append(.button("Copy \(name)", symbol) {
         Pasteboard.copy(value)
-        self.notice = "\(name) Copied"
+        self.mention("\(name) Copied")
       })
     }
     text("Prompt", "text.quote", item.prompt)
@@ -246,7 +246,7 @@ extension Session {
         // The item's own read adds its file size and timing, which a list's copy lacks.
         let whole = (try? await self.send(API.getMedia(id: item.id))) ?? item
         Pasteboard.copy(ItemFacts(item: whole).text(administrator: self.administrator))
-        self.notice = "Details Copied"
+        self.mention("Details Copied")
       }
     })
     if offers(.itemLinks(item.id)) {
@@ -254,7 +254,7 @@ extension Session {
         Task {
           await self.perform {
             Pasteboard.copy(try await self.send(API.postSharesMedia(id: item.id)).url)
-            self.notice = "Link Copied"
+            self.mention("Link Copied")
           }
         }
       })
@@ -276,7 +276,7 @@ extension Session {
           guard let image = NSImage(data: data) else { throw Refusal("The image couldn't be copied.") }
           NSPasteboard.general.writeObjects([image])
         #endif
-        notice = "Image Copied"
+        mention("Image Copied")
       }
     }
   }

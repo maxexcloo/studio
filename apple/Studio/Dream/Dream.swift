@@ -44,6 +44,8 @@ final class Dream {
   var notice: Notice?
 
   @ObservationIgnored unowned let session: Session
+  /// The last change sent, which the next waits for, as each sends the whole of what it changes.
+  @ObservationIgnored private var sending: Task<Void, Never>?
 
   init(session: Session) {
     self.session = session
@@ -110,9 +112,11 @@ final class Dream {
     var next = before
     edit(&next)
     remote.set(next)
-    let session = session
-    Task {
-      if await !session.perform({ try await sending(session) }) { remote.set(before) }
+    let (session, earlier) = (session, self.sending)
+    self.sending = Task {
+      await earlier?.value
+      // One made since keeps what it shows until Studio's own copy arrives.
+      if await !session.perform({ try await sending(session) }), remote.value == next { remote.set(before) }
       remote.changed()
     }
   }

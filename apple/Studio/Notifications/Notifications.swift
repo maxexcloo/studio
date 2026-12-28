@@ -24,6 +24,8 @@ final class Notifications {
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var asked = false
+  /// The last choice sent, which the next waits for, as each sends them all.
+  @ObservationIgnored private var choosing: Task<Void, Never>?
   /// The person just turned this device on, rather than the app registering it again.
   @ObservationIgnored private var turning = false
 
@@ -91,11 +93,33 @@ final class Notifications {
   }
 
   func choose(_ change: (inout PushPreferencesInput) -> Void) async {
-    guard let now = events else { return }
+    guard var now = events else { return }
     var next = PushPreferencesInput(
       chatReply: now.chatReply, dreamPaused: now.dreamPaused, dreamQuota: now.dreamQuota, jobDone: now.jobDone, jobFailed: now.jobFailed)
     change(&next)
-    await session.perform { events = try await session.send(API.putPushPreferences(body: next)) }
+    (now.chatReply, now.dreamPaused, now.dreamQuota) = (next.chatReply, next.dreamPaused, next.dreamQuota)
+    (now.jobDone, now.jobFailed) = (next.jobDone, next.jobFailed)
+    events = now
+    let (session, earlier) = (session, choosing)
+    let sending = Task {
+      await earlier?.value
+      if await !session.perform({ _ = try await session.send(API.putPushPreferences(body: next)) }),
+        let kept = try? await session.send(API.getPushPreferences())
+      { events = kept }
+    }
+    choosing = sending
+    await sending.value
+  }
+
+  /// Stops Apple bringing this device what the account signed out of still sends.
+  static func leave() {
+    #if os(iOS)
+      UIApplication.shared.unregisterForRemoteNotifications()
+      UNUserNotificationCenter.current().setBadgeCount(0)
+    #else
+      NSApplication.shared.unregisterForRemoteNotifications()
+    #endif
+    UNUserNotificationCenter.current().removeAllDeliveredNotifications()
   }
 
   private func register() {

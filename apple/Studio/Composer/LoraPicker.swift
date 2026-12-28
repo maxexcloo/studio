@@ -60,7 +60,6 @@ struct LoraPicker: View {
   /// Combinations the account likes most, besides those it saved.
   @State private var liked: [LibraryLikedStack] = []
   @State private var failure: String?
-  @State private var notice: UndoNotice?
   /// The LoRAs being named as a stack.
   @State private var naming: [StoreLoRAInput]?
   @State private var name = ""
@@ -127,7 +126,6 @@ struct LoraPicker: View {
     } message: {
       Text(taken ? "Another stack has that name." : "Keeps these LoRAs with their strengths.")
     }
-    .undoNotice($notice)
     .task { await load() }
     .task { if rates { await session.library.start() } }
     .task(id: inputs) { arrange() }
@@ -269,13 +267,13 @@ struct LoraPicker: View {
   private func update(_ name: String) {
     let before = saved
     keep(on.map { StoreLoRAInput(name: $0.name, strength: $0.strength, triggers: $0.triggers) }, as: name)
-    notice = UndoNotice(text: "Stack updated") { store(before) }
+    session.say("Stack updated") { store(before) }
   }
 
   private func remove(_ name: String) {
     let before = saved
     store(before.filter { $0.name != name })
-    notice = UndoNotice(text: "Stack deleted") { store(before) }
+    session.say("Stack deleted") { store(before) }
   }
 
   private func store(_ stacks: [StoreLoRAStack]) {

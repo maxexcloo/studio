@@ -81,18 +81,7 @@ struct RowActions<Buttons: View>: View {
   }
 }
 
-/// A line that says something was taken away, with its Undo.
-struct UndoNotice: Equatable {
-  let id = UUID()
-  let text: String
-  let undo: () -> Void
-
-  static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-}
-
 extension View {
-  func undoNotice(_ notice: Binding<UndoNotice?>) -> some View { modifier(UndoShowing(notice: notice)) }
-
   /// Changes at once where the person asked for less motion, rather than sliding and springing.
   func calmed() -> some View { modifier(Calming()) }
 
@@ -105,36 +94,6 @@ private struct Calming: ViewModifier {
 
   func body(content: Content) -> some View {
     content.transaction { if still { $0.animation = nil } }
-  }
-}
-
-private struct UndoShowing: ViewModifier {
-  @Binding var notice: UndoNotice?
-
-  func body(content: Content) -> some View {
-    content
-      .overlay(alignment: .bottom) {
-        if let shown = notice {
-          HStack(spacing: 16) {
-            Text(shown.text).lineLimit(2)
-            Button("Undo") {
-              shown.undo()
-              notice = nil
-            }
-            .fontWeight(.semibold)
-          }
-          .padding(.horizontal, 20)
-          .padding(.vertical, 12)
-          .glassEffect()
-          .padding()
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-          .task(id: shown.id) {
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled { notice = nil }
-          }
-        }
-      }
-      .animation(.snappy, value: notice)
   }
 }
 

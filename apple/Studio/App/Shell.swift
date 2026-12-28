@@ -40,9 +40,13 @@ struct Shell: View {
     .task(id: session.offline) {
       // A connection lost for a moment, as when the app returns, says nothing.
       guard session.offline, phase == .active, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-      session.notice = "You're Offline"
+      session.mention("You're Offline")
     }
-    .onChange(of: narrow) {
+    .onChange(of: session.me != nil && !session.has(router.place), initial: true) { _, gone in
+      if gone { router.place = .gallery }
+    }
+    .onChange(of: narrow, initial: true) {
+      router.sidebar = !narrow
       // A window made narrow has no sidebar, so what was open there carries on in Gallery.
       guard narrow, Place.making.contains(router.place) else { return }
       router[.gallery] = [router.place.root] + router[router.place]
@@ -69,10 +73,12 @@ struct Shell: View {
     .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .onOpenURL {
-      session.router = router
+      session.front(router)
       session.follow($0)
     }
-    .onChange(of: phase, initial: true) { if phase == .active { session.notifications.seen() } }
+    .onChange(of: phase == .active && session.notifications.offered, initial: true) { _, looking in
+      if looking { session.notifications.seen() }
+    }
     #if MEASURE && os(macOS)
       .onAppear { MeterTour.start(session, router) }
     #endif
@@ -83,7 +89,7 @@ struct Shell: View {
     .onChange(of: Inbox.shared.link, initial: true) { _, link in
       guard let link else { return }
       Inbox.shared.link = nil
-      session.router = router
+      session.front(router)
       session.follow(link)
     }
     .onContinueUserActivity(CSSearchableItemActionType) { found in
@@ -131,10 +137,16 @@ private struct OpensSheets: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-    .onAppear { if windows { session.openWindow = { openWindow(id: "item", value: $0) } } }
+    .onAppear {
+      let account = session.account.session.description
+      if windows { session.openWindow = { openWindow(id: "item", value: OpenedWindow(item: $0, account: account)) } }
+    }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
+        #if os(iOS)
+          .overlay(alignment: .top) { NoticeBanner() }
+        #endif
         .modifier(SaysProblems(router: router, inSheet: true))
         .environment(session)
         .environment(router)
@@ -142,7 +154,12 @@ private struct OpensSheets: ViewModifier {
     #if os(macOS)
       .modifier(OwnWindows(router: router))
     #endif
-    .overlay(alignment: .top) { NoticeBanner() }
+    #if os(iOS)
+      // Over a sheet the same words stand on the sheet, where they can be seen.
+      .overlay(alignment: .top) { if router.sheet == nil { NoticeBanner() } }
+    #else
+      .overlay(alignment: .top) { NoticeBanner() }
+    #endif
     .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
     // Studio's own addresses, as a chat writes them, open here rather than in a browser.
@@ -152,21 +169,48 @@ private struct OpensSheets: ViewModifier {
       return .handled
     })
     // Menus and actions open things in the window in front.
-    #if os(macOS)
-      .background { FrontWindow { session.router = router } }
-    #else
-      .onChange(of: phase, initial: true) { if phase == .active { session.router = router } }
+    .background { FrontWindow(router: router) { session.front(router) } }
+    #if os(iOS)
+      .onChange(of: phase, initial: true) { if phase == .active { session.front(router) } }
     #endif
   }
 }
 
+#if os(iOS)
+  /// Says when its window is the one touched, as two can be in view side by side.
+  private struct FrontWindow: UIViewRepresentable {
+    let router: Router
+    let came: () -> Void
+
+    func makeUIView(context: Context) -> Watcher { Watcher() }
+    func updateUIView(_ view: Watcher, context: Context) { view.came = came }
+
+    final class Watcher: UIView {
+      var came: () -> Void = {}
+
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(front), name: UIWindow.didBecomeKeyNotification, object: window)
+      }
+
+      @objc private func front() { came() }
+    }
+  }
+#endif
+
 #if os(macOS)
-  /// Says when its window comes to the front.
+  /// Says when its window comes to the front, and brings it there.
   private struct FrontWindow: NSViewRepresentable {
+    let router: Router
     let came: () -> Void
 
     func makeNSView(context: Context) -> Watcher { Watcher() }
-    func updateNSView(_ view: Watcher, context: Context) { view.came = came }
+    func updateNSView(_ view: Watcher, context: Context) {
+      view.came = came
+      router.raise = { [weak view] in view?.window?.makeKeyAndOrderFront(nil) }
+    }
 
     final class Watcher: NSView {
       var came: () -> Void = {}
@@ -250,25 +294,28 @@ private struct OpensSheets: ViewModifier {
 /// What just began, for a moment, opening Activity; or what was just done, with Undo beside it.
 struct NoticeBanner: View {
   @Environment(Session.self) private var session
+  @Environment(\.scenePhase) private var phase
   @Environment(Router.self) private var router
 
   var body: some View {
     ZStack {
       if let notice = session.notice {
         Group {
-          if let undo = session.undo {
+          if session.undo != nil {
             HStack(spacing: 14) {
               Text(notice).lineLimit(2)
-              Button("Undo") {
-                session.notice = nil
-                undo()
-              }
-              .buttonStyle(.borderless)
-              .fontWeight(.semibold)
-              .frame(minHeight: 44)
+              Button("Undo") { session.takeBack() }
+                .buttonStyle(.borderless)
+                .fontWeight(.semibold)
+                .frame(minHeight: 44)
             }
             .padding(.horizontal, 18)
             .glassEffect(.regular, in: .capsule)
+          } else if !session.leads {
+            Button(notice) { session.notice = nil }
+              .buttonStyle(.glass)
+              .controlSize(.large)
+              .accessibilityHint("Dismisses")
           } else {
             Button(notice, systemImage: "sparkles") {
               session.notice = nil
@@ -288,6 +335,8 @@ struct NoticeBanner: View {
       }
     }
     .padding(.top, 8)
+    // What waits for Undo to pass is done before the app can be closed.
+    .onChange(of: phase) { if phase == .background, session.undo != nil { session.notice = nil } }
     .animation(.snappy, value: session.notice)
     .sensoryFeedback(.success, trigger: session.noticed) { _, _ in session.notice != nil }
   }

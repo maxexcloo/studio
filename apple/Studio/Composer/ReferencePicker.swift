@@ -371,7 +371,7 @@ extension Composer {
     upload { [self] in
       for one in fits {
         guard let item = try await item(one) else { continue }
-        if let place = freePlace(for: item.kind) { try await put(item, in: place) } else { session.notice = "No Free Place for That" }
+        if let place = freePlace(for: item.kind) { try await put(item, in: place) } else { session.mention("No Free Place for That") }
       }
     }
     return true
@@ -381,7 +381,7 @@ extension Composer {
     if case .file(_, let type) = brought, !slot.role.takes.contains(type.kind) { return false }
     upload { [self] in
       guard let item = try await item(brought) else { return }
-      if slot.role.takes.contains(item.kind) { try await put(item, in: slot) } else { session.notice = "\(slot.title) Takes Another Kind" }
+      if slot.role.takes.contains(item.kind) { try await put(item, in: slot) } else { session.mention("\(slot.title) Takes Another Kind") }
     }
     return true
   }

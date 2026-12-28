@@ -8,6 +8,8 @@ struct ProjectPicker: View {
   let ids: [Int]
 
   @State private var items: [StoreMedia] = []
+  /// What each project has taken, so trying again after a failure adds only the rest.
+  @State private var added: [Int: Set<Int>] = [:]
   @State private var naming = false
   @State private var name = ""
 
@@ -65,15 +67,16 @@ struct ProjectPicker: View {
 
   private func add(to project: DreamProject) async {
     let added = await session.perform {
-      for item in items {
+      for item in items where added[project.id]?.contains(item.id) != true {
         _ = try await session.send(
           API.postDreamProjectsSources(
             id: project.id, body: DreamSourceInputInput(kind: item.kind == "video" ? "video" : "image", media: [item.id], site: "gallery", title: item.title)))
+        self.added[project.id, default: []].insert(item.id)
       }
     }
     dream.projects.changed()
     if added {
-      session.notice = "Added to \(project.name)"
+      session.mention("Added to \(project.name)")
       dismiss()
     }
   }

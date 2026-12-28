@@ -115,7 +115,7 @@ extension Session {
         if let kept = uploads.first(where: { $0.id == file.id }) { failed.append(kept) }
       }
     }
-    if failed.isEmpty, sent > 0 { notice = sent == 1 ? "Imported" : "Imported \(sent) Files" }
+    if failed.isEmpty, sent > 0 { mention(sent == 1 ? "Imported" : "Imported \(sent) Files") }
     if let first = failed.first {
       problem = failed.count == 1 ? "\(first.name): \(first.problem ?? "")" : "\(failed.count) files couldn't be imported. They are in Activity to try again."
     }
@@ -165,7 +165,7 @@ extension Session {
     notice = "Importing…"
     await perform {
       brought = try await send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString)))
-      notice = "Imported"
+      mention("Imported")
     }
   }
 
@@ -200,7 +200,7 @@ extension Session {
       }
       let link = board.string(forType: .string).flatMap(Self.link)
     #endif
-    if let link { Task { await bring(link: link) } } else { notice = "The Clipboard Has No Image or Link" }
+    if let link { Task { await bring(link: link) } } else { mention("The Clipboard Has No Image or Link") }
   }
 
   private static func link(_ text: String) -> URL? {

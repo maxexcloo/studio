@@ -13,7 +13,6 @@ struct ModelPicker: View {
   @State private var name = ""
   /// The often liked settings being named; without them, the draft's own are.
   @State private var keeping: LibraryLikedRecipe?
-  @State private var notice: UndoNotice?
   /// How long each model usually takes, in words.
   @State private var times: [String: String] = [:]
   /// A recipe that can no longer run as saved, before its closest replacement stands in.
@@ -65,7 +64,6 @@ struct ModelPicker: View {
     } message: { recipe in
       Text(recipe.gone ?? "")
     }
-    .undoNotice($notice)
     .task { await read() }
     .task {
       let usual = (try? await session.send(API.getModelsTimes())) ?? [:]
@@ -171,12 +169,13 @@ struct ModelPicker: View {
 
   private func read() async { recipes = try? await session.send(API.getLibraryRecipes()) }
 
-  private func keep(as name: String) {
+  private func keep(as name: String, then done: @escaping () -> Void = {}) {
     guard let model = composer.model else { return }
     Task {
       await session.perform {
         let request = composer.draft.request(on: model, count: composer.count, seconds: composer.draft.seconds)
         try await session.keepRecipe(request, named: name, kind: composer.kind.rawValue, model: model.id)
+        done()
         await read()
       }
     }
@@ -192,8 +191,7 @@ struct ModelPicker: View {
   }
 
   private func update(_ recipe: LibraryRecipe) {
-    keep(as: recipe.name)
-    notice = UndoNotice(text: "Recipe updated") { restore(recipe) }
+    keep(as: recipe.name) { session.say("Recipe updated") { restore(recipe) } }
   }
 
   private func restore(_ recipe: LibraryRecipe) {
@@ -209,8 +207,8 @@ struct ModelPicker: View {
     Task {
       await session.perform {
         _ = try await session.send(API.deleteLibraryRecipes(name: recipe.name))
+        session.say("Recipe deleted") { restore(recipe) }
         await read()
-        notice = UndoNotice(text: "Recipe deleted") { restore(recipe) }
       }
     }
   }
@@ -282,11 +280,9 @@ struct RecentPrompts: View {
   @State private var search = ""
   @State private var prompts: [StorePromptRecord]?
   @State private var failure: String?
-  /// Cleared here, though Studio keeps them until Undo has passed.
-  @State private var cleared = false
-  @State private var notice: UndoNotice?
 
   private var field: String { negative ? "negative" : "prompt" }
+  private var place: String { "\(field) \(composer.kind.rawValue)" }
 
   var body: some View {
     List {
@@ -352,9 +348,7 @@ struct RecentPrompts: View {
           .help("Forget Every Prompt That Isn't Pinned")
       }
     }
-    .undoNotice($notice)
-    .onChange(of: notice) { if $1 == nil { forgetCleared() } }
-    .onDisappear { forgetCleared() }
+    .onChange(of: composer.cleared) { Task { await load() } }
     .task(id: search) {
       if !search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return } }
       await load()
@@ -374,7 +368,7 @@ struct RecentPrompts: View {
   private func load() async {
     do {
       let found = try await session.send(API.getPrompts(field: field, kind: composer.kind.rawValue, q: search.isEmpty ? nil : search))
-      prompts = cleared ? found.filter(\.pinned) : found
+      prompts = composer.cleared.contains(place) ? found.filter(\.pinned) : found
       failure = nil
     } catch is CancellationError {
     } catch { failure = error.localizedDescription }
@@ -403,19 +397,18 @@ struct RecentPrompts: View {
     change { _ = try await session.send(API.deletePrompts(id: record.id)) }
   }
 
+  /// Studio keeps them until Undo has passed.
   private func clear() {
-    prompts?.removeAll { !$0.pinned }
-    cleared = true
-    notice = UndoNotice(text: "Recent cleared") {
-      cleared = false
-      Task { await load() }
+    let (session, composer, place, field, kind) = (session, composer, place, field, composer.kind.rawValue)
+    composer.cleared.insert(place)
+    session.say("Recent cleared") {
+      composer.cleared.remove(place)
+    } lapsed: {
+      Task {
+        await session.perform { _ = try await session.send(API.deletePrompts(field: field, kind: kind)) }
+        composer.cleared.remove(place)
+      }
     }
-  }
-
-  private func forgetCleared() {
-    guard cleared else { return }
-    cleared = false
-    change { _ = try await session.send(API.deletePrompts(field: field, kind: composer.kind.rawValue)) }
   }
 
   private func change(_ work: @escaping () async throws -> Void) {
