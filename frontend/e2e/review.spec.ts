@@ -94,6 +94,53 @@ test("Review deals unrated results to like, dislike, skip and undo without Searc
   await expect.poll(items).toEqual(["hide", "neutral, pending", "star"]);
 });
 
+test("Skip in Review saves a double-tapped card's like, and Undo takes it back and marks the card again @shared", async ({
+  page,
+  request,
+}) => {
+  const ids = (await generate(request, { prompt: unique("A tapped lagoon"), count: 2 })).results;
+  await scopeReview(page, request, ids);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const [like, skip, left] = [button("Like"), button("Skip"), viewButton(page)];
+  const verdicts = async () =>
+    (
+      await Promise.all(
+        ids.map(async (id) => {
+          const m = (await (await request.get(`/api/media/${id}`)).json()) as {
+            verdict: string;
+            review: string;
+          };
+          return `${m.verdict}, ${m.review}`;
+        }),
+      )
+    ).sort();
+  await expect(left).toHaveText(/\D2 Left$/);
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await page
+    .locator("[class*='isolate touch-none'] > :not([aria-hidden])")
+    .first()
+    .locator("img")
+    .last()
+    .dblclick();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await skip.click();
+  await expect(left).toHaveText(/\D1 Left$/);
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(verdicts).toEqual(["neutral, pending", "star, pending"]);
+
+  await button("Undo").first().click();
+  await expect(left).toHaveText(/\D2 Left$/);
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(verdicts).toEqual(["neutral, pending", "neutral, pending"]);
+
+  // The mark still counts, and a card without one is only skipped.
+  await skip.click();
+  await expect(left).toHaveText(/\D1 Left$/);
+  await skip.click();
+  await expect(page.getByText("All Caught Up", { exact: true })).toBeVisible();
+  await expect.poll(verdicts).toEqual(["neutral, reviewed", "star, pending"]);
+});
+
 test("Review's info button opens the shown result's Details @shared", async ({ page, request }) => {
   const prompt = unique("A described delta");
   const ids = (await generate(request, { prompt })).results;
