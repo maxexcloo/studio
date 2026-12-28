@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { createMemo, onSettled } from "solid-js";
 
 import type { StoreMedia } from "../api/types.gen";
 import { collate } from "../lib/sort";
@@ -74,6 +75,16 @@ export const choice = <T>(
     onSelect: () => set(o.value),
   })),
 });
+
+/**
+ * A row's submenu, if it has one; a row without one runs its `onOpen` as it shows. Reading `items`
+ * may build the submenu's icons, which `onSettled` can't own, so a memo of the row's reads them.
+ */
+export const useSubmenu = (item: () => MenuItem) => {
+  const items = createMemo(() => item().items);
+  onSettled(() => void (items() || item().onOpen?.()));
+  return items;
+};
 
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>

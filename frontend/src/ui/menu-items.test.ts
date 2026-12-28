@@ -1,7 +1,9 @@
+import { createMemo, createRoot, createSignal, DEV, flush } from "solid-js";
 import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../api/types.gen";
-import { each, forSeveral, onEach, redLast, shared } from "./menu-items";
+import type { MenuItem } from "./menu";
+import { each, forSeveral, onEach, redLast, shared, useSubmenu } from "./menu-items";
 
 test("A section's red rows go to its foot, and what opened the section still does", () => {
   const rows = redLast([
@@ -52,4 +54,52 @@ test("A selection's menu keeps only the rows that say how they run on several it
   rows[2]!.onSelect!();
   expect(ran).toEqual([2, 3]);
   expect(left).toEqual([]);
+});
+
+test("A row's submenu may build its icons as the row shows", () => {
+  // Only Solid's development build refuses a primitive made where nothing can own it.
+  expect(DEV).toBeTruthy();
+  const opened: string[] = [];
+  const onOpen = () => void opened.push(label());
+  const [label, setLabel] = createSignal("Low");
+  // An icon is a component, which makes primitives of its own as the getter runs.
+  const animate = (): MenuItem => ({
+    label: "Animate",
+    onOpen,
+    get items() {
+      const icon = createMemo(label);
+      return [
+        {
+          get label() {
+            return icon();
+          },
+        },
+      ];
+    },
+  });
+  const { dispose, submenu } = createRoot((dispose) => {
+    // Each row is a computation's child, as in a menu's list.
+    const row = createMemo(() => useSubmenu(animate));
+    return { dispose, submenu: () => row()() };
+  });
+  flush();
+  expect(submenu()?.map((r) => r.label)).toEqual(["Low"]);
+  setLabel("High");
+  flush();
+  expect(submenu()?.map((r) => r.label)).toEqual(["High"]);
+  expect(opened).toEqual([]);
+  dispose();
+});
+
+test("A row without a submenu runs its onOpen once as it shows", () => {
+  let opened = 0;
+  const share = (): MenuItem => ({ label: "Share", onOpen: () => void opened++ });
+  const { dispose, row } = createRoot((dispose) => {
+    const row = createMemo(() => useSubmenu(share));
+    return { dispose, row };
+  });
+  flush();
+  expect(row()()).toBeUndefined();
+  expect(opened).toBe(1);
+  dispose();
 });
