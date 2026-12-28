@@ -123,6 +123,9 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 		if err := interrupt(again.ID).Requeue(t.Context()); err != nil {
 			t.Fatal(err)
 		}
+		if waiting, err := db.Job(t.Context(), account.ID, again.ID); err != nil || waiting.StartedAt != 0 {
+			t.Fatalf("a run sent back to wait started at %d: %v", waiting.StartedAt, err)
+		}
 	}
 	interrupt(again.ID)
 	_, stop = start()

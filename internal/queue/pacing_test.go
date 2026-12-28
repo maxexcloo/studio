@@ -205,9 +205,19 @@ func (y yielding) Cancel(_ context.Context, job store.Job) error {
 	return nil
 }
 
-// A person's work stops Dream's started video, which goes back to wait.
+// A person's work stops Dream's started video, which goes back to wait. Its run time starts anew
+// with its next run, unless that goes on from parts this one made.
 func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
 	t.Parallel()
+	for name, parts := range map[string]bool{"whole": false, "in parts": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stopDreamsVideo(t, parts)
+		})
+	}
+}
+
+func stopDreamsVideo(t *testing.T, parts bool) {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
@@ -251,6 +261,11 @@ func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
 	if next().ID != video.ID {
 		t.Fatal("Dream's video should start on an idle queue")
 	}
+	if parts {
+		if err := errors.Join(files.SavePartsPlan(video.ID, []byte("[]")), files.SavePart(video.ID, 0, "part", strings.NewReader("clip"))); err != nil {
+			t.Fatal(err)
+		}
+	}
 	image := admit("image", "dream-image", "dream")
 	if next().ID != image.ID {
 		t.Fatal("Dream's image should start beside its video")
@@ -271,6 +286,9 @@ func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
 	for {
 		waiting, err := db.Job(ctx, account.ID, video.ID)
 		if err == nil && waiting.Status == "queued" && waiting.RadianceID == "" && waiting.Error == "" {
+			if (waiting.StartedAt != 0) != parts {
+				t.Fatalf("the stopped video started at %d", waiting.StartedAt)
+			}
 			break
 		}
 		if time.Now().After(deadline) {

@@ -359,7 +359,9 @@ func (q *Queue) Wait() {
 
 // Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
 // start sends them again; a run cut without it, as by a crash, starts again only once.
-func (q *Queue) Requeue(ctx context.Context) error { return q.db.RequeueUnsent(ctx) }
+func (q *Queue) Requeue(ctx context.Context) error {
+	return q.db.RequeueUnsent(ctx, q.files.InParts())
+}
 
 // Drain gives work without a remote ID time to finish before the host interrupts it.
 func (q *Queue) Drain(ctx context.Context) {
@@ -987,6 +989,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				slog.Warn("stop a requeued job", "id", job.ID, "error", err)
 				job.Status, job.Error = "failed", "Studio could not stop this run"
 				return q.update(active, job, store.JobFailed)
+			}
+			if !slices.Contains(q.files.InParts(), job.ID) {
+				if err := q.db.ForgetStart(context.WithoutCancel(q.ctx), job.ID); err != nil {
+					return err
+				}
 			}
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
 			return q.update(active, job, store.JobQueued)

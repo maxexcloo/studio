@@ -86,6 +86,18 @@ func (f *Files) Parts(job int64) ([]Part, error) {
 	return parts, err
 }
 
+// InParts are the jobs that have made parts.
+func (f *Files) InParts() []int64 {
+	paths, _ := filepath.Glob(filepath.Join(f.root, partsDir, "*", "*.mp4"))
+	var jobs []int64
+	for _, path := range paths {
+		if id, parseErr := strconv.ParseInt(filepath.Base(filepath.Dir(path)), 10, 64); parseErr == nil {
+			jobs = append(jobs, id)
+		}
+	}
+	return slices.Compact(jobs)
+}
+
 // DropParts removes what a settled job kept of its parts.
 func (f *Files) DropParts(job int64) error { return os.RemoveAll(f.PartsDir(job)) }
 

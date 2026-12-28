@@ -579,9 +579,22 @@ func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
 }
 
 // RequeueUnsent puts the running jobs their provider gave no ID back to wait, as Studio stops:
-// nothing holds them, so the next start sends them again in their turn.
-func (s *Store) RequeueUnsent(ctx context.Context) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET status = 'queued', progress = 0, waiting = '' WHERE status = 'running' AND radiance_id = ''")
+// nothing holds them, so the next start sends them again in their turn. Those in inParts keep when
+// they started, as ForgetStart says.
+func (s *Store) RequeueUnsent(ctx context.Context, inParts []int64) error {
+	kept, err := json.Marshal(append([]int64{}, inParts...))
+	if err != nil {
+		return err
+	}
+	_, err = s.write.ExecContext(ctx, `UPDATE jobs SET status = 'queued', progress = 0, waiting = '',
+		started_at = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN started_at END WHERE status = 'running' AND radiance_id = ''`, string(kept))
+	return err
+}
+
+// ForgetStart clears when a job going back to wait started, so its run time leaves out the wait. A
+// long clip that has made parts keeps it, as the next run goes on from them.
+func (s *Store) ForgetStart(ctx context.Context, id int64) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = NULL WHERE id = ?", id)
 	return err
 }
 
@@ -632,12 +645,12 @@ func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
 }
 
 // RetargetJob moves a running job to another provider, kind, model, request, enhancement and
-// fallback, clearing its remote ID.
+// fallback, clearing its remote ID and when it started.
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 	l := listedOf(j.Request)
 	return scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, enhance_add_ons = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
-			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, radiance_id = '', updated_at = ?
+			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, radiance_id = '', started_at = NULL, updated_at = ?
 		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
 		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, addOnsColumn(j.EnhanceAddOns), j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
 		l.steps, l.count, l.loras, time.Now().UnixMilli(), j.ID, j.AccountID))
