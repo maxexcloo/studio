@@ -330,7 +330,7 @@ final class LibraryTests: XCTestCase {
   func testSettings() {
     open("Settings")
     keep("settings")
-    for page in ["Appearance", "Chat", "Models", "Stats"] {
+    for page in ["Prompts & Content", "Appearance", "Chat", "Models", "Stats"] {
       // Chat is a tab too, so the row is found in the list.
       app.collectionViews.buttons[page].firstMatch.tap()
       pause()
@@ -435,7 +435,7 @@ final class LibraryTests: XCTestCase {
     tap("Rotate…")
     tap("Rotate")
     XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
-    tap("Done")
+    tap("Close")
     pause()
     tap("Revoke")
     tap("Revoke")
@@ -587,7 +587,7 @@ final class LibraryTests: XCTestCase {
     app.alerts.buttons["Create Token"].firstMatch.tap()
     XCTAssert(app.staticTexts["Hidden Token"].firstMatch.waitForExistence(timeout: 10))
     keep(shot)
-    tap("Done")
+    tap("Close")
   }
 
   private func back() {

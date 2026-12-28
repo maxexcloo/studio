@@ -227,7 +227,7 @@ final class StudioTests: XCTestCase {
       let button = app.buttons[action].firstMatch
       XCTAssert(button.waitForExistence(timeout: 5))
       button.tap()
-      XCTAssert(app.buttons["Open in Composer"].firstMatch.waitForExistence(timeout: 10), action)
+      XCTAssert(app.buttons["Open in Create"].firstMatch.waitForExistence(timeout: 10), action)
       pause(3)
       keep("change-" + action.lowercased())
     }
@@ -247,7 +247,10 @@ final class StudioTests: XCTestCase {
     pause()
     // Said in a person's own words, then read before it runs.
     change("Edit")
+    // Closed without a run, it kept what was typed.
+    XCTAssertEqual(words.value as? String, "make it snow")
     words.tap()
+    words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
     words.typeText("fixture:reply {\"prompt\":\"A quiet harbour in the snow\"}")
     ask()
     pause(4)
@@ -262,7 +265,7 @@ final class StudioTests: XCTestCase {
     app.swipeUp()
     pause()
     keep("change-animate-more")
-    app.buttons["Open in Composer"].firstMatch.tap()
+    app.buttons["Open in Create"].firstMatch.tap()
     XCTAssert(app.navigationBars.buttons["Clear"].waitForExistence(timeout: 10))
     pause()
     keep("from-animate")
@@ -282,13 +285,18 @@ final class StudioTests: XCTestCase {
     let mask = app.buttons["Paint Mask…"].firstMatch
     for _ in 0..<6 where !mask.isHittable { app.swipeUp() }
     mask.tap()
-    XCTAssert(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+    let use = app.buttons["Use Mask"].firstMatch
+    XCTAssert(use.waitForExistence(timeout: 10))
     pause(2)
     app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
       .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
     pause()
     keep("mask")
-    app.buttons["Done"].firstMatch.tap()
+    // What was painted is only dropped once asked.
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssert(app.buttons["Discard Changes"].waitForExistence(timeout: 5))
+    if app.buttons["Keep Editing"].exists { app.buttons["Keep Editing"].firstMatch.tap() } else { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap() }
+    use.tap()
     pause()
     keep("masked")
   }
@@ -908,7 +916,7 @@ final class StudioTests: XCTestCase {
     XCTAssert(words.waitForExistence(timeout: 10))
     words.tap()
     words.typeText("make it snow")
-    app.buttons["Open in Composer"].firstMatch.tap()
+    app.buttons["Open in Create"].firstMatch.tap()
     pause(3)
     app.buttons["Recent"].firstMatch.tap()
     XCTAssert(app.staticTexts["Earlier Drafts"].waitForExistence(timeout: 5))
