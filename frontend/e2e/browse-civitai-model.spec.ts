@@ -187,3 +187,45 @@ test("A Civitai model pins Install beside its version picker in Details, keeping
   await expect(bar(page).getByRole("button", { name: "Install", exact: true })).toHaveCount(0);
   await expect(bar(page).getByRole("button", { name: "Recreate", exact: true })).toBeVisible();
 });
+
+test("An installed LoRA's Civitai page opens the composer with it on, for a member too @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), role: "user" } });
+  });
+  await page.route("**/api/plugins/civitai/models/7", async (route) => {
+    const response = await route.fetch();
+    const model = await response.json();
+    Object.assign(model.modelVersions[0], { imported: true, libraryId: "ink-wash" });
+    await route.fulfill({ response, json: model });
+  });
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "ink-wash",
+            kind: "loras",
+            name: "Ink Wash",
+            description: "",
+            installed: true,
+            uncensored: false,
+            version: 1,
+            data: { family: "sdxl", modelId: 7, versionId: 70 },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(/\/api\/library\/loras\?/, (route) =>
+    route.fulfill({ json: { data: [{ id: "ink-wash", rank: 8 }] } }),
+  );
+  const details = await openModel(page);
+  await expect(details.getByRole("button", { name: "Show in Library" })).toHaveCount(0);
+  await details.getByRole("button", { name: "Use in Composer", exact: true }).click();
+  const composer = page.getByRole("group", { name: "Generation Inputs", exact: true });
+  await composer.getByRole("button", { name: /^LoRAs/ }).click();
+  await expect(page.getByRole("dialog", { name: "LoRAs", exact: true })).toContainText("Ink Wash");
+});
