@@ -92,6 +92,7 @@ struct FindViewer: View {
       }
     }
     .overlay { if leaf == nil { placeholder(list) } }
+    .menuBar { rows }
     .navigationTitle(leaf?.find.title ?? "")
     .navigationSubtitle(subtitle)
     .toolbar { toolbar }
@@ -190,6 +191,8 @@ struct FindViewer: View {
     }
   }
 
+  private var rows: [MenuGroup] { leaf.map { FindRows(session: session, finds: [$0.find], index: $0.index).whole() } ?? [] }
+
   @ViewBuilder private func actions(_ leaf: FindLeaf) -> some View {
     let find = leaf.find
     let liked = browse.liked(find)
@@ -208,6 +211,10 @@ struct FindViewer: View {
     }
     Button("Edit", systemImage: "paintbrush") { Task { await browse.edit(find, leaf.index) } }
     Button("Recreate", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
+    if !leaf.picture.video {
+      Button("Reference", systemImage: "photo.badge.plus") { Task { await browse.reference(find, leaf.index) } }.help("Use as Reference")
+    }
+    FindKeeping(find: find)
   }
 
   private func step(_ by: Int) {

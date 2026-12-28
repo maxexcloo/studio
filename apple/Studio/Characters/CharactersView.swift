@@ -107,10 +107,23 @@ struct CharactersView: View {
           .keyboardShortcut("n", modifiers: [.command, .option])
       }
     }
+    .menuBar { rows }
     .task { await load() }
     .onChange(of: Arranging(characters: characters, search: search, sort: sort), initial: true) { arrange() }
     .refreshable { await load() }
     .onStudioEvent(receive)
+  }
+
+  private var rows: [MenuGroup] {
+    var groups = [MenuGroup(rows: [.button("New Character…", "plus") { router.sheet = .character(CharacterStart()) }])]
+    guard let chosen else { return groups }
+    var uses: [MenuRow] = [
+      .button("Edit \(chosen.name)…", "pencil") { edit(chosen) },
+      .button("Use in Composer", "sparkles") { router.sheet = .composer(.character(chosen)) },
+    ]
+    if session.has(plugin: "chat") { uses.append(.button("Chat", "bubble.left.and.bubble.right") { chat(chosen) }) }
+    groups += [MenuGroup(rows: uses), MenuGroup(rows: [.button("Delete \(chosen.name)…", "trash", destructive: true) { deleting = chosen }])]
+    return groups
   }
 
   private var grid: some View {

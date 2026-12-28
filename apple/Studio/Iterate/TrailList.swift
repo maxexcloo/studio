@@ -307,7 +307,6 @@ struct TrailActions: View {
     Group {
       if part != .rest {
         Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await session.iterate.pin(trail) } }
-        Button("Rename…", systemImage: "pencil", action: rename)
       }
       if part != .first { others }
     }
@@ -318,6 +317,7 @@ struct TrailActions: View {
   }
 
   @ViewBuilder private var others: some View {
+      Button("Rename…", systemImage: "pencil", action: rename)
       Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
         router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
       }
@@ -332,8 +332,8 @@ struct TrailActions: View {
   }
 }
 
-/// A session's actions in its toolbar: each in view where there is room, else Pin and Rename, with a new
-/// session and its rarer ones under one button.
+/// A session's actions in its toolbar: each in view where there is room, else Pin and a new session, with
+/// the rarer ones under one button.
 struct TrailMenu: View {
   let trail: TrailSummary
   let rename: () -> Void
@@ -346,8 +346,8 @@ struct TrailMenu: View {
       TrailActions(trail: trail, rename: rename, delete: delete)
     } else {
       TrailActions(trail: trail, rename: rename, delete: delete, part: .first)
+      Button("New Session", systemImage: "plus", action: fresh)
       Menu("Iterate Actions", systemImage: "ellipsis") {
-        Section { Button("New Session", systemImage: "plus", action: fresh) }
         TrailActions(trail: trail, rename: rename, delete: delete, part: .rest)
       }
     }

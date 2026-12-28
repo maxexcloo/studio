@@ -74,7 +74,7 @@ private struct ItemActions<Rows: View>: View {
       ItemActionButton(action: .edit, item: item)
       animate
     }
-    ForEach([ItemAction.recreate, .upscale, .share].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
+    ForEach([ItemAction.recreate, .iterate, .upscale, .collect, .share, .save].filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
   }
 
   private var more: some View {

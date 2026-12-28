@@ -219,6 +219,21 @@ struct FindMenu: View {
   var body: some View { MenuGroups(groups: FindRows(session: session, finds: [find], index: index).whole(select: select)) }
 }
 
+/// The collections and projects a find can go in, each a menu in view.
+struct FindKeeping: View {
+  @Environment(Session.self) private var session
+  let find: Find
+
+  var body: some View {
+    Menu("Collect", systemImage: "folder.badge.plus") { MenuGroups(groups: FindRows(session: session, finds: [find]).likes) }
+      .help("Add to Collection")
+    if session.has(plugin: "dream"), !(find.pictures.isEmpty && find.site == .reddit) {
+      Menu("Project", systemImage: "moon.stars") { MenuGroups(groups: FindRows(session: session, finds: [find]).projects) }
+        .help("Add to Project")
+    }
+  }
+}
+
 private func openPage(_ page: URL) {
   #if os(iOS)
     UIApplication.shared.open(page)

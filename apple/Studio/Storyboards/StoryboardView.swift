@@ -19,6 +19,7 @@ struct StoryboardView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.horizontalSizeClass) private var sizeClass
 
   let id: Int
 
@@ -49,6 +50,7 @@ struct StoryboardView: View {
       .navigationBarTitleDisplayMode(.inline)
     #endif
     .toolbar { if let storyboard { toolbar(storyboard) } }
+    .menuBar { storyboard.map(rows) ?? [] }
     .sheet(item: $editing) { editing in
       switch editing {
       case .storyboard: StoryboardForm(editing: storyboard, delete: { deleting = true }) { answered($0) }
@@ -130,24 +132,29 @@ struct StoryboardView: View {
   }
 
   private func row(_ shot: StoryboardShot, at: Int) -> some View {
-    Button { editing = .shot(shot) } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        Text(at + 1, format: .number).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 20, alignment: .trailing)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(shot.prompt).lineLimit(3)
-          Text(facts(shot)).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Button { editing = .shot(shot) } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Text(at + 1, format: .number).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 20, alignment: .trailing)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(shot.prompt).lineLimit(3)
+            Text(facts(shot)).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+          }
+          Spacer(minLength: 0)
         }
-        Spacer(minLength: 0)
+        .contentShape(.rect)
       }
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityActions {
+        if at > 0 { Button("Move Up") { move(storyboard, [at], at - 1) } }
+        if at + 1 < storyboard?.shots.count ?? 0 { Button("Move Down") { move(storyboard, [at], at + 2) } }
+      }
+      Button("Delete", systemImage: "trash") { dropping = shot }
+        .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
+        .accessibilityLabel("Delete Shot \(at + 1)").help("Delete Shot")
     }
-    .buttonStyle(.plain)
     .swipeActions { Button("Delete", systemImage: "trash") { dropping = shot }.tint(.red) }
     .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { dropping = shot } }
-    .accessibilityActions {
-      if at > 0 { Button("Move Up") { move(storyboard, [at], at - 1) } }
-      if at + 1 < storyboard?.shots.count ?? 0 { Button("Move Down") { move(storyboard, [at], at + 2) } }
-    }
   }
 
   private func facts(_ shot: StoryboardShot) -> String {
@@ -156,6 +163,16 @@ struct StoryboardView: View {
   }
 
   private func names(_ people: [StoryboardPerson]) -> String { people.map(\.name).joined(separator: ", ") }
+
+  private func rows(_ storyboard: StoryboardStoryboard) -> [MenuGroup] {
+    var making: [MenuRow] = [.button("New Shot…", "plus") { editing = .new }]
+    if session.catalogue.writes, !writing, !storyboard.brief.isEmpty { making.append(.button("Write Shots…", "sparkles") { asking = true }) }
+    if session.has(plugin: "chat") { making.append(.button("Chat About This", "bubble.left") { chat(storyboard) }) }
+    return [
+      MenuGroup(rows: making), MenuGroup(rows: [.button("Edit Storyboard…", "pencil") { editing = .storyboard }]),
+      MenuGroup(rows: [.button("Delete Storyboard…", "trash", destructive: true) { deleting = true }]),
+    ]
+  }
 
   @ToolbarContentBuilder private func toolbar(_ storyboard: StoryboardStoryboard) -> some ToolbarContent {
     if session.catalogue.writes {
@@ -170,6 +187,7 @@ struct StoryboardView: View {
         Button("Chat About This", systemImage: "bubble.left") { chat(storyboard) }.help("Chat About This")
       }
       Button("Edit…", systemImage: "pencil") { editing = .storyboard }.help("Edit Storyboard")
+      if sizeClass != .compact { Button("Delete…", systemImage: "trash") { deleting = true }.help("Delete Storyboard") }
     }
   }
 

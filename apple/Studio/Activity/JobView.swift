@@ -57,7 +57,11 @@ struct JobRow: View {
   @ViewBuilder private var action: some View {
     if entry.failed {
       if job.retryable { Button("Retry", systemImage: "arrow.clockwise") { session.queue.retry(entry.id) }.help("Retry") }
+      Button("Clear", systemImage: "xmark") { session.queue.cancel(entry.id) }.help("Clear")
     } else {
+      if entry.queued, section.runs.first?.jobs.first?.id != entry.id {
+        Button("Move to Front", systemImage: "arrow.up.to.line") { toFront() }.help("Move to Front")
+      }
       Button("Stop", systemImage: "stop.fill") { session.queue.cancel(entry.id) }
         .disabled(job.status == "cancelling")
         .help("Stop")

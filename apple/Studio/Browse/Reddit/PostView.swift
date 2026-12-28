@@ -22,6 +22,7 @@ struct PostView: View {
         let liked = browse.liked(find)
         FindDetails(find: find)
           .navigationTitle("Post")
+          .menuBar { FindRows(session: session, finds: [find]).whole() }
           .inlineTitle()
           .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -29,6 +30,7 @@ struct PostView: View {
             .accessibilityAddTraits(liked ? .isSelected : [])
                 .tint(liked ? .green : nil)
               Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
+              FindKeeping(find: find)
               Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }
             }
           }
