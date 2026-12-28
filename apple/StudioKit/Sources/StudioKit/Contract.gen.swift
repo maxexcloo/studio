@@ -5715,10 +5715,9 @@ public struct StoreDraftMode: Choice {
   public let rawValue: String
   public init(rawValue: String) { self.rawValue = rawValue }
 
-  public static let off = Self(rawValue: "off")
   public static let upscale = Self(rawValue: "upscale")
   public static let remake = Self(rawValue: "remake")
-  public static let allCases: [Self] = [.off, .upscale, .remake]
+  public static let allCases: [Self] = [.upscale, .remake]
 }
 
 public struct StoreFacetValue: Codable, Equatable, Sendable {

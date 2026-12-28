@@ -102,14 +102,13 @@ type LoRAStack struct {
 type DraftMode string
 
 const (
-	DraftModeOff     DraftMode = "off"
 	DraftModeUpscale DraftMode = "upscale"
 	DraftModeRemake  DraftMode = "remake"
 )
 
 // Choices lists every DraftMode.
 func (DraftMode) Choices() []DraftMode {
-	return []DraftMode{DraftModeOff, DraftModeUpscale, DraftModeRemake}
+	return []DraftMode{DraftModeUpscale, DraftModeRemake}
 }
 
 // TileShow is when a part of a tile shows: always, while the tile is hovered, or never.

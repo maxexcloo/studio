@@ -152,10 +152,7 @@ type run struct {
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
 	// GPUs for, a video Radiance hasn't started while an image waits, or one not sent when Studio's
 	// storage failed.
-	requeue bool
-	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
-	// but hasn't started.
-	held     bool
+	requeue  bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
 	// preview was, so screens hear at most one of each every stepEvery.

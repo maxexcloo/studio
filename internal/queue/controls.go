@@ -360,13 +360,13 @@ func Refusal(err error) bool {
 
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
-func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]RetryOutcome, error) {
+func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) []RetryOutcome {
 	outcomes := make([]RetryOutcome, 0, len(ids))
 	for _, id := range ids {
 		job, err := q.Retry(ctx, a, id)
 		outcomes = append(outcomes, retried(id, job, err))
 	}
-	return outcomes, nil
+	return outcomes
 }
 
 func retried(id int64, job store.Job, err error) RetryOutcome {
@@ -476,7 +476,7 @@ func (q *Queue) RetryFailed(ctx context.Context, a store.Account, group int64) (
 			ids = append(ids, job.ID)
 		}
 	}
-	return q.RetryEach(ctx, a, ids)
+	return q.RetryEach(ctx, a, ids), nil
 }
 
 // Move places the account's waiting jobs ids together at position among its other waiting jobs and
