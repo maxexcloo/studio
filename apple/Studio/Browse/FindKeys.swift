@@ -86,7 +86,7 @@ extension Set {
     #if os(macOS)
       let held = NSEvent.modifierFlags
       if held.contains(.shift), let from = last.flatMap({ all.firstIndex(of: $0) }), let to = all.firstIndex(of: id) {
-        return (chosen ?? []).union(all[min(from, to)...max(from, to)])
+        return (chosen ?? []).union(all[Swift.min(from, to)...Swift.max(from, to)])
       }
       return held.contains(.command) || held.contains(.shift) ? (chosen ?? []).symmetricDifference([id]) : nil
     #else
