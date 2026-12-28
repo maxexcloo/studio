@@ -44,9 +44,9 @@ const meta = (m: StoreMedia, model: string, listed?: Model) => {
 };
 
 /**
- * The header's title and one fainter line, cut short where it doesn't fit: the item's title (else
- * its time), then its model and active LoRAs, so both stay visible on phones, before origin,
- * non-default steps and size, duration and time.
+ * The header's title and up to two fainter lines, each cut short where it doesn't fit: the item's
+ * title (else its time), its model before origin, non-default steps and size, duration and time,
+ * then its active LoRAs.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const me = useMe();
@@ -61,12 +61,12 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
   const time = () => `${timeLabel(it().createdAt)}, ${compactDay(it().createdAt)}`;
   const rest = () =>
     [
-      ...mediaLoraNames(it(), loraTitle),
       meta(it(), model().name ?? model().id, model().listed),
       it().title || it().kind === "audio" ? time() : "",
     ]
       .filter(Boolean)
       .join(" · ");
+  const loras = () => mediaLoraNames(it(), loraTitle).join(" · ");
   return (
     <p class="min-w-0 flex-1 px-3 text-sm leading-snug">
       <span class="block truncate font-medium">
@@ -78,6 +78,9 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
           {rest() ? ` · ${rest()}` : ""}
         </Show>
       </span>
+      <Show when={loras()}>
+        <span class="block truncate text-xs leading-snug opacity-60 tabular-nums">{loras()}</span>
+      </Show>
     </p>
   );
 }

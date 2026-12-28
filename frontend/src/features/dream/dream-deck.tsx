@@ -12,8 +12,9 @@ import { useModelName } from "../../queries/models";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
+import { mediaLoraNames } from "../viewer/facts";
 import { mediaCaption, titleOf } from "./caption";
-import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
+import { axisOf, captionOf, headingOf, lorasOf, sideDetail, sideOf } from "./card";
 import { loadAhead } from "./clip-ahead";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
@@ -117,6 +118,7 @@ export function DreamDeck() {
       kind: e.card.kind,
       title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
       caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
+      loras: lorasOf(e.card, modelName, loraTitle, e.media, e.several),
       media: e.media,
       source: e.card.source,
       parent,
@@ -125,9 +127,9 @@ export function DreamDeck() {
         ? mediaCaption(
             parent,
             modelName(parent.model) || named(parent.model, parent.modelName) || "",
-            loraTitle,
           )
         : undefined,
+      parentLoras: parent && mediaLoraNames(parent, loraTitle).join(" · "),
       sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
     };
   };

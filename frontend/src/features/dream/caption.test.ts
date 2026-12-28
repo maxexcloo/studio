@@ -75,7 +75,7 @@ describe("card captions", () => {
       ...patch,
     }) as StoreMedia;
 
-  it("formats model, active LoRAs, duration and time while skipping unnamed LoRA IDs", () => {
+  it("formats model, duration and time, and lists active LoRAs apart while skipping unnamed IDs", () => {
     const clip = media({
       kind: "video",
       model: "wan-2",
@@ -89,9 +89,7 @@ describe("card captions", () => {
       loraNames: { "raw_id.safetensors": "raw_id.safetensors" },
     });
     expect(mediaLoraNames(clip, loraTitle)).toEqual(["0.7 Soft Glow"]);
-    expect(mediaCaption(clip, "Wan 2.2", loraTitle)).toBe(
-      `Wan 2.2 · 0.7 Soft Glow · 0:08 · ${when}`,
-    );
+    expect(mediaCaption(clip, "Wan 2.2")).toBe(`Wan 2.2 · 0:08 · ${when}`);
   });
 
   it("omits duration on images and falls back to card createdAt when media has none", () => {
@@ -100,8 +98,6 @@ describe("card captions", () => {
       settings: { loras: [{ name: "grain", strength: 0.5 }] },
       loraNames: { grain: "Film Grain" },
     });
-    expect(mediaCaption(img, "Flux 2", loraTitle, createdAt)).toBe(
-      `Flux 2 · 0.5 Film Grain · ${when}`,
-    );
+    expect(mediaCaption(img, "Flux 2", createdAt)).toBe(`Flux 2 · ${when}`);
   });
 });

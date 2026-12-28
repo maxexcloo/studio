@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Expand, Info, Shrink } from "lucide";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { SHORTCUTS } from "../lib/shortcut-keys";
 import { withKeys } from "../lib/shortcuts";
@@ -27,6 +27,8 @@ type FaceProps = {
   title: string;
   /** Under the title; the row opens Details. */
   caption: string;
+  /** Its LoRAs, on a third line. Given, even empty, the header keeps three lines' height. */
+  loras?: string;
   media?: DeckMedia;
   /** Its clip plays, as the top card's does. */
   playing?: boolean;
@@ -57,7 +59,7 @@ const fills = (media: Pick<DeckMedia, "width" | "height">, box: number) => {
 };
 
 /**
- * A card: its title and its caption on a line each above the result, which fills the
+ * A card: its title, its caption and its LoRAs on a line each above the result, which fills the
  * rest when its shape is close and otherwise fits inside it.
  */
 export function CardFace(props: FaceProps) {
@@ -84,13 +86,20 @@ export function CardFace(props: FaceProps) {
           { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
-        <span class="min-w-0 flex-1">
+        <span
+          class={[
+            "flex min-w-0 flex-1 flex-col justify-center leading-snug",
+            { "min-h-three-lines": props.loras !== undefined },
+          ]}
+        >
           <span class="block truncate font-semibold">{props.title}</span>
-          <Show when={props.caption}>
-            <span class="line-clamp-2 text-xs leading-snug wrap-break-word text-muted tabular-nums">
-              {props.caption}
-            </span>
-          </Show>
+          <For each={[props.caption, props.loras].filter(Boolean)}>
+            {(line) => (
+              <span class="block truncate text-xs leading-snug text-muted tabular-nums">
+                {line}
+              </span>
+            )}
+          </For>
         </span>
         <Icon of={Info} class="size-5 shrink-0 text-muted" />
       </button>

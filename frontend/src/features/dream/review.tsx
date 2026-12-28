@@ -8,7 +8,7 @@ import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
-import { plainModelName } from "../viewer/facts";
+import { mediaLoraNames, plainModelName } from "../viewer/facts";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { ReviewDetails } from "./details";
@@ -41,7 +41,8 @@ export function Review(props: {
     id: m.id,
     kind: m.kind,
     title: m.title || titleOf(m.prompt),
-    caption: mediaCaption(m, isAdmin(me) ? m.modelName : plainModelName(m.modelName), loraTitle),
+    caption: mediaCaption(m, isAdmin(me) ? m.modelName : plainModelName(m.modelName)),
+    loras: mediaLoraNames(m, loraTitle).join(" · "),
     media: m,
   });
   const [done, setDone] = createSignal<Done[]>([]);

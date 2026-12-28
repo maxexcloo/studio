@@ -89,6 +89,7 @@ export function ViewerChrome(props: {
       ui={props.ui && shown()}
       panel={props.wide}
       heading={<Heading item={it()} models={props.models} />}
+      threeLines
       position={runPosition() ?? props.position}
       phoneHeaderTools={
         // A phone's tap on the media is its Full Screen, so its header offers Thumbnails instead,

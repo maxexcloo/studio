@@ -31,6 +31,8 @@ export type DeckCard = {
   kind: string;
   title: string;
   caption: string;
+  /** Its LoRAs, strength first; "" without any. */
+  loras: string;
   /** The card's one result, or none once it was deleted. */
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
@@ -38,6 +40,7 @@ export type DeckCard = {
   /** The original item's heading and metadata line while Original is toggled on. */
   parentTitle?: string;
   parentCaption?: string;
+  parentLoras?: string;
   /** Why Dream made it, for its mix badge; Review's items have none. */
   source?: string;
   /** A comparison's sides, for its switch. */
@@ -255,6 +258,7 @@ export function Deck(props: {
         priority={top() ? "high" : "low"}
         title={asOriginal() ? (c().parentTitle ?? c().title) : c().title}
         caption={asOriginal() ? (c().parentCaption ?? "") : c().caption}
+        loras={asOriginal() ? (c().parentLoras ?? "") : c().loras}
         media={shown()}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}

@@ -58,16 +58,9 @@ export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, lor
 };
 /**
  * The rest of what matters about a comparison's side, beyond what its label says sets it apart: its
- * model, the LoRAs it loads that the label doesn't name, with their strengths, and on a comparison of
- * wording how its prompt opens.
+ * model, and on a comparison of wording how its prompt opens.
  */
-export const sideDetail = (
-  card: DreamCard,
-  media: StoreMedia,
-  label: string,
-  modelName: Named,
-  loraTitle: Titled,
-) => {
+const sideRest = (card: DreamCard, media: StoreMedia, modelName: Named) => {
   const job = card.jobs?.find((j) => j.media?.some((m) => m.id === media.id));
   const model = resolvedModelName(
     modelName,
@@ -75,15 +68,29 @@ export const sideDetail = (
     job?.modelName,
     media.modelName,
   );
-  const loras = (media.settings.loras ?? [])
-    .map((l) => ({ ...l, title: loraTitle(l.name) ?? media.loraNames?.[l.name] ?? l.name }))
-    .filter((l) => !label.includes(l.title))
-    .map((l) => strengthFirst(l.title, l.strength));
   const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
-  return [card.axis !== "model" && model, ...loras, card.axis === "wording" && `${opening}…`]
+  return [card.axis !== "model" && model, card.axis === "wording" && `${opening}…`]
     .filter(Boolean)
     .join(" · ");
 };
+/** The LoRAs a result loads that its side's label doesn't name, strength first. */
+const sideLoras = (media: StoreMedia, label: string, loraTitle: Titled) =>
+  (media.settings.loras ?? [])
+    .map((l) => ({ ...l, title: loraTitle(l.name) ?? media.loraNames?.[l.name] ?? l.name }))
+    .filter((l) => !label.includes(l.title))
+    .map((l) => strengthFirst(l.title, l.strength))
+    .join(" · ");
+/** What else a comparison's side was made with, on one line. */
+export const sideDetail = (
+  card: DreamCard,
+  media: StoreMedia,
+  label: string,
+  modelName: Named,
+  loraTitle: Titled,
+) =>
+  [sideRest(card, media, modelName), sideLoras(media, label, loraTitle)]
+    .filter(Boolean)
+    .join(" · ");
 /** The settings a comparison varies, as its card names them. */
 const AXES: Record<string, string> = {
   cfg: "Guidance",
@@ -110,8 +117,8 @@ export const headingOf = (
   media?: StoreMedia,
 ) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
 /**
- * The line under a card's title: a comparison side's model and LoRAs, a set's place and what sets
- * the result apart, or the card's model, active LoRAs, clip length and time.
+ * The line under a card's title: a comparison side's model, a set's place and what sets the
+ * result apart, or the card's model, clip length and time.
  */
 export const captionOf = (
   card: DreamCard,
@@ -122,28 +129,38 @@ export const captionOf = (
 ) => {
   if (card.axis) {
     const shown = media ?? mediaOf(card)[0];
-    if (!shown) return "";
-    const heading = sideOf(card, shown, modelName, loraTitle) || "";
-    return sideDetail(card, shown, heading, modelName, loraTitle);
+    return shown ? sideRest(card, shown, modelName) : "";
   }
   if (!several || !media) {
     const shown = media ?? mediaOf(card)[0];
-    return mediaCaption(shown, modelOf(card, modelName, shown?.id), loraTitle, card.createdAt);
+    return mediaCaption(shown, modelOf(card, modelName, shown?.id), card.createdAt);
   }
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   const side = sideOf(card, media, modelName, loraTitle);
-  const loras = mediaLoraNames(media, loraTitle).filter(
-    (entry) => !side?.includes(entry.replace(/^-?[\d.]+ /, "")),
-  );
   const time = media.createdAt || card.createdAt;
   return [
     place,
     side,
-    ...loras,
     media.duration ? duration(media.duration) : "",
     time > 0 ? dateTime(time) : "",
   ]
     .filter(Boolean)
+    .join(" · ");
+};
+/** The line under a card's caption: its LoRAs, but those a side's heading or place names. */
+export const lorasOf = (
+  card: DreamCard,
+  modelName: Named,
+  loraTitle: Titled,
+  media?: StoreMedia,
+  several = false,
+) => {
+  const shown = media ?? mediaOf(card)[0];
+  if (!shown) return "";
+  const side = ((card.axis || several) && sideOf(card, shown, modelName, loraTitle)) || "";
+  if (card.axis) return sideLoras(shown, side, loraTitle);
+  return mediaLoraNames(shown, loraTitle)
+    .filter((entry) => !side.includes(entry.replace(/^-?[\d.]+ /, "")))
     .join(" · ");
 };
