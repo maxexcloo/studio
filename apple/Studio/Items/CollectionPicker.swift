@@ -37,6 +37,7 @@ struct CollectionPicker: View {
           ProgressView()
         }
       }
+      .drawerGround()
       .navigationTitle("Add to Collection")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -51,7 +52,7 @@ struct CollectionPicker: View {
         Button("Create") { Task { await create() } }
       }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 380, height: 420)
     #endif

@@ -175,6 +175,7 @@ private struct LibraryFilterView: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Filters")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -186,7 +187,7 @@ private struct LibraryFilterView: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 380, height: 400)
     #endif

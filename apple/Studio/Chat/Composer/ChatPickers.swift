@@ -48,13 +48,14 @@ struct ChatModelPicker: View {
         }
       }
       .searchable(text: $search, prompt: "Search Models")
+      .drawerGround()
       .navigationTitle(title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 520)
     #endif
@@ -229,6 +230,7 @@ struct CharacterPicker: View {
         }
       }
       .searchable(text: $search, prompt: "Search Characters")
+      .drawerGround()
       .navigationTitle("Characters")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -242,7 +244,7 @@ struct CharacterPicker: View {
     .sheet(isPresented: $making) {
       CharacterWizard(start: CharacterStart()) { made in if on.count < Self.most { kept = on + [made.id] } }.environment(session)
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 480)
     #endif

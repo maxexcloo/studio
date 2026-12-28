@@ -83,14 +83,7 @@ struct ViewerView: View {
       #endif
       .inspector(isPresented: $details) {
         if let item {
-          DetailsView(item: item)
-            .contentMargins(.top, 20, for: .scrollContent)
-            .presentationDetents([.medium, .large])
-            // The picture stays bright and turns behind it.
-            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-            #if os(iOS)
-              .presentationBackground(Color(.systemGroupedBackground))
-            #endif
+          InspectorDrawer(title: "Details", shown: $details) { DetailsView(item: item) }
         }
       }
       #if os(iOS)

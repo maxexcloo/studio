@@ -50,6 +50,7 @@ struct FilterView: View {
         }
       }
       .formStyle(.grouped)
+      .drawerGround()
       .navigationTitle("Filters")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -62,7 +63,7 @@ struct FilterView: View {
       }
       .task(id: query) { await load() }
     }
-    .presentationDetents([.medium, .large])
+    .drawer()
     #if os(macOS)
       .frame(width: 420, height: 520)
     #endif
@@ -141,6 +142,7 @@ private struct FacetView: View {
         }
       }
     }
+    .drawerGround()
     .navigationTitle(title)
     .searchable(text: $search)
     .overlay { if shown.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
