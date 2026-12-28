@@ -1,7 +1,6 @@
 import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
 import {
   useGroupCancelWaiting,
   useGroupClearFailed,
@@ -16,20 +15,13 @@ import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
-import {
-  createReorder,
-  Grip,
-  MoveButtons,
-  moveItems,
-  type Drag,
-  type MoveActions,
-} from "../../ui/reorder";
+import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import { placedBlock, runTitle, type Entry } from "./model";
-import { JobRow, type RowContext } from "./rows";
+import { CONTROL, JobRow, type RowContext, waitReason } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
 /** A run of several jobs within its section's box: a collapsible disclosure row saying what it is, its model and "N of M Done" with its actions, then its jobs. */
@@ -52,7 +44,7 @@ export function RunGroup(props: {
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
   const heldModels = () =>
-    props.entry.section === "Waiting" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
+    props.entry.section !== "Failed" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
   // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
   const originThread = useOriginThread();
   const thread = () => {
@@ -61,12 +53,23 @@ export function RunGroup(props: {
   };
   const named = useModelName();
   const models = useModels();
-  // A run on one model names it here rather than on each of its jobs. What it is sits on the first
-  // line and its progress and GPU mode on the second so neither crowds the other on narrow screens.
-  const what = () =>
-    [runTitle(props.entry), !props.entry.comparison && named(props.entry.model)]
-      .filter(Boolean)
-      .join(" · ");
+  // What its jobs share sits here rather than on each: what it is on the first line, then how far
+  // it is, why it waits, its model and GPU mode on the second.
+  const what = () => runTitle(props.entry);
+  // The reason most of its waiting jobs give; one that waits for something else says so itself.
+  const said = createMemo(() => {
+    const reasons = props.entry.jobs
+      .filter((j) => j.status === "queued")
+      .map((j) => waitReason(j, models.data));
+    return reasons.find((r) => reasons.filter((o) => o === r).length * 2 > reasons.length);
+  });
+  // Its own running job is no news as a reason for the rest to wait.
+  const reason = () => {
+    const own = props.entry.jobs.some(
+      (j) => j.status === "running" && said()?.includes(named(j.model)),
+    );
+    return own ? undefined : said();
+  };
   const gpuModes = () => {
     const active = props.entry.jobs.filter((j) => j.status === "running" || j.status === "queued");
     return [
@@ -79,11 +82,13 @@ export function RunGroup(props: {
   };
   // A run whose jobs share GPUs in different ways says so on each of them instead.
   const mixed = () => gpuModes().length > 1;
+  const model = () => named(props.entry.model);
   const state = () =>
     [
-      `${props.entry.done} of ${props.entry.total} Done`,
-      !mixed() && gpuModes()[0],
       held() && "Paused",
+      reason(),
+      !props.entry.comparison && !reason()?.includes(model()) && model(),
+      !mixed() && gpuModes()[0],
     ]
       .filter(Boolean)
       .join(" · ");
@@ -94,7 +99,7 @@ export function RunGroup(props: {
     () => props.entry.jobs.filter((j) => j.status === "queued").map((j) => String(j.id)),
     { equals: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]) },
   );
-  const canReorderChildren = () => props.entry.section === "Waiting" && waitingIds().length > 1;
+  const canReorderChildren = () => waitingIds().length > 1;
   const moveChild = (order: string[], movedId: string) => {
     const at = order.indexOf(movedId);
     const idNum = Number(movedId);
@@ -116,7 +121,7 @@ export function RunGroup(props: {
     const byId = new Map(list.map((j) => [String(j.id), j]));
     const next = order.map((k) => byId.get(k)).filter((j): j is (typeof list)[number] => !!j);
     const rest = list.filter((j) => !order.includes(String(j.id)));
-    return [...next, ...rest];
+    return [...rest, ...next];
   });
   const childMove = (jobId: number): MoveActions | undefined => {
     if (!canReorderChildren()) return undefined;
@@ -200,7 +205,7 @@ export function RunGroup(props: {
   };
   return (
     <div data-order={props.drag?.at()}>
-      <div class="relative flex min-h-11 items-center gap-2 py-2">
+      <div class="relative flex min-h-row items-center gap-3 py-2">
         <button
           type="button"
           aria-expanded={open() ? "true" : "false"}
@@ -208,7 +213,7 @@ export function RunGroup(props: {
           title={open() ? "Collapse Run" : "Expand Run"}
           onClick={() => props.ctx.fold(props.entry.id)}
           // Pressed anywhere on the header but its link and buttons, which sit above.
-          class="shrink-0 cursor-pointer rounded-md text-muted outline-none after:absolute after:inset-0 hover:text-foreground focus-visible:status-focused"
+          class="grid w-10 shrink-0 cursor-pointer place-items-center rounded-md text-muted outline-none after:absolute after:inset-0 hover:text-foreground focus-visible:status-focused"
         >
           <Icon
             of={ChevronDown}
@@ -218,7 +223,7 @@ export function RunGroup(props: {
             ]}
           />
         </button>
-        <div class="flex min-w-0 grow flex-col text-xs leading-snug font-medium">
+        <div class="flex min-w-0 grow flex-col text-base md:text-sm">
           <Show
             when={thread()}
             fallback={
@@ -239,13 +244,13 @@ export function RunGroup(props: {
               </a>
             )}
           </Show>
-          <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
+          <span class="truncate text-xs text-muted tabular-nums">
+            <span>{`${props.entry.done} of ${props.entry.total} Done`}</span>
+            {state() && ` · ${state()}`}
+          </span>
         </div>
         <div class="relative flex shrink-0 items-center gap-3">
-          <div class="flex items-center empty:hidden max-md:-mr-1">
-            <Show when={desktop()}>
-              <MoveButtons label="Run" move={props.move} />
-            </Show>
+          <div class={[CONTROL, "empty:hidden"]}>
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
           </div>
           <Show when={menuItems().length}>
@@ -254,7 +259,7 @@ export function RunGroup(props: {
         </div>
       </div>
       <Show when={heldModels().length}>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-6">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-13">
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">
@@ -290,6 +295,7 @@ export function RunGroup(props: {
                 ctx={props.ctx}
                 run={props.entry}
                 mixed={mixed()}
+                said={said()}
                 drag={canReorderChildren() ? childReorder.drag(String(job().id)) : undefined}
                 move={childMove(job().id)}
               />

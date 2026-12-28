@@ -9,8 +9,9 @@ import { askAssistant } from "./composer";
 export type CharacterInput = StudioRoutes["POST /api/characters"]["request"];
 
 export const useCharacters = () => useQuery(() => queries.characters());
-/** The reference pictures a character is given, with the prompts that make them. */
-export const useCharacterCards = () => useQuery(() => queries.characterCards());
+/** Makes one of a character's reference pictures, saved or not. */
+export const makePicture = (body: StudioRoutes["POST /api/characters/pictures"]["request"]) =>
+  api.request("POST /api/characters/pictures", { body });
 export const saveCharacter = ({ id, input }: { id?: number; input: CharacterInput }) =>
   id
     ? api.request("PUT /api/characters/{id}", { params: { id: String(id) }, body: input })

@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -66,7 +69,35 @@ func (a API) saveCharacter(ctx context.Context, account store.Account, in charac
 	return saved, itemError(err)
 }
 
-// characterCards lists the reference pictures a character is given, with the prompts that make them.
-func characterCards(context.Context, store.Account, plugin.None) (prompts.CharacterCards, error) {
-	return prompts.Cards, nil
+// pictureForm asks for one of a character's reference pictures, saved or not: its role, the picture
+// they started from, and the run that gathers the character's pictures into one set.
+type pictureForm struct {
+	characterFields
+	Role     string         `json:"role"`
+	Source   int64          `json:"source,omitempty"`
+	Model    string         `json:"model"`
+	Provider store.Provider `json:"provider,omitempty"`
+	Run      string         `json:"run,omitempty"`
+}
+
+func (a API) createCharacterPicture(ctx context.Context, account store.Account, in pictureForm) (store.Job, error) {
+	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
+	if err != nil {
+		return store.Job{}, plugin.UpstreamError(err)
+	}
+	caps, ok, err := library.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
+	if err != nil {
+		return store.Job{}, itemError(err)
+	}
+	character := store.Character{Appearance: in.Appearance, Face: in.Face, Body: in.Body}
+	job, known := queue.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
+	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
+		!slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, in.Provider) {
+		return store.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}
+	}
+	if job.Run = in.Run; job.Run != "" {
+		job.SetTitle = cmp.Or(strings.TrimSpace(in.Name), "New Character")
+	}
+	job, err = a.Queue.Admit(ctx, account, job)
+	return job, itemError(err)
 }

@@ -79,7 +79,7 @@ test("A project's limits offer the three shapes, and tick models in a searchable
   ).toHaveText(["Landscape", "Portrait", "Square"]);
 });
 
-test("A project keeps the character and Taste cast chosen for it, and lets them go @shared", async ({
+test("A project keeps the character chosen for it, and lets them go @shared", async ({
   page,
   request,
 }, info) => {
@@ -102,7 +102,6 @@ test("A project keeps the character and Taste cast chosen for it, and lets them 
   await page.keyboard.press("Escape");
   const remove = page.getByRole("button", { name: `Remove ${character}`, exact: true });
   await expect(remove).toBeVisible();
-  await form.getByRole("switch", { name: "Taste Cast" }).press("Space");
   await form.screenshot({ path: info.outputPath("project-cast.png") });
   await form.getByRole("button", { name: "Create", exact: true }).click();
   await expect(form).toBeHidden();
@@ -112,7 +111,6 @@ test("A project keeps the character and Taste cast chosen for it, and lets them 
   await open(page, `/dream-settings/projects?project=${id}`);
   const sheet = page.getByRole("dialog", { name, exact: true });
   await expect(sheet.getByText(character, { exact: true })).toBeVisible();
-  await expect(sheet.getByText("Taste Cast", { exact: true })).toBeVisible();
 
   // The sheet's own switches leave the cast as it is.
   await sheet.getByRole("switch", { name: "Higher Priority" }).press("Space");
@@ -125,5 +123,5 @@ test("A project keeps the character and Taste cast chosen for it, and lets them 
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   const saved = await (await request.get(`/api/plugins/dream/projects/${id}`)).json();
-  expect(saved.cast).toEqual({ taste: true });
+  expect(saved.cast?.characters ?? []).toEqual([]);
 });

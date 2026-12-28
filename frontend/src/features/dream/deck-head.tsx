@@ -105,6 +105,7 @@ const FORMATS: Record<string, string> = {
 
 /** Where the deck's cards came from, as its Filters name them. */
 const SOURCES: Record<string, string> = {
+  characters: "Characters",
   comparisons: "Comparisons",
   ideas: "New Ideas",
   likes: "From Your Likes",

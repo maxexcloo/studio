@@ -71,17 +71,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	chatOn, dreamOn, cloudOn := enabled("chat"), enabled("dream"), enabled("cloud")
 	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
-	editAbout := "the areas taste applies in"
-	if dreamOn {
-		editAbout = "the areas taste applies in and Dream's cast"
-	}
 	return plugin.Contribution{
 		Observe: observe,
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
 				Description: "Read the user's taste preferences (likes, dislikes, always/never rules, active areas), learnt patterns, recurring asks, and tidy-up suggestions."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+account, ""),
-				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), " + editAbout + ". Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Only for preferences about generated pictures and video, never general facts or plans."},
+				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Only for preferences about generated pictures and video, never general facts or plans."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
@@ -101,7 +97,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Migrations: migrations,
 		Taste: &plugin.Taste{Broken: s.broken, Steering: s.steering, Applies: Applies, Notes: Notes, Rate: RecordDream, Unrate: unrate,
-			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Browsed: Browsed, Cast: readCast, AddCast: addCast,
+			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Browsed: Browsed,
 			Facts: func(ctx context.Context) (taste.Facts, error) { return ReadFacts(ctx, s.Services) },
 			Inspiration: func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 				return Inspiration(ctx, s.Store, f, account, area)
@@ -195,13 +191,9 @@ func tasteEditSchema(chat, dream, cloud bool) string {
 	}
 	areas = append(areas, "suggestions", "writing")
 	areasJSON, _ := json.Marshal(areas)
-	cast := ""
-	if dream {
-		cast = `"cast":{"type":"array","maxItems":12,"items":{"type":"string","maxLength":200},"description":"Short sketches of the people Dream's taste ideas draw from (age, face, hair, build), so people vary inside what the user likes."},`
-	}
 	return `"likes":` + side + `,"dislikes":` + side + `,
 "areas":{"type":"array","items":{"type":"string","enum":` + string(areasJSON) + `},"description":"Where taste applies."},
-` + cast + noteSchema(dream)
+` + noteSchema(dream)
 }
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -215,21 +207,13 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 	}
 	if edit.Account != 0 && edit.Account != a.ID {
 		if edit.Note != nil {
-			fields := "likes, dislikes or areas"
-			if s.Enabled("dream") {
-				fields = "likes, dislikes, areas or cast"
-			}
-			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's " + fields}
+			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's likes, dislikes or areas"}
 		}
 		return s.editOwner(ctx, a, ownerEdit{ownerNamed{edit.Account}, edit.preferenceEdit})
 	}
 	if edit.Note != nil {
-		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil || edit.Cast != nil {
-			fields := "likes, dislikes or areas"
-			if s.Enabled("dream") {
-				fields = "likes, dislikes, areas or cast"
-			}
-			return nil, plugin.ToolError{Message: "Edit notes separately from " + fields}
+		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil {
+			return nil, plugin.ToolError{Message: "Edit notes separately from likes, dislikes or areas"}
 		}
 		return s.noteTool(ctx, a, *edit.Note)
 	}

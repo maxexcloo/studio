@@ -38,6 +38,7 @@ const (
 	shownDisliked  = 20
 	shownMotifs    = 14
 	shownNotes     = 2
+	shownSaved     = 12
 	motifImages    = 20
 	motifRepeats   = 4
 	projectIdeas   = 8
@@ -87,9 +88,8 @@ type writing struct {
 	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
 	look     look
 	examples string
-	// casting is a taste idea casting someone new, unlike cast, while Taste's cast is short.
-	casting bool
-	cast    []string
+	// saved are the saved characters, whom a taste idea's people are unlike.
+	saved []string
 	// characters are the saved characters a project's idea shows people from.
 	characters []store.Character
 	// recent are the account's latest idea prompts, which the writer must not repeat.
@@ -159,19 +159,9 @@ func (b builder) history(w *writing) error {
 			// Video models make moving footage, not static print/craft media.
 			w.look.Medium = ""
 		}
-		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
-		if w.basis != "" && b.steering.On {
-			if w.cast, err = b.s.Taste.Cast(b.ctx, b.tx, b.account.ID); err != nil {
+		if w.basis != "" {
+			if w.saved, err = column(b.ctx, b.tx, "SELECT appearance FROM characters WHERE account_id=? AND trim(appearance)<>'' ORDER BY id DESC LIMIT ?", b.account.ID, shownSaved); err != nil {
 				return err
-			}
-			if w.casting = len(w.cast) < taste.CastSize; !w.casting {
-				cast := make([]option[string], len(w.cast))
-				for i, sketch := range w.cast {
-					cast[i] = option[string]{sketch, 1}
-				}
-				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, b.rng); err != nil {
-					return err
-				}
 			}
 		}
 		if w.kind == "image" {
@@ -195,11 +185,7 @@ func (b builder) history(w *writing) error {
 		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
 			return err
 		}
-		var sketches []string
-		if w.characters, sketches, err = b.s.people(b.ctx, b.tx, b.account.ID, w.project.Cast); err != nil {
-			return err
-		}
-		if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", even(sketches), b.rng); err != nil {
+		if w.characters, err = store.CharactersByID(b.ctx, b.tx, b.account.ID, w.project.Cast.Characters); err != nil {
 			return err
 		}
 	}
@@ -207,7 +193,7 @@ func (b builder) history(w *writing) error {
 		SELECT x.title,c.decided_at AS at FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_by='you' AND dm.choice='pass'
 		AND (c.pass_reason IN ('taste','skip') OR c.pass_reason='similar' AND c.decided_at>=?3)
-		AND c.source!='comparison' AND x.title!=''
+		AND c.source NOT IN ('comparison','character') AND x.title!=''
 		UNION ALL
 		SELECT x.title,x.created_at AS at FROM media x
 		WHERE x.account_id=?1 AND x.verdict='hide' AND x.deleted_at IS NULL AND x.title!=''
@@ -217,7 +203,7 @@ func (b builder) history(w *writing) error {
 	}
 	w.disliked = distinct(disliked, nil, shownDisliked)
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.title,x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
+		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND c.source!='character' AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
 		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, shownSubjects)
 	if err != nil {
 		return err
@@ -314,13 +300,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if len(w.offered) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
 	}
-	if w.casting {
-		shape += `, "person": "<the person's sketch, or empty>"`
-		cast := ""
-		if len(w.cast) > 0 {
-			cast = ", unlike these people already cast: " + strings.Join(w.cast, "; ")
-		}
-		idea = append(idea, `Where the idea shows a person, give them a face, hair and build of their own inside what their taste and the basis say of people`+cast+`. Sketch them in "person" in a few words (age, face, hair, build and one trait that shows in how they carry themselves), with nothing of the scene; leave it empty where the idea shows no person.`)
+	if w.basis != "" {
+		idea = append(idea, "Where the idea shows a person, make up someone new, with a face, hair and build of their own inside what their taste and the basis say of people, never the basis's own person.")
 	}
 	if len(w.characters) > 0 {
 		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
@@ -360,6 +341,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		examples = append(examples, lead+radiance.Line(l.Prompt, likeCharacters-len(lead)-len(rendered))+rendered)
 	}
 	add("Liked prompts:", examples, likeCharacters)
+	add("People they saved as characters, whom nobody in this idea may be or look like:", w.saved, ideaCharacters)
 	add("Recent Dream ideas to avoid repeating:", append(slices.Clone(w.subjects), w.recent[:min(len(w.recent), shownIdeas)]...), ideaCharacters)
 	if len(w.motifs) > 0 {
 		user = append(user, "Recently repeated motifs to leave out this time: "+strings.Join(w.motifs, ", ")+".")
@@ -420,15 +402,6 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Subject != "" {
 		idea = append(idea, "Make the subject "+l.Subject+".")
-	}
-	switch {
-	case l.Person == "":
-	case len(w.characters) > 0:
-		idea = append(idea, "Where the idea shows anyone beside the saved characters, cast them as "+l.Person+".")
-	case w.project != nil:
-		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", unless the brief or what they avoid rules that out.")
-	default:
-		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", in place of the basis's person's face, hair and build, unless what they avoid rules that out.")
 	}
 	if l.Setting != "" {
 		idea = append(idea, "Set it in "+l.Setting+", unless the subject, the brief or what they avoid rules that out; then choose another place as specific.")
@@ -570,7 +543,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		Title  string
 		Aspect string
 		LoRAs  []string
-		Person string
 		// Characters are the names of the saved characters it shows.
 		Characters []string
 	}) string {
@@ -593,13 +565,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
-	// Someone newly cast joins Taste's cast, and the idea counts towards how they keep.
-	if person := radiance.Line(written.Person, 200); w.casting && person != "" {
-		in.Person = person
-		if err := s.Store.Write(ctx, func(tx *sql.Tx) error { return s.Taste.AddCast(ctx, tx, a.ID, person) }); err != nil {
-			slog.Warn("Dream could not add a person to Taste's cast", "error", err)
-		}
-	}
 	for _, x := range w.characters {
 		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {
 			in.Characters = append(in.Characters, x.ID)

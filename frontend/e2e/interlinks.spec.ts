@@ -161,10 +161,10 @@ test("A job of its own in Activity opens the chat that asked for it @shared", as
   );
   await open(page, "/images");
   await page.getByRole("button", { name: "Activity", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: /^Activity/ })
-    .getByRole("link", { name: `Chat · ${chat.title}`, exact: true })
-    .click();
+  const activity = page.getByRole("dialog", { name: /^Activity/ });
+  await expect(activity.getByText(`Chat · ${chat.title}`)).toBeVisible();
+  await activity.getByRole("button", { name: "More for A pier", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open Chat", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${chat.id}`));
 });
 

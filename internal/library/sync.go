@@ -27,7 +27,7 @@ func (l library) syncModels(ctx context.Context) {
 // list names. Only a model Radiance has listed with a card is Radiance's, so Cloud models' records
 // stay; media made with a model keeps it by name.
 func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
-	raw, err := l.Radiance.Models(ctx)
+	raw, partial, err := l.Radiance.ListModels(ctx)
 	var listed struct{ Data []struct{ ID string } }
 	if err == nil {
 		err = json.Unmarshal(raw, &listed)
@@ -36,8 +36,9 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 		slog.Warn("Studio could not read Radiance's models to drop records of removed models", "error", err)
 		return
 	}
-	// An empty list is a Radiance or file still starting, not a fleet without models.
-	if len(f.Models) == 0 || len(listed.Data) == 0 {
+	// An empty list is a Radiance or file still starting, not a fleet without models, and a partial
+	// one lacks a server's models.
+	if partial || len(f.Models) == 0 || len(listed.Data) == 0 {
 		return
 	}
 	present := map[string]bool{}

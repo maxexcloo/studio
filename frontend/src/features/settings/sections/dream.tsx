@@ -301,6 +301,15 @@ export default function Dream() {
         />
       </Group>
       <Group title="Mix">
+        <Show when={value("images")}>
+          <SwitchRow
+            label="Characters"
+            hint="Suggests someone new to keep, at most once a day."
+            checked={value("characters")}
+            onChange={(characters) => save.mutate({ characters })}
+            onDefault={reset("characters")}
+          />
+        </Show>
         <Show when={hasPlugin(me, "compare")}>
           <Range
             name="mixComparisons"

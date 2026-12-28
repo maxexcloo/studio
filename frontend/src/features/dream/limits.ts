@@ -20,11 +20,9 @@ export type LimitNames = {
   character: (id: number) => string | undefined;
 };
 
-/** Who a project casts, as short names: its characters, then the Taste cast. */
-export const castNames = (cast: DreamCast | undefined, names: LimitNames) => [
-  ...(cast?.characters ?? []).flatMap((id) => names.character(id) ?? []),
-  ...(cast?.taste ? ["Taste Cast"] : []),
-];
+/** Who a project casts, as short names. */
+export const castNames = (cast: DreamCast | undefined, names: LimitNames) =>
+  (cast?.characters ?? []).flatMap((id) => names.character(id) ?? []);
 
 /** Says that none of the models a project allows is left. */
 export const NO_MODEL = "No Allowed Model Available";

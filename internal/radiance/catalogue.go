@@ -210,40 +210,47 @@ func (c *Client) InvalidateModels() {
 }
 
 func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
+	models, _, err := c.ListModels(ctx)
+	return models, err
+}
+
+// ListModels is Models, saying too whether the list is partial: beside a separate text server, one
+// of the two didn't answer or listed nothing, as one still starting does. A model missing from a
+// partial list may only be out of reach, so nothing kept for it may go.
+func (c *Client) ListModels(ctx context.Context) (models json.RawMessage, partial bool, err error) {
 	ttl := c.modelsTTL()
 	if ttl > 0 {
 		c.mu.Lock()
 		if !c.modelsAt.IsZero() && time.Since(c.modelsAt) < ttl {
-			cached := slices.Clone(c.modelsCache)
+			cached, partial := slices.Clone(c.modelsCache), c.modelsPartial
 			c.mu.Unlock()
-			return cached, nil
+			return cached, partial, nil
 		}
 		c.mu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var models json.RawMessage
-	err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
-	if err != nil {
-		return nil, err
+	if err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models); err != nil {
+		return nil, false, err
 	}
 	if c.text != nil {
+		partial = true
 		var textRaw json.RawMessage
 		if textErr := c.text.json(ctx, http.MethodGet, "/v1/models", nil, &textRaw); textErr != nil {
 			slog.Warn("Studio could not read models from the local text server", "error", textErr)
-		} else if merged, mergeErr := mergeModels(models, textRaw); mergeErr == nil {
-			models = merged
+		} else if merged, whole, mergeErr := mergeModels(models, textRaw); mergeErr == nil {
+			models, partial = merged, !whole
 		} else {
 			slog.Warn("Studio could not merge models from the local text server", "error", mergeErr)
 		}
 	}
 	if ttl > 0 {
 		c.mu.Lock()
-		c.modelsCache = slices.Clone(models)
+		c.modelsCache, c.modelsPartial = slices.Clone(models), partial
 		c.modelsAt = time.Now()
 		c.mu.Unlock()
 	}
-	return models, nil
+	return models, partial, nil
 }
 
 func isMediaCard(m Model) bool {
@@ -259,15 +266,16 @@ func isTextCard(m Model) bool {
 // mergeModels combines media models from radiance.url with text and embedding models from
 // radiance.text-url. Plain OpenAI-compatible text servers that omit Radiance's state or
 // capabilities fields are normalised so Studio treats their models as resident chat or embedding models.
-func mergeModels(mediaRaw, textRaw json.RawMessage) (json.RawMessage, error) {
+// The list is whole when both servers listed something.
+func mergeModels(mediaRaw, textRaw json.RawMessage) (models json.RawMessage, whole bool, err error) {
 	var mediaEnv, textEnv struct {
 		Data []json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(mediaRaw, &mediaEnv); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := json.Unmarshal(textRaw, &textEnv); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	merged := make([]json.RawMessage, 0, len(mediaEnv.Data)+len(textEnv.Data))
 	seen := map[string]bool{}
@@ -290,10 +298,11 @@ func mergeModels(mediaRaw, textRaw json.RawMessage) (json.RawMessage, error) {
 		merged = append(merged, card)
 		seen[id] = true
 	}
-	return json.Marshal(struct {
+	models, err = json.Marshal(struct {
 		Object string            `json:"object"`
 		Data   []json.RawMessage `json:"data"`
 	}{Object: "list", Data: merged})
+	return models, len(mediaEnv.Data) > 0 && len(textEnv.Data) > 0, err
 }
 
 func normaliseTextCard(entry json.RawMessage) (json.RawMessage, string, bool) {

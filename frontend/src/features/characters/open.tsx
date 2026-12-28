@@ -7,15 +7,15 @@ const Wizard = lazy(() => import("./wizard"));
 export type From = {
   character?: StoreCharacter;
   source?: number;
-  /** A description to start from, whose name, appearance and pictures are all made at once. */
-  build?: string;
+  /** The Dream card that suggested `character`, who isn't saved yet. */
+  card?: number;
   onSaved?: (c: StoreCharacter) => void;
 };
 
 const [asked, setAsked] = createSignal<From>();
 /**
- * Opens the character wizard: a saved `character` to change, or a new one, from `source` when
- * given or built whole from a description. One left unfinished opens as it was.
+ * Opens the character wizard: a saved `character` to change, or a new one, from `source` or what a
+ * Dream card suggests when given. One left unfinished opens as it was.
  */
 export const openCharacter = (from: From = {}) => setAsked({ ...from });
 
