@@ -253,7 +253,7 @@ type assistantDraft struct {
 }
 
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return assistantDraft{}, store.FeatureError("promptAssistant")
 	}
@@ -541,28 +541,110 @@ func (s *service) write(ctx context.Context, a store.Account, model, instruction
 	return s.reply(ctx, a, radiance.Model{ID: model}, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
 }
 
-// reply answers a writer's messages with m, or with the default text model when m is the account's
-// uncensored writer and is out.
+type keptKey struct{}
+
+// kept has writers' calls made with ctx keep to a Radiance model someone chose, however long it
+// takes to load, rather than move to the cloud.
+func kept(ctx context.Context) context.Context { return context.WithValue(ctx, keptKey{}, true) }
+
+// named is kept for a Radiance model someone named to write with, and ctx for one Studio chose
+// itself, which the browser names in its calls too.
+func (s *service) named(ctx context.Context, a store.Account, model string) context.Context {
+	if model == "" || radiance.CloudModel(model) {
+		return ctx
+	}
+	if usual, _ := s.textModel(ctx, a, ""); usual == model {
+		return ctx
+	}
+	if prefs, err := s.Store.Preferences(ctx, a.ID); err == nil && prefs.UncensoredWriting != nil && *prefs.UncensoredWriting && s.localUncensored(ctx, model) {
+		return ctx
+	}
+	return kept(ctx)
+}
+
+// spare is the cloud model that writes for the account while Radiance's model m isn't ready, and why
+// it would: its uncensored writer, else the assistant's. It is empty where m is kept or the cloud's,
+// or no cloud model the account may use is there and answering.
+func (s *service) spare(ctx context.Context, a store.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
+	if radiance.CloudModel(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
+		return radiance.Model{}, ""
+	}
+	if own := s.UncensoredWriter(ctx, a); radiance.CloudModel(own.ID) {
+		return own, store.ReasonUncensored
+	}
+	ctx = radiance.WithPreferred(ctx, radiance.Model{})
+	if id, _ := s.Assistant.For(ctx); radiance.CloudModel(id) && !s.Assistant.CloudOut(ctx) {
+		if usual, err := s.model(ctx, a, id); err == nil {
+			return usual, store.ReasonDefault
+		}
+	}
+	return radiance.Model{}, ""
+}
+
+// reply answers a writer's messages with m. A Radiance model that isn't loaded, is slow to begin or
+// fails gives way to the cloud (spare), and is waited for only while the cloud is out or there is
+// none. The default text model answers when m is the account's uncensored writer and is out.
 func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx, done := radiance.WithCall(ctx)
 	defer done()
-	reply, err := s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
-	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
-		return "", radiance.ErrRefused
+	for tried := ""; ; {
+		other, why := s.spare(ctx, a, m)
+		if other.ID == "" || other.ID == tried {
+			break
+		}
+		if tried == "" {
+			reply, err := s.replyOf(ctx, m, messages, true)
+			if err == nil || errors.Is(err, radiance.ErrRefused) || ctx.Err() != nil {
+				return reply, err
+			}
+			slog.Info("A Radiance text model isn't ready; the cloud writes", "job", radiance.Job(ctx), "model", m.ID, "error", err)
+		}
+		tried = other.ID
+		shown := messages
+		if !other.Capabilities.ImageInput {
+			shown = slices.Clone(messages)
+			for i := range shown {
+				shown[i].Images = nil
+			}
+		}
+		reply, err := s.replyOf(radiance.Because(ctx, other.ID, why), other, shown, false)
+		if err == nil || ctx.Err() != nil || !s.Assistant.Rest(other.ID, err) {
+			return reply, err
+		}
 	}
-	if !s.UncensoredOut(ctx, a, m.ID, err) {
-		return reply.Content, err
+	reply, err := s.replyOf(ctx, m, messages, false)
+	if errors.Is(err, radiance.ErrRefused) || !s.UncensoredOut(ctx, a, m.ID, err) {
+		return reply, err
 	}
 	usual, uerr := s.textModel(ctx, a, "")
 	if uerr != nil || usual == m.ID {
-		return reply.Content, err
+		return reply, err
 	}
 	slog.Warn("The uncensored text model is out; the usual one writes", "model", m.ID, "error", err)
 	if m, uerr = s.model(ctx, a, usual); uerr != nil {
 		return "", uerr
 	}
-	ctx = radiance.Because(ctx, m.ID, store.ReasonDefault)
-	reply, err = s.chat(radiance.Fit(ctx, m), m.ID, messages, nil, nil)
+	return s.replyOf(radiance.Because(ctx, m.ID, store.ReasonDefault), m, messages, false)
+}
+
+// replyOf is m's own answer, a refusal as radiance.ErrRefused. With leave it gives up on a Radiance
+// model that has to load or is slow to begin; else only background work waits for one without limit.
+func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radiance.ChatMessage, leave bool) (string, error) {
+	limit := radiance.LoadLimit
+	switch {
+	case radiance.CloudModel(m.ID):
+		limit = radiance.CloudWait
+	case leave:
+		limit = radiance.LocalWait
+	case radiance.InBackground(ctx):
+		limit = 0
+	}
+	reply, err := radiance.Begin(radiance.Fit(ctx, m), limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
+		return s.chat(ctx, m.ID, messages, nil, nil)
+	})
+	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
+		return "", radiance.ErrRefused
+	}
 	return reply.Content, err
 }
 

@@ -402,6 +402,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	calls := map[int]*ChatCall{}
 	finish := ""
 	total := 0
+	started := false
 	for scanner.Scan() {
 		quiet.Reset(c.Silence)
 		if model, ok := strings.CutPrefix(scanner.Text(), ": loading model "); ok {
@@ -465,6 +466,10 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		}
 		choice := chunk.Choices[0]
 		reasoning := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning)
+		if !started && (reasoning != "" || choice.Delta.Content != "" || len(choice.Delta.Calls) > 0) {
+			started = true
+			begun(ctx)
+		}
 		if reasoning != "" {
 			t.reasoning()
 			if thinking != nil {

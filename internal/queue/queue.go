@@ -511,6 +511,8 @@ type expansion struct {
 	done chan struct{}
 	job  store.Job
 	err  error
+	// loading is the text model Radiance is loading for the rewrite, until its reply begins; q.mu guards it.
+	loading string
 }
 
 // expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
@@ -533,7 +535,17 @@ func (q *Queue) expandAhead(job store.Job) {
 				return
 			}
 		}
-		e.job, e.err = q.expanded(q.ctx, job)
+		loading := func(model string) {
+			q.mu.Lock()
+			changed := e.loading != model
+			e.loading = model
+			q.mu.Unlock()
+			if changed {
+				// Apart from the reply being read, which a release could hold up.
+				q.wg.Go(q.releaseNext)
+			}
+		}
+		e.job, e.err = q.expanded(radiance.WithBegun(radiance.WithLoading(q.ctx, loading), func() { loading("") }), job)
 		close(e.done)
 		q.mu.Lock()
 		if q.expandTail[group] == e.done {

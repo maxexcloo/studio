@@ -89,7 +89,8 @@ func (a *Assistant) loads(ctx context.Context, away bool) bool {
 }
 
 // Answer answers messages with the call's model (For): a cloud one, else, while it is out or none is
-// named, the Radiance one Local picks among list's. It is ErrNoModel without either.
+// named, the Radiance one Local picks among list's. An account's uncensored model on Radiance gives
+// way to the usual cloud one where it isn't loaded or fails. It is ErrNoModel without either.
 func (a *Assistant) Answer(ctx context.Context, client *Client, list func(context.Context) ([]Model, error), messages []ChatMessage, waiting bool) (string, error) {
 	if model, _ := a.For(ctx); CloudModel(model) {
 		if reply, ok, err := a.AskCloud(Fit(ctx, Model{ID: model}), messages); err != nil || ok {
@@ -104,7 +105,22 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 	if !ok {
 		return "", ErrNoModel
 	}
-	reply, err := client.Chat(FitTo(ctx, models, model), model, messages, nil, nil)
+	usual, _ := a.usual(ctx)
+	spare := a.Preferred(ctx).ID == model && CloudModel(usual) && a.CloudChat != nil && !a.resting(usual)
+	limit := time.Duration(0)
+	if spare {
+		limit = LocalWait
+	}
+	reply, err := Begin(FitTo(ctx, models, model), limit, spare, func(ctx context.Context) (ChatMessage, error) {
+		return client.Chat(ctx, model, messages, nil, nil)
+	})
+	if spare && err != nil && ctx.Err() == nil && !Declined("", err) {
+		slog.Info("A Radiance text model isn't ready; the cloud writes", "job", Job(ctx), "model", model, "error", err)
+		ctx = WithPreferred(ctx, Model{})
+		if reply, ok, cloudErr := a.AskCloud(Fit(ctx, Model{ID: usual}), messages); ok || cloudErr != nil {
+			return reply, cloudErr
+		}
+	}
 	return WithoutThinking(reply.Content), err
 }
 

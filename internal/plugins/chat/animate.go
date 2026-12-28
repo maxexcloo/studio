@@ -293,7 +293,7 @@ func (s *service) recentMotions(ctx context.Context, account int64) []string {
 
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (motion.Written, error) {
 	ctx = radiance.WithJob(ctx, "motion")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.named(ctx, a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
 		return taste.Unwanted(item.Prompt, []string{phrase}) != ""

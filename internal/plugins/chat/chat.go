@@ -289,7 +289,7 @@ func (s *service) writerModel(ctx context.Context, a store.Account, conversation
 			}
 		}
 	}
-	return ctx, conversationModel
+	return kept(ctx), conversationModel
 }
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
@@ -303,7 +303,7 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 		return radiance.Because(ctx, own, store.ReasonUncensored), own
 	}
 	if !radiance.CloudModel(conversationModel) {
-		return ctx, conversationModel
+		return kept(ctx), conversationModel
 	}
 	if s.Radiance != nil {
 		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {

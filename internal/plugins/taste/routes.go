@@ -245,9 +245,19 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 			return s.assistantReply(ctx, models, messages)
 		}
 		// A local model answers without reasoning first and in a JSON object where its card offers
-		// them; one the catalogue can't list now answers as it is.
+		// them; one the catalogue can't list now answers as it is. The cloud answers for one that
+		// isn't loaded.
 		models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, in.Model), in.Model, messages, nil, nil)
+		spare, limit := a.Access.Features["cloudModels"] && !s.Assistant.CloudOut(ctx), radiance.LoadLimit
+		if spare {
+			limit = radiance.LocalWait
+		}
+		reply, err := radiance.Begin(radiance.FitTo(ctx, models, in.Model), limit, spare, func(ctx context.Context) (radiance.ChatMessage, error) {
+			return s.Radiance.Chat(ctx, in.Model, messages, nil, nil)
+		})
+		if spare && err != nil && ctx.Err() == nil && !radiance.Declined("", err) {
+			return s.assistantReply(ctx, models, messages)
+		}
 		return reply.Content, err
 	}
 	var kept []promptIdea
