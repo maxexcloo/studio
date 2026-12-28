@@ -53,6 +53,7 @@ struct ProjectsView: View {
     }
     .navigationTitle("Projects")
     .searchable(text: $search, prompt: "Search Projects")
+    .findable()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .searchToolbarBehavior(.minimize)

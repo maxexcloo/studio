@@ -130,11 +130,14 @@ struct ShortcutsView: View {
         title: "Studio",
         shortcuts: [
           Shortcut(keys: "⌘0", title: "Activity"),
+          Shortcut(keys: "⌘[", title: "Back"),
           Shortcut(keys: "⌘N", title: "Create"),
           Shortcut(keys: "⌘1–⌘5", title: "Go to Each Tab"),
           Shortcut(keys: "⌘?", title: "Keyboard Shortcuts"),
           Shortcut(keys: "⇧⌘N", title: "New Window"),
+          Shortcut(keys: "⌘F", title: "Search"),
           Shortcut(keys: "⌘,", title: "Settings"),
+          Shortcut(keys: "⌘Z", title: "Undo What Was Just Done"),
         ]),
       Scope(
         title: "Viewer",
@@ -171,7 +174,6 @@ struct ShortcutsView: View {
       Shortcut(keys: "⎋", title: "Leave Selecting"),
       Shortcut(keys: "F", title: "Like the Marked or Selected Items"),
       Shortcut(keys: "↩", title: "Open the Marked Item"),
-      Shortcut(keys: "⌘F", title: "Search"),
       Shortcut(keys: "⌘A", title: "Select All"),
       Shortcut(keys: "⌘−", title: "Smaller Tiles"),
     ]
