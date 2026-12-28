@@ -41,8 +41,12 @@ struct CharactersView: View {
     @State private var width = 0.0
 
     private static let gap = 16.0
-    private var columns: Int { max(2, Int((width - Self.gap) / (164 + Self.gap))) }
-    private var side: Double { min(240, max(80, (width - Self.gap * Double(columns + 1)) / Double(columns))) }
+    @Environment(\.dynamicTypeSize) private var type
+    /// Large words get cards wide enough to read them on.
+    private var columns: Int {
+      type.isAccessibilitySize ? max(1, Int((width - Self.gap) / (260 + Self.gap))) : max(2, Int((width - Self.gap) / (164 + Self.gap)))
+    }
+    private var side: Double { min(type.isAccessibilitySize ? 420 : 240, max(80, (width - Self.gap * Double(columns + 1)) / Double(columns))) }
   #endif
 
   private struct Arranging: Equatable {
@@ -75,7 +79,7 @@ struct CharactersView: View {
     .safeAreaBar(edge: .bottom) {
       if let chosen {
         ActionBar {
-          uses(chosen)
+          uses(chosen, short: true)
           Button("Edit", systemImage: "pencil") { edit(chosen) }
           Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
             .confirmationDialog(
@@ -121,7 +125,7 @@ struct CharactersView: View {
       .button("Edit \(chosen.name)…", "pencil") { edit(chosen) },
       .button("Use in Composer", "sparkles") { router.sheet = .composer(.character(chosen)) },
     ]
-    if session.has(plugin: "chat") { uses.append(.button("Chat", "bubble.left.and.bubble.right") { chat(chosen) }) }
+    if session.has(plugin: "chat") { uses.append(.button("Chat About This", "bubble.left.and.bubble.right") { chat(chosen) }) }
     groups += [MenuGroup(rows: uses), MenuGroup(rows: [.button("Delete \(chosen.name)…", "trash", destructive: true) { deleting = chosen }])]
     return groups
   }
@@ -187,21 +191,27 @@ struct CharactersView: View {
     }
   }
 
-  /// What a character is used for, in the bar and in its menu.
-  @ViewBuilder private func uses(_ character: StoreCharacter) -> some View {
+  /// What a character is used for: in its menu, and in the bar by shorter names.
+  @ViewBuilder private func uses(_ character: StoreCharacter, short: Bool = false) -> some View {
     Group {
-      Button("Create", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
+      Button(short ? "Create" : "Use in Composer", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
         .accessibilityLabel("Use in Composer")
       if session.has(plugin: "storyboard") {
-        AsyncButton { await storyboard(character) } label: { Label("Storyboard", systemImage: "rectangle.split.3x1") }
+        AsyncButton { await storyboard(character) } label: {
+          Label(short ? "Storyboard" : "New Storyboard", systemImage: "rectangle.split.3x1")
+        }
+        .accessibilityLabel("New Storyboard")
       }
       if session.has(plugin: "dream"), let cast {
         let kept = cast.contains { $0.localizedCaseInsensitiveCompare(character.sketch) == .orderedSame }
-        Button(kept ? "In Taste Cast" : "Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
+        Button(kept ? "In Taste Cast" : short ? "Taste Cast" : "Add to Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
           .disabled(kept)
+          .accessibilityLabel(kept ? "In Taste Cast" : "Add to Taste Cast")
+          .accessibilityHint(kept ? "Already in the cast." : "Dream draws people like them.")
       }
       if session.has(plugin: "chat") {
-        Button("Chat", systemImage: "bubble.left.and.bubble.right") { chat(character) }
+        Button(short ? "Chat" : "Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
+          .accessibilityLabel("Chat About This")
       }
     }
   }
