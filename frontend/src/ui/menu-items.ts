@@ -46,11 +46,14 @@ export const redLast = (items: MenuItem[]): MenuItem[] => {
   });
 };
 
-/** A–Z by label or name; a greyed status line, such as Loading…, stays last. */
+/**
+ * A–Z by label or name, or by `slot` where the label changes as it is used, so its row never moves; a greyed status line, such as Loading…, stays last.
+ */
 export const byLabel = <
   T extends {
     label?: string;
     name?: string;
+    slot?: string;
     disabled?: boolean;
     onSelect?: unknown;
     items?: unknown;
@@ -58,7 +61,7 @@ export const byLabel = <
 >(
   list: T[],
 ) => {
-  const key = (x: T) => x.label ?? x.name ?? "";
+  const key = (x: T) => x.slot ?? x.label ?? x.name ?? "";
   const status = (x: T) => !!x.disabled && !x.onSelect && !x.items;
   return [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(key(a), key(b)));
 };
@@ -86,4 +89,12 @@ export const byFamily = <T extends { name: string; family: string }, R extends o
     ...item(x),
     section: x.family !== sorted[i - 1]?.family ? x.family : undefined,
   }));
+};
+
+/** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
+export const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
+  if (typeof items === "function" || items.length !== 1) return;
+  const item = items[0]!;
+  const acts = item.icon && item.onSelect && !item.items && !item.toggle;
+  return acts && item.checked === undefined ? item : undefined;
 };

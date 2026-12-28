@@ -10,13 +10,15 @@ import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
-import { redLast } from "./menu-items";
+import { loneAction, redLast } from "./menu-items";
+import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
-import { scrollList } from "./scroll-list";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
   label: string;
+  /** What an A–Z list sorts it by, where the label changes as it is used (`Pin`, then `Unpin`). */
+  slot?: string;
   /** Optional single-line concrete detail shown below the label. */
   description?: string;
   icon?: JSX.Element;
@@ -68,6 +70,7 @@ export const PANEL =
 /** A menu's width at most; a `wide` menu's rows have room for two lines that would otherwise cut short. */
 export const WIDTH = "max-w-[min(100%,24rem,calc(100svw-2rem))]";
 const WIDE = "min-w-[min(22rem,calc(100svw-2rem))] max-w-[min(100%,44rem,calc(100svw-2rem))]";
+const COLUMNS = "max-w-[min(100%,calc(100svw-2rem))]";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
@@ -385,6 +388,33 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
   );
 }
 
+/** A menu's sections, each headed: side by side on a desktop, one under another on a phone. */
+const Columns = (props: { items: MenuItem[] }) => {
+  const sections = createMemo(() => {
+    const all: MenuItem[][] = [];
+    for (const m of props.items)
+      if (m.section || !all.length) all.push([m]);
+      else all.at(-1)!.push(m);
+    return all;
+  });
+  return (
+    <div class="flex max-md:flex-col md:gap-1">
+      <For each={sections()} keyed={(rows) => rows[0]!.section ?? ""}>
+        {(rows, i) => (
+          <>
+            <Show when={i() > 0 && !desktop()}>
+              <DropdownMenu.Separator class="my-1 border-separator" />
+            </Show>
+            <div role="group" aria-label={rows()[0]!.section} class="min-w-0 md:min-w-34 md:flex-1">
+              <Items items={rows()} />
+            </div>
+          </>
+        )}
+      </For>
+    </div>
+  );
+};
+
 /** A row's label as a button takes it, without the ellipsis. */
 export const buttonLabel = (label: string) => label.replace(/…$/, "");
 
@@ -434,14 +464,6 @@ export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect
   </DropdownMenu.Item>
 );
 
-/** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
-export const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
-  if (typeof items === "function" || items.length !== 1) return;
-  const item = items[0]!;
-  const acts = item.icon && item.onSelect && !item.items && !item.toggle;
-  return acts && item.checked === undefined ? item : undefined;
-};
-
 /**
  * A dropdown menu; `trigger` renders the button Kobalte wires up. Until it first opens the trigger
  * stands alone, so lists of rows don't each build a closed menu. Where the rows may come to one
@@ -460,6 +482,8 @@ export type MenuProps = {
   lone?: true | ((item: MenuItem) => JSX.Element);
   /** Rows as wide as their labels and descriptions need, for choices told apart by long text. */
   wide?: boolean;
+  /** Lays the sections side by side on a desktop; on a phone the menu opens at the row chosen. */
+  columns?: boolean;
   /** Runs when the menu opens. */
   onOpen?: () => void;
 };
@@ -522,7 +546,13 @@ function WebMenu(props: MenuProps) {
               </Show>
               <DropdownMenu.Content
                 onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
-                ref={[(el: HTMLElement) => (content = el), scrollList]}
+                ref={[
+                  (el: HTMLElement) => {
+                    content = el;
+                    if (props.columns) atChosen(el);
+                  },
+                  scrollList,
+                ]}
                 aria-label={props.label}
                 // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
                 // dialog it opened, so focus goes straight back there.
@@ -534,7 +564,7 @@ function WebMenu(props: MenuProps) {
                 }}
                 class={[
                   PANEL,
-                  props.wide ? WIDE : WIDTH,
+                  props.wide ? WIDE : props.columns ? COLUMNS : WIDTH,
                   "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
                 ]}
               >
@@ -543,7 +573,12 @@ function WebMenu(props: MenuProps) {
                     <div class="px-2 pt-2 pb-1.5">{props.header}</div>
                     <DropdownMenu.Separator class="my-1 border-separator" />
                   </Show>
-                  <Items items={resolved()} wide={props.wide} />
+                  <Show
+                    when={props.columns}
+                    fallback={<Items items={resolved()} wide={props.wide} />}
+                  >
+                    <Columns items={resolved()} />
+                  </Show>
                 </div>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>

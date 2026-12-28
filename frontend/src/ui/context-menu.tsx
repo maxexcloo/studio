@@ -6,8 +6,8 @@ import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
 import { host } from "../lib/host";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";
+import { scrollList } from "./menu-scroll";
 import { closeFocus } from "./overlay";
-import { scrollList } from "./scroll-list";
 
 /**
  * One context menu for a whole area: `items` builds the menu for whatever was right-clicked, held

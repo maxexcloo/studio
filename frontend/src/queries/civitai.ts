@@ -45,7 +45,7 @@ export const useCivitaiResources = (refs: () => { versions: string[]; hashes: st
   }));
 export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
-/** A listing of Civitai's, or with `creators` the newest of each of those. */
+/** A listing of Civitai's, or with `creators` those of each joined in its sort. */
 export const useCivitaiMedia = (
   query: () => CivitaiMediaQuery,
   enabled = () => true,
@@ -54,7 +54,7 @@ export const useCivitaiMedia = (
   useObservedPages(() => ({
     // One shape for both, as the key alone differs.
     ...(creators()
-      ? (civitaiQueries.followedMedia(creators()!, query()) as ReturnType<
+      ? (civitaiQueries.followedMedia(creators()!, query()) as unknown as ReturnType<
           typeof civitaiQueries.media
         >)
       : civitaiQueries.media(query())),
@@ -68,7 +68,7 @@ export const useCivitaiModels = (
   useObservedPages(() => ({
     // One shape for both, as the key alone differs.
     ...(creators()
-      ? (civitaiQueries.followedModels(creators()!, query()) as ReturnType<
+      ? (civitaiQueries.followedModels(creators()!, query()) as unknown as ReturnType<
           typeof civitaiQueries.models
         >)
       : civitaiQueries.models(query())),

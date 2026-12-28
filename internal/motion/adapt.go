@@ -1,0 +1,48 @@
+package motion
+
+import (
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+// Adapted reports whether prompt already has the format the family's prompts take.
+func Adapted(prompt, family string) bool {
+	return (family == H3Family) == strings.Contains(prompt, h3Sections[0])
+}
+
+// Adapt makes the brief that of prompt, written for another model, and asks for it again in this
+// one's own form with the same events. The reply is checked with CheckAdapted.
+func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
+	b.Theme, b.ManyShots = prompt, strings.Contains(prompt, "[Shot 2]") || proseCut.MatchString(prompt)
+	goal := "Rewrite this video prompt for the video model " + b.Model + " in its own form. Keep exactly the same people, events and their order, mood, camera move, spoken words and sounds; change the length, order, detail and format to what this model responds to best."
+	if b.Family == H3Family {
+		opening := "starting with [Shot 1]"
+		if b.Opening != nil {
+			opening += ", referencing <Picture 1>"
+		}
+		if b.Closing != nil {
+			opening += " and ending on <Picture 2>"
+		}
+		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (" + opening + "), overall_soundscape:, and non_diegetic_music: (N/A unless the prompt has music). Studio adds H3's first-frame line itself, so don't write it."
+	} else {
+		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
+	}
+	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(b.Explicit), prompts.AmericanEnglish,
+		prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(b.Model, b.guides()))
+	return []radiance.ChatMessage{{Role: "system", Content: system},
+		{Role: "user", Content: prompts.Lines("Prompt: "+prompt, prompts.Never(b.Never))}}
+}
+
+// CheckAdapted is Check for Adapt's reply, which also leaves the other model's format behind.
+func (b Brief) CheckAdapted(w *Written) string {
+	if problem := b.Check(w); problem != "" {
+		return problem
+	}
+	if b.Family != H3Family && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
+		return "Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph."
+	}
+	return ""
+}

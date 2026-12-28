@@ -12,7 +12,8 @@ import { type ConfirmProps, WebConfirm } from "../../ui/confirm";
 import type { ContextMenuProps } from "../../ui/context-menu";
 import { openHostMenu, takeHeld, touchHeld, useHostMenu } from "../../ui/host-menu";
 import { Icon } from "../../ui/icon";
-import { ItemButtons, loneAction, type MenuProps } from "../../ui/menu";
+import { ItemButtons, type MenuProps } from "../../ui/menu";
+import { loneAction } from "../../ui/menu-items";
 import { named, type SelectProps, TRIGGER } from "../../ui/select";
 
 export { drew, hostBar, useHostCover } from "../../lib/host-bars";

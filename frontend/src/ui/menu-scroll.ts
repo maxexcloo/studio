@@ -46,3 +46,14 @@ export const scrollList = (el: HTMLElement) => {
     { capture: true },
   );
 };
+
+/** Where a menu taller than its room opens: at the row chosen, once it is placed. */
+export const atChosen = (el: HTMLElement) =>
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const row = el.querySelector("[aria-checked=true]")?.getBoundingClientRect();
+      if (!row) return;
+      const { top, height } = el.getBoundingClientRect();
+      el.scrollTop += row.top - top - (height - row.height) / 2;
+    }),
+  );

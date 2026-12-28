@@ -17,7 +17,6 @@ import {
   installedOnly,
   isMedia,
   LENGTHS,
-  kind,
   period,
   PERIODS,
   ranked,
@@ -29,7 +28,7 @@ import {
   setView,
   shown,
   sort,
-  SORTS,
+  sorts,
   TYPES,
   view,
 } from "./civitai-options";
@@ -224,12 +223,12 @@ export const viewItems = (): MenuItem[] => [
 
 /**
  * Sort, named on its button: each ranked sort once for each time (`Most Reactions – This Week`), then
- * Newest and Oldest, as Reddit's. A post's sorts, and those followed, cover all of it, so they keep
- * their pairs, with no times.
+ * Newest and Oldest, as Reddit's. A post's sorts, and those of what is installed, cover all of it,
+ * so they keep their pairs, with no times.
  */
 export function ListingSort() {
   const groups = () => {
-    const pairs = SORTS[kind()];
+    const pairs = sorts();
     const all = pairs.flat();
     return (
       spans() ? [...all.filter(ranked).map((s) => [s]), all.filter((s) => !ranked(s))] : pairs

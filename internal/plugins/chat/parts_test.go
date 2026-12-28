@@ -38,3 +38,43 @@ func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 		}
 	}
 }
+
+// A clip a retry or fallback moved to another family of models is written again in that family's
+// form, and keeps its prompt on its own.
+func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
+	t.Parallel()
+	const h3 = "integrated_multimodal_description: [Shot 1] A gull lands.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	for name, c := range map[string]struct {
+		job           store.Job
+		prompt, reply string
+		want          string
+		asked         bool
+	}{
+		"from H3":            {store.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
+		"from the cloud":     {store.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"Dream's":            {store.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"unwritten":          {store.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves. N/A", true},
+		"same model":         {store.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
+		"new default":        {store.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
+		"a prompt as it was": {store.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
+	} {
+		s, a, _ := uncensoredChat(t, false, false, nil)
+		asked := 0
+		s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+			asked++
+			reply, _ := json.Marshal(map[string]string{"prompt": c.reply})
+			return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
+		}
+		prompt, _ := json.Marshal(c.prompt)
+		params := map[string]json.RawMessage{"prompt": prompt}
+		c.job.Kind, c.job.Model = "video", radiancefake.VideoModel
+		if err := s.expand(t.Context(), a, &c.job, params); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		_ = json.Unmarshal(params["prompt"], &got)
+		if got != c.want || asked > 0 != c.asked {
+			t.Errorf("%s: sent %q after %d asks, want %q", name, got, asked, c.want)
+		}
+	}
+}

@@ -5,8 +5,8 @@ import { createSignal, Show } from "solid-js";
 import { host } from "../lib/host";
 import { Icon } from "./icon";
 import { closing, LIST_ITEM, opening } from "./menu";
+import { scrollList } from "./menu-scroll";
 import { closeFocus, useOverlay } from "./overlay";
-import { scrollList } from "./scroll-list";
 
 /**
  * An option shown by its label; a plain string is its own label. `section` heads the options from it

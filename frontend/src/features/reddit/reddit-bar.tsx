@@ -206,61 +206,68 @@ function usePlaceActions(getReddit: () => Reddit) {
     if (!m && !feed && !multi) return { top: [], danger: [] };
     return {
       top: [
-        ...byLabel([
-          ...(m
-            ? [
-                {
-                  label: reddit.follows(m) ? "Unfollow" : "Follow",
-                  icon: <Icon of={reddit.follows(m) ? UserCheck : UserPlus} />,
-                  onSelect: () => reddit.follow(m),
-                },
-                ...(m.kind === "user"
-                  ? [
-                      {
-                        label: "Comments",
-                        icon: <Icon of={MessageSquare} />,
-                        onSelect: () => showComments(m.name),
-                      },
-                    ]
-                  : []),
-                ...(m.kind === "subreddit"
-                  ? [
-                      {
-                        label: "Add to Feed",
-                        icon: <Icon of={ListPlus} />,
-                        items: reddit.feedItems(m.name),
-                      },
-                    ]
-                  : []),
-              ]
-            : []),
-          ...(own
-            ? [
-                {
-                  label: "Edit Feed…",
-                  icon: <Icon of={SlidersHorizontal} />,
-                  onSelect: () =>
-                    setAsking({
-                      feed: { id: own.id, name: own.name, subreddits: own.subreddits ?? [] },
-                    }),
-                },
-                {
-                  label: "Rename Feed…",
-                  icon: <Icon of={Pencil} />,
-                  onSelect: () => reddit.renameFeed(own),
-                },
-              ]
-            : []),
-          ...(multi
-            ? [
-                {
-                  label: "Save as Feed…",
-                  icon: <Icon of={ListPlus} />,
-                  onSelect: () => setAsking({ feed: { subreddits: place.slice(3).split("+") } }),
-                },
-              ]
-            : []),
-        ]),
+        // Follow has a section of its own, so it stays put as it becomes Unfollow.
+        ...(m
+          ? [
+              {
+                label: reddit.follows(m) ? "Unfollow" : "Follow",
+                icon: <Icon of={reddit.follows(m) ? UserCheck : UserPlus} />,
+                onSelect: () => reddit.follow(m),
+              },
+            ]
+          : []),
+        ...group(
+          byLabel([
+            ...(m
+              ? [
+                  ...(m.kind === "user"
+                    ? [
+                        {
+                          label: "Comments",
+                          icon: <Icon of={MessageSquare} />,
+                          onSelect: () => showComments(m.name),
+                        },
+                      ]
+                    : []),
+                  ...(m.kind === "subreddit"
+                    ? [
+                        {
+                          label: "Add to Feed",
+                          icon: <Icon of={ListPlus} />,
+                          items: reddit.feedItems(m.name),
+                        },
+                      ]
+                    : []),
+                ]
+              : []),
+            ...(own
+              ? [
+                  {
+                    label: "Edit Feed…",
+                    icon: <Icon of={SlidersHorizontal} />,
+                    onSelect: () =>
+                      setAsking({
+                        feed: { id: own.id, name: own.name, subreddits: own.subreddits ?? [] },
+                      }),
+                  },
+                  {
+                    label: "Rename Feed…",
+                    icon: <Icon of={Pencil} />,
+                    onSelect: () => reddit.renameFeed(own),
+                  },
+                ]
+              : []),
+            ...(multi
+              ? [
+                  {
+                    label: "Save as Feed…",
+                    icon: <Icon of={ListPlus} />,
+                    onSelect: () => setAsking({ feed: { subreddits: place.slice(3).split("+") } }),
+                  },
+                ]
+              : []),
+          ]),
+        ),
         ...group(
           byLabel([
             ...(own
