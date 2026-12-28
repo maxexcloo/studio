@@ -39,6 +39,8 @@ final class MediaList {
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var places: [Int: Int] = [:]
   @ObservationIgnored private var cursor: String?
+  /// Items deleted but for their Undo, and where they stood.
+  @ObservationIgnored private var hidden: [Int: (item: StoreMedia, place: Int)] = [:]
   @ObservationIgnored private var more: Task<Void, Never>?
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var started = false
@@ -229,6 +231,21 @@ final class MediaList {
     }
   }
 
+  /// Takes an item out until its Undo has gone, keeping its place.
+  func hide(_ id: Int) {
+    guard let place = places[id] else { return }
+    hidden[id] = (items[place], place)
+    remove([id])
+  }
+
+  func unhide(_ id: Int) {
+    guard let (item, place) = hidden.removeValue(forKey: id), places[id] == nil else { return }
+    items.insert(item, at: min(place, items.count - similar.count))
+    if query.byDay { days = Self.days(adding: items, to: []) }
+    self.place()
+    order += 1
+  }
+
   func remove(_ ids: Set<Int>) {
     guard ids.contains(where: { places[$0] != nil }) else { return }
     items = items.filter { !ids.contains($0.id) }
@@ -244,7 +261,8 @@ final class MediaList {
   // MARK: Order
 
   /// Each part is set once, as a list emptied on the way draws the screen as though it held nothing.
-  private func replace(_ next: [StoreMedia]) {
+  private func replace(_ found: [StoreMedia]) {
+    let next = found.filter { !session.going.contains($0.id) }
     items = next
     similar = []
     days = query.byDay ? Self.days(adding: next, to: []) : []
@@ -270,7 +288,7 @@ final class MediaList {
   private func place() { places = Dictionary(items.enumerated().map { ($1.id, $0) }) { first, _ in first } }
 
   private func append(_ next: [StoreMedia]) {
-    let fresh = next.filter { places[$0.id] == nil }
+    let fresh = next.filter { places[$0.id] == nil && !session.going.contains($0.id) }
     guard !fresh.isEmpty else { return }
     for item in fresh {
       places[item.id] = places.count

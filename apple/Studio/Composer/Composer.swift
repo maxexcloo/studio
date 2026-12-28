@@ -13,8 +13,8 @@ final class Composer {
   private var drafts: [String: Draft]
   /// The last few drafts others took the place of, newest first, to swap back from Recent.
   private var shelf: [String: [Draft]]
-  /// Something has run since the app opened, so it can run again.
-  private(set) var ran = false
+  /// What last ran since the app opened, to run once more as it was.
+  private(set) var last: HttpapiJobFormInput?
   private(set) var review: Review?
   @ObservationIgnored private var reviewing: Task<Void, Never>?
   /// The draft something replaced, for Undo.
@@ -757,10 +757,12 @@ final class Composer {
         return false
       }
       guard let job = try await job() else { return false }
-      _ = try await session.send(API.postJobs(body: job))
+      try await run(job)
       replaced = nil
-      ran = true
-      session.began(kind == .image ? (count > 1 ? "Making \(count) Images" : "Making an Image") : kind == .video ? "Making a Video" : "Making Audio")
+      if let failed = draft.replaces {
+        draft.replaces = nil
+        if session.queue[failed]?.failed == true { session.queue.cancel(failed) }
+      }
       return true
     } catch is CancellationError {
       return false
@@ -768,6 +770,23 @@ final class Composer {
       failure = error.localizedDescription
       return false
     }
+  }
+
+  /// Runs what last ran once more, whatever the draft holds by now.
+  func again() async {
+    guard !sending, let last else { return }
+    sending = true
+    defer { sending = false }
+    await session.perform { try await run(last) }
+  }
+
+  private func run(_ job: HttpapiJobFormInput) async throws {
+    let made = try await session.send(API.postJobs(body: job))
+    last = job
+    let count = job.request.count ?? 1
+    session.began(
+      job.kind == "image" ? (count > 1 ? "Making \(count) Images" : "Making an Image") : job.kind == "video" ? "Making a Video" : "Making Audio",
+      [made])
   }
 
   /// What an estimate depends on, so it is asked for again only when that changes.

@@ -47,6 +47,8 @@ nonisolated struct Draft: Codable, Hashable {
   var transparent = false
   var speed: String?
   var loras: [Lora] = []
+  /// The failed job it is sent in place of, which goes once this runs.
+  var replaces: Int?
   var references: [Reference] = []
   /// Fills a video model's reference media rather than its frames, where it takes either.
   var media = false

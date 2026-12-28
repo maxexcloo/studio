@@ -2236,6 +2236,7 @@ public struct CivitaiModel: Codable, Equatable, Sendable {
   public var modelVersions: [CivitaiModelVersion]
   public var name: String
   public var nsfw: Bool
+  public var publishedAt: String?
   public var source: String?
   public var stats: CivitaiModelStats?
   public var tags: [String]

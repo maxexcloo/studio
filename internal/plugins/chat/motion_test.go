@@ -54,6 +54,22 @@ func spoken(family, prompt string) []string {
 	return lines
 }
 
+// cameraMoves are the camera moves a camera idea must name.
+var cameraMoves = []string{"push in", "push-in", "pushes in", "pushing in", "dolly", "dollies", "dollying",
+	"pull back", "pull-back", "pulls back", "pulling back", "pull out", "pulls out", "pulling out",
+	"pan", "pans", "panning", "tilt", "tilts", "tilting", "tracking", "tracks", "truck", "trucks", "trucking",
+	"arc", "arcs", "arcing", "orbit", "orbits", "orbiting", "crane", "cranes", "craning", "handheld",
+	"rack focus", "racks focus", "racking focus", "zoom", "zooms", "zooming",
+	"wide reveal", "reveal", "reveals", "gliding", "sweeping"}
+
+// names reports whether text says one of terms as whole words.
+func names(text string, terms []string) bool {
+	text = " " + strings.Join(words(text), " ") + " "
+	return slices.ContainsFunc(terms, func(term string) bool {
+		return strings.Contains(text, " "+strings.Join(words(term), " ")+" ")
+	})
+}
+
 // h3Shots checks H3's sections and shot markers, and counts the shots.
 func h3Shots(c motionCase, prompt string, fail func(string, bool)) int {
 	fail("first frame", !strings.HasPrefix(prompt, motion.H3FirstFrame+"\n\n"))
@@ -133,7 +149,7 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 	for i, idea := range ideas {
 		approach := strings.ToLower(idea.Approach)
 		request := idea.step().Request
-		if !fitsApproach(approach, request) {
+		if !idea.fits() {
 			failed = append(failed, "unfit: "+idea.Label)
 			continue
 		}
@@ -153,7 +169,7 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 	if len(kinds) < 3 {
 		failed = append(failed, "kinds")
 	}
-	if kinds["dialogue"] && !c.People {
+	if (kinds["conversation"] || kinds["interview"]) && !c.People {
 		failed = append(failed, "dialogue")
 	}
 	return failed
@@ -193,7 +209,7 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	keeper := motionExamples(t)[1].motionCase
 	before := []motionIdea{
 		{Approach: "subtle", Label: "Lantern Raised Slowly", Beats: []string{"The keeper lifts the lantern to his chest and its flame steadies."}},
-		{Approach: "action", Label: "Stepping Down the Rocks", Beats: []string{"The keeper braces as a wave breaks and steps down the rocks, spray soaking his yellow coat to the hem."}},
+		{Approach: "action", Label: "Stepping Down the Rocks", Beats: []string{"The keeper braces as a wave breaks and steps down the rocks, spray soaking his yellow coat to the hem."}, Camera: "The camera follows him."},
 	}
 	if failed := checkIdeas(keeper, before); !slices.Equal(failed, []string{"unfit: Lantern Raised Slowly", "one beat: Stepping Down the Rocks", "kinds"}) {
 		t.Errorf("one-beat ideas fail %v", failed)
@@ -203,21 +219,22 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	}
 }
 
-// keeperIdeas are six ideas for a lighthouse keeper's picture, as a writer should return them.
+// keeperIdeas are six ideas for a lighthouse keeper's picture, one for each slot, as a writer should
+// return them.
 var keeperIdeas = []motionIdea{
 	{Approach: "twist", Label: "Lantern Blown Out", Beats: []string{"A gust snuffs the lantern and the rocks go dark.", "The keeper crouches behind a boulder and strikes a match.", "The flame flares up and shows the tide around his boots."}, Camera: "The camera pushes in on the match"},
-	{Approach: "chase", Label: "Runaway Cap", Beats: []string{"The wind whips the cap off his head.", "He scrambles down the slope after it.", "He stamps on its brim just short of the surf."}, Camera: "The camera tracks beside his boots."},
-	{Approach: "action", Label: "Rope Over the Rocks", Beats: []string{"The keeper flings a coil of rope out to a drifting dinghy.", "He leans back and hauls it through the breakers."}, Camera: "The camera arcs around him as he pulls."},
-	{Approach: "arrival", Label: "Seal on the Step", Beats: []string{"A seal heaves itself out of the foam.", "It barks and shuffles at him until he backs up to the door."}, Camera: "The camera pulls back with him."},
 	{Approach: "chain", Label: "Bucket Down the Stairs", Beats: []string{"His elbow knocks a bucket from the wall.", "It clatters down the steps, spilling fish.", "Gulls dive in and strip the stairs bare."}, Camera: "The camera tilts down after the bucket."},
-	{Approach: "reveal", Label: "Ship in the Fog", Beats: []string{"The beam swings around and cuts through the fog.", "A tall ship looms out of it, sails torn.", "He runs for the bell and swings it hard."}, Camera: "The camera cranes up past the tower."},
+	{Approach: "conversation", Label: "Late Relief", Beats: []string{"A woman in oilskins climbs up and says, \"You owe me a night's sleep.\"", "He hands her the lantern and says, \"Then don't drop it.\""}, Camera: "The camera arcs around them."},
+	{Approach: "travel", Label: "Up the Tower", Beats: []string{"The keeper runs for the tower door.", "He takes the spiral stairs two at a time.", "He throws the shutters open on the storm."}, Camera: "The camera follows close behind him."},
+	{Approach: "chase", Label: "Runaway Cap", Beats: []string{"The wind whips the cap off his head.", "He scrambles down the slope after it.", "He stamps on its brim just short of the surf."}, Camera: "The camera tracks beside his boots."},
+	{Approach: "atmosphere", Label: "Ship in the Fog", Beats: []string{"Fog swallows the rocks and the beam cuts through it.", "A tall ship looms out of it, sails torn.", "He runs for the bell and swings it hard."}, Camera: "The camera cranes up past the tower."},
 }
 
 func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 	t.Parallel()
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Notes: "Keep the fog thick.", Prompt: "lighthouse keeper at dusk"}
-	ideas := nextStepsInstruction(item, "", &motionAsk{kinds: motionKinds[:motionIdeasCount], seconds: 5}, true, "Dream project: stormy coast")
-	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, `- "arrival": `, "one continuous take", "What it shows: An older man", "Notes: Keep the fog thick.", "Dream project: stormy coast", "attached finished image"} {
+	ideas := nextStepsInstruction(item, "", newMotionAsk(rand.New(rand.NewPCG(1, 1)), nil, 5, true), true, "Dream project: stormy coast")
+	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "never write slow", " Camera: ", "one continuous take", "What it shows: An older man", "Notes: Keep the fog thick.", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
@@ -245,22 +262,26 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 	if want := "A gust snuffs the lantern and the rocks go dark. The keeper crouches behind a boulder and strikes a match. The flame flares up and shows the tide around his boots. The camera pushes in on the match."; kept[0].Request != want {
 		t.Errorf("request = %q, want its beats in order and then its camera", kept[0].Request)
 	}
-	hat, gull := keeperIdeas[1], []string{"A gull lands on the lantern.", "The keeper swats at it and slips."}
+	hat, gull := keeperIdeas[4], []string{"A gull lands on the lantern.", "The keeper swats at it and slips."}
+	const pans = "The camera pans after it."
 	for name, c := range map[string]struct {
 		ask  motionAsk
 		idea motionIdea
 		kept bool
 	}{
-		"two events":         {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, true},
-		"one beat":           {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A wave soaks him."}}, false},
-		"camera only":        {motionAsk{}, motionIdea{Approach: "camera", Label: "Push In", Beats: []string{"The camera pushes in on him.", "The view tilts up to the beam."}}, false},
-		"one beat, reworded": {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A tall wave soaks the keeper.", "The tall wave soaks the keeper."}}, false},
-		"crammed":            {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...)}, false},
-		"longer clip":        {motionAsk{seconds: 10}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...)}, true},
-		"unknown kind":       {motionAsk{}, motionIdea{Approach: "moment", Label: "Gull", Beats: gull}, false},
-		"no spoken line":     {motionAsk{}, motionIdea{Approach: "dialogue", Label: "Gull", Beats: gull}, false},
+		"two events":         {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, true},
+		"one beat":           {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A wave soaks him."}, Camera: pans}, false},
+		"camera only":        {motionAsk{}, motionIdea{Approach: "travel", Label: "Push In", Beats: []string{"The camera pushes in on him.", "The view tilts up to the beam."}, Camera: pans}, false},
+		"one beat, reworded": {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A tall wave soaks the keeper.", "The tall wave soaks the keeper."}, Camera: pans}, false},
+		"crammed":            {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, false},
+		"longer clip":        {motionAsk{seconds: 10}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, true},
+		"no camera":          {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, false},
+		"plain camera":       {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera follows him."}, true},
+		"slow":               {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, false},
+		"unknown kind":       {motionAsk{}, motionIdea{Approach: "moment", Label: "Gull", Beats: gull, Camera: pans}, false},
+		"no spoken line":     {motionAsk{}, motionIdea{Approach: "conversation", Label: "Gull", Beats: gull, Camera: pans}, false},
 		"shown before":       {motionAsk{shown: []nextStep{hat.step()}}, motionIdea{Approach: "action", Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
-		"same label":         {motionAsk{shown: []nextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, false},
+		"same label":         {motionAsk{shown: []nextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, false},
 		"made before":        {motionAsk{clips: []string{strings.Join(hat.Beats, " ")}}, hat, false},
 	} {
 		if c.ask.seconds == 0 {
@@ -271,29 +292,50 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 		}
 	}
 	twin := keeperIdeas[0]
-	twin.Approach = "action"
+	twin.Approach, twin.Camera = "chain", pans
 	if got := labels(&motionAsk{seconds: 5}, []motionIdea{keeperIdeas[0], twin}); len(got) != 1 {
 		t.Errorf("kept a rewording: %v", got)
 	}
+	other := motionIdea{Approach: "contest", Label: "Gull", Beats: gull, Camera: pans}
+	if got := labels(&motionAsk{seconds: 5}, []motionIdea{hat, other}); len(got) != 1 {
+		t.Errorf("kept two ideas of one slot: %v", got)
+	}
+	other.Approach, other.Camera = "comic", hat.Camera
+	if got := labels(&motionAsk{seconds: 5}, []motionIdea{hat, other}); len(got) != 1 {
+		t.Errorf("kept two ideas with one camera move: %v", got)
+	}
 }
 
-func TestDrawnKindsHoldSurprisesAndVary(t *testing.T) {
+// Every menu fills its six slots with a camera move each, no two alike, and a refresh changes the
+// kinds.
+func TestDrawnKindsFillEverySlot(t *testing.T) {
 	t.Parallel()
 	drawn := map[string]bool{}
-	for seed := range uint64(50) {
-		kinds, surprising := drawKinds(rand.New(rand.NewPCG(seed, 1))), 0
-		for _, kind := range kinds {
+	var last []string
+	for seed := range uint64(80) {
+		ask := newMotionAsk(rand.New(rand.NewPCG(seed, 1)), last, 5, seed%2 == 0)
+		filled := make([]int, len(motionSlots))
+		for _, kind := range ask.kinds {
 			drawn[kind.id] = true
-			if kind.surprise {
-				surprising++
+			filled[slotOf(kind.id)]++
+			if kind.speaks && ask.silent {
+				t.Fatalf("drew %q for a silent clip", kind.id)
 			}
 		}
-		if ids := kindIDs(kinds); len(ids) != motionIdeasCount || surprising < surprises || len(slices.Compact(slices.Sorted(slices.Values(ids)))) != len(ids) {
-			t.Fatalf("drew %v", ids)
+		if !slices.Equal(filled, []int{2, 1, 1, 1, 1}) || len(slices.Compact(slices.Sorted(slices.Values(ask.cameras)))) != motionIdeasCount {
+			t.Fatalf("drew %v with %q", kindIDs(ask.kinds), ask.cameras)
+		}
+		again := newMotionAsk(rand.New(rand.NewPCG(seed, 2)), kindIDs(ask.kinds), 5, true)
+		if slices.ContainsFunc(kindIDs(again.kinds), func(id string) bool { return slices.Contains(kindIDs(ask.kinds), id) }) {
+			t.Fatalf("a refresh drew %v after %v", kindIDs(again.kinds), kindIDs(ask.kinds))
 		}
 	}
-	if len(drawn) != len(motionKinds) {
-		t.Errorf("only ever drew %v", drawn)
+	for _, kinds := range motionSlots {
+		for _, kind := range kinds {
+			if !drawn[kind.id] {
+				t.Errorf("never drew %q", kind.id)
+			}
+		}
 	}
 }
 
@@ -308,7 +350,7 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 		replies []string
 		want    int
 	}{
-		"enough at once":    {[]string{reply(keeperIdeas[:4]...)}, 4},
+		"enough at once":    {[]string{reply(keeperIdeas...)}, 6},
 		"topped up":         {[]string{reply(keeperIdeas[:2]...), reply(keeperIdeas[2:]...)}, 6},
 		"a failed second":   {[]string{reply(keeperIdeas[:2]...), "Sorry, that is all."}, 2},
 		"still a short set": {[]string{reply(keeperIdeas[0]), reply(keeperIdeas[0])}, 1},
@@ -317,7 +359,7 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 		asked := 0
 		s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked++
-			if last := messages[len(messages)-1].Content; asked == 2 && !strings.Contains(last, "different kind from: ") {
+			if last := messages[len(messages)-1].Content; asked == 2 && !strings.Contains(last, " beats each: ") {
 				t.Errorf("%s: asked again with %q", name, last)
 			}
 			return c.replies[asked-1], nil

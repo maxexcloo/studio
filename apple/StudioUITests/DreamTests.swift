@@ -371,7 +371,7 @@ final class DreamTests: XCTestCase {
     XCTAssert(tag.waitForNonExistence(timeout: 5))
 
     let always = app.buttons["Add to Always"].firstMatch
-    for _ in 0..<4 where !(always.exists && always.isHittable) { app.swipeUp(); pause() }
+    for _ in 0..<6 where !(always.exists && always.isHittable) { app.swipeDown(); pause() }
     always.tap()
     pause()
     app.buttons["Add Word…"].firstMatch.tap()
@@ -489,6 +489,8 @@ final class DreamTests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 1.2)
     pause()
     keep(name.lowercased().replacing("_", with: "-"))
+    app.buttons["Add To"].firstMatch.tap()
+    pause()
     XCTAssertFalse(app.buttons["Add to Dream Project…"].firstMatch.exists)
   }
 
@@ -534,7 +536,9 @@ final class DreamTests: XCTestCase {
     keep("new-project")
     app.navigationBars["New Project"].buttons.element(boundBy: 1).tap()
     pause(2)
-    XCTAssert(app.buttons[name].firstMatch.waitForExistence(timeout: 5) || app.staticTexts[name].exists)
+    let made = app.staticTexts[name].firstMatch
+    for _ in 0..<6 where !made.exists { app.swipeUp(); pause() }
+    XCTAssert(made.exists)
     keep("project-made")
     back()
 
@@ -554,6 +558,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Gallery"].firstMatch.tap()
     pause(2)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).press(forDuration: 1.2)
+    app.buttons["Add To"].firstMatch.tap()
     let add = app.buttons["Add to Dream Project…"].firstMatch
     XCTAssert(add.waitForExistence(timeout: 5))
     keep("item-menu")

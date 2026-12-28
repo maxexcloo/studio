@@ -17,6 +17,9 @@
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
+    /// Opens a run under way, whose tile stands among the items.
+    let follow: (Int) -> Void
+    let mark: (StoreMedia?) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
     let delete: ([Int]) -> Void
 
@@ -55,13 +58,14 @@
         view.prefetchDataSource = self
         view.setDraggingSourceOperationMask(.copy, forLocal: false)
         view.register(TileItem.self, forItemWithIdentifier: TileItem.id)
+        view.register(PendingItem.self, forItemWithIdentifier: PendingItem.id)
         view.register(Heading.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: Heading.id)
         view.setAccessibilityIdentifier("gallery")
         view.clicked = { [weak self] in self?.click($0, adding: $1) }
         view.pressed = { [weak self] in self?.press($0) ?? false }
         view.all = { [weak self] in
           guard let self else { return }
-          grid.selection = Set(ids.joined())
+          grid.selection = Set(ids.joined().filter { $0 > 0 })
         }
         view.pasted = { [weak self] in self?.grid.session.importClipboard() }
         view.copied = { [weak self] in
@@ -78,6 +82,11 @@
           grid.resize(GridSizing.clamp(tiles.columns - $0))
         }
         source = NSCollectionViewDiffableDataSource(collectionView: view) { [weak self] view, path, id in
+          if id < 0 {
+            let item = view.makeItem(withIdentifier: PendingItem.id, for: path)
+            if let self { (item as? PendingItem)?.show(id, corner: grid.look.corner, session: grid.session) }
+            return item
+          }
           let item = view.makeItem(withIdentifier: TileItem.id, for: path)
           if let self, let item = item as? TileItem { fill(item, with: id) }
           return item
@@ -180,6 +189,7 @@
       }
 
       private func refill() {
+        tell()
         for path in view.indexPathsForVisibleItems() {
           if let id = source.itemIdentifier(for: path), let tile = view.item(at: path) as? TileItem { fill(tile, with: id) }
         }
@@ -220,9 +230,16 @@
       /// Selection as the grid holds it, after a click or a drag across tiles changed it.
       private func read() {
         // Several marked, by dragging or with Shift, begin a selection.
-        guard grid.selection != nil || view.selectionIndexPaths.count > 1 else { return }
-        let now = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier))
+        guard grid.selection != nil || view.selectionIndexPaths.count > 1 else { return tell() }
+        let now = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier).filter { $0 > 0 })
         if grid.selection != now { grid.selection = now }
+        tell()
+      }
+
+      /// The Item menu acts on the one item marked.
+      private func tell() {
+        let one = view.selectionIndexPaths.count == 1 ? view.selectionIndexPaths.first.flatMap(source.itemIdentifier) : nil
+        grid.mark(one.flatMap(grid.list.item))
       }
 
       func collectionView(_ view: NSCollectionView, didSelectItemsAt paths: Set<IndexPath>) { read() }
@@ -230,9 +247,11 @@
 
       /// A click opens an item; with Command or Shift it begins a selection, as in Finder.
       private func click(_ path: IndexPath, adding: Bool) {
-        guard grid.selection == nil, let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return }
+        guard grid.selection == nil, let id = source.itemIdentifier(for: path) else { return }
+        if id < 0 { return grid.follow(id) }
+        guard let item = grid.list.item(id) else { return }
         if adding {
-          grid.selection = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier))
+          grid.selection = Set(view.selectionIndexPaths.compactMap(source.itemIdentifier).filter { $0 > 0 })
         } else {
           grid.open(item)
         }
@@ -251,10 +270,12 @@
         if let key = event.specialKey, arrows.contains(key), grid.selection == nil, !event.modifierFlags.contains(.shift) {
           guard let marked = view.selectionIndexPaths.first else {
             if let first = view.indexPathsForVisibleItems().min() { view.selectionIndexPaths = [first] }
+            tell()
             return true
           }
           if let next = layout.beside(marked, key) {
             view.selectionIndexPaths = [next]
+            tell()
             view.scrollToItems(at: [next], scrollPosition: .nearestVerticalEdge)
           }
           return true
@@ -264,9 +285,14 @@
         let items = ids.compactMap(grid.list.item)
         switch (event.specialKey, event.charactersIgnoringModifiers) {
         case (.carriageReturn, _), (.enter, _), (_, " "):
-          guard grid.selection == nil, let item = items.first else { return false }
+          guard grid.selection == nil else { return false }
+          if let run = ids.first, run < 0 {
+            grid.follow(run)
+            return true
+          }
+          guard let item = items.first else { return false }
           grid.open(item)
-        case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(ids)
+        case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(ids.filter { $0 > 0 })
         case (_, "f"): return rate(items, of: ids, .star)
         case (_, "d"): return rate(items, of: ids, .hide)
         default: return false
@@ -476,6 +502,27 @@
   }
 
   /// One item's tile, reused as the grid scrolls.
+  /// The tile of a run under way.
+  private final class PendingItem: NSCollectionViewItem {
+    static let id = NSUserInterfaceItemIdentifier("pending")
+
+    override func loadView() { view = NSView() }
+
+    func show(_ id: Int, corner: Double, session: Session) {
+      view.subviews.forEach { $0.removeFromSuperview() }
+      let host = PassingHost(rootView: AnyView(RunTile(id: id, corner: corner).environment(session)))
+      host.sizingOptions = []
+      host.frame = view.bounds
+      host.autoresizingMask = [.width, .height]
+      view.addSubview(host)
+    }
+  }
+
+  /// Leaves clicks to the grid.
+  private final class PassingHost: NSHostingView<AnyView> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  }
+
   class TileItem: NSCollectionViewItem {
     static let id = NSUserInterfaceItemIdentifier("tile")
     private let loader = TilePicture()
@@ -514,7 +561,7 @@
         tile.mark(nil, nil, nil, nil, nil, unviewed: false)
       } else {
         tile.host(nil, session)
-        loader.load(item, pixels: pixels, large: feed != nil, from: session.account.images) { [tile] image in tile.set(image) }
+        loader.load(item, pixels: pixels, large: feed != nil, from: session.account.images) { [tile] image, fades in tile.set(image, fades: fades) }
         tile.mark(
           !look.badges ? nil : item.liked ? "hand.thumbsup.fill" : item.disliked ? "hand.thumbsdown.fill" : nil,
           look.badges ? item.length : nil, look.badges ? item.stack.flatMap { $0 > 1 ? "▣ \($0)" : nil } : nil, note?.foot, note?.day, unviewed: look.unviewed && item.viewedAt == nil)
@@ -631,7 +678,15 @@
 
     override var isFlipped: Bool { true }
 
-    func set(_ image: CGImage?) { picture.contents = image }
+    func set(_ image: CGImage?, fades: Bool = false) {
+      if fades {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.2
+        picture.add(fade, forKey: "contents")
+      }
+      picture.contents = image
+    }
 
     func host(_ view: MediaTile?, _ session: Session) {
       guard let view else {

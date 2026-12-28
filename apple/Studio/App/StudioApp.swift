@@ -46,7 +46,10 @@ struct StudioApp: App {
       DreamCommands(app: app)
     }
     #if os(macOS)
-      .commands { SidebarCommands() }
+      .commands {
+        SidebarCommands()
+        ToolbarCommands()
+      }
     #endif
 
     // One item in a window of its own.

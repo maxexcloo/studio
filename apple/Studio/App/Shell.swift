@@ -104,7 +104,6 @@ struct Shell: View {
         if defaults.bool(forKey: "meter-taste") { router.open(.taste) }
       }
     #endif
-    .createAccessory(shown: !router.full)
     .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
     .onOpenURL {
       session.front(router)
@@ -133,6 +132,7 @@ struct Shell: View {
       router.follow(.item(ItemRoute(id: id)))
     }
     .onChange(of: phase) { if phase == .background { WidgetCenter.shared.reloadTimelines(ofKind: "recent") } }
+    .imports($router.importing)
     .opensSheets(from: router)
     .studioAppearance()
   }
@@ -170,6 +170,7 @@ private struct OpensSheets: ViewModifier {
   @Environment(\.openWindow) private var openWindow
   @Environment(\.supportsMultipleWindows) private var windows
   @Bindable var router: Router
+  @Namespace private var growth
 
   func body(content: Content) -> some View {
     content
@@ -184,6 +185,7 @@ private struct OpensSheets: ViewModifier {
         .modifier(SaysProblems(router: router, inSheet: true))
         .environment(session)
         .environment(router)
+        .environment(\.growth, growth)
     }
     #if os(macOS)
       .modifier(OwnWindows(router: router))
@@ -192,6 +194,7 @@ private struct OpensSheets: ViewModifier {
     .showsNotices(router.sheet == nil)
     .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
+    .environment(\.growth, growth)
     // Studio's own addresses, as a chat writes them, open here rather than in a browser.
     .environment(\.openURL, OpenURLAction { url in
       guard let route = session.route(within: url) else { return .systemAction }
@@ -332,17 +335,17 @@ private struct PlaceView: View {
       RouteView(route: place.root)
         .aboveFoot()
         .showsActivity(besideSearch: place == .gallery || place == .browse)
-        .navigationDestination(for: Route.self) { RouteView(route: $0).aboveFoot() }
+        .navigationDestination(for: Route.self) { RouteView(route: $0).aboveFoot().showsActivity(root: false) }
     }
     .environment(\.zoomSpace, space)
   }
 }
 
 extension View {
-  /// Activity at the top right of a place on iPhone.
-  func showsActivity(besideSearch: Bool = false) -> some View {
+  /// Activity at the top right: over each place on iPhone, whose tabs hold Create, and with Create over every screen on iPad.
+  func showsActivity(besideSearch: Bool = false, root: Bool = true) -> some View {
     #if os(iOS)
-      modifier(ShowsActivity(besideSearch: besideSearch))
+      modifier(ShowsActivity(besideSearch: besideSearch, root: root))
     #else
       self
     #endif
@@ -352,14 +355,20 @@ extension View {
 #if os(iOS)
   private struct ShowsActivity: ViewModifier {
     let besideSearch: Bool
+    let root: Bool
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
       content.toolbar {
-        if sizeClass == .compact, !router.immersed {
+        if sizeClass == .compact {
           // Pinned beside a search button, it shuts the field as it opens.
-          ToolbarItem(placement: besideSearch ? .topBarTrailing : .topBarPinnedTrailing) { ActivityButton() }
+          if root, !router.immersed { ToolbarItem(placement: besideSearch ? .topBarTrailing : .topBarPinnedTrailing) { ActivityButton() } }
+        } else if !router.full {
+          ToolbarItemGroup(placement: .topBarPinnedTrailing) {
+            ActivityButton()
+            if !router.creating { Button("Create", systemImage: "plus") { router.sheet = .composer(.blank) } }
+          }
         }
       }
     }
@@ -405,7 +414,7 @@ private struct SheetView: View {
   var body: some View {
     switch sheet {
     case .composer(let start): ComposerView(start: start)
-    case .activity: ActivityView()
+    case .activity: ActivityView().grows(from: "activity")
     case .change(let ids, let mode): ChangeView(ids: ids, mode: mode)
     case .collections(let ids): CollectionPicker(ids: ids)
     case .projects(let ids): ProjectPicker(ids: ids)
@@ -422,20 +431,6 @@ private struct SheetView: View {
   }
 }
 
-#if os(iOS)
-  private struct CreateAccessory: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let shown: Bool
-
-    func body(content: Content) -> some View {
-      content
-        .overlay(alignment: .bottomTrailing) {
-          if shown, sizeClass != .compact { CreateButton().padding(24) }
-        }
-    }
-  }
-#endif
-
 extension View {
   /// Choices about the screen behind them: a popover under the toolbar on the Mac and iPad, and a sheet on iPhone.
   /// It hangs from the screen's corner, as the button that opens it can be in the menu of what didn't fit.
@@ -446,15 +441,6 @@ extension View {
       }
     #else
       popover(isPresented: isPresented, attachmentAnchor: .point(.topTrailing), arrowEdge: .bottom, content: content)
-    #endif
-  }
-
-  /// Create, over the corner on iPad; it is among iPhone's tabs and in the Mac's toolbar.
-  fileprivate func createAccessory(shown: Bool) -> some View {
-    #if os(iOS)
-      modifier(CreateAccessory(shown: shown))
-    #else
-      self
     #endif
   }
 }

@@ -60,8 +60,9 @@ struct JoinClips: View {
     joining = true
     Task {
       let done = await session.perform {
-        _ = try await session.send(API.postMediaJoin(body: HttpapiJoinFormInput(ids: clips.map(\.id))))
-        session.began("Joining \(clips.count) Clips")
+        let made = try await session.send(API.postMediaJoin(body: HttpapiJoinFormInput(ids: clips.map(\.id))))
+        session.say("Clips Joined", .finished, action: "View") { [session] in session.router.leave(for: .item(ItemRoute(id: made.id))) }
+        session.finished(with: ids)
       }
       joining = false
       if done { dismiss() }

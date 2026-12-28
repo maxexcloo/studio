@@ -27,6 +27,7 @@ struct MediaImage: View {
         Image(decorative: image, scale: scale)
           .resizable()
           .aspectRatio(contentMode: fill ? .fill : .fit)
+          .transition(.opacity)
       } else if let hash, let blur = ThumbHash.image(hash) {
         Image(decorative: blur, scale: 1)
           .resizable()
@@ -39,7 +40,8 @@ struct MediaImage: View {
     .clipped()
     .task(id: request) {
       guard image == nil, let image = try? await session.account.images.image(request) else { return }
-      loaded = (request, image)
+      // It fades in over its blur; one in memory already never comes this way.
+      withAnimation(.easeOut(duration: 0.2)) { loaded = (request, image) }
     }
   }
 }

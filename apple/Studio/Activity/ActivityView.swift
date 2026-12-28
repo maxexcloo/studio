@@ -5,7 +5,6 @@ import SwiftUI
 struct ActivityView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @Environment(\.dismiss) private var dismiss
   @State private var stopping: Stopping?
   @State private var path: [Int] = []
 
@@ -15,7 +14,7 @@ struct ActivityView: View {
     NavigationStack(path: $path) {
       List {
         notices
-        if session.composer.ran { Section { LastRun(composer: session.composer) } }
+        if let last = session.composer.last { Section { LastRun(job: last) } }
         if !session.uploads.isEmpty {
           Section("Uploads") { ForEach(session.uploads) { UploadRow(upload: $0) } }
         }
@@ -50,9 +49,7 @@ struct ActivityView: View {
       #endif
       .toolbar {
         #if os(iOS)
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
-          }
+          CloseButton()
         #endif
         ToolbarItemGroup(placement: .primaryAction) {
           if queue.state?.paused == true {
@@ -117,7 +114,7 @@ struct ActivityView: View {
   @ViewBuilder private var placeholder: some View {
     if queue.isEmpty, session.uploads.isEmpty {
       if queue.loaded {
-        ContentUnavailableView("No Activity", systemImage: "checkmark.circle", description: Text("Work shows here while it runs."))
+        EmptyList("No Activity", symbol: "checkmark.circle", about: "Work shows here while it runs.")
           .allowsHitTesting(false)
       } else if let problem = queue.problem {
         LoadFailure(message: problem) { queue.refresh() }
@@ -130,23 +127,19 @@ struct ActivityView: View {
 
 /// What Create last ran, to run once more without opening it.
 private struct LastRun: View {
-  let composer: Composer
+  @Environment(Session.self) private var session
+  let job: HttpapiJobFormInput
 
   var body: some View {
-    let title = PlainPrompt.title(composer.draft.prompt)
-    HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title.isEmpty ? composer.kind.title : title).font(.subheadline).lineLimit(2)
-        if let failure = composer.failure {
-          Text(failure).font(.caption).foregroundStyle(.red)
-        } else if let detail = composer.blocker ?? composer.model?.name {
-          Text(detail).font(.caption).foregroundStyle(.secondary)
-        }
-      }
-      Spacer(minLength: 0)
-      Button("Run Again", systemImage: "arrow.clockwise") { Task { await composer.generate(reviewing: false) } }
+    let title = PlainPrompt.title(job.request.prompt ?? "")
+    LabeledContent {
+      Button(.runAgain) { Task { await session.composer.again() } }
+        .labelStyle(.titleOnly)
         .buttonStyle(.bordered)
-        .disabled(composer.sending || composer.blocker != nil)
+        .disabled(session.composer.sending)
+    } label: {
+      Text(title.isEmpty ? GalleryQuery.Kind(rawValue: job.kind)?.title ?? "" : title).lineLimit(2)
+      if let model = session.catalogue.model(job.model)?.name { Text(model) }
     }
   }
 }
@@ -199,29 +192,29 @@ private struct QueueSectionView: View {
         if run.total > 1 {
           RunRows(section: section, run: run, stopping: $stopping)
         } else {
-          JobRow(entry: run.jobs[0], section: section, run: nil)
+          JobRow(entry: run.jobs[0], section: section, run: nil, said: "")
         }
       }
       .onMove(perform: moving)
     } header: {
       HStack {
         Text(section.title).lineLimit(1).fixedSize()
-        Text(section.runs.reduce(0) { $0 + $1.jobs.count }, format: .number).foregroundStyle(.secondary).monospacedDigit()
+        Text(section.runs.reduce(0) { $0 + $1.jobs.count { section.part != .running || $0.live } }, format: .number).foregroundStyle(.secondary).monospacedDigit()
         Spacer()
         if let above {
           Button {
             session.queue.move(section.runs.flatMap { $0.jobs.map(\.id) }, before: above.runs.flatMap { $0.jobs.map(\.id) })
           } label: {
-            Text("Move Up").frame(minHeight: 44).contentShape(.rect)
+            Text("Move Up").hitArea()
           }
           .accessibilityLabel("Move \(section.kind.title) Up")
         }
         if section.part == .failed {
           let groups = section.runs.map(\.group)
           if section.runs.contains(where: { $0.jobs.contains { $0.job.retryable } }) {
-            Button { session.queue.retryFailed(groups) } label: { Text("Retry All").frame(minHeight: 44).contentShape(.rect) }
+            Button { session.queue.retryFailed(groups) } label: { Text("Retry All").hitArea() }
           }
-          Button { stopping = .failed(groups) } label: { Text("Clear All").frame(minHeight: 44).contentShape(.rect) }.padding(.leading, 8)
+          Button { stopping = .failed(groups) } label: { Text("Clear All").hitArea() }.padding(.leading, 8)
         }
       }
       .lineLimit(1)
@@ -243,7 +236,8 @@ private struct QueueSectionView: View {
   }
 }
 
-/// A run of several jobs, which opens to show each.
+/// A run of several jobs, which opens to show each. Its heading says what they share, with its main action in view
+/// and the rest under More.
 private struct RunRows: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
@@ -252,41 +246,39 @@ private struct RunRows: View {
   @Binding var stopping: Stopping?
   @State private var open = true
 
+  private var failed: Bool { section.part == .failed }
+  private var retryable: Bool { run.jobs.contains { $0.job.retryable } }
+  private var dreams: Bool { run.first.origin == "dream" }
+
   var body: some View {
+    let reason = reason
     DisclosureGroup(isExpanded: $open) {
-      ForEach(run.jobs) { JobRow(entry: $0, section: section, run: run) }
-        .onMove(perform: moving)
+      ForEach(run.jobs) { entry in
+        JobRow(entry: entry, section: section, run: run, said: reason).moveDisabled(!entry.queued)
+      }
+      .onMove(perform: run.waiting.count > 1 ? { move(from: $0, to: $1) } : nil)
     } label: {
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 12) {
           VStack(alignment: .leading, spacing: 2) {
             Text(run.title).font(.subheadline.weight(.medium)).lineLimit(2)
-            Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(detail(reason)).font(.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText()).moves(with: run.done)
           }
           Spacer(minLength: 0)
-          if let origin = run.first.origin(in: session) {
-            Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }.help(origin.title)
-          }
-          if section.part == .failed, run.jobs.contains(where: { $0.job.retryable }) {
-            Button("Retry Failed", systemImage: "arrow.clockwise") { session.queue.retryFailed([run.group]) }.help("Retry Failed")
-          }
-          if section.part == .failed {
-            Button("Clear Failed", systemImage: "xmark") { stopping = .failed([run.group]) }.help("Clear Failed")
-          }
-          if section.part == .waiting, section.runs.first?.id != run.id {
-            Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront).help("Move to Front")
-          }
-          if run.first.origin != "dream" {
-            if section.part == .waiting {
+          Group {
+            if failed {
+              if retryable { Button("Retry Failed", systemImage: "arrow.clockwise", action: retry).help("Retry Failed") }
+            } else if !run.waiting.isEmpty, !dreams {
               Button(run.held ? "Resume Run" : "Pause Run", systemImage: run.held ? "play.fill" : "pause.fill") {
                 session.queue.pause(group: run.group, !run.held)
               }
               .help(run.held ? "Resume Run" : "Pause Run")
-            }
-            if section.part != .failed {
+            } else if !dreams {
               Button("Stop Run", systemImage: "stop.fill") { stopping = .run(run.group) }.help("Stop Run")
             }
+            Menu(.more) { menu }.menuIndicator(.hidden).help("More")
           }
+          .hitArea()
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -294,15 +286,35 @@ private struct RunRows: View {
       }
       .contextMenu { menu }
     }
+    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+      if failed {
+        Button("Clear", systemImage: "xmark") { stopping = .failed([run.group]) }.tint(.red)
+      } else if !dreams {
+        Button("Stop", systemImage: "stop.fill") { stopping = .run(run.group) }.tint(.red)
+      }
+    }
+    .swipeActions(edge: .leading) {
+      if failed, retryable {
+        Button("Retry", systemImage: "arrow.clockwise", action: retry).tint(.accentColor)
+      } else if section.part == .waiting, section.runs.first?.id != run.id {
+        Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront).tint(.accentColor)
+      }
+    }
   }
 
+  private func retry() { session.queue.retryFailed([run.group]) }
   private func toFront() { session.queue.move(run.jobs.map(\.id), before: section.runs[0].jobs.map(\.id)) }
 
-  private var detail: String {
+  private var reason: String {
+    run.reason { session.catalogue.model($0.model)?.status == .loading } named: { session.catalogue.model($0)?.name ?? "" }
+  }
+
+  private func detail(_ reason: String) -> String {
     let model = run.comparison ? "" : session.catalogue.model(run.first.model)?.name ?? ""
     let speeds = Set(run.jobs.compactMap { $0.job.speedName(twoWays: session.catalogue.model($0.job.model)?.twoWays == true) })
     let speed = speeds.count == 1 ? speeds.first ?? "" : ""
-    return [model, "\(run.done) of \(run.total) Done", speed, run.held ? "Paused" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    return ["\(run.done) of \(run.total) Done", run.held ? "Paused" : reason, reason.contains(model) ? "" : model, speed]
+      .filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
   private var held: some View {
@@ -326,32 +338,29 @@ private struct RunRows: View {
     if let origin = run.first.origin(in: session) {
       Button(origin.title, systemImage: "arrow.up.forward") { router.leave(for: origin.route) }
     }
-    if section.part == .waiting {
-      if section.runs.count > 1 {
-        Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront)
-        Button("Move to Back", systemImage: "arrow.down.to.line") {
-          session.queue.move(run.jobs.map(\.id), after: section.runs.last?.jobs.map(\.id) ?? [])
-        }
+    if section.part == .waiting, section.runs.count > 1 {
+      Button("Move to Front", systemImage: "arrow.up.to.line", action: toFront).disabled(section.runs.first?.id == run.id)
+      Button("Move to Back", systemImage: "arrow.down.to.line") {
+        session.queue.move(run.jobs.map(\.id), after: section.runs.last?.jobs.map(\.id) ?? [])
       }
-      SpeedMenu(job: run.first)
-      Button("Stop Waiting", systemImage: "stop", role: .destructive) { stopping = .waiting(run.group) }
     }
-    if section.part == .failed {
-      Button("Retry Failed", systemImage: "arrow.clockwise") { session.queue.retryFailed([run.group]) }
-        .disabled(!run.jobs.contains { $0.job.retryable })
-      Button("Clear Failed…", systemImage: "xmark") { stopping = .failed([run.group]) }
+    if let waiting = run.waiting.first {
+      SpeedMenu(job: waiting.job)
+      if section.part == .running { Button("Stop Waiting", systemImage: "stop") { stopping = .waiting(run.group) } }
+    }
+    if failed {
+      Button("Clear Failed", systemImage: "xmark", role: .destructive) { stopping = .failed([run.group]) }
+    } else if !dreams {
+      Button("Stop Run", systemImage: "stop.fill", role: .destructive) { stopping = .run(run.group) }
     }
   }
 
-  private var moving: ((IndexSet, Int) -> Void)? {
-    section.part == .waiting && run.jobs.count > 1 ? { move(from: $0, to: $1) } : nil
-  }
-
+  /// Only what waits moves, and never ahead of what runs.
   private func move(from: IndexSet, to: Int) {
-    let moving = from.map { run.jobs[$0].id }
-    if to < run.jobs.count {
-      session.queue.move(moving, before: [run.jobs[to].id])
-    } else if let last = run.jobs.last {
+    let moving = from.map { run.jobs[$0] }.filter(\.queued).map(\.id)
+    if let next = run.jobs.dropFirst(to).first(where: \.queued) {
+      session.queue.move(moving, before: [next.id])
+    } else if let last = run.waiting.last {
       session.queue.move(moving, after: [last.id])
     }
   }
@@ -381,7 +390,7 @@ extension StoreJob {
   /// Where it was asked for: its chat, comparison, Dream project or Iterate trail.
   func origin(in session: Session) -> (title: String, route: Route)? {
     guard let ref = originRef, !ref.isEmpty else { return nil }
-    if ref.hasPrefix(Trail.prefix) { return ("Open Iterate", .trail(String(ref.dropFirst(Trail.prefix.count)))) }
+    if ref.hasPrefix(Trail.prefix) { return ("Open Session", .trail(String(ref.dropFirst(Trail.prefix.count)))) }
     let found: (String, Route)? =
       switch origin {
       case "chat": ("Open Chat", .chat(ref))

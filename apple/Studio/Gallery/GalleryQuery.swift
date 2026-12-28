@@ -50,6 +50,12 @@ struct GalleryQuery: Hashable {
     }
   }
 
+  /// Choosing Shuffle again deals a new order.
+  var sorting: Sort {
+    get { sort }
+    set { (sort, seed) = (newValue, Int.random(in: 1..<1_000_000)) }
+  }
+
   enum Rating: String, CaseIterable, Identifiable {
     case star, neutral, hide
 

@@ -11,17 +11,6 @@ struct ActivityButton: View {
     let failures = failures
     Button { router.sheet = .activity } label: {
       ActivityMark(running: queue.running, received: queue.running == nil ? queue.received : nil, waiting: busy)
-        .overlay(alignment: .topTrailing) {
-          if failures > 0 {
-            Text(failures, format: .number.notation(.compactName))
-              .font(.caption2.bold())
-              .foregroundStyle(.white)
-              .padding(.horizontal, 4)
-              .frame(minWidth: 16, minHeight: 16)
-              .background(.red, in: .capsule)
-              .offset(x: 6, y: -6)
-          }
-        }
         .overlay(alignment: .bottomTrailing) {
           if session.offline {
             Image(systemName: "icloud.slash.fill").font(.system(size: 11)).foregroundStyle(.orange).offset(x: 6, y: 5)
@@ -29,6 +18,8 @@ struct ActivityButton: View {
         }
         .contentShape(.rect)
     }
+    .badge(failures)
+    .growsFrom("activity")
     .accessibilityLabel("Activity")
     .accessibilityValue(value)
     .help("Activity")

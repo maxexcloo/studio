@@ -167,20 +167,13 @@ final class BrowseTests: XCTestCase {
     XCTAssert(account.waitForExistence(timeout: 10))
     account.tap()
     pause()
-    // The menu's row stands after the one among Gallery's views.
     app.buttons.matching(identifier: "Library").allElementsBoundByIndex.last { $0.isHittable }?.tap()
     let library = app.navigationBars["Library"]
     XCTAssert(library.waitForExistence(timeout: 10))
     keep("folded-library")
     back()
-    let views = app.scrollViews["gallery-views"]
-    let chip = views.buttons["Library"]
-    XCTAssert(chip.waitForExistence(timeout: 5))
-    for _ in 0..<16 where chip.frame.maxX > views.frame.maxX - 20 {
-      views.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
-        .press(forDuration: 0.05, thenDragTo: views.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-    }
-    chip.tap()
+    app.buttons["Tools"].firstMatch.tap()
+    app.buttons.matching(identifier: "Library").allElementsBoundByIndex.last { $0.isHittable }?.tap()
     XCTAssert(library.waitForExistence(timeout: 10))
   }
 

@@ -16,6 +16,9 @@
     let resize: (Int) -> Void
     let place: ((id: Int, frame: CGRect)) -> Void
     let open: (StoreMedia) -> Void
+    /// Opens a run under way, whose tile stands among the items.
+    let follow: (Int) -> Void
+    let mark: (StoreMedia?) -> Void
     let menu: (StoreMedia) -> [MenuGroup]
     let delete: ([Int]) -> Void
 
@@ -72,8 +75,15 @@
 
         let picture = UICollectionView.CellRegistration<TileCell, Int> { [weak self] cell, _, id in self?.fill(cell, with: id) }
         let sound = UICollectionView.CellRegistration<UICollectionViewCell, Int> { [weak self] cell, _, id in self?.fill(cell, with: id) }
+        let pending = UICollectionView.CellRegistration<UICollectionViewCell, Int> { [weak self] cell, _, id in
+          guard let self else { return }
+          let (session, corner) = (grid.session, grid.look.corner)
+          cell.contentConfiguration = UIHostingConfiguration { RunTile(id: id, corner: corner).environment(session) }.margins(.all, 0)
+        }
         source = UICollectionViewDiffableDataSource(collectionView: view) { [weak self] view, path, id in
-          self?.grid.list.item(id)?.kind == "audio"
+          id < 0
+            ? view.dequeueConfiguredReusableCell(using: pending, for: path, item: id)
+            : self?.grid.list.item(id)?.kind == "audio"
             ? view.dequeueConfiguredReusableCell(using: sound, for: path, item: id)
             : view.dequeueConfiguredReusableCell(using: picture, for: path, item: id)
         }
@@ -276,8 +286,16 @@
         if !view.isEditing { mark(path) }
       }
 
+      func collectionView(_ view: UICollectionView, shouldSelectItemAt path: IndexPath) -> Bool {
+        !view.isEditing || (source.itemIdentifier(for: path) ?? -1) > 0
+      }
+
       func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
         guard let id = source.itemIdentifier(for: path) else { return }
+        if id < 0 {
+          view.deselectItem(at: path, animated: false)
+          return grid.follow(id)
+        }
         if view.isEditing {
           grid.selection?.insert(id)
         } else {
@@ -331,7 +349,7 @@
         let ids = marked
         let items = ids.compactMap(grid.list.item)
         switch key {
-        case .all: grid.selection = Set(self.ids.joined())
+        case .all: grid.selection = Set(self.ids.joined().filter { $0 > 0 })
         case .copy: grid.session.copy(items)
         case .paste: grid.session.importClipboard()
         case .delete: if !ids.isEmpty { grid.delete(ids) }
@@ -536,7 +554,11 @@
       picture.layer.cornerRadius = look.corner
       picture.contentMode = look.whole ? .scaleAspectFit : .scaleAspectFill
       picture.backgroundColor = look.whole ? .clear : .quaternarySystemFill
-      loader.load(item, pixels: pixels, large: large, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
+      loader.load(item, pixels: pixels, large: large, from: images) { [picture] image, fades in
+        let set = { picture.image = image.map { UIImage(cgImage: $0) } }
+        // A tile flicked past is covered before it would have faded.
+        if fades { UIView.transition(with: picture, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction], animations: set) } else { set() }
+      }
       let rated = look.badges && (item.liked || item.disliked)
       if rated {
         mark.image = item.liked ? Self.liked : Self.disliked

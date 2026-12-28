@@ -2,6 +2,7 @@ import { Box, Film, Image } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { CivitaiMediaStats } from "../../api/types.gen";
+import { MEDIA_ORDER, MODEL_ORDER } from "../../data/plugins/civitai/following";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
@@ -31,6 +32,8 @@ export const USUAL: Record<Kind, Sorting> = {
   images: { sort: "Most Reactions", period: "Month" },
   videos: { sort: "Most Reactions", period: "Month" },
 };
+/** How Following opens: the newest first. */
+const NEWEST_FIRST = { sort: NEWEST, period: "AllTime" };
 /** Civitai's periods by the name each is shown with. */
 export const PERIODS: Record<string, string> = {
   Day: "Today",
@@ -104,6 +107,8 @@ type Named = { id: number; name: string };
 export type View = {
   tab: Tab;
   sorts: Record<Kind, Sorting>;
+  /** Following's own sorts, apart from All's. */
+  followed: Record<Kind, Sorting>;
   types: string[];
   /** Base models chosen by name. */
   bases: string[];
@@ -163,6 +168,7 @@ export const [view, setView] = persisted<View>(
     tab: "models",
     installed: false,
     sorts: USUAL,
+    followed: { models: NEWEST_FIRST, images: NEWEST_FIRST, videos: NEWEST_FIRST },
     hideOwned: false,
     show: {},
     display: "masonry",
@@ -208,21 +214,32 @@ export const scoped = () =>
   (isMedia() ? !!(view.creator || view.model || view.version || view.post) : !!view.creator);
 /** The kind of listing on screen. */
 export const kind = (): Kind => view.tab;
-/** The listing's sort; those followed list newest first. */
-export const sort = () => (view.following ? NEWEST : view.sorts[kind()].sort);
-/** Whether the listing's ranked sorts look over a time: not those followed or a post, which show whole. */
-export const spans = () => !view.following && !(isMedia() && view.post);
+/** Which sorts the listing keeps its own in: Following's are apart from All's. */
+const sorting = () => (view.following ? "followed" : "sorts");
+/** Whether Studio puts the listing in order itself, which takes a sort whose figure Civitai gives. */
+const ordered = () => view.following || installedOnly();
+const offered = (sort: string) => !ordered() || sort in (isMedia() ? MEDIA_ORDER : MODEL_ORDER);
+/** The listing's sorts, in pairs of the most alike. */
+export const sorts = () =>
+  SORTS[kind()].map((pair) => pair.filter(offered)).filter((pair) => pair.length);
+/** The listing's sort. */
+export const sort = () => {
+  const { sort } = view[sorting()][kind()];
+  return offered(sort) ? sort : USUAL[kind()].sort;
+};
+/** Whether the listing's ranked sorts look over a time: not a post or what is installed, which show whole. */
+export const spans = () => !(isMedia() && view.post) && !installedOnly();
+/** Whether the listing's time is its own, not its kind's: one creator's or model's. */
+const own = () => scoped() && !view.following;
 /** The listing's period: Newest and Oldest show from all time, as a creator's or model's do until one is chosen. */
 export const period = () =>
-  !spans() || !ranked(sort()) ? "AllTime" : scoped() ? view.within : view.sorts[kind()].period;
+  !spans() || !ranked(sort()) ? "AllTime" : own() ? view.within : view[sorting()][kind()].period;
 export const setSort = (sort: string, period?: string) => {
-  const usual = view.sorts[kind()].period;
+  const key = sorting();
+  const usual = view[key][kind()].period;
   setView({
-    ...(scoped() && period && { within: period }),
-    sorts: {
-      ...view.sorts,
-      [kind()]: { sort, period: scoped() ? usual : (period ?? usual) },
-    },
+    ...(own() && period && { within: period }),
+    [key]: { ...view[key], [kind()]: { sort, period: own() ? usual : (period ?? usual) } },
   });
 };
 /** One trail step: full view snapshot (including non-URL filters) plus the address (for open model/media). */
@@ -250,6 +267,7 @@ export type TrailStep = {
     | "post"
     | "within"
     | "sorts"
+    | "followed"
   >;
 };
 const snapshot = (): TrailStep["view"] => ({
@@ -276,6 +294,11 @@ const snapshot = (): TrailStep["view"] => ({
     models: { ...view.sorts.models },
     images: { ...view.sorts.images },
     videos: { ...view.sorts.videos },
+  },
+  followed: {
+    models: { ...view.followed.models },
+    images: { ...view.followed.images },
+    videos: { ...view.followed.videos },
   },
 });
 /** The steps gone through, newest last: Back returns to each with its filters intact. */
@@ -456,6 +479,7 @@ export function openPlace(place: string) {
   const listed = tab;
   // One creator's or model's time is its own, not its kind's.
   const whole = ["creator", "model", "modelVersion"].some((key) => p.has(key));
+  const key = p.has("following") ? "followed" : "sorts";
   const asked = listed && SORTS[listed].flat().find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
@@ -474,12 +498,12 @@ export function openPlace(place: string) {
     ...(PERIODS[p.get("period") ?? ""] && whole && { within: p.get("period")! }),
     // A sort it gives becomes that kind of listing's; one it leaves out stays.
     ...(asked && {
-      sorts: {
-        ...view.sorts,
+      [key]: {
+        ...view[key],
         [listed]: {
           sort: asked,
           period:
-            !whole && PERIODS[p.get("period") ?? ""] ? p.get("period")! : view.sorts[listed].period,
+            !whole && PERIODS[p.get("period") ?? ""] ? p.get("period")! : view[key][listed].period,
         },
       },
     }),
