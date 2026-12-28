@@ -187,7 +187,7 @@ struct SuggestionsView: View {
   }
 }
 
-/// Decline and Accept, with Edit apart from them.
+/// Decline and Accept, with Edit and a reason to decline apart from them.
 private struct Decision: View {
   var edit: (() -> Void)?
   let decline: () -> Void
@@ -197,12 +197,12 @@ private struct Decision: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 10) {
-        change
+        others
         Spacer()
         choices
       }
       VStack(alignment: .leading, spacing: 10) {
-        change
+        HStack(spacing: 16) { others }
         choices
       }
     }
@@ -210,27 +210,17 @@ private struct Decision: View {
     .fixedSize(horizontal: false, vertical: true)
   }
 
-  @ViewBuilder private var change: some View {
+  @ViewBuilder private var others: some View {
     if let edit { Button("Edit", systemImage: "pencil", action: edit).buttonStyle(.borderless) }
+    if let why {
+      Button("Decline With Reason…", systemImage: "text.bubble", action: why).buttonStyle(.borderless)
+        .accessibilityHint("Says why, to steer later ones.")
+    }
   }
 
   private var choices: some View {
     HStack(spacing: 10) {
-      if let why {
-        Menu("Decline") {
-          Button(action: why) {
-            Label("Decline With Reason…", systemImage: "text.bubble")
-            Text("Says why, to steer later ones.")
-          }
-        } primaryAction: {
-          decline()
-        }
-        .menuStyle(.button)
-        .buttonStyle(.bordered)
-        .accessibilityHint("Hold to give a reason")
-      } else {
-        Button("Decline", action: decline).buttonStyle(.bordered)
-      }
+      Button("Decline", action: decline).buttonStyle(.bordered)
       Button("Accept", action: accept).buttonStyle(.borderedProminent)
     }
   }

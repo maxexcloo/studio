@@ -4,6 +4,7 @@ import SwiftUI
 /// Models or LoRAs, by type and family.
 struct LibraryListView: View {
   @Environment(Session.self) private var session
+  @Environment(\.horizontalSizeClass) private var width
   let group: LibraryRow.Group
   #if os(macOS)
     @AppStorage("appearance.accent") private var accent = "studio"
@@ -144,14 +145,14 @@ struct LibraryListView: View {
       .accessibilityValue(filter.chosen.isEmpty ? "" : "\(filter.chosen.count) on")
     }
     if session.offers(.civitai) {
-      ToolbarItem(placement: .secondaryAction) {
+      ToolbarItem {
         NavigationLink(value: Route.find(.list(.civitai(CivitaiQuery(types: [group == .models ? "model" : "lora"]))))) {
           Label("Browse Civitai", systemImage: "safari")
         }
       }
     }
     if session.administrator {
-      ToolbarItem(placement: .secondaryAction) {
+      ToolbarItem(placement: width == .compact ? .secondaryAction : .automatic) {
         NavigationLink(value: Route.web(group == .models ? .models : .loras)) {
           Label("Manage in Administration", systemImage: "gearshape")
         }
@@ -207,9 +208,13 @@ private struct LibraryFilterView: View {
         NavigationLink(value: Route.libraryItem(kind: row.group.rawValue, id: row.id)) {
           HStack(spacing: 14) {
             words
+            Spacer(minLength: 0)
             if width != .compact {
-              Spacer(minLength: 0)
               uses.buttonStyle(.light)
+            } else if row.makes {
+              // The rest are on its page and by a swipe, as a phone has room for one.
+              LibraryUses(row: row, tests: false).labelStyle(.iconOnly).foregroundStyle(.tint)
+                .frame(minWidth: 44, minHeight: 44).buttonStyle(.light)
             }
           }
           .padding(.vertical, 2)
@@ -257,6 +262,7 @@ struct LibraryUses: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let row: LibraryRow
+  var tests = true
 
   var body: some View {
     if row.makes {
@@ -264,7 +270,7 @@ struct LibraryUses: View {
         if let start = session.library.draft(row) { router.sheet = .composer(start) }
       }
     }
-    if row.tests(in: session) {
+    if tests, row.tests(in: session) {
       Button("Test…", systemImage: "flask") { router.sheet = .strengths(row.id) }
     }
   }

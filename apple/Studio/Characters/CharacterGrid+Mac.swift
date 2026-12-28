@@ -37,6 +37,7 @@
         (view.dataSource, view.delegate, view.prefetchDataSource) = (self, self, self)
         view.register(CardItem.self, forItemWithIdentifier: CardItem.id)
         view.tapped = { [weak self] in self?.character($0).map { self?.grid.tap($0) } }
+        view.moved = { [weak self] in self?.move($0) }
         view.asked = { [weak self] path in
           guard let self, let character = character(path) else { return nil }
           return NSHostingMenu(rootView: grid.menu(character).environment(grid.session))
@@ -59,6 +60,17 @@
             if let item = view.item(at: path) as? CardItem { fill(item, path) }
           }
         }
+      }
+
+      /// Chooses the character so many places on, or edits the one chosen where that is none.
+      private func move(_ by: Int) {
+        guard let now = shown.firstIndex(where: { $0.id == grid.chosen }) else { return }
+        let next = now + by
+        guard shown.indices.contains(next) else { return }
+        grid.tap(shown[next])
+        guard let card = view.layoutAttributesForItem(at: IndexPath(item: next, section: 0)) else { return }
+        // Clear of the bar under it.
+        view.scrollToVisible(CGRect(x: 0, y: card.frame.minY - 16, width: 1, height: card.frame.height + 104))
       }
 
       private func character(_ path: IndexPath) -> StoreCharacter? {
@@ -99,10 +111,33 @@
 
   private final class CardsView: NSCollectionView {
     var tapped: (IndexPath) -> Void = { _ in }
+    var moved: (Int) -> Void = { _ in }
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let window, window.firstResponder === window { window.makeFirstResponder(self) }
+    }
+
+    /// Arrows choose another card, and Return edits the one chosen.
+    override func keyDown(with event: NSEvent) {
+      let row = (collectionViewLayout as? CardsLayout)?.columns ?? 1
+      guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
+      switch event.specialKey {
+      case .leftArrow: moved(-1)
+      case .rightArrow: moved(1)
+      case .upArrow: moved(-row)
+      case .downArrow: moved(row)
+      case .carriageReturn, .enter: moved(0)
+      default: super.keyDown(with: event)
+      }
+    }
 
     override func mouseUp(with event: NSEvent) {
       super.mouseUp(with: event)
+      window?.makeFirstResponder(self)
       if let path = indexPathForItem(at: convert(event.locationInWindow, from: nil)) { tapped(path) }
     }
 
@@ -119,12 +154,14 @@
   /// As many columns as fit, from the leading edge.
   private final class CardsLayout: NSCollectionViewFlowLayout {
     static let words = 58.0
+    private(set) var columns = 1
 
     override func prepare() {
       let gap = 16.0
       let width = (collectionView?.enclosingScrollView?.contentView.bounds.width ?? 0) - gap * 2
       let columns = max(2, ((width + gap) / (164 + gap)).rounded(.down))
       let side = max(80, ((width - gap * (columns - 1)) / columns).rounded(.down))
+      self.columns = Int(columns)
       (minimumInteritemSpacing, minimumLineSpacing) = (gap, 20)
       sectionInset = NSEdgeInsets(top: gap, left: gap, bottom: 88, right: gap)
       itemSize = CGSize(width: side, height: (side * 4 / 3).rounded() + Self.words)

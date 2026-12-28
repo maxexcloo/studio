@@ -318,17 +318,20 @@ extension DreamLikeRate {
 }
 
 extension View {
-  /// A row of written words, which a tap edits and a swipe removes.
+  /// A row of written words, which a tap edits, with Remove beside it.
   fileprivate func editable(edit: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
-    Button(action: edit) {
-      HStack {
-        frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+    HStack(spacing: 16) {
+      Button(action: edit) {
+        HStack {
+          frame(maxWidth: .infinity, alignment: .leading)
+          Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+        }
+        .contentShape(.rect)
       }
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityHint("Edits it")
+      Button("Remove", systemImage: "trash", role: .destructive, action: remove).labelStyle(.iconOnly).buttonStyle(.borderless)
     }
-    .buttonStyle(.plain)
-    .accessibilityHint("Edits it")
     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
     .contextMenu {
       Button("Edit", systemImage: "pencil", action: edit)
