@@ -631,9 +631,10 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*p
 				return nil, nil, nil
 			}
 			if more, ok := found.posts[""]; ok {
-				more.comments = len(comments)
 				page.Items[i].add(more)
 			}
+			// Its own page gives no count, and may not answer at all.
+			page.Items[i].Comments = len(comments)
 			// When a post shares no prompt in its body, pick up one OP posted in the comments.
 			if page.Items[i].Metadata == nil {
 				for _, c := range comments {

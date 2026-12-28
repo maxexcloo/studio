@@ -47,7 +47,7 @@ const commentItem = (title: string) =>
   `<pubDate>${date}</pubDate><content:encoded><![CDATA[<div class="md"><p>What a ` +
   `patient bird.</p></div>]]></content:encoded></item>`;
 
-/** A listing's page: what its feed leaves out, and the subreddit's own details. */
+/** A listing's page: what its feed leaves out, and one subreddit's own details. */
 const listingPage = (path: string) =>
   `<div id="posts">${postsAt(path)
     .map(
@@ -57,9 +57,11 @@ const listingPage = (path: string) =>
         `<div class="post_score" title="2035">2k</div>` +
         `<a class="post_comments" title="1 comments">1 comments</a></div>`,
     )
-    .join(
-      "",
-    )}</div><div id="sub_meta"><p id="sub_name">r/birds</p><p id="sub_description">Birds of every feather` +
+    .join("")}</div>${/^\/r\/\w+(?:\/|$)/.test(path) ? subredditMeta : ""}`;
+
+/** A subreddit's own details, which its page alone shows. */
+const subredditMeta =
+  `<div id="sub_meta"><p id="sub_name">r/birds</p><p id="sub_description">Birds of every feather` +
   `</p><div id="sub_details">` +
   `<label>Members</label><div title="2400">2.4k</div></div></div>`;
 
