@@ -23,6 +23,7 @@ struct DeckScreen: View {
   @State private var box = CGSize.zero
   /// How much of the screen's foot the tabs take.
   @State private var foot = 0.0
+  @State private var words = 0.0
   @State private var full = false
   @State private var original = false
   @State private var details = false
@@ -55,8 +56,7 @@ struct DeckScreen: View {
         // The system's inspector keeps room for a bar that Full Screen hid.
         if wide, details, !full {
           Divider().ignoresSafeArea()
-          // Create floats over the corner.
-          inspector.safeAreaPadding(.bottom, 80).frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
+          beside.frame(width: 340).transition(calm ? .opacity : .move(edge: .trailing))
         }
       #endif
     }
@@ -136,11 +136,13 @@ struct DeckScreen: View {
     ZStack(alignment: .bottom) {
       cards
       if !full, let top {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
           CardWords(
             entry: top, parent: onOriginal ? parent : nil, original: $original, clip: shown.flatMap { clips[$0.id] }, motion: motion,
             details: { details.toggle() }, fill: { fill(true) }
           )
+          .onGeometryChange(for: Double.self) { $0.size.height } action: { words = $0 }
+          .padding(.bottom, beneath)
           .modifier(HidesWhileMoving(motion: motion))
           DeckBar(
             motion: motion, entry: top, original: onOriginal ? parent : nil, held: held, status: { over = .status }, undo: undo,
@@ -148,14 +150,26 @@ struct DeckScreen: View {
         }
         .padding(.bottom, 8)
         .background {
-          LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-            .padding(.top, -48)
-            .ignoresSafeArea(edges: wide ? .bottom : [.bottom, .horizontal])
-            .allowsHitTesting(false)
+          VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).frame(height: words + 48)
+            Color.black.opacity(0.6)
+          }
+          .padding(.top, -48)
+          .ignoresSafeArea(edges: wide ? .bottom : [.bottom, .horizontal])
+          .allowsHitTesting(false)
         }
         .transition(.opacity)
       }
     }
+  }
+
+  /// The room between the words and the bar: the words stand straight under a wide picture, and over a tall one's foot.
+  private var beneath: Double {
+    guard let ratio = shown?.ratio, ratio > 0 else { return 8 }
+    let room = box.height - foot
+    let below = (room - min(room, box.width / ratio)) / 2
+    // The bar, and 8 pt under it and over the words.
+    return max(8, below - words - 72)
   }
 
   private var cards: some View {
@@ -189,9 +203,29 @@ struct DeckScreen: View {
     .accessibilityAction(.escape) { fill(false) }
   }
 
+  @ViewBuilder private var about: some View {
+    if let top { CardDetails(entry: top, original: onOriginal ? parent : nil) { item in open(item) }.id(top.id) }
+  }
+
+  #if os(iOS)
+    /// Details beside the card. A bar of their own would stand under the screen's.
+    private var beside: some View {
+      about
+        // Create floats over the corner.
+        .contentMargins(.bottom, 96, for: .scrollContent)
+        .safeAreaBar(edge: .top) {
+          HStack {
+            Text("Details").font(.headline).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Done") { details = false }.fontWeight(.semibold).frame(minHeight: 44)
+          }
+          .padding(.horizontal, 16)
+        }
+    }
+  #endif
+
   @ViewBuilder private var inspector: some View {
-    if let top {
-      let about = CardDetails(entry: top, original: onOriginal ? parent : nil) { item in open(item) }.id(top.id)
+    if top != nil {
       #if os(macOS)
         about.inspectorColumnWidth(min: 300, ideal: 360, max: 460)
       #else
