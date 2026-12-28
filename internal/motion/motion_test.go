@@ -1,11 +1,15 @@
 package motion
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -122,9 +126,9 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		{"planned cut", Brief{Opening: image, Plan: &Plan{Shots: 2}}, cut, ""},
 		{"two planned cuts", Brief{Opening: image, Plan: &Plan{Shots: 2}}, sections("[Shot 1] The keeper shown in <Picture 1> turns. [Shot 2] At 00:03.000, his face. [Shot 3] At 00:06.000, the sea."), "only once"},
 		{"themed cut", Brief{Opening: image, Theme: "Cut once to his face."}, cut, ""},
-		{"cut to a closing picture", Brief{Opening: image, Closing: image, Theme: "Cut once."}, cut, "one continuous take"},
+		{"cut to a closing picture", Brief{Opening: image, Closing: image, Theme: "Cut once."}, strings.Replace(cut, "his face", "<Picture 2>", 1), "one continuous take"},
 		{"without a picture", Brief{}, loose, ""},
-		{"missing speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says: <d>[English] Storm coming.</d>`), "without a speaker ID"},
+		{"missing speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says: <d>[English] Storm coming.</d> The mate says: <d>[English] Aye.</d>`), "without a speaker ID"},
 		{"duplicate says around speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says in a dry voice (S1) says: <d>[English] Storm coming.</d>`), `repeats "says"`},
 		{"valid speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> in a dry voice (S1) says: <d>[English] Storm coming.</d>`), ""},
 	} {
@@ -491,6 +495,87 @@ func TestEverydayWordsKeepTheRuleAgainstTheImpossible(t *testing.T) {
 		b := Brief{Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: words}
 		if got := !strings.Contains(b.Instruction(), "Let nothing impossible happen"); got != lifted {
 			t.Errorf("%q lifted the rule: %v", words, got)
+		}
+	}
+}
+
+// A second reply that only reads less well is tidied and used, through Check and CheckAdapted alike;
+// one that is unusable gives way to a usable first one, and fails without it.
+func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
+	t.Parallel()
+	image := &store.Media{Kind: "image"}
+	sections := func(description string) string {
+		return "integrated_multimodal_description: [Shot 1] The keeper in <Picture 1> " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	}
+	h3, ltx := Brief{Family: H3Family, Seconds: 8, Opening: image}, Brief{Family: "ltx2", Seconds: 8, Opening: image}
+	never := ltx
+	never.Never = []string{"hats"}
+	const hat = "A keeper in a hat turns."
+	for _, c := range []struct {
+		name          string
+		check         func(*Written) string
+		first, second string
+		// want is the prompt used, "" for none, and asks how often the writer was asked.
+		want string
+		asks int
+	}{
+		{"one speaker", h3.Check, sections("smiles and says: <d>[English] Storm.</d>"), "", H3FirstFrame + "\n\n" + sections("smiles and (S1) says: <d>[English] Storm.</d>"), 1},
+		{"one marked speaker", h3.Check, sections("(S2) smiles and says: <d>[English] Storm.</d>"), "", H3FirstFrame + "\n\n" + sections("(S2) smiles and (S2) says: <d>[English] Storm.</d>"), 1},
+		{"two speakers", h3.Check, sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), "", H3FirstFrame + "\n\n" + sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), 2},
+		{"slow", ltx.Check, "She turns slowly.", "", "She turns.", 2},
+		{"slow in H3", h3.Check, sections("slowly turns and says: <d>[English] Go slowly.</d>"), "", H3FirstFrame + "\n\n" + sections("turns and (S1) says: <d>[English] Go slowly.</d>"), 2},
+		{"other slow wording", ltx.Check, "She lingers.", "", "She lingers.", 2},
+		{"cut", ltx.Check, "She turns. The view cuts to a close-up.", "", "She turns. The view cuts to a close-up.", 2},
+		{"cut in H3", h3.Check, sections("turns. [Shot 2] His face."), "", H3FirstFrame + "\n\n" + sections("turns. [Shot 2] His face."), 2},
+		{"rewrite", ltx.CheckAdapted, "She gradually turns.", "", "She turns.", 2},
+		{"rewrite with labels", ltx.CheckAdapted, sections("slowly turns."), "", "The keeper in the opening image turns. Waves.", 2},
+		{"better second", ltx.Check, "She turns slowly.", "She spins.", "She spins.", 2},
+		{"unusable second", never.Check, "She turns slowly.", hat, "She turns.", 2},
+		{"failed second", ltx.Check, "She turns slowly.", "error", "She turns.", 2},
+		{"never", never.Check, hat, "", "", 2},
+		{"never and slow", never.Check, "A keeper in a hat turns slowly.", "", "", 2},
+		{"rewrite with a never", never.CheckAdapted, hat, "", "", 2},
+		{"empty", ltx.Check, " ", "", "", 2},
+		{"no sections", h3.Check, "He turns.", "", "", 2},
+		{"no picture", h3.Check, strings.ReplaceAll(sections("turns."), "<Picture 1>", "view"), "", "", 2},
+	} {
+		asks := 0
+		got, err := radiance.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+			reply := c.first
+			if asks++; asks == 2 && c.second != "" {
+				reply = c.second
+			}
+			if reply == "error" {
+				return "", errors.New("out")
+			}
+			data, _ := json.Marshal(Written{Prompt: reply})
+			return string(data), nil
+		}, c.check)
+		if asks != c.asks || errors.Is(err, radiance.ErrUnusable) != (c.want == "") || err == nil && got.Prompt != c.want {
+			t.Errorf("%s: got %q, %v after %d asks, want %q after %d", c.name, got.Prompt, err, asks, c.want, c.asks)
+		}
+	}
+}
+
+func TestDropSlowLeavesASentenceThatReads(t *testing.T) {
+	t.Parallel()
+	for prompt, want := range map[string]string{
+		"Slowly, she turns.":                         "She turns.",
+		"She turns. Gradually the door opens.":       "She turns. The door opens.",
+		"She turns, slowly, to him.":                 "She turns, to him.",
+		"She turns, slowly.":                         "She turns.",
+		"She turns slowly, gradually.":               "She turns.",
+		"She turns slowly and smiles.":               "She turns and smiles.",
+		"She turns very slowly.":                     "She turns very slowly.",
+		"She turns slowly but surely.":               "She turns slowly but surely.",
+		"She turns carefully and slowly.":            "She turns carefully and slowly.",
+		"She turns. Slowly.":                         "She turns. Slowly.",
+		`She turns slowly and says, "Go slowly."`:    `She turns and says, "Go slowly."`,
+		"She turns slowly as the music slowly ends.": "She turns as the music slowly ends.",
+	} {
+		w := Written{Prompt: prompt}
+		if (Brief{}).Check(&w); w.Prompt != want {
+			t.Errorf("%q became %q, want %q", prompt, w.Prompt, want)
 		}
 	}
 }

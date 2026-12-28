@@ -1133,14 +1133,19 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return s.writerReply(ctx, a, models, messages)
 	}
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
-		if problem := brief.Check(written); problem != "" {
-			return problem
-		}
-		if c.Source == "extend" {
+		problem := brief.Check(written)
+		if written.Usable() && c.Source == "extend" {
+			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
 			got, prev := h3.Descriptive(written.Prompt), h3.Descriptive(sourcePrompt)
-			if normalised(got) == normalised(prev) || prompts.Overlap(got, prev, "") >= 0.45 {
-				return "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
+			if normalised(got) == normalised(prev) {
+				return written.Refuse(repeats)
 			}
+			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+				return repeats
+			}
+		}
+		if problem != "" {
+			return problem
 		}
 		given := sourcePrompt + " " + w.context
 		if brief.Opening != nil {

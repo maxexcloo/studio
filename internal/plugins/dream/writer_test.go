@@ -492,7 +492,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
 	// a static still-image prompt via Unwritten.
-	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
+	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image, excluded: []string{"gulls"}}}
 	if s.writeClip(ctx, a, &c, cards, 5, "off") == nil {
 		t.Fatalf("a failed animate writeClip should return false rather than queuing a static prompt: %q", c.Prompt)
 	}
