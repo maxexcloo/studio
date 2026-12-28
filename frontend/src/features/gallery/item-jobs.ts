@@ -12,6 +12,7 @@ import type {
   StoreRecipe,
   StudioRequest,
 } from "../../api/types.gen";
+import { modelWaitShort } from "../../data/model-wait";
 import { canRun, firstReady } from "../../data/models";
 import { noop, ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
@@ -61,16 +62,13 @@ export const whileWriting = <T>(id: number, menu: "edit" | "recreate", work: Pro
   return work.finally(() => setWritingChange(({ [id]: _done, ...rest }) => rest));
 };
 /** What a create menu reads while Studio writes for it, which takes a while before a job exists. */
-export const writingLabel = (menu: string, id: number) =>
-  menu === "animate"
-    ? writingMotion().has(id)
-      ? "Writing Motion…"
-      : undefined
-    : writingChange()[id] === menu
-      ? menu === "edit"
-        ? "Writing Edit…"
-        : "Writing Change…"
-      : undefined;
+export const writingLabel = (menu: string, id: number) => {
+  const writing =
+    menu === "animate"
+      ? writingMotion().has(id) && "Writing Motion…"
+      : writingChange()[id] === menu && (menu === "edit" ? "Writing Edit…" : "Writing Change…");
+  return writing ? modelWaitShort() || writing : undefined;
+};
 
 /** The count picked in an item's Recreate menu, which lasts the session. */
 const [counts, setCounts] = createSignal<Readonly<Record<number, number>>>({});

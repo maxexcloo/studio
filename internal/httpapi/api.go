@@ -375,11 +375,8 @@ func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 			plugin.Internal(w, err)
 		default:
 			a.Background.Touch()
-			account := session.Account.ID
 			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
-			next(w, r.WithContext(radiance.WithLoading(ctx, func(model string) {
-				store.ModelLoads.Publish(a.Events.Publish, account, store.ModelLoading{Model: model})
-			})))
+			next(w, r.WithContext(queue.ShowLoads(radiance.WithTrace(ctx), a.Events.Publish, a.Radiance, a.DB, session.Account)))
 		}
 	}
 }

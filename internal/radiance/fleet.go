@@ -19,17 +19,23 @@ type FleetModel struct {
 	Aliases []string `json:"aliases"`
 	State   string   `json:"state"`
 	// ErrorCode is why a failed model failed, one of the load failure codes.
-	ErrorCode  string `json:"error_code"`
-	InFlight   int    `json:"in_flight"`
-	Waiting    int    `json:"waiting"`
+	ErrorCode string `json:"error_code"`
+	InFlight  int    `json:"in_flight"`
+	Waiting   int    `json:"waiting"`
+	// WaitingFor is what a model waiting for room lacks: "accelerator" or "host memory".
 	WaitingFor string `json:"waiting_for"`
-	Pinned     bool   `json:"pinned"`
+	// Doing is what Radiance is doing with the model now: loading, restoring, leaving, unloading,
+	// filling or yielding; empty while nothing. A model being restored has the state loading.
+	Doing  string `json:"doing"`
+	Pinned bool   `json:"pinned"`
 	// MaxNumSeqs is how many requests the model runs at once, 0 until Radiance knows.
 	MaxNumSeqs int `json:"max_num_seqs"`
 	// TP is how many cards the model spans while resident.
 	TP int `json:"tp"`
 	// Charge is what the model holds on each of its cards, known once it has loaded.
 	Charge int64 `json:"charge_bytes_per_card"`
+	// VRAMByCard is what the model holds on each card now, by card number, whatever its state.
+	VRAMByCard map[string]int64 `json:"vram_bytes_by_card"`
 	// LoadProgress is how far a loading model has got; nil while it isn't loading.
 	LoadProgress *LoadProgress `json:"load_progress"`
 	// LoadSeconds, ParkSeconds and RestoreSeconds are how long the model's last load, park and
@@ -54,7 +60,16 @@ type LoadProgress struct {
 type FleetCard struct {
 	Card       int   `json:"card"`
 	FreeBytes  int64 `json:"free_bytes"`
-	TotalBytes int64 `json:"total_bytes"`
+	TotalBytes int64 `json:"vram_bytes"`
+}
+
+// VRAM is what the model holds on every card now.
+func (m FleetModel) VRAM() int64 {
+	var held int64
+	for _, bytes := range m.VRAMByCard {
+		held += bytes
+	}
+	return held
 }
 
 // Fleet is Radiance's fleet as /admin/fleet reports it: its models and its cards.

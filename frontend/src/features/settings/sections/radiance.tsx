@@ -41,6 +41,19 @@ const STATES: Record<string, string> = {
   cold: "Cold",
 };
 
+/** What Radiance is doing with a model, where that says more than its state. */
+const DOING: Record<string, string> = {
+  filling: "Filling Host Memory",
+  leaving: "Parking",
+  restoring: "Restoring",
+  unloading: "Unloading",
+  yielding: "Making Room",
+};
+
+/** A model's state, or what Radiance is doing with it; one waiting for room only waits. */
+const stateOf = (m: HttpapiRadianceHistoryModel) =>
+  (m.state !== "waiting" && DOING[m.doing ?? ""]) || (STATES[m.state] ?? m.state);
+
 const STATE_ORDER: Record<string, number> = {
   failed: 0,
   loading: 1,
@@ -128,7 +141,7 @@ export default function Radiance() {
     models().map((m: HttpapiRadianceHistoryModel) => ({
       key: m.id,
       name: m.modelName || modelName(m.id),
-      flag: [STATES[m.state] ?? m.state, m.pinned ? "Pinned" : ""].filter(Boolean).join(" · "),
+      flag: [stateOf(m), m.pinned ? "Pinned" : ""].filter(Boolean).join(" · "),
       stats: [
         ["VRAM", fmtGib(m.vramBytes), m.vramBytes || undefined, "GiB"],
         ["Host", fmtGib(m.hostBytes), m.hostBytes || undefined, "GiB"],

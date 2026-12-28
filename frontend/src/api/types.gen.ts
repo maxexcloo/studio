@@ -3315,6 +3315,7 @@ export interface StudioEventMap {
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.loading": StoreModelLoading;
+  "model.waiting": StoreModelWaiting;
   "models.paused": QueuePausedModels;
   "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
@@ -3405,6 +3406,7 @@ export const STUDIO_EVENT_NAMES = [
   "media.updated",
   "media.verdict",
   "model.loading",
+  "model.waiting",
   "models.paused",
   "preferences.changed",
   "prompt.changed",
@@ -3859,7 +3861,9 @@ export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> 
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
 
-export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: number; "waiting"?: number; };
+export type HttpapiCard = { "card": number; "freeBytes": number; "models"?: Array<HttpapiCardModel>; "totalBytes"?: number; "waiting"?: number; };
+
+export type HttpapiCardModel = { "bytes"?: number; "doing"?: string; "model": string; };
 
 export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "object": string; };
 
@@ -3959,7 +3963,7 @@ export type HttpapiRadianceHistoryFleet = { "cards": Array<HttpapiRadianceHistor
 
 export type HttpapiRadianceHistoryHost = { "budgetBytes"?: number; "copiesBytes"?: number; "diskTier"?: string; "heldBytes"?: number; };
 
-export type HttpapiRadianceHistoryModel = { "cards"?: Array<number>; "error"?: string; "hostBytes"?: number; "id": string; "inFlight"?: number; "loadSeconds"?: number; "loads"?: number; "modelName": string; "parks"?: number; "pinned"?: boolean; "restores"?: number; "state": string; "vramBytes"?: number; "waiting"?: number; };
+export type HttpapiRadianceHistoryModel = { "cards"?: Array<number>; "doing"?: string; "error"?: string; "hostBytes"?: number; "id": string; "inFlight"?: number; "loadSeconds"?: number; "loads"?: number; "modelName": string; "parks"?: number; "pinned"?: boolean; "restores"?: number; "state": string; "vramBytes"?: number; "waiting"?: number; };
 
 export type HttpapiRadianceTestRequestInput = { "apiKeyEnv"?: string; "url": string; };
 
@@ -4201,7 +4205,7 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
-export type RadianceFleetCard = { "card": number; "free_bytes": number; "total_bytes": number; };
+export type RadianceFleetCard = { "card": number; "free_bytes": number; "vram_bytes": number; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 
@@ -4366,6 +4370,8 @@ export type StoreModelLoading = { "model": string; };
 export type StoreModelPerformance = { "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "firstAnswerMs"?: number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "reasons"?: Array<StoreModelReason>; "retryRate"?: number; "samples": number; "ttftMs"?: number; };
 
 export type StoreModelReason = "away" | "default" | "dream" | "idle" | "named" | "open" | "refused" | "uncensored" | "vision";
+
+export type StoreModelWaiting = { "model": string; "waiting": string; };
 
 export type StoreMotion = "fast" | "off" | "standard";
 

@@ -36,7 +36,7 @@ type suggestedEntry struct {
 }
 
 // cardMemory is what one of the fleet's cards holds in all, on average: Radiance's reported
-// total_bytes where present, else what is free on each plus what its resident models hold. Zero
+// vram_bytes where present, else what is free on each plus what its resident models hold. Zero
 // where Radiance reports no cards.
 func cardMemory(live radiance.Fleet) int64 {
 	if len(live.Cards) == 0 {

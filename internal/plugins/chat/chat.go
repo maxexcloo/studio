@@ -470,7 +470,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	status, message := "idle", ""
 	if failure != nil && !stopped {
 		status, message = "failed", failed(failure)
-		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
+		slog.Warn("Chat reply interrupted", "conversation", c.ID, "trace", radiance.Trace(ctx), "error", failure)
 	}
 	if stopped {
 		// A reply stopped before its first word is kept empty, so the thread still shows it stopped.

@@ -574,9 +574,12 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	for _, m := range records {
 		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
 	}
-	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, loading))
+	work, cancel := context.WithCancelCause(radiance.WithTrace(radiance.WithLoading(s.Context, loading)))
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
+		if !radiance.CloudModel(c.Model) {
+			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
+		}
 		last, err := s.turn(queue.WithRequest(work), a.ID, c, chosen)
 		s.mu.Lock()
 		delete(s.running, c.ID)
@@ -1202,7 +1205,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			// What it was reasoning is lost, so writing it again is its one more try.
 			continued = begins.hasBegun() && radiance.MadeWay(err)
 			delay := retryDelay(attempt, retryAfter)
-			slog.Warn("Chat reply failed transiently; retrying", "conversation", c.ID, "model", c.Model, "attempt", attempt+1, "delay", delay, "error", err)
+			slog.Warn("Chat reply failed transiently; retrying", "conversation", c.ID, "model", c.Model, "attempt", attempt+1, "delay", delay, "trace", radiance.Trace(ctx), "error", err)
 			s.wait(account, c.ID, s.retryLine(ctx, c, err))
 			if waitErr := sleepCtx(ctx, delay); waitErr != nil {
 				s.wait(account, c.ID, "")
@@ -1249,7 +1252,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 					records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 					delay := retryDelay(0, retryAfter)
-					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", c.ID, "model", c.Model, "delay", delay, "error", err)
+					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", c.ID, "model", c.Model, "delay", delay, "trace", radiance.Trace(ctx), "error", err)
 					s.wait(account, c.ID, s.retryLine(ctx, c, err))
 					if waitErr := sleepCtx(ctx, delay); waitErr != nil {
 						s.wait(account, c.ID, "")

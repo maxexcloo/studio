@@ -350,7 +350,7 @@ func resends(ctx context.Context, model string, err error) bool {
 	if !MadeWay(err) || InBackground(ctx) || ctx.Err() != nil {
 		return false
 	}
-	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "model", model)
+	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "trace", Trace(ctx), "model", model)
 	return true
 }
 

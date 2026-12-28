@@ -27,6 +27,8 @@ type Fleet struct {
 	refuse  string
 	actions []string
 	reloads int
+	// chat is ChatModel's load, nil while it is always open.
+	chat *loader
 }
 
 // Refuse has reloads and fleet checks refuse with reason, or pass again when it is empty.
@@ -107,6 +109,11 @@ func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 	chat := map[string]any{"id": ChatModel, "state": "resident", "in_flight": inFlight, "waiting": waiting}
 	if waiting > 0 {
 		chat["state"], chat["waiting_for"] = "waiting", "accelerator"
+	} else if f.chat != nil {
+		chat["state"] = f.chat.current()
+		if chat["state"] == "loading" {
+			chat["doing"], chat["load_progress"] = "loading", map[string]any{"phase": "reading", "read_bytes": 4, "total_bytes": 10}
+		}
 	}
 	models := []map[string]any{
 		chat,

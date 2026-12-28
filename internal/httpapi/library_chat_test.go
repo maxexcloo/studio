@@ -316,4 +316,10 @@ func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
 	if loading := apitest.EventOf(t, events, "model.loading"); string(loading.Data) != `{"model":"fixture-chat"}` {
 		t.Fatalf("loading event: %s", loading.Data)
 	}
+	// Whoever asked sees how far the load is until the reply begins.
+	for _, want := range []string{"Loading Fixture Chat · 40% Read", ""} {
+		if waits := apitest.EventOf(t, events, "model.waiting"); string(waits.Data) != fmt.Sprintf(`{"model":"fixture-chat","waiting":%q}`, want) {
+			t.Fatalf("waiting event: %s, want %q", waits.Data, want)
+		}
+	}
 }

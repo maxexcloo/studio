@@ -26,6 +26,8 @@ type Reporter struct {
 	checked   time.Time
 	// failedLoads counts the times this hold found the model's last load failed, guarded by run.mu.
 	failedLoads int
+	// look has watchHold ask why Radiance holds the run now; nil for a run nothing watches.
+	look chan struct{}
 	// part is which of a long clip's parts is being made, from 0; parts is 0 for a clip made in one go.
 	part, parts int
 }
@@ -333,10 +335,12 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	return nil
 }
 
-// HoldPoll is how often Studio asks Radiance why it holds a request it hasn't started; HoldLimit is
-// how long a request may be held for a reason, such as its model loading, before it fails with it.
+// HoldPoll is how often Studio asks Radiance why it holds a request it hasn't started, and LoadPoll
+// how often once there is a reason, as a load moves on in seconds; HoldLimit is how long a request
+// may be held for a reason, such as its model loading, before it fails with it.
 const (
 	HoldPoll  = 15 * time.Second
+	LoadPoll  = 2 * time.Second
 	HoldLimit = 15 * time.Minute
 )
 
@@ -395,6 +399,21 @@ func (r *Reporter) hold(why string) error {
 	return nil
 }
 
+// loads shows why, that the model is loading, on a job showing nothing, and has watchHold ask how
+// far that is.
+func (r *Reporter) loads(why string) {
+	r.run.mu.Lock()
+	shown := r.run.job.Waiting != ""
+	r.run.mu.Unlock()
+	if !shown {
+		_ = r.hold(why)
+	}
+	select {
+	case r.look <- struct{}{}:
+	default:
+	}
+}
+
 // holdFor holds the run for why, as hold does, and counts a load found failed, returning
 // HeldError with failure once that has happened LoadFailLimit times since the hold began.
 func (r *Reporter) holdFor(why, failure string) error {
@@ -448,8 +467,9 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (
 	return r.holdFor(reason(ctx))
 }
 
-// watchHold holds a request for what reason says every HoldPoll while Radiance hasn't started it,
-// stopping the request with HeldError past HoldLimit or once its model's load keeps failing; the
+// watchHold holds a request for what reason says while Radiance hasn't started it, first after
+// LoadPoll, then every HoldPoll, or LoadPoll while there is a reason, stopping the request with
+// HeldError past HoldLimit or once its model's load keeps failing, counted once a HoldPoll; the
 // returned func ends the watch. The watch of a run with previews (queued) ends once its job starts.
 // One without starts as Radiance accepts it, which is before its model loads, so its watch goes on.
 func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
@@ -457,23 +477,40 @@ func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, 
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		ticker := time.NewTicker(HoldPoll)
-		defer ticker.Stop()
+		started := func() bool {
+			r.run.mu.Lock()
+			defer r.run.mu.Unlock()
+			return queued && r.run.job.Status != "queued"
+		}
+		timer := time.NewTimer(LoadPoll)
+		defer timer.Stop()
+		counted := time.Now()
 		for {
 			select {
 			case <-watchCtx.Done():
 				return
-			case <-ticker.C:
+			case <-r.look:
+			case <-timer.C:
 			}
-			r.run.mu.Lock()
-			started := r.run.job.Status != "queued"
-			r.run.mu.Unlock()
-			if queued && started {
+			if started() {
 				return
 			}
 			why, failure := reason(watchCtx)
-			if watchCtx.Err() != nil {
+			// The job may have started while Radiance answered.
+			if watchCtx.Err() != nil || started() {
 				return
+			}
+			if why != "" && failure == "" {
+				timer.Reset(LoadPoll)
+			} else {
+				timer.Reset(HoldPoll)
+			}
+			if failure != "" {
+				if time.Since(counted) < HoldPoll {
+					failure = ""
+				} else {
+					counted = time.Now()
+				}
 			}
 			if err := r.holdFor(why, failure); err != nil {
 				stop(err)

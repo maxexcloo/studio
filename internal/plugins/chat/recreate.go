@@ -150,8 +150,9 @@ func (s *service) recreation(ctx context.Context, media int64, model string) (st
 // backgroundRecreation writes a recreation apart from the request that asked for it, and tells the
 // account's viewers.
 func (s *service) backgroundRecreation(a store.Account, item store.Media, model, key string) {
-	ctx, cancel := context.WithTimeout(s.Context, recreateBudget)
+	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), recreateBudget)
 	defer cancel()
+	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
 	out, err := s.writeRecreation(ctx, a, item, model)
 	s.mu.Lock()
 	delete(s.recreating, key)
@@ -160,7 +161,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, radiance.ErrRefused):
 		out = recreation{MediaID: item.ID, Model: model, Error: err.Error()}
 	case err != nil:
-		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "error", err)
+		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "trace", radiance.Trace(ctx), "error", err)
 		out = recreation{MediaID: item.ID, Model: model, Error: "Studio could not write this prompt"}
 	}
 	recreationReady.Publish(s.Publish, a.ID, out)

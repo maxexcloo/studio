@@ -3,14 +3,16 @@
 // in the background; its `chat.recreation` event brings it, so this watches the answer rather than
 // polling.
 import { QueryObserver } from "@tanstack/solid-query";
+import { createEffect, createRoot, untrack } from "solid-js";
 
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
+import { modelWait } from "../../data/model-wait";
 import { firstReady } from "../../data/models";
 import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
-import { toast } from "../../ui/toast";
+import { notice, toast } from "../../ui/toast";
 import { composer, referenceOf, stageRecreation } from "./draft";
 import { useOpenComposer } from "./over";
 
@@ -65,21 +67,32 @@ export function useRecreateWithAI() {
       const target = model(kind);
       if (!target) return;
       let cancelled = false;
-      const toastId = toast.loading("Writing a prompt…", {
-        action: {
-          label: "Stop",
-          onClick: () => {
-            cancelled = true;
-            toast.dismiss(toastId);
-          },
+      const action = {
+        label: "Stop",
+        onClick: () => {
+          cancelled = true;
+          unfollow();
+          toast.dismiss(toastId);
         },
+      };
+      const toastId = toast.loading("Writing a prompt…", { action });
+      // Meanwhile it says what the text model waits on, unless another notification took its place.
+      const unfollow = createRoot((stop) => {
+        createEffect(
+          () => modelWait(),
+          (wait) => {
+            if (untrack(notice)?.id === toastId)
+              toast.loading(wait || "Writing a prompt…", { id: toastId, action });
+          },
+        );
+        return stop;
       });
       const frame = reference
         ? m.kind === "video"
           ? referenceOf(m, 0)
           : Promise.resolve(m.id)
         : Promise.resolve(undefined);
-      Promise.all([recreation(m.id, target), frame]).then(
+      void Promise.all([recreation(m.id, target).finally(unfollow), frame]).then(
         ([written, refId]) => {
           if (cancelled) return;
           stageRecreation(m, written, refId, kind);
